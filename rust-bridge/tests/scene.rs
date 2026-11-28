@@ -156,8 +156,11 @@ fn scene_smoke_no_panic_on_real_samples() {
     let sample_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/data/dxf_features");
     if !sample_root.exists() {
-        eprintln!("tests/data/dxf_features not present — skipping sample smoke");
-        return;
+        panic!(
+            "tests/data/dxf_features not present. Run the CI fetch step first: \
+             python3 tests/data/fetch_samples.py tests/data \
+             (review item 7: tests must hard-fail on missing fixtures, never skip silently)"
+        );
     }
     for e in std::fs::read_dir(&sample_root).unwrap() {
         let e = e.unwrap();
