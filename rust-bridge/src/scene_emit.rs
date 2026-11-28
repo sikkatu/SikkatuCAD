@@ -722,7 +722,19 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
     // $EXTMIN/$EXTMAX from the header (spec 5.1: `declared_bounds`).
     let extmin = doc.header.model_space_extents_min;
     let extmax = doc.header.model_space_extents_max;
-    let declared_bounds = Some([extmin.x, extmin.y, extmin.z, extmax.x, extmax.y, extmax.z]);
+    // Only report declared_bounds when $EXTMIN/$EXTMAX were actually set —
+    // a fresh document leaves them at +1/-1e20 sentinels which is not real
+    // data (spec 5.1: declared_bounds come "straight from the header").
+    let declared_bounds = if extmin.x <= extmax.x
+        && extmin.y <= extmax.y
+        && extmin.z <= extmax.z
+        && extmin.x.abs() < 1e19
+        && extmax.x.abs() < 1e19
+    {
+        Some([extmin.x, extmin.y, extmin.z, extmax.x, extmax.y, extmax.z])
+    } else {
+        None
+    };
 
     Scene {
         prims,
