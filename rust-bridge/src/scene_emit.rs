@@ -487,13 +487,31 @@ pub fn emit_walk(
             }
             let block_entities: Vec<EntityType> =
                 doc.entities_in_block(&insert.block_name).cloned().collect();
-            // Explode modelling: acadrust's Insert::explode applies the
-            // insert's scale/rotation/array to each child and returns them
-            // as new (handle-less) entities; we then walk those with the
-            // parent's handle prefix so handles stay "<insert>/<inner>".
+            let n_block = block_entities.len();
+            // Review item 2: capture per-child source metadata BEFORE explode
+            // (`inherit_common()` nulls handles). Exploded children come back
+            // in insert.explode()'s nested loop order: outer `transform` x
+            // inner `block_entities`, so `i % n_block` maps each exploded
+            // entity to its original block entity deterministically even for
+            // MINSERT arrays (`transforms.len() > 1`).
+            let child_srcs: Vec<SrcMeta> = block_entities.iter().map(SrcMeta::of).collect();
             let exploded_children = insert.explode(&block_entities);
-            for child in &exploded_children {
-                emit_walk(doc, child, &parent, src, out, unsupported, depth + 1, layer_colors, ctx);
+            for (i, child) in exploded_children.iter().enumerate() {
+                if n_block == 0 {
+                    break;
+                }
+                let child_src = &child_srcs[i % n_block];
+                emit_walk(
+                    doc,
+                    child,
+                    &parent,
+                    child_src,
+                    out,
+                    unsupported,
+                    depth + 1,
+                    layer_colors,
+                    ctx,
+                );
             }
             ctx.leave_block();
 }
@@ -572,9 +590,24 @@ fn emit_walk_dim(
         }
         let block_entities: Vec<EntityType> =
             doc.entities_in_block(&insert.block_name).cloned().collect();
+        let n_block = block_entities.len();
+        let child_srcs: Vec<SrcMeta> = block_entities.iter().map(SrcMeta::of).collect();
         let exploded_children = insert.explode(&block_entities);
-        for child in &exploded_children {
-            emit_walk_dim(doc, child, dim_handle, src, out, unsupported, depth + 1, layer_colors, ctx);
+        for (i, child) in exploded_children.iter().enumerate() {
+            if n_block == 0 {
+                break;
+            }
+            emit_walk_dim(
+                doc,
+                child,
+                dim_handle,
+                &child_srcs[i % n_block],
+                out,
+                unsupported,
+                depth + 1,
+                layer_colors,
+                ctx,
+            );
         }
         ctx.leave_block();
         return;
