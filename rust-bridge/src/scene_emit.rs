@@ -8,7 +8,8 @@ use acadrust::types::Vector3;
 
 use super::scene::{LayerInfo, Meta, Prim, Scene};
 use super::scene::{cross, normalize};
-use super::scene_build::{guid_from_xdata, plain_text};
+use super::scene_build::plain_text;
+use super::scene_src::{EmitCtx, SrcMeta};
 
 /// Handle of a whole spec: DXF code 5 uppercase hex without 0x prefix.
 /// For INSERT descendants this becomes "<insert handle>/<inner handle>"
@@ -74,30 +75,50 @@ pub fn type_tag(e: &EntityType) -> String {
     .to_string()
 }
 
-/// Original entity type name for handle-tag pairing inside inserts: after
-/// explode everything becomes a primitive whose Meta.ty stays the *source
-/// composite's* tag (spec uses original type, e.g. DIMENSION even for its
-/// exploded lines).
-fn meta_for(e: &EntityType, insert_parent: &str, layer_colors: &std::collections::HashMap<String, u32>) -> Meta {
+/// Build a scene `Meta` for a primitive derived from source `src` (already
+/// captured BEFORE any explode per spec section 5.1 + review item 2).
+/// `insert_parent` prefixes the handle for INSERT descendants
+/// ("<insert>/<child>"). Layer and color come from the (possibly exploded)
+/// entity `e`; `g` and `ty` come from `src` so they always reflect the
+/// original DXF source even after `EntityType::explode()` resets
+/// `e.common().handle = Handle::NULL` via acadrust's `inherit_common()`.
+fn make_meta(
+    e: &EntityType,
+    src: &SrcMeta,
+    insert_parent: &str,
+    layer_colors: &std::collections::HashMap<String, u32>,
+) -> Meta {
     let col = resolve_color(e, layer_colors);
-    meta_for_color(e, insert_parent, col)
-}
-
-/// Same as `meta_for` but with an explicit resolved color (int 0xRRGGBB).
-fn meta_for_color(e: &EntityType, insert_parent: &str, col: u32) -> Meta {
-    let h = entity_handle(e);
-    let h = if insert_parent.is_empty() {
-        h
-    } else {
-        format!("{insert_parent}/{h}")
-    };
     Meta {
-        h,
+        h: combine_handle(&src.h, insert_parent),
         l: e.common().layer.clone(),
         col,
-        g: guid_from_xdata(e),
-        ty: type_tag(e),
+        g: src.g.clone(),
+        ty: src.ty.clone(),
     }
+}
+
+/// Join the source handle with any INSERT-parent prefix chain. Empty prefix
+/// (top-level, non-insert descendant) -> the source handle as-is, matching
+/// DXF group-5 format (bare uppercase hex without "0x").
+fn combine_handle(src_h: &str, insert_parent: &str) -> String {
+    if insert_parent.is_empty() {
+        src_h.to_string()
+    } else {
+        format!("{insert_parent}/{src_h}")
+    }
+}
+
+/// OCS -> WCS point via the entity's `normal` using the DXF
+/// arbitrary-axis algorithm (spec section 5.1, review item 1: "все
+/// координаты в WCS ... OCS -> WCS уже применён по «алгоритму произвольной
+/// оси»"). Fast-path identity for the default (0,0,1) normal so no
+/// accidental double-transform for the overwhelmingly common case.
+fn to_wcs(p: Vector3, normal: Vector3) -> Vector3 {
+    if normal.x.abs() < 1e-12 && normal.y.abs() < 1e-12 && (normal.z - 1.0).abs() < 1e-9 {
+        return p;
+    }
+    acadrust::types::Matrix3::arbitrary_axis(normal) * p
 }
 
 /// Resolve an entity's color to an integer 0xRRGGBB: `ByLayer` looks up the
@@ -120,11 +141,10 @@ fn resolve_color(e: &EntityType, layer_colors: &std::collections::HashMap<String
 }
 
 /// Geometry primitives for the elementary entity types the scene supports;
-/// `src_tag` preserves the original type of a composite that exploded into
-/// these primitives (`src_tag` == type_tag(e) for faith-full conversions).
-fn elementary_prims(e: &EntityType, insert_parent: &str, src_tag: &str, layer_colors: &std::collections::HashMap<String, u32>) -> Option<Vec<Prim>> {
-    let mut meta = meta_for(e, insert_parent, layer_colors);
-    meta.ty = src_tag.to_string();
+/// `src` preserves the original type/handle/guid of a composite that exploded
+/// into these primitives (`src.ty` == type_tag(e) for direct conversions).
+fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_colors: &std::collections::HashMap<String, u32>) -> Option<Vec<Prim>> {
+    let meta = make_meta(e, src, insert_parent, layer_colors);
     match e {
         EntityType::Line(line) => {
             let p0 = line.start;
@@ -135,7 +155,7 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src_tag: &str, layer_co
             }])
         }
         EntityType::Circle(circle) => {
-            let c = circle.center;
+            let c = to_wcs(circle.center, circle.normal);
             Some(vec![Prim::Circle {
                 c: [c.x, c.y, c.z],
                 r: circle.radius,
@@ -143,7 +163,7 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src_tag: &str, layer_co
             }])
         }
         EntityType::Arc(arc) => {
-            let c = arc.center;
+            let c = to_wcs(arc.center, arc.normal);
             let a0 = arc.start_angle.to_degrees();
             let a1 = arc.end_angle.to_degrees();
             Some(vec![Prim::Arc {
@@ -155,14 +175,14 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src_tag: &str, layer_co
             }])
         }
         EntityType::Point(pt) => {
-            let p = pt.location;
+            let p = to_wcs(pt.location, pt.normal);
             Some(vec![Prim::Point {
                 p: [p.x, p.y, p.z],
                 meta,
             }])
         }
         EntityType::Text(text) => {
-            let p = text.insertion_point;
+            let p = to_wcs(text.insertion_point, text.normal);
             Some(vec![Prim::Text {
                 p: [p.x, p.y, p.z],
                 s: plain_text(&text.value),
@@ -172,20 +192,25 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src_tag: &str, layer_co
             }])
         }
         EntityType::MText(mtext) => {
-            let p = mtext.insertion_point;
+            let p = to_wcs(mtext.insertion_point, mtext.normal);
             Some(vec![Prim::Text {
                 p: [p.x, p.y, p.z],
                 s: plain_text(&mtext.value),
                 h: mtext.height,
-                rot: 0.0, // rotation lives on attachment_point / direction
+                rot: mtext.rotation.to_degrees(),
                 meta,
             }])
         }
         EntityType::Solid(solid) => {
             let corners = Solid::boundary_corners(solid);
-            Some(face_prim(&corners, true, 0, meta))
+            let w: Vec<Vector3> = corners
+                .iter()
+                .map(|c| to_wcs(*c, solid.normal))
+                .collect();
+            Some(face_prim(&w, true, 0, meta))
         }
         EntityType::Face3D(face) => {
+            // Face3D corners are already in WCS (no normal field).
             let corners = Face3D::corners(face);
             let mut inv = 0u32;
             if face.invisible_edges.is_first_invisible() {
@@ -236,12 +261,8 @@ fn face_prim(corners: &[Vector3], fill: bool, inv: u32, meta: Meta) -> Vec<Prim>
 /// each bulged segment is approximated by arc points with angular step <= 5°
 /// per spec 5.1 ("включая bulge"; точный шаг по углу для кривых указан для
 /// Hatch — для булавки поли-линии придерживаемся того же 5°).
-fn lw_polyline_prim(pl: &acadrust::entities::LwPolyline, insert_parent: &str, layer_colors: &std::collections::HashMap<String, u32>) -> Option<Prim> {
-    let meta = meta_for(
-        &EntityType::LwPolyline(pl.clone()),
-        insert_parent,
-        layer_colors,
-    );
+fn lw_polyline_prim(pl: &acadrust::entities::LwPolyline, insert_parent: &str, src: &SrcMeta, layer_colors: &std::collections::HashMap<String, u32>) -> Option<Prim> {
+    let meta = make_meta(&EntityType::LwPolyline(pl.clone()), src, insert_parent, layer_colors);
     let mut pts: Vec<f64> = Vec::new();
     let verts = &pl.vertices;
     if verts.is_empty() {
@@ -249,7 +270,8 @@ fn lw_polyline_prim(pl: &acadrust::entities::LwPolyline, insert_parent: &str, la
     }
     let n = verts.len();
     let seg_count = if pl.is_closed { n } else { n.saturating_sub(1) };
-    // helper: arc sampled between p0 and p1 with bulge
+    // helper: arc sampled between p0 and p1 with bulge, all points at `elev`
+    // (LwPolyline elevation, OCS z); WCS transform is applied at the end.
     fn sample_arc(
         x0: f64,
         y0: f64,
@@ -334,22 +356,33 @@ fn lw_polyline_prim(pl: &acadrust::entities::LwPolyline, insert_parent: &str, la
     }
 
     Some(Prim::Poly {
-        p: pts,
+        p: ocs_points_to_wcs(&pts, pl.normal),
         closed: pl.is_closed,
         meta,
     })
 }
+/// Map a flat [x,y,z,...] OCS point list to WCS using `to_wcs`.
+fn ocs_points_to_wcs(pts: &[f64], normal: Vector3) -> Vec<f64> {
+    let mut out = Vec::with_capacity(pts.len());
+    for c in pts.chunks_exact(3) {
+        let w = to_wcs(Vector3::new(c[0], c[1], c[2]), normal);
+        out.push(w.x);
+        out.push(w.y);
+        out.push(w.z);
+    }
+    out
+}
 
 /// Entities for elementary types; LwPolyline handled separately via
 /// bulge-aware POLY construction. Composites are exploded by the caller.
-pub fn prim_for(e: &EntityType, insert_parent: &str, src_tag: &str, layer_colors: &std::collections::HashMap<String, u32>) -> Option<Vec<Prim>> {
+pub fn prim_for(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_colors: &std::collections::HashMap<String, u32>) -> Option<Vec<Prim>> {
     if let EntityType::LwPolyline(pl) = e {
-        return lw_polyline_prim(pl, insert_parent, layer_colors).map(|p| vec![p]);
+        return lw_polyline_prim(pl, insert_parent, src, layer_colors).map(|p| vec![p]);
     }
     if let EntityType::Ellipse(ell) = e {
-        return ellipse_poly_prim(ell, insert_parent, layer_colors).map(|p| vec![p]);
+        return ellipse_poly_prim(ell, insert_parent, src, layer_colors).map(|p| vec![p]);
     }
-    elementary_prims(e, insert_parent, src_tag, layer_colors)
+    elementary_prims(e, insert_parent, src, layer_colors)
 }
 
 /// DXF $INSUNITS code -> human-readable name (Rust-side, since the Kotlin
@@ -383,10 +416,24 @@ pub fn ins_units_name(code: i16) -> &'static str {
     }
 }
 
+/// Push freshly produced prims through the global 2,000,000 cap: admission
+/// clips the batch to the remaining room and latches `truncated` once full
+/// (review item 3 - the limit must cover recursive emissions too).
+fn emit_with_limit(out: &mut Vec<Prim>, prims: Vec<Prim>, ctx: &mut EmitCtx) {
+    let n = ctx.admit(prims.len());
+    if n == 0 {
+        return;
+    }
+    if n >= prims.len() {
+        out.extend(prims);
+    } else {
+        out.extend(prims.into_iter().take(n));
+    }
+}
 /// Recursively walk one model-space entity:
 /// - elementary types -> `elementary_prims` (+ LwPolyline -> async POLY)
 /// - `Insert` -> `Insert::explode(&[entities_in_block])`, recursing up to
-///   `depth <= 16`; `src_tag` stays the outermost tag (per spec all
+///   `depth <= 16`; `src` stays the outermost source metadata (per spec all
 ///   descendants keep the INSERT's own handle, so only the parent prefix
 ///   grows: "<insert>/<inner>").
 /// - `Dimension` -> if `dimension.base().block_name` names a non-empty block
@@ -399,21 +446,22 @@ pub fn emit_walk(
     doc: &CadDocument,
     e: &EntityType,
     insert_parent: &str,
-    src_tag: &str,
+    src: &SrcMeta,
     out: &mut Vec<Prim>,
     unsupported: &mut std::collections::HashMap<String, usize>,
     depth: usize,
     layer_colors: &std::collections::HashMap<String, u32>,
+    ctx: &mut EmitCtx,
 ) {
     if depth > 16 {
         *unsupported
-            .entry(format!("DEPTH_EXCEEDED::{src_tag}"))
+            .entry(format!("DEPTH_EXCEEDED::{}", src.ty))
             .or_insert(0) += 1;
         return;
     }
     // Elementary types + LwPolyline handled before any explode attempt.
-    if let Some(prims) = prim_for(e, insert_parent, src_tag, layer_colors) {
-        out.extend(prims);
+    if let Some(prims) = prim_for(e, insert_parent, src, layer_colors) {
+        emit_with_limit(out, prims, ctx);
         return;
     }
     match e {
@@ -427,6 +475,16 @@ pub fn emit_walk(
             } else {
                 format!("{insert_parent}/{h}")
             };
+            // Review item 5: cycle detection by block expansion path. A block
+            // already being expanded higher in this chain (A -> B -> A) is a
+            // reference cycle and must be cut; separate branches reusing the
+            // same block are fine because leave_block pops the name afterwards.
+            if !ctx.enter_block(&insert.block_name) {
+                *unsupported
+                    .entry(format!("CYCLE::{}", insert.block_name))
+                    .or_insert(0) += 1;
+                return;
+            }
             let block_entities: Vec<EntityType> =
                 doc.entities_in_block(&insert.block_name).cloned().collect();
             // Explode modelling: acadrust's Insert::explode applies the
@@ -435,9 +493,10 @@ pub fn emit_walk(
             // parent's handle prefix so handles stay "<insert>/<inner>".
             let exploded_children = insert.explode(&block_entities);
             for child in &exploded_children {
-                emit_walk(doc, child, &parent, src_tag, out, unsupported, depth + 1, layer_colors);
+                emit_walk(doc, child, &parent, src, out, unsupported, depth + 1, layer_colors, ctx);
             }
-        }
+            ctx.leave_block();
+}
         EntityType::Dimension(dimension) => {
             // Spec 5.1: prefer the ready-made anonymous block (e.g. *D12).
             let block_name = &dimension.base().block_name;
@@ -448,7 +507,7 @@ pub fn emit_walk(
                 for child in &block_entities {
                     // All descendants get the dimension's own handle per spec
                     // so tapping any of them selects the whole dimension.
-                    emit_walk_dim(doc, child, &dim_handle, src_tag, out, unsupported, depth + 1, layer_colors);
+                    emit_walk_dim(doc, child, &dim_handle, src, out, unsupported, depth + 1, layer_colors, ctx);
                 }
             } else {
                 let exploded = e.explode();
@@ -457,7 +516,7 @@ pub fn emit_walk(
                     return;
                 }
                 for part in &exploded {
-                    emit_walk(doc, part, insert_parent, src_tag, out, unsupported, depth + 1, layer_colors);
+                    emit_walk(doc, part, insert_parent, src, out, unsupported, depth + 1, layer_colors, ctx);
                 }
             }
         }
@@ -468,7 +527,7 @@ pub fn emit_walk(
                 return;
             }
             for part in &exploded {
-                emit_walk(doc, part, insert_parent, src_tag, out, unsupported, depth + 1, layer_colors);
+                emit_walk(doc, part, insert_parent, src, out, unsupported, depth + 1, layer_colors, ctx);
             }
         }
     }
@@ -481,34 +540,43 @@ fn emit_walk_dim(
     doc: &CadDocument,
     e: &EntityType,
     dim_handle: &str,
-    src_tag: &str,
+    src: &SrcMeta,
     out: &mut Vec<Prim>,
     unsupported: &mut std::collections::HashMap<String, usize>,
     depth: usize,
     layer_colors: &std::collections::HashMap<String, u32>,
+    ctx: &mut EmitCtx,
 ) {
     if depth > 16 {
         *unsupported
-            .entry(format!("DEPTH_EXCEEDED::{src_tag}"))
+            .entry(format!("DEPTH_EXCEEDED::{}", src.ty))
             .or_insert(0) += 1;
         return;
     }
-    if let Some(mut prims) = prim_for(e, "", src_tag, layer_colors) {
+    if let Some(mut prims) = prim_for(e, "", src, layer_colors) {
         for p in &mut prims {
             set_prim_handle(p, dim_handle);
         }
-        out.extend(prims);
+        emit_with_limit(out, prims, ctx);
         return;
     }
     if let EntityType::Insert(insert) = e {
         // Nested INSERT inside a DIMENSION anonymous block (arrow heads,
         // marker circles) must be expanded, not treated as unsupported.
+        // Cycle guard identical to emit_walk's Insert branch (review item 5).
+        if !ctx.enter_block(&insert.block_name) {
+            *unsupported
+                .entry(format!("CYCLE::{}", insert.block_name))
+                .or_insert(0) += 1;
+            return;
+        }
         let block_entities: Vec<EntityType> =
             doc.entities_in_block(&insert.block_name).cloned().collect();
         let exploded_children = insert.explode(&block_entities);
         for child in &exploded_children {
-            emit_walk_dim(doc, child, dim_handle, src_tag, out, unsupported, depth + 1, layer_colors);
+            emit_walk_dim(doc, child, dim_handle, src, out, unsupported, depth + 1, layer_colors, ctx);
         }
+        ctx.leave_block();
         return;
     }
     let exploded = e.explode();
@@ -517,7 +585,7 @@ fn emit_walk_dim(
         return;
     }
     for part in &exploded {
-        emit_walk_dim(doc, part, dim_handle, src_tag, out, unsupported, depth + 1, layer_colors);
+        emit_walk_dim(doc, part, dim_handle, src, out, unsupported, depth + 1, layer_colors, ctx);
     }
 }
 
@@ -565,32 +633,32 @@ pub fn build_scene(doc: &CadDocument) -> Scene {
     let mut prims = Vec::new();
     let mut counts = std::collections::HashMap::new();
     let mut unsupported = std::collections::HashMap::new();
-    let mut truncated = false;
-    let limit = 2_000_000usize;
-
+    let mut ctx = EmitCtx::new();
     let layers = scene_layers(doc);
     // name -> resolved color 0xRRGGBB, used to resolve entity `ByLayer`.
     let layer_colors: std::collections::HashMap<String, u32> =
         layers.iter().map(|l| (l.name.clone(), l.color)).collect();
 
     for e in doc.model_space_entities() {
-        if prims.len() >= limit {
-            truncated = true;
+        if ctx.truncated {
             break;
         }
         let tag = type_tag(e);
         *counts.entry(tag.clone()).or_insert(0) += 1;
+        let src = SrcMeta::of(e);
         emit_walk(
             doc,
             e,
             "",
-            &tag,
+            &src,
             &mut prims,
             &mut unsupported,
             0,
             &layer_colors,
+            &mut ctx,
         );
     }
+    let truncated = ctx.truncated;
 
     // Bounds from the produced primitives (spec 5.1: computed across prims).
     let mut bounds = [0.0f64; 6]; // minx,miny,minz,maxx,maxy,maxz
@@ -660,9 +728,10 @@ fn prim_points(p: &Prim) -> Vec<[f64; 3]> {
 pub fn ellipse_poly_prim(
     ell: &acadrust::entities::Ellipse,
     insert_parent: &str,
+    src: &SrcMeta,
     layer_colors: &std::collections::HashMap<String, u32>,
 ) -> Option<Prim> {
-    let meta = meta_for(&EntityType::Ellipse(ell.clone()), insert_parent, layer_colors);
+    let meta = make_meta(&EntityType::Ellipse(ell.clone()), src, insert_parent, layer_colors);
     let a = ell.major_axis.length();
     let b = ell.minor_axis_length();
     let px = ell.major_axis.length().max(1e-12);

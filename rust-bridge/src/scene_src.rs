@@ -52,21 +52,24 @@ impl EmitCtx {
             block_path: Vec::new(),
         }
     }
-    /// Account for `n` freshly produced prims; return `false` (and set
-    /// `truncated`) once the cap is exceeded so callers can bail out early.
-    pub fn admit(&mut self, n: usize) -> bool {
-        if self.truncated {
-            return false;
-        }
-        let total = self.prims_emitted + n;
-        if total >= self.limit {
-            self.prims_emitted = self.limit;
-            self.truncated = true;
-            return false;
-        }
-        self.prims_emitted = total;
-        true
+    /// Account for `n` freshly produced prims, clipping to the remaining room.
+/// Returns how many of the `n` may actually be emitted. Once the 2,000,000
+/// cap is hit, `truncated` latches on and further admissions return 0 so the
+/// recursive walk can stop immediately (review item 3).
+pub fn admit(&mut self, n: usize) -> usize {
+    if self.truncated {
+        return 0;
     }
+    let room = self.limit - self.prims_emitted;
+    if n >= room {
+        self.prims_emitted = self.limit;
+        self.truncated = true;
+        room
+    } else {
+        self.prims_emitted += n;
+        n
+    }
+}
     /// Push a block name onto the expansion path, returning `false` when the
     /// name already appears in the current chain (cycle).
     pub fn enter_block(&mut self, name: &str) -> bool {
