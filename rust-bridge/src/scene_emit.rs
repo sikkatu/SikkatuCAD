@@ -663,10 +663,17 @@ pub fn scene_layers(doc: &CadDocument) -> Vec<LayerInfo> {
 /// `bounds` computed from produced prims (spec: "по примитивам") and
 /// `declared_bounds` straight from the header $EXTMIN/$EXTMAX.
 pub fn build_scene(doc: &CadDocument) -> Scene {
+    build_scene_limited(doc, 2_000_000)
+}
+/// Same as `build_scene` but with a custom primitive cap — used to exercise
+/// the global limit (review item 3) without allocating two million prims;
+/// production code always uses the spec's 2,000,000.
+pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
     let mut prims = Vec::new();
     let mut counts = std::collections::HashMap::new();
     let mut unsupported = std::collections::HashMap::new();
     let mut ctx = EmitCtx::new();
+    ctx.limit = max_prims;
     let layers = scene_layers(doc);
     // name -> resolved color 0xRRGGBB, used to resolve entity `ByLayer`.
     let layer_colors: std::collections::HashMap<String, u32> =
