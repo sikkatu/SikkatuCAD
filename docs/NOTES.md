@@ -3,6 +3,46 @@
 Runtime findings, sizes, and timings recorded while working under the Studio
 spec. Newest entries on top.
 
+## 2026-11-28 — Phase 2 review items 1,2,3,5,9: SrcMeta/EmitCtx refactor + new tests
+Commits since item 6/4:
+- 4c45def (items 1,2,3,5): `to_wcs()` (arbitrary axis) wired into CIRCLE/ARC
+center, POINT location, TEXT/MTEXT insertion, Solid for corners; LwPolyline
+points through `ocs_points_to_wcs()`. `SrcMeta` captured BEFORE explode
+(`inherit_common()` nulls handle) and threaded through emit/prim_for;
+`combine_handle` joins '<INSERT>/<CHILD>' chains; `EmitCtx.admit()` enforces
+the 2,000,000 prim cap at every emission (recursive walks cannot bypass),
+`enter_block`/`leave_block` catch cycles as `CYCLE::<block>` in unsupported.
+- e1467c2 (item 2 tail): per-child SrcMeta for block children using `i % n_block`
+so MINSERT arrays stay deterministic.
+- 80a0afd (item 9): tests/scene_wcs.rs (4), tests/scene_insert.rs (3, incl.
+build_scene_limited cap test + self-referencing block CYCLE case).
+- 2d4791d, 392c6a1 (items 7,8): CI fetch_samples.py with SHA-256 hard-fail
+before `cargo test`; mep_histogram became real regression test (asserts
+unsupported == {OLE2FRAME: 2} on 4 Sonsbeek DWGs; INSERT count stays 48,
+DIMENSION 16 per spec 5.4); no more silent fixture skips in tests/scene.rs.
+- a287fe7 (item 12): tests/scene_color.rs (ByLayer resolution, ACI/RGB passthrough,
+ByBlock/None fallback to white, missing layer fallback).
+- bcf3ccc (items 13,14): tests/scene_meta.rs (bounds from prims vs declared_bounds
+from header; counts are source entity counts not prim counts);
+declared_bounds returns None on the default sentinels.
+- 5f2aa72 (item 16): pin dependency versions exactly (acadrust =0.5.5, serde_json =1.0.151,
+jni =0.21.1).
+- 0222ca6 (items 9,11): tests/scene_dimension.rs (DIMENSION block-first order,
+all descendants share dimension handle even for the explode fallback).
+- d568d43 (item 9 curves): tests/scene_curves.rs (ELLIPSE/bulge sampling on the
+true analytic curve, SPLINE unbroken POLY); new `spline_poly_prim()` evaluates
+the real NURBS via de Boor (weights through homogeneous coords) instead of
+acadrust explode_spline (which loses the curve).
+WCS semantics confirmed from acadrust 0.5.5 source: `transform_*` keep entity
+coords in the local OCS of each entity's `normal`, so a one-shot `to_wcs`
+in `elementary_prims` is safe for both top-level entities and exploded
+INSERT descendants (no double transform). `transform_line`/`transform_point`
+do NOT re-derive an OCS; the reader stores OCS coordinates + normal directly.
+Test count after this round: 25 Rust tests green (cargo test --release 13 suites).
+— Remaining work before Phase 2 sign-off: golden tests vs old Kotlin parser (item 10), 
+Part 5 API surface (items 17-21: cb_call/cb_call_bytes + api.rs + JNI + CadBridge.kt + SceneLoader.kt + Kotlin data classes),
+and final Part 6 report.
+
 ## 2026-11-26 — Phase 2 review item 6: ELLIPSE/INSERT in unsupported FIXED
 
 Root causes (diagnosed on `SONSBEEK-BG Water+Gas+CV.dwg`):
