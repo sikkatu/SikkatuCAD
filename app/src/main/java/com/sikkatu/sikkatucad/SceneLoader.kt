@@ -1,0 +1,165 @@
+package com.sikkatu.sikkatucad
+
+import android.content.Context
+import android.net.Uri
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Loads a drawing through the shared Rust bridge session (spec 5.3.2).
+ *
+ * The session stays open after loading — translation panel and future
+ * edit/view calls reuse it (`currentSession`), only an explicit close or the
+ * next file open releases it.
+ */
+object SceneLoader {
+
+    data class LoadedScene(
+        val document: DxfDocument,
+        val sessionId: Long,
+        val sourceFormat: String,
+        val truncated: Boolean
+    )
+
+    /** Copy [uri] to the cache dir, open the bridge and build the scene. */
+    fun load(context: Context, uri: Uri, fileName: String): Result<LoadedScene> = runCatching {
+        val ext = fileName.substringAfterLast('.', "dwg")
+        val tmp = File(context.cacheDir, "scene_src.$ext")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            tmp.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("cannot read $uri")
+
+        val sessionId = CadBridge.open(tmp.absolutePath).getOrThrow()
+        val format = CadBridge.sourceFormat(sessionId).getOrDefault("dxf")
+        val reply = CadBridge.call(
+            sessionId,
+            JSONObject().put("op", "scene").put("session", sessionId)
+        ).getOrThrow()
+
+        LoadedScene(
+            document = fromSceneJson(fileName, reply),
+            sessionId = sessionId,
+            sourceFormat = format,
+            truncated = reply.optBoolean("truncated", false)
+        )
+    }
+
+    /** Map the Rust `Scene` JSON (spec 5.1) to a Kotlin `DxfDocument`. */
+    fun fromSceneJson(fileName: String, scene: JSONObject): DxfDocument {
+        val prims = scene.optJSONArray("prims") ?: org.json.JSONArray()
+        val entities = ArrayList<DxfEntity>(prims.length())
+        for (i in 0 until prims.length()) {
+            val p = prims.getJSONObject(i)
+            val handle = p.optString("h").takeIf { it.isNotBlank() }
+            val guid = p.optString("g").takeIf { it.isNotBlank() }
+            val layer = p.optString("l").takeIf { it.isNotBlank() }
+            when (p.optString("k")) {
+                "LINE" -> {
+                    val v = p.getJSONArray("p")
+                    entities += DxfLine(
+                        start = Point2(v.getDouble(0), v.getDouble(1)),
+                        end = Point2(v.getDouble(3), v.getDouble(4)),
+                        layer = layer
+                    )
+                }
+                "POLY" -> {
+                    val v = p.getJSONArray("p")
+                    val pts = ArrayList<Point2>(v.length() / 3)
+                    for (k in 0 until v.length() step 3) {
+                        pts += Point2(v.getDouble(k), v.getDouble(k + 1))
+                    }
+                    entities += DxfPolyline(
+                        points = pts,
+                        closed = p.optBoolean("closed", false),
+                        layer = layer
+                    )
+                }
+                "CIRCLE" -> {
+                    val c = p.getJSONArray("c")
+                    entities += DxfCircle(
+                        center = Point2(c.getDouble(0), c.getDouble(1)),
+                        radius = p.getDouble("r"),
+                        layer = layer
+                    )
+                }
+                "ARC" -> {
+                    val c = p.getJSONArray("c")
+                    entities += DxfArc(
+                        center = Point2(c.getDouble(0), c.getDouble(1)),
+                        radius = p.getDouble("r"),
+                        startAngle = p.getDouble("a0"),
+                        endAngle = p.getDouble("a1"),
+                        layer = layer
+                    )
+                }
+                "TEXT" -> {
+                    val v = p.getJSONArray("p")
+                    entities += DxfText(
+                        position = Point2(v.getDouble(0), v.getDouble(1)),
+                        text = p.optString("s"),
+                        height = p.optDouble("h", 1.0),
+                        layer = layer,
+                        rotationDegrees = p.optDouble("rot", 0.0),
+                        dxfType = p.optString("k"),
+                        handle = handle,
+                        guid = guid
+                    )
+                }
+                "POINT" -> {
+                    val v = p.getJSONArray("p")
+                    entities += DxfPoint(
+                        position = Point3(v.getDouble(0), v.getDouble(1), v.getDouble(2)),
+                        layer = layer,
+                        handle = handle,
+                        guid = guid
+                    )
+                }
+                "FACE" -> {
+                    val v = p.getJSONArray("p")
+                    val pts = ArrayList<Point3>(v.length() / 3)
+                    for (k in 0 until v.length() step 3) {
+                        pts += Point3(v.getDouble(k), v.getDouble(k + 1), v.getDouble(k + 2))
+                    }
+                    entities += DxfFace(
+                        points = pts,
+                        filled = p.optBoolean("fill", false),
+                        invisibleMask = p.optInt("inv", 0),
+                        layer = layer,
+                        handle = handle,
+                        guid = guid
+                    )
+                }
+            }
+        }
+
+        val layersArr = scene.optJSONArray("layers") ?: org.json.JSONArray()
+        val layerInfos = ArrayList<DxfLayerInfo>(layersArr.length())
+        for (i in 0 until layersArr.length()) {
+            val l = layersArr.getJSONObject(i)
+            layerInfos += DxfLayerInfo(
+                name = l.optString("name"),
+                lineType = l.optString("type").takeIf { it.isNotBlank() },
+                isOff = l.optBoolean("off", false),
+                isFrozen = l.optBoolean("frozen", false)
+            )
+        }
+
+        val declaredBounds = scene.optJSONArray("declared_bounds")?.let { b ->
+            if (b.length() >= 6) {
+                RectBounds(b.getDouble(0), b.getDouble(1), b.getDouble(3), b.getDouble(4))
+            } else null
+        }
+
+        return DxfDocument(
+            fileName = fileName,
+            entities = entities,
+            units = scene.optString("units").takeIf { it.isNotBlank() },
+            declaredBounds = declaredBounds,
+            layerInfos = layerInfos,
+            metadata = mapOf(
+                "counts" to scene.optJSONObject("counts")?.toString().orEmpty(),
+                "unsupported" to scene.optJSONObject("unsupported")?.toString().orEmpty()
+            )
+        )
+    }
+}

@@ -6,7 +6,9 @@ data class GeometrySelection(
     val start: Point2,
     val end: Point2,
     val layer: String?,
-    val kind: String
+    val kind: String,
+    val handle: String? = null,
+    val guid: String? = null
 )
 
 data class Point2(
@@ -24,8 +26,12 @@ data class DxfLayerInfo(
 
 sealed interface DxfEntity {
     val layer: String?
+    /** Original DXF handle (uppercase hex, no 0x) or null; for INSERT
+     * descendants this is "<insert>/<child>" per spec 5.1. */
+    val handle: String? get() = null
+    /** GUID from SKT XDATA or null. */
+    val guid: String? get() = null
 }
-
 data class DxfLine(
     val start: Point2,
     val end: Point2,
@@ -59,7 +65,29 @@ data class DxfText(
     override val layer: String?,
     val rotationDegrees: Double = 0.0,
     val dxfType: String = "TEXT",
-    val sourceHandle: String? = null
+    override val handle: String? = null,
+    override val guid: String? = null
+) : DxfEntity {
+    /** Compatibility alias (used by DxfLosslessEditor). */
+    val sourceHandle: String? get() = handle
+}
+/** 3D point (scene coordinate, WCS, spec 5.3). */
+data class Point3(val x: Double, val y: Double, val z: Double)
+/** Scene POINT primitive (review item 20 / spec 5.3). */
+data class DxfPoint(
+    val position: Point3,
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
+) : DxfEntity
+/** Scene FACE primitive (SOLID filled / 3DFACE / mesh faces; spec 5.3). */
+data class DxfFace(
+    val points: List<Point3>,
+    val filled: Boolean,
+    val invisibleMask: Int,
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
 
 data class DxfDocument(
@@ -130,6 +158,16 @@ data class RectBounds(
                     is DxfText -> {
                         xs += entity.position.x
                         ys += entity.position.y
+                    }
+                    is DxfPoint -> {
+                        xs += entity.position.x
+                        ys += entity.position.y
+                    }
+                    is DxfFace -> {
+                        entity.points.forEach {
+                            xs += it.x
+                            ys += it.y
+                        }
                     }
                 }
             }

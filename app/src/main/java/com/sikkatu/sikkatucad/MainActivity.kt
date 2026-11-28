@@ -1166,6 +1166,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                 is DxfCircle -> entity.copy(center = scalePoint(entity.center), radius = entity.radius * scale)
                 is DxfArc -> entity.copy(center = scalePoint(entity.center), radius = entity.radius * scale)
                 is DxfText -> entity.copy(position = scalePoint(entity.position), height = entity.height * scale)
+                // Spec 5.3.5: DxfPoint/DxfFace are not manually edited yet.
+                else -> entity
             }
         }
         return document.copy(
@@ -1862,6 +1864,8 @@ private fun showCreateRectangleDialog(document: DxfDocument) {
             is DxfArc -> arrayOf(getString(R.string.s0280) to entity.center.x.toString(), getString(R.string.s0281) to entity.center.y.toString(), getString(R.string.s0282) to entity.radius.toString(), getString(R.string.s0283) to entity.startAngle.toString(), getString(R.string.s0284) to entity.endAngle.toString(), getString(R.string.s0214) to (entity.layer ?: "0"))
             is DxfText -> arrayOf("X" to entity.position.x.toString(), "Y" to entity.position.y.toString(), getString(R.string.s0293) to entity.text, getString(R.string.s0269) to entity.height.toString(), getString(R.string.s0214) to (entity.layer ?: "0"))
             is DxfPolyline -> arrayOf(getString(R.string.s0285) to entity.points.joinToString(";") { "${it.x},${it.y}" }, getString(R.string.s0286) to if (entity.closed) "1" else "0", getString(R.string.s0214) to (entity.layer ?: "0"))
+            // Spec 5.3.5: DxfPoint/DxfFace have no editable fields yet.
+            else -> emptyArray()
         }
         val form = editForm(*fields)
         AlertDialog.Builder(this)
@@ -1896,6 +1900,8 @@ private fun showCreateRectangleDialog(document: DxfDocument) {
                         val pts = parsePointList(form.valueAt(getString(R.string.s0285))).ifEmpty { entity.points }
                         entity.copy(points = pts, closed = form.valueAt(getString(R.string.s0286)) == "1", layer = form.valueAt(getString(R.string.s0214)).ifBlank { entity.layer ?: "0" })
                     }
+                    // Spec 5.3.5: DxfPoint/DxfFace edits come later.
+                    else -> entity
                 }
                 val updated = document.entities.toMutableList()
                 updated[selection.entityIndex] = updatedEntity
@@ -1977,6 +1983,8 @@ private fun showCreateRectangleDialog(document: DxfDocument) {
             is DxfCircle -> entity.copy(center = move(entity.center))
             is DxfArc -> entity.copy(center = move(entity.center))
             is DxfText -> entity.copy(position = move(entity.position))
+            // Spec 5.3.5: DxfPoint/DxfFace snapping/offsets come later.
+            else -> entity
         }
     }
 

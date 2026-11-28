@@ -319,6 +319,40 @@ class DxfCanvasView @JvmOverloads constructor(
                     textPaint.color = textColorForLayer(entity.layer)
                     drawOrientedText(canvas, entity, p.first, p.second)
                 }
+                // Spec 5.3.5: DxfPoint — 6px cross; DxfFace — XY polygon,
+                // layer color with alpha when filled, outline minus the
+                // invisible edges otherwise.
+                is DxfPoint -> {
+                    val (cx, cy) = mapPoint(Point2(entity.position.x, entity.position.y), viewBounds, baseScale)
+                    val paint = paintForLayer(entity.layer)
+                    canvas.drawLine(cx - 3f, cy, cx + 3f, cy, paint)
+                    canvas.drawLine(cx, cy - 3f, cx, cy + 3f, paint)
+                }
+                is DxfFace -> {
+                    val paint = paintForLayer(entity.layer)
+                    if (entity.points.isEmpty()) return@forEach
+                    val mapped = entity.points.map { mapPoint(Point2(it.x, it.y), viewBounds, baseScale) }
+                    val path = android.graphics.Path().apply {
+                        moveTo(mapped.first().first, mapped.first().second)
+                        for (i in 1 until mapped.size) lineTo(mapped[i].first, mapped[i].second)
+                        close()
+                    }
+                    if (entity.filled) {
+                        val fillPaint = android.graphics.Paint(paint).apply {
+                            alpha = (alpha * 0.5f).toInt().coerceIn(0, 255)
+                            style = android.graphics.Paint.Style.FILL
+                        }
+                        canvas.drawPath(path, fillPaint)
+                    } else {
+                        val edgeCount = entity.points.size.coerceAtMost(4)
+                        for (edge in 0 until edgeCount) {
+                            if ((entity.invisibleMask shr edge) and 1 == 1) continue
+                            val a = mapped[edge]
+                            val b = mapped[(edge + 1) % mapped.size]
+                            canvas.drawLine(a.first, a.second, b.first, b.second, paint)
+                        }
+                    }
+                }
             }
         }
         drawSelectionOverlay(canvas, viewBounds, baseScale)
@@ -548,9 +582,11 @@ class DxfCanvasView @JvmOverloads constructor(
                 textPaint.color = textColorForLayer(entity.layer)
                 drawOrientedText(canvas, entity, p.first, p.second)
             }
+            // Spec 5.3.5: DxfPoint/DxfFace render only in onDraw; this is the
+            // legacy preview path.
+            else -> Unit
         }
     }
-
     private fun drawOrientedText(canvas: Canvas, entity: DxfText, x: Float, y: Float) {
         if (abs(entity.rotationDegrees) < 0.1) {
             canvas.drawText(entity.text, x, y, textPaint)

@@ -384,9 +384,13 @@ class DocumentParser(private val activity: MainActivity) {
                     entity.layer,
                     entity.rotationDegrees + rotationDeg,
                     entity.dxfType,
-                    entity.sourceHandle
+                    entity.handle,
+                    entity.guid
                 )
             }
+            // Spec 5.3.5: DxfPoint/DxfFace are not manually editable yet —
+            // pass them through unchanged everywhere outside onDraw.
+            else -> entity
         }
     }
 
@@ -718,7 +722,7 @@ class DocumentParser(private val activity: MainActivity) {
             layer = block.single("8"),
             rotationDegrees = rotation,
             dxfType = type,
-            sourceHandle = block.single("5")
+            handle = block.single("5")
         )
     }
 
