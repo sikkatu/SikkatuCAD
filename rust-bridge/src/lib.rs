@@ -345,3 +345,78 @@ fn type_name_of(e: &EntityType) -> String {
     }
 }
 pub mod scene_src;
+
+// Spec 5.2: single JSON-based entry point for every future caller (JNI now,
+// HTTP/CLI later). ByteBuf carries arbitrary binary payloads (PNG/GLB) out.
+pub mod api;
+
+/// Opaque binary buffer returned by `cb_call_bytes` (WRITE-ONLY for callers):
+/// `{ptr,len}` pair; free via `cb_free_bytes`.
+#[repr(C)]
+pub struct ByteBuf {
+    pub ptr: *mut u8,
+    pub len: usize,
+}
+
+impl ByteBuf {
+    fn from_vec(v: Vec<u8>) -> Self {
+        let boxed = v.into_boxed_slice();
+        let len = boxed.len();
+        let ptr = Box::into_raw(boxed) as *mut u8;
+        ByteBuf { ptr, len }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cb_free_bytes(buf: ByteBuf) {
+    if buf.ptr.is_null() || buf.len == 0 {
+        return;
+    }
+    unsafe {
+        drop(Vec::from_raw_parts(buf.ptr, buf.len, buf.len));
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_char {
+    let req = match cstr_to_string(request) {
+        Ok(s) => s,
+        Err(msg) => return make_err(&msg),
+    };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        with_sessions(|sessions| {
+            let session = sessions
+                .get_mut(&session_id)
+                .ok_or_else(|| {
+                    (
+                        "no_session".to_string(),
+                        format!("unknown session {session_id}"),
+                    )
+                })?;
+            api::dispatch(&req, session_id, &session.doc)
+        })
+    }));
+    // Response envelope (spec 5.2): {"ok":true,"data":...} or
+    // {"ok":false,"error":{"code","msg"}}, one JSON string either way.
+    let json = match result {
+        Ok(Ok(data)) => serde_json::json!({"ok": true, "data": data}).to_string(),
+        Ok(Err((code, msg))) => {
+            serde_json::json!({"ok": false, "error": {"code": code, "msg": msg}}).to_string()
+        }
+        Err(_) => {
+            serde_json::json!({"ok": false, "error": {"code": "panic", "msg": "panic in cb_call"}})
+                .to_string()
+        }
+    };
+    CString::new(json).unwrap().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn cb_call_bytes(session_id: u64, request: *const c_char) -> ByteBuf {
+    let _ = session_id;
+    let _ = request;
+    // Binary ops (PNG/GLB/…) are wired up in later phases; return an empty
+    // buffer for now so Android callers get a valid (but zero-length) ByteBuf
+    // instead of an unchecked pointer. JSON errors must go through cb_call.
+    ByteBuf::from_vec(Vec::new())
+}
