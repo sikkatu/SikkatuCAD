@@ -81,6 +81,61 @@ fn insert_cycle_is_detected_not_recursed() {
 }
 
 #[test]
+fn insert_rot30_scale_mirror_two_level_nest_matches_manual_math() {
+    // Review item 9 (INSERT rot30 + scale(2,-1) + 2-level nest vs reference:
+    // tolerance 1e-6). Fixture: line (0,0)-(1,0) in leaf block B1; B2 holds an
+    // INSERT of B1 at (1,1); a top-level INSERT of B2 with rotation 30deg,
+    // scale (2,-1) and insert_point (10,5,0).
+    // Manual math (world = T * Rz(30) * S * p, acadrust get_transform()):
+    //   scale:    (0,0)->(0,0)   (1,0)->(2,0)
+    //   B1 at (1,1): -> (1,1)    (2,1)
+    //   scale(2,-1): -> (2,-1)   (4,-1)
+    //   rot 30deg:   -> (2c+1s, -2s+1c) = (2.232050807568877, 0.13397459622)
+    //                -> (4c+1s, -4s+1c) = (3.96410161513768,  1.13397459622)
+    //   + (10,5):    -> (12.232050807568877, 5.13397459622)
+    //                -> (13.96410161513768,  6.13397459622)
+    let mut doc = CadDocument::new();
+    build_block(
+        &mut doc,
+        "B1",
+        vec![EntityType::Line(Line::from_coords(0.0, 0.0, 0.0, 1.0, 0.0, 0.0))],
+    );
+    build_block(
+        &mut doc,
+        "B2",
+        vec![EntityType::Insert(Insert::new("B1", Vector3::new(1.0, 1.0, 0.0)))],
+    );
+    let mut top = Insert::new("B2", Vector3::new(10.0, 5.0, 0.0));
+    top.rotation = 30.0f64.to_radians();
+    top.set_x_scale(2.0);
+    top.set_y_scale(-1.0);
+    top.common.handle = Handle::new(0x30);
+    doc.add_entity(EntityType::Insert(top)).expect("add top insert");
+    let scene = build_scene(&doc);
+    assert_eq!(scene.prims.len(), 1, "one LINE expected out of two-level nest");
+    let p: [f64; 6] = match &scene.prims[0] {
+        Prim::Line { p, .. } => *p,
+        other => panic!("expected LINE, got {other:?}"),
+    };
+    let expected = [
+        12.232050807568877,
+        5.133974596223092,
+        0.0,
+        13.964101615137754,
+        6.133974596223092,
+        0.0,
+    ];
+    for i in 0..6 {
+        assert!(
+            (p[i] - expected[i]).abs() < 1e-6,
+            "coordinate {i} off manual math: got {} expected {}",
+            p[i],
+            expected[i]
+        );
+    }
+}
+
+#[test]
 fn global_prim_limit_truncates_and_latches() {
     let mut doc = CadDocument::new();
     for i in 0..50 {
