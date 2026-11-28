@@ -23,11 +23,21 @@ fn read_dwg(path: &std::path::Path) -> CadDocument {
     }
 }
 
-fn sweep_dir(root: &std::path::Path, label: &str) -> usize {
-    let mut files_processed = 0usize;
+struct FileHist {
+    name: String,
+    prims: usize,
+    counts: std::collections::HashMap<String, usize>,
+    unsupported: std::collections::HashMap<String, usize>,
+}
+
+fn sweep_dir(root: &std::path::Path, label: &str) -> Vec<FileHist> {
+    let mut files = Vec::new();
     if !root.exists() {
-        eprintln!("[{label}] fixtures not present — skipping");
-        return 0;
+        panic!(
+            "[{label}] fixtures not present. Run the CI fetch step first: \
+             python3 tests/data/fetch_samples.py tests/data \
+             (review item 7: tests must hard-fail on missing fixtures, never skip silently)"
+        );
     }
     for entry in std::fs::read_dir(root).unwrap() {
         let entry = entry.unwrap();
@@ -51,9 +61,14 @@ fn sweep_dir(root: &std::path::Path, label: &str) -> usize {
         println!(
             "[{label}] {name}: prims={prims} counts={counts:?} unsupported={unsupported:?}"
         );
-        files_processed += 1;
+        files.push(FileHist {
+            name,
+            prims,
+            counts,
+            unsupported,
+        });
     }
-    files_processed
+    files
 }
 
 #[test]
@@ -61,9 +76,36 @@ fn mep_histogram_sweeps_real_dwg_fixtures() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
     let mep = root.join("mep_dwg");
     let roundtrip = root.join("roundtrip");
-    let n1 = sweep_dir(&mep, "mep_dwg");
-    let n2 = sweep_dir(&roundtrip, "roundtrip");
-    // At least one DWG should have been processed when fixtures are present;
-    // otherwise the `skipping` branch fired above and that's fine too.
-    println!("mep_histogram done: {n1} mep_dwg files, {n2} roundtrip files");
+    let mep_files = sweep_dir(&mep, "mep_dwg");
+    let roundtrip_files = sweep_dir(&roundtrip, "roundtrip");
+    // Review item 8: this is a real regression test now. The four Sonsbeek
+    // MEP drawings must process with exactly OLE2FRAME in unsupported
+    // (spec 5.4: "единственная нерисуемая сущность — Ole2Frame ... по 2 штуки
+    // в каждом файле"), 2 per file, while INSERT (48) and DIMENSION (16),
+    // documented in 5.4, must expand into primitives rather than falling
+    // into unsupported (items 2, 6).
+    assert_eq!(mep_files.len(), 4, "all four Sonsbeek MEP DWG fixtures must be processed");
+    for f in &mep_files {
+        assert!(
+            f.unsupported.len() == 1 &&
+                f.unsupported.contains_key("OLE2FRAME") &&
+                f.unsupported["OLE2FRAME"] == 2,
+            "{}: unsupported must be exactly {{OLE2FRAME: 2}} (spec 5.4), got {:?}",
+            f.name, f.unsupported
+        );
+        assert_eq!(
+            f.counts.get("INSERT").copied().unwrap_or(0), 48,
+            "{}: INSERT source count must stay 48 (spec 5.4)", f.name
+        );
+        assert_eq!(
+            f.counts.get("DIMENSION").copied().unwrap_or(0), 16,
+            "{}: DIMENSION source count must stay 16 (spec 5.4)", f.name
+        );
+        assert!(f.prims > 0, "{}: must yield scene primitives", f.name);
+    }
+    println!(
+        "mep_histogram done: {} mep_dwg files, {} roundtrip files",
+        mep_files.len(),
+        roundtrip_files.len()
+    );
 }
