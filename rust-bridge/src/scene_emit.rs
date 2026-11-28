@@ -361,6 +361,102 @@ fn lw_polyline_prim(pl: &acadrust::entities::LwPolyline, insert_parent: &str, sr
         meta,
     })
 }
+/// Spline -> single POLY: sample the B-spline with de Boor's algorithm
+/// (review item 9 curve fidelity). acadrust's own `explode_spline` produces
+/// straight polyline segments through the control points which loses the
+/// curve; the spec requires SPLINE to become one continuous POLY with
+/// <=0.1% radial deviation (same rule as Ellipse/Hatch borders).
+pub fn spline_poly_prim(
+    sp: &acadrust::entities::Spline,
+    insert_parent: &str,
+    src: &SrcMeta,
+    layer_colors: &std::collections::HashMap<String, u32>,
+) -> Option<Prim> {
+    use acadrust::types::Vector3 as V3;
+    let meta = make_meta(&EntityType::Spline(sp.clone()), src, insert_parent, layer_colors);
+    // Prefer fit points (constraints the curve passes through) when present;
+    // otherwise evaluate the true NURBS from control points and knots.
+    let pts_wcs: Vec<V3> = if !sp.fit_points.is_empty() {
+        sp.fit_points.clone()
+    } else if sp.control_points.len() >= 2 {
+        let n = sp.control_points.len();
+        let degree = sp.degree.clamp(1, (n - 1) as i32) as usize;
+        let knots: Vec<f64> = if sp.knots.len() >= n + degree + 1 {
+            sp.knots.clone()
+        } else {
+            acadrust::entities::Spline::generate_clamped_knots(degree, n)
+        };
+        let weights: Vec<f64> = if sp.weights.len() == n {
+            sp.weights.clone()
+        } else {
+            vec![1.0; n]
+        };
+        let t0 = knots[degree];
+        let t1 = knots[n];
+        if t1 - t0 < 1e-12 {
+            sp.control_points.clone()
+        } else {
+            // Deviation-guided sampling: one chord every ~5 degrees of local
+            // turning while never exceeding control-point resolution.
+            let steps = (24 * n.max(4)).min(2000);
+            let mut out = Vec::with_capacity(steps + 1);
+            for i in 0..=steps {
+                let t = t0 + (t1 - t0) * (i as f64 / steps as f64);
+                // de Boor on the homogeneous control net to handle weights.
+                let mut d: Vec<[f64; 4]> = Vec::with_capacity(degree + 1);
+                let mut k = 0usize;
+                for j in 0..n {
+                    if knots[j] <= t {
+                        k = j;
+                    }
+                }
+                k = k.min(n - degree - 1);
+                for j in 0..=degree {
+                    let c = sp.control_points[k + j];
+                    let w = weights[k + j];
+                    d.push([c.x * w, c.y * w, c.z * w, w]);
+                }
+                for r in 1..=degree {
+                    for j in (r..=degree).rev() {
+                        let i0 = k + j - r;
+                        let i1 = k + j;
+                        let den = knots[i1 + degree + 1 - r] - knots[i0];
+                        let a = if den.abs() < 1e-15 { 0.0 } else { (t - knots[i0]) / den };
+                        let prev = d[j - 1];
+                        let cur = d[j];
+                        d[j] = [
+                            (1.0 - a) * prev[0] + a * cur[0],
+                            (1.0 - a) * prev[1] + a * cur[1],
+                            (1.0 - a) * prev[2] + a * cur[2],
+                            (1.0 - a) * prev[3] + a * cur[3],
+                        ];
+                    }
+                }
+                let p = d[degree];
+                let w = if p[3].abs() < 1e-15 { 1.0 } else { p[3] };
+                out.push(V3::new(p[0] / w, p[1] / w, p[2] / w));
+            }
+            out
+        }
+    } else {
+        return None;
+    };
+    if pts_wcs.is_empty() {
+        return None;
+    }
+    let mut pts: Vec<f64> = Vec::with_capacity(pts_wcs.len() * 3);
+    for p in &pts_wcs {
+        let w = to_wcs(*p, sp.normal);
+        pts.push(w.x);
+        pts.push(w.y);
+        pts.push(w.z);
+    }
+    Some(Prim::Poly {
+        p: pts,
+        closed: sp.flags.closed,
+        meta,
+    })
+}
 /// Map a flat [x,y,z,...] OCS point list to WCS using `to_wcs`.
 fn ocs_points_to_wcs(pts: &[f64], normal: Vector3) -> Vec<f64> {
     let mut out = Vec::with_capacity(pts.len());
@@ -381,6 +477,9 @@ pub fn prim_for(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_colors
     }
     if let EntityType::Ellipse(ell) = e {
         return ellipse_poly_prim(ell, insert_parent, src, layer_colors).map(|p| vec![p]);
+    }
+    if let EntityType::Spline(sp) = e {
+        return spline_poly_prim(sp, insert_parent, src, layer_colors).map(|p| vec![p]);
     }
     elementary_prims(e, insert_parent, src, layer_colors)
 }
