@@ -28,7 +28,7 @@ fn with_sessions<F, R>(f: F) -> R
 where
     F: FnOnce(&mut HashMap<u64, Session>) -> R,
 {
-    let mut guard = SESSIONS.lock().unwrap();
+    let mut guard = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {
         *guard = Some(HashMap::new());
     }
@@ -85,7 +85,7 @@ pub extern "C" fn cb_open(path: *const c_char) -> *mut c_char {
         };
         let source_format = if is_dwg { "dwg" } else { "dxf" };
         let id = {
-            let mut next = NEXT_ID.lock().unwrap();
+            let mut next = NEXT_ID.lock().unwrap_or_else(|e| e.into_inner());
             let id = *next;
             *next += 1;
             id

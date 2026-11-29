@@ -853,17 +853,19 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
         let tag = type_tag(e);
         *counts.entry(tag.clone()).or_insert(0) += 1;
         let src = SrcMeta::of(e);
-        emit_walk(
-            doc,
-            e,
-            "",
-            &src,
-            &mut prims,
-            &mut unsupported,
-            0,
-            &layer_colors,
-            &mut ctx,
-        );
+        let before = prims.len();
+        let walked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            emit_walk(doc, e, "", &src, &mut prims, &mut unsupported, 0, &layer_colors, &mut ctx);
+        }));
+        if walked.is_err() {
+            // Fix A2: drop partial output of the broken entity, reset the
+            // walk state and count it; one bad entity must never poison the
+            // whole scene (or the SESSIONS mutex via cb_call).
+            prims.truncate(before);
+            ctx.prims_emitted = before;
+            ctx.block_path.clear();
+            *unsupported.entry(format!("PANIC::{}", src.ty)).or_insert(0) += 1;
+        }
     }
     let truncated = ctx.truncated;
 
