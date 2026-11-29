@@ -96,14 +96,17 @@ for folder, _mult, canvas_px, subject_px in LIGHT_DENSITIES:
     canvas.save(fg_path, 'PNG')
     print('  ', os.path.relpath(fg_path, ROOT))
 
-    # monochrome (Android 13+): shape from the alpha of the foreground layer
-    mono = Image.new('RGBA', (canvas_px, canvas_px), (0, 0, 0, 0))
-    alpha = canvas.split()[-1]
-    solid = Image.new('RGBA', (canvas_px, canvas_px), (255, 255, 255, 255))
-    mono = Image.composite(solid, mono, alpha)
-    mono_path = os.path.join(density_dir(folder), 'ic_launcher_monochrome.png')
-    mono.save(mono_path, 'PNG')
-    print('  ', os.path.relpath(mono_path, ROOT), '(monochrome)')
+    # monochrome (Android 13+): only from a flat one-colour glyph supplied by the owner
+    MONO_SRC = os.path.join(SRC, 'app-icon-mono.png')
+    if os.path.exists(MONO_SRC):
+        glyph = Image.open(MONO_SRC).convert('RGBA').resize((subject_px, subject_px), Image.LANCZOS)
+        mono = Image.new('RGBA', (canvas_px, canvas_px), (0, 0, 0, 0))
+        mono.paste(glyph, (off, off), glyph)
+        mono_path = os.path.join(density_dir(folder), 'ic_launcher_monochrome.png')
+        mono.save(mono_path, 'PNG')
+        print('  ', os.path.relpath(mono_path, ROOT), '(monochrome)')
+    else:
+        print('   monochrome skipped: design/source/app-icon-mono.png not provided')
 
 # 3. Play Store icon 512x512 (not shipped in the APK)
 os.makedirs(OUT_DESIGN, exist_ok=True)
