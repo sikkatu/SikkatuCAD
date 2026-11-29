@@ -19,7 +19,7 @@ Sizes (px), per spec:
       aspect (start-screen logo)
 """
 import os
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageStat
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'design', 'source')
@@ -30,6 +30,13 @@ ICON = Image.open(os.path.join(SRC, 'app-icon.png')).convert('RGB')
 SPLASH = Image.open(os.path.join(SRC, 'splash.png')).convert('RGB')
 print('icon source :', ICON.size)
 print('splash source:', SPLASH.size)
+
+def mean_hex(img):
+    r, g, b = (round(v) for v in ImageStat.Stat(img).mean[:3])
+    return '#%02X%02X%02X' % (r, g, b)
+
+print('ic_launcher_background:', mean_hex(ICON))
+print('splash_background     :', mean_hex(SPLASH))
 
 
 def density_dir(name):
