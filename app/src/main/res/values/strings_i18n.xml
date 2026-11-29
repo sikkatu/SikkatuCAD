@@ -382,7 +382,7 @@ Only visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names ar
     <string name="ui_link_tg_channel">Telegram channel</string>
     <string name="ui_link_tg_chat">Telegram chat</string>
     <string name="ui_license_title">License</string>
-    <string name="ui_license_text">Source-available: read, build and use freely. No forks or modifications. See LICENSE.md in the repository.</string>
+    <string name="ui_license_text">Free software under AGPL-3.0-or-later: use, modify and share. Modified versions must stay open under the same license. See LICENSE in the repository.</string>
     <string name="ui_view_readme">View README &amp; License (full text)</string>
     <string name="ui_readme_full">SikkatuCAD - mobile CAD drawing text editor and viewer for Android. Works with DXF and DWG drawings.
 
@@ -398,7 +398,7 @@ PRIVACY
 The app does not send anything to the internet. All drawing operations run locally on the device. You can verify this - the full source code is on GitHub.
 
 LICENSE
-Source-available: you may read, build and use freely (including commercially), but no forks, no modifications, no redistribution of modified versions. The name Sikkatu / SikkatuCAD and the cone logo may not be used for derivative products. Full text: LICENSE.md in the repository.
+Free software under AGPL-3.0-or-later. You may use, modify and redistribute it; modified versions that you distribute or offer over a network must be published with source code under the same license. The names Sikkatu / SikkatuCAD and the cone logo are trademarks and are not covered by this license. Full text: LICENSE in the repository.
 
 Links:
 GitHub: https://github.com/sikkatu/SikkatuCAD
