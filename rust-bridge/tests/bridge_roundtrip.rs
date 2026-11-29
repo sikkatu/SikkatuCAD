@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // Host-side integration test of the C-ABI bridge: build a DXF in code,
 // round-trip it through open -> extract -> apply -> save -> reopen.
 // Runs on the host target without Android/JNI, so CI can execute it.
