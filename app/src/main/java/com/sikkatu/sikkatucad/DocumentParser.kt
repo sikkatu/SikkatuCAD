@@ -18,12 +18,12 @@ class DocumentParser(private val activity: MainActivity) {
         return when (extension) {
             "dxf" -> parseDxfByContent(uri, fileName)
             "pdf" -> throw IOException(activity.getString(R.string.s0005))
-            "dwg" -> ParsedCadFile.Dwg(parseDwg(uri, fileName), convertDwgToDocument(uri, fileName))
+            "dwg" -> parsedDwg(uri, fileName)
             else -> {
                 val header = readHeader(uri, 6)
                 when {
                     readHeader(uri, 4) == "%PDF" -> throw IOException(activity.getString(R.string.s0005))
-                    header.startsWith("AC10") -> ParsedCadFile.Dwg(parseDwg(uri, fileName), convertDwgToDocument(uri, fileName))
+                    header.startsWith("AC10") -> parsedDwg(uri, fileName)
                     else -> parseDxfByContent(uri, fileName)
                 }
             }
@@ -42,10 +42,20 @@ class DocumentParser(private val activity: MainActivity) {
             headAscii.startsWith("AutoCAD Binary DXF") ->
                 throw IOException(activity.getString(R.string.s0502))
             readHeader(uri, 6).startsWith("AC10") ->
-                ParsedCadFile.Dwg(parseDwg(uri, fileName), convertDwgToDocument(uri, fileName))
+                parsedDwg(uri, fileName)
             else ->
                 ParsedCadFile.Dxf(parseDxf(uri, fileName))
         }
+    }
+
+    /** Open a DWG through the Rust scene pipeline (fix B1): preview + scene
+     *  document + a live bridge session. Falls back to the legacy Kotlin
+     *  DXF-text path when the bridge cannot open the file. */
+    private fun parsedDwg(uri: Uri, fileName: String): ParsedCadFile.Dwg {
+        val preview = parseDwg(uri, fileName)
+        val scene = SceneLoader.load(activity, uri, fileName).getOrNull()
+            ?: return ParsedCadFile.Dwg(preview, convertDwgToDocument(uri, fileName))
+        return ParsedCadFile.Dwg(preview, scene.document, scene.sessionId)
     }
 
 

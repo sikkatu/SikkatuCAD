@@ -198,7 +198,11 @@ data class DwgPreview(
 
 sealed interface ParsedCadFile {
     data class Dxf(val document: DxfDocument) : ParsedCadFile
-    data class Dwg(val preview: DwgPreview, val document: DxfDocument? = null) : ParsedCadFile
+    data class Dwg(
+        val preview: DwgPreview,
+        val document: DxfDocument? = null,
+        val sessionId: Long? = null
+    ) : ParsedCadFile
 }
 
 
