@@ -31,3 +31,13 @@ fn dispatch_scene_and_ping_and_errors() {
     let e = dispatch("{oops", 1, &doc).expect_err("bad json");
     assert_eq!(e.0, "bad_json");
 }
+
+#[test]
+fn cb_call_null_request_returns_json_envelope() {
+    let p = cadbridge::cb_call(1, std::ptr::null());
+    let s = unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned();
+    cadbridge::cb_free_string(p);
+    let v: serde_json::Value = serde_json::from_str(&s).expect("reply must be JSON");
+    assert_eq!(v["ok"], serde_json::json!(false));
+    assert_eq!(v["error"]["code"], serde_json::json!("bad_request"));
+}

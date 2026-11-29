@@ -45,6 +45,12 @@ fn cstr_to_string(p: *const c_char) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
+/// JSON error envelope for `cb_call` (spec 5.2): input errors must still
+/// speak JSON so the HTTP layer of phase 5 can parse every reply (A3).
+fn err_envelope(code: &str, msg: &str) -> *mut c_char {
+    let json = serde_json::json!({"ok": false, "error": {"code": code, "msg": msg}}).to_string();
+    CString::new(json).unwrap().into_raw()
+}
 fn make_err(msg: &str) -> *mut c_char {
     CString::new(format!("ERR:{msg}")).unwrap().into_raw()
 }
@@ -381,7 +387,7 @@ pub extern "C" fn cb_free_bytes(buf: ByteBuf) {
 pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_char {
     let req = match cstr_to_string(request) {
         Ok(s) => s,
-        Err(msg) => return make_err(&msg),
+        Err(msg) => return err_envelope("bad_request", &msg),
     };
     let result = catch_unwind(AssertUnwindSafe(|| {
         with_sessions(|sessions| {
