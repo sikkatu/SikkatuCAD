@@ -3,7 +3,7 @@
 //! 0.5.5 (`EntityType::explode`, `Insert::explode`) and emits scene
 //! primitives per spec section 5.1 (LINE/POLY/CIRCLE/ARC/TEXT/POINT/FACE).
 use acadrust::document::CadDocument;
-use acadrust::entities::{EntityType, Face3D, Solid};
+use acadrust::entities::{AcisData, EntityType, Face3D, Solid, Wire};
 use acadrust::types::Vector3;
 
 use super::scene::{LayerInfo, Meta, Prim, Scene};
@@ -161,6 +161,91 @@ fn sample_ocs_arc(center: Vector3, r: f64, a0: f64, sweep: f64, normal: Vector3)
     }
     out
 }
+/// World-space bbox [minx,miny,minz,maxx,maxy,maxz] of the ACIS vertex points
+/// (same maths as AcisData::geometry_centre).
+fn acis_bbox(acis: &AcisData) -> Option<[f64; 6]> {
+    let doc = acis.parse()?;
+    let (m, tr, s) = doc.placement();
+    let mut b = [f64::MAX, f64::MAX, f64::MAX, f64::MIN, f64::MIN, f64::MIN];
+    let mut count = 0usize;
+    for rec in &doc.records {
+        if rec.entity_type != "point" {
+            continue;
+        }
+        let mut p: Option<[f64; 3]> = None;
+        let mut floats: Vec<f64> = Vec::with_capacity(4);
+        for t in &rec.tokens {
+            if let Some((c, len)) = t.coordinate_components() {
+                if len == 3 {
+                    p = Some(c);
+                }
+            } else if let Some(v) = t.as_float() {
+                floats.push(v);
+            }
+        }
+        let Some([x, y, z]) = p.or_else(|| {
+            (floats.len() >= 3).then(|| {
+                let n = floats.len();
+                [floats[n - 3], floats[n - 2], floats[n - 1]]
+            })
+        }) else {
+            continue;
+        };
+        let w = [
+            s * (x * m[0][0] + y * m[1][0] + z * m[2][0]) + tr[0],
+            s * (x * m[0][1] + y * m[1][1] + z * m[2][1]) + tr[1],
+            s * (x * m[0][2] + y * m[1][2] + z * m[2][2]) + tr[2],
+        ];
+        for k in 0..3 {
+            b[k] = b[k].min(w[k]);
+            b[k + 3] = b[k + 3].max(w[k]);
+        }
+        count += 1;
+    }
+    (count > 0).then_some(b)
+}
+
+/// wires -> open POLYs; else bbox as 6 filled FACEs; else one POINT marker.
+fn acis_prims(acis: &AcisData, wires: &[Wire], por: Vector3, meta: Meta) -> Vec<Prim> {
+    let mut out = Vec::new();
+    for w in wires {
+        if w.points.len() >= 2 {
+            let p: Vec<f64> = w.points.iter().flat_map(|v| [v.x, v.y, v.z]).collect();
+            out.push(Prim::Poly {
+                p,
+                closed: false,
+                meta: meta.clone(),
+            });
+        }
+    }
+    if !out.is_empty() {
+        return out;
+    }
+    if let Some([x0, y0, z0, x1, y1, z1]) = acis_bbox(acis) {
+        let v = |x: f64, y: f64, z: f64| Vector3::new(x, y, z);
+        let quads = [
+            [v(x0, y0, z0), v(x1, y0, z0), v(x1, y1, z0), v(x0, y1, z0)], // bottom
+            [v(x0, y0, z1), v(x1, y0, z1), v(x1, y1, z1), v(x0, y1, z1)], // top
+            [v(x0, y0, z0), v(x1, y0, z0), v(x1, y0, z1), v(x0, y0, z1)], // y = min
+            [v(x0, y1, z0), v(x1, y1, z0), v(x1, y1, z1), v(x0, y1, z1)], // y = max
+            [v(x0, y0, z0), v(x0, y1, z0), v(x0, y1, z1), v(x0, y0, z1)], // x = min
+            [v(x1, y0, z0), v(x1, y1, z0), v(x1, y1, z1), v(x1, y0, z1)], // x = max
+        ];
+        for q in &quads {
+            out.extend(face_prim(q, true, 0, meta.clone()));
+        }
+        return out;
+    }
+    let c = acis
+        .geometry_centre()
+        .or_else(|| acis.placement_origin())
+        .unwrap_or(por);
+    vec![Prim::Point {
+        p: [c.x, c.y, c.z],
+        meta,
+    }]
+}
+
 /// Resolve an entity's color to an integer 0xRRGGBB: `ByLayer` looks up the
 /// layer color map; `Index(i)` / `Rgb{..}` use `Color::rgb()`; `ByBlock`/
 /// `None` stay at white (0xFFFFFF) as a last-resort default per spec 5.1
@@ -296,6 +381,26 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_co
             }
             Some(face_prim(&corners, false, inv, meta))
         }
+        // A6 (spec 5.6): ACIS bodies render as wireframe, bbox faces or a
+        // point marker instead of vanishing into `unsupported`.
+        EntityType::Solid3D(x) => Some(acis_prims(
+            &x.acis_data,
+            &x.wires,
+            x.point_of_reference,
+            meta,
+        )),
+        EntityType::Region(x) => Some(acis_prims(
+            &x.acis_data,
+            &x.wires,
+            x.point_of_reference,
+            meta,
+        )),
+        EntityType::Body(x) => Some(acis_prims(
+            &x.acis_data,
+            &x.wires,
+            x.point_of_reference,
+            meta,
+        )),
         _ => None,
     }
 }
@@ -810,6 +915,18 @@ fn set_prim_handle(p: &mut Prim, h: &str) {
     };
     m.h = h.to_string();
 }
+/// Borrow a primitive's `Meta` regardless of variant (A6).
+fn prim_meta(p: &Prim) -> &Meta {
+    match p {
+        Prim::Line { meta, .. }
+        | Prim::Poly { meta, .. }
+        | Prim::Circle { meta, .. }
+        | Prim::Arc { meta, .. }
+        | Prim::Text { meta, .. }
+        | Prim::Point { meta, .. }
+        | Prim::Face { meta, .. } => meta,
+    }
+}
 
 /// Table of layers for `Scene::layers` (name, resolved color, linetype, off,
 /// frozen) straight from the DXF LAYER table.
@@ -913,11 +1030,21 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
         None
     };
 
+    // A6 (spec 5.6): one warning per unmeshed ACIS body handle.
+    let mut warnings: Vec<serde_json::Value> = Vec::new();
+    let mut warned = std::collections::HashSet::new();
+    for p in &prims {
+        let m = prim_meta(p);
+        if matches!(m.ty.as_str(), "3DSOLID" | "REGION" | "BODY") && warned.insert(m.h.clone()) {
+            warnings.push(serde_json::json!({"type": "solid3d_not_meshed", "handle": m.h}));
+        }
+    }
     Scene {
         prims,
         layers,
         counts,
         unsupported,
+        warnings,
         units: Some(ins_units_name(doc.header.insertion_units).to_string()),
         bounds,
         declared_bounds,

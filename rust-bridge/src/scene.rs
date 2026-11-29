@@ -92,13 +92,16 @@ pub struct Scene {
     pub bounds: [f64; 6],
     pub declared_bounds: Option<[f64; 6]>,
     pub truncated: bool,
+    /// Scene-level warnings (spec 5.6): e.g. `solid3d_not_meshed` for ACIS
+    /// bodies that render as bbox faces instead of a real mesh.
+    pub warnings: Vec<Value>,
 }
 
 impl Scene {
     pub fn to_json(&self) -> Value {
         let prims: Vec<Value> = self.prims.iter().map(|p| p.to_json()).collect();
         let layers: Vec<Value> = self.layers.iter().map(|l| l.to_json()).collect();
-        json!({
+        let mut out = json!({
             "prims": prims,
             "layers": layers,
             "counts": self.counts,
@@ -107,7 +110,13 @@ impl Scene {
             "bounds": self.bounds.to_vec(),
             "declared_bounds": self.declared_bounds,
             "truncated": self.truncated,
-        })
+        });
+        // A6: emit the `warnings` key only when there are entries, so golden
+        // dumps of scenes without ACIS bodies stay byte-identical.
+        if !self.warnings.is_empty() {
+            out["warnings"] = Value::Array(self.warnings.clone());
+        }
+        out
     }
 }
 
