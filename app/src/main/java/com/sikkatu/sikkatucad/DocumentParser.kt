@@ -24,10 +24,19 @@ class DocumentParser(private val activity: MainActivity) {
                 when {
                     readHeader(uri, 4) == "%PDF" -> throw IOException(activity.getString(R.string.s0005))
                     header.startsWith("AC10") -> ParsedCadFile.Dwg(parseDwg(uri, fileName), convertDwgToDocument(uri, fileName))
+                    !looksLikeDxf(uri) -> throw IOException(
+                        activity.getString(R.string.ui_unsupported_format, extension.ifBlank { "?" })
+                    )
                     else -> parseDxfByContent(uri, fileName)
                 }
             }
         }
+    }
+    /** Cheap content sniff for the `else` extension branch (fix C4): a real
+     *  DXF carries a SECTION chain or the AutoCAD Binary DXF signature. */
+    private fun looksLikeDxf(uri: Uri): Boolean {
+        val head = readHeadBytes(uri, 512).toString(Charsets.ISO_8859_1)
+        return head.contains("SECTION") || head.startsWith("AutoCAD Binary DXF")
     }
 
     /**

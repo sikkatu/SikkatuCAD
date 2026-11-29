@@ -404,4 +404,5 @@
 GitHub: https://github.com/sikkatu/SikkatuCAD
 Телеграм-канал: https://t.me/sikkatu
 Телеграм-чат: https://t.me/sikkatuCAD</string>
+    <string name="ui_unsupported_format">Формат файла не поддерживается: .%1$s. Поддерживаются DXF и DWG.</string>
 </resources>
