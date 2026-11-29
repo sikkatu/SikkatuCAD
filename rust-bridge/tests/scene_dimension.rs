@@ -93,3 +93,24 @@ fn dim_handle_shared_even_without_anonymous_block() {
         );
     }
 }
+
+#[test]
+fn defpoints_in_dimension_block_are_skipped() {
+    // A5: a POINT on layer Defpoints inside an anonymous *D block is a
+    // definition point — it must not reach the scene; the LINE stays.
+    let mut doc = CadDocument::new();
+    let mut pt = acadrust::entities::Point::new();
+    pt.common.layer = "Defpoints".to_string();
+    build_block(
+        &mut doc,
+        "*D20",
+        vec![
+            EntityType::Line(Line::from_coords(0.0, 0.0, 0.0, 0.0, 10.0, 0.0)),
+            EntityType::Point(pt),
+        ],
+    );
+    doc.add_entity(dimension_with_block("*D20", 0xF)).expect("add dim");
+    let scene = build_scene(&doc);
+    assert_eq!(scene.prims.len(), 1, "Defpoints POINT must be skipped");
+    assert!(matches!(scene.prims[0], Prim::Line { .. }), "remaining prim is the LINE");
+}

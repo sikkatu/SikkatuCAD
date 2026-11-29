@@ -738,6 +738,14 @@ fn emit_walk_dim(
             .or_insert(0) += 1;
         return;
     }
+    // A5: definition points live on layer Defpoints inside *D… blocks;
+    // AutoCAD never prints them — skip so they do not appear as points in
+    // the scene.
+    if let EntityType::Point(pt) = e {
+        if pt.common.layer.eq_ignore_ascii_case("DEFPOINTS") {
+            return;
+        }
+    }
     if let Some(mut prims) = prim_for(e, "", src, layer_colors) {
         for p in &mut prims {
             set_prim_handle(p, dim_handle);
