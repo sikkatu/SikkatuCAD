@@ -120,20 +120,3 @@ pub(crate) fn cross(a: Vector3, b: Vector3) -> Vector3 {
     Vector3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
 }
 
-/// OCS point -> WCS (DXF arbitrary axis algorithm applied to `normal`).
-pub fn ocs_to_wcs(p: Vector3, normal: Vector3) -> Vector3 {
-    let n = normalize(normal);
-    if (n.x * n.x + n.y * n.y) < 1e-9 && (n.z - 1.0).abs() < 1e-9 {
-        return p;
-    }
-    let w = Vector3::new(1.0, 0.0, 0.0);
-    let v = Vector3::new(0.0, 1.0, 0.0);
-    let s = if n.x.abs() < 0.01194 && n.y.abs() < 0.01194 { cross(v, n) } else { cross(w, n) };
-    let ax = normalize(s);
-    let ay = cross(n, ax);
-    Vector3::new(
-        p.x * ax.x + p.y * ay.x + p.z * n.x,
-        p.x * ax.y + p.y * ay.y + p.z * n.y,
-        p.x * ax.z + p.y * ay.z + p.z * n.z,
-    )
-}
