@@ -50,9 +50,11 @@ object SceneLoader {
         val entities = ArrayList<DxfEntity>(prims.length())
         for (i in 0 until prims.length()) {
             val p = prims.getJSONObject(i)
-            val handle = p.optString("h").takeIf { it.isNotBlank() }
-            val guid = p.optString("g").takeIf { it.isNotBlank() }
-            val layer = p.optString("l").takeIf { it.isNotBlank() }
+            // B4: org.json's optString renders JSON null as the literal
+            // "null" on Android — route every optional string through str().
+            val handle = p.str("h")
+            val guid = p.str("g")
+            val layer = p.str("l")
             when (p.optString("k")) {
                 "LINE" -> {
                     val v = p.getJSONArray("p")
@@ -166,8 +168,15 @@ object SceneLoader {
             layerInfos = layerInfos,
             metadata = mapOf(
                 "counts" to scene.optJSONObject("counts")?.toString().orEmpty(),
-                "unsupported" to scene.optJSONObject("unsupported")?.toString().orEmpty()
+                "unsupported" to scene.optJSONObject("unsupported")?.toString().orEmpty(),
+                // B1: solid3d_not_meshed & co. (spec 5.6 / fix A6).
+                "warnings" to scene.optJSONArray("warnings")?.toString().orEmpty()
             )
         )
     }
+
+    /** Android's org.json renders JSON null as the literal "null" in
+     *  optString — decode nullable strings strictly (fix B4). */
+    private fun JSONObject.str(key: String): String? =
+        if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
 }
