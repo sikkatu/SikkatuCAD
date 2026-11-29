@@ -75,6 +75,12 @@ data class DxfText(
     /** Compatibility alias (used by DxfLosslessEditor). */
     val sourceHandle: String? get() = handle
 }
+/** True when the text can be located verbatim in the raw DXF (top-level
+ *  TEXT/MTEXT). Texts from DIMENSION interiors or INSERT children carry
+ *  composite handles ("<insert>/<child>") or ty=DIMENSION and cannot be
+ *  safely matched inside the raw DXF (fix B5). */
+val DxfText.isDirectlyEditable: Boolean
+    get() = handle == null || ('/' !in handle!! && dxfType != "DIMENSION")
 /** 3D point (scene coordinate, WCS, spec 5.3). */
 data class Point3(val x: Double, val y: Double, val z: Double)
 /** Scene POINT primitive (review item 20 / spec 5.3). */

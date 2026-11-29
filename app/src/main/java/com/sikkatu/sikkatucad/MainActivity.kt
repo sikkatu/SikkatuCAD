@@ -1469,9 +1469,11 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     private fun showSelectionEditor(selection: GeometrySelection) {
         applySelectionBaseView(selection)
-        // Tap on a text -> open its edit dialog right away
+        // Tap on an editable text -> open its edit dialog right away.
+        // Dimensional/INSERT-interior texts are shown as a plain selection
+        // instead: they cannot be matched in the raw DXF (fix B5).
         val picked = currentPreviewDocument?.entities?.getOrNull(selection.entityIndex)
-        if (picked is DxfText) {
+        if (picked is DxfText && picked.isDirectlyEditable) {
             showEditSelectedEntityDialog()
             return
         }

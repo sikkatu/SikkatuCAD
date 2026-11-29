@@ -110,7 +110,9 @@ object SceneLoader {
                         height = p.optDouble("h", 1.0),
                         layer = layer,
                         rotationDegrees = p.optDouble("rot", 0.0),
-                        dxfType = p.optString("k"),
+                        // B5: k is always "TEXT"; the source entity type
+                        // (TEXT/MTEXT/ATTRIB/DIMENSION) lives in ty.
+                        dxfType = p.str("ty") ?: "TEXT",
                         handle = handle,
                         guid = guid
                     )
