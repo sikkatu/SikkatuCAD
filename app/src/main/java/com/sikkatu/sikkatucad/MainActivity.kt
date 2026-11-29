@@ -252,6 +252,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     override fun onDestroy() {
         super.onDestroy()
+        currentSession?.let { CadBridge.close(it) }
         worker.shutdown()
     }
 
@@ -418,6 +419,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun render(parsed: ParsedCadFile) {
+        adoptSession((parsed as? ParsedCadFile.Dwg)?.sessionId)
         currentParsed = parsed
         currentSelection = null
         clearSelectionBaseView()
@@ -700,7 +702,18 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     // ==================== Text translation (Rust bridge) ====================
 
-    private var translationSession: Long? = null
+    @Volatile private var currentSession: Long? = null
+    /** Adopt the session produced by the scene loader (B2): drop the stale
+     *  one, clear translation state tied to the previous file. */
+    private fun adoptSession(newSession: Long?) {
+        val old = currentSession
+        currentSession = newSession
+        translationItems = emptyList()
+        translations.clear()
+        if (old != null && old != newSession) {
+            CadBridge.close(old)
+        }
+    }
     private var translationItems: List<CadBridge.TextItem> = emptyList()
     /** id -> lang -> translated text */
     private val translations = linkedMapOf<String, MutableMap<String, String>>()
@@ -740,7 +753,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     /** Copy current file to a temp file and open a bridge session. */
     private fun openTranslationSession(): Long {
-        translationSession?.let { return it }
+        currentSession?.let { return it }
         val uri = currentUri ?: error(getString(R.string.ui_no_file))
         val name = currentFileName ?: "drawing.dwg"
         val ext = name.substringAfterLast('.', "dwg")
@@ -749,7 +762,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             tmp.outputStream().use { output -> input.copyTo(output) }
         } ?: error(getString(R.string.ui_cannot_read))
         val sid = CadBridge.open(tmp.absolutePath).getOrThrow()
-        translationSession = sid
+        currentSession = sid
         return sid
     }
 
