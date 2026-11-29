@@ -368,6 +368,8 @@
     <string name="ui_translation_loaded">Перевод загружен: %1$d записей</string>
     <string name="ui_no_file">Файл не открыт</string>
     <string name="ui_cannot_read">Не удалось прочитать файл</string>
+    <string name="ui_handle">Handle</string>
+    <string name="ui_guid">GUID</string>
     <string name="ui_pick_point">Тапните по чертежу чтобы выбрать точку</string>
     <string name="ui_hint_distance">Линейка: две точки — длина отрезка</string>
     <string name="ui_hint_angle">Угол между тремя точками</string>

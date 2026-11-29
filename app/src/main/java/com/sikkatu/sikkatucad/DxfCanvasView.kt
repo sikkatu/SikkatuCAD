@@ -1132,7 +1132,7 @@ class DxfCanvasView @JvmOverloads constructor(
                     val distance = pointToSegmentDistance(point, entity.start, entity.end)
                     if (distance < bestDistance) {
                         bestDistance = distance
-                        best = GeometrySelection(entityIndex, 0, entity.start, entity.end, entity.layer, "LINE")
+                        best = GeometrySelection(entityIndex, 0, entity.start, entity.end, entity.layer, "LINE", entity.handle, entity.guid)
                     }
                 }
                 is DxfPolyline -> {
@@ -1142,7 +1142,7 @@ class DxfCanvasView @JvmOverloads constructor(
                         val distance = pointToSegmentDistance(point, start, end)
                         if (distance < bestDistance) {
                             bestDistance = distance
-                            best = GeometrySelection(entityIndex, index, start, end, entity.layer, "POLYLINE")
+                            best = GeometrySelection(entityIndex, index, start, end, entity.layer, "POLYLINE", entity.handle, entity.guid)
                         }
                     }
                     if (entity.closed && entity.points.size > 2) {
@@ -1151,7 +1151,7 @@ class DxfCanvasView @JvmOverloads constructor(
                         val distance = pointToSegmentDistance(point, start, end)
                         if (distance < bestDistance) {
                             bestDistance = distance
-                            best = GeometrySelection(entityIndex, entity.points.lastIndex, start, end, entity.layer, "POLYLINE")
+                            best = GeometrySelection(entityIndex, entity.points.lastIndex, start, end, entity.layer, "POLYLINE", entity.handle, entity.guid)
                         }
                     }
                 }
@@ -1176,7 +1176,9 @@ class DxfCanvasView @JvmOverloads constructor(
                             dxfArcPoint(entity.center, entity.radius, entity.startAngle),
                             dxfArcPoint(entity.center, entity.radius, entity.endAngle),
                             entity.layer,
-                            "ARC"
+                            "ARC",
+                            entity.handle,
+                            entity.guid
                         )
                     }
                 }
@@ -1191,8 +1193,30 @@ class DxfCanvasView @JvmOverloads constructor(
                             Point2(entity.center.x - entity.radius, entity.center.y),
                             Point2(entity.center.x + entity.radius, entity.center.y),
                             entity.layer,
-                            "CIRCLE"
+                            "CIRCLE",
+                            entity.handle,
+                            entity.guid
                         )
+                    }
+                }
+                is DxfPoint -> {
+                    val p = Point2(entity.position.x, entity.position.y)
+                    val d = distance(point, p)
+                    if (d < bestDistance) {
+                        bestDistance = d
+                        best = GeometrySelection(entityIndex, 0, p, p, entity.layer, "POINT", entity.handle, entity.guid)
+                    }
+                }
+                is DxfFace -> {
+                    val pts = entity.points.map { Point2(it.x, it.y) }
+                    var d = Double.MAX_VALUE
+                    for (i in pts.indices) {
+                        d = minOf(d, pointToSegmentDistance(point, pts[i], pts[(i + 1) % pts.size]))
+                    }
+                    if (entity.filled && pointInPolygon(point, pts)) d = 0.0
+                    if (d < bestDistance) {
+                        bestDistance = d
+                        best = GeometrySelection(entityIndex, 0, pts.first(), pts.last(), entity.layer, "FACE", entity.handle, entity.guid)
                     }
                 }
                 else -> Unit
@@ -1224,6 +1248,20 @@ class DxfCanvasView @JvmOverloads constructor(
         return true
     }
 
+    /** Even-odd point-in-polygon test for filled FACE hit-testing (B6). */
+    private fun pointInPolygon(p: Point2, poly: List<Point2>): Boolean {
+        var inside = false
+        var j = poly.lastIndex
+        for (i in poly.indices) {
+            val a = poly[i]
+            val b = poly[j]
+            if ((a.y > p.y) != (b.y > p.y) &&
+                p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x
+            ) inside = !inside
+            j = i
+        }
+        return inside
+    }
     private fun pointToSegmentDistance(point: Point2, start: Point2, end: Point2): Double {
         return distance(point, projectPointToSegment(point, start, end))
     }

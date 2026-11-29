@@ -368,6 +368,8 @@
     <string name="ui_translation_loaded">翻译已加载：%1$d 条</string>
     <string name="ui_no_file">未打开文件</string>
     <string name="ui_cannot_read">无法读取文件</string>
+    <string name="ui_handle">句柄</string>
+    <string name="ui_guid">GUID</string>
     <string name="ui_pick_point">点击图纸选择一个点</string>
     <string name="ui_hint_distance">标尺：两点 — 线段长度</string>
     <string name="ui_hint_angle">三点之间的角度</string>

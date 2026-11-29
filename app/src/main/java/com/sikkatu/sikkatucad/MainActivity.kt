@@ -1494,6 +1494,17 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         binding.sideContent.removeAllViews()
         binding.sideContent.addView(infoLine(getString(R.string.s0213), selection.kind))
         binding.sideContent.addView(infoLine(getString(R.string.s0214), selection.layer ?: getString(R.string.s0215)))
+        selection.handle?.let { binding.sideContent.addView(infoLine(getString(R.string.ui_handle), it)) }
+        selection.guid?.let { binding.sideContent.addView(infoLine(getString(R.string.ui_guid), it)) }
+        if (picked is DxfFace || picked is DxfPoint) {
+            // Faces/points have no meaningful "segment" to edit (B6).
+            binding.sideContent.addView(actionRow(getString(R.string.s0221)) {
+                currentSelection = null
+                binding.dxfCanvasView.clearSelection()
+                showInfoPanel()
+            })
+            return
+        }
         binding.sideContent.addView(infoLine(getString(R.string.s0216), "%.3f".format(segmentLength(selection.start, selection.end))))
         binding.sideContent.addView(infoLine(getString(R.string.s0217), "ΔX %.3f / ΔY %.3f".format(selection.end.x - selection.start.x, selection.end.y - selection.start.y)))
         val fields = editablePointFields(selection)
