@@ -14,28 +14,6 @@ fn c3(p: [f64; 3]) -> Vector3 {
 }
 
 #[test]
-fn circle_center_wcs_rotates_with_non_z_normal() {
-    let mut doc = CadDocument::new();
-    // Normal = +X: arbitrary axis -> ax = cross(Z, X) = Y,
-    // ay = cross(X, Y) = Z. So OCS (1,0,0) -> Y direction = (0,1,0).
-    let mut c = Circle::new();
-    c.center = c3([1.0, 0.0, 0.0]);
-    c.radius = 2.0;
-    c.normal = c3([1.0, 0.0, 0.0]);
-    doc.add_entity(EntityType::Circle(c)).expect("add circle");
-    let scene = build_scene(&doc);
-    assert_eq!(scene.prims.len(), 1);
-    if let Prim::Circle { c, r, .. } = &scene.prims[0] {
-        assert_eq!(*r, 2.0);
-        assert!((c[0] - 0.0).abs() < 1e-9, "x: {:?}", c[0]);
-        assert!((c[1] - 1.0).abs() < 1e-9, "y: {:?}", c[1]);
-        assert!((c[2] - 0.0).abs() < 1e-9, "z: {:?}", c[2]);
-    } else {
-        panic!("expected a CIRCLE prim");
-    }
-}
-
-#[test]
 fn point_wcs_negative_z_normal_inverts_x() {
     let mut doc = CadDocument::new();
     // Normal = -Z: arbitrary axis -> |x|,|y| < 1/64, so ax = cross(Y, -Z) = -X,

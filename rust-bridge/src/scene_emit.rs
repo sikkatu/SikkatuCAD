@@ -120,7 +120,47 @@ fn to_wcs(p: Vector3, normal: Vector3) -> Vector3 {
     }
     acadrust::types::Matrix3::arbitrary_axis(normal) * p
 }
+/// Which of the three OCS cases a normal belongs to (spec 5.1): default
+/// +Z, mirrored (0,0,-Z), or tilted. Curved OCS geometry must be sampled
+/// point-by-point through `to_wcs` unless the normal is axis-aligned (A1).
+#[derive(PartialEq, Clone, Copy)]
+enum Plane { Up, Down, Tilted }
 
+fn plane_of(n: Vector3) -> Plane {
+    let n = normalize(n);
+    if n.x.abs() < 1e-9 && n.y.abs() < 1e-9 {
+        if n.z > 0.0 { Plane::Up } else { Plane::Down }
+    } else {
+        Plane::Tilted
+    }
+}
+
+fn norm360(a: f64) -> f64 {
+    let r = a % 360.0;
+    if r < 0.0 { r + 360.0 } else { r }
+}
+
+/// Angle (deg) of an OCS direction, expressed as an angle in WCS XY.
+fn dir_angle_wcs(deg: f64, normal: Vector3) -> f64 {
+    let t = deg.to_radians();
+    let d = to_wcs(Vector3::new(t.cos(), t.sin(), 0.0), normal);
+    d.y.atan2(d.x).to_degrees()
+}
+
+/// OCS circle/arc sampled every <= 5 deg, every point converted to WCS.
+fn sample_ocs_arc(center: Vector3, r: f64, a0: f64, sweep: f64, normal: Vector3) -> Vec<f64> {
+    let steps = (sweep.abs() / 5.0).ceil().max(2.0) as usize;
+    let mut out = Vec::with_capacity((steps + 1) * 3);
+    for i in 0..=steps {
+        let t = (a0 + sweep * i as f64 / steps as f64).to_radians();
+        let w = to_wcs(
+            Vector3::new(center.x + r * t.cos(), center.y + r * t.sin(), center.z),
+            normal,
+        );
+        out.extend([w.x, w.y, w.z]);
+    }
+    out
+}
 /// Resolve an entity's color to an integer 0xRRGGBB: `ByLayer` looks up the
 /// layer color map; `Index(i)` / `Rgb{..}` use `Color::rgb()`; `ByBlock`/
 /// `None` stay at white (0xFFFFFF) as a last-resort default per spec 5.1
@@ -156,23 +196,52 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_co
         }
         EntityType::Circle(circle) => {
             let c = to_wcs(circle.center, circle.normal);
-            Some(vec![Prim::Circle {
-                c: [c.x, c.y, c.z],
-                r: circle.radius,
-                meta,
-            }])
+            Some(match plane_of(circle.normal) {
+                Plane::Up | Plane::Down => vec![Prim::Circle {
+                    c: [c.x, c.y, c.z],
+                    r: circle.radius,
+                    meta,
+                }],
+                Plane::Tilted => {
+                    // A1: a tilted circle cannot be a screen-facing CIRCLE
+                    // prim; sample the OCS curve through to_wcs.
+                    let mut p = sample_ocs_arc(circle.center, circle.radius, 0.0, 360.0, circle.normal);
+                    p.truncate(p.len() - 3); // last sample duplicates the first
+                    vec![Prim::Poly { p, closed: true, meta }]
+                }
+            })
         }
         EntityType::Arc(arc) => {
             let c = to_wcs(arc.center, arc.normal);
             let a0 = arc.start_angle.to_degrees();
             let a1 = arc.end_angle.to_degrees();
-            Some(vec![Prim::Arc {
-                c: [c.x, c.y, c.z],
-                r: arc.radius,
-                a0,
-                a1,
-                meta,
-            }])
+            let mut sweep = a1 - a0;
+            if sweep <= 0.0 {
+                sweep += 360.0;
+            }
+            Some(match plane_of(arc.normal) {
+                Plane::Up => vec![Prim::Arc {
+                    c: [c.x, c.y, c.z],
+                    r: arc.radius,
+                    a0,
+                    a1,
+                    meta,
+                }],
+                // Mirror: angle t becomes 180-t and CCW becomes CW, so the
+                // ends swap (A1: arc with -Z normal).
+                Plane::Down => vec![Prim::Arc {
+                    c: [c.x, c.y, c.z],
+                    r: arc.radius,
+                    a0: norm360(180.0 - a1),
+                    a1: norm360(180.0 - a0),
+                    meta,
+                }],
+                Plane::Tilted => vec![Prim::Poly {
+                    p: sample_ocs_arc(arc.center, arc.radius, a0, sweep, arc.normal),
+                    closed: false,
+                    meta,
+                }],
+            })
         }
         EntityType::Point(pt) => {
             let p = to_wcs(pt.location, pt.normal);
@@ -187,7 +256,7 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_co
                 p: [p.x, p.y, p.z],
                 s: plain_text(&text.value),
                 h: text.height,
-                rot: text.rotation.to_degrees(),
+                rot: dir_angle_wcs(text.rotation.to_degrees(), text.normal),
                 meta,
             }])
         }
@@ -197,7 +266,7 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_co
                 p: [p.x, p.y, p.z],
                 s: plain_text(&mtext.value),
                 h: mtext.height,
-                rot: mtext.rotation.to_degrees(),
+                rot: dir_angle_wcs(mtext.rotation.to_degrees(), mtext.normal),
                 meta,
             }])
         }
@@ -230,7 +299,6 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_co
         _ => None,
     }
 }
-
 fn face_prim(corners: &[Vector3], fill: bool, inv: u32, meta: Meta) -> Vec<Prim> {
     // 3 or 4 corners expected; pad to 4 identical for triangles.
     let pts: Vec<f64> = corners.iter().flat_map(|c| [c.x, c.y, c.z]).collect();
