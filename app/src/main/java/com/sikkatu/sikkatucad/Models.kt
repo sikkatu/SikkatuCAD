@@ -35,29 +35,33 @@ sealed interface DxfEntity {
 data class DxfLine(
     val start: Point2,
     val end: Point2,
-    override val layer: String?
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
-
 data class DxfPolyline(
     val points: List<Point2>,
     val closed: Boolean,
-    override val layer: String?
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
-
 data class DxfCircle(
     val center: Point2,
     val radius: Double,
-    override val layer: String?
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
-
 data class DxfArc(
     val center: Point2,
     val radius: Double,
     val startAngle: Double,
     val endAngle: Double,
-    override val layer: String?
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
-
 data class DxfText(
     val position: Point2,
     val text: String,

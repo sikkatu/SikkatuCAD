@@ -59,7 +59,9 @@ object SceneLoader {
                     entities += DxfLine(
                         start = Point2(v.getDouble(0), v.getDouble(1)),
                         end = Point2(v.getDouble(3), v.getDouble(4)),
-                        layer = layer
+                        layer = layer,
+                        handle = handle,
+                        guid = guid
                     )
                 }
                 "POLY" -> {
@@ -71,7 +73,9 @@ object SceneLoader {
                     entities += DxfPolyline(
                         points = pts,
                         closed = p.optBoolean("closed", false),
-                        layer = layer
+                        layer = layer,
+                        handle = handle,
+                        guid = guid
                     )
                 }
                 "CIRCLE" -> {
@@ -79,7 +83,9 @@ object SceneLoader {
                     entities += DxfCircle(
                         center = Point2(c.getDouble(0), c.getDouble(1)),
                         radius = p.getDouble("r"),
-                        layer = layer
+                        layer = layer,
+                        handle = handle,
+                        guid = guid
                     )
                 }
                 "ARC" -> {
@@ -89,7 +95,9 @@ object SceneLoader {
                         radius = p.getDouble("r"),
                         startAngle = p.getDouble("a0"),
                         endAngle = p.getDouble("a1"),
-                        layer = layer
+                        layer = layer,
+                        handle = handle,
+                        guid = guid
                     )
                 }
                 "TEXT" -> {
