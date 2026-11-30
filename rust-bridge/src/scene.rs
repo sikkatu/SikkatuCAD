@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 //! Scene builder: turns an acadrust CadDocument into flat render primitives
 //! (spec section 5.1). Coordinates are WCS (OCS->WCS by arbitrary-axis
 //! algorithm). No JNI/Android here — shared by JVM, HTTP API and CLI.

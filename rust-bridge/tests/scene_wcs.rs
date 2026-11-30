@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // Scene emission OCS -> WCS tests (review item 1): entities whose store
 // coordinates live in OCS (Circle, Arc, Point, Text, MText, Solid,
 // LwPolyline) must come out into the scene in WCS, computed with the DXF

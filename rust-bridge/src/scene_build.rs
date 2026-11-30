@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 //! Scene export from an acadrust CadDocument (spec 5.1).
 //! Part 1: text de-formatting and GUID extraction helpers.
 use acadrust::entities::EntityType;

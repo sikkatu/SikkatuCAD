@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 //! JSON request/response dispatch (spec section 5.2): a single entry point
 //! for every future caller — JNI (phase 2), loopback HTTP (phase 5), CLI.
 //! NO knowledge of JNI/Android lives here so it stays testable on the host.

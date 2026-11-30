@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 //! Scene export from a CadDocument — Part 2: primitive emission.
 //! Walks model-space entities, explodes composites through acadrust
 //! 0.5.5 (`EntityType::explode`, `Insert::explode`) and emits scene

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // DIMENSION handling (review item 9 tail + item 11): the ready anonymous
 // block (Dimension.base().block_name) is emitted FIRST — not exploded when
 // non-empty — and every nested primitive carries the dimension's handle so

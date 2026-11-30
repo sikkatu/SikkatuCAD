@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // bounds and source-count checks (review items 13, 14): bounds come from
 // the produced primitives; counts are counts of SOURCE entities, not
 // primitives; declared_bounds comes from $EXTMIN/$EXTMAX when present.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 //! Phase 2 review item 4: LwPolyline bulge expansion must preserve the
 //! polyline's `elevation` on all intermediate arc points (Z=0 was a bug).
 use acadrust::document::CadDocument;

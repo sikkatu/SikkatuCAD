@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // A1: arcs/circles/text with -Z or tilted normals (fix A1). Hand-computed
 // reference values via DXF arbitrary axis WCS = x·Ax + y·Ay + z·N: for N=(1,0,0)
 // (x,y,z)->(z,x,y); for N=(0,0,-1) (x,y,z)->(-x,y,-z). Tol 1e-9.
