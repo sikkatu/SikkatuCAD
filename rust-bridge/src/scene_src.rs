@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 //! Source metadata carried explicitly through the whole collision/expansion
 //! pipeline. Per spec 5.1 + review item 2: HANDLE and GUID of the *original*
 //! DXF entity survive every explosion step; did-use the handle of an exploded

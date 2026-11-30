@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // mep_histogram (spec 5.4): sweep the real-world DWG fixtures in
 // tests/data/mep_dwg (*.dwg) and tests/data/roundtrip (example_*.dwg,
 // Point.dwg), printing the source-type `counts` and `unsupported` histograms

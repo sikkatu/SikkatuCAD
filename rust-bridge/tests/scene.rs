@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // Scene export tests (spec 5.5): build a small CadDocument in code, write
 // DXF, read back, build the scene, assert primitive kinds and handles agree
 // with the DXF group-5 handles found by raw text search. Also (when the sample

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Sikkatu
+
 """Скачивает примеры из MANIFEST.json в текущую папку и проверяет sha256.
 Запуск:  python3 fetch_samples.py [папка_назначения]
 Файл ref_ifc/AC20-FZK-Haus.ifc лежит внутри архива крейта ifc_rs; скрипт достаёт его оттуда."""

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // Golden scene dumps (spec 10.1 table: tests/golden/*.json) for 3 DXF + 1
 // MEP DWG. Until the old Kotlin parser is removed (review item 21) these
 // dumps are the comparison baseline for its output (review item 10: 3 DXF +

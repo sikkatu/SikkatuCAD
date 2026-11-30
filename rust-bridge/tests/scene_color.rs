@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // Scene color resolution tests (review item 12): ByLayer resolves to the
 // layer color on the Rust side; ByBlock/None fall back to white 0xFFFFFF;
 // explicit ACI/RGB carry through.

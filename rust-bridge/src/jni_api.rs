@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 //! JNI layer for the Kotlin `com.sikkatu.sikkatucad.CadBridge` class.
 //! Each function mirrors a C-ABI `cb_*` entry: it converts jstring args to
 //! Rust, delegates to the same core functions, and returns the result as a

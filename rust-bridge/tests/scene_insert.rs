@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // INSERT/DIMENSION identity + recursion guard tests (review items 2, 3, 5):
 // descendant handles '<INSERT>/<CHILD>', cycle detection by block path,
 // and the global 2,000,000 primitive cap.

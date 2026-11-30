@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // Legacy end-to-end checks migrated from examples/cbtest.rs and
 // examples/e2e_translate.rs (deleted in phase 1A per spec 4A.1):
 // open -> extract texts -> apply translation edits -> save DXF & DWG ->

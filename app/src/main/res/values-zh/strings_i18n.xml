@@ -389,7 +389,7 @@
     <string name="ui_link_tg_channel">Telegram 频道</string>
     <string name="ui_link_tg_chat">Telegram 聊天</string>
     <string name="ui_license_title">许可证</string>
-    <string name="ui_license_text">代码开放可读可编译。禁止 Fork 和修改。详见仓库中的 LICENSE.md。</string>
+    <string name="ui_license_text">自由软件，采用 AGPL-3.0-or-later 许可：可使用、修改和分发。修改版本必须以相同许可证保持开源。详见仓库中的 LICENSE。</string>
     <string name="ui_view_readme">查看 README 与许可证（全文）</string>
     <string name="ui_readme_full">SikkatuCAD - Android 移动端 CAD 图纸文字编辑器和查看器。支持 DXF 和 DWG 图纸。
 
@@ -405,7 +405,7 @@
 应用不发送任何数据到互联网。所有图纸操作都在设备本地完成。可以自行验证 - 完整源代码在 GitHub 上。
 
 许可证
-代码开放：可自由阅读、编译和使用（含商业用途），但禁止 Fork、修改和分发修改版本。禁止将 Sikkatu / SikkatuCAD 名称及锥形标志用于衍生产品。完整文本见仓库中的 LICENSE.md。
+自由软件，采用 AGPL-3.0-or-later 许可。可使用、修改和再分发；您分发或通过网络提供的修改版本必须以相同许可证公开源代码。Sikkatu / SikkatuCAD 名称及锥形标志为商标，不在本许可证范围内。完整文本见仓库中的 LICENSE。
 
 链接：
 GitHub: https://github.com/sikkatu/SikkatuCAD

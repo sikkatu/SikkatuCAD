@@ -40,5 +40,7 @@ cargo build --release --target aarch64-linux-android --lib
 
 ## License
 
-Source-available: read, build and use freely — but **no forks, no modifications**.
-See [LICENSE.md](LICENSE.md). Third-party components: [NOTICE.md](NOTICE.md).
+SikkatuCAD is free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later).
+You may use, modify and redistribute it. Modified versions that you distribute or offer over a network must be published with their source code under the same license.
+The names "Sikkatu" and "SikkatuCAD" and the cone logo are trademarks and are not covered by this license (see [NOTICE.md](NOTICE.md)).
+Third-party components: [NOTICE.md](NOTICE.md).

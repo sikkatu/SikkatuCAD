@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Sikkatu
+
 """Generate launcher icons, round icons, adaptive-icon foreground/monochrome
 layers, Play Store icon, splash screens and the start-screen logo from
 design/source/app-icon.png and design/source/splash.png (spec section 4Б.3).

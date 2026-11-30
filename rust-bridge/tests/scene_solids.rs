@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 // A6: ACIS bodies (3DSOLID/REGION/BODY) render as bbox faces or wireframe
 // polym instead of vanishing into unsupported (spec 5.6).
 use acadrust::document::CadDocument;

@@ -29,5 +29,7 @@ git clone https://github.com/sikkatu/SikkatuCAD.git
 
 ## 许可证
 
-代码开放可读、可编译使用，但**禁止 Fork 和修改**。
-详见 [LICENSE.md](LICENSE.md)。
+SikkatuCAD 是自由软件，采用 [GNU AGPL v3 或更高版本](LICENSE)（AGPL-3.0-or-later）许可。
+可以使用、修改和分发。您分发或通过网络提供的修改版本，必须以相同许可证公开源代码。
+“Sikkatu”“SikkatuCAD”名称及锥形标志为商标，不在本许可证授权范围内（见 [NOTICE.md](NOTICE.md)）。
+第三方组件见 [NOTICE.md](NOTICE.md)。
