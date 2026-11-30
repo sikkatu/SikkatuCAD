@@ -387,7 +387,7 @@ pub extern "C" fn cb_free_bytes(buf: ByteBuf) {
 pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_char {
     let req = match cstr_to_string(request) {
         Ok(s) => s,
-        Err(msg) => return err_envelope("bad_request", &msg),
+        Err(msg) => return err_envelope("bad_args", &msg),
     };
     let result = catch_unwind(AssertUnwindSafe(|| {
         with_sessions(|sessions| {
@@ -410,7 +410,7 @@ pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_cha
             serde_json::json!({"ok": false, "error": {"code": code, "msg": msg}}).to_string()
         }
         Err(_) => {
-            serde_json::json!({"ok": false, "error": {"code": "panic", "msg": "panic in cb_call"}})
+            serde_json::json!({"ok": false, "error": {"code": "internal", "msg": "panic in cb_call"}})
                 .to_string()
         }
     };

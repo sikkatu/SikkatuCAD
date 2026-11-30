@@ -19,14 +19,14 @@ pub fn dispatch(
     doc: &acadrust::document::CadDocument,
 ) -> Result<Value, (String, String)> {
     let v: Value = serde_json::from_str(request)
-        .map_err(|e| ("bad_json".to_string(), e.to_string()))?;
+        .map_err(|e| ("bad_args".to_string(), e.to_string()))?;
     let op = v
         .get("op")
         .and_then(|x| x.as_str())
-        .ok_or_else(|| ("bad_request".to_string(), "missing \"op\" field".to_string()))?;
+        .ok_or_else(|| ("bad_args".to_string(), "missing \"op\" field".to_string()))?;
     match op {
         "scene" => Ok(build_scene(doc).to_json()),
         "ping" => Ok(json!({"pong": true, "session": session_id})),
-        _ => Err(("bad_request".to_string(), format!("unknown op: {op}"))),
+        _ => Err(("bad_args".to_string(), format!("unknown op: {op}"))),
     }
 }

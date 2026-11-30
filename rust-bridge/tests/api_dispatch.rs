@@ -21,15 +21,15 @@ fn dispatch_scene_and_ping_and_errors() {
 
     // missing op
     let e = dispatch("{}", 1, &doc).expect_err("missing op must fail");
-    assert_eq!(e.0, "bad_request");
+    assert_eq!(e.0, "bad_args");
 
     // unknown op
     let e = dispatch(r#"{"op":"nope"}"#, 1, &doc).expect_err("unknown op");
-    assert_eq!(e.0, "bad_request");
+    assert_eq!(e.0, "bad_args");
 
     // bad json
     let e = dispatch("{oops", 1, &doc).expect_err("bad json");
-    assert_eq!(e.0, "bad_json");
+    assert_eq!(e.0, "bad_args");
 }
 
 #[test]
@@ -39,5 +39,5 @@ fn cb_call_null_request_returns_json_envelope() {
     cadbridge::cb_free_string(p);
     let v: serde_json::Value = serde_json::from_str(&s).expect("reply must be JSON");
     assert_eq!(v["ok"], serde_json::json!(false));
-    assert_eq!(v["error"]["code"], serde_json::json!("bad_request"));
+    assert_eq!(v["error"]["code"], serde_json::json!("bad_args"));
 }
