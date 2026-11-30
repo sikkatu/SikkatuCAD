@@ -505,6 +505,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun showEmpty() {
+        adoptSession(null)   // E2: drop the previous file's bridge session and translation state
         currentParsed = null
         currentPreviewDocument = null
         currentSelection = null
@@ -1647,6 +1648,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun activateDxfDocument(document: DxfDocument, status: String) {
+        adoptSession(null)   // E2: drop any previous session before activating a new document
         currentParsed = ParsedCadFile.Dxf(document)
         currentPreviewDocument = document
         currentUri = null
