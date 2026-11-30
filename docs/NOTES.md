@@ -119,3 +119,10 @@ root-causing (kept out of the repo per "не рефакторить то, чег
   and are migrated to `tests/legacy_text.rs` in phase 1A.
 - `libcadbridge.so` committed to git was 5 619 712 bytes (5.6 MB). It is now
   removed from the repository and built by CI via `cargo ndk`.
+
+## ACIS bbox (fix A6): ограничение
+
+Габарит тела строится по вершинам SAT (записи `point`). Проверено на 3dsolids.dxf (4 бокса) и
+example_2000.dwg (1 3DSOLID + 2 плоских REGION): ящики верные. Не проверено (в наборе нет таких тел):
+у цилиндра/сферы/тора вершины лежат только на швах, поэтому ящик может получиться меньше тела
+или вырожденным. Настоящее решение — SolidMesher (5.6), фаза 3. Сейчас не менять.
