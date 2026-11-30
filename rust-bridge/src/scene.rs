@@ -98,6 +98,10 @@ pub struct Scene {
     pub units: Option<String>,
     pub bounds: [f64; 6],
     pub declared_bounds: Option<[f64; 6]>,
+    /// Fix H2: robust initial viewport `[minx, miny, maxx, maxy]`, present only
+    /// when a few far-away primitives would shrink the real drawing to a speck
+    /// (see `scene_emit::view_bounds`). `None` = fit `declared_bounds`/`bounds`.
+    pub view_bounds: Option<[f64; 4]>,
     pub truncated: bool,
     /// Scene-level warnings (spec 5.6): e.g. `solid3d_not_meshed` for ACIS
     /// bodies that render as bbox faces instead of a real mesh.
@@ -120,6 +124,10 @@ impl Scene {
         });
         // A6: emit the `warnings` key only when there are entries, so golden
         // dumps of scenes without ACIS bodies stay byte-identical.
+        // H2: same idea — key appears only when it differs from plain bounds.
+        if let Some(vb) = self.view_bounds {
+            out["view_bounds"] = json!(vb.to_vec());
+        }
         if !self.warnings.is_empty() {
             out["warnings"] = Value::Array(self.warnings.clone());
         }

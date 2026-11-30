@@ -168,11 +168,19 @@ object SceneLoader {
             } else null
         }
 
+        // H2: robust initial viewport; absent for ordinary drawings.
+        val viewBounds = scene.optJSONArray("view_bounds")?.let { b ->
+            if (b.length() >= 4) {
+                RectBounds(b.getDouble(0), b.getDouble(1), b.getDouble(2), b.getDouble(3))
+            } else null
+        }
+
         return DxfDocument(
             fileName = fileName,
             entities = entities,
             units = scene.optString("units").takeIf { it.isNotBlank() },
             declaredBounds = declaredBounds,
+            viewBoundsOverride = viewBounds,
             layerInfos = layerInfos,
             metadata = mapOf(
                 "counts" to scene.optJSONObject("counts")?.toString().orEmpty(),

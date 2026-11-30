@@ -506,7 +506,7 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     private fun activeBounds(document: DxfDocument): RectBounds {
-        return document.bounds
+        return document.viewBounds // H2: robust fit (== bounds for ordinary drawings)
     }
 
     private fun isLayerHidden(layer: String?): Boolean {
@@ -1240,7 +1240,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     private fun selectionTolerance(): Double {
         val doc = document ?: return 24.0
-        val scale = baseScale(doc.bounds) * zoom
+        val scale = baseScale(activeBounds(doc)) * zoom
         return (40.0 / scale.coerceAtLeast(0.0001))
     }
 

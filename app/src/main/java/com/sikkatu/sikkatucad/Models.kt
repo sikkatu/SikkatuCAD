@@ -108,9 +108,14 @@ data class DxfDocument(
     val layerInfos: List<DxfLayerInfo> = emptyList(),
     val metadata: Map<String, String> = emptyMap(),
     val rawDxf: String? = null,
-    val rawDxfCharset: String? = null
+    val rawDxfCharset: String? = null,
+    /** H2: robust initial viewport from the Rust scene (`view_bounds`); null
+     *  for ordinary drawings. Only the canvas fit uses it — `bounds` stays the
+     *  honest extents shown in the info panel. */
+    val viewBoundsOverride: RectBounds? = null
 ) {
     val bounds: RectBounds by lazy { declaredBounds ?: RectBounds.fromEntities(entities) }
+    val viewBounds: RectBounds get() = viewBoundsOverride ?: bounds
     val entityBounds: RectBounds by lazy { RectBounds.fromEntities(entities) }
     val layers: List<String> by lazy {
         (layerInfos.map { it.name } + entities.mapNotNull { it.layer?.takeIf(String::isNotBlank) })

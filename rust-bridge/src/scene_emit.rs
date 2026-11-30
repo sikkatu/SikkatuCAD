@@ -1030,6 +1030,9 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
         None
     };
 
+    // H2: robust initial viewport (None for ordinary drawings).
+    let view_bounds = view_bounds(&prims);
+
     // A6 (spec 5.6): one warning per unmeshed ACIS body handle.
     let mut warnings: Vec<serde_json::Value> = Vec::new();
     let mut warned = std::collections::HashSet::new();
@@ -1048,8 +1051,80 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
         units: Some(ins_units_name(doc.header.insertion_units).to_string()),
         bounds,
         declared_bounds,
+        view_bounds,
         truncated,
     }
+}
+
+/// Fix H2 (device finding on example_2000.dwg): one INSERT scaled x3256 puts
+/// five lines ~2.7 million units away, `$EXTMIN/$EXTMAX` include them, and the
+/// real drawing (~14 000 units wide) is fitted into ~9 screen pixels.
+///
+/// Robust initial viewport: take every primitive's XY bbox, find the median of
+/// the bbox centres and the 90th-percentile distance from it per axis, keep the
+/// primitives whose centre lies within 4x that distance, and return the union
+/// of their bboxes plus a 5% margin. Returned only when the plain extents are
+/// more than 8x wider/taller than that core — normal drawings (MEP) get
+/// `None` and keep fitting the declared extents. Needs >= 20 primitives.
+pub fn view_bounds(prims: &[Prim]) -> Option<[f64; 4]> {
+    let boxes: Vec<[f64; 4]> = prims
+        .iter()
+        .filter_map(|p| {
+            let pts = prim_points(p);
+            if pts.is_empty() {
+                return None;
+            }
+            let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+            for q in &pts {
+                b[0] = b[0].min(q[0]);
+                b[1] = b[1].min(q[1]);
+                b[2] = b[2].max(q[0]);
+                b[3] = b[3].max(q[1]);
+            }
+            b.iter().all(|v| v.is_finite()).then_some(b)
+        })
+        .collect();
+    if boxes.len() < 20 {
+        return None;
+    }
+    let sorted = |mut v: Vec<f64>| {
+        v.sort_by(|a, b| a.total_cmp(b));
+        v
+    };
+    let cx: Vec<f64> = boxes.iter().map(|b| (b[0] + b[2]) / 2.0).collect();
+    let cy: Vec<f64> = boxes.iter().map(|b| (b[1] + b[3]) / 2.0).collect();
+    let mx = sorted(cx.clone())[cx.len() / 2];
+    let my = sorted(cy.clone())[cy.len() / 2];
+    let p90 = |c: &[f64], m: f64| {
+        let d = sorted(c.iter().map(|v| (v - m).abs()).collect());
+        d[(d.len() * 9 / 10).min(d.len() - 1)]
+    };
+    let (hx, hy) = (4.0 * p90(&cx, mx), 4.0 * p90(&cy, my));
+    let union = |it: &mut dyn Iterator<Item = &[f64; 4]>| {
+        let mut u = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        for b in it {
+            u[0] = u[0].min(b[0]);
+            u[1] = u[1].min(b[1]);
+            u[2] = u[2].max(b[2]);
+            u[3] = u[3].max(b[3]);
+        }
+        u
+    };
+    let full = union(&mut boxes.iter());
+    let mut core_it = boxes.iter().enumerate().filter_map(|(i, b)| {
+        ((cx[i] - mx).abs() <= hx && (cy[i] - my).abs() <= hy).then_some(b)
+    });
+    let core = union(&mut core_it);
+    if core[0] > core[2] {
+        return None; // nothing inside the window (degenerate spread)
+    }
+    let (cw, ch) = ((core[2] - core[0]).max(1e-9), (core[3] - core[1]).max(1e-9));
+    let (fw, fh) = (full[2] - full[0], full[3] - full[1]);
+    if fw <= 8.0 * cw && fh <= 8.0 * ch {
+        return None;
+    }
+    let (mgx, mgy) = (cw * 0.05, ch * 0.05);
+    Some([core[0] - mgx, core[1] - mgy, core[2] + mgx, core[3] + mgy])
 }
 
 /// All coordinate triplets covered by one primitive (for bounds math).
