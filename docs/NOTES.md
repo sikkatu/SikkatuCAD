@@ -3,6 +3,102 @@
 Runtime findings, sizes, and timings recorded while working under the Studio
 spec. Newest entries on top.
 
+## 2026-11-28 — Phase 2 review items 1,2,3,5,9: SrcMeta/EmitCtx refactor + new tests
+Commits since item 6/4:
+- 4c45def (items 1,2,3,5): `to_wcs()` (arbitrary axis) wired into CIRCLE/ARC
+center, POINT location, TEXT/MTEXT insertion, Solid for corners; LwPolyline
+points through `ocs_points_to_wcs()`. `SrcMeta` captured BEFORE explode
+(`inherit_common()` nulls handle) and threaded through emit/prim_for;
+`combine_handle` joins '<INSERT>/<CHILD>' chains; `EmitCtx.admit()` enforces
+the 2,000,000 prim cap at every emission (recursive walks cannot bypass),
+`enter_block`/`leave_block` catch cycles as `CYCLE::<block>` in unsupported.
+- e1467c2 (item 2 tail): per-child SrcMeta for block children using `i % n_block`
+so MINSERT arrays stay deterministic.
+- 80a0afd (item 9): tests/scene_wcs.rs (4), tests/scene_insert.rs (3, incl.
+build_scene_limited cap test + self-referencing block CYCLE case).
+- 2d4791d, 392c6a1 (items 7,8): CI fetch_samples.py with SHA-256 hard-fail
+before `cargo test`; mep_histogram became real regression test (asserts
+unsupported == {OLE2FRAME: 2} on 4 Sonsbeek DWGs; INSERT count stays 48,
+DIMENSION 16 per spec 5.4); no more silent fixture skips in tests/scene.rs.
+- a287fe7 (item 12): tests/scene_color.rs (ByLayer resolution, ACI/RGB passthrough,
+ByBlock/None fallback to white, missing layer fallback).
+- bcf3ccc (items 13,14): tests/scene_meta.rs (bounds from prims vs declared_bounds
+from header; counts are source entity counts not prim counts);
+declared_bounds returns None on the default sentinels.
+- 5f2aa72 (item 16): pin dependency versions exactly (acadrust =0.5.5, serde_json =1.0.151,
+jni =0.21.1).
+- 0222ca6 (items 9,11): tests/scene_dimension.rs (DIMENSION block-first order,
+all descendants share dimension handle even for the explode fallback).
+- d568d43 (item 9 curves): tests/scene_curves.rs (ELLIPSE/bulge sampling on the
+true analytic curve, SPLINE unbroken POLY); new `spline_poly_prim()` evaluates
+the real NURBS via de Boor (weights through homogeneous coords) instead of
+acadrust explode_spline (which loses the curve).
+WCS semantics confirmed from acadrust 0.5.5 source: `transform_*` keep entity
+coords in the local OCS of each entity's `normal`, so a one-shot `to_wcs`
+in `elementary_prims` is safe for both top-level entities and exploded
+INSERT descendants (no double transform). `transform_line`/`transform_point`
+do NOT re-derive an OCS; the reader stores OCS coordinates + normal directly.
+Test count after this round: 25 Rust tests green (cargo test --release 13 suites).
+— Remaining work before Phase 2 sign-off: golden tests vs old Kotlin parser (item 10), 
+Part 5 API surface (items 17-21: cb_call/cb_call_bytes + api.rs + JNI + CadBridge.kt + SceneLoader.kt + Kotlin data classes),
+and final Part 6 report.
+
+## 2026-11-26 — Phase 2 review item 6: ELLIPSE/INSERT in unsupported FIXED
+
+Root causes (diagnosed on `SONSBEEK-BG Water+Gas+CV.dwg`):
+- `INSERT:32` — the 16 DIMENSION anonymous blocks (*D*, *D0..*D14) each
+  contain 2 nested INSERTs (arrow-head circles referencing block
+  "ALL_ML_KREIS"). `emit_walk_dim` had no Insert branch, so those fell into
+  the generic `e.explode()` fallback which returns an empty Vec for Insert
+  (atomic per acadrust's explode() doc) -> counted `unsupported: INSERT`.
+  FIX: explicit `EntityType::Insert` branch in `emit_walk_dim` that expands
+  via `Insert::explode(&block_entities)` and recurses, stamping every
+  descendant prim with the DIMENSION's handle per spec 5.1.
+- `ELLIPSE:40` — small marker circles (block "NSY101", r=0.15 scaled 0.2x =
+  0.03m; 33 model-space CIRCLEs hit the same path via *D* arrow circles).
+  `Insert::explode` -> `explode_single` converts CIRCLE -> ELLIPSE and the
+  resulting `major_axis_length` (~5e-11) trips `explode_ellipse()`'s
+  `a < 1e-10` guard -> empty Vec -> unsupported.
+  FIX: new `ellipse_poly_prim()` in scene_emit.rs emitting a POLY
+  approximation (<=5 deg step) directly; wired into `prim_for()` before any
+  explode() call so degenerate ellipses never reach the bail-out.
+
+After the fix, `mep_histogram` unsupported maps are exactly `{OLE2FRAME: 2}`
+for all four Sonsbeek MEP DWGs, matching spec section 5.4 ("единственная
+нерисуемая сущность — Ole2Frame"). Primitive counts rose correspondingly
+(6505 -> 6641 etc.: minus 32 empty INSERT + 40 degenerate ELLIPSE losses,
+plus the newly emitted arrow-head/marker geometry).
+
+Also: `normalize`/`cross` in scene.rs made `pub(crate)` for reuse by
+scene_emit.rs. Diagnostic script `tests/diag_explode.rs` removed after
+root-causing (kept out of the repo per "не рефакторить то, чего в ТЗ нет").
+
+## 2026-11-26 — Phase 2 scene build: mep_histogram on real DWG fixtures
+
+- `cargo test --test mep_histogram -- --nocapture` over the owner-provided
+  `rust-bridge/tests/data/mep_dwg/*.dwg` + `roundtrip/*.dwg` (4 + 3 files):
+  - `SONSBEEK-BG Water+Gas+CV.dwg`: prims=6505, counts
+    {LINE:6093, LWPOLYLINE:84, HATCH:22, INSERT:48, DIMENSION:16, MTEXT:39,
+    ARC:40, CIRCLE:33, OLE2FRAME:2}, unsupported
+    {OLE2FRAME:2, INSERT:32, ELLIPSE:40} — matches the fixture README's
+    entity inventory exactly (Line 6093, LwPolyline 84, Hatch 22, Insert 48,
+    Dimension 16, MText 39, Ole2Frame 2).
+  - `SONSBEEK-V1 Sparingen.dwg`: prims=478, counts {LINE:176, INSERT:48,
+    ARC:40, DIMENSION:16, MTEXT:31, OLE2FRAME:2, HATCH:22, CIRCLE:15} — the
+    "линий 176" from the README.
+  - `example_2000.dwg` / `example_2018.dwg` (roundtrip suite, R2000/R2018):
+    prims=575 each, rich feature mix (SPLINE 2, POLYFACEMESH 1, MLINE 1,
+    SOLID 1, DIMENSION 10, ATTDEF 2, RAY, XLINE, TABLE, TOLERANCE…).
+    Unsupported yet: `3DSOLID:1, REGION:2` (ACIS/B-rep meshing pending 5.6)
+    `WIPEOUT:2, ATTDEF:2, LIGHT:1, RAY:1, XLINE:1, TABLE:1, TOLERANCE:1`.
+  - `Point.dwg` (minimal): prims=1, {POINT:1}, no unsupported.
+- Resolved in a follow-up commit within this phase (see "Phase 2 review
+  item 6" entry above): `ELLIPSE:40` and `INSERT:32` now convert to real
+  scene primitives instead of landing in `unsupported`. The only remaining
+  unsupported content on MEP DWGs is OLE2FRAME (intentional per spec 5.4).
+- ACIS tessellation for 3DSOLID/REGION is explicitly deferred to 5.6
+  (SolidMesher trait + NoMesher), matching the spec.
+
 ## 2026-11-25 — Phase 0 (build and baseline)
 
 - CI run #14 (id 45543970022, commit cece20f0, branch studio) is green: host
@@ -23,3 +119,21 @@ spec. Newest entries on top.
   and are migrated to `tests/legacy_text.rs` in phase 1A.
 - `libcadbridge.so` committed to git was 5 619 712 bytes (5.6 MB). It is now
   removed from the repository and built by CI via `cargo ndk`.
+
+## ACIS bbox (fix A6): ограничение
+
+Габарит тела строится по вершинам SAT (записи `point`). Проверено на 3dsolids.dxf (4 бокса) и
+example_2000.dwg (1 3DSOLID + 2 плоских REGION): ящики верные. Не проверено (в наборе нет таких тел):
+у цилиндра/сферы/тора вершины лежат только на швах, поэтому ящик может получиться меньше тела
+или вырожденным. Настоящее решение — SolidMesher (5.6), фаза 3. Сейчас не менять.
+
+## Отклонение от спецификации 5.1: высота TEXT — ключ `ht` (fix H1)
+
+В таблице типов ТЗ у TEXT поле `h` — это высота, а в общих полях `h` — handle
+сущности. Ключи совпадали, и при слиянии JSON handle затирал высоту: на
+устройстве Kotlin разбирал handle как число (`"1814"` → 1814 м, `"19E5"` →
+1 900 000 м) и буквы закрывали весь вид. Решение: handle остаётся `h`,
+высота текста передаётся как `ht` (число, единицы чертежа). `scene.rs::merge`
+больше не перезаписывает ключи примитива, тест `scene_json_keys.rs` держит
+формат. Потребителям JSON сцены (Kotlin SceneLoader, HTTP API, Studio):
+читать высоту текста из `ht`, не из `h`.

@@ -35,6 +35,8 @@ object CadBridge {
     private external fun cbSaveDxf(sessionId: Long, path: String): String
     private external fun cbSaveDwg(sessionId: Long, path: String): String
     private external fun cbProbeDump(sessionId: Long): String
+    private external fun cbCall(sessionId: Long, request: String): String
+    private external fun cbCallBytes(sessionId: Long, request: String): ByteArray
 
     fun open(path: String): Result<Long> = runCatching {
         val r = cbOpen(path)
@@ -94,6 +96,21 @@ object CadBridge {
         val r = cbProbeDump(sessionId)
         if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
         r
+    }
+    /** Unified JSON API (spec 5.2): {"op":...} request -> {"ok","data"|"error"} reply. */
+    fun call(sessionId: Long, request: JSONObject): Result<JSONObject> = runCatching {
+        val r = cbCall(sessionId, request.toString())
+        if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
+        val reply = JSONObject(r)
+        if (!reply.optBoolean("ok", false)) {
+            val e = reply.optJSONObject("error")
+            error("code=${e?.optString("code") ?: "unknown"} msg=${e?.optString("msg") ?: r}")
+        }
+        reply.optJSONObject("data") ?: JSONObject()
+    }
+    /** Binary payload variant (PNG/GLB) — same envelope, data are raw bytes. */
+    fun callBytes(sessionId: Long, request: JSONObject): Result<ByteArray> = runCatching {
+        cbCallBytes(sessionId, request.toString())
     }
 
     /** Parse a translation JSON file: [{"id", "<lang>", ...}] -> (id -> lang -> translated text). */
