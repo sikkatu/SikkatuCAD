@@ -26,7 +26,7 @@ License: MIT OR Apache-2.0
 Java Native Interface bindings for the Android bridge.
 License: MIT/Apache-2.0
 
-Other Rust crates: Apache-2.0, Apache-2.0/MIT, BSD-3-Clause, BSL-1.0, LGPL-2.1-or-later (only as an OR-alternative alongside MIT/Apache-2.0), MIT, MIT/Apache-2.0, Unicode-3.0, Unlicense/MIT, Zlib
+Other Rust crates: Apache-2.0, 0BSD, BSD-2-Clause, BSD-3-Clause, BSL-1.0, LGPL-2.1-or-later (only as an OR-alternative alongside MIT/Apache-2.0), MIT, Unicode-3.0, Unlicense, Zlib
 
 ## Trademarks
 
