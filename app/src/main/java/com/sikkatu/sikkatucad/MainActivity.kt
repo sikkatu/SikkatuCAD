@@ -2807,7 +2807,11 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         currentSelection = selection
         if (selection != null) {
             showSelectionEditor(selection)
-            binding.statusText.text = getString(R.string.s0444)
+            // H5: faces/points have no editable coordinates (B6) - do not claim they do.
+            binding.statusText.text = getString(
+                if (selection.kind == "FACE" || selection.kind == "POINT") R.string.ui_selected_view_only
+                else R.string.s0444
+            )
         } else {
             clearSelectionBaseView()
         }

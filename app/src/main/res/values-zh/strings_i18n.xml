@@ -376,6 +376,7 @@
     <string name="ui_fit_all">显示全部（完整范围）</string>
     <string name="ui_fit_drawing_status">视图已适应图纸</string>
     <string name="ui_fit_all_status">显示完整范围（含远处对象）</string>
+    <string name="ui_selected_view_only">已选中：仅查看（坐标不可编辑）</string>
     <string name="ui_hint_angle">三点之间的角度</string>
     <string name="ui_hint_area">按点轮廓的面积</string>
     <string name="ui_hint_exit">退出测量模式</string>

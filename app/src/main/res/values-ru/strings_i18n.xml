@@ -376,6 +376,7 @@
     <string name="ui_fit_all">Показать всё (полные границы)</string>
     <string name="ui_fit_drawing_status">Вид по основному чертежу</string>
     <string name="ui_fit_all_status">Показаны полные границы, включая далёкие объекты</string>
+    <string name="ui_selected_view_only">Выбрано: только просмотр (координаты не редактируются)</string>
     <string name="ui_hint_angle">Угол между тремя точками</string>
     <string name="ui_hint_area">Площадь по контуру точек</string>
     <string name="ui_hint_exit">Выключить режим замеров</string>
