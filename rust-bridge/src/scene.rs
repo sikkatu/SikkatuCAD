@@ -35,7 +35,13 @@ fn meta_json(m: &Meta) -> Value {
 fn merge(mut v: Value, m: &Meta) -> Value {
     if let Some(obj) = v.as_object_mut() {
         if let Some(meta) = meta_json(m).as_object() {
-            obj.extend(meta.clone());
+            // Fix H1: the common meta keys (h,l,col,g,ty) must never overwrite
+            // a primitive's own key. `obj.extend` used to do exactly that for
+            // TEXT: its height `h` was replaced by the handle string.
+            for (k, val) in meta {
+                let prev = obj.insert(k.clone(), val.clone());
+                debug_assert!(prev.is_none(), "scene JSON key collision on {k:?}");
+            }
         }
     }
     v
@@ -51,7 +57,8 @@ impl Prim {
                 merge(json!({"k":"ARC","c":c.to_vec(),"r":r,"a0":a0,"a1":a1}), meta)
             }
             Prim::Text { p, s, h, rot, meta } => {
-                merge(json!({"k":"TEXT","p":p.to_vec(),"s":s,"h":h,"rot":rot}), meta)
+                // Fix H1: text height is `ht` — `h` is the common handle field.
+                merge(json!({"k":"TEXT","p":p.to_vec(),"s":s,"ht":h,"rot":rot}), meta)
             }
             Prim::Point { p, meta } => merge(json!({"k":"POINT","p":p.to_vec()}), meta),
             Prim::Face { p, fill, inv, meta } => {

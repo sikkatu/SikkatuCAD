@@ -112,7 +112,8 @@ object SceneLoader {
                     entities += DxfText(
                         position = Point2(v.getDouble(0), v.getDouble(1)),
                         text = p.optString("s"),
-                        height = p.optDouble("h", 1.0),
+                        // H1: "h" is the handle; text height travels in "ht".
+                        height = p.optDouble("ht", 1.0),
                         layer = layer,
                         rotationDegrees = p.optDouble("rot", 0.0),
                         // B5: k is always "TEXT"; the source entity type
