@@ -51,6 +51,6 @@
     <color name="warningSoft">#FFF7E6</color>
 
     <!-- Launcher / splash -->
-    <color name="ic_launcher_background">#758193</color>
-    <color name="splash_background">#758193</color>
+    <color name="ic_launcher_background">#986549</color>
+    <color name="splash_background">#684533</color>
 </resources>

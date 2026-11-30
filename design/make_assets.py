@@ -19,7 +19,7 @@ Sizes (px), per spec:
       aspect (start-screen logo)
 """
 import os
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageStat
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'design', 'source')
@@ -30,6 +30,13 @@ ICON = Image.open(os.path.join(SRC, 'app-icon.png')).convert('RGB')
 SPLASH = Image.open(os.path.join(SRC, 'splash.png')).convert('RGB')
 print('icon source :', ICON.size)
 print('splash source:', SPLASH.size)
+
+def mean_hex(img):
+    r, g, b = (round(v) for v in ImageStat.Stat(img).mean[:3])
+    return '#%02X%02X%02X' % (r, g, b)
+
+print('ic_launcher_background:', mean_hex(ICON))
+print('splash_background     :', mean_hex(SPLASH))
 
 
 def density_dir(name):
@@ -89,14 +96,17 @@ for folder, _mult, canvas_px, subject_px in LIGHT_DENSITIES:
     canvas.save(fg_path, 'PNG')
     print('  ', os.path.relpath(fg_path, ROOT))
 
-    # monochrome (Android 13+): shape from the alpha of the foreground layer
-    mono = Image.new('RGBA', (canvas_px, canvas_px), (0, 0, 0, 0))
-    alpha = canvas.split()[-1]
-    solid = Image.new('RGBA', (canvas_px, canvas_px), (255, 255, 255, 255))
-    mono = Image.composite(solid, mono, alpha)
-    mono_path = os.path.join(density_dir(folder), 'ic_launcher_monochrome.png')
-    mono.save(mono_path, 'PNG')
-    print('  ', os.path.relpath(mono_path, ROOT), '(monochrome)')
+    # monochrome (Android 13+): only from a flat one-colour glyph supplied by the owner
+    MONO_SRC = os.path.join(SRC, 'app-icon-mono.png')
+    if os.path.exists(MONO_SRC):
+        glyph = Image.open(MONO_SRC).convert('RGBA').resize((subject_px, subject_px), Image.LANCZOS)
+        mono = Image.new('RGBA', (canvas_px, canvas_px), (0, 0, 0, 0))
+        mono.paste(glyph, (off, off), glyph)
+        mono_path = os.path.join(density_dir(folder), 'ic_launcher_monochrome.png')
+        mono.save(mono_path, 'PNG')
+        print('  ', os.path.relpath(mono_path, ROOT), '(monochrome)')
+    else:
+        print('   monochrome skipped: design/source/app-icon-mono.png not provided')
 
 # 3. Play Store icon 512x512 (not shipped in the APK)
 os.makedirs(OUT_DESIGN, exist_ok=True)
@@ -105,24 +115,19 @@ play_path = os.path.join(OUT_DESIGN, 'play-icon-512.png')
 play.save(play_path, 'PNG')
 print('  ', os.path.relpath(play_path, ROOT), '(store asset, not in APK)')
 
-# 4. Splash icon (canvas 288dp, subject in 192dp circle)
-SPLASH_DENSITIES = [
-    ('drawable-mdpi', 288, 192),
-    ('drawable-hdpi', 432, 288),
-    ('drawable-xhdpi', 576, 384),
-    ('drawable-xxhdpi', 864, 576),
-    ('drawable-xxxhdpi', 1152, 768),
+# 4. Splash icon: 2:1 source, letterboxed inside the 192dp safe circle, no mask, no stretch
+SPLASH_DENSITIES = [  # folder, canvas px, picture width px
+    ('drawable-mdpi', 288, 172),
+    ('drawable-hdpi', 432, 258),
+    ('drawable-xhdpi', 576, 344),
+    ('drawable-xxhdpi', 864, 516),
+    ('drawable-xxxhdpi', 1152, 688),
 ]
-for folder, canvas_px, subject_px in SPLASH_DENSITIES:
-    subj = SPLASH.resize((subject_px, subject_px), Image.LANCZOS)
+for folder, canvas_px, pic_w in SPLASH_DENSITIES:
+    pic_h = round(pic_w * SPLASH.height / SPLASH.width)
+    pic = SPLASH.resize((pic_w, pic_h), Image.LANCZOS).convert('RGBA')
     canvas = Image.new('RGBA', (canvas_px, canvas_px), (0, 0, 0, 0))
-    off = (canvas_px - subject_px) // 2
-    mask = Image.new('L', (subject_px * 4, subject_px * 4), 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, subject_px * 4 - 1, subject_px * 4 - 1), fill=255)
-    mask = mask.resize((subject_px, subject_px), Image.LANCZOS)
-    subj_rgba = subj.convert('RGBA')
-    subj_rgba.putalpha(mask)
-    canvas.paste(subj_rgba, (off, off), subj_rgba)
+    canvas.paste(pic, ((canvas_px - pic_w) // 2, (canvas_px - pic_h) // 2))
     path = os.path.join(density_dir(folder), 'splash_icon.png')
     canvas.save(path, 'PNG')
     print('  ', os.path.relpath(path, ROOT))

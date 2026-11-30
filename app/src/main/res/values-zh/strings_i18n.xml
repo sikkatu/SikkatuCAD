@@ -411,4 +411,5 @@
 GitHub: https://github.com/sikkatu/SikkatuCAD
 Telegram 频道: https://t.me/sikkatu
 Telegram 聊天: https://t.me/sikkatuCAD</string>
+    <string name="ui_unsupported_format">不支持的文件格式：.%1$s。支持 DXF 和 DWG。</string>
 </resources>
