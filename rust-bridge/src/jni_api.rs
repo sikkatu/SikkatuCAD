@@ -115,3 +115,36 @@ pub extern "system" fn Java_com_sikkatu_sikkatucad_CadBridge_cbProbeDump<'local>
     let ptr = cb_probe_dump(session_id as u64);
     ret(&mut env, ptr)
 }
+// Spec 5.2: unified JSON entry point + binary payload variant (PNG/GLB).
+#[no_mangle]
+pub extern "system" fn Java_com_sikkatu_sikkatucad_CadBridge_cbCall<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    session_id: jni::sys::jlong,
+    request: JString<'local>,
+) -> jstring {
+    let c = jstr_to_c(&mut env, &request);
+    let ptr = crate::cb_call(session_id as u64, c.as_ptr());
+    ret(&mut env, ptr)
+}
+#[no_mangle]
+pub extern "system" fn Java_com_sikkatu_sikkatucad_CadBridge_cbCallBytes<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    session_id: jni::sys::jlong,
+    request: JString<'local>,
+) -> jni::sys::jbyteArray {
+    let c = jstr_to_c(&mut env, &request);
+    let buf = crate::cb_call_bytes(session_id as u64, c.as_ptr());
+    let slice = if buf.ptr.is_null() || buf.len == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(buf.ptr, buf.len) }
+    };
+    let out = env
+        .byte_array_from_slice(slice)
+        .map(|a| a.into_raw())
+        .unwrap_or(std::ptr::null_mut());
+    crate::cb_free_bytes(buf);
+    out
+}

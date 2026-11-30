@@ -26,6 +26,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tan
 
+/** H3: pinch-zoom ceiling (was 20f; too low for drawings in millimetres on a tablet). */
+private const val MAX_ZOOM = 100f
+
 class DxfCanvasView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -110,6 +113,9 @@ class DxfCanvasView @JvmOverloads constructor(
     private var document: DxfDocument? = null
     private var hiddenLayers = emptySet<String>()
     private var zoom = 1f
+    /** H3: false = fit the robust viewport (`DxfDocument.viewBounds`), true = fit the
+     *  full extents (`DxfDocument.bounds`, includes far-away outliers). */
+    private var fitAll = false
     private var panX = 0f
     private var panY = 0f
     private var lastTouchX = 0f
@@ -130,6 +136,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     fun setDocument(document: DxfDocument) {
         this.document = document
+        fitAll = false
         hiddenLayers = emptySet()
         selectedGeometry = null
         clearMeasurement()
@@ -250,6 +257,15 @@ class DxfCanvasView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** H3: switch between the robust viewport and the full extents; resets zoom/pan. */
+    fun setFitAll(all: Boolean) {
+        fitAll = all
+        resetViewport()
+        invalidate()
+    }
+
+    fun isFitAll(): Boolean = fitAll
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (oldw == 0 || oldh == 0) {
@@ -321,6 +337,40 @@ class DxfCanvasView @JvmOverloads constructor(
                     textPaint.textSize = size
                     textPaint.color = textColorForLayer(entity.layer)
                     drawOrientedText(canvas, entity, p.first, p.second)
+                }
+                // Spec 5.3.5: DxfPoint — 6px cross; DxfFace — XY polygon,
+                // layer color with alpha when filled, outline minus the
+                // invisible edges otherwise.
+                is DxfPoint -> {
+                    val (cx, cy) = mapPoint(Point2(entity.position.x, entity.position.y), viewBounds, baseScale)
+                    val paint = paintForLayer(entity.layer)
+                    canvas.drawLine(cx - 3f, cy, cx + 3f, cy, paint)
+                    canvas.drawLine(cx, cy - 3f, cx, cy + 3f, paint)
+                }
+                is DxfFace -> {
+                    val paint = paintForLayer(entity.layer)
+                    if (entity.points.isEmpty()) return@forEach
+                    val mapped = entity.points.map { mapPoint(Point2(it.x, it.y), viewBounds, baseScale) }
+                    val path = android.graphics.Path().apply {
+                        moveTo(mapped.first().first, mapped.first().second)
+                        for (i in 1 until mapped.size) lineTo(mapped[i].first, mapped[i].second)
+                        close()
+                    }
+                    if (entity.filled) {
+                        val fillPaint = android.graphics.Paint(paint).apply {
+                            alpha = (alpha * 0.5f).toInt().coerceIn(0, 255)
+                            style = android.graphics.Paint.Style.FILL
+                        }
+                        canvas.drawPath(path, fillPaint)
+                    } else {
+                        val edgeCount = entity.points.size.coerceAtMost(4)
+                        for (edge in 0 until edgeCount) {
+                            if ((entity.invisibleMask shr edge) and 1 == 1) continue
+                            val a = mapped[edge]
+                            val b = mapped[(edge + 1) % mapped.size]
+                            canvas.drawLine(a.first, a.second, b.first, b.second, paint)
+                        }
+                    }
                 }
             }
         }
@@ -475,7 +525,8 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     private fun activeBounds(document: DxfDocument): RectBounds {
-        return document.bounds
+        // H2: robust fit (== bounds for ordinary drawings); H3: user can ask for all.
+        return if (fitAll) document.bounds else document.viewBounds
     }
 
     private fun isLayerHidden(layer: String?): Boolean {
@@ -551,9 +602,11 @@ class DxfCanvasView @JvmOverloads constructor(
                 textPaint.color = textColorForLayer(entity.layer)
                 drawOrientedText(canvas, entity, p.first, p.second)
             }
+            // Spec 5.3.5: DxfPoint/DxfFace render only in onDraw; this is the
+            // legacy preview path.
+            else -> Unit
         }
     }
-
     private fun drawOrientedText(canvas: Canvas, entity: DxfText, x: Float, y: Float) {
         if (abs(entity.rotationDegrees) < 0.1) {
             canvas.drawText(entity.text, x, y, textPaint)
@@ -1099,7 +1152,7 @@ class DxfCanvasView @JvmOverloads constructor(
                     val distance = pointToSegmentDistance(point, entity.start, entity.end)
                     if (distance < bestDistance) {
                         bestDistance = distance
-                        best = GeometrySelection(entityIndex, 0, entity.start, entity.end, entity.layer, "LINE")
+                        best = GeometrySelection(entityIndex, 0, entity.start, entity.end, entity.layer, "LINE", entity.handle, entity.guid)
                     }
                 }
                 is DxfPolyline -> {
@@ -1109,7 +1162,7 @@ class DxfCanvasView @JvmOverloads constructor(
                         val distance = pointToSegmentDistance(point, start, end)
                         if (distance < bestDistance) {
                             bestDistance = distance
-                            best = GeometrySelection(entityIndex, index, start, end, entity.layer, "POLYLINE")
+                            best = GeometrySelection(entityIndex, index, start, end, entity.layer, "POLYLINE", entity.handle, entity.guid)
                         }
                     }
                     if (entity.closed && entity.points.size > 2) {
@@ -1118,7 +1171,7 @@ class DxfCanvasView @JvmOverloads constructor(
                         val distance = pointToSegmentDistance(point, start, end)
                         if (distance < bestDistance) {
                             bestDistance = distance
-                            best = GeometrySelection(entityIndex, entity.points.lastIndex, start, end, entity.layer, "POLYLINE")
+                            best = GeometrySelection(entityIndex, entity.points.lastIndex, start, end, entity.layer, "POLYLINE", entity.handle, entity.guid)
                         }
                     }
                 }
@@ -1143,7 +1196,9 @@ class DxfCanvasView @JvmOverloads constructor(
                             dxfArcPoint(entity.center, entity.radius, entity.startAngle),
                             dxfArcPoint(entity.center, entity.radius, entity.endAngle),
                             entity.layer,
-                            "ARC"
+                            "ARC",
+                            entity.handle,
+                            entity.guid
                         )
                     }
                 }
@@ -1158,8 +1213,30 @@ class DxfCanvasView @JvmOverloads constructor(
                             Point2(entity.center.x - entity.radius, entity.center.y),
                             Point2(entity.center.x + entity.radius, entity.center.y),
                             entity.layer,
-                            "CIRCLE"
+                            "CIRCLE",
+                            entity.handle,
+                            entity.guid
                         )
+                    }
+                }
+                is DxfPoint -> {
+                    val p = Point2(entity.position.x, entity.position.y)
+                    val d = distance(point, p)
+                    if (d < bestDistance) {
+                        bestDistance = d
+                        best = GeometrySelection(entityIndex, 0, p, p, entity.layer, "POINT", entity.handle, entity.guid)
+                    }
+                }
+                is DxfFace -> {
+                    val pts = entity.points.map { Point2(it.x, it.y) }
+                    var d = Double.MAX_VALUE
+                    for (i in pts.indices) {
+                        d = minOf(d, pointToSegmentDistance(point, pts[i], pts[(i + 1) % pts.size]))
+                    }
+                    if (entity.filled && pointInPolygon(point, pts)) d = 0.0
+                    if (d < bestDistance) {
+                        bestDistance = d
+                        best = GeometrySelection(entityIndex, 0, pts.first(), pts.last(), entity.layer, "FACE", entity.handle, entity.guid)
                     }
                 }
                 else -> Unit
@@ -1183,7 +1260,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     private fun selectionTolerance(): Double {
         val doc = document ?: return 24.0
-        val scale = baseScale(doc.bounds) * zoom
+        val scale = baseScale(activeBounds(doc)) * zoom
         return (40.0 / scale.coerceAtLeast(0.0001))
     }
 
@@ -1191,6 +1268,20 @@ class DxfCanvasView @JvmOverloads constructor(
         return true
     }
 
+    /** Even-odd point-in-polygon test for filled FACE hit-testing (B6). */
+    private fun pointInPolygon(p: Point2, poly: List<Point2>): Boolean {
+        var inside = false
+        var j = poly.lastIndex
+        for (i in poly.indices) {
+            val a = poly[i]
+            val b = poly[j]
+            if ((a.y > p.y) != (b.y > p.y) &&
+                p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x
+            ) inside = !inside
+            j = i
+        }
+        return inside
+    }
     private fun pointToSegmentDistance(point: Point2, start: Point2, end: Point2): Double {
         return distance(point, projectPointToSegment(point, start, end))
     }
@@ -1233,7 +1324,7 @@ class DxfCanvasView @JvmOverloads constructor(
             val bounds = activeBounds(doc)
             val baseScale = baseScale(bounds)
             val focusModel = screenToModel(detector.focusX, detector.focusY)
-            val newZoom = (zoom * detector.scaleFactor).coerceIn(0.25f, 20f)
+            val newZoom = (zoom * detector.scaleFactor).coerceIn(0.25f, MAX_ZOOM) // H3: was 20f
 
             val scaledWidth = bounds.width * baseScale * newZoom
             val scaledHeight = bounds.height * baseScale * newZoom

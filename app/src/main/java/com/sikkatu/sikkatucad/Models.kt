@@ -9,7 +9,9 @@ data class GeometrySelection(
     val start: Point2,
     val end: Point2,
     val layer: String?,
-    val kind: String
+    val kind: String,
+    val handle: String? = null,
+    val guid: String? = null
 )
 
 data class Point2(
@@ -27,34 +29,42 @@ data class DxfLayerInfo(
 
 sealed interface DxfEntity {
     val layer: String?
+    /** Original DXF handle (uppercase hex, no 0x) or null; for INSERT
+     * descendants this is "<insert>/<child>" per spec 5.1. */
+    val handle: String? get() = null
+    /** GUID from SKT XDATA or null. */
+    val guid: String? get() = null
 }
-
 data class DxfLine(
     val start: Point2,
     val end: Point2,
-    override val layer: String?
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
-
 data class DxfPolyline(
     val points: List<Point2>,
     val closed: Boolean,
-    override val layer: String?
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
-
 data class DxfCircle(
     val center: Point2,
     val radius: Double,
-    override val layer: String?
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
-
 data class DxfArc(
     val center: Point2,
     val radius: Double,
     val startAngle: Double,
     val endAngle: Double,
-    override val layer: String?
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
-
 data class DxfText(
     val position: Point2,
     val text: String,
@@ -62,7 +72,35 @@ data class DxfText(
     override val layer: String?,
     val rotationDegrees: Double = 0.0,
     val dxfType: String = "TEXT",
-    val sourceHandle: String? = null
+    override val handle: String? = null,
+    override val guid: String? = null
+) : DxfEntity {
+    /** Compatibility alias (used by DxfLosslessEditor). */
+    val sourceHandle: String? get() = handle
+}
+/** True when the text can be located verbatim in the raw DXF (top-level
+ *  TEXT/MTEXT). Texts from DIMENSION interiors or INSERT children carry
+ *  composite handles ("<insert>/<child>") or ty=DIMENSION and cannot be
+ *  safely matched inside the raw DXF (fix B5). */
+val DxfText.isDirectlyEditable: Boolean
+    get() = handle == null || ('/' !in handle!! && dxfType != "DIMENSION")
+/** 3D point (scene coordinate, WCS, spec 5.3). */
+data class Point3(val x: Double, val y: Double, val z: Double)
+/** Scene POINT primitive (review item 20 / spec 5.3). */
+data class DxfPoint(
+    val position: Point3,
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
+) : DxfEntity
+/** Scene FACE primitive (SOLID filled / 3DFACE / mesh faces; spec 5.3). */
+data class DxfFace(
+    val points: List<Point3>,
+    val filled: Boolean,
+    val invisibleMask: Int,
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
 
 data class DxfDocument(
@@ -73,9 +111,14 @@ data class DxfDocument(
     val layerInfos: List<DxfLayerInfo> = emptyList(),
     val metadata: Map<String, String> = emptyMap(),
     val rawDxf: String? = null,
-    val rawDxfCharset: String? = null
+    val rawDxfCharset: String? = null,
+    /** H2: robust initial viewport from the Rust scene (`view_bounds`); null
+     *  for ordinary drawings. Only the canvas fit uses it — `bounds` stays the
+     *  honest extents shown in the info panel. */
+    val viewBoundsOverride: RectBounds? = null
 ) {
     val bounds: RectBounds by lazy { declaredBounds ?: RectBounds.fromEntities(entities) }
+    val viewBounds: RectBounds get() = viewBoundsOverride ?: bounds
     val entityBounds: RectBounds by lazy { RectBounds.fromEntities(entities) }
     val layers: List<String> by lazy {
         (layerInfos.map { it.name } + entities.mapNotNull { it.layer?.takeIf(String::isNotBlank) })
@@ -134,6 +177,16 @@ data class RectBounds(
                         xs += entity.position.x
                         ys += entity.position.y
                     }
+                    is DxfPoint -> {
+                        xs += entity.position.x
+                        ys += entity.position.y
+                    }
+                    is DxfFace -> {
+                        entity.points.forEach {
+                            xs += it.x
+                            ys += it.y
+                        }
+                    }
                 }
             }
             if (xs.isEmpty() || ys.isEmpty()) {
@@ -153,7 +206,11 @@ data class DwgPreview(
 
 sealed interface ParsedCadFile {
     data class Dxf(val document: DxfDocument) : ParsedCadFile
-    data class Dwg(val preview: DwgPreview, val document: DxfDocument? = null) : ParsedCadFile
+    data class Dwg(
+        val preview: DwgPreview,
+        val document: DxfDocument? = null,
+        val sessionId: Long? = null
+    ) : ParsedCadFile
 }
 
 

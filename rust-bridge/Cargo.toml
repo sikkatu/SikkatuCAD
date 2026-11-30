@@ -10,9 +10,9 @@ name = "cadbridge"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-acadrust = { version = "0.5.5", features = ["serde"] }
-serde_json = "1"
-jni = "0.21"
+acadrust = { version = "=0.5.5", features = ["serde"] }
+serde_json = "=1.0.151"
+jni = "=0.21.1"
 
 [profile.release]
 opt-level = "s"
