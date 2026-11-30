@@ -18,12 +18,12 @@ class DocumentParser(private val activity: MainActivity) {
         return when (extension) {
             "dxf" -> parseDxfByContent(uri, fileName)
             "pdf" -> throw IOException(activity.getString(R.string.s0005))
-            "dwg" -> ParsedCadFile.Dwg(parseDwg(uri, fileName), convertDwgToDocument(uri, fileName))
+            "dwg" -> parsedDwg(uri, fileName)
             else -> {
                 val header = readHeader(uri, 6)
                 when {
                     readHeader(uri, 4) == "%PDF" -> throw IOException(activity.getString(R.string.s0005))
-                    header.startsWith("AC10") -> ParsedCadFile.Dwg(parseDwg(uri, fileName), convertDwgToDocument(uri, fileName))
+                    header.startsWith("AC10") -> parsedDwg(uri, fileName)
                     !looksLikeDxf(uri) -> throw IOException(
                         activity.getString(R.string.ui_unsupported_format, extension.ifBlank { "?" })
                     )
@@ -51,10 +51,20 @@ class DocumentParser(private val activity: MainActivity) {
             headAscii.startsWith("AutoCAD Binary DXF") ->
                 throw IOException(activity.getString(R.string.s0502))
             readHeader(uri, 6).startsWith("AC10") ->
-                ParsedCadFile.Dwg(parseDwg(uri, fileName), convertDwgToDocument(uri, fileName))
+                parsedDwg(uri, fileName)
             else ->
                 ParsedCadFile.Dxf(parseDxf(uri, fileName))
         }
+    }
+
+    /** Open a DWG through the Rust scene pipeline (fix B1): preview + scene
+     *  document + a live bridge session. Falls back to the legacy Kotlin
+     *  DXF-text path when the bridge cannot open the file. */
+    private fun parsedDwg(uri: Uri, fileName: String): ParsedCadFile.Dwg {
+        val preview = parseDwg(uri, fileName)
+        val scene = SceneLoader.load(activity, uri, fileName).getOrNull()
+            ?: return ParsedCadFile.Dwg(preview, convertDwgToDocument(uri, fileName))
+        return ParsedCadFile.Dwg(preview, scene.document, scene.sessionId)
     }
 
 
@@ -393,9 +403,13 @@ class DocumentParser(private val activity: MainActivity) {
                     entity.layer,
                     entity.rotationDegrees + rotationDeg,
                     entity.dxfType,
-                    entity.sourceHandle
+                    entity.handle,
+                    entity.guid
                 )
             }
+            // Spec 5.3.5: DxfPoint/DxfFace are not manually editable yet —
+            // pass them through unchanged everywhere outside onDraw.
+            else -> entity
         }
     }
 
@@ -727,7 +741,7 @@ class DocumentParser(private val activity: MainActivity) {
             layer = block.single("8"),
             rotationDegrees = rotation,
             dxfType = type,
-            sourceHandle = block.single("5")
+            handle = block.single("5")
         )
     }
 

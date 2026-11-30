@@ -252,6 +252,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     override fun onDestroy() {
         super.onDestroy()
+        currentSession?.let { CadBridge.close(it) }
         worker.shutdown()
     }
 
@@ -418,6 +419,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun render(parsed: ParsedCadFile) {
+        adoptSession((parsed as? ParsedCadFile.Dwg)?.sessionId)
         currentParsed = parsed
         currentSelection = null
         clearSelectionBaseView()
@@ -503,6 +505,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun showEmpty() {
+        adoptSession(null)   // E2: drop the previous file's bridge session and translation state
         currentParsed = null
         currentPreviewDocument = null
         currentSelection = null
@@ -700,7 +703,18 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     // ==================== Text translation (Rust bridge) ====================
 
-    private var translationSession: Long? = null
+    @Volatile private var currentSession: Long? = null
+    /** Adopt the session produced by the scene loader (B2): drop the stale
+     *  one, clear translation state tied to the previous file. */
+    private fun adoptSession(newSession: Long?) {
+        val old = currentSession
+        currentSession = newSession
+        translationItems = emptyList()
+        translations.clear()
+        if (old != null && old != newSession) {
+            CadBridge.close(old)
+        }
+    }
     private var translationItems: List<CadBridge.TextItem> = emptyList()
     /** id -> lang -> translated text */
     private val translations = linkedMapOf<String, MutableMap<String, String>>()
@@ -740,7 +754,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     /** Copy current file to a temp file and open a bridge session. */
     private fun openTranslationSession(): Long {
-        translationSession?.let { return it }
+        currentSession?.let { return it }
         val uri = currentUri ?: error(getString(R.string.ui_no_file))
         val name = currentFileName ?: "drawing.dwg"
         val ext = name.substringAfterLast('.', "dwg")
@@ -749,7 +763,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             tmp.outputStream().use { output -> input.copyTo(output) }
         } ?: error(getString(R.string.ui_cannot_read))
         val sid = CadBridge.open(tmp.absolutePath).getOrThrow()
-        translationSession = sid
+        currentSession = sid
         return sid
     }
 
@@ -796,7 +810,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(12.dp, 10.dp, 12.dp, 10.dp)
-            background = getDrawable(R.drawable.bg_panel_compact)
+            // H4: the texts below are light (panelTextPrimary/Secondary); bg_panel_compact is a
+            // near-white gradient (white on white). bg_info_card is the dark card entryView uses.
+            background = getDrawable(R.drawable.bg_info_card)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1166,6 +1182,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                 is DxfCircle -> entity.copy(center = scalePoint(entity.center), radius = entity.radius * scale)
                 is DxfArc -> entity.copy(center = scalePoint(entity.center), radius = entity.radius * scale)
                 is DxfText -> entity.copy(position = scalePoint(entity.position), height = entity.height * scale)
+                // Spec 5.3.5: DxfPoint/DxfFace are not manually edited yet.
+                else -> entity
             }
         }
         return document.copy(
@@ -1353,6 +1371,21 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         }
         showSidePanel(binding.actionLayers, getString(R.string.panel_layers))
         binding.sideContent.removeAllViews()
+        // H3: view fitting. The first row always works (also resets zoom/pan, which
+        // had no UI before); the second one exists only when the scene carries a robust
+        // viewport (`viewBoundsOverride`), i.e. when far-away objects were left out.
+        binding.sideContent.addView(actionRow(getString(R.string.ui_fit_drawing)) {
+            binding.dxfCanvasView.setFitAll(false)
+            binding.statusText.text = getString(R.string.ui_fit_drawing_status)
+            hideSidePanel()
+        })
+        if (document.viewBoundsOverride != null) {
+            binding.sideContent.addView(actionRow(getString(R.string.ui_fit_all)) {
+                binding.dxfCanvasView.setFitAll(true)
+                binding.statusText.text = getString(R.string.ui_fit_all_status)
+                hideSidePanel()
+            })
+        }
         binding.sideContent.addView(actionRow(getString(R.string.s0172)) {
             hiddenLayers.clear()
             binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
@@ -1467,9 +1500,11 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     private fun showSelectionEditor(selection: GeometrySelection) {
         applySelectionBaseView(selection)
-        // Tap on a text -> open its edit dialog right away
+        // Tap on an editable text -> open its edit dialog right away.
+        // Dimensional/INSERT-interior texts are shown as a plain selection
+        // instead: they cannot be matched in the raw DXF (fix B5).
         val picked = currentPreviewDocument?.entities?.getOrNull(selection.entityIndex)
-        if (picked is DxfText) {
+        if (picked is DxfText && picked.isDirectlyEditable) {
             showEditSelectedEntityDialog()
             return
         }
@@ -1477,6 +1512,17 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         binding.sideContent.removeAllViews()
         binding.sideContent.addView(infoLine(getString(R.string.s0213), selection.kind))
         binding.sideContent.addView(infoLine(getString(R.string.s0214), selection.layer ?: getString(R.string.s0215)))
+        selection.handle?.let { binding.sideContent.addView(infoLine(getString(R.string.ui_handle), it)) }
+        selection.guid?.let { binding.sideContent.addView(infoLine(getString(R.string.ui_guid), it)) }
+        if (picked is DxfFace || picked is DxfPoint) {
+            // Faces/points have no meaningful "segment" to edit (B6).
+            binding.sideContent.addView(actionRow(getString(R.string.s0221)) {
+                currentSelection = null
+                binding.dxfCanvasView.clearSelection()
+                showInfoPanel()
+            })
+            return
+        }
         binding.sideContent.addView(infoLine(getString(R.string.s0216), "%.3f".format(segmentLength(selection.start, selection.end))))
         binding.sideContent.addView(infoLine(getString(R.string.s0217), "ΔX %.3f / ΔY %.3f".format(selection.end.x - selection.start.x, selection.end.y - selection.start.y)))
         val fields = editablePointFields(selection)
@@ -1619,6 +1665,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun activateDxfDocument(document: DxfDocument, status: String) {
+        adoptSession(null)   // E2: drop any previous session before activating a new document
         currentParsed = ParsedCadFile.Dxf(document)
         currentPreviewDocument = document
         currentUri = null
@@ -1862,6 +1909,8 @@ private fun showCreateRectangleDialog(document: DxfDocument) {
             is DxfArc -> arrayOf(getString(R.string.s0280) to entity.center.x.toString(), getString(R.string.s0281) to entity.center.y.toString(), getString(R.string.s0282) to entity.radius.toString(), getString(R.string.s0283) to entity.startAngle.toString(), getString(R.string.s0284) to entity.endAngle.toString(), getString(R.string.s0214) to (entity.layer ?: "0"))
             is DxfText -> arrayOf("X" to entity.position.x.toString(), "Y" to entity.position.y.toString(), getString(R.string.s0293) to entity.text, getString(R.string.s0269) to entity.height.toString(), getString(R.string.s0214) to (entity.layer ?: "0"))
             is DxfPolyline -> arrayOf(getString(R.string.s0285) to entity.points.joinToString(";") { "${it.x},${it.y}" }, getString(R.string.s0286) to if (entity.closed) "1" else "0", getString(R.string.s0214) to (entity.layer ?: "0"))
+            // Spec 5.3.5: DxfPoint/DxfFace have no editable fields yet.
+            else -> emptyArray()
         }
         val form = editForm(*fields)
         AlertDialog.Builder(this)
@@ -1896,6 +1945,8 @@ private fun showCreateRectangleDialog(document: DxfDocument) {
                         val pts = parsePointList(form.valueAt(getString(R.string.s0285))).ifEmpty { entity.points }
                         entity.copy(points = pts, closed = form.valueAt(getString(R.string.s0286)) == "1", layer = form.valueAt(getString(R.string.s0214)).ifBlank { entity.layer ?: "0" })
                     }
+                    // Spec 5.3.5: DxfPoint/DxfFace edits come later.
+                    else -> entity
                 }
                 val updated = document.entities.toMutableList()
                 updated[selection.entityIndex] = updatedEntity
@@ -1977,6 +2028,8 @@ private fun showCreateRectangleDialog(document: DxfDocument) {
             is DxfCircle -> entity.copy(center = move(entity.center))
             is DxfArc -> entity.copy(center = move(entity.center))
             is DxfText -> entity.copy(position = move(entity.position))
+            // Spec 5.3.5: DxfPoint/DxfFace snapping/offsets come later.
+            else -> entity
         }
     }
 
@@ -2754,7 +2807,11 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         currentSelection = selection
         if (selection != null) {
             showSelectionEditor(selection)
-            binding.statusText.text = getString(R.string.s0444)
+            // H5: faces/points have no editable coordinates (B6) - do not claim they do.
+            binding.statusText.text = getString(
+                if (selection.kind == "FACE" || selection.kind == "POINT") R.string.ui_selected_view_only
+                else R.string.s0444
+            )
         } else {
             clearSelectionBaseView()
         }

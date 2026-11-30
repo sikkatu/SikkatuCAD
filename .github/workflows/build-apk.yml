@@ -31,7 +31,8 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
-
+      - name: Fetch test fixtures (SHA-256 hard-fail)
+        run: python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
       - name: Rust host tests
         run: cd rust-bridge && cargo test --release
 
