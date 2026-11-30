@@ -372,6 +372,10 @@ Only visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names ar
     <string name="ui_guid">GUID</string>
     <string name="ui_pick_point">Tap the drawing to pick a point</string>
     <string name="ui_hint_distance">Ruler: tap two points - segment length</string>
+    <string name="ui_fit_drawing">Fit to drawing</string>
+    <string name="ui_fit_all">Show everything (full extents)</string>
+    <string name="ui_fit_drawing_status">View fitted to the drawing</string>
+    <string name="ui_fit_all_status">Showing full extents, including far-away objects</string>
     <string name="ui_hint_angle">Angle between three points</string>
     <string name="ui_hint_area">Area by point contour</string>
     <string name="ui_hint_exit">Exit measurement mode</string>

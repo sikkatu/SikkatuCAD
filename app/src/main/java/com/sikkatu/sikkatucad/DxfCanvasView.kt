@@ -23,6 +23,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tan
 
+/** H3: pinch-zoom ceiling (was 20f; too low for drawings in millimetres on a tablet). */
+private const val MAX_ZOOM = 100f
+
 class DxfCanvasView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -107,6 +110,9 @@ class DxfCanvasView @JvmOverloads constructor(
     private var document: DxfDocument? = null
     private var hiddenLayers = emptySet<String>()
     private var zoom = 1f
+    /** H3: false = fit the robust viewport (`DxfDocument.viewBounds`), true = fit the
+     *  full extents (`DxfDocument.bounds`, includes far-away outliers). */
+    private var fitAll = false
     private var panX = 0f
     private var panY = 0f
     private var lastTouchX = 0f
@@ -127,6 +133,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     fun setDocument(document: DxfDocument) {
         this.document = document
+        fitAll = false
         hiddenLayers = emptySet()
         selectedGeometry = null
         clearMeasurement()
@@ -246,6 +253,15 @@ class DxfCanvasView @JvmOverloads constructor(
         resetViewport()
         invalidate()
     }
+
+    /** H3: switch between the robust viewport and the full extents; resets zoom/pan. */
+    fun setFitAll(all: Boolean) {
+        fitAll = all
+        resetViewport()
+        invalidate()
+    }
+
+    fun isFitAll(): Boolean = fitAll
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -506,7 +522,8 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     private fun activeBounds(document: DxfDocument): RectBounds {
-        return document.viewBounds // H2: robust fit (== bounds for ordinary drawings)
+        // H2: robust fit (== bounds for ordinary drawings); H3: user can ask for all.
+        return if (fitAll) document.bounds else document.viewBounds
     }
 
     private fun isLayerHidden(layer: String?): Boolean {
@@ -1304,7 +1321,7 @@ class DxfCanvasView @JvmOverloads constructor(
             val bounds = activeBounds(doc)
             val baseScale = baseScale(bounds)
             val focusModel = screenToModel(detector.focusX, detector.focusY)
-            val newZoom = (zoom * detector.scaleFactor).coerceIn(0.25f, 20f)
+            val newZoom = (zoom * detector.scaleFactor).coerceIn(0.25f, MAX_ZOOM) // H3: was 20f
 
             val scaledWidth = bounds.width * baseScale * newZoom
             val scaledHeight = bounds.height * baseScale * newZoom

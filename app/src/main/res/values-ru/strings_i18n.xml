@@ -372,6 +372,10 @@
     <string name="ui_guid">GUID</string>
     <string name="ui_pick_point">Тапните по чертежу чтобы выбрать точку</string>
     <string name="ui_hint_distance">Линейка: две точки — длина отрезка</string>
+    <string name="ui_fit_drawing">Вписать чертёж</string>
+    <string name="ui_fit_all">Показать всё (полные границы)</string>
+    <string name="ui_fit_drawing_status">Вид по основному чертежу</string>
+    <string name="ui_fit_all_status">Показаны полные границы, включая далёкие объекты</string>
     <string name="ui_hint_angle">Угол между тремя точками</string>
     <string name="ui_hint_area">Площадь по контуру точек</string>
     <string name="ui_hint_exit">Выключить режим замеров</string>

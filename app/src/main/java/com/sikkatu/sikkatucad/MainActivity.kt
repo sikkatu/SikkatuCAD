@@ -1369,6 +1369,21 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         }
         showSidePanel(binding.actionLayers, getString(R.string.panel_layers))
         binding.sideContent.removeAllViews()
+        // H3: view fitting. The first row always works (also resets zoom/pan, which
+        // had no UI before); the second one exists only when the scene carries a robust
+        // viewport (`viewBoundsOverride`), i.e. when far-away objects were left out.
+        binding.sideContent.addView(actionRow(getString(R.string.ui_fit_drawing)) {
+            binding.dxfCanvasView.setFitAll(false)
+            binding.statusText.text = getString(R.string.ui_fit_drawing_status)
+            hideSidePanel()
+        })
+        if (document.viewBoundsOverride != null) {
+            binding.sideContent.addView(actionRow(getString(R.string.ui_fit_all)) {
+                binding.dxfCanvasView.setFitAll(true)
+                binding.statusText.text = getString(R.string.ui_fit_all_status)
+                hideSidePanel()
+            })
+        }
         binding.sideContent.addView(actionRow(getString(R.string.s0172)) {
             hiddenLayers.clear()
             binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
