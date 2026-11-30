@@ -30,18 +30,23 @@ object SceneLoader {
         } ?: error("cannot read $uri")
 
         val sessionId = CadBridge.open(tmp.absolutePath).getOrThrow()
-        val format = CadBridge.sourceFormat(sessionId).getOrDefault("dxf")
-        val reply = CadBridge.call(
-            sessionId,
-            JSONObject().put("op", "scene").put("session", sessionId)
-        ).getOrThrow()
+        try {
+            val format = CadBridge.sourceFormat(sessionId).getOrDefault("dxf")
+            val reply = CadBridge.call(
+                sessionId,
+                JSONObject().put("op", "scene").put("session", sessionId)
+            ).getOrThrow()
 
-        LoadedScene(
-            document = fromSceneJson(fileName, reply),
-            sessionId = sessionId,
-            sourceFormat = format,
-            truncated = reply.optBoolean("truncated", false)
-        )
+            LoadedScene(
+                document = fromSceneJson(fileName, reply),
+                sessionId = sessionId,
+                sourceFormat = format,
+                truncated = reply.optBoolean("truncated", false)
+            )
+        } catch (t: Throwable) {
+            runCatching { CadBridge.close(sessionId) }   // E3: no orphan Rust session on a failed load
+            throw t
+        }
     }
 
     /** Map the Rust `Scene` JSON (spec 5.1) to a Kotlin `DxfDocument`. */
