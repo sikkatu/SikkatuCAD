@@ -810,7 +810,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(12.dp, 10.dp, 12.dp, 10.dp)
-            background = getDrawable(R.drawable.bg_panel_compact)
+            // H4: the texts below are light (panelTextPrimary/Secondary); bg_panel_compact is a
+            // near-white gradient (white on white). bg_info_card is the dark card entryView uses.
+            background = getDrawable(R.drawable.bg_info_card)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
