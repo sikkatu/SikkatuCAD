@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Sikkatu
 
 // Golden scene dumps (spec 10.1 table: tests/golden/*.json) for 3 DXF + 1
-// MEP DWG. Until the old Kotlin parser is removed (review item 21) these
-// dumps are the comparison baseline for its output (review item 10: 3 DXF +
-// 1 MEP). Once the Kotlin parser is gone they act as pure regression: the
-// scene JSON must not change without an explicit GOLDEN_UPDATE=1
-// regeneration plus human review.
+// MEP DWG. The old Kotlin DXF parser is gone (block D, review item 21), so
+// these dumps are pure regression: the scene JSON must not change without
+// an explicit GOLDEN_UPDATE=1 regeneration plus human review. The three DXF
+// dumps are also compared with what the bridge (`cb_open` + `scene`, the
+// calls of the Android SceneLoader) returns, see tests/dxf_open.rs.
 use std::path::PathBuf;
 
 use acadrust::document::CadDocument;
@@ -59,8 +59,6 @@ fn dump(doc: &CadDocument) -> String {
 /// over 1 MB in git (spec 5.4), so a multi-MB PRIM dump for a real MEP DWG
 /// must be summarized instead of committed verbatim. Structure: histograms,
 /// primitive count, bounds and a deterministic digest of the full dump.
-/// The old Kotlin parser (comparison target of item 10) recomputes the very
-/// same digest/summary for the golden check before it is removed (item 21).
 fn summary(name: &str, doc: &CadDocument) -> String {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};

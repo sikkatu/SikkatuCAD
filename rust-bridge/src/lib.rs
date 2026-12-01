@@ -66,6 +66,32 @@ pub extern "C" fn cb_free_string(ptr: *mut c_char) {
     }
 }
 
+/// D0: some Windows tools save text DXF with a UTF-8 BOM or as UTF-16. acadrust
+/// takes `"\u{FEFF}  0"` for a broken group code and cannot read UTF-16 at all,
+/// while the old Kotlin parser accepted both. Normalise to BOM-less UTF-8 before
+/// parsing; everything else (plain text DXF, binary DXF) passes through untouched.
+pub(crate) fn normalize_dxf_bytes(bytes: Vec<u8>) -> Vec<u8> {
+    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        return bytes[3..].to_vec();
+    }
+    let le = bytes.starts_with(&[0xFF, 0xFE]);
+    let be = bytes.starts_with(&[0xFE, 0xFF]);
+    if le || be {
+        let units: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|c| {
+                if le {
+                    u16::from_le_bytes([c[0], c[1]])
+                } else {
+                    u16::from_be_bytes([c[0], c[1]])
+                }
+            })
+            .collect();
+        return String::from_utf16_lossy(&units).into_bytes();
+    }
+    bytes
+}
+
 /// Open a CAD file. `path` is a UTF-8 filesystem path.
 /// Returns session id (>0) as decimal string, or "ERR:...".
 #[no_mangle]
@@ -86,7 +112,8 @@ pub extern "C" fn cb_open(path: *const c_char) -> *mut c_char {
                 }
             }
         } else {
-            let cursor = std::io::Cursor::new(bytes.clone());
+            // D0: BOM / UTF-16 text DXF -> plain UTF-8 before acadrust sees it.
+            let cursor = std::io::Cursor::new(normalize_dxf_bytes(bytes));
             DxfReader::from_reader(cursor)
                 .map_err(|e| format!("dxf open: {e}"))?
                 .read()

@@ -422,7 +422,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun render(parsed: ParsedCadFile) {
-        adoptSession((parsed as? ParsedCadFile.Dwg)?.sessionId)
+        adoptSession(
+            when (parsed) {
+                is ParsedCadFile.Dwg -> parsed.sessionId
+                is ParsedCadFile.Dxf -> parsed.sessionId
+            }
+        )
         currentParsed = parsed
         currentSelection = null
         clearSelectionBaseView()
