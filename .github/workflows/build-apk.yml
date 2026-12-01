@@ -46,6 +46,11 @@ jobs:
       - name: Build Rust bridge for Android
         run: cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
 
+      - name: Report libcadbridge.so size
+        run: |
+          so=app/src/main/jniLibs/arm64-v8a/libcadbridge.so
+          echo "- libcadbridge.so: $(stat -c %s "$so") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
