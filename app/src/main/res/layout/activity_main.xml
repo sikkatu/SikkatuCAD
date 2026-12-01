@@ -292,7 +292,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/panel_default"
-                android:textColor="@color/textPrimary"
+                android:textColor="@color/panelTextPrimary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -303,7 +303,7 @@
                 android:contentDescription="@string/close_panel"
                 android:gravity="center"
                 android:text="×"
-                android:textColor="@color/textSecondary"
+                android:textColor="@color/panelTextSecondary"
                 android:textSize="26sp"
                 android:textStyle="bold" />
         </LinearLayout>
