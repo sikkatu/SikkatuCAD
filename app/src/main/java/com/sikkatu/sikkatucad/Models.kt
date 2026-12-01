@@ -205,7 +205,9 @@ data class DwgPreview(
 )
 
 sealed interface ParsedCadFile {
-    data class Dxf(val document: DxfDocument) : ParsedCadFile
+    /** [sessionId]: live Rust bridge session of a DXF opened through
+     *  `SceneLoader` (block D); null for documents built in the app. */
+    data class Dxf(val document: DxfDocument, val sessionId: Long? = null) : ParsedCadFile
     data class Dwg(
         val preview: DwgPreview,
         val document: DxfDocument? = null,
