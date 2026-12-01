@@ -157,3 +157,20 @@ example_2000.dwg (1 3DSOLID + 2 плоских REGION): ящики верные.
   синтетические, экспорт текста их не находит (файл остаётся как был); `\U+XXXX` в
   MTEXT не раскрывается; названия единиц теперь английские (как у DWG); DWG,
   который мост не принял, показывается карточкой версии (запасного разбора нет).
+
+## 2026-12-01 — PR №3: проба openbim-ifc под Android
+
+Итог: ПРОШЛА.
+
+- Зависимость: openbim-ifc =0.42.0, default-features = false, фичи step, schema,
+  properties, selector, author, spatial, validate, mesh, colour. Новых нативных
+  зависимостей нет (ни *-sys, ни cc; из системных — только libc).
+- CI-прогон: https://github.com/sikkatu/SikkatuCAD/actions/runs/46643921682 (2/3),
+  baseline https://github.com/sikkatu/SikkatuCAD/actions/runs/46643509071 (1/3).
+  Шаги `Build Rust bridge for Android` и `Link the IFC probe for Android` зелёные.
+- libcadbridge.so: до 5922296 байт, после 5921512 байт. Различие мало, потому что код
+  моста IFC ещё не вызывает (линкер выбрасывает неиспользуемое).
+- ifc_probe под arm64 (release): 6013496 байт. Это оценка стоимости IFC в .so после фазы 3.
+- Хост, AC20-FZK-Haus.ifc: products=121 meshes=107 empty=14 failures=0 triangles=22272
+  (держит tests/ifc_probe_numbers.rs).
+- Не проверено: запуск на планшете (скорость, память, потоки rayon) — фаза 3.
