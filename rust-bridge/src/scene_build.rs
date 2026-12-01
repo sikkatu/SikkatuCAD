@@ -6,9 +6,11 @@
 use acadrust::entities::EntityType;
 use acadrust::xdata::XDataValue;
 
-/// Strip MTEXT formatting codes. Ported 1:1 from the legacy Kotlin
+/// Strip MTEXT formatting codes. Ported from the legacy Kotlin
 /// `DocumentParser.plainText` (spec 5.1: "Снятие MTEXT-форматирования
 /// перенести ... «как есть», сохранив те же правила (\S, \P, %%d/c/p, ~)").
+/// The Kotlin twin `plainCadText` (DocumentParser.kt) remains and must give the
+/// same result; tests/plain_text_parity.rs holds the shared table.
 pub fn plain_text(raw: &str) -> String {
     let mut t = raw.to_string();
     // Stacking \S top^bottom; -> top/bottom (empty bottom -> just top,
@@ -25,13 +27,17 @@ pub fn plain_text(raw: &str) -> String {
     let t = t.replace("\\P", "\n");
     let t = strip_commands_with_arg(&t);
     let t = strip_a_prefix(&t);
+    // Single-char commands without ';' (\L \l \O \o \K \k \N ...). Block D fix:
+    // this must run BEFORE the stray backslashes are dropped below, otherwise
+    // the command letter stays in the text ("\Lunder\l" -> "Lunderl").
+    let t = strip_single_commands(&t);
+    // MTEXT grouping braces and every escape backslash that is left
+    // (\~, \\, \{ ...), same as the Kotlin twin `plainCadText`.
     let t = t
         .chars()
         .map(|c| if c == '\\' || c == '{' || c == '}' { '\u{0}' } else { c })
         .collect::<String>();
     let t = t.replace('\u{0}', "");
-    // Single-char commands without ';'
-    let t = strip_single_commands(&t);
     let t = t
         .replace("%%d", "°")
         .replace("%%D", "°")
