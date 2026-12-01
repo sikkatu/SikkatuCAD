@@ -46,6 +46,15 @@ jobs:
       - name: Build Rust bridge for Android
         run: cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
 
+      - name: Link the IFC probe for Android and report native sizes
+        run: |
+          cd rust-bridge
+          cargo ndk -t arm64-v8a build --release --example ifc_probe
+          so=../app/src/main/jniLibs/arm64-v8a/libcadbridge.so
+          probe=target/aarch64-linux-android/release/examples/ifc_probe
+          echo "- libcadbridge.so: $(stat -c %s "$so") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "- ifc_probe (arm64, release): $(stat -c %s "$probe") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
