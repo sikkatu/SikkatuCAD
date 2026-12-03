@@ -12,6 +12,7 @@ import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -255,6 +256,16 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // The launcher (the tablet taskbar too) starts this singleTask activity again and the system closes the
+        // 3D viewer above it: bring the viewer back, unless the user left it himself (ViewerMemory).
+        val launcherStart = intent.data == null && intent.action == Intent.ACTION_MAIN &&
+            intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+        val back = ViewerMemory.toReopen(launcherStart)
+        if (back != null) {
+            Log.i("SikkatuCAD", "launcher start: bringing the 3D viewer back for ${back.title}")
+            binding.root.post { start3dViewer(Uri.parse(back.uri), back.title) }
+            return
+        }
         handleIntent(intent)
     }
 
@@ -389,6 +400,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun openUri(uri: Uri, persistPermission: Boolean) {
+        ViewerMemory.closedByUser() // another file: the old viewer must not come back
         if (persistPermission && uri.scheme == "content") {
             runCatching {
                 contentResolver.takePersistableUriPermission(
@@ -430,6 +442,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     /** The 3D viewer opens its own session on a copy of the file: nothing is shared with this activity. */
     private fun start3dViewer(uri: Uri, fileName: String) {
+        ViewerMemory.opened(uri.toString(), fileName)
         startActivity(
             Intent(this, Viewer3dActivity::class.java)
                 .setData(uri)

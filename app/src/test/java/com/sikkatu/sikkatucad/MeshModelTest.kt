@@ -147,4 +147,84 @@ class MeshModelTest {
         fails(good.copyOf(good.size - 1), "truncated")
         fails(good.copyOf().also { it[48] = 0; it[49] = 0; it[50] = 0; it[51] = 0 }, "id 0")
     }
+
+    @Test
+    fun compactModelKeepsTheFullFitBox() {
+        val blob = SkmbBuilder()
+            .add(SkmbBuilder.El(1, CUBE_POS, CUBE_IDX, flags = 1))
+            .add(SkmbBuilder.El(2, CUBE_POS, CUBE_IDX, flags = 1, matrix = SkmbBuilder.translation(3f, 0f, 0f)))
+            .build()
+        val m = MeshModel.parse(blob, ids(2))
+        assertFalse(m.hasOutliers)
+        assertArrayEquals(m.lo, m.fitLo, 0f)
+        assertArrayEquals(m.hi, m.fitHi, 0f)
+    }
+
+    /** A drawing: 400 line vertices on a 100 x 100 sheet and one segment a million units away. */
+    private fun sheetWithStray(strayAt: Float): MeshModel {
+        val lines = FloatArray(400 * 3)
+        for (i in 0 until 400) {
+            lines[i * 3] = (i % 20) * 5f
+            lines[i * 3 + 1] = (i / 20) * 5f
+            lines[i * 3 + 2] = 0f
+        }
+        val stray = floatArrayOf(strayAt, strayAt, 0f, strayAt + 1f, strayAt, 0f)
+        val blob = SkmbBuilder()
+            .add(SkmbBuilder.El(1, FloatArray(0), IntArray(0), lines = lines))
+            .add(SkmbBuilder.El(2, FloatArray(0), IntArray(0), lines = stray))
+            .build()
+        return MeshModel.parse(blob, ids(2))
+    }
+
+    @Test
+    fun farStrayLineIsLeftOutOfTheFitBox() {
+        val m = sheetWithStray(1_000_000f)
+        assertTrue(m.hasOutliers)
+        // the full box still holds everything
+        assertEquals(1_000_001f, m.hi[0], 0f)
+        // the fit box is the sheet (0..95) plus 10 % of 95 ... clipped to the full box on the low side
+        assertEquals(0f, m.fitLo[0], 0f)
+        assertEquals(0f, m.fitLo[1], 0f)
+        assertTrue(m.fitHi[0].toString(), m.fitHi[0] in 95f..110f)
+        assertTrue(m.fitHi[1].toString(), m.fitHi[1] in 95f..110f)
+        // flat drawing: z does not blow up
+        assertEquals(0f, m.fitLo[2], 0f)
+        assertEquals(0f, m.fitHi[2], 0f)
+    }
+
+    @Test
+    fun aNearStrayDoesNotCountAsAnOutlier() {
+        // 300 units away from a 95-unit sheet: the full diagonal is about 2.9 times the bulk one, below the 8x rule
+        val m = sheetWithStray(300f)
+        assertFalse(m.hasOutliers)
+        assertArrayEquals(m.hi, m.fitHi, 0f)
+    }
+
+    @Test
+    fun tinyModelsAreNeverJudged() {
+        val m = MeshModel.parse(
+            SkmbBuilder()
+                .add(SkmbBuilder.El(1, FloatArray(0), IntArray(0), lines = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f)))
+                .add(SkmbBuilder.El(2, FloatArray(0), IntArray(0), lines = floatArrayOf(1e7f, 0f, 0f, 1e7f, 1f, 0f)))
+                .build(),
+            ids(2),
+        )
+        assertFalse(m.hasOutliers)
+    }
+
+    @Test
+    fun theBulkBoxIsFoundInAHugeModelToo() {
+        // 600 000 line vertices: sampled, not read one by one; 0.1 % of them are far away
+        val n = 600_000
+        val lines = FloatArray(n * 3)
+        for (i in 0 until n) {
+            lines[i * 3] = (i % 1000).toFloat()
+            lines[i * 3 + 1] = ((i / 1000) % 600).toFloat()
+            lines[i * 3 + 2] = 0f
+        }
+        for (i in 0 until 600) { lines[i * 3] = 5_000_000f + i; lines[i * 3 + 1] = -5_000_000f }
+        val m = MeshModel.parse(SkmbBuilder().add(SkmbBuilder.El(1, FloatArray(0), IntArray(0), lines = lines)).build(), ids(1))
+        assertTrue(m.hasOutliers)
+        assertTrue(m.fitHi[0].toString(), m.fitHi[0] in 990f..1200f)
+    }
 }

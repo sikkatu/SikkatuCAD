@@ -73,6 +73,18 @@
             android:textColor="@color/accent" />
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnFitAll"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/viewer_fit_all"
+            android:textColor="@color/accent"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnAgentView"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"

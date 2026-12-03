@@ -25,6 +25,8 @@
     <string name="open_3d">3D</string>
     <string name="viewer_loading">正在生成 3D 模型…</string>
     <string name="viewer_fit">适应</string>
+    <string name="viewer_fit_all">全部</string>
+    <string name="viewer_outliers">部分几何体远离主体，不在画面内。点击“全部”可显示所有内容。</string>
     <string name="viewer_agent_view">智能体视图</string>
     <string name="viewer_agent_busy">正在渲染智能体视图…</string>
     <string name="viewer_fps_test">帧率测试</string>

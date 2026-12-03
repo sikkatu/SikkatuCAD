@@ -25,6 +25,8 @@
     <string name="open_3d">3D</string>
     <string name="viewer_loading">Building the 3D model…</string>
     <string name="viewer_fit">Fit</string>
+    <string name="viewer_fit_all">All</string>
+    <string name="viewer_outliers">Some geometry lies far from the rest and is outside the frame. “All” shows everything.</string>
     <string name="viewer_agent_view">Agent view</string>
     <string name="viewer_agent_busy">Rendering the agent view…</string>
     <string name="viewer_fps_test">FPS test</string>
