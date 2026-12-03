@@ -28,6 +28,26 @@ License: MIT/Apache-2.0
 
 Other Rust crates: Apache-2.0, 0BSD, BSD-2-Clause, BSD-3-Clause, BSL-1.0, LGPL-2.1-or-later (only as an OR-alternative alongside MIT/Apache-2.0), MIT, Unicode-3.0, Unlicense, Zlib
 
+## Artwork
+
+The application icon, the splash image and the cone logo are original works of the copyright holder
+(Sikkatu). They are distributed under the same licence as the rest of this repository
+(AGPL-3.0-or-later). The licence grants no trademark rights; see "Trademarks" below.
+
+## Rust crates linked into libcadbridge.so
+
+The native library is built from crates.io sources pinned in `rust-bridge/Cargo.lock`
+(130 crates in the Android build graph).
+
+- Many crates of the openbim.rs and axiolid families are offered under
+  `MPL-2.0 OR LicenseRef-Commercial` or `AGPL-3.0-or-later OR LicenseRef-Commercial`.
+  This application uses them under the free alternative (MPL-2.0 or AGPL-3.0-or-later).
+- `ifc-template-catalog` (buildingSMART property-set data under CC-BY-ND-4.0) is listed in
+  `Cargo.lock` only because `openbim-ifc` declares it as an optional dependency. The features that
+  enable it are not used: the crate is not compiled and none of its data is in the APK.
+- `tools/check_licenses.py` (run in CI) fails if any crate in the Android build graph has no free
+  licence alternative.
+
 ## Trademarks
 
 The names "Sikkatu" and "SikkatuCAD" and the cone logo are trademarks of the copyright holder.

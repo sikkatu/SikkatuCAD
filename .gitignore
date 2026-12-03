@@ -24,3 +24,7 @@ rust-bridge/tests/data/*
 !rust-bridge/tests/data/README.md
 !rust-bridge/tests/data/MANIFEST.json
 !rust-bridge/tests/data/fetch_samples.py
+
+# Python
+__pycache__/
+*.pyc

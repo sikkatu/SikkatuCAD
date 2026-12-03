@@ -24,9 +24,10 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust toolchain (pinned, same version as the F-Droid build)
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.99.0
           targets: aarch64-linux-android
 
       - name: Cache Rust
