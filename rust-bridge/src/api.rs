@@ -30,6 +30,12 @@ pub fn dispatch(
     match op {
         "scene" => Ok(build_scene(doc).to_json()),
         "ping" => Ok(json!({"pong": true, "session": session_id})),
+        // Phase 3 operations that exist for IFC models only (spec 8.4: the
+        // fixed code for "this op does not apply to this file kind").
+        "info" | "tree" | "get" | "find" | "validate" | "mesh_report" | "glb" | "save" => Err((
+            "not_supported_for_format".to_string(),
+            format!("op {op} is available for IFC models, not for drawings"),
+        )),
         _ => Err(("bad_args".to_string(), format!("unknown op: {op}"))),
     }
 }
