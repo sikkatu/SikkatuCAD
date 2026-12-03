@@ -41,7 +41,7 @@ jobs:
       - name: Fetch test fixtures (SHA-256 hard-fail)
         run: python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
       - name: Rust host tests
-        run: cd rust-bridge && cargo test --release
+        run: cd rust-bridge && cargo test --release --features cli
 
       - name: Build Rust bridge for Android
         run: cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
