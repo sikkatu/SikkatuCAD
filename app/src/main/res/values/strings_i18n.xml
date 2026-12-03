@@ -411,6 +411,6 @@ Links:
 GitHub: https://github.com/sikkatu/SikkatuCAD
 Telegram channel: https://t.me/sikkatu
 Telegram chat: https://t.me/sikkatuCAD</string>
-    <string name="ui_unsupported_format">Unsupported file format: .%1$s. Supported: DXF, DWG.</string>
+    <string name="ui_unsupported_format">Unsupported file format: .%1$s. Supported: DXF, DWG, IFC.</string>
     <string name="ui_dxf_read_failed" formatted="true">Could not read this DXF file (%1$s). The file may be damaged, cut off or not a real DXF.</string>
 </resources>

@@ -20,4 +20,41 @@
     <string name="close_panel">Закрыть панель</string>
     <string name="chip_auto_dimension">Размеры</string>
     <string name="file_type_unknown">-</string>
+    <!-- Phase 4B: 3D viewer -->
+    <string name="viewer_back">Назад</string>
+    <string name="open_3d">3D</string>
+    <string name="viewer_loading">Строю 3D-модель…</string>
+    <string name="viewer_fit">Вписать</string>
+    <string name="viewer_agent_view">Вид агента</string>
+    <string name="viewer_agent_busy">Рисую вид агента…</string>
+    <string name="viewer_fps_test">Тест FPS</string>
+    <string name="viewer_fps_running">Измерение: модель вращается 5 с…</string>
+    <string name="viewer_stats">%1$d элементов · %2$s треугольников</string>
+    <string name="viewer_no_source">У 3D-вида нет файла. Откройте файл заново.</string>
+    <string name="viewer_load_failed">Не удалось построить 3D-модель: %1$s</string>
+    <string name="viewer_gl_failed">Ошибка OpenGL ES 3.0: %1$s</string>
+    <string name="section_height">Высота сечения: %1$s</string>
+    <string name="section_off">Сечение: выкл.</string>
+    <string name="no_geometry">В этом файле нет 3D-геометрии.</string>
+    <string name="model_broken">Модель повреждена: не удалось построить %1$d из %2$d элементов.</string>
+    <string name="suspect_units">Проверьте единицы: размер модели нетипичен для здания.</string>
+    <string name="agent_view_title">Что видит агент</string>
+    <string name="agent_view_info">%1$s px · построено за %2$d мс</string>
+    <string name="agent_view_failed">Не удалось построить вид агента: %1$s</string>
+    <string name="fps_result">В среднем %1$.1f кадр/с
+95%% кадров быстрее %2$.1f мс
+самый медленный кадр %3$.1f мс
+кадров: %4$d</string>
+    <string name="prop_identity">Идентификация</string>
+    <string name="prop_attributes">Атрибуты</string>
+    <string name="prop_class">Класс</string>
+    <string name="prop_guid">GlobalId</string>
+    <string name="prop_name">Имя</string>
+    <string name="prop_storey">Этаж</string>
+    <string name="prop_container">Контейнер</string>
+    <string name="prop_type">Тип</string>
+    <string name="prop_handle">Handle</string>
+    <string name="prop_no_value">-</string>
+    <string name="prop_rows">строк</string>
+    <string name="prop_load_failed">Не удалось прочитать свойства: %1$s</string>
 </resources>
