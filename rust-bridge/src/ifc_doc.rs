@@ -23,6 +23,8 @@ use ifc::{Codec, EntityId, GlobalIdIndex, Guid, Model, Schema, SchemaVersion};
 use serde_json::{json, Map, Value};
 
 use crate::glb::{build_glb, GlbNode, GlbOut};
+use crate::render_scene::{Draw, Info, RenderScene, SceneKind};
+use crate::view::{self, Health, Storey, ViewSource};
 
 /// `(code, message)` as in `api.rs`; codes are the fixed set of spec 8.4.
 pub type ApiErr = (String, String);
@@ -44,6 +46,11 @@ pub struct IfcDoc {
     quants: OnceLock<ResolvedQuantities>,
     /// Every product mesh, built on first use, with the milliseconds it took.
     meshes: OnceLock<(MeshRun, u128)>,
+    /// The same meshes as `Draw`s for the renderers (phase 4), built on first use.
+    render: OnceLock<RenderScene>,
+    /// The scene with doors and windows cut out of their hosts (net geometry):
+    /// scene, hosts cut, hosts left gross, milliseconds.
+    render_net: OnceLock<(RenderScene, usize, usize, u128)>,
 }
 
 /// `ISO-10303-21` in the first bytes (after optional BOM / whitespace).
@@ -101,6 +108,8 @@ impl IfcDoc {
             props: OnceLock::new(),
             quants: OnceLock::new(),
             meshes: OnceLock::new(),
+            render: OnceLock::new(),
+            render_net: OnceLock::new(),
         })
     }
 
@@ -185,6 +194,10 @@ impl IfcDoc {
             "mesh_report" => Ok(self.op_mesh_report(&v)),
             "scene" => Ok(self.op_scene()),
             "save" => self.op_save(&v),
+            // Phase 4: the reply JSON; the picture itself comes through cb_call_bytes.
+            "view" => view::view(self, &v).map(|o| o.reply()),
+            "view_set" => view::view_set(self, &v).map(|o| o.reply()),
+            "mesh_buffers" => view::mesh_buffers(self, &v).map(|(meta, _)| meta),
             "glb" => {
                 // The bytes themselves travel through cb_call_bytes; here the
                 // caller learns whether the request is valid and how big it is.
@@ -200,12 +213,15 @@ impl IfcDoc {
         }
     }
 
-    /// Binary operations (`cb_call_bytes`): `glb`.
+    /// Binary operations (`cb_call_bytes`): `glb`, `view`, `view_set`, `mesh_buffers`.
     pub fn dispatch_bytes(&self, request: &str) -> Result<Vec<u8>, ApiErr> {
         let v: Value =
             serde_json::from_str(request).map_err(|e| err("bad_args", e.to_string()))?;
         match v.get("op").and_then(|x| x.as_str()) {
             Some("glb") => self.build_glb_op(&v).map(|o| o.bytes),
+            Some("view") => view::view(self, &v).map(|o| o.bundle()),
+            Some("view_set") => view::view_set(self, &v).map(|o| o.bundle()),
+            Some("mesh_buffers") => view::mesh_buffers(self, &v).map(|(_, bytes)| bytes),
             Some(other) => Err(err("bad_args", format!("{other} does not return bytes"))),
             None => Err(err("bad_args", "missing \"op\" field")),
         }
@@ -246,27 +262,8 @@ impl IfcDoc {
             .collect();
         classes.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         let unit = self.length_unit();
-        let to_m = unit.as_ref().map(|u| u.1);
 
-        let mut storeys: Vec<(Option<f64>, EntityId)> = self
-            .tree
-            .of_kind(SpatialKind::Storey)
-            .map(|n| {
-                let elevation = ifc::attribute_by_name(&self.model, self.schema, n.id, "Elevation")
-                    .ok()
-                    .flatten()
-                    .and_then(|v| v.unwrap_typed().as_f64())
-                    .zip(to_m)
-                    .map(|(e, k)| e * k);
-                (elevation, n.id)
-            })
-            .collect();
-        storeys.sort_by(|a, b| {
-            a.0.unwrap_or(f64::INFINITY)
-                .partial_cmp(&b.0.unwrap_or(f64::INFINITY))
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then(a.1.cmp(&b.1))
-        });
+        let storeys = self.storey_list();
         let storeys: Vec<Value> = storeys
             .into_iter()
             .map(|(elev, id)| {
@@ -296,6 +293,31 @@ impl IfcDoc {
             "read_diagnostics": self.model.diagnostics().len(),
             "complete": self.model.is_complete(),
         })
+    }
+
+    /// Storeys with their elevation in metres, lowest first (unknown last).
+    fn storey_list(&self) -> Vec<(Option<f64>, EntityId)> {
+        let to_m = self.length_unit().map(|u| u.1);
+        let mut storeys: Vec<(Option<f64>, EntityId)> = self
+            .tree
+            .of_kind(SpatialKind::Storey)
+            .map(|n| {
+                let elevation = ifc::attribute_by_name(&self.model, self.schema, n.id, "Elevation")
+                    .ok()
+                    .flatten()
+                    .and_then(|v| v.unwrap_typed().as_f64())
+                    .zip(to_m)
+                    .map(|(e, k)| e * k);
+                (elevation, n.id)
+            })
+            .collect();
+        storeys.sort_by(|a, b| {
+            a.0.unwrap_or(f64::INFINITY)
+                .partial_cmp(&b.0.unwrap_or(f64::INFINITY))
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.1.cmp(&b.1))
+        });
+        storeys
     }
 
     // ------------------------------------------------------------------ tree
@@ -761,17 +783,7 @@ impl IfcDoc {
             }
         }
         let bbox = (ok > 0 && lo[0].is_finite()).then(|| json!({"min": lo, "max": hi}));
-        // Spec 6.4: > 5 % failures means the model itself is broken; a model
-        // smaller than 1 m or larger than 10 km on every axis is a units mistake.
-        let mut verdict: Option<&str> = None;
-        if ok + failed > 0 && (failed as f64) / ((ok + failed) as f64) > 0.05 {
-            verdict = Some("model_broken");
-        } else if ok > 0 && lo[0].is_finite() {
-            let ext = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
-            if ext.iter().all(|e| *e < 1.0) || ext.iter().any(|e| *e > 10_000.0) {
-                verdict = Some("suspect_units");
-            }
-        }
+        let verdict = verdict_for(ok, failed, lo, hi);
         let mut out = json!({
             "totals": {"products": run.len(), "ok": ok, "empty": empty, "failed": failed,
                        "triangles": triangles},
@@ -784,6 +796,147 @@ impl IfcDoc {
             out["verdict"] = json!(v);
         }
         out
+    }
+
+    /// Counts and verdict of the mesh run (what `mesh_report` says, for `view`).
+    fn mesh_health(&self) -> Health {
+        let (run, _) = self.meshes();
+        let (mut ok, mut empty, mut failed) = (0usize, 0usize, 0usize);
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for (_, r) in run {
+            match r {
+                Ok(m) if m.indices.is_empty() => empty += 1,
+                Ok(m) => {
+                    ok += 1;
+                    if let Some((a, b)) = Self::mesh_bbox(m) {
+                        for k in 0..3 {
+                            lo[k] = lo[k].min(a[k]);
+                            hi[k] = hi[k].max(b[k]);
+                        }
+                    }
+                }
+                Err(_) => failed += 1,
+            }
+        }
+        Health { verdict: verdict_for(ok, failed, lo, hi), ok, failed, empty }
+    }
+
+    /// Every product mesh as a `Draw` (placement kept apart from the local
+    /// vertices), with the names the view filters and labels by.
+    fn render_scene(&self) -> &RenderScene {
+        self.render.get_or_init(|| {
+            let (run, _) = self.meshes();
+            let mut draws = Vec::new();
+            let mut infos = Vec::new();
+            for (id, r) in run {
+                let Ok(m) = r else { continue };
+                if m.indices.is_empty() {
+                    continue;
+                }
+                draws.push(Draw::new(
+                    Self::colour_of(m),
+                    m.closure == ifc::geometry::compile::MeshClosure::Solid,
+                    m.world.basis,
+                    m.world.origin,
+                    m.positions.clone(),
+                    m.indices.clone(),
+                    Vec::new(),
+                ));
+                let who = ifc::root_identity(&self.model, self.schema, *id);
+                infos.push(Info {
+                    guid: who
+                        .and_then(|w| w.global_id)
+                        .map(str::to_string)
+                        .unwrap_or_else(|| format!("#{}", id.0)),
+                    class: self
+                        .model
+                        .get(*id)
+                        .map(|e| self.class_name(&e.type_name))
+                        .unwrap_or_default(),
+                    name: who.and_then(|w| w.name).map(str::to_string),
+                    storey: self.storey_of(*id).and_then(|s| self.name_of(s)),
+                    layer: None,
+                    entity: id.0,
+                });
+            }
+            RenderScene::new(SceneKind::Ifc, draws, infos)
+        })
+    }
+
+    /// Hosts of at least one `IfcRelVoidsElement` (walls and slabs with openings).
+    fn voided_hosts(&self) -> HashSet<EntityId> {
+        self.model
+            .ids_of_type("IFCRELVOIDSELEMENT")
+            .iter()
+            .filter_map(|rel| {
+                let v = ifc::attribute_by_name(&self.model, self.schema, *rel, "RelatingBuildingElement")
+                    .ok()
+                    .flatten()?;
+                match v.unwrap_typed() {
+                    ifc::Value::Ref(id) => Some(*id),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+
+    /// `None` when no element of the model has an opening. Otherwise the
+    /// scene whose hosts are net bodies; a host the library cannot cut stays
+    /// gross and is counted.
+    fn render_scene_net(&self) -> Option<&(RenderScene, usize, usize, u128)> {
+        let hosts = self.voided_hosts();
+        if hosts.is_empty() {
+            return None;
+        }
+        Some(self.render_net.get_or_init(|| {
+            let t = Instant::now();
+            let gross = self.render_scene();
+            let (mut cut, mut kept_gross) = (0usize, 0usize);
+            let mut draws = Vec::with_capacity(gross.draws.len());
+            for (d, info) in gross.draws.iter().zip(&gross.infos) {
+                let id = EntityId(info.entity);
+                if !hosts.contains(&id) {
+                    draws.push(d.clone());
+                    continue;
+                }
+                match ifc::geometry::compile::compile_product_mesh_net(
+                    &self.model,
+                    id,
+                    ifc::geometry::compile::Tolerance::MILLIMETRE,
+                ) {
+                    Ok(Some(net)) if !net.mesh.indices.is_empty() => {
+                        // World metres: rebase on the box centre so f32 stays exact.
+                        let mut bb = crate::raster::camera::BBox::EMPTY;
+                        for p in &net.mesh.positions {
+                            bb.grow([p.x, p.y, p.z]);
+                        }
+                        let c = bb.centre();
+                        let pos: Vec<f32> = net
+                            .mesh
+                            .positions
+                            .iter()
+                            .flat_map(|p| [(p.x - c[0]) as f32, (p.y - c[1]) as f32, (p.z - c[2]) as f32])
+                            .collect();
+                        draws.push(Draw::new(
+                            d.file_rgba,
+                            net.closure == ifc::geometry::compile::MeshClosure::Solid,
+                            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                            c,
+                            pos,
+                            net.mesh.indices.clone(),
+                            Vec::new(),
+                        ));
+                        cut += 1;
+                    }
+                    _ => {
+                        draws.push(d.clone());
+                        kept_gross += 1;
+                    }
+                }
+            }
+            (RenderScene::new(SceneKind::Ifc, draws, gross.infos.clone()), cut, kept_gross, t.elapsed().as_millis())
+        }))
     }
 
     // ----------------------------------------------------------------- scene
@@ -956,5 +1109,83 @@ impl IfcDoc {
             "entities_after": back.len(),
             "lost": diff,
         }))
+    }
+}
+
+/// Spec 6.4: more than 5 % failed products means the model itself is broken;
+/// a model smaller than 1 m or larger than 10 km on every axis is a units mistake.
+fn verdict_for(ok: usize, failed: usize, lo: [f64; 3], hi: [f64; 3]) -> Option<&'static str> {
+    if ok + failed > 0 && (failed as f64) / ((ok + failed) as f64) > 0.05 {
+        return Some("model_broken");
+    }
+    if ok > 0 && lo[0].is_finite() {
+        let ext = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+        if ext.iter().all(|e| *e < 1.0) || ext.iter().any(|e| *e > 10_000.0) {
+            return Some("suspect_units");
+        }
+    }
+    None
+}
+
+impl ViewSource for IfcDoc {
+    fn scene(&self) -> &RenderScene {
+        self.render_scene()
+    }
+
+    fn scene_for(&self, cut_openings: bool) -> (&RenderScene, view::OpeningsInfo) {
+        if cut_openings {
+            if let Some((scene, cut, fallback, ms)) = self.render_scene_net() {
+                return (scene, view::OpeningsInfo { cut: *cut, fallback: *fallback, ms: *ms, applied: true });
+            }
+        }
+        (self.render_scene(), view::OpeningsInfo::default())
+    }
+
+    fn storeys(&self) -> Vec<Storey> {
+        self.storey_list()
+            .into_iter()
+            .map(|(elevation_m, id)| Storey {
+                name: self.name_of(id).unwrap_or_else(|| format!("#{}", id.0)),
+                elevation_m,
+            })
+            .collect()
+    }
+
+    fn health(&self) -> Option<Health> {
+        Some(self.mesh_health())
+    }
+
+    fn select_draws(&self, selector: &str) -> Result<Vec<usize>, ApiErr> {
+        let sel = Selector::parse(selector).map_err(|e| err("bad_args", format!("selector: {e}")))?;
+        let hit: HashSet<u64> = SelectorIndex::new(&self.model, self.schema)
+            .select(&sel)
+            .map_err(|e| err("bad_args", format!("selector: {e}")))?
+            .into_iter()
+            .map(|id| id.0)
+            .collect();
+        Ok(self
+            .render_scene()
+            .infos
+            .iter()
+            .enumerate()
+            .filter(|(_, info)| hit.contains(&info.entity))
+            .map(|(i, _)| i)
+            .collect())
+    }
+
+    fn property_texts(&self, path: &str) -> Result<Vec<Option<String>>, ApiErr> {
+        let path = ifc::selector::ValuePath::parse(path)
+            .map_err(|e| err("bad_args", format!("property path {path:?}: {e}")))?;
+        let index = SelectorIndex::new(&self.model, self.schema);
+        Ok(self
+            .render_scene()
+            .infos
+            .iter()
+            .map(|info| {
+                let v = index.value(EntityId(info.entity), &path).ok()?;
+                let t = ifc::selector::value_text(&v, "");
+                (!t.is_empty()).then_some(t)
+            })
+            .collect())
     }
 }

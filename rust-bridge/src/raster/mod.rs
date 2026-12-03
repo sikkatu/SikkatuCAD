@@ -1,0 +1,558 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+//! CPU rasteriser (spec 7.1 / 7.2): triangles into an RGB buffer, a depth
+//! buffer and an id buffer (`u32` per pixel, 0 = background). Flat shading by
+//! the face normal with one directional light and an ambient term, outlines
+//! where the id or the normal changes, a section plane whose cut faces are
+//! painted in one colour, line segments for drawings.
+pub mod camera;
+pub mod clip;
+pub mod png;
+
+use camera::{cross, dot, normalize, sub, Camera, Projector, V3};
+use clip::{clip_poly, clip_segment, Section};
+use png::Canvas;
+
+use crate::render_scene::RenderScene;
+
+/// How one draw is painted in this frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Style {
+    pub rgb: [u8; 3],
+    /// 1 = opaque. Less than 1 is "screen door" transparency (see `BAYER`).
+    pub alpha: f32,
+    pub visible: bool,
+    /// Colour of this draw's cut faces; `None` = `RenderOpt::cap_rgb`.
+    pub cap: Option<[u8; 3]>,
+}
+
+impl Style {
+    pub fn solid(rgb: [u8; 3]) -> Style {
+        Style { rgb, alpha: 1.0, visible: true, cap: None }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct RenderOpt {
+    pub width: usize,
+    pub height: usize,
+    pub background: [u8; 3],
+    pub section: Option<Section>,
+    pub cap_rgb: [u8; 3],
+    pub outlines: bool,
+}
+
+impl RenderOpt {
+    pub fn new(width: usize, height: usize) -> RenderOpt {
+        RenderOpt {
+            width,
+            height,
+            background: [0xEE, 0xF1, 0xF5],
+            section: None,
+            cap_rgb: [0x2B, 0x2F, 0x38],
+            outlines: true,
+        }
+    }
+}
+
+pub struct Frame {
+    pub canvas: Canvas,
+    /// `width * height` ids, row-major, 0 = background, `i + 1` = `scene.draws[i]`.
+    pub ids: Vec<u32>,
+    /// Draws that were asked to be drawn (`Style::visible`).
+    pub submitted: usize,
+    /// Distinct ids present in `ids`.
+    pub visible: usize,
+}
+
+/// 4x4 ordered-dither thresholds 0..15: a pixel of a draw with opacity `a`
+/// is painted when `a * 16 > threshold`.
+const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/// Light direction towards the light, in camera space (right, up, forward):
+/// from the upper left, behind the viewer.
+const LIGHT: [f64; 3] = [-0.35, 0.55, -0.76];
+
+struct Target<'a> {
+    w: usize,
+    h: usize,
+    rgb: &'a mut [u8],
+    depth: &'a mut [f32],
+    ids: &'a mut [u32],
+    nrm: &'a mut [[i8; 3]],
+}
+
+struct Paint {
+    rgb: [u8; 3],
+    alpha: f32,
+    id: u32,
+    normal: [i8; 3],
+}
+
+impl Target<'_> {
+    /// Rasterise one screen-space triangle `(x, y, key)` with the z-buffer.
+    fn triangle(&mut self, s: [(f64, f64, f64); 3], p: &Paint) {
+        let [(x0, y0, k0), (x1, y1, k1), (x2, y2, k2)] = s;
+        let area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+        if area.abs() < 1e-12 || !area.is_finite() {
+            return;
+        }
+        let minx = (x0.min(x1).min(x2) - 0.5).ceil().max(0.0) as i64;
+        let maxx = (x0.max(x1).max(x2) - 0.5).floor().min(self.w as f64 - 1.0) as i64;
+        let miny = (y0.min(y1).min(y2) - 0.5).ceil().max(0.0) as i64;
+        let maxy = (y0.max(y1).max(y2) - 0.5).floor().min(self.h as f64 - 1.0) as i64;
+        if minx > maxx || miny > maxy {
+            return;
+        }
+        let inv = 1.0 / area;
+        for py in miny..=maxy {
+            let cy = py as f64 + 0.5;
+            for px in minx..=maxx {
+                let cx = px as f64 + 0.5;
+                let w0 = ((x1 - cx) * (y2 - cy) - (x2 - cx) * (y1 - cy)) * inv;
+                let w1 = ((x2 - cx) * (y0 - cy) - (x0 - cx) * (y2 - cy)) * inv;
+                let w2 = 1.0 - w0 - w1;
+                if w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9 {
+                    continue;
+                }
+                if p.alpha < 1.0 && (p.alpha * 16.0) <= BAYER[((py & 3) * 4 + (px & 3)) as usize] as f32 {
+                    continue;
+                }
+                let key = (w0 * k0 + w1 * k1 + w2 * k2) as f32;
+                let i = py as usize * self.w + px as usize;
+                if key > self.depth[i] {
+                    self.depth[i] = key;
+                    self.ids[i] = p.id;
+                    self.nrm[i] = p.normal;
+                    self.rgb[3 * i..3 * i + 3].copy_from_slice(&p.rgb);
+                }
+            }
+        }
+    }
+
+    /// One-pixel line; wins depth ties against surfaces (drawings put lines
+    /// on top of filled faces in the same plane).
+    fn line(&mut self, a: (f64, f64, f64), b: (f64, f64, f64), p: &Paint) {
+        let n = (b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil().clamp(1.0, 20_000.0) as usize;
+        for s in 0..=n {
+            let t = s as f64 / n as f64;
+            let (x, y, k) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t);
+            let (px, py) = (x.floor() as i64, y.floor() as i64);
+            if px < 0 || py < 0 || px >= self.w as i64 || py >= self.h as i64 {
+                continue;
+            }
+            let i = py as usize * self.w + px as usize;
+            let key = k as f32;
+            let bias = 1e-6 * (1.0 + key.abs());
+            if key + bias >= self.depth[i] {
+                self.depth[i] = key;
+                self.ids[i] = p.id;
+                self.nrm[i] = [0, 0, 0];
+                self.rgb[3 * i..3 * i + 3].copy_from_slice(&p.rgb);
+            }
+        }
+    }
+}
+
+fn shade(rgb: [u8; 3], k: f64) -> [u8; 3] {
+    let f = |c: u8| ((c as f64) * k).round().clamp(0.0, 255.0) as u8;
+    [f(rgb[0]), f(rgb[1]), f(rgb[2])]
+}
+
+fn pack_normal(n: V3) -> [i8; 3] {
+    [(n[0] * 127.0).round() as i8, (n[1] * 127.0).round() as i8, (n[2] * 127.0).round() as i8]
+}
+
+/// Render `scene` with one `Style` per draw (same order as `scene.draws`).
+pub fn render(scene: &RenderScene, styles: &[Style], cam: &Camera, opt: &RenderOpt) -> Frame {
+    assert_eq!(styles.len(), scene.draws.len(), "one style per draw");
+    let (w, h) = (opt.width.max(1), opt.height.max(1));
+    let mut canvas = Canvas::new(w, h, opt.background);
+    let mut depth = vec![f32::NEG_INFINITY; w * h];
+    let mut ids = vec![0u32; w * h];
+    let mut nrm = vec![[0i8; 3]; w * h];
+    let proj = Projector::new(cam, w, h);
+    let light = normalize(LIGHT);
+    let near = proj.near;
+    // Normal of a cap pixel for the outline pass: that of the cut plane, in camera space
+    // (packed like every other normal, i.e. scaled to +-127 - an unscaled unit vector
+    // would make the outline pass see an "edge" at every cap pixel).
+    let cap_normal = match &opt.section {
+        Some(sec) => {
+            let mut n = [0.0f64; 3];
+            n[sec.axis] = if sec.keep_below { 1.0 } else { -1.0 };
+            pack_normal([dot(n, proj.b.r), dot(n, proj.b.u), dot(n, proj.b.f)])
+        }
+        None => [0, 0, 127],
+    };
+    let mut submitted = 0usize;
+    {
+        let mut t = Target { w, h, rgb: &mut canvas.rgb, depth: &mut depth, ids: &mut ids, nrm: &mut nrm };
+        let mut poly: Vec<V3> = Vec::with_capacity(4);
+        let mut cut: Vec<V3> = Vec::with_capacity(4);
+        let mut cam_poly: Vec<V3> = Vec::with_capacity(4);
+        let mut near_poly: Vec<V3> = Vec::with_capacity(5);
+        let mut world: Vec<V3> = Vec::new();
+        for (di, d) in scene.draws.iter().enumerate() {
+            let st = &styles[di];
+            if !st.visible {
+                continue;
+            }
+            submitted += 1;
+            if let Some(sec) = &opt.section {
+                if sec.removes_box(d.bbox.lo, d.bbox.hi) {
+                    continue;
+                }
+            }
+            let id = di as u32 + 1;
+            if d.triangle_count() > 0 {
+                world.clear();
+                world.extend((0..d.pos.len() / 3).map(|v| d.world_vertex(v)));
+                for tri in d.idx.chunks_exact(3) {
+                    let (Some(&a), Some(&b), Some(&c)) = (
+                        world.get(tri[0] as usize),
+                        world.get(tri[1] as usize),
+                        world.get(tri[2] as usize),
+                    ) else {
+                        continue;
+                    };
+                    let mut n = cross(sub(b, a), sub(c, a));
+                    let nl = dot(n, n).sqrt();
+                    if nl < 1e-14 || !nl.is_finite() {
+                        continue;
+                    }
+                    n = [n[0] / nl, n[1] / nl, n[2] / nl];
+                    if d.flip {
+                        n = [-n[0], -n[1], -n[2]];
+                    }
+                    let centroid = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
+                    let front = dot(n, proj.view_dir(centroid)) < 0.0;
+                    // Colour of this triangle.
+                    let (rgb, normal_c) = if !front && d.closed {
+                        if opt.section.is_none() {
+                            continue; // inside of a solid: never visible from outside
+                        }
+                        (st.cap.unwrap_or(opt.cap_rgb), cap_normal)
+                    } else {
+                        let nf = if front { n } else { [-n[0], -n[1], -n[2]] };
+                        let nc = [dot(nf, proj.b.r), dot(nf, proj.b.u), dot(nf, proj.b.f)];
+                        let k = 0.38 + 0.62 * dot(nc, light).max(0.0);
+                        (shade(st.rgb, k * 1.08), pack_normal(nc))
+                    };
+                    poly.clear();
+                    poly.extend_from_slice(&[a, b, c]);
+                    let verts: &[V3] = if let Some(sec) = &opt.section {
+                        clip_poly(&poly, |p| sec.depth(p), &mut cut);
+                        &cut
+                    } else {
+                        &poly
+                    };
+                    if verts.len() < 3 {
+                        continue;
+                    }
+                    cam_poly.clear();
+                    cam_poly.extend(verts.iter().map(|p| proj.to_cam(*p)));
+                    clip_poly(&cam_poly, |q| q[2] - near, &mut near_poly);
+                    if near_poly.len() < 3 {
+                        continue;
+                    }
+                    let s: Vec<(f64, f64, f64)> = near_poly.iter().map(|q| proj.to_screen(*q)).collect();
+                    let paint = Paint { rgb, alpha: st.alpha, id, normal: normal_c };
+                    for k in 1..s.len() - 1 {
+                        t.triangle([s[0], s[k], s[k + 1]], &paint);
+                    }
+                }
+            }
+            if d.segment_count() > 0 {
+                let paint = Paint { rgb: st.rgb, alpha: 1.0, id, normal: [0, 0, 0] };
+                for sidx in 0..d.segment_count() {
+                    let (mut a, mut b) = d.world_segment(sidx);
+                    if let Some(sec) = &opt.section {
+                        match clip_segment(a, b, |p| sec.depth(p)) {
+                            Some((x, y)) => {
+                                a = x;
+                                b = y;
+                            }
+                            None => continue,
+                        }
+                    }
+                    let (ca, cb) = (proj.to_cam(a), proj.to_cam(b));
+                    let Some((ca, cb)) = clip_segment(ca, cb, |q| q[2] - near) else { continue };
+                    t.line(proj.to_screen(ca), proj.to_screen(cb), &paint);
+                }
+            }
+        }
+    }
+    if opt.outlines {
+        outline_pass(&mut canvas, &depth, &ids, &nrm);
+    }
+    let mut seen = vec![false; scene.draws.len() + 1];
+    for id in &ids {
+        seen[*id as usize] = true;
+    }
+    let visible = seen.iter().skip(1).filter(|s| **s).count();
+    Frame { canvas, ids, submitted, visible }
+}
+
+/// Darken the pixel on one side of every id change and of every sharp
+/// normal change (> ~30 degrees) between neighbours.
+fn outline_pass(canvas: &mut Canvas, depth: &[f32], ids: &[u32], nrm: &[[i8; 3]]) {
+    let (w, h) = (canvas.w, canvas.h);
+    let mut mark = vec![false; w * h];
+    let cos_limit = 0.86 * 127.0 * 127.0;
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            for (nx, ny) in [(x + 1, y), (x, y + 1)] {
+                if nx >= w || ny >= h {
+                    continue;
+                }
+                let j = ny * w + nx;
+                let (a, b) = (nrm[i], nrm[j]);
+                let line_involved = (ids[i] != 0 && a == [0, 0, 0]) || (ids[j] != 0 && b == [0, 0, 0]);
+                if line_involved {
+                    continue;
+                }
+                let edge = if ids[i] != ids[j] {
+                    true
+                } else if ids[i] == 0 {
+                    false
+                } else {
+                    let d = a[0] as f32 * b[0] as f32 + a[1] as f32 * b[1] as f32 + a[2] as f32 * b[2] as f32;
+                    d < cos_limit
+                };
+                if !edge {
+                    continue;
+                }
+                // Background pair: mark the object pixel. Two objects: mark the farther one.
+                let pick = if ids[i] == 0 {
+                    j
+                } else if ids[j] == 0 {
+                    i
+                } else if depth[i] <= depth[j] {
+                    i
+                } else {
+                    j
+                };
+                mark[pick] = true;
+            }
+        }
+    }
+    for (i, m) in mark.iter().enumerate() {
+        if *m {
+            for k in 0..3 {
+                canvas.rgb[3 * i + k] = (canvas.rgb[3 * i + k] as f32 * 0.42) as u8;
+            }
+        }
+    }
+}
+
+/// Share of pixels (0..=1) that differ between two equally sized frames.
+pub fn pixel_difference(a: &Canvas, b: &Canvas) -> f64 {
+    assert_eq!((a.w, a.h), (b.w, b.h));
+    let n = a.w * a.h;
+    let diff = (0..n).filter(|i| a.rgb[3 * i..3 * i + 3] != b.rgb[3 * i..3 * i + 3]).count();
+    diff as f64 / n.max(1) as f64
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render_scene::{Draw, Info, SceneKind};
+    use camera::BBox;
+
+    fn cube(lo: V3, hi: V3, flip_winding: bool) -> Draw {
+        let (x0, y0, z0, x1, y1, z1) = (lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]);
+        let pos: Vec<f32> = [
+            [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+            [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
+        ]
+        .iter()
+        .flat_map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
+        .collect();
+        // outward (counter-clockwise seen from outside)
+        let mut idx: Vec<u32> = vec![
+            0, 2, 1, 0, 3, 2, // bottom
+            4, 5, 6, 4, 6, 7, // top
+            0, 1, 5, 0, 5, 4, // front (-y)
+            1, 2, 6, 1, 6, 5, // right (+x)
+            2, 3, 7, 2, 7, 6, // back (+y)
+            3, 0, 4, 3, 4, 7, // left (-x)
+        ];
+        if flip_winding {
+            for t in idx.chunks_exact_mut(3) {
+                t.swap(1, 2);
+            }
+        }
+        Draw::new(
+            None,
+            true,
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            [0.0; 3],
+            pos,
+            idx,
+            vec![],
+        )
+    }
+
+    fn scene_of(draws: Vec<Draw>) -> RenderScene {
+        let infos = draws.iter().map(|_| Info::default()).collect();
+        RenderScene::new(SceneKind::Ifc, draws, infos)
+    }
+
+    fn styles(n: usize, rgb: [u8; 3]) -> Vec<Style> {
+        vec![Style::solid(rgb); n]
+    }
+
+    #[test]
+    fn a_cube_from_the_front_fills_its_silhouette_with_its_id() {
+        let s = scene_of(vec![cube([0.0; 3], [2.0, 2.0, 2.0], false)]);
+        let cam = Camera::preset("front", &s.bbox, 1.0).unwrap();
+        let f = render(&s, &styles(1, [200, 100, 50]), &cam, &RenderOpt::new(100, 100));
+        assert_eq!(f.ids[50 * 100 + 50], 1, "centre pixel is the cube");
+        assert_eq!(f.ids[2 * 100 + 2], 0, "corner is background");
+        assert_eq!(f.visible, 1);
+        let filled = f.ids.iter().filter(|i| **i == 1).count();
+        // the cube fills 1/1.08 of the height, i.e. ~92 x 92 pixels
+        assert!((8200..8700).contains(&filled), "{filled}");
+    }
+
+    #[test]
+    fn nearer_geometry_hides_farther_geometry() {
+        let near = cube([0.0, 0.0, 0.0], [2.0, 1.0, 2.0], false);
+        let far = cube([0.0, 3.0, 0.0], [2.0, 4.0, 2.0], false);
+        let s = scene_of(vec![far, near]);
+        let cam = Camera::preset("front", &s.bbox, 1.0).unwrap();
+        let f = render(&s, &styles(2, [180, 180, 180]), &cam, &RenderOpt::new(80, 80));
+        assert_eq!(f.ids[40 * 80 + 40], 2, "the cube at y=0..1 is in front of the one at y=3..4");
+        assert_eq!(f.visible, 1);
+    }
+
+    #[test]
+    fn inward_wound_closed_meshes_are_repaired_by_the_signed_volume() {
+        let good = cube([0.0; 3], [2.0; 3], false);
+        let bad = cube([0.0; 3], [2.0; 3], true);
+        assert!(!good.flip);
+        assert!(bad.flip, "reversed winding is detected");
+        let a = scene_of(vec![good]);
+        let b = scene_of(vec![bad]);
+        let cam = Camera::preset("iso_ne", &a.bbox, 1.0).unwrap();
+        let o = RenderOpt::new(64, 64);
+        let fa = render(&a, &styles(1, [90, 160, 90]), &cam, &o);
+        let fb = render(&b, &styles(1, [90, 160, 90]), &cam, &o);
+        assert_eq!(fa.canvas.rgb, fb.canvas.rgb, "same picture either way");
+    }
+
+    #[test]
+    fn section_cap_paints_cut_walls_in_the_cap_colour() {
+        // a hollow room: four walls as boxes, cut at z = 1.2 and seen from above
+        let walls = vec![
+            cube([0.0, 0.0, 0.0], [6.0, 0.3, 2.5], false),
+            cube([0.0, 5.7, 0.0], [6.0, 6.0, 2.5], false),
+            cube([0.0, 0.0, 0.0], [0.3, 6.0, 2.5], false),
+            cube([5.7, 0.0, 0.0], [6.0, 6.0, 2.5], false),
+        ];
+        let s = scene_of(walls);
+        let cam = Camera::preset("top", &s.bbox, 1.0).unwrap();
+        let mut o = RenderOpt::new(120, 120);
+        o.outlines = false;
+        o.section = Some(Section { axis: 2, at: 1.2, keep_below: true });
+        let f = render(&s, &styles(4, [230, 230, 200]), &cam, &o);
+        // the middle of the south wall (world y = 0.15) is cap-coloured
+        let p = Projector::new(&cam, 120, 120);
+        let (px, py) = p.pixel_of([3.0, 0.15, 1.2]).unwrap();
+        let i = (py as usize * 120 + px as usize) * 3;
+        assert_eq!(&f.canvas.rgb[i..i + 3], &o.cap_rgb, "cut wall = cap colour");
+        // the room's interior is background: nothing below the cut but the open air
+        let (cx, cy) = p.pixel_of([3.0, 3.0, 1.2]).unwrap();
+        assert_eq!(f.ids[cy as usize * 120 + cx as usize], 0, "inside of the room is empty");
+        assert_eq!(f.visible, 4);
+    }
+
+    #[test]
+    fn cut_faces_keep_their_colour_when_outlines_are_on() {
+        // regression: cap pixels once carried an unscaled normal and the outline pass
+        // darkened every one of them (0.42 x cap colour)
+        let s = scene_of(vec![cube([0.0, 0.0, 0.0], [6.0, 6.0, 2.5], false)]);
+        let cam = Camera::preset("top", &s.bbox, 1.0).unwrap();
+        let mut o = RenderOpt::new(120, 120);
+        o.section = Some(Section { axis: 2, at: 1.2, keep_below: true });
+        let f = render(&s, &styles(1, [230, 230, 200]), &cam, &o);
+        let inside = f.canvas.rgb.chunks(3).filter(|p| p == &o.cap_rgb).count();
+        assert!(inside > 120 * 120 / 2, "the cut face is painted in the cap colour: {inside} px");
+    }
+
+    #[test]
+    fn without_a_section_the_walls_show_their_roof_not_the_cap() {
+        let s = scene_of(vec![cube([0.0; 3], [4.0, 4.0, 2.0], false)]);
+        let cam = Camera::preset("top", &s.bbox, 1.0).unwrap();
+        let mut o = RenderOpt::new(60, 60);
+        o.outlines = false;
+        let f = render(&s, &styles(1, [200, 50, 50]), &cam, &o);
+        let i = (30 * 60 + 30) * 3;
+        assert_ne!(&f.canvas.rgb[i..i + 3], &o.cap_rgb);
+        assert!(f.canvas.rgb[i] > f.canvas.rgb[i + 1], "still reddish");
+    }
+
+    #[test]
+    fn screen_door_transparency_lets_the_background_object_show() {
+        let glass = cube([0.0, 0.0, 0.0], [2.0, 0.2, 2.0], false);
+        let behind = cube([0.0, 3.0, 0.0], [2.0, 4.0, 2.0], false);
+        let s = scene_of(vec![behind, glass]);
+        let cam = Camera::preset("front", &s.bbox, 1.0).unwrap();
+        let mut st = styles(2, [200, 200, 200]);
+        st[1].alpha = 0.5;
+        let mut o = RenderOpt::new(80, 80);
+        o.outlines = false;
+        let f = render(&s, &st, &cam, &o);
+        let (mut front, mut back) = (0, 0);
+        for y in 30..50 {
+            for x in 30..50 {
+                match f.ids[y * 80 + x] {
+                    2 => front += 1,
+                    1 => back += 1,
+                    _ => {}
+                }
+            }
+        }
+        assert!(front > 100 && back > 100, "both visible: front {front}, back {back}");
+    }
+
+    #[test]
+    fn lines_are_drawn_with_their_id_and_survive_near_clipping() {
+        let seg = Draw::new(None, false, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [0.0; 3], vec![], vec![],
+            vec![-5.0, 0.0, 0.0, 5.0, 0.0, 0.0]);
+        let s = scene_of(vec![seg]);
+        let cam = Camera::preset("top", &s.bbox, 2.0).unwrap();
+        let f = render(&s, &styles(1, [10, 10, 10]), &cam, &RenderOpt::new(100, 50));
+        assert!(f.ids.iter().filter(|i| **i == 1).count() >= 80, "a long horizontal line");
+        // a perspective camera standing on the line: the part behind the eye is cut off
+        let cam2 = Camera { eye: [0.0, 0.0, 0.5], target: [10.0, 0.0, 0.5], up: [0.0, 0.0, 1.0], fov_deg: 60.0, ortho_height: None, near: 0.1, far: 100.0 };
+        let f2 = render(&s, &styles(1, [10, 10, 10]), &cam2, &RenderOpt::new(100, 50));
+        assert_eq!(f2.visible, 1);
+    }
+
+    #[test]
+    fn hidden_draws_are_skipped_and_counted_as_not_submitted() {
+        let s = scene_of(vec![cube([0.0; 3], [1.0; 3], false), cube([2.0, 0.0, 0.0], [3.0, 1.0, 1.0], false)]);
+        let cam = Camera::preset("front", &s.bbox, 1.0).unwrap();
+        let mut st = styles(2, [100, 100, 100]);
+        st[0].visible = false;
+        let f = render(&s, &st, &cam, &RenderOpt::new(60, 60));
+        assert_eq!((f.submitted, f.visible), (1, 1));
+        assert!(!f.ids.contains(&1));
+    }
+
+    #[test]
+    fn an_empty_scene_renders_the_background() {
+        let s = scene_of(vec![]);
+        let bb = BBox { lo: [0.0; 3], hi: [1.0; 3] };
+        let cam = Camera::preset("top", &bb, 1.0).unwrap();
+        let o = RenderOpt::new(8, 8);
+        let f = render(&s, &[], &cam, &o);
+        assert!(f.canvas.rgb.chunks(3).all(|p| p == o.background));
+        assert_eq!(f.visible, 0);
+    }
+}

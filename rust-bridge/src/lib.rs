@@ -6,9 +6,12 @@
 pub mod glb;
 pub mod ifc_doc;
 mod jni_api;
+pub mod raster;
+pub mod render_scene;
 pub mod scene;
 pub mod scene_build;
 pub mod scene_emit;
+pub mod view;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -495,7 +498,8 @@ pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_cha
 
 #[no_mangle]
 pub extern "C" fn cb_call_bytes(session_id: u64, request: *const c_char) -> ByteBuf {
-    // Binary ops: `glb` on an IFC session (phase 3); PNG comes with phase 4.
+    // Binary ops: `glb` on an IFC session (phase 3); `view`, `view_set` and
+    // `mesh_buffers` on both kinds of document (phase 4).
     // Failure is a zero-length buffer; the reason is what the same request
     // returns through `cb_call` (JSON errors always go through cb_call).
     let Ok(req) = cstr_to_string(request) else {
@@ -504,7 +508,8 @@ pub extern "C" fn cb_call_bytes(session_id: u64, request: *const c_char) -> Byte
     let bytes = catch_unwind(AssertUnwindSafe(|| {
         with_sessions(|sessions| match sessions.get(&session_id).map(|s| &s.doc) {
             Some(Doc::Ifc(doc)) => doc.dispatch_bytes(&req).unwrap_or_default(),
-            _ => Vec::new(),
+            Some(Doc::Cad(doc)) => api::dispatch_bytes(&req, doc).unwrap_or_default(),
+            None => Vec::new(),
         })
     }))
     .unwrap_or_default();
