@@ -74,8 +74,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         binding.statsText.text = ""
         binding.glView.listener = this
 
-        binding.btnBack.setOnClickListener { finish() }
+        binding.btnBack.setOnClickListener { leave() }
         binding.btnFit.setOnClickListener { binding.glView.fitView() }
+        binding.btnFitAll.setOnClickListener { binding.glView.fitAll() }
         binding.btnAgentView.setOnClickListener { showAgentView() }
         binding.btnFps.setOnClickListener { runFpsTest() }
         binding.btnCloseProps.setOnClickListener { clearSelection() }
@@ -89,7 +90,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
             override fun onStopTrackingTouch(seekBar: SeekBar) {}
         })
         onBackPressedDispatcher.addCallback(this) {
-            if (binding.propertyPanel.visibility == View.VISIBLE) clearSelection() else finish()
+            if (binding.propertyPanel.visibility == View.VISIBLE) clearSelection() else leave()
         }
 
         setControlsEnabled(false)
@@ -152,11 +153,13 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         }
         loaded = l
         binding.glView.setModel(l.mesh)
+        binding.btnFitAll.visibility = if (l.mesh.hasOutliers) View.VISIBLE else View.GONE
         updateStats()
         when {
             l.mesh.isEmpty -> showBanner(getString(R.string.no_geometry))
             l.verdict == "model_broken" -> showBanner(getString(R.string.model_broken, l.failedProducts, l.totalProducts))
             l.verdict == "suspect_units" -> showBanner(getString(R.string.suspect_units))
+            l.mesh.hasOutliers -> showBanner(getString(R.string.viewer_outliers))
         }
         sectionLoWorld = l.mesh.centre[2] + l.mesh.lo[2]
         sectionHiWorld = l.mesh.centre[2] + l.mesh.hi[2]
@@ -180,6 +183,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         showBanner(message)
     }
 
+    /** The user leaves the viewer himself: the main screen must not bring it back (see [ViewerMemory]). */
+    private fun leave() {
+        ViewerMemory.closedByUser()
+        finish()
+    }
+
     private fun showBanner(message: String) {
         binding.bannerText.text = message
         binding.bannerText.visibility = View.VISIBLE
@@ -187,6 +196,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
 
     private fun setControlsEnabled(enabled: Boolean) {
         binding.btnFit.isEnabled = enabled
+        binding.btnFitAll.isEnabled = enabled
         binding.btnAgentView.isEnabled = enabled
         binding.btnFps.isEnabled = enabled
     }

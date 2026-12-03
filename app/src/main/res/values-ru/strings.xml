@@ -25,6 +25,8 @@
     <string name="open_3d">3D</string>
     <string name="viewer_loading">Строю 3D-модель…</string>
     <string name="viewer_fit">Вписать</string>
+    <string name="viewer_fit_all">Всё</string>
+    <string name="viewer_outliers">Часть геометрии далеко от основной и осталась за кадром. «Всё» покажет всё.</string>
     <string name="viewer_agent_view">Вид агента</string>
     <string name="viewer_agent_busy">Рисую вид агента…</string>
     <string name="viewer_fps_test">Тест FPS</string>

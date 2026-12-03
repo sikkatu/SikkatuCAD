@@ -67,9 +67,15 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         requestRender()
     }
 
-    /** Back to the start view. */
+    /** Back to the start view: the bulk of the model (see [MeshModel.fitLo]). */
     fun fitView() {
-        queueEvent { renderer.camera.fit() }
+        queueEvent { renderer.fitTo(false) }
+        requestRender()
+    }
+
+    /** The whole model, far-away stray geometry included. Only differs from [fitView] if [MeshModel.hasOutliers]. */
+    fun fitAll() {
+        queueEvent { renderer.fitTo(true) }
         requestRender()
     }
 
@@ -187,8 +193,18 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         fun setModel(m: MeshModel?) {
             model = m
             needsUpload = true
-            if (m != null && !m.isEmpty) camera.fitBox(m.lo, m.hi) else camera.fitBox(floatArrayOf(-1f, -1f, -1f), floatArrayOf(1f, 1f, 1f))
+            if (m != null && !m.isEmpty) camera.fitBox(m.fitLo, m.fitHi) else camera.fitBox(floatArrayOf(-1f, -1f, -1f), floatArrayOf(1f, 1f, 1f))
             selectedId = 0
+        }
+
+        /** GL thread. [all]: frame the full bounding box, otherwise the box of the bulk of the model. */
+        fun fitTo(all: Boolean) {
+            val m = model
+            when {
+                m == null || m.isEmpty -> camera.fit()
+                all -> camera.fitBox(m.lo, m.hi)
+                else -> camera.fitBox(m.fitLo, m.fitHi)
+            }
         }
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
