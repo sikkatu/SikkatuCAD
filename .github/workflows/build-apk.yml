@@ -55,6 +55,9 @@ jobs:
           echo "- libcadbridge.so: $(stat -c %s "$so") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "- ifc_probe (arm64, release): $(stat -c %s "$probe") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: JVM unit tests (3D viewer, phase 4B)
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 

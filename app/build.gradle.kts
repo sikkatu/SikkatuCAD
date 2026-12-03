@@ -52,4 +52,8 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.1")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.documentfile:documentfile:1.0.1")
+
+    // JVM unit tests of the 3D viewer's pure code (phase 4B). org.json: the copy inside android.jar only throws.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

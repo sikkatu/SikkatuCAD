@@ -154,6 +154,21 @@
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
+                <TextView
+                    android:id="@+id/btnOpen3d"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_overlay_chip"
+                    android:gravity="center"
+                    android:minWidth="54dp"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:text="@string/open_3d"
+                    android:textColor="@color/textOnDark"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
 
 
 

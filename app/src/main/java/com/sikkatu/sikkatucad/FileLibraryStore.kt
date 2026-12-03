@@ -310,7 +310,7 @@ class FileLibraryStore(context: Context) {
 
     private fun isSupportedCadFile(name: String): Boolean {
         val ext = name.substringAfterLast('.', "").lowercase(Locale.getDefault())
-        return ext in setOf("dxf", "dwg", "pdf")
+        return ext in setOf("dxf", "dwg", "pdf", "ifc")
     }
 
     private fun managedTypeFor(name: String): String {
@@ -318,6 +318,7 @@ class FileLibraryStore(context: Context) {
             "dxf" -> "DXF"
             "dwg" -> "DWG"
             "pdf" -> "PDF"
+            "ifc" -> "IFC"
             "zip" -> "ARCHIVE"
             else -> "OTHER"
         }

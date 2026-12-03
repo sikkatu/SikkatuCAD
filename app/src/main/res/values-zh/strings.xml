@@ -20,4 +20,41 @@
     <string name="close_panel">关闭面板</string>
     <string name="chip_auto_dimension">标注</string>
     <string name="file_type_unknown">-</string>
+    <!-- Phase 4B: 3D viewer -->
+    <string name="viewer_back">返回</string>
+    <string name="open_3d">3D</string>
+    <string name="viewer_loading">正在生成 3D 模型…</string>
+    <string name="viewer_fit">适应</string>
+    <string name="viewer_agent_view">智能体视图</string>
+    <string name="viewer_agent_busy">正在渲染智能体视图…</string>
+    <string name="viewer_fps_test">帧率测试</string>
+    <string name="viewer_fps_running">测量中：模型旋转 5 秒…</string>
+    <string name="viewer_stats">%1$d 个元素 · %2$s 个三角形</string>
+    <string name="viewer_no_source">3D 视图没有可显示的文件。请重新打开文件。</string>
+    <string name="viewer_load_failed">无法生成 3D 模型：%1$s</string>
+    <string name="viewer_gl_failed">OpenGL ES 3.0 出错：%1$s</string>
+    <string name="section_height">剖切高度：%1$s</string>
+    <string name="section_off">剖切：关</string>
+    <string name="no_geometry">此文件中没有 3D 几何。</string>
+    <string name="model_broken">模型已损坏：%2$d 个元素中有 %1$d 个无法生成。</string>
+    <string name="suspect_units">请检查单位：此模型的尺寸不符合建筑的常见范围。</string>
+    <string name="agent_view_title">智能体所见</string>
+    <string name="agent_view_info">%1$s 像素 · 用时 %2$d 毫秒</string>
+    <string name="agent_view_failed">智能体视图生成失败：%1$s</string>
+    <string name="fps_result">平均 %1$.1f 帧/秒
+95%% 的帧耗时低于 %2$.1f 毫秒
+最慢的一帧 %3$.1f 毫秒
+共 %4$d 帧</string>
+    <string name="prop_identity">标识</string>
+    <string name="prop_attributes">属性</string>
+    <string name="prop_class">类</string>
+    <string name="prop_guid">GlobalId</string>
+    <string name="prop_name">名称</string>
+    <string name="prop_storey">楼层</string>
+    <string name="prop_container">容器</string>
+    <string name="prop_type">类型</string>
+    <string name="prop_handle">句柄</string>
+    <string name="prop_no_value">-</string>
+    <string name="prop_rows">行</string>
+    <string name="prop_load_failed">无法读取属性：%1$s</string>
 </resources>

@@ -196,6 +196,11 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             false
         }
         binding.openButton.setOnClickListener { openDocument.launch(arrayOf("*/*")) }
+        binding.btnOpen3d.setOnClickListener {
+            val uri = currentUri
+            val name = currentFileName
+            if (uri != null && name != null && currentParsed != null) start3dViewer(uri, name)
+        }
         binding.languageButton.setOnClickListener { showLanguageDialog() }
         binding.autoDimensionChip.setOnClickListener {
             val doc = currentPreviewDocument
@@ -325,6 +330,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     private fun updateChips() {
         val hasDocument = currentPreviewDocument != null
+        val has3d = currentParsed != null && currentUri != null
+        binding.btnOpen3d.isEnabled = has3d
+        binding.btnOpen3d.alpha = if (has3d) 1f else 0.45f
         binding.autoDimensionChip.isEnabled = hasDocument
         binding.autoDimensionChip.alpha = when {
             !hasDocument -> 0.45f
@@ -390,6 +398,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             }
         }
         val fileName = queryFileName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: getString(R.string.s0033)
+        if (fileName.substringAfterLast('.', "").equals("ifc", ignoreCase = true)) {
+            // IFC has no 2D drawing: it goes straight to the 3D viewer (phase 4B).
+            libraryStore.addRecentFile(uri, fileName)
+            start3dViewer(uri, fileName)
+            return
+        }
         currentUri = uri
         currentFileName = fileName
         libraryStore.addRecentFile(uri, fileName)
@@ -412,6 +426,16 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                 }
             }
         }
+    }
+
+    /** The 3D viewer opens its own session on a copy of the file: nothing is shared with this activity. */
+    private fun start3dViewer(uri: Uri, fileName: String) {
+        startActivity(
+            Intent(this, Viewer3dActivity::class.java)
+                .setData(uri)
+                .putExtra(Viewer3dActivity.EXTRA_TITLE, fileName)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
     }
 
     private fun reloadCurrentFile() {
@@ -2228,7 +2252,7 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
 
     private fun isSupportedCadFile(name: String?): Boolean {
         val ext = name?.substringAfterLast('.', "")?.lowercase(Locale.getDefault()).orEmpty()
-        return ext in setOf("dxf", "dwg", "pdf")
+        return ext in setOf("dxf", "dwg", "pdf", "ifc")
     }
 
     private fun actionRow(label: String, block: () -> Unit): TextView {
@@ -2484,6 +2508,7 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
             "dxf" -> "DXF"
             "dwg" -> "DWG"
             "pdf" -> "PDF"
+            "ifc" -> "IFC"
             else -> getString(R.string.s0083)
         }
     }

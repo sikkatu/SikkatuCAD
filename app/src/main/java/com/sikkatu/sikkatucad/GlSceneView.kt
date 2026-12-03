@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+package com.sikkatu.sikkatucad
+
+import android.content.Context
+import android.opengl.GLES20
+import android.opengl.GLES30
+import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
+import android.util.AttributeSet
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * OpenGL ES 3.0 view of a [MeshModel] (phase 4B): orbit / pan / zoom with the fingers, a horizontal
+ * section, tap-to-select through an id pass, a frame-rate benchmark.
+ *
+ * Threads: the public methods are called on the UI thread; everything that touches the camera, the
+ * model or GL runs on the GL thread (`queueEvent`). Results come back on the UI thread.
+ */
+class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : GLSurfaceView(context, attrs) {
+
+    interface Listener {
+        /** A tap: [id] is the image id of the element under the finger, 0 = nothing there. */
+        fun onPicked(id: Int)
+
+        /** GL could not be set up or the model could not be uploaded. */
+        fun onGlError(message: String)
+    }
+
+    class BenchResult(
+        val frames: Int,
+        val seconds: Double,
+        val averageFps: Double,
+        /** Frame time that 95 % of the frames beat. */
+        val p95Ms: Double,
+        val worstMs: Double,
+    )
+
+    var listener: Listener? = null
+
+    private val main = Handler(Looper.getMainLooper())
+    private val renderer = SceneRenderer()
+
+    init {
+        setEGLContextClientVersion(3)
+        setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+        preserveEGLContextOnPause = true
+        setRenderer(renderer)
+        renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+    }
+
+    // ---------------------------------------------------------------- UI-thread API
+
+    /** Shows [model] (null clears the view) and frames it. */
+    fun setModel(model: MeshModel?) {
+        queueEvent { renderer.setModel(model) }
+        requestRender()
+    }
+
+    /** Back to the start view. */
+    fun fitView() {
+        queueEvent { renderer.camera.fit() }
+        requestRender()
+    }
+
+    /** [zRel]: section height relative to the model centre. Everything above it is cut away. */
+    fun setSection(enabled: Boolean, zRel: Float) {
+        queueEvent { renderer.sectionOn = enabled; renderer.sectionZ = zRel }
+        requestRender()
+    }
+
+    /** Highlights the element with image id [id] (0 = none). */
+    fun setSelected(id: Int) {
+        queueEvent { renderer.selectedId = id }
+        requestRender()
+    }
+
+    /** Asks which element is under the pixel; the answer comes through [Listener.onPicked]. */
+    fun pick(xPx: Float, yPx: Float) {
+        queueEvent { renderer.pendingPick = floatArrayOf(xPx, yPx) }
+        requestRender()
+    }
+
+    /** Orbits at 60 degrees per second for [durationMs], drawing continuously, and reports the frame rate. */
+    fun runBenchmark(durationMs: Long, done: (BenchResult) -> Unit) {
+        queueEvent { renderer.startBenchmark(durationMs, done) }
+        requestRender()
+    }
+
+    // ---------------------------------------------------------------- touch
+
+    private val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            val f = detector.scaleFactor
+            queueEvent { renderer.camera.zoomBy(f) }
+            requestRender()
+            return true
+        }
+    })
+
+    private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent): Boolean = true
+
+        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+            val dx = -distanceX
+            val dy = -distanceY
+            val h = height
+            if (e2.pointerCount >= 2) {
+                queueEvent { renderer.camera.panByPixels(dx, dy, h) }
+            } else if (!scale.isInProgress) {
+                queueEvent { renderer.camera.orbitByPixels(dx, dy) }
+            }
+            requestRender()
+            return true
+        }
+
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            pick(e.x, e.y)
+            return true
+        }
+
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            fitView()
+            return true
+        }
+    })
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        scale.onTouchEvent(event)
+        gestures.onTouchEvent(event)
+        return true
+    }
+
+    // ---------------------------------------------------------------- GL thread
+
+    private inner class SceneRenderer : GLSurfaceView.Renderer {
+        val camera = OrbitCamera()
+        var sectionOn = false
+        var sectionZ = 0f
+        var selectedId = 0
+        var pendingPick: FloatArray? = null
+
+        private var model: MeshModel? = null
+        private var needsUpload = false
+        private var width = 1
+        private var height = 1
+
+        private var program = 0
+        private var uView = -1
+        private var uProj = -1
+        private var uMode = -1
+        private var uSection = -1
+        private var uSecZ = -1
+        private var uSelected = -1
+        private var uSelColor = -1
+
+        private val vaos = IntArray(2) // 0 = triangles, 1 = lines
+        private val buffers = IntArray(3) // vertex, index, line vertex
+        private var uploadedIndexCount = 0
+        private var uploadedLineCount = 0
+        private var uploadedOpaque = 0
+
+        private val view = FloatArray(16)
+        private val proj = FloatArray(16)
+        private val eye = DoubleArray(3)
+
+        private var bench: Bench? = null
+
+        private inner class Bench(val durationMs: Long, val done: (BenchResult) -> Unit) {
+            val startNs = System.nanoTime()
+            var lastNs = 0L
+            val frameMs = ArrayList<Float>()
+            val saveAz = camera.azimuthDeg
+            val saveEl = camera.elevationDeg
+        }
+
+        fun setModel(m: MeshModel?) {
+            model = m
+            needsUpload = true
+            if (m != null && !m.isEmpty) camera.fitBox(m.lo, m.hi) else camera.fitBox(floatArrayOf(-1f, -1f, -1f), floatArrayOf(1f, 1f, 1f))
+            selectedId = 0
+        }
+
+        override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+            program = 0
+            try {
+                program = buildProgram(readRaw(R.raw.viewer3d_vert), readRaw(R.raw.viewer3d_frag))
+            } catch (e: RuntimeException) {
+                fail(e.message ?: "shader")
+                return
+            }
+            uView = GLES20.glGetUniformLocation(program, "uView")
+            uProj = GLES20.glGetUniformLocation(program, "uProj")
+            uMode = GLES20.glGetUniformLocation(program, "uMode")
+            uSection = GLES20.glGetUniformLocation(program, "uSection")
+            uSecZ = GLES20.glGetUniformLocation(program, "uSecZ")
+            uSelected = GLES20.glGetUniformLocation(program, "uSelected")
+            uSelColor = GLES20.glGetUniformLocation(program, "uSelColor")
+            GLES30.glGenVertexArrays(2, vaos, 0)
+            GLES20.glGenBuffers(3, buffers, 0)
+            needsUpload = true // a new context: everything has to be uploaded again
+        }
+
+        override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
+            width = max(w, 1)
+            height = max(h, 1)
+            GLES20.glViewport(0, 0, width, height)
+        }
+
+        override fun onDrawFrame(gl: GL10?) {
+            if (program == 0) {
+                GLES20.glClearColor(BG[0], BG[1], BG[2], 1f)
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                return
+            }
+            if (needsUpload) upload()
+            stepBenchmark()
+            camera.viewMatrix(view)
+            camera.projectionMatrix(width.toFloat() / height, proj)
+
+            pendingPick?.let { p ->
+                pendingPick = null
+                val id = idAt(p[0], p[1])
+                main.post { listener?.onPicked(id) }
+            }
+
+            GLES20.glViewport(0, 0, width, height)
+            GLES20.glClearColor(BG[0], BG[1], BG[2], 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            drawScene(0)
+        }
+
+        // ---- upload
+
+        private fun upload() {
+            needsUpload = false
+            val m = model
+            uploadedIndexCount = 0
+            uploadedLineCount = 0
+            uploadedOpaque = 0
+            if (m == null || m.isEmpty) return
+            GLES30.glBindVertexArray(vaos[0])
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[0])
+            m.vertexData.position(0)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, m.vertexCount * MeshModel.STRIDE, m.vertexData, GLES20.GL_STATIC_DRAW)
+            setAttributes()
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buffers[1])
+            m.indexData.position(0)
+            GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, m.indexCount * 4, m.indexData, GLES20.GL_STATIC_DRAW)
+
+            GLES30.glBindVertexArray(vaos[1])
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[2])
+            m.lineData.position(0)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, m.lineVertexCount * MeshModel.STRIDE, m.lineData, GLES20.GL_STATIC_DRAW)
+            setAttributes()
+            GLES30.glBindVertexArray(0)
+
+            uploadedIndexCount = m.indexCount
+            uploadedLineCount = m.lineVertexCount
+            uploadedOpaque = m.opaqueIndexCount
+            val err = GLES20.glGetError()
+            if (err != GLES20.GL_NO_ERROR) {
+                uploadedIndexCount = 0
+                uploadedLineCount = 0
+                fail("GL error 0x" + Integer.toHexString(err) + " while uploading the model")
+            }
+        }
+
+        private fun setAttributes() {
+            GLES20.glEnableVertexAttribArray(0)
+            GLES20.glVertexAttribPointer(0, 3, GLES20.GL_FLOAT, false, MeshModel.STRIDE, 0)
+            GLES20.glEnableVertexAttribArray(1)
+            GLES30.glVertexAttribIPointer(1, 1, GLES20.GL_UNSIGNED_INT, MeshModel.STRIDE, 12)
+            GLES20.glEnableVertexAttribArray(2)
+            GLES20.glVertexAttribPointer(2, 4, GLES20.GL_UNSIGNED_BYTE, true, MeshModel.STRIDE, 16)
+        }
+
+        // ---- drawing
+
+        /** mode 0: the picture; mode 2: the id pass (no blending, translucent elements drawn like the rest). */
+        private fun drawScene(mode: Int) {
+            val m = model ?: return
+            GLES20.glUseProgram(program)
+            GLES20.glUniformMatrix4fv(uView, 1, false, view, 0)
+            GLES20.glUniformMatrix4fv(uProj, 1, false, proj, 0)
+            GLES20.glUniform1i(uSection, if (sectionOn) 1 else 0)
+            GLES20.glUniform1f(uSecZ, sectionZ)
+            GLES30.glUniform1ui(uSelected, if (mode == 2) 0 else selectedId)
+            GLES20.glUniform4f(uSelColor, SEL[0], SEL[1], SEL[2], SEL[3])
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glDisable(GLES20.GL_CULL_FACE)
+
+            if (uploadedIndexCount > 0) {
+                GLES20.glUniform1i(uMode, if (mode == 2) 2 else 0)
+                GLES30.glBindVertexArray(vaos[0])
+                // faces are pushed back a little so that the edges and lines of drawings stay visible
+                GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+                GLES20.glPolygonOffset(1f, 1f)
+                if (mode == 2) {
+                    GLES20.glDrawElements(GLES20.GL_TRIANGLES, uploadedIndexCount, GLES20.GL_UNSIGNED_INT, 0)
+                } else if (uploadedOpaque > 0) {
+                    GLES20.glDrawElements(GLES20.GL_TRIANGLES, uploadedOpaque, GLES20.GL_UNSIGNED_INT, 0)
+                }
+                GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+            }
+            if (uploadedLineCount > 0) {
+                GLES20.glUniform1i(uMode, if (mode == 2) 2 else 1)
+                GLES30.glBindVertexArray(vaos[1])
+                GLES20.glDrawArrays(GLES20.GL_LINES, 0, uploadedLineCount)
+            }
+            if (mode == 0 && uploadedIndexCount > uploadedOpaque && m.transparent.isNotEmpty()) {
+                GLES20.glUniform1i(uMode, 0)
+                GLES30.glBindVertexArray(vaos[0])
+                GLES20.glEnable(GLES20.GL_BLEND)
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glDepthMask(false)
+                GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+                GLES20.glPolygonOffset(1f, 1f)
+                camera.eye(eye)
+                for (r in sortedFarToNear(m)) {
+                    GLES20.glDrawElements(GLES20.GL_TRIANGLES, r.indexCount, GLES20.GL_UNSIGNED_INT, r.firstIndex * 4)
+                }
+                GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+                GLES20.glDepthMask(true)
+                GLES20.glDisable(GLES20.GL_BLEND)
+            }
+            GLES30.glBindVertexArray(0)
+        }
+
+        private fun sortedFarToNear(m: MeshModel): List<TransparentRange> {
+            if (m.transparent.size < 2) return m.transparent
+            return m.transparent.sortedByDescending { r ->
+                val e = r.element
+                val dx = 0.5 * (e.lo[0] + e.hi[0]) - eye[0]
+                val dy = 0.5 * (e.lo[1] + e.hi[1]) - eye[1]
+                val dz = 0.5 * (e.lo[2] + e.hi[2]) - eye[2]
+                dx * dx + dy * dy + dz * dz
+            }
+        }
+
+        // ---- picking
+
+        /** The image id of the element nearest to the pixel (within [PICK_RADIUS] pixels), 0 = none. */
+        private fun idAt(x: Float, y: Float): Int {
+            if (model == null || uploadedIndexCount + uploadedLineCount == 0) return 0
+            val cx = x.toInt().coerceIn(0, width - 1)
+            val cy = (height - 1 - y.toInt()).coerceIn(0, height - 1) // GL: origin bottom left
+            val x0 = max(cx - PICK_RADIUS, 0)
+            val y0 = max(cy - PICK_RADIUS, 0)
+            val w = min(cx + PICK_RADIUS, width - 1) - x0 + 1
+            val h = min(cy + PICK_RADIUS, height - 1) - y0 + 1
+            GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+            GLES20.glScissor(x0, y0, w, h)
+            GLES20.glDisable(GLES20.GL_DITHER)
+            GLES20.glClearColor(0f, 0f, 0f, 0f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            drawScene(2)
+            val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+            GLES20.glReadPixels(x0, y0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+            GLES20.glEnable(GLES20.GL_DITHER)
+            var best = 0
+            var bestD = Int.MAX_VALUE
+            for (j in 0 until h) {
+                for (i in 0 until w) {
+                    val o = (j * w + i) * 4
+                    val id = (buf.get(o).toInt() and 255) or ((buf.get(o + 1).toInt() and 255) shl 8) or ((buf.get(o + 2).toInt() and 255) shl 16)
+                    if (id == 0) continue
+                    val dx = x0 + i - cx
+                    val dy = y0 + j - cy
+                    val d = dx * dx + dy * dy
+                    if (d < bestD) {
+                        bestD = d
+                        best = id
+                    }
+                }
+            }
+            return best
+        }
+
+        // ---- benchmark
+
+        fun startBenchmark(durationMs: Long, done: (BenchResult) -> Unit) {
+            if (bench != null) return
+            bench = Bench(durationMs, done)
+            renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+        }
+
+        private fun stepBenchmark() {
+            val b = bench ?: return
+            val now = System.nanoTime()
+            if (b.lastNs != 0L) {
+                val dt = (now - b.lastNs) / 1e6f
+                b.frameMs.add(dt)
+                camera.setAngles(camera.azimuthDeg + 60.0 * dt / 1000.0, camera.elevationDeg)
+            }
+            b.lastNs = now
+            if ((now - b.startNs) / 1_000_000L >= b.durationMs) {
+                bench = null
+                renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                camera.setAngles(b.saveAz, b.saveEl)
+                val t = b.frameMs.sorted()
+                val total = b.frameMs.sum() / 1000.0
+                val result = BenchResult(
+                    frames = t.size,
+                    seconds = total,
+                    averageFps = if (total > 0) t.size / total else 0.0,
+                    p95Ms = if (t.isEmpty()) 0.0 else t[min(t.size - 1, (t.size * 0.95).toInt())].toDouble(),
+                    worstMs = if (t.isEmpty()) 0.0 else t.last().toDouble(),
+                )
+                main.post { b.done(result) }
+            }
+        }
+
+        // ---- helpers
+
+        private fun fail(message: String) {
+            main.post { listener?.onGlError(message) }
+        }
+
+        private fun readRaw(id: Int): String = resources.openRawResource(id).bufferedReader().use { it.readText() }
+
+        private fun buildProgram(vs: String, fs: String): Int {
+            val v = compile(GLES20.GL_VERTEX_SHADER, vs)
+            val f = compile(GLES20.GL_FRAGMENT_SHADER, fs)
+            val p = GLES20.glCreateProgram()
+            GLES20.glAttachShader(p, v)
+            GLES20.glAttachShader(p, f)
+            GLES20.glLinkProgram(p)
+            val ok = IntArray(1)
+            GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0)
+            if (ok[0] == 0) {
+                val log = GLES20.glGetProgramInfoLog(p)
+                GLES20.glDeleteProgram(p)
+                throw RuntimeException("link: $log")
+            }
+            GLES20.glDeleteShader(v)
+            GLES20.glDeleteShader(f)
+            return p
+        }
+
+        private fun compile(type: Int, src: String): Int {
+            val s = GLES20.glCreateShader(type)
+            GLES20.glShaderSource(s, src)
+            GLES20.glCompileShader(s)
+            val ok = IntArray(1)
+            GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0)
+            if (ok[0] == 0) {
+                val log = GLES20.glGetShaderInfoLog(s)
+                GLES20.glDeleteShader(s)
+                throw RuntimeException((if (type == GLES20.GL_VERTEX_SHADER) "vertex: " else "fragment: ") + log)
+            }
+            return s
+        }
+    }
+
+    companion object {
+        /** #EEF1F5, the background of the Rust renderer. */
+        private val BG = floatArrayOf(0xEE / 255f, 0xF1 / 255f, 0xF5 / 255f)
+
+        /** #FF3B30 mixed in with 55 %: the colour of the selected element. */
+        private val SEL = floatArrayOf(1f, 0.23f, 0.19f, 0.55f)
+
+        private const val PICK_RADIUS = 6
+    }
+}

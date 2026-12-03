@@ -411,6 +411,6 @@
 GitHub: https://github.com/sikkatu/SikkatuCAD
 Telegram 频道: https://t.me/sikkatu
 Telegram 聊天: https://t.me/sikkatuCAD</string>
-    <string name="ui_unsupported_format">不支持的文件格式：.%1$s。支持 DXF 和 DWG。</string>
+    <string name="ui_unsupported_format">不支持的文件格式：.%1$s。支持 DXF、DWG 和 IFC。</string>
     <string name="ui_dxf_read_failed" formatted="true">无法读取该 DXF 文件（%1$s）。文件可能已损坏、被截断，或不是真正的 DXF。</string>
 </resources>
