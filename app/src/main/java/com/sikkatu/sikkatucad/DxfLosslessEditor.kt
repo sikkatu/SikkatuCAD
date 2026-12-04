@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 package com.sikkatu.sikkatucad
 
 /**
@@ -41,7 +44,7 @@ object DxfLosslessEditor {
             }
             if (blockIndex < 0) return@forEach
             val block = blocks[blockIndex]
-            if (block.payload() != newer.text) {
+            if (plainCadText(block.payload()) != newer.text) {
                 replacePayload(lines, block, newer.text)
                 used += blockIndex
             }
@@ -65,7 +68,7 @@ object DxfLosslessEditor {
                 if (text.sourceHandle != null) it.handle == text.sourceHandle
                 else it.type.equals(text.dxfType, true) && samePosition(it, text)
             }
-            block != null && block.payload() != text.text
+            block != null && plainCadText(block.payload()) != text.text
         }
     }
 

@@ -1,0 +1,5 @@
+• New: 3D viewer for IFC models (OpenGL ES 3.0): orbit, pan, zoom, section by height, tap an element to see its properties
+• The 3D view also works for DXF/DWG drawings; it fits the main drawing and ignores stray far-away entities (button "All" shows everything)
+• The 3D view is restored when you come back from another app
+• IFC files are read by the native core
+• From this version on the app is licensed under AGPL-3.0-or-later

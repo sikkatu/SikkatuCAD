@@ -1,0 +1,5 @@
+[toolchain]
+# Pinned for reproducible (F-Droid) builds. openbim-ifc 0.42 needs rustc >= 1.99.
+channel = "1.99.0"
+profile = "minimal"
+targets = ["aarch64-linux-android"]

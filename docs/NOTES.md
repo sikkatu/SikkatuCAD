@@ -1,0 +1,376 @@
+# Development notes
+
+Runtime findings, sizes, and timings recorded while working under the Studio
+spec. Newest entries on top.
+
+## 2026-11-28 — Phase 2 review items 1,2,3,5,9: SrcMeta/EmitCtx refactor + new tests
+Commits since item 6/4:
+- 4c45def (items 1,2,3,5): `to_wcs()` (arbitrary axis) wired into CIRCLE/ARC
+center, POINT location, TEXT/MTEXT insertion, Solid for corners; LwPolyline
+points through `ocs_points_to_wcs()`. `SrcMeta` captured BEFORE explode
+(`inherit_common()` nulls handle) and threaded through emit/prim_for;
+`combine_handle` joins '<INSERT>/<CHILD>' chains; `EmitCtx.admit()` enforces
+the 2,000,000 prim cap at every emission (recursive walks cannot bypass),
+`enter_block`/`leave_block` catch cycles as `CYCLE::<block>` in unsupported.
+- e1467c2 (item 2 tail): per-child SrcMeta for block children using `i % n_block`
+so MINSERT arrays stay deterministic.
+- 80a0afd (item 9): tests/scene_wcs.rs (4), tests/scene_insert.rs (3, incl.
+build_scene_limited cap test + self-referencing block CYCLE case).
+- 2d4791d, 392c6a1 (items 7,8): CI fetch_samples.py with SHA-256 hard-fail
+before `cargo test`; mep_histogram became real regression test (asserts
+unsupported == {OLE2FRAME: 2} on 4 Sonsbeek DWGs; INSERT count stays 48,
+DIMENSION 16 per spec 5.4); no more silent fixture skips in tests/scene.rs.
+- a287fe7 (item 12): tests/scene_color.rs (ByLayer resolution, ACI/RGB passthrough,
+ByBlock/None fallback to white, missing layer fallback).
+- bcf3ccc (items 13,14): tests/scene_meta.rs (bounds from prims vs declared_bounds
+from header; counts are source entity counts not prim counts);
+declared_bounds returns None on the default sentinels.
+- 5f2aa72 (item 16): pin dependency versions exactly (acadrust =0.5.5, serde_json =1.0.151,
+jni =0.21.1).
+- 0222ca6 (items 9,11): tests/scene_dimension.rs (DIMENSION block-first order,
+all descendants share dimension handle even for the explode fallback).
+- d568d43 (item 9 curves): tests/scene_curves.rs (ELLIPSE/bulge sampling on the
+true analytic curve, SPLINE unbroken POLY); new `spline_poly_prim()` evaluates
+the real NURBS via de Boor (weights through homogeneous coords) instead of
+acadrust explode_spline (which loses the curve).
+WCS semantics confirmed from acadrust 0.5.5 source: `transform_*` keep entity
+coords in the local OCS of each entity's `normal`, so a one-shot `to_wcs`
+in `elementary_prims` is safe for both top-level entities and exploded
+INSERT descendants (no double transform). `transform_line`/`transform_point`
+do NOT re-derive an OCS; the reader stores OCS coordinates + normal directly.
+Test count after this round: 25 Rust tests green (cargo test --release 13 suites).
+— Remaining work before Phase 2 sign-off: golden tests vs old Kotlin parser (item 10), 
+Part 5 API surface (items 17-21: cb_call/cb_call_bytes + api.rs + JNI + CadBridge.kt + SceneLoader.kt + Kotlin data classes),
+and final Part 6 report.
+
+## 2026-11-26 — Phase 2 review item 6: ELLIPSE/INSERT in unsupported FIXED
+
+Root causes (diagnosed on `SONSBEEK-BG Water+Gas+CV.dwg`):
+- `INSERT:32` — the 16 DIMENSION anonymous blocks (*D*, *D0..*D14) each
+  contain 2 nested INSERTs (arrow-head circles referencing block
+  "ALL_ML_KREIS"). `emit_walk_dim` had no Insert branch, so those fell into
+  the generic `e.explode()` fallback which returns an empty Vec for Insert
+  (atomic per acadrust's explode() doc) -> counted `unsupported: INSERT`.
+  FIX: explicit `EntityType::Insert` branch in `emit_walk_dim` that expands
+  via `Insert::explode(&block_entities)` and recurses, stamping every
+  descendant prim with the DIMENSION's handle per spec 5.1.
+- `ELLIPSE:40` — small marker circles (block "NSY101", r=0.15 scaled 0.2x =
+  0.03m; 33 model-space CIRCLEs hit the same path via *D* arrow circles).
+  `Insert::explode` -> `explode_single` converts CIRCLE -> ELLIPSE and the
+  resulting `major_axis_length` (~5e-11) trips `explode_ellipse()`'s
+  `a < 1e-10` guard -> empty Vec -> unsupported.
+  FIX: new `ellipse_poly_prim()` in scene_emit.rs emitting a POLY
+  approximation (<=5 deg step) directly; wired into `prim_for()` before any
+  explode() call so degenerate ellipses never reach the bail-out.
+
+After the fix, `mep_histogram` unsupported maps are exactly `{OLE2FRAME: 2}`
+for all four Sonsbeek MEP DWGs, matching spec section 5.4 ("единственная
+нерисуемая сущность — Ole2Frame"). Primitive counts rose correspondingly
+(6505 -> 6641 etc.: minus 32 empty INSERT + 40 degenerate ELLIPSE losses,
+plus the newly emitted arrow-head/marker geometry).
+
+Also: `normalize`/`cross` in scene.rs made `pub(crate)` for reuse by
+scene_emit.rs. Diagnostic script `tests/diag_explode.rs` removed after
+root-causing (kept out of the repo per "не рефакторить то, чего в ТЗ нет").
+
+## 2026-11-26 — Phase 2 scene build: mep_histogram on real DWG fixtures
+
+- `cargo test --test mep_histogram -- --nocapture` over the owner-provided
+  `rust-bridge/tests/data/mep_dwg/*.dwg` + `roundtrip/*.dwg` (4 + 3 files):
+  - `SONSBEEK-BG Water+Gas+CV.dwg`: prims=6505, counts
+    {LINE:6093, LWPOLYLINE:84, HATCH:22, INSERT:48, DIMENSION:16, MTEXT:39,
+    ARC:40, CIRCLE:33, OLE2FRAME:2}, unsupported
+    {OLE2FRAME:2, INSERT:32, ELLIPSE:40} — matches the fixture README's
+    entity inventory exactly (Line 6093, LwPolyline 84, Hatch 22, Insert 48,
+    Dimension 16, MText 39, Ole2Frame 2).
+  - `SONSBEEK-V1 Sparingen.dwg`: prims=478, counts {LINE:176, INSERT:48,
+    ARC:40, DIMENSION:16, MTEXT:31, OLE2FRAME:2, HATCH:22, CIRCLE:15} — the
+    "линий 176" from the README.
+  - `example_2000.dwg` / `example_2018.dwg` (roundtrip suite, R2000/R2018):
+    prims=575 each, rich feature mix (SPLINE 2, POLYFACEMESH 1, MLINE 1,
+    SOLID 1, DIMENSION 10, ATTDEF 2, RAY, XLINE, TABLE, TOLERANCE…).
+    Unsupported yet: `3DSOLID:1, REGION:2` (ACIS/B-rep meshing pending 5.6)
+    `WIPEOUT:2, ATTDEF:2, LIGHT:1, RAY:1, XLINE:1, TABLE:1, TOLERANCE:1`.
+  - `Point.dwg` (minimal): prims=1, {POINT:1}, no unsupported.
+- Resolved in a follow-up commit within this phase (see "Phase 2 review
+  item 6" entry above): `ELLIPSE:40` and `INSERT:32` now convert to real
+  scene primitives instead of landing in `unsupported`. The only remaining
+  unsupported content on MEP DWGs is OLE2FRAME (intentional per spec 5.4).
+- ACIS tessellation for 3DSOLID/REGION is explicitly deferred to 5.6
+  (SolidMesher trait + NoMesher), matching the spec.
+
+## 2026-11-25 — Phase 0 (build and baseline)
+
+- CI run #14 (id 45543970022, commit cece20f0, branch studio) is green: host
+  `cargo test --release` (1 passed), `cargo ndk` cross-build,
+  `./gradlew :app:assembleDebug`. The built APK contains
+  `lib/arm64-v8a/libcadbridge.so` (5 615 944 bytes) produced in the same
+  run. CI toolchain is rustc 1.100.0 (>= 1.99 as required).
+- Host `rustc` in the development sandbox is 1.98.1, so `cargo test` was run
+  locally with `--ignore-rust-version` (the crate now declares
+  `rust-version = "1.99"` per spec). CI toolchain confirmed at 1.100.0.
+- `rust-bridge/examples/` no longer compiles against acadrust 0.5.5:
+  `probe_star.rs` references `Dimension` fields that were renamed
+  (`insertion_point`, `definition_point`, `text_middle_point`). These are
+  one-shot development probes from the original project and are deleted in
+  phase 1A; autodiscovery of examples is disabled in Cargo.toml
+  (`autoexamples = false`) until then, so `cargo test --release` runs the
+  lib and integration tests only. `cbtest.rs` / `e2e_translate.rs` compile
+  and are migrated to `tests/legacy_text.rs` in phase 1A.
+- `libcadbridge.so` committed to git was 5 619 712 bytes (5.6 MB). It is now
+  removed from the repository and built by CI via `cargo ndk`.
+
+## ACIS bbox (fix A6): ограничение
+
+Габарит тела строится по вершинам SAT (записи `point`). Проверено на 3dsolids.dxf (4 бокса) и
+example_2000.dwg (1 3DSOLID + 2 плоских REGION): ящики верные. Не проверено (в наборе нет таких тел):
+у цилиндра/сферы/тора вершины лежат только на швах, поэтому ящик может получиться меньше тела
+или вырожденным. Настоящее решение — SolidMesher (5.6), фаза 3. Сейчас не менять.
+
+## Отклонение от спецификации 5.1: высота TEXT — ключ `ht` (fix H1)
+
+В таблице типов ТЗ у TEXT поле `h` — это высота, а в общих полях `h` — handle
+сущности. Ключи совпадали, и при слиянии JSON handle затирал высоту: на
+устройстве Kotlin разбирал handle как число (`"1814"` → 1814 м, `"19E5"` →
+1 900 000 м) и буквы закрывали весь вид. Решение: handle остаётся `h`,
+высота текста передаётся как `ht` (число, единицы чертежа). `scene.rs::merge`
+больше не перезаписывает ключи примитива, тест `scene_json_keys.rs` держит
+формат. Потребителям JSON сцены (Kotlin SceneLoader, HTTP API, Studio):
+читать высоту текста из `ht`, не из `h`.
+
+## 2026-12-01 — Блок D: `.dxf` открывается через мост, Kotlin-парсер DXF удалён
+
+- `DocumentParser.kt`: 1015 → ~250 строк. Осталось: выбор формата по расширению и
+  содержимому, карточка версии DWG, `plainCadText`, сырой текст DXF для
+  `DxfLosslessEditor`. Геометрию DWG и DXF читает Rust (`SceneLoader`), у DXF
+  тоже есть живая сессия (`ParsedCadFile.Dxf.sessionId`), её берёт панель перевода.
+- Мост: `cb_open` снимает UTF-8 BOM и перекодирует UTF-16 в UTF-8 (acadrust их не
+  читает). Кодовые страницы `$DWGCODEPAGE` (ANSI_1251 и др.) acadrust читает сам.
+- Исправлен Rust `plain_text`: однобуквенные команды (`\L \l \O \o \K \k \N`)
+  снимались уже после удаления обратных слэшей и оставляли буквы в тексте.
+  Теперь Rust и Kotlin (`plainCadText`) дают одинаковый результат, общая таблица —
+  `tests/plain_text_parity.rs` (ожидаемые строки получены прогоном Kotlin на JVM).
+- `DxfLosslessEditor` сравнивает `plainCadText(сырой текст)` с текстом сцены. Раньше
+  любой MTEXT с `\P`/`\fArial;` или TEXT с `%%d` считался «изменённым», и
+  «Экспорт DXF (только текст)» портил файл даже без правок.
+- Не менялось: бинарный DXF отклоняется (s0502); у DXF R12 без кодов `5` handle
+  синтетические, экспорт текста их не находит (файл остаётся как был); `\U+XXXX` в
+  MTEXT не раскрывается; названия единиц теперь английские (как у DWG); DWG,
+  который мост не принял, показывается карточкой версии (запасного разбора нет).
+
+## 2026-12-01 — PR №3: проба openbim-ifc под Android
+
+Итог: ПРОШЛА.
+
+- Зависимость: openbim-ifc =0.42.0, default-features = false, фичи step, schema,
+  properties, selector, author, spatial, validate, mesh, colour. Новых нативных
+  зависимостей нет (ни *-sys, ни cc; из системных — только libc).
+- CI-прогон: https://github.com/sikkatu/SikkatuCAD/actions/runs/46643921682 (2/3),
+  baseline https://github.com/sikkatu/SikkatuCAD/actions/runs/46643509071 (1/3).
+  Шаги `Build Rust bridge for Android` и `Link the IFC probe for Android` зелёные.
+- libcadbridge.so: до 5922296 байт, после 5921512 байт. Различие мало, потому что код
+  моста IFC ещё не вызывает (линкер выбрасывает неиспользуемое).
+- ifc_probe под arm64 (release): 6013496 байт. Это оценка стоимости IFC в .so после фазы 3.
+- Хост, AC20-FZK-Haus.ifc: products=121 meshes=107 empty=14 failures=0 triangles=22272
+  (держит tests/ifc_probe_numbers.rs).
+- Не проверено: запуск на планшете (скорость, память, потоки rayon) — фаза 3.
+
+## 2026-12-02 — Фаза 3: IFC в ядре Rust (без изменений Kotlin)
+
+- `Session.doc` теперь `enum Doc { Cad(CadDocument), Ifc(Box<IfcDoc>) }` (`lib.rs`).
+  `cb_open` выбирает формат **по содержимому**, не по имени: `ISO-10303-21` в
+  первых байтах — IFC; `AC` — DWG; остальное — DXF. `.ifcZIP` и `.ifcXML`
+  отклоняются понятным сообщением (читаются только `.ifc` в формате STEP).
+  `cb_source_format` отдаёт `"ifc"`.
+- Весь код IFC — `src/ifc_doc.rs` (операции) и `src/glb.rs` (писатель glTF 2.0
+  Binary без зависимостей, кроме `serde_json`). Чертёжные вызовы
+  (`cb_extract_texts`, `cb_apply_texts`, `cb_save_dxf`, `cb_save_dwg`) на IFC-сессии
+  возвращают `ERR:not a drawing`; IFC-операции на чертеже дают
+  `not_supported_for_format`.
+- Операции `cb_call` (только чтение; правки — фаза 6): `ping`, `info`, `tree`,
+  `get{guid|id}`, `find{selector,limit?}`, `validate`, `mesh_report{detail?}`,
+  `scene`, `save{path}`, `glb` (сводка; сами байты — `cb_call_bytes` с тем же запросом;
+  `up:"y"` по умолчанию, `up:"z"`, `guids:[…]`). Коды ошибок: `no_session`,
+  `bad_args`, `not_found`, `not_supported_for_format`, `io`, `internal`.
+  `model_broken` из списка 8.4 верховного ТЗ используется только как значение
+  `verdict` в `mesh_report`; кодом ошибки операции он не возвращается.
+- `mesh_report`: `verdict: "model_broken"`, если отказов больше 5 % от
+  (ok + failed); `"suspect_units"`, если габариты по всем осям < 1 м или хотя бы по
+  одной > 10 км. Список отказов всегда с GUID и причиной, причины сгруппированы
+  (`failures_by_reason`, номера сущностей заменены).
+- Инструмент для ручной проверки любого IFC (в том числе из SIKKATU), хост:
+  `cd rust-bridge && cargo run --release --example ifc_inspect -- FILE.ifc`
+  (info, проверка геометрии, validate), свои запросы —
+  `… -- FILE.ifc '{"op":"find","selector":"IfcDoor"}'`, GLB для любого
+  glTF-просмотрщика — `… -- FILE.ifc --glb OUT.glb [--up z]`.
+- Числа, эталон `AC20-FZK-Haus.ifc` (держит `tests/ifc_ops.rs`): 121 продукт, 107
+  с мешем, 14 без геометрии (IfcAnnotation), 0 отказов, 22 272 треугольника, габариты
+  ≈ [−3, −3, −1] … [15, 13, 6.32] м; в GLB 107 узлов; `save` → повторное чтение:
+  44 249 сущностей, те же классы и те же GlobalId.
+- Время на хосте (контейнер разработки, opt-level 1, ориентир, не планшет): FZK —
+  открытие ≈ 0,1 с, `mesh_report` ≈ 0,14 с, `validate` ≈ 0,19 с; Clinic_HVAC
+  (456 тыс. сущностей, IFC2X3) — открытие ≈ 1 с, меши ≈ 3,7 с, `validate` ≈ 2,6 с.
+- Известные границы:
+  - **На планшете не запускалось.** Линковку под Android проверяет только CI;
+    скорость и память (меши Clinic_HVAC — 539 тыс. треугольников — держатся в
+    памяти после первого `mesh_report`/`scene`/`glb`) нужно измерить в фазе 4.
+  - Вердикты считаются буквально по верховному ТЗ и на крошечных файлах дают
+    «ложные тревоги»: `1269--Project_IfcDuctFitting` (1 из 3 продуктов не
+    построился) → `model_broken`; `building_service_element_air-terminal`
+    (0,6 × 0,6 × 0,7 м, единица — дюйм, пересчёт верный) → `suspect_units`.
+    Вердикт — подсказка, полный список всегда рядом.
+  - `unit_mix_office.ifc` (смесь единиц) в репозитории нет — его должен принести
+    владелец/HarnessBIM; пока единицы проверены на мм (Building-*, Infra-*) и дюймах.
+  - Фикстуры лежат в `tests/data/ref_ifc/` и `tests/data/mep_ifc/` (так их
+    скачивает `fetch_samples.py`), а не в `tests/data/ifc/`, как в верховном ТЗ.
+  - Чтение строгое (`StepCodec`): повреждённый STEP отклоняется целиком, без
+    «лояльного» режима. `validate` показывает не более 500 ошибок и 500
+    предупреждений (счётчики полные).
+  - Индекс селектора строится заново на каждый `find`; свойства и количества
+    считаются при первом `get` и кэшируются.
+  - Вызовы моста идут под одним глобальным мьютексом сессий: долгий
+    `mesh_report` большого файла задерживает остальные вызовы (чертёж в это время
+    не отвечает). Вызывать из фонового потока.
+  - Kotlin по-прежнему отвергает `.ifc` по расширению: просмотр и открытие в
+    приложении — фаза 4.
+- libcadbridge.so (arm64, release, CI): до фазы 3 — 5 921 512 байт, после — 14 436 168 байт; прогон https://github.com/sikkatu/SikkatuCAD/actions/runs/47004397366.
+
+## 2026-12-03 — Фаза 4A: глаза агента в ядре Rust (растеризатор, `view`, `view_set`, `mesh_buffers`, `cadtool`)
+
+- Что добавлено, всё в `rust-bridge` (Kotlin не тронут): `src/raster/` (камеры,
+  отсечение, растеризатор на CPU, PNG-кодировщик и растровый шрифт), `src/render_scene.rs`
+  (общая сцена для IFC и чертежей), `src/view.rs` (операции `view`, `view_set`,
+  `mesh_buffers`), `src/bin/cadtool.rs` (командная строка, собирается только с
+  `--features cli`), `tests/view_ops.rs` (14 тестов через C-ABI).
+- Операции `cb_call` / `cb_call_bytes` (работают и на IFC, и на DXF/DWG; только то, что
+  имеет смысл для формата, остальное — `not_supported_for_format`):
+  - `view`: PNG + JSON + буфер id (по одному `u32` на пиксель; 0 = фон, иначе индекс в
+    таблице `ids`). Камеры: пресеты `top front back left right iso_ne iso_nw iso_se iso_sw
+    walk`, произвольная `{eye,target,fov,up}`, орбитальная `{azimuth,elevation,ortho}`.
+    Сечение `{axis,at,keep}` с «шапкой» среза. Фильтры (`classes`, `selector`, `storey`,
+    `hide_guids`, `isolate_guids`), подсветка с просвечиванием (`highlight`, `xray`),
+    раскраска `color_by` (`class`, `storey`, `model`, `none`, `property:Pset.Name`),
+    подписи `labels`, режим проёмов `openings`.
+  - `view_set`: контактный лист — `overview` (3×3), `plans` (план каждого этажа на высоте
+    1,2 м), `orbit` (кадры по кругу, `frames` 2..36, `wobble` — качание высоты камеры),
+    `sections` (равномерные сечения по оси). Набор `diff` — фаза 6 (сейчас `bad_args`).
+  - `mesh_buffers`: бинарный `SKMB` v1 для OpenGL-просмотрщика (фаза 4B).
+  - Ответ `view` содержит `health` (для чертежа `null`) и, когда модель плохая, `verdict`
+    (`model_broken`, `suspect_units`) плюс **плашку на самой картинке** («MODEL BROKEN», «CHECK UNITS»,
+    «NO GEOMETRY»): тихой «красивой» картинки по сломанной модели не бывает.
+- **Проёмы.** `mesh_report`/`scene`/`glb` отдают «грубую» геометрию (стена без окон).
+  `view` и `mesh_buffers` по умолчанию строят **чистую** геометрию для хозяев
+  `IfcRelVoidsElement` и кэшируют её; если построить не удалось — берётся грубая
+  геометрия, и это видно в `openings.gross_fallback`. `openings:"ignore"` отключает.
+  На FZK: 9 хозяев, 0 откатов, построение ≈ 0,18 с (один раз на сессию).
+- Числа (хост разработки, opt-level 1, ориентир, **не планшет**): FZK, `view` 1024×768
+  iso_ne ≈ 0,26 с (первый вызов, включая меши и чистую геометрию; открытие файла
+  отдельно ≈ 0,1 с); Duplex_MEP — 3,3 с; Clinic_HVAC (539 тыс. треугольников) — 5,6 с
+  (около 3,7 с из них — построение мешей, ≈ 1,9 с — растеризация). Цель «< 1 с» из
+  верховного ТЗ выполняется для FZK и не выполняется для крупных моделей.
+  На более быстрой машине ревьюера: открытие 1,2 с, view 3,1 с.
+- Известные границы:
+  - Растеризатор — CPU, плоская заливка, 4×4 «экранная дверь» для прозрачности,
+    обводка по смене id/нормали. Это картинка «для глаз агента», не для людей.
+  - **Орбита.** Виды с противоположных сторон прямоугольного дома почти одинаковы
+    (на FZK отличаются на 0,9–1,6 % пикселей), поэтому требование «все пары кадров
+    отличаются > 5 %» верховного ТЗ для 12 кадров по честному кругу невыполнимо;
+    соседние кадры отличаются сильно. Параметр `wobble` (градусы) качает высоту камеры
+    по `sin(az + 15°)`, и тогда все пары разные (тест `tests/view_ops.rs` проверяет обе
+    формы).
+  - Файл с далеко разбросанными мелкими элементами (`Building-Hvac.ifc`) даёт почти
+    пустую картинку: камера охватывает весь габарит. Устойчивый габарит (без выбросов)
+    не сделан; обход — `filter.isolate_guids`/`storey` или явная камера.
+  - Для чертежей: подписи (`TEXT`) не рисуются; белый и почти белый цвета
+    заменяются тёмно-серым; идентификатор элемента — хэндл DXF.
+  - `unit_mix_office.ifc` (смесь единиц) по-прежнему отсутствует — баннер единиц
+    проверен на `building_service_element_air-terminal.ifc`, баннер сломанной модели —
+    на `1269--Project_IfcDuctFitting.ifc`.
+  - Размер `libcadbridge.so` на Android: 14 705 928 байт (до фазы 4A: 14 436 168,
+    прирост +269 760); `ifc_probe` — 6 013 496 байт, без изменений (CI 47077557270).
+    OpenGL-просмотрщик не делался (фаза 4B). На планшете ничего не запускалось.
+  - `miniz_oxide` уже был в `Cargo.lock` (через `acadrust` → `flate2`); в нём
+    изменилась одна строка — зависимость `cadbridge`.
+- Инструмент проверки глазами на хосте:
+  `cd rust-bridge && cargo run --release --features cli --bin cadtool -- view FILE.ifc --preset iso_ne --out /tmp/a.png`
+  (подробности — шапка `src/bin/cadtool.rs`). CI гоняет хост-тесты теперь с
+  `--features cli`; Android-сборка без этой фичи бинарник не собирает.
+
+## 2026-12-03 — Фаза 4B: 3D-просмотрщик IFC и чертежей (Kotlin + OpenGL ES 3.0)
+
+- Что добавлено (только `app/`, Rust не тронут): `Viewer3dActivity` (экран), `GlSceneView`
+  (`GLSurfaceView`, GLES 3.0), `Viewer3dLoader` (вызовы моста), `MeshModel` (разбор `SKMB` v1),
+  `OrbitCamera` (орбитальная камера), `PropertyText` (панель свойств), `ViewBundle`
+  (разбор пакета `view`), шейдеры `res/raw/viewer3d_{vert,frag}.glsl`, раскладка
+  `activity_viewer3d.xml`, кнопка `btnOpen3d` («3D») на главном экране, строки на трёх языках,
+  `uses-feature glEsVersion=0x00030000` (`required=true`).
+- Поток: `.ifc` открывается сразу в просмотрщике (файл попадает в «недавние»); для DXF/DWG кнопка
+  «3D» открывает тот же экран. Активность открывает **свою** сессию моста на копии файла в кэше
+  (главная сессия не трогается). `Viewer3dLoader.load` зовёт `mesh_buffers` и `mesh_report`;
+  вердикт Rust (`model_broken`, `suspect_units`, «нет геометрии») показывается плашкой, мы его
+  не пересчитываем.
+- Система координат — как в Rust: Z вверх, X на восток, Y на север; азимут по часовой от +Y;
+  старт az 45°, el 30°, fov 50°, дистанция `R / sin(fov/2) · 1,08`. Камера, модель и GL-объекты
+  трогаются только на GL-потоке (`queueEvent`), результаты — на главный поток через `Handler`.
+- `SKMB` v1: заголовок 48 Б, записи 112 Б, локальные индексы, матрица элемента (column-major,
+  координаты относительно `centre`). Просмотрщик склеивает всё в один буфер вершин (stride 20 Б:
+  позиция, `uint` id | бит замкнутости, цвет `ubyte4`), индексы смещены глобально, зеркальные
+  элементы перенавиваются. Непрозрачное — одним вызовом отрисовки; прозрачное — по элементам,
+  от дальнего к ближнему, с blending и без записи глубины. Линии (чертежи) — `GL_LINES`.
+- Шейдер: освещение как у растеризатора Rust (`k = 0,38 + 0,62·max(n·L,0)`, нормаль из
+  `dFdx/dFdy`), сечение — `discard` по мировой Z, «шапка» среза цветом `#2B2F38` на обратной
+  стороне замкнутых тел, выбранный элемент подкрашивается красным. Контуров нет.
+- Выбор элемента: проход по id в тот же framebuffer с `scissor` вокруг касания (радиус 6 px),
+  `glReadPixels`, ближайший ненулевой id; затем `get{guid}` → панель свойств. Для чертежа `get`
+  не поддерживается (`not_supported_for_format`) — панель показывает только хэндл.
+- Кнопки: «вид агента» (CPU-рендер Rust `view`, 1024×768, `iso_ne`, с текущим сечением и
+  выбранным элементом, показывает время) и «FPS» (5 с вращения, считает средний FPS, p95 и
+  худший кадр).
+- Проверено на хосте (не на устройстве):
+  - 28 юнит-тестов (`MeshModelTest`, `OrbitCameraTest`, `PropertyTextTest`, `ViewBundleTest`)
+    на настоящем JUnit 4.13.2; камера и `MeshModel` совпадают с Rust в пределах ~1 px.
+  - Шейдеры валидны для `glslangValidator`; та же последовательность загрузки, отрисовки и
+    выбора выполнена на Mesa llvmpipe (ES 3.2) и сравнена с растром Rust:
+    FZK — IoU силуэта 1,0000, id 98,4 %; сечение с шапкой — 0,9998; `3dsolids.dxf` — 1,0000;
+    Duplex_MEP — 0,9998 (id 99,85 %); Clinic_HVAC — 0,9994 (id 98,45 %); выбор — 150 из 150.
+  - Цвет на Duplex/Clinic: с обводкой Rust различие велико (обводка тёмная, у нас её нет);
+    при выключенной обводке Rust медиана различия 0, p90 0 (Duplex: 1,5 % пикселей > 40,
+    Clinic: 0,05 %). То есть шейдинг совпадает, различие — только контуры.
+  - Линейные модели: `3dface.dxf` IoU 0,785, DWG 0,93 — разница растеризации 1-px линий,
+    цвета идентичны.
+- **Не проверено**: ни один вызов Android API не запускался на устройстве и не собирался с
+  настоящим `android.jar` (первая настоящая компиляция — CI `assembleDebug`); шаг
+  `testDebugUnitTest` и зависимость `org.json` для тестов не пробовались в настоящем Gradle;
+  время загрузки крупных моделей (Clinic ≈ 5 с на хосте для `mesh_buffers`), ≥ 30 fps и время
+  CPU-рендера «вид агента» на планшете — измеряет владелец; перенавивка зеркальных элементов
+  проверена только синтетически (в фикстурах зеркальных элементов нет).
+- Известные границы: нет контуров; 1-px линии тонкие на экранах с высокой плотностью;
+  стекло — обычный blending (в Rust — дизеринг); касание в чертеже даёт только хэндл;
+  `DEG_PER_PIXEL` 0,35 и пределы зума подобраны без устройства.
+
+## 2026-12-04 — Фаза 4B: приёмка на планшете и ТЗ 11 (две находки)
+
+- Приёмка владельца (планшет), P4B-1…10: все «да». FZK открывается меньше чем за секунду; Clinic
+  открывается 3–5 с. Жесты, выбор элемента с панелью свойств, сечение, плашка `model_broken` для
+  `1269--Project_IfcDuctFitting.ifc`, DXF/DWG «3D», регрессия 2D и экспорт текстов — как задумано.
+- Замеры владельца (верховное ТЗ 7.8): «Вид агента» 1024×768 — FZK 82 мс, Clinic 76 мс (меши к этому
+  моменту уже построены сессией при `mesh_buffers`, замер — только отрисовка и PNG). «Тест FPS»
+  (5 с вращения): FZK 463 кадра (≈ 92 fps), 95 % кадров быстрее 20 мс, худший 33 мс; Duplex_MEP и
+  Clinic_HVAC — по 461 кадру (≈ 92 fps), 20 мс и 60 мс. Требование ≥ 30 fps выполнено; показатель упирается
+  в частоту обновления экрана и поэтому почти не зависит от модели.
+- Находка 1: `example_2018.dwg` в 3D показывал «несколько линий». Причина (проверена по данным): 99,998 %
+  вершин лежат в области 550 × 360 единиц, но в файле есть одиночные линии на расстоянии миллионов единиц,
+  общая рамка получалась 3,4 млн × 2,5 млн и основной чертёж был в ~6000 раз меньше экрана. Исправлено
+  в ТЗ 11: «Вписать» берёт рамку основной массы точек (без 2 % крайних с каждой стороны, поля 10 %), но
+  только если полная диагональ больше неё более чем в 8 раз (на всех остальных проверенных файлах
+  отношение ≤ 1,3, поведение не меняется); кнопка «Всё» (только когда есть выбросы) показывает всю рамку.
+  Rust `view` («Вид агента») по-прежнему вписывает по полной рамке: для таких файлов агент увидит то же,
+  что видел человек до исправления (в списке дел).
+- Находка 2: IFC «пропадал» при возврате в приложение через иконку в панели задач планшета (через список
+  недавних — не проверялось): виден главный экран. Причина (по коду и по описанию `singleTask`, на устройстве
+  не воспроизводилась отдельно): `MainActivity` объявлена `singleTask`, запуск её лаунчером закрывает все
+  активности над ней, в том числе просмотрщик. Исправлено в ТЗ 11: `ViewerMemory` помнит открытый файл, пока
+  пользователь сам не вышел («Назад» / стрелка / открытие другого файла); `MainActivity.onNewIntent` при
+  запуске лаунчером заново открывает просмотрщик (камера и сечение при этом сбрасываются).
+- Не проверено: возврат через панель задач на устройстве после исправления; часть `MainActivity` в ТЗ 11
+  мной не компилировалась (первая настоящая компиляция — CI).

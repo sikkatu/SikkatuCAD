@@ -10,15 +10,60 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check SPDX headers
+        run: |
+          missing=$(git ls-files '*.rs' '*.kt' '*.kts' '*.py' '*.sh' | xargs grep -L SPDX-License-Identifier || true)
+          if [ -n "$missing" ]; then
+            echo "Files without SPDX-License-Identifier header:"
+            echo "$missing"
+            exit 1
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
           cache: gradle
+
+      - name: Install Rust toolchain (pinned, same version as the F-Droid build)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          targets: aarch64-linux-android
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-bridge
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: Fetch test fixtures (SHA-256 hard-fail)
+        run: python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
+      - name: Rust host tests
+        run: cd rust-bridge && cargo test --release --features cli
+
+      - name: Build Rust bridge for Android
+        run: cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
+
+      - name: Link the IFC probe for Android and report native sizes
+        run: |
+          cd rust-bridge
+          cargo ndk -t arm64-v8a build --release --example ifc_probe
+          so=../app/src/main/jniLibs/arm64-v8a/libcadbridge.so
+          probe=target/aarch64-linux-android/release/examples/ifc_probe
+          echo "- libcadbridge.so: $(stat -c %s "$so") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "- ifc_probe (arm64, release): $(stat -c %s "$probe") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: JVM unit tests (3D viewer, phase 4B)
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: CadPocketViewer-debug-apk
+          name: SikkatuCAD-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk

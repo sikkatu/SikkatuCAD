@@ -1,0 +1,99 @@
+{
+  "bounds": [
+    0.0,
+    0.0,
+    0.0,
+    10.0,
+    5.0,
+    0.0
+  ],
+  "counts": {
+    "DIMENSION": 1
+  },
+  "declared_bounds": null,
+  "layers": [
+    {
+      "color": 16777215,
+      "frozen": false,
+      "name": "0",
+      "off": false,
+      "type": "Continuous"
+    },
+    {
+      "color": 16777215,
+      "frozen": false,
+      "name": "Defpoints",
+      "off": false,
+      "type": "Continuous"
+    }
+  ],
+  "prims": [
+    {
+      "col": 16711680,
+      "g": null,
+      "h": "2F",
+      "k": "LINE",
+      "l": "0",
+      "p": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        5.0,
+        0.0
+      ],
+      "ty": "DIMENSION"
+    },
+    {
+      "col": 16711680,
+      "g": null,
+      "h": "2F",
+      "k": "LINE",
+      "l": "0",
+      "p": [
+        10.0,
+        0.0,
+        0.0,
+        0.0,
+        5.0,
+        0.0
+      ],
+      "ty": "DIMENSION"
+    },
+    {
+      "col": 16711680,
+      "g": null,
+      "h": "2F",
+      "k": "LINE",
+      "l": "0",
+      "p": [
+        0.0,
+        0.0,
+        0.0,
+        10.0,
+        0.0,
+        0.0
+      ],
+      "ty": "DIMENSION"
+    },
+    {
+      "col": 16711680,
+      "g": null,
+      "h": "2F",
+      "ht": 2.5,
+      "k": "TEXT",
+      "l": "0",
+      "p": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rot": 0.0,
+      "s": "<>",
+      "ty": "DIMENSION"
+    }
+  ],
+  "truncated": false,
+  "units": "Meters",
+  "unsupported": {}
+}

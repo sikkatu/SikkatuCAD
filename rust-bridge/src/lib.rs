@@ -1,6 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 //! C-ABI bridge between Kotlin (Android) and the acadrust CAD library.
 //! Session-based: open once, extract texts, apply edits, save as DXF or DWG.
+pub mod glb;
+pub mod ifc_doc;
 mod jni_api;
+pub mod raster;
+pub mod render_scene;
+pub mod scene;
+pub mod scene_build;
+pub mod scene_emit;
+pub mod view;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -13,9 +24,33 @@ use acadrust::types::Vector3;
 use acadrust::io::dwg::{DwgReader, DwgReadOptions, DwgWriter};
 use acadrust::io::dxf::{DxfReader, DxfWriter};
 
+/// What a session holds: a drawing (DWG/DXF through acadrust) or an IFC model.
+enum Doc {
+    Cad(CadDocument),
+    Ifc(Box<ifc_doc::IfcDoc>),
+}
+
 struct Session {
-    doc: CadDocument,
-    source_format: &'static str, // "dwg" | "dxf"
+    doc: Doc,
+    source_format: &'static str, // "dwg" | "dxf" | "ifc"
+}
+
+const NOT_A_DRAWING: &str = "not a drawing";
+
+impl Session {
+    /// The drawing, or `Err("not a drawing")` on an IFC session.
+    fn cad(&self) -> Result<&CadDocument, String> {
+        match &self.doc {
+            Doc::Cad(d) => Ok(d),
+            Doc::Ifc(_) => Err(NOT_A_DRAWING.to_string()),
+        }
+    }
+    fn cad_mut(&mut self) -> Result<&mut CadDocument, String> {
+        match &mut self.doc {
+            Doc::Cad(d) => Ok(d),
+            Doc::Ifc(_) => Err(NOT_A_DRAWING.to_string()),
+        }
+    }
 }
 
 static SESSIONS: Mutex<Option<HashMap<u64, Session>>> = Mutex::new(None);
@@ -25,7 +60,7 @@ fn with_sessions<F, R>(f: F) -> R
 where
     F: FnOnce(&mut HashMap<u64, Session>) -> R,
 {
-    let mut guard = SESSIONS.lock().unwrap();
+    let mut guard = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {
         *guard = Some(HashMap::new());
     }
@@ -42,6 +77,12 @@ fn cstr_to_string(p: *const c_char) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
+/// JSON error envelope for `cb_call` (spec 5.2): input errors must still
+/// speak JSON so the HTTP layer of phase 5 can parse every reply (A3).
+fn err_envelope(code: &str, msg: &str) -> *mut c_char {
+    let json = serde_json::json!({"ok": false, "error": {"code": code, "msg": msg}}).to_string();
+    CString::new(json).unwrap().into_raw()
+}
 fn make_err(msg: &str) -> *mut c_char {
     CString::new(format!("ERR:{msg}")).unwrap().into_raw()
 }
@@ -54,6 +95,32 @@ pub extern "C" fn cb_free_string(ptr: *mut c_char) {
     }
 }
 
+/// D0: some Windows tools save text DXF with a UTF-8 BOM or as UTF-16. acadrust
+/// takes `"\u{FEFF}  0"` for a broken group code and cannot read UTF-16 at all,
+/// while the old Kotlin parser accepted both. Normalise to BOM-less UTF-8 before
+/// parsing; everything else (plain text DXF, binary DXF) passes through untouched.
+pub(crate) fn normalize_dxf_bytes(bytes: Vec<u8>) -> Vec<u8> {
+    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        return bytes[3..].to_vec();
+    }
+    let le = bytes.starts_with(&[0xFF, 0xFE]);
+    let be = bytes.starts_with(&[0xFE, 0xFF]);
+    if le || be {
+        let units: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|c| {
+                if le {
+                    u16::from_le_bytes([c[0], c[1]])
+                } else {
+                    u16::from_be_bytes([c[0], c[1]])
+                }
+            })
+            .collect();
+        return String::from_utf16_lossy(&units).into_bytes();
+    }
+    bytes
+}
+
 /// Open a CAD file. `path` is a UTF-8 filesystem path.
 /// Returns session id (>0) as decimal string, or "ERR:...".
 #[no_mangle]
@@ -61,28 +128,45 @@ pub extern "C" fn cb_open(path: *const c_char) -> *mut c_char {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<String, String> {
         let path = cstr_to_string(path)?;
         let bytes = std::fs::read(&path).map_err(|e| format!("read: {e}"))?;
-        let is_dwg = bytes.len() >= 6 && &bytes[..2] == b"AC";
-        let doc = if is_dwg {
+        // 6.3: the format is decided by content, not by file name. ISO-10303-21
+        // in the first bytes = IFC (STEP); "AC" = DWG; anything else = DXF.
+        if let Some(why) = ifc_doc::unsupported_ifc_container(&bytes) {
+            return Err(why.to_string());
+        }
+        let is_ifc = ifc_doc::looks_like_ifc(&bytes);
+        let is_dwg = !is_ifc && bytes.len() >= 6 && &bytes[..2] == b"AC";
+        let doc = if is_ifc {
+            Doc::Ifc(Box::new(ifc_doc::IfcDoc::open(bytes)?))
+        } else if is_dwg {
             let cursor = std::io::Cursor::new(bytes.as_slice());
             let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::default());
-            match reader.read() {
+            Doc::Cad(match reader.read() {
                 Ok(d) => d,
                 Err(_) => {
                     let cursor = std::io::Cursor::new(bytes.as_slice());
                     let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::failsafe());
                     reader.read().map_err(|e| format!("dwg: {e}"))?
                 }
-            }
+            })
         } else {
-            let cursor = std::io::Cursor::new(bytes.clone());
-            DxfReader::from_reader(cursor)
-                .map_err(|e| format!("dxf open: {e}"))?
-                .read()
-                .map_err(|e| format!("dxf: {e}"))?
+            // D0: BOM / UTF-16 text DXF -> plain UTF-8 before acadrust sees it.
+            let cursor = std::io::Cursor::new(normalize_dxf_bytes(bytes));
+            Doc::Cad(
+                DxfReader::from_reader(cursor)
+                    .map_err(|e| format!("dxf open: {e}"))?
+                    .read()
+                    .map_err(|e| format!("dxf: {e}"))?,
+            )
         };
-        let source_format = if is_dwg { "dwg" } else { "dxf" };
+        let source_format = if is_ifc {
+            "ifc"
+        } else if is_dwg {
+            "dwg"
+        } else {
+            "dxf"
+        };
         let id = {
-            let mut next = NEXT_ID.lock().unwrap();
+            let mut next = NEXT_ID.lock().unwrap_or_else(|e| e.into_inner());
             let id = *next;
             *next += 1;
             id
@@ -132,7 +216,7 @@ pub extern "C" fn cb_extract_texts(session_id: u64) -> *mut c_char {
         with_sessions(|m| {
             let sess = m.get(&session_id).ok_or_else(|| "no session".to_string())?;
             let mut out: Vec<serde_json::Value> = Vec::new();
-            for entity in sess.doc.entities() {
+            for entity in sess.cad()?.entities() {
                 let (kind, text) = match entity {
                     EntityType::Text(t) => ("TEXT", Some(t.value.clone())),
                     EntityType::MText(t) => ("MTEXT", Some(t.value.clone())),
@@ -183,7 +267,7 @@ pub extern "C" fn cb_apply_texts(session_id: u64, json: *const c_char) -> *mut c
         with_sessions(|m| {
             let sess = m.get_mut(&session_id).ok_or_else(|| "no session".to_string())?;
             let mut changed = 0usize;
-            for entity in sess.doc.entities_mut() {
+            for entity in sess.cad_mut()?.entities_mut() {
                 let handle_key = format!("{}", entity.common().handle);
                 let Some(new_text) = map.get(&handle_key) else { continue };
                 match entity {
@@ -278,15 +362,16 @@ fn save_impl(session_id: u64, path: *const c_char, as_dwg: bool) -> *mut c_char 
         let path = cstr_to_string(path)?;
         with_sessions(|m| {
             let sess = m.get_mut(&session_id).ok_or_else(|| "no session".to_string())?;
-            normalize_blocks(&mut sess.doc);
+            let doc = sess.cad_mut()?;
+            normalize_blocks(doc);
             if as_dwg {
                 // Keep the source DWG version so raw blobs stay compatible.
-                let version = sess.doc.version;
-                sess.doc.dwg_source_version = Some(version);
-                DwgWriter::write_to_file(&path, &sess.doc)
+                let version = doc.version;
+                doc.dwg_source_version = Some(version);
+                DwgWriter::write_to_file(&path, doc)
                     .map_err(|e| format!("dwg write: {e}"))?;
             } else {
-                DxfWriter::new(&sess.doc)
+                DxfWriter::new(doc)
                     .write_to_file(&path)
                     .map_err(|e| format!("dxf write: {e}"))?;
             }
@@ -307,7 +392,7 @@ pub extern "C" fn cb_probe_dump(session_id: u64) -> *mut c_char {
         with_sessions(|m| {
             let sess = m.get(&session_id).ok_or_else(|| "no session".to_string())?;
             let items: Vec<serde_json::Value> = sess
-                .doc
+                .cad()?
                 .entities()
                 .map(|e| {
                     let mut v = serde_json::to_value(e).unwrap_or(serde_json::Value::Null);
@@ -340,4 +425,93 @@ fn type_name_of(e: &EntityType) -> String {
         EntityType::Arc(_) => "ARC".into(),
         _ => "OTHER".into(),
     }
+}
+pub mod scene_src;
+
+// Spec 5.2: single JSON-based entry point for every future caller (JNI now,
+// HTTP/CLI later). ByteBuf carries arbitrary binary payloads (PNG/GLB) out.
+pub mod api;
+
+/// Opaque binary buffer returned by `cb_call_bytes` (WRITE-ONLY for callers):
+/// `{ptr,len}` pair; free via `cb_free_bytes`.
+#[repr(C)]
+pub struct ByteBuf {
+    pub ptr: *mut u8,
+    pub len: usize,
+}
+
+impl ByteBuf {
+    fn from_vec(v: Vec<u8>) -> Self {
+        let boxed = v.into_boxed_slice();
+        let len = boxed.len();
+        let ptr = Box::into_raw(boxed) as *mut u8;
+        ByteBuf { ptr, len }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cb_free_bytes(buf: ByteBuf) {
+    if buf.ptr.is_null() || buf.len == 0 {
+        return;
+    }
+    unsafe {
+        drop(Vec::from_raw_parts(buf.ptr, buf.len, buf.len));
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_char {
+    let req = match cstr_to_string(request) {
+        Ok(s) => s,
+        Err(msg) => return err_envelope("bad_args", &msg),
+    };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        with_sessions(|sessions| {
+            let session = sessions
+                .get_mut(&session_id)
+                .ok_or_else(|| {
+                    (
+                        "no_session".to_string(),
+                        format!("unknown session {session_id}"),
+                    )
+                })?;
+            match &session.doc {
+                Doc::Cad(doc) => api::dispatch(&req, session_id, doc),
+                Doc::Ifc(doc) => doc.dispatch(&req, session_id),
+            }
+        })
+    }));
+    // Response envelope (spec 5.2): {"ok":true,"data":...} or
+    // {"ok":false,"error":{"code","msg"}}, one JSON string either way.
+    let json = match result {
+        Ok(Ok(data)) => serde_json::json!({"ok": true, "data": data}).to_string(),
+        Ok(Err((code, msg))) => {
+            serde_json::json!({"ok": false, "error": {"code": code, "msg": msg}}).to_string()
+        }
+        Err(_) => {
+            serde_json::json!({"ok": false, "error": {"code": "internal", "msg": "panic in cb_call"}})
+                .to_string()
+        }
+    };
+    CString::new(json).unwrap().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn cb_call_bytes(session_id: u64, request: *const c_char) -> ByteBuf {
+    // Binary ops: `glb` on an IFC session (phase 3); `view`, `view_set` and
+    // `mesh_buffers` on both kinds of document (phase 4).
+    // Failure is a zero-length buffer; the reason is what the same request
+    // returns through `cb_call` (JSON errors always go through cb_call).
+    let Ok(req) = cstr_to_string(request) else {
+        return ByteBuf::from_vec(Vec::new());
+    };
+    let bytes = catch_unwind(AssertUnwindSafe(|| {
+        with_sessions(|sessions| match sessions.get(&session_id).map(|s| &s.doc) {
+            Some(Doc::Ifc(doc)) => doc.dispatch_bytes(&req).unwrap_or_default(),
+            Some(Doc::Cad(doc)) => api::dispatch_bytes(&req, doc).unwrap_or_default(),
+            None => Vec::new(),
+        })
+    }))
+    .unwrap_or_default();
+    ByteBuf::from_vec(bytes)
 }

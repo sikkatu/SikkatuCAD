@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+package com.sikkatu.sikkatucad
+
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
+
+/**
+ * Orbit camera of the 3D viewer (phase 4B). Pure maths: no Android classes, so the unit tests
+ * run on a plain JVM.
+ *
+ * It is the camera of the Rust `view` operation (`raster/camera.rs`): world Z is up, X east,
+ * Y north, the azimuth runs clockwise from +Y (azimuth 0 = the eye is north of the target) and
+ * `eye = target + distance * (sin az * cos el, cos az * cos el, sin el)`.
+ *
+ * All coordinates are relative to the model centre (`MeshModel.centre`), the same space as the
+ * vertex buffer, so float32 on the GPU keeps millimetre precision far from the world origin.
+ */
+class OrbitCamera {
+
+    var targetX = 0.0
+    var targetY = 0.0
+    var targetZ = 0.0
+
+    /** Degrees clockwise from +Y. Kept in [0, 360). */
+    var azimuthDeg = DEFAULT_AZIMUTH
+        private set
+
+    /** Degrees above the horizon, limited to +-[MAX_ELEVATION]. */
+    var elevationDeg = DEFAULT_ELEVATION
+        private set
+
+    var distance = 10.0
+        private set
+
+    /** Vertical field of view in degrees. */
+    var fovDeg = DEFAULT_FOV
+        private set
+
+    /** Radius of the model's bounding sphere; sets the zoom limits and near / far planes. */
+    var sceneRadius = 10.0
+        private set
+
+    private var homeX = 0.0
+    private var homeY = 0.0
+    private var homeZ = 0.0
+
+    /**
+     * Frames a bounding box (centre-relative corners) the way `Camera::orbit` of the Rust core
+     * does: the bounding sphere fits with an 8 % margin. Resets the angles.
+     */
+    fun fitBox(lo: FloatArray, hi: FloatArray) {
+        homeX = 0.5 * (lo[0] + hi[0]).toDouble()
+        homeY = 0.5 * (lo[1] + hi[1]).toDouble()
+        homeZ = 0.5 * (lo[2] + hi[2]).toDouble()
+        val dx = (hi[0] - lo[0]).toDouble()
+        val dy = (hi[1] - lo[1]).toDouble()
+        val dz = (hi[2] - lo[2]).toDouble()
+        sceneRadius = max(0.5 * sqrt(dx * dx + dy * dy + dz * dz), MIN_RADIUS)
+        fit()
+    }
+
+    /** Back to the start view of the current box. */
+    fun fit() {
+        targetX = homeX
+        targetY = homeY
+        targetZ = homeZ
+        azimuthDeg = DEFAULT_AZIMUTH
+        elevationDeg = DEFAULT_ELEVATION
+        distance = sceneRadius / sin(Math.toRadians(fovDeg) * 0.5) * 1.08
+    }
+
+    fun setAngles(azimuth: Double, elevation: Double) {
+        azimuthDeg = ((azimuth % 360.0) + 360.0) % 360.0
+        elevationDeg = elevation.coerceIn(-MAX_ELEVATION, MAX_ELEVATION)
+    }
+
+    /** One-finger drag: the model follows the finger (drag right = the model turns right). */
+    fun orbitByPixels(dxPx: Float, dyPx: Float) {
+        setAngles(azimuthDeg + dxPx * DEG_PER_PIXEL, elevationDeg + dyPx * DEG_PER_PIXEL)
+    }
+
+    /** Two-finger drag: the scene follows the fingers in the screen plane. */
+    fun panByPixels(dxPx: Float, dyPx: Float, viewHeightPx: Int) {
+        if (viewHeightPx <= 0) return
+        val perPixel = 2.0 * distance * tan(Math.toRadians(fovDeg) * 0.5) / viewHeightPx
+        val b = basis()
+        targetX -= (b[0] * dxPx - b[3] * dyPx) * perPixel
+        targetY -= (b[1] * dxPx - b[4] * dyPx) * perPixel
+        targetZ -= (b[2] * dxPx - b[5] * dyPx) * perPixel
+        // Stay within reach of the model: panning into the void only gets the user lost.
+        val limit = 1.5 * sceneRadius
+        targetX = targetX.coerceIn(homeX - limit, homeX + limit)
+        targetY = targetY.coerceIn(homeY - limit, homeY + limit)
+        targetZ = targetZ.coerceIn(homeZ - limit, homeZ + limit)
+    }
+
+    /** Pinch: `factor` > 1 zooms in. */
+    fun zoomBy(factor: Float) {
+        if (!(factor > 0f) || factor.isInfinite()) return
+        distance = (distance / factor).coerceIn(sceneRadius * MIN_DISTANCE_RATIO, sceneRadius * MAX_DISTANCE_RATIO)
+    }
+
+    fun eye(out: DoubleArray = DoubleArray(3)): DoubleArray {
+        val az = Math.toRadians(azimuthDeg)
+        val el = Math.toRadians(elevationDeg)
+        out[0] = targetX + distance * sin(az) * cos(el)
+        out[1] = targetY + distance * cos(az) * cos(el)
+        out[2] = targetZ + distance * sin(el)
+        return out
+    }
+
+    /** Right, up (3 + 3 numbers) and forward (3 more) unit vectors, as `Camera::basis` in Rust. */
+    private fun basis(): DoubleArray {
+        val az = Math.toRadians(azimuthDeg)
+        val el = Math.toRadians(elevationDeg)
+        // forward = normalize(target - eye)
+        val f0 = -sin(az) * cos(el)
+        val f1 = -cos(az) * cos(el)
+        val f2 = -sin(el)
+        // right = normalize(forward x worldUp); worldUp = (0, 0, 1)
+        var r0 = f1
+        var r1 = -f0
+        var rl = sqrt(r0 * r0 + r1 * r1)
+        if (rl < 1e-6) {
+            // straight up / down: fall back to north like the Rust core does
+            r0 = 1.0
+            r1 = 0.0
+            rl = 1.0
+        }
+        r0 /= rl
+        r1 /= rl
+        // up = right x forward
+        val u0 = r1 * f2
+        val u1 = -r0 * f2
+        val u2 = r0 * f1 - r1 * f0
+        return doubleArrayOf(r0, r1, 0.0, u0, u1, u2, f0, f1, f2)
+    }
+
+    fun near(): Double = max(distance - 3.0 * sceneRadius, 0.002 * far())
+
+    fun far(): Double = distance + 3.0 * sceneRadius
+
+    /** Column-major 4x4 view matrix (OpenGL convention, camera looks down -Z). */
+    fun viewMatrix(out: FloatArray = FloatArray(16)): FloatArray {
+        val b = basis()
+        val e = eye()
+        val rx = b[0]; val ry = b[1]; val rz = b[2]
+        val ux = b[3]; val uy = b[4]; val uz = b[5]
+        val fx = b[6]; val fy = b[7]; val fz = b[8]
+        out[0] = rx.toFloat(); out[4] = ry.toFloat(); out[8] = rz.toFloat()
+        out[12] = (-(rx * e[0] + ry * e[1] + rz * e[2])).toFloat()
+        out[1] = ux.toFloat(); out[5] = uy.toFloat(); out[9] = uz.toFloat()
+        out[13] = (-(ux * e[0] + uy * e[1] + uz * e[2])).toFloat()
+        out[2] = (-fx).toFloat(); out[6] = (-fy).toFloat(); out[10] = (-fz).toFloat()
+        out[14] = (fx * e[0] + fy * e[1] + fz * e[2]).toFloat()
+        out[3] = 0f; out[7] = 0f; out[11] = 0f; out[15] = 1f
+        return out
+    }
+
+    /** Column-major perspective matrix; `aspect` = width / height. */
+    fun projectionMatrix(aspect: Float, out: FloatArray = FloatArray(16)): FloatArray {
+        val n = near()
+        val f = far()
+        val t = 1.0 / tan(Math.toRadians(fovDeg) * 0.5)
+        java.util.Arrays.fill(out, 0f)
+        out[0] = (t / aspect).toFloat()
+        out[5] = t.toFloat()
+        out[10] = ((f + n) / (n - f)).toFloat()
+        out[11] = -1f
+        out[14] = (2.0 * f * n / (n - f)).toFloat()
+        return out
+    }
+
+    /**
+     * World (centre-relative) point -> pixel `(x, y, depth)`, y downwards, pixel centres at +0.5;
+     * the pixel convention of the Rust `Projector`. `null` behind the camera. Used by the tests
+     * and by anything that needs to place a label on the model.
+     */
+    fun project(x: Double, y: Double, z: Double, widthPx: Int, heightPx: Int): DoubleArray? {
+        val b = basis()
+        val e = eye()
+        val qx = x - e[0]
+        val qy = y - e[1]
+        val qz = z - e[2]
+        val cr = qx * b[0] + qy * b[1] + qz * b[2]
+        val cu = qx * b[3] + qy * b[4] + qz * b[5]
+        val cf = qx * b[6] + qy * b[7] + qz * b[8]
+        if (cf < 1e-9) return null
+        val k = tan(Math.toRadians(fovDeg) * 0.5)
+        val aspect = widthPx.toDouble() / max(heightPx, 1)
+        val nx = cr / (cf * k * aspect)
+        val ny = cu / (cf * k)
+        return doubleArrayOf((nx * 0.5 + 0.5) * widthPx, (0.5 - ny * 0.5) * heightPx, cf)
+    }
+
+    companion object {
+        const val DEFAULT_AZIMUTH = 45.0
+        const val DEFAULT_ELEVATION = 30.0
+        const val DEFAULT_FOV = 50.0
+        const val MAX_ELEVATION = 89.0
+        const val DEG_PER_PIXEL = 0.35
+        const val MIN_DISTANCE_RATIO = 0.02
+        const val MAX_DISTANCE_RATIO = 30.0
+        const val MIN_RADIUS = 0.05
+    }
+}

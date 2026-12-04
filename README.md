@@ -4,12 +4,13 @@
 
 ![SikkatuCAD](docs/readme-image.jpg)
 
-Mobile CAD drawing text editor and viewer for Android. Works with **DXF** and **DWG** drawings.
+Mobile CAD drawing text editor and viewer for Android. Works with **DXF** and **DWG** drawings and shows **IFC** models in 3D.
 Interface: English / Russian / Chinese.
 
 ## Features
 
 - **Open and view** DXF / DWG construction drawings (facades, plans, sections);
+- **View IFC models in 3D** (read-only): orbit, pan and zoom, section by height, tap an element to see its properties;
 - **Translate text labels** (TEXT / MTEXT / ATTRIB) between **any languages** (add any target languages in the panel):
   export texts to JSON → translate → import back into the drawing;
 - **Save** edited drawings as DXF (reliable) or DWG (experimental);
@@ -40,5 +41,7 @@ cargo build --release --target aarch64-linux-android --lib
 
 ## License
 
-Source-available: read, build and use freely — but **no forks, no modifications**.
-See [LICENSE.md](LICENSE.md). Third-party components: [NOTICE.md](NOTICE.md).
+SikkatuCAD is free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later).
+You may use, modify and redistribute it. Modified versions that you distribute or offer over a network must be published with their source code under the same license.
+The names "Sikkatu" and "SikkatuCAD" and the cone logo are trademarks and are not covered by this license (see [NOTICE.md](NOTICE.md)).
+Third-party components: [NOTICE.md](NOTICE.md).

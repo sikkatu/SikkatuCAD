@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
 package com.sikkatu.sikkatucad
 
 import android.content.ContentResolver
@@ -307,7 +310,7 @@ class FileLibraryStore(context: Context) {
 
     private fun isSupportedCadFile(name: String): Boolean {
         val ext = name.substringAfterLast('.', "").lowercase(Locale.getDefault())
-        return ext in setOf("dxf", "dwg", "gen", "nc", "tap", "cnc", "mpf", "pdf")
+        return ext in setOf("dxf", "dwg", "pdf", "ifc")
     }
 
     private fun managedTypeFor(name: String): String {
@@ -315,12 +318,11 @@ class FileLibraryStore(context: Context) {
             "dxf" -> "DXF"
             "dwg" -> "DWG"
             "pdf" -> "PDF"
-            "gen" -> "GEN"
-            "nc", "tap", "cnc", "mpf" -> "NC"
+            "ifc" -> "IFC"
             "zip" -> "ARCHIVE"
             else -> "OTHER"
         }
-    }
+}
 
     private fun uniqueDirectory(directory: File, name: String): File {
         directory.mkdirs()

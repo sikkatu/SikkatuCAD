@@ -1,0 +1,40 @@
+Categories:
+  - Graphics
+License: AGPL-3.0-or-later
+AuthorName: Sikkatu
+WebSite: https://github.com/sikkatu/SikkatuCAD
+SourceCode: https://github.com/sikkatu/SikkatuCAD
+IssueTracker: https://github.com/sikkatu/SikkatuCAD/issues
+Changelog: https://github.com/sikkatu/SikkatuCAD/releases
+
+AutoName: SikkatuCAD
+
+RepoType: git
+Repo: https://github.com/sikkatu/SikkatuCAD.git
+
+Builds:
+  - versionName: 1.1.0
+    versionCode: 8
+    commit: v1.1.0
+    subdir: app
+    gradle:
+      - yes
+    srclibs:
+      - rustup@1.28.2
+    prebuild:
+      - $$rustup$$/rustup-init.sh -y --no-modify-path --profile minimal --default-toolchain
+        none
+      - source $HOME/.cargo/env
+      - cd ../rust-bridge
+      - rustup toolchain install
+      - cargo install cargo-ndk@4.1.2 --locked
+    build:
+      - source $HOME/.cargo/env
+      - cd ../rust-bridge
+      - cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release --locked
+    ndk: r28c
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+CurrentVersion: 1.1.0
+CurrentVersionCode: 8

@@ -4,12 +4,13 @@
 
 ![SikkatuCAD](docs/readme-image.jpg)
 
-Android 移动端 CAD 图纸文字编辑器和查看器。支持 **DXF** 和 **DWG** 图纸。
+Android 移动端 CAD 图纸文字编辑器和查看器。支持 **DXF** 和 **DWG** 图纸，并可三维查看 **IFC** 模型。
 界面语言：English / Русский / 中文。
 
 ## 功能
 
 - **打开和查看** DXF / DWG 建筑图纸（立面图、平面图、剖面图）；
+- **三维查看 IFC 模型**（只读）：旋转、平移、缩放，按高度剖切，点击构件查看属性；
 - **翻译文字标注**（TEXT / MTEXT / ATTRIB）：**任意语言互译**（目标语言可在面板中添加）；
 - **保存**为 DXF（可靠）或 DWG（实验性）；
 - 测量：距离、角度、面积；自动标注；
@@ -29,5 +30,7 @@ git clone https://github.com/sikkatu/SikkatuCAD.git
 
 ## 许可证
 
-代码开放可读、可编译使用，但**禁止 Fork 和修改**。
-详见 [LICENSE.md](LICENSE.md)。
+SikkatuCAD 是自由软件，采用 [GNU AGPL v3 或更高版本](LICENSE)（AGPL-3.0-or-later）许可。
+可以使用、修改和分发。您分发或通过网络提供的修改版本，必须以相同许可证公开源代码。
+“Sikkatu”“SikkatuCAD”名称及锥形标志为商标，不在本许可证授权范围内（见 [NOTICE.md](NOTICE.md)）。
+第三方组件见 [NOTICE.md](NOTICE.md)。
