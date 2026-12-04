@@ -42,6 +42,12 @@ android {
     buildFeatures {
         viewBinding = true
     }
+
+    // F-Droid / reproducible builds: no Google-signed dependency-metadata blob in the APK or the bundle.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
 }
 
 dependencies {
