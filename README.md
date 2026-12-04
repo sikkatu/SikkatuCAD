@@ -10,7 +10,8 @@ Interface: English / Russian / Chinese.
 ## Features
 
 - **Open and view** DXF / DWG construction drawings (facades, plans, sections);
-- **View IFC models in 3D** (read-only): orbit, pan and zoom, section by height, tap an element to see its properties;
+- **Open and view IFC models in 3D** (read-only): orbit, pan and zoom, fit view ("All"), section by height, tap an element to see its properties;
+- **Agent-friendly inspection**: element properties are shown as clean structured text, equally readable by a human and by an AI agent;
 - **Translate text labels** (TEXT / MTEXT / ATTRIB) between **any languages** (add any target languages in the panel):
   export texts to JSON → translate → import back into the drawing;
 - **Save** edited drawings as DXF (reliable) or DWG (experimental);
