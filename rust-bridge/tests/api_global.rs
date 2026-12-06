@@ -7,7 +7,7 @@ use std::ffi::{CStr, CString};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use cadbridge::api_global::{call, call_bytes, cb_api_call, status_of, MAX_API_SESSIONS};
+use cadbridge::api_global::{call, call_bytes, cb_api_call, status_of, API_OPS, MAX_API_SESSIONS};
 use cadbridge::cb_free_string;
 use cadbridge::view::unpack;
 use serde_json::{json, Value};
@@ -100,6 +100,10 @@ fn bad_requests_get_a_json_error_never_a_crash() {
     // spec 8.7: an unknown op is bad_args
     fails(json!({"op": "no_such_op", "file": "FZK-Haus.ifc"}), 400, "bad_args");
     fails(json!({"op": "unknown_too", "file": "plain.dxf"}), 400, "bad_args");
+    // an unknown op is bad_args even with no file and no session (it must not be hidden behind no_session)
+    fails(json!({"op": "nonsense"}), 400, "bad_args");
+    fails(json!({"op": "nonsense", "session": 987654}), 400, "bad_args");
+    fails(json!({"op": "nonsense", "file": "missing.ifc"}), 400, "bad_args");
     // no session, nothing to open
     fails(json!({"op": "info"}), 404, "no_session");
     fails(json!({"op": "info", "session": 987654}), 404, "no_session");
@@ -411,4 +415,23 @@ fn c_abi_answers_with_status_and_json() {
     let s = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
     cb_free_string(p);
     assert!(s.starts_with("400 {"), "{s}");
+}
+
+/// `API_OPS` must agree with what the sessions really dispatch: no listed op may be an "unknown op" for an IFC
+/// model, and for a drawing only the two IFC-only text ops may be (they are not drawing ops of this API).
+#[test]
+fn every_listed_op_is_known_to_a_session() {
+    let _g = setup();
+    for (file, drawing) in [("FZK-Haus.ifc", false), ("plain.dxf", true)] {
+        for op in API_OPS {
+            if matches!(*op, "save" | "save_as_dxf" | "save_as_dwg") {
+                continue; // they need a target; covered by save_ops_write_into_the_api_directory
+            }
+            let (_, v) = ask(json!({"op": op, "file": file}));
+            let msg = v["error"]["msg"].as_str().unwrap_or("");
+            let unknown = v["error"]["code"] == "bad_args" && msg.starts_with("unknown op");
+            let allowed = drawing && matches!(*op, "extract_texts" | "apply_texts");
+            assert!(!unknown || allowed, "{op} on {file} is unknown to the session: {v}");
+        }
+    }
 }

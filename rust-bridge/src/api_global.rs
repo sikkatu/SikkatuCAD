@@ -263,6 +263,15 @@ fn save_op(session: &mut Session, op: &str, v: &Value, allow_path: bool) -> Resu
 
 // ---------------------------------------------------------------- the global entry
 
+/// Every op that a session answers (drawings and IFC models together). Ops that apply to one kind of file only
+/// answer `not_supported_for_format` on the other; ops not in this list are `bad_args`. Keep it in step with
+/// `api::dispatch` and `IfcDoc::dispatch` (the test `every_listed_op_is_known_to_a_session` checks the list
+/// against them).
+pub const API_OPS: &[&str] = &[
+    "ping", "info", "scene", "tree", "get", "find", "validate", "mesh_report", "bbox", "pick", "units_report",
+    "view", "view_set", "mesh_buffers", "glb", "extract_texts", "apply_texts", "save", "save_as_dxf", "save_as_dwg",
+];
+
 fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
     let v: Value = serde_json::from_str(request).map_err(|e| err("bad_args", format!("the request is not JSON: {e}")))?;
     if !v.is_object() {
@@ -310,6 +319,11 @@ fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
             Ok(json!({"closed": ids}))
         }
         _ => {
+            // An op that exists nowhere is a bad request whatever else is missing (no file, no session): check it
+            // first, so that `{"op":"nonsense"}` is `bad_args` and not `no_session`.
+            if !API_OPS.contains(&op) {
+                return Err(err("bad_args", format!("unknown op: {op}")));
+            }
             let id = resolve_session(&v, allow_path)?;
             with_sessions(|m| {
                 let s = m.get_mut(&id).ok_or_else(|| err("no_session", format!("unknown session {id}")))?;
