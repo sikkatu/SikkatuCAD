@@ -1,0 +1,85 @@
+name: cadtool
+
+# The command-line tool of the app (spec 7.7, transport A of the API in docs/API.md) as a download:
+# cadtool-linux-x86_64 for a PC, cadtool-linux-aarch64 for PRoot / Debian on the phone.
+# Runners are Ubuntu 22.04 (glibc 2.35), so the binaries run on Debian 12 and Ubuntu 22.04 or newer.
+# This workflow only uploads workflow artifacts; it never creates a GitHub Release.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "rust-bridge/**"
+      - ".github/workflows/cadtool.yml"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            name: cadtool-linux-x86_64
+          - runner: ubuntu-22.04-arm
+            name: cadtool-linux-aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (pinned, same version as the app build)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-bridge
+          key: ${{ matrix.name }}
+
+      - name: Build cadtool
+        run: |
+          cd rust-bridge
+          cargo build --release --locked --features cli --bin cadtool
+          cp target/release/cadtool "../${{ matrix.name }}"
+          strip "../${{ matrix.name }}"
+          ls -l "../${{ matrix.name }}"
+          file "../${{ matrix.name }}"
+          objdump -T "../${{ matrix.name }}" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1 | tee /tmp/glibc.txt
+
+      - name: The binary needs no newer glibc than 2.35
+        run: |
+          v=$(sed 's/GLIBC_//' /tmp/glibc.txt)
+          echo "highest glibc symbol version: $v"
+          test "$(printf '%s\n2.35\n' "$v" | sort -V | tail -1)" = "2.35"
+
+      - name: Fetch test fixtures (SHA-256 hard-fail)
+        run: python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
+
+      - name: Smoke test (spec 8.7)
+        run: |
+          set -e
+          bin="$PWD/${{ matrix.name }}"
+          cd rust-bridge/tests/data
+          out=$("$bin" call ref_ifc/AC20-FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}' 2>/dev/null)
+          echo "$out" | head -20
+          echo "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] > 0 and len(d["items"][0]["guid"]) == 22'
+          # an unknown operation is bad_args with exit status 1, not a crash
+          set +e
+          "$bin" call ref_ifc/AC20-FZK-Haus.ifc '{"op":"no_such_op"}' 2> err.txt
+          code=$?
+          set -e
+          cat err.txt
+          test "$code" = 1
+          grep -q bad_args err.txt
+          # a huge drawing is framed on its main part
+          "$bin" view roundtrip/example_2018.dwg --size 400x300 --out /tmp/huge.png | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["fit"]["mode"]=="core" and d["fit"]["hidden_elements"]>0, d["fit"]'
+          test -s /tmp/huge.png
+
+      - name: Upload the binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}

@@ -247,6 +247,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
         handleIntent(intent)
         updateChips()
+        ApiRuntime.resumeIfEnabled(this) // the HTTP server comes back if the user left it switched on
         // Reopen file after language change (recreate): the drawing must not be lost.
         pendingReopenUri?.let { uri ->
             pendingReopenUri = null
@@ -1018,6 +1019,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         binding.sideContent.addView(sectionTitle(getString(R.string.ui_render_check)))
         binding.sideContent.addView(actionRow("📸 " + getString(R.string.ui_save_png)) { exportCanvasPng() })
         binding.sideContent.addView(infoCard(getString(R.string.ui_render_check) to getString(R.string.ui_png_purpose)))
+        binding.sideContent.addView(sectionTitle(getString(R.string.api_menu_row)))
+        binding.sideContent.addView(actionRow("🔌 " + getString(R.string.api_menu_row)) {
+            startActivity(Intent(this, ApiActivity::class.java))
+        })
         binding.sideContent.addView(sectionTitle(getString(R.string.ui_about_title)))
         binding.sideContent.addView(infoCard(
             getString(R.string.ui_about) to getString(R.string.ui_about_text),

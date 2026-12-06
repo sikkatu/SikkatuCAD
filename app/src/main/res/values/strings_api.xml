@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="api_menu_row">API for agents</string>
+    <string name="api_title">API for agents</string>
+    <string name="api_intro">Lets a program on this phone (an AI agent in Termux or PRoot, a script, adb) use the CAD functions: read an IFC or drawing, find elements, render a view. Everything is off until you switch it on, nothing leaves the phone, and every call needs the token below.</string>
+    <string name="api_http_title">HTTP server</string>
+    <string name="api_http_switch">HTTP on 127.0.0.1:%1$d</string>
+    <string name="api_http_hint">Listens on this phone only (not reachable from the network). Keeps running with the screen off while a notification is shown; switch it off when you do not need it.</string>
+    <string name="api_port_change">Change port</string>
+    <string name="api_port_range">A number from %1$d to %2$d.</string>
+    <string name="api_port_bad">This is not a valid port.</string>
+    <string name="api_intent_title">Intent</string>
+    <string name="api_intent_switch">Accept Intent calls</string>
+    <string name="api_intent_hint">For adb and Termux (am broadcast). The token goes in an extra of the call.</string>
+    <string name="api_token_title">Token</string>
+    <string name="api_copy">Copy</string>
+    <string name="api_copied">Copied</string>
+    <string name="api_regenerate">New token</string>
+    <string name="api_regenerate_confirm">The old token stops working at once. Programs that use it must get the new one.</string>
+    <string name="api_example_title">Examples</string>
+    <string name="api_dir_line">Files for the API: %1$s</string>
+    <string name="api_start_failed">The HTTP server did not start: %1$s</string>
+    <string name="api_channel">API server</string>
+    <string name="api_notification_title">SikkatuCAD API is on</string>
+    <string name="api_notification_text">HTTP on 127.0.0.1:%1$d</string>
+    <string name="api_stop">Stop</string>
+</resources>

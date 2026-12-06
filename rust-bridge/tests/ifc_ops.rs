@@ -565,11 +565,15 @@ fn ifc_operations_on_a_drawing_session_are_refused_cleanly() {
 
     let id = open(&path);
     assert_eq!(take(cb_source_format(id)), "dxf");
-    for op in ["info", "tree", "get", "find", "validate", "mesh_report", "glb", "save"] {
+    for op in ["tree", "get", "find", "validate", "mesh_report", "glb"] {
         let req = format!(r#"{{"op":"{op}"}}"#);
         assert_eq!(code(id, &req), "not_supported_for_format", "{op}");
     }
     assert!(bytes_of(id, r#"{"op":"glb"}"#).is_empty());
+    // Phase 5: `info`, `bbox` and `units_report` read drawings too; `save_as_*` is for drawings only.
+    assert_eq!(ok(id, r#"{"op":"info"}"#)["format"], "drawing");
+    assert_eq!(ok(id, r#"{"op":"bbox"}"#)["count"], 1);
+    assert!(ok(id, r#"{"op":"units_report"}"#)["verdict"].is_string());
     // The drawing itself is untouched by all this.
     assert_eq!(ok(id, r#"{"op":"scene"}"#)["prims"].as_array().unwrap().len(), 1);
     cb_close(id);

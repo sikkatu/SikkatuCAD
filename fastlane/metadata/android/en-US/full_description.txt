@@ -1,6 +1,6 @@
 SikkatuCAD is a mobile CAD drawing text editor and viewer for Android. It works with DXF and DWG drawings and shows IFC models in 3D. The interface is available in English, Russian and Chinese.
 
-The app itself has no internet permission and sends nothing anywhere: every operation runs locally on your device. Links to the project pages open in your browser only when you tap them.
+The app sends nothing anywhere and opens no network connections: every operation runs locally on your device. Links to the project pages open in your browser only when you tap them. The optional "API for agents" (off by default) listens on this device only (127.0.0.1); Android allows that only with the INTERNET permission, which is why the app declares it.
 
 Features
 • Open and view DXF / DWG construction drawings (facades, plans, sections)

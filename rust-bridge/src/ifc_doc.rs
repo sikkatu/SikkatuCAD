@@ -194,6 +194,10 @@ impl IfcDoc {
             "mesh_report" => Ok(self.op_mesh_report(&v)),
             "scene" => Ok(self.op_scene()),
             "save" => self.op_save(&v),
+            // Phase 5: reading ops shared with drawings.
+            "bbox" => view::bbox_op(self, &v),
+            "pick" => view::pick_op(self, &v),
+            "units_report" => Ok(self.op_units_report()),
             // Phase 4: the reply JSON; the picture itself comes through cb_call_bytes.
             "view" => view::view(self, &v).map(|o| o.reply()),
             "view_set" => view::view_set(self, &v).map(|o| o.reply()),
@@ -738,6 +742,39 @@ impl IfcDoc {
         out.replace("#N ", "").replace("#N", "")
     }
 
+    /// `units_report`: the project length unit and the real size of the model in metres, with the same verdicts as
+    /// `mesh_report` (`suspect_units`, `model_broken`) plus `no_geometry` and `ok`.
+    fn op_units_report(&self) -> Value {
+        let unit = self.length_unit();
+        let rep = self.op_mesh_report(&json!({"detail": "problems"}));
+        let bbox = rep["bbox_m"].clone();
+        let extent = if bbox.is_null() {
+            Value::Null
+        } else {
+            let g = |k: &str, i: usize| bbox[k][i].as_f64().unwrap_or(0.0);
+            json!([g("max", 0) - g("min", 0), g("max", 1) - g("min", 1), g("max", 2) - g("min", 2)])
+        };
+        let verdict = match rep.get("verdict").and_then(|v| v.as_str()) {
+            Some(v) => v.to_string(),
+            None if bbox.is_null() => "no_geometry".to_string(),
+            None => "ok".to_string(),
+        };
+        let hint = match verdict.as_str() {
+            "suspect_units" => "the model is smaller than 1 m on every axis or larger than 10 km on one: the length unit of the file is probably wrong",
+            "model_broken" => "more than 5 % of the products failed to mesh: the geometry of the file is damaged",
+            "no_geometry" => "the file has no product geometry",
+            _ => "",
+        };
+        json!({
+            "length_unit": unit.map(|(name, k)| json!({"name": name, "to_metre": k})),
+            "bbox_m": bbox,
+            "extent_m": extent,
+            "totals": rep["totals"],
+            "verdict": verdict,
+            "hint": hint,
+        })
+    }
+
     fn op_mesh_report(&self, req: &Value) -> Value {
         let all = req.get("detail").and_then(|x| x.as_str()) != Some("problems");
         let (run, ms) = self.meshes();
@@ -1130,6 +1167,10 @@ fn verdict_for(ok: usize, failed: usize, lo: [f64; 3], hi: [f64; 3]) -> Option<&
 impl ViewSource for IfcDoc {
     fn scene(&self) -> &RenderScene {
         self.render_scene()
+    }
+
+    fn unit_label(&self) -> Option<String> {
+        Some("m".to_string())
     }
 
     fn scene_for(&self, cut_openings: bool) -> (&RenderScene, view::OpeningsInfo) {
