@@ -40,6 +40,9 @@ object CadBridge {
     private external fun cbProbeDump(sessionId: Long): String
     private external fun cbCall(sessionId: Long, request: String): String
     private external fun cbCallBytes(sessionId: Long, request: String): ByteArray
+    private external fun cbApiSetDir(path: String): String
+    private external fun cbApi(request: String, allowPath: Boolean): String
+    private external fun cbApiBytes(request: String, allowPath: Boolean): ByteArray
 
     fun open(path: String): Result<Long> = runCatching {
         val r = cbOpen(path)
@@ -115,6 +118,21 @@ object CadBridge {
     fun callBytes(sessionId: Long, request: JSONObject): Result<ByteArray> = runCatching {
         cbCallBytes(sessionId, request.toString())
     }
+
+    /** Phase 5: the directory that `"file"` names of the API requests refer to. */
+    fun apiSetDir(path: String): Result<Unit> = runCatching {
+        val r = cbApiSetDir(path)
+        if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
+    }
+
+    /**
+     * Phase 5: the global API entry for the Intent and HTTP transports (no session bookkeeping on this side).
+     * Returns `"<HTTP status> <JSON envelope>"`, e.g. `200 {"data":{...},"ok":true}`.
+     */
+    fun api(request: String, allowPath: Boolean): String = cbApi(request, allowPath)
+
+    /** Phase 5: binary reply of `view` / `view_set` / `mesh_buffers` / `glb`, or an empty array on failure. */
+    fun apiBytes(request: String, allowPath: Boolean): ByteArray = cbApiBytes(request, allowPath)
 
     /** Parse a translation JSON file: [{"id", "<lang>", ...}] -> (id -> lang -> translated text). */
     fun parseTranslationJson(json: String): Map<String, Map<String, String>> {

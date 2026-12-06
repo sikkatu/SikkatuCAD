@@ -18,11 +18,13 @@ use crate::view::{self, ApiErr, Health, Storey, ViewSource};
 /// verdict exist for IFC models only.
 struct CadView {
     scene: RenderScene,
+    units: Option<String>,
 }
 
 impl CadView {
     fn of(doc: &acadrust::document::CadDocument) -> CadView {
-        CadView { scene: RenderScene::from_cad(&build_scene(doc)) }
+        let sc = build_scene(doc);
+        CadView { scene: RenderScene::from_cad(&sc), units: sc.units.clone() }
     }
 }
 
@@ -35,6 +37,9 @@ impl ViewSource for CadView {
     }
     fn health(&self) -> Option<Health> {
         None
+    }
+    fn unit_label(&self) -> Option<String> {
+        self.units.clone()
     }
     fn select_draws(&self, _selector: &str) -> Result<Vec<usize>, ApiErr> {
         Err((
@@ -73,9 +78,14 @@ pub fn dispatch(
         "view" => view::view(&CadView::of(doc), &v).map(|o| o.reply()),
         "view_set" => view::view_set(&CadView::of(doc), &v).map(|o| o.reply()),
         "mesh_buffers" => view::mesh_buffers(&CadView::of(doc), &v).map(|(meta, _)| meta),
+        // Phase 5: reading ops that work on both kinds of file.
+        "info" => Ok(drawing_info(doc)),
+        "bbox" => view::bbox_op(&CadView::of(doc), &v),
+        "pick" => view::pick_op(&CadView::of(doc), &v),
+        "units_report" => Ok(units_report(doc)),
         // Phase 3 operations that exist for IFC models only (spec 8.4: the
         // fixed code for "this op does not apply to this file kind").
-        "info" | "tree" | "get" | "find" | "validate" | "mesh_report" | "glb" | "save" => Err((
+        "tree" | "get" | "find" | "validate" | "mesh_report" | "glb" => Err((
             "not_supported_for_format".to_string(),
             format!("op {op} is available for IFC models, not for drawings"),
         )),
@@ -98,4 +108,90 @@ pub fn dispatch_bytes(
         Some(other) => Err(("bad_args".to_string(), format!("{other} does not return bytes"))),
         None => Err(("bad_args".to_string(), "missing \"op\" field".to_string())),
     }
+}
+
+/// Metres in one drawing unit (`$INSUNITS` name from `scene_emit::ins_units_name`), when the unit is a length.
+fn unit_to_metre(name: &str) -> Option<f64> {
+    let n = name.to_ascii_lowercase();
+    Some(match n.as_str() {
+        "millimeters" | "millimetres" | "millimeter" => 0.001,
+        "centimeters" | "centimetres" | "centimeter" => 0.01,
+        "meters" | "metres" | "meter" => 1.0,
+        "kilometers" | "kilometres" | "kilometer" => 1000.0,
+        "inches" | "inch" => 0.0254,
+        "feet" | "foot" => 0.3048,
+        "yards" | "yard" => 0.9144,
+        "miles" | "mile" => 1609.344,
+        "decimeters" | "decimetres" => 0.1,
+        "dekameters" | "decameters" => 10.0,
+        "hectometers" => 100.0,
+        "microinches" => 0.0254e-6,
+        "mils" => 0.0254e-3,
+        _ => return None,
+    })
+}
+
+/// `info` of a drawing: what is in it, in the shape of the IFC `info` where the notions match.
+fn drawing_info(doc: &acadrust::document::CadDocument) -> Value {
+    let sc = build_scene(doc);
+    let mut counts: Vec<(&String, &usize)> = sc.counts.iter().collect();
+    counts.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    let mut unsupported: Vec<(&String, &usize)> = sc.unsupported.iter().collect();
+    unsupported.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    json!({
+        "format": "drawing",
+        "dwg_version": format!("{:?}", doc.version),
+        "units": sc.units,
+        "layers": sc.layers.iter().map(|l| l.to_json()).collect::<Vec<_>>(),
+        "classes": counts.into_iter().map(|(c, n)| json!({"class": c, "count": n})).collect::<Vec<_>>(),
+        "unsupported": unsupported.into_iter().map(|(c, n)| json!({"class": c, "count": n})).collect::<Vec<_>>(),
+        "bounds": sc.bounds.to_vec(),
+        "declared_bounds": sc.declared_bounds,
+        "view_bounds": sc.view_bounds,
+        "truncated": sc.truncated,
+        "warnings": sc.warnings,
+    })
+}
+
+/// `units_report` of a drawing: the declared unit, the extents and what they mean in metres. Verdicts:
+/// `ok`, `no_units` (the file declares none), `suspect_units` (the real drawing, without far objects, is smaller
+/// than 1 cm or larger than 100 km in metres: a part drawing and a site plan are both fine), `no_geometry`.
+fn units_report(doc: &acadrust::document::CadDocument) -> Value {
+    let sc = build_scene(doc);
+    let rs = RenderScene::from_cad(&sc);
+    let full = rs.bbox;
+    if full.is_empty() {
+        return json!({"units": sc.units, "verdict": "no_geometry"});
+    }
+    let all: Vec<usize> = (0..rs.draws.len()).collect();
+    let core = rs.bulk_bbox(&all, &full);
+    let used = core.unwrap_or(full);
+    let ext = |b: &crate::raster::camera::BBox| [b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]];
+    let to_m = sc.units.as_deref().and_then(unit_to_metre);
+    let verdict = match (&sc.units, to_m) {
+        (None, _) | (Some(_), None) => "no_units",
+        (Some(_), Some(k)) => {
+            let e = ext(&used);
+            let m = e[0].max(e[1]) * k;
+            if !(0.01..=100_000.0).contains(&m) {
+                "suspect_units"
+            } else {
+                "ok"
+            }
+        }
+    };
+    let e_used = ext(&used);
+    json!({
+        "units": sc.units,
+        "to_metre": to_m,
+        "extent": ext(&full),
+        "core_extent": core.map(|c| ext(&c)),
+        "extent_m": to_m.map(|k| [e_used[0] * k, e_used[1] * k, e_used[2] * k]),
+        "verdict": verdict,
+        "hint": match verdict {
+            "no_units" => "the file declares no length unit ($INSUNITS 0): the numbers cannot be turned into metres",
+            "suspect_units" => "the drawing is smaller than 1 cm or larger than 100 km in its declared unit: the unit is probably wrong",
+            _ => "",
+        },
+    })
 }

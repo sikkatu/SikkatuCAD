@@ -383,7 +383,7 @@
     <string name="ui_hint_undo">移除最后一个点</string>
     <string name="ui_hint_reset">重置当前测量</string>
     <string name="ui_about_title">SikkatuCAD</string>
-    <string name="ui_about_text">图纸文字编辑翻译器。打开查看 DXF/DWG，在任意语言之间翻译标注，保存图纸。完全本地运行 — 无需联网。</string>
+    <string name="ui_about_text">图纸文字编辑翻译器。打开查看 DXF/DWG，在任意语言之间翻译标注，保存图纸。完全本地运行 — 应用不会建立任何网络连接。</string>
     <string name="ui_links_title">链接</string>
     <string name="ui_link_github">GitHub（源代码）</string>
     <string name="ui_link_tg_channel">Telegram 频道</string>

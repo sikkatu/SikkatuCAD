@@ -17,12 +17,17 @@ Interface: English / Russian / Chinese.
 - **Save** edited drawings as DXF (reliable) or DWG (experimental);
 - Measurements: distance, angle, area; auto-dimensioning;
 - Geometry editing: line, rectangle, circle, arc, polyline, text;
-- Layer control, PNG view export.
+- Layer control, PNG view export;
+- **Optional API for AI agents** (off by default): read, search and render IFC models and drawings from Termux, PRoot or `adb`; see [docs/API.md](docs/API.md).
 
 ## Privacy
 
 The app **does not send anything to the internet**. All drawing operations run locally on the device.
 You can verify this yourself — the full source code is in this repository.
+
+The app declares the `INTERNET` permission for one reason: the optional **API for agents** (off by default,
+see [docs/API.md](docs/API.md)) listens on `127.0.0.1`, and Android allows even that only with this permission.
+The app makes no outgoing connection, and the server cannot be reached from the network.
 
 ## Building
 

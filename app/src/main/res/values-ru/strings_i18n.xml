@@ -383,7 +383,7 @@
     <string name="ui_hint_undo">Убрать последнюю точку</string>
     <string name="ui_hint_reset">Сбросить текущий замер</string>
     <string name="ui_about_title">SikkatuCAD</string>
-    <string name="ui_about_text">Редактор и переводчик надписей чертежей. Открытие и просмотр DXF/DWG, перевод надписей между любыми языками, сохранение чертежей. Всё работает локально - без доступа в интернет.</string>
+    <string name="ui_about_text">Редактор и переводчик надписей чертежей. Открытие и просмотр DXF/DWG, перевод надписей между любыми языками, сохранение чертежей. Всё работает локально - приложение не выходит в интернет.</string>
     <string name="ui_links_title">Ссылки</string>
     <string name="ui_link_github">GitHub (исходный код)</string>
     <string name="ui_link_tg_channel">Телеграм-канал</string>

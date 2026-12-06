@@ -15,7 +15,7 @@ Everything it needs is in this repository; the build recipe for the F-Droid data
 | cargo-ndk | 4.1.2, installed from source with `--locked` |
 | NDK | r28c (`28.2.13676358`) |
 | Native ABI | `arm64-v8a` only (the only ABI that is tested) |
-| Permissions | none (no `INTERNET`) |
+| Permissions | `INTERNET` (the optional local API listens on `127.0.0.1`), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS`, `WAKE_LOCK`; no outgoing connections |
 | Network libraries, trackers, ads | none |
 
 The recipe installs Rust with `rustup toolchain install`, which reads `rust-toolchain.toml`.
@@ -29,7 +29,7 @@ manually. It performs the same steps as the recipe and then verifies the unsigne
 - `tools/check_licenses.py`: every crate of the Android build graph has a free licence alternative.
 - `tools/check_fdroid_metadata.py`: lengths and files of `fastlane/metadata/android/*`
   (`--release` also requires `changelogs/<versionCode>.txt`).
-- the APK has no `INTERNET` permission and only `lib/arm64-v8a/libcadbridge.so` as native code.
+- the APK asks for no permission outside the list above (a surprise permission fails the check) and has only `lib/arm64-v8a/libcadbridge.so` as native code.
 - on a tag: the tag equals `v<versionName>`.
 
 Run the two scripts locally (no Android SDK needed):

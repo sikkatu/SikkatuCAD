@@ -76,6 +76,10 @@ pub trait ViewSource {
     /// Text of a property path for every draw (`Pset_WallCommon.FireRating`),
     /// `None` where the element has no such value.
     fn property_texts(&self, path: &str) -> Result<Vec<Option<String>>, ApiErr>;
+    /// What one coordinate unit of the scene is (`"m"` for IFC, the drawing's own unit for DXF/DWG), if known.
+    fn unit_label(&self) -> Option<String> {
+        None
+    }
 }
 
 // --------------------------------------------------------------- bundles
@@ -294,6 +298,23 @@ struct Plan {
     bbox: BBox,
     /// Storey named by `filter.storey`, if any (its elevation sets the walk height).
     storey_elevation: Option<f64>,
+    /// `filter.isolate_guids` was used: the caller named what to look at, the
+    /// frame is exactly that.
+    isolated: bool,
+    /// How the frame was chosen (`apply_fit`).
+    fit: FitInfo,
+}
+
+/// The box the camera frames. `bbox` of the plan is the full box of the shown
+/// draws, or the box of their bulk when a few stray ones would shrink the rest
+/// to a speck (a drawing with entities millions of units away).
+#[derive(Clone, Debug)]
+struct FitInfo {
+    /// `"all"` (everything is in frame) or `"core"` (far-away draws are out of frame).
+    mode: &'static str,
+    full: BBox,
+    /// Shown draws that lie entirely outside the framed box.
+    hidden: usize,
 }
 
 fn guid_list(v: Option<&Value>, what: &str) -> Result<Vec<String>, ApiErr> {
@@ -364,7 +385,8 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
         }
     }
     let isolate = guid_list(f("isolate_guids"), "filter.isolate_guids")?;
-    if !isolate.is_empty() {
+    let isolated = !isolate.is_empty();
+    if isolated {
         let mut keep = vec![false; n];
         for g in isolate {
             match scene.find_guid(&g) {
@@ -561,7 +583,35 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
     }
     unknown.sort();
     unknown.dedup();
-    Ok(Plan { styles, legend, filtered_out, unknown_guids: unknown, highlighted, bbox, storey_elevation })
+    let fit = FitInfo { mode: "all", full: bbox, hidden: 0 };
+    Ok(Plan { styles, legend, filtered_out, unknown_guids: unknown, highlighted, bbox, storey_elevation, isolated, fit })
+}
+
+/// Choose the frame of a picture: the box of the bulk of the shown draws when
+/// stray far-away ones would shrink the rest (same rule as the app's "Fit"),
+/// otherwise the full box. `"fit":"all"` in the request keeps the full box;
+/// `filter.isolate_guids` always does. Highlighted draws stay in frame.
+fn apply_fit(scene: &RenderScene, plan: &mut Plan, req: &Value) -> Result<(), ApiErr> {
+    let all = match req.get("fit") {
+        None | Some(Value::Null) => false,
+        Some(Value::String(s)) if s == "auto" => false,
+        Some(Value::String(s)) if s == "all" => true,
+        Some(_) => return Err(err("bad_args", "fit must be \"auto\" or \"all\"")),
+    };
+    if all || plan.isolated {
+        return Ok(());
+    }
+    let shown: Vec<usize> = (0..scene.draws.len()).filter(|i| plan.styles[*i].visible).collect();
+    let full = plan.bbox;
+    if let Some(mut core) = scene.bulk_bbox(&shown, &full) {
+        for &h in &plan.highlighted {
+            core.union(&scene.draws[h].bbox);
+        }
+        let hidden = shown.iter().filter(|i| !core.intersects(&scene.draws[**i].bbox)).count();
+        plan.bbox = core;
+        plan.fit = FitInfo { mode: "core", full, hidden };
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------- camera
@@ -782,6 +832,18 @@ fn draw_banner(canvas: &mut Canvas, title: &str, detail: &str) {
     canvas.draw_text((canvas.w as i64 - dw) / 2, y + th + 4 * scale as i64 / 2, detail, ds, [0xFF, 0xE0, 0xE0], None);
 }
 
+/// A one-line note at the bottom of a picture that was framed on the bulk of
+/// the model: some far-away objects are out of frame (`"fit":"all"` shows them).
+fn draw_fit_note(canvas: &mut Canvas, hidden: usize) {
+    let text = format!("ZOOMED TO THE MAIN PART: {hidden} FAR OBJECTS OUT OF FRAME");
+    let mut scale = 2usize;
+    while scale > 1 && text_width(&text, scale) as i64 > canvas.w as i64 - 12 {
+        scale -= 1;
+    }
+    let th = text_height(scale) as i64;
+    canvas.draw_text(6, canvas.h as i64 - th - 6, &text, scale, [0xFF, 0xFF, 0xFF], Some(([0x37, 0x47, 0x4F], 0.85)));
+}
+
 fn banner_for(health: &Option<Health>, scene: &RenderScene, shown: usize) -> Option<(String, String)> {
     if let Some(h) = health {
         match h.verdict {
@@ -826,6 +888,15 @@ fn want_cut(req: &Value) -> Result<bool, ApiErr> {
     }
 }
 
+/// `[minx, miny, minz, maxx, maxy, maxz]`, or null for an empty box.
+pub fn bbox_json(b: &BBox) -> Value {
+    if b.is_empty() {
+        Value::Null
+    } else {
+        json!([b.lo[0], b.lo[1], b.lo[2], b.hi[0], b.hi[1], b.hi[2]])
+    }
+}
+
 fn common_json(scene: &RenderScene, plan: &Plan, health: &Option<Health>, op: &OpeningsInfo) -> serde_json::Map<String, Value> {
     let mut m = serde_json::Map::new();
     m.insert("legend".into(), Value::Array(plan.legend.clone()));
@@ -840,6 +911,15 @@ fn common_json(scene: &RenderScene, plan: &Plan, health: &Option<Health>, op: &O
         m.insert("health".into(), health_json(&Some(h.clone())));
     }
     m.insert("format".into(), json!(if scene.kind == SceneKind::Ifc { "ifc" } else { "drawing" }));
+    m.insert(
+        "fit".into(),
+        json!({
+            "mode": plan.fit.mode,
+            "bbox": bbox_json(&plan.bbox),
+            "full_bbox": bbox_json(&plan.fit.full),
+            "hidden_elements": plan.fit.hidden,
+        }),
+    );
     if scene.kind == SceneKind::Ifc {
         m.insert(
             "openings".into(),
@@ -856,7 +936,8 @@ pub fn view(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
     let (scene, openings) = src.scene_for(want_cut(req)?);
     let (w, h) = size_of(req.get("size"), (1024, 768), 16, 4096)?;
     let section = parse_section(req.get("section"))?;
-    let plan = make_plan(src, scene, req)?;
+    let mut plan = make_plan(src, scene, req)?;
+    apply_fit(scene, &mut plan, req)?;
     let mut want_png = true;
     let mut want_ids = true;
     if let Some(list) = req.get("want").filter(|v| !v.is_null()) {
@@ -885,6 +966,8 @@ pub fn view(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
     let shown = plan.styles.iter().filter(|s| s.visible).count();
     if let Some((title, detail)) = banner_for(&health, scene, shown) {
         draw_banner(&mut frame.canvas, &title, &detail);
+    } else if plan.fit.hidden > 0 {
+        draw_fit_note(&mut frame.canvas, plan.fit.hidden);
     }
 
     let mut top: Vec<usize> = (0..scene.draws.len()).filter(|i| counts[*i + 1] > 0).collect();
@@ -952,7 +1035,8 @@ pub fn view_set(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
         .and_then(|s| s.as_str())
         .ok_or_else(|| err("bad_args", "need \"set\": overview, plans, orbit or sections"))?;
     let (w, h) = size_of(req.get("size"), (480, 360), 64, 1280)?;
-    let plan = make_plan(src, scene, req)?;
+    let mut plan = make_plan(src, scene, req)?;
+    apply_fit(scene, &mut plan, req)?;
     let bb = if plan.bbox.is_empty() { unit_box() } else { plan.bbox };
     let aspect = w as f64 / h as f64;
     let health = src.health();
@@ -1230,4 +1314,168 @@ mod tests {
     fn non_ascii_text_is_shown_as_question_marks() {
         assert_eq!(ascii("Level 1 \u{0e0a}\u{0e31}\u{0e49}\u{0e19}"), "Level 1 ????");
     }
+}
+
+
+// ------------------------------------------------------------ bbox / pick (phase 5)
+
+/// Operation `bbox`: the world box of the whole scene or of what the request narrows it to. Filters combine
+/// (AND): `guid` / `guids`, `selector` (IFC), `class`, `layer` (drawings), `storey` (IFC).
+pub fn bbox_op(src: &dyn ViewSource, req: &Value) -> Result<Value, ApiErr> {
+    let scene = src.scene();
+    let n = scene.draws.len();
+    let mut keep = vec![true; n];
+    let mut filtered = false;
+    let mut unknown: Vec<String> = Vec::new();
+
+    let mut guids = guid_list(req.get("guid"), "guid")?;
+    guids.extend(guid_list(req.get("guids"), "guids")?);
+    if !guids.is_empty() {
+        filtered = true;
+        let mut hit = vec![false; n];
+        for g in guids {
+            match scene.find_guid(&g) {
+                Some(i) => hit[i] = true,
+                None => unknown.push(g),
+            }
+        }
+        for i in 0..n {
+            keep[i] &= hit[i];
+        }
+    }
+    if let Some(sel) = req.get("selector").and_then(|x| x.as_str()) {
+        filtered = true;
+        let mut hit = vec![false; n];
+        for i in src.select_draws(sel)? {
+            if i < n {
+                hit[i] = true;
+            }
+        }
+        for i in 0..n {
+            keep[i] &= hit[i];
+        }
+    }
+    for (key, pick) in [("class", 0), ("layer", 1), ("storey", 2)] {
+        if let Some(want) = req.get(key).and_then(|x| x.as_str()) {
+            filtered = true;
+            for i in 0..n {
+                let info = &scene.infos[i];
+                let have = match pick {
+                    0 => Some(info.class.as_str()),
+                    1 => info.layer.as_deref(),
+                    _ => info.storey.as_deref(),
+                };
+                keep[i] &= have.map(|h| h.eq_ignore_ascii_case(want)).unwrap_or(false);
+            }
+        }
+    }
+
+    let mut b = BBox::EMPTY;
+    let mut count = 0usize;
+    for i in 0..n {
+        if keep[i] && !scene.draws[i].bbox.is_empty() {
+            b.union(&scene.draws[i].bbox);
+            count += 1;
+        }
+    }
+    if b.is_empty() {
+        let mut msg = String::from("nothing matches the request");
+        if !unknown.is_empty() {
+            msg.push_str(&format!(" (unknown guids: {})", unknown.join(", ")));
+        }
+        return Err(err("not_found", msg));
+    }
+    let size = [b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]];
+    let mut out = json!({
+        "bbox": bbox_json(&b),
+        "size": size,
+        "center": b.centre(),
+        "count": count,
+        "unit": src.unit_label(),
+    });
+    if !unknown.is_empty() {
+        out["unknown_guids"] = json!(unknown);
+    }
+    if !filtered {
+        // The bulk of the geometry when a few far objects stretch the full box (see `view`, `fit`).
+        let all: Vec<usize> = (0..n).collect();
+        if let Some(core) = scene.bulk_bbox(&all, &b) {
+            out["core_bbox"] = bbox_json(&core);
+            out["far_elements"] = json!(scene
+                .draws
+                .iter()
+                .filter(|d| !d.bbox.is_empty() && !d.bbox.intersects(&core))
+                .count());
+        }
+    }
+    Ok(out)
+}
+
+/// Operation `pick`: which element is at pixel `at` = `[x, y]` of the picture the same request would give as
+/// `view`. All `view` parameters apply (camera, size, filter, section, ...). `tolerance` (pixels, default 3) lets a
+/// thin line be hit next to its pixel; `near` lists up to five elements around the point, nearest first.
+pub fn pick_op(src: &dyn ViewSource, req: &Value) -> Result<Value, ApiErr> {
+    let at = req
+        .get("at")
+        .and_then(|a| a.as_array())
+        .filter(|a| a.len() == 2)
+        .and_then(|a| Some((a[0].as_f64()?, a[1].as_f64()?)))
+        .ok_or_else(|| err("bad_args", "pick needs \"at\": [x, y] in pixels of the picture"))?;
+    let tol = match req.get("tolerance") {
+        None | Some(Value::Null) => 3usize,
+        Some(t) => t.as_u64().filter(|t| *t <= 20).ok_or_else(|| err("bad_args", "tolerance must be 0..20 pixels"))? as usize,
+    };
+    let mut r = req.clone();
+    r["want"] = json!(["ids"]);
+    r["labels"] = json!(false);
+    let out = view(src, &r)?;
+    let w = out.json["width"].as_u64().unwrap_or(0) as usize;
+    let h = out.json["height"].as_u64().unwrap_or(0) as usize;
+    if at.0 < 0.0 || at.1 < 0.0 || at.0 >= w as f64 || at.1 >= h as f64 {
+        return Err(err("bad_args", format!("at is outside the {w} x {h} picture")));
+    }
+    let raw = out.ids.as_deref().unwrap_or(&[]);
+    let id_at = |x: usize, y: usize| -> u32 {
+        let o = (y * w + x) * 4;
+        if o + 4 <= raw.len() {
+            u32::from_le_bytes([raw[o], raw[o + 1], raw[o + 2], raw[o + 3]])
+        } else {
+            0
+        }
+    };
+    let (cx, cy) = (at.0 as usize, at.1 as usize);
+    let mut found: Vec<(f64, u32)> = Vec::new(); // (distance, id), nearest pixel of each element
+    let r0 = tol as isize;
+    for dy in -r0..=r0 {
+        for dx in -r0..=r0 {
+            let (x, y) = (cx as isize + dx, cy as isize + dy);
+            if x < 0 || y < 0 || x >= w as isize || y >= h as isize {
+                continue;
+            }
+            let id = id_at(x as usize, y as usize);
+            if id == 0 {
+                continue;
+            }
+            let d = ((dx * dx + dy * dy) as f64).sqrt();
+            match found.iter_mut().find(|f| f.1 == id) {
+                Some(f) => f.0 = f.0.min(d),
+                None => found.push((d, id)),
+            }
+        }
+    }
+    found.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
+    let (scene, _) = src.scene_for(want_cut(req)?);
+    let describe = |(d, id): &(f64, u32)| -> Value {
+        let info = &scene.infos[(*id as usize) - 1];
+        json!({"id": id, "guid": info.guid, "class": info.class, "name": info.name,
+               "storey": info.storey, "layer": info.layer, "distance_px": d})
+    };
+    Ok(json!({
+        "at": [cx, cy],
+        "size": [w, h],
+        "tolerance_px": tol,
+        "hit": found.first().map(describe),
+        "near": found.iter().take(5).map(describe).collect::<Vec<_>>(),
+        "fit": out.json["fit"],
+    }))
 }

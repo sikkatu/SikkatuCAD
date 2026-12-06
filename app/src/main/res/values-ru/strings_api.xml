@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="api_menu_row">API для агентов</string>
+    <string name="api_title">API для агентов</string>
+    <string name="api_intro">Позволяет программе на этом телефоне (ИИ-агенту в Termux или PRoot, скрипту, adb) пользоваться функциями CAD: читать IFC или чертёж, искать элементы, получать картинку вида. Пока вы не включите, всё выключено, ничего не уходит с телефона, и каждый вызов требует токен ниже.</string>
+    <string name="api_http_title">HTTP-сервер</string>
+    <string name="api_http_switch">HTTP на 127.0.0.1:%1$d</string>
+    <string name="api_http_hint">Слушает только этот телефон (из сети недоступен). Работает при выключенном экране, пока показано уведомление; выключайте, когда не нужен.</string>
+    <string name="api_port_change">Сменить порт</string>
+    <string name="api_port_range">Число от %1$d до %2$d.</string>
+    <string name="api_port_bad">Это неверный порт.</string>
+    <string name="api_intent_title">Intent</string>
+    <string name="api_intent_switch">Принимать вызовы Intent</string>
+    <string name="api_intent_hint">Для adb и Termux (am broadcast). Токен передаётся в extra вызова.</string>
+    <string name="api_token_title">Токен</string>
+    <string name="api_copy">Копировать</string>
+    <string name="api_copied">Скопировано</string>
+    <string name="api_regenerate">Новый токен</string>
+    <string name="api_regenerate_confirm">Старый токен сразу перестанет работать. Программам нужно выдать новый.</string>
+    <string name="api_example_title">Примеры</string>
+    <string name="api_dir_line">Папка файлов API: %1$s</string>
+    <string name="api_start_failed">HTTP-сервер не запустился: %1$s</string>
+    <string name="api_channel">Сервер API</string>
+    <string name="api_notification_title">API SikkatuCAD включён</string>
+    <string name="api_notification_text">HTTP на 127.0.0.1:%1$d</string>
+    <string name="api_stop">Остановить</string>
+</resources>

@@ -9,6 +9,9 @@
 //   cadtool viewset FILE SET [options]        a contact sheet of views
 //   cadtool get     FILE GUID                 properties of one element
 //   cadtool call    FILE 'JSON' [--out F]     any operation of cb_call
+//   cadtool bbox    FILE [filters]            box of the whole scene or of a part (see below)
+//   cadtool units   FILE                      the unit and the real size in metres, with a verdict
+//   cadtool pick    FILE X,Y [view options]   the element under a pixel of the picture `view` would draw
 //
 // view options:
 //   --preset NAME            top front back left right iso_ne iso_nw iso_se iso_sw walk
@@ -18,8 +21,12 @@
 //   --storey NAME            --classes IfcWall,IfcSlab      --selector 'IfcWall, Pset_WallCommon.IsExternal=TRUE'
 //   --hide GUID,GUID         --isolate GUID,GUID  --highlight GUID,GUID[:#ff3b30]
 //   --color-by class|storey|model|none|property:Pset.Name
+//   --fit auto|all           auto (default): frame the main part of a drawing with far-away objects;
+//                            all: the full extents
 //   --request JSON           a whole request; the options above override it
 //   --ids-out FILE           raw u32 LE id buffer      --pick X,Y   the element under a pixel
+// bbox filters: --guid G  --selector S  --class C  --layer L  --storey S   (they combine)
+// pick: --tolerance PIXELS (default 3)
 // viewset: SET is overview | plans | orbit | sections; --frames N  --start DEG  --elevation DEG
 //   --wobble DEG (orbit), --axis x|y|z  --count N (sections), --size WxH (per frame),
 //   plus the filter / colour options of view.
@@ -207,6 +214,27 @@ fn build_request(op: &str, o: &Opts) -> Value {
     if o.has("--labels") {
         req["labels"] = json!(true);
     }
+    if let Some(v) = o.get("--fit") {
+        req["fit"] = json!(v);
+    }
+    for (flag, key) in [("--guid", "guid"), ("--class", "class"), ("--layer", "layer")] {
+        if let Some(v) = o.get(flag) {
+            req[key] = json!(v);
+        }
+    }
+    if let Some(v) = o.get("--selector") {
+        if op == "bbox" {
+            req["selector"] = json!(v);
+        }
+    }
+    if let Some(v) = o.get("--storey") {
+        if op == "bbox" {
+            req["storey"] = json!(v);
+        }
+    }
+    if let Some(v) = o.get("--tolerance") {
+        req["tolerance"] = json!(v.parse::<u64>().unwrap_or_else(|_| usage("--tolerance must be a whole number")));
+    }
     for (flag, key) in [("--frames", "frames"), ("--count", "count")] {
         if let Some(v) = o.get(flag) {
             req[key] = json!(v.parse::<u64>().unwrap_or_else(|_| usage(&format!("{flag} must be a whole number"))));
@@ -283,27 +311,15 @@ fn run_view(s: &Session, op: &str, o: &Opts) {
 }
 
 fn info(s: &Session) {
-    match s.call(&json!({"op": "info"})) {
-        Ok(v) => print_json(&v),
-        Err(e) if e.starts_with("not_supported_for_format") => {
-            // A drawing: summarise the scene instead of listing every primitive.
-            let sc = s.call(&json!({"op": "scene"})).unwrap_or_else(|e| fail(e));
-            print_json(&json!({
-                "format": "drawing",
-                "counts": sc["counts"], "unsupported": sc["unsupported"], "units": sc["units"],
-                "bounds": sc["bounds"], "layers": sc["layers"].as_array().map(|l| l.len()),
-                "primitives": sc["prims"].as_array().map(|p| p.len()), "truncated": sc["truncated"],
-            }));
-        }
-        Err(e) => fail(e),
-    }
+    // IFC models and drawings both answer `info` (phase 5).
+    print_json(&s.call(&json!({"op": "info"})).unwrap_or_else(|e| fail(e)));
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() < 2 {
         eprintln!(
-            "usage:\n  cadtool info FILE\n  cadtool report FILE\n  cadtool view FILE [--preset iso_ne] [--out a.png] [--size 1024x768] [--section z=1.2] [--color-by class] ...\n  cadtool viewset FILE overview|plans|orbit|sections [--out sheet.png]\n  cadtool get FILE GUID\n  cadtool call FILE 'JSON' [--out FILE]\nsee the header of src/bin/cadtool.rs for every option"
+            "usage:\n  cadtool info FILE\n  cadtool report FILE\n  cadtool view FILE [--preset iso_ne] [--out a.png] [--size 1024x768] [--section z=1.2] [--color-by class] ...\n  cadtool viewset FILE overview|plans|orbit|sections [--out sheet.png]\n  cadtool get FILE GUID\n  cadtool call FILE 'JSON' [--out FILE]\n  cadtool bbox FILE [--selector S] [--class C] [--layer L] [--storey S] [--guid G]\n  cadtool units FILE\n  cadtool pick FILE X,Y [view options]\nsee the header of src/bin/cadtool.rs for every option"
         );
         exit(2);
     }
@@ -326,6 +342,19 @@ fn main() {
         "get" => {
             let guid = args.get(2).unwrap_or_else(|| usage("get needs a GUID"));
             print_json(&s.call(&json!({"op": "get", "guid": guid})).unwrap_or_else(|e| fail(e)));
+        }
+        "bbox" => {
+            let req = build_request("bbox", &Opts::parse(&args[2..]));
+            print_json(&s.call(&req).unwrap_or_else(|e| fail(e)));
+        }
+        "units" => print_json(&s.call(&json!({"op": "units_report"})).unwrap_or_else(|e| fail(e))),
+        "pick" => {
+            let xy = args.get(2).unwrap_or_else(|| usage("pick needs X,Y"));
+            let (x, y) = xy.split_once(',').unwrap_or_else(|| usage("pick needs X,Y"));
+            let n = |t: &str| t.trim().parse::<f64>().unwrap_or_else(|_| usage("pick needs X,Y"));
+            let mut req = build_request("pick", &Opts::parse(&args[3..]));
+            req["at"] = json!([n(x), n(y)]);
+            print_json(&s.call(&req).unwrap_or_else(|e| fail(e)));
         }
         "call" => {
             let j = args.get(2).unwrap_or_else(|| usage("call needs a JSON request"));

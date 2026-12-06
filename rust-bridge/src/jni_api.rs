@@ -148,3 +148,49 @@ pub extern "system" fn Java_com_sikkatu_sikkatucad_CadBridge_cbCallBytes<'local>
     crate::cb_free_bytes(buf);
     out
 }
+
+// Phase 5: the global API entry (files by name, HTTP-style status), used by the Intent and HTTP transports.
+#[no_mangle]
+pub extern "system" fn Java_com_sikkatu_sikkatucad_CadBridge_cbApiSetDir<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    path: JString<'local>,
+) -> jstring {
+    let c = jstr_to_c(&mut env, &path);
+    let ptr = crate::api_global::cb_api_set_dir(c.as_ptr());
+    ret(&mut env, ptr)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sikkatu_sikkatucad_CadBridge_cbApi<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    request: JString<'local>,
+    allow_path: jni::sys::jboolean,
+) -> jstring {
+    let c = jstr_to_c(&mut env, &request);
+    let ptr = crate::api_global::cb_api_call(c.as_ptr(), allow_path as i32);
+    ret(&mut env, ptr)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sikkatu_sikkatucad_CadBridge_cbApiBytes<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    request: JString<'local>,
+    allow_path: jni::sys::jboolean,
+) -> jni::sys::jbyteArray {
+    let c = jstr_to_c(&mut env, &request);
+    let buf = crate::api_global::cb_api_call_bytes(c.as_ptr(), allow_path as i32);
+    let slice = if buf.ptr.is_null() || buf.len == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(buf.ptr, buf.len) }
+    };
+    let out = env
+        .byte_array_from_slice(slice)
+        .map(|a| a.into_raw())
+        .unwrap_or(std::ptr::null_mut());
+    crate::cb_free_bytes(buf);
+    out
+}

@@ -383,7 +383,7 @@ Only visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names ar
     <string name="ui_hint_undo">Remove last point</string>
     <string name="ui_hint_reset">Reset current measurement</string>
     <string name="ui_about_title">SikkatuCAD</string>
-    <string name="ui_about_text">Drawing text editor and translator. Open and view DXF/DWG, translate labels between any languages, save drawings. Everything runs locally - no internet access.</string>
+    <string name="ui_about_text">Drawing text editor and translator. Open and view DXF/DWG, translate labels between any languages, save drawings. Everything runs locally - the app makes no internet connections.</string>
     <string name="ui_links_title">Links</string>
     <string name="ui_link_github">GitHub (source code)</string>
     <string name="ui_link_tg_channel">Telegram channel</string>
