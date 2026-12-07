@@ -20,7 +20,7 @@ use std::sync::Mutex;
 use serde_json::{json, Value};
 
 use crate::view::ApiErr;
-use crate::{cstr_to_string, file_stamp, open_path, save_drawing, tick, with_sessions, ByteBuf, Doc, Session};
+use crate::{cstr_to_string, file_stamp, open_path, tick, with_sessions, ByteBuf, Doc, Session};
 
 /// Version of the request/reply contract (docs/API.md). `health` reports it.
 pub const API_LEVEL: u32 = 1;
@@ -51,8 +51,8 @@ pub fn status_of(code: &str) -> u16 {
         "unauthorized" => 401,
         "disabled" | "forbidden" => 403,
         "no_session" | "not_found" => 404,
-        "not_supported_for_format" | "model_broken" => 422,
-        _ => 500, // io, internal, anything unknown
+        "not_supported_for_format" | "model_broken" | "edit_failed" | "lossy_save" => 422,
+        _ => 500, // io, internal, save_mismatch, anything unknown
     }
 }
 
@@ -67,7 +67,7 @@ pub fn is_safe_name(n: &str) -> bool {
 }
 
 /// `"file"` (a name in the API directory) or `"path"` (absolute; only when the transport allows it).
-fn resolve_path(v: &Value, allow_path: bool) -> Result<String, ApiErr> {
+pub(crate) fn resolve_path(v: &Value, allow_path: bool) -> Result<String, ApiErr> {
     if let Some(p) = v.get("path") {
         let p = p.as_str().ok_or_else(|| err("bad_args", "\"path\" must be a string"))?;
         if !allow_path {
@@ -204,7 +204,7 @@ fn session_json(id: u64, s: &Session) -> Value {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    json!({"session": id, "format": s.source_format, "file": name, "auto": s.auto})
+    json!({"session": id, "format": s.source_format, "file": name, "auto": s.auto, "rev": s.edit.rev, "unsaved": s.edit.unsaved()})
 }
 
 // ---------------------------------------------------------------- running one op
@@ -219,45 +219,14 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
         .ok_or_else(|| err("bad_args", "missing \"op\" field"))?;
     session.used = tick();
     if matches!(op, "save" | "save_as_dxf" | "save_as_dwg") {
-        return save_op(session, op, &v, allow_path);
+        return crate::edit::save(session, op, &v, allow_path, v.get("session").is_some());
+    }
+    if matches!(op, "edit" | "edit_batch" | "undo" | "redo" | "history") {
+        return crate::edit::run(session, op, &v);
     }
     match &session.doc {
         Doc::Cad(doc) => crate::api::dispatch(request, session_id, doc),
         Doc::Ifc(doc) => doc.dispatch(request, session_id),
-    }
-}
-
-/// `save` (in the source format), `save_as_dxf`, `save_as_dwg`: the target is `"file"` (API directory) or an
-/// absolute `"path"` where the transport allows it.
-fn save_op(session: &mut Session, op: &str, v: &Value, allow_path: bool) -> Result<Value, ApiErr> {
-    // No directories are made on the way: an impossible path is an `io` error (the API directory exists already).
-    let path = resolve_path(v, allow_path)?;
-    let source = session.source_format;
-    match (&mut session.doc, op) {
-        (Doc::Ifc(doc), "save") => {
-            let mut r = v.clone();
-            r["path"] = json!(path);
-            doc.dispatch(&r.to_string(), 0)
-        }
-        (Doc::Ifc(_), _) => Err(err(
-            "not_supported_for_format",
-            "save_as_dxf / save_as_dwg are for drawings; an IFC model is written with op save",
-        )),
-        (Doc::Cad(doc), _) => {
-            let as_dwg = match op {
-                "save_as_dwg" => true,
-                "save_as_dxf" => false,
-                _ => source == "dwg",
-            };
-            save_drawing(doc, &path, as_dwg).map_err(|e| err("io", e))?;
-            let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            Ok(json!({
-                "saved": path,
-                "format": if as_dwg { "dwg" } else { "dxf" },
-                "bytes": bytes,
-                "note": if as_dwg { "DWG writing is experimental: check the result in a CAD program" } else { "" },
-            }))
-        }
     }
 }
 
@@ -270,6 +239,7 @@ fn save_op(session: &mut Session, op: &str, v: &Value, allow_path: bool) -> Resu
 pub const API_OPS: &[&str] = &[
     "ping", "info", "scene", "tree", "get", "find", "validate", "mesh_report", "bbox", "pick", "units_report",
     "view", "view_set", "mesh_buffers", "glb", "extract_texts", "apply_texts", "save", "save_as_dxf", "save_as_dwg",
+    "edit", "edit_batch", "undo", "redo", "history",
 ];
 
 fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
@@ -340,7 +310,19 @@ pub fn call(request: &str, allow_path: bool) -> (u16, String) {
         .unwrap_or_else(|_| Err(err("internal", "panic in the API core")));
     match res {
         Ok(data) => (200, json!({"ok": true, "data": data}).to_string()),
-        Err((code, msg)) => (status_of(&code), json!({"ok": false, "error": {"code": code, "msg": msg}}).to_string()),
+        Err((code, msg)) => {
+            let mut e = json!({"code": code, "msg": msg});
+            // `edit_failed` from a batch carries the number of the failing edit: "#2: not_found: ..."
+            if code == "edit_failed" {
+                if let Some((idx, tail)) = msg.strip_prefix('#').and_then(|r| r.split_once(": ")) {
+                    if let Ok(i) = idx.parse::<usize>() {
+                        e["index"] = json!(i);
+                        e["msg"] = json!(tail);
+                    }
+                }
+            }
+            (status_of(&code), json!({"ok": false, "error": e}).to_string())
+        }
     }
 }
 
