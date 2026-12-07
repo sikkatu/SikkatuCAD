@@ -6,6 +6,12 @@ package com.sikkatu.sikkatucad
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
+import org.json.JSONObject
+import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.ScrollView
+import android.widget.Button
+import android.os.Looper
+import android.os.Handler
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -79,6 +85,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         binding.btnFitAll.setOnClickListener { binding.glView.fitAll() }
         binding.btnAgentView.setOnClickListener { showAgentView() }
         binding.btnFps.setOnClickListener { runFpsTest() }
+        val edit = Button(this).apply {
+            text = getString(R.string.ifc_tools)
+            setTextColor(getColor(R.color.textOnDark))
+            visibility = View.GONE
+            setOnClickListener { showEditTools() }
+        }
+        editButton = edit
+        binding.topBar.addView(edit)
         binding.btnCloseProps.setOnClickListener { clearSelection() }
         binding.sectionSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
@@ -120,6 +134,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
 
     override fun onDestroy() {
         super.onDestroy()
+        pollHandler.removeCallbacks(pollAgent)
         // Closed on the worker, behind anything still running with the session.
         val sid = session
         val tmp = tempFile
@@ -152,6 +167,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
             return
         }
         loaded = l
+        if (l.kind == "ifc") attachEditor()
         binding.glView.setModel(l.mesh)
         binding.btnFitAll.visibility = if (l.mesh.hasOutliers) View.VISIBLE else View.GONE
         updateStats()
@@ -184,7 +200,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
     }
 
     /** The user leaves the viewer himself: the main screen must not bring it back (see [ViewerMemory]). */
-    private fun leave() {
+    private fun leave() = guardLeave { leaveNow() }
+
+    private fun leaveNow() {
         ViewerMemory.closedByUser()
         finish()
     }
@@ -199,6 +217,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         binding.btnFitAll.isEnabled = enabled
         binding.btnAgentView.isEnabled = enabled
         binding.btnFps.isEnabled = enabled
+        editButton?.isEnabled = enabled
     }
 
     override fun onGlError(message: String) {
@@ -298,6 +317,307 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+    // ------------------------------------------------------------------ editing of the model (phase 6A)
+    // Every change is an `edit` request on the session (IfcEditor); the 3D model is rebuilt from it afterwards.
+
+    private var ifcEditor: IfcEditor? = null
+    private var editButton: Button? = null
+
+    /** Changed here (or by an agent) and not yet written to a file the user chose. */
+    private var dirty = false
+
+    /** The bytes written to the cache are the model: a successful write by the user clears [dirty]. */
+    private var savingModel = false
+
+    @Volatile private var lastRev = 0L
+    private val pollHandler = Handler(Looper.getMainLooper())
+    private val pollAgent = object : Runnable {
+        override fun run() {
+            val ed = ifcEditor ?: return
+            worker.execute {
+                val st = ed.status().getOrNull()
+                if (st != null && ifcEditor === ed && st.rev != lastRev) {
+                    lastRev = st.rev
+                    val fresh = Viewer3dLoader.load(session).getOrNull()
+                    if (fresh != null) {
+                        runOnUiThread {
+                            if (!isDestroyed) {
+                                dirty = true
+                                applyEdited(fresh)
+                                showBanner(getString(R.string.ed_agent_changed))
+                            }
+                        }
+                    }
+                }
+            }
+            pollHandler.postDelayed(this, 1000)
+        }
+    }
+
+    private val saveModel = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val bytes = pendingModelBytes
+        if (uri == null || bytes == null) return@registerForActivityResult
+        worker.execute {
+            val done = runCatching {
+                contentResolver.openOutputStream(uri).use { out ->
+                    requireNotNull(out) { getString(R.string.ui_cannot_read) }
+                    out.write(bytes)
+                }
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                done.onSuccess {
+                    if (savingModel) {
+                        dirty = false
+                        savingModel = false
+                    }
+                    pendingModelBytes = null
+                    showBanner(getString(R.string.s0039))
+                }.onFailure { showBanner(getString(R.string.ed_save_failed, it.message ?: "")) }
+            }
+        }
+    }
+    private var pendingModelBytes: ByteArray? = null
+
+    /** An IFC model is on the screen: the edit button appears, agents may see the session, their edits are watched. */
+    private fun attachEditor() {
+        val sid = session
+        if (sid <= 0L) return
+        val ed = IfcEditor(sid)
+        ifcEditor = ed
+        lastRev = 0L
+        editButton?.visibility = View.VISIBLE
+        worker.execute { ed.share() }
+        pollHandler.postDelayed(pollAgent, 1000)
+    }
+
+    /** A model (rebuilt after an edit) replaces the one on the screen. */
+    private fun applyEdited(l: Viewer3dLoader.Loaded) {
+        loaded = l
+        clearSelection()
+        binding.glView.setModel(l.mesh)
+        updateStats()
+        sectionLoWorld = l.mesh.centre[2] + l.mesh.lo[2]
+        sectionHiWorld = l.mesh.centre[2] + l.mesh.hi[2]
+        applySection(binding.sectionSeek.progress)
+        setControlsEnabled(!l.mesh.isEmpty)
+    }
+
+    private fun runEdit(label: String, block: (IfcEditor) -> Result<JSONObject>) {
+        val ed = ifcEditor ?: return
+        setControlsEnabled(false)
+        worker.execute {
+            val outcome = block(ed).mapCatching { reply ->
+                lastRev = reply.optLong("rev", lastRev)
+                Viewer3dLoader.load(session).getOrThrow()
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                outcome.onSuccess {
+                    dirty = true
+                    applyEdited(it)
+                    showBanner(getString(R.string.ed_done, label))
+                }.onFailure {
+                    setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                    showBanner(DrawingEditor.message(it))
+                }
+            }
+        }
+    }
+
+    private fun selectedGuid(): String? = loaded?.mesh?.guidOf(selectedId)
+
+    private fun askIfc(title: String, fields: List<FormField>, okLabel: String = getString(R.string.ed_apply), onOk: (JSONObject) -> Unit) {
+        val form = EditForm(this, fields)
+        val scroll = ScrollView(this).apply { addView(form.view) }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(scroll)
+            .setPositiveButton(okLabel) { _, _ ->
+                form.collect()
+                    .onSuccess { onOk(it) }
+                    .onFailure { showBanner(getString(R.string.ed_bad_number, it.message ?: "")) }
+            }
+            .setNegativeButton(getString(R.string.s0134), null)
+            .show()
+    }
+
+    private fun num(key: String, label: Int, initial: String) = FormField(key, getString(label), FormField.Kind.NUMBER, initial)
+    private fun pt(key: String, label: Int, initial: String) = FormField(key, getString(label), FormField.Kind.POINT, initial)
+    private fun pt3(key: String, label: Int, initial: String) = FormField(key, getString(label), FormField.Kind.POINT3, initial)
+    private fun txt(key: String, label: Int, initial: String) = FormField(key, getString(label), FormField.Kind.TEXT, initial)
+
+    private fun showEditTools() {
+        val ed = ifcEditor ?: return
+        val guid = selectedGuid()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), 0)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ifc_tools_title))
+            .setView(ScrollView(this).apply { addView(box) })
+            .setNegativeButton(getString(R.string.ed_close), null)
+            .create()
+        fun row(label: String, block: () -> Unit) {
+            box.addView(TextView(this).apply {
+                text = label
+                textSize = 16f
+                setPadding(0, dp(12), 0, dp(12))
+                setOnClickListener {
+                    dialog.dismiss()
+                    block()
+                }
+            })
+        }
+        row(getString(R.string.ifc_add_storey)) { askStorey() }
+        row(getString(R.string.ifc_add_wall)) { askWall() }
+        row(getString(R.string.ifc_add_slab)) { askSlab() }
+        row(getString(R.string.ifc_add_column)) { askColumn() }
+        row(getString(R.string.ifc_add_beam)) { askBeam() }
+        if (guid != null) {
+            row(getString(R.string.ifc_add_opening)) { askOpening(guid, "add_opening", R.string.ifc_add_opening) }
+            row(getString(R.string.ifc_add_door)) { askOpening(guid, "add_door", R.string.ifc_add_door) }
+            row(getString(R.string.ifc_add_window)) { askOpening(guid, "add_window", R.string.ifc_add_window) }
+            row(getString(R.string.ed_move)) { askMove(guid) }
+            row(getString(R.string.ed_rotate)) { askRotate(guid) }
+            row(getString(R.string.ifc_clone)) { askClone(guid) }
+            row(getString(R.string.ifc_set_name)) { askRename(guid) }
+            row(getString(R.string.ifc_set_prop)) { askProp(guid) }
+            row(getString(R.string.ifc_retype)) { askRetype(guid) }
+            row(getString(R.string.ifc_assign_storey)) { askStoreyOf(guid) }
+            row(getString(R.string.ed_delete)) { runEdit(getString(R.string.ed_delete)) { it.edit(guid, "delete") } }
+        } else {
+            row(getString(R.string.ifc_select_first)) { }
+        }
+        row(getString(R.string.ed_undo)) { runEdit(getString(R.string.ed_undo)) { it.undo() } }
+        row(getString(R.string.ed_redo)) { runEdit(getString(R.string.ed_redo)) { it.redo() } }
+        row(getString(R.string.ifc_save)) { saveIfc(ed) }
+        dialog.show()
+    }
+
+    private fun askStorey() = askIfc(
+        getString(R.string.ifc_add_storey),
+        listOf(txt("name", R.string.ed_f_name, "Level"), num("elevation", R.string.ifc_f_elev, "3")),
+        getString(R.string.ed_add)
+    ) { p -> runEdit(getString(R.string.ifc_add_storey)) { it.edit(null, "add_storey", p) } }
+
+    private fun askWall() = askIfc(
+        getString(R.string.ifc_add_wall),
+        listOf(
+            pt("start", R.string.ifc_f_p1, "0, 0"), pt("end", R.string.ifc_f_p2, "5, 0"),
+            num("thickness", R.string.ifc_f_thickness, "0.2"), num("height", R.string.ifc_f_height, "3")
+        ),
+        getString(R.string.ed_add)
+    ) { p -> runEdit(getString(R.string.ifc_add_wall)) { it.edit(null, "add_wall", p) } }
+
+    private fun askSlab() = askIfc(
+        getString(R.string.ifc_add_slab),
+        listOf(
+            FormField("points", getString(R.string.ifc_f_outline), FormField.Kind.POINTS, "0, 0\n5, 0\n5, 4\n0, 4"),
+            num("thickness", R.string.ifc_f_thickness, "0.2")
+        ),
+        getString(R.string.ed_add)
+    ) { p -> runEdit(getString(R.string.ifc_add_slab)) { it.edit(null, "add_slab", p) } }
+
+    private fun askColumn() = askIfc(
+        getString(R.string.ifc_add_column),
+        listOf(
+            pt("at", R.string.ifc_f_at, "0, 0"), num("width", R.string.ifc_f_width, "0.3"),
+            num("depth", R.string.ifc_f_depth, "0.3"), num("height", R.string.ifc_f_height, "3"),
+            FormField("round", getString(R.string.ifc_f_round), FormField.Kind.FLAG, "false")
+        ),
+        getString(R.string.ed_add)
+    ) { p -> runEdit(getString(R.string.ifc_add_column)) { it.edit(null, "add_column", p) } }
+
+    private fun askBeam() = askIfc(
+        getString(R.string.ifc_add_beam),
+        listOf(
+            pt3("start", R.string.ifc_f_b1, "0, 0, 3"), pt3("end", R.string.ifc_f_b2, "5, 0, 3"),
+            num("width", R.string.ifc_f_width, "0.2"), num("depth", R.string.ifc_f_depth, "0.4")
+        ),
+        getString(R.string.ed_add)
+    ) { p -> runEdit(getString(R.string.ifc_add_beam)) { it.edit(null, "add_beam", p) } }
+
+    private fun askOpening(wall: String, action: String, title: Int) = askIfc(
+        getString(title),
+        listOf(
+            num("at", R.string.ifc_f_offset, "1"), num("width", R.string.ifc_f_width, "0.9"),
+            num("height", R.string.ifc_f_height, "2.1"), num("sill", R.string.ifc_f_sill, if (action == "add_window") "0.9" else "0")
+        ),
+        getString(R.string.ed_add)
+    ) { p -> runEdit(getString(title)) { it.edit(wall, action, p) } }
+
+    private fun askMove(guid: String) = askIfc(
+        getString(R.string.ed_move),
+        listOf(num("dx", R.string.ifc_f_dx, "0"), num("dy", R.string.ifc_f_dy, "0"), num("dz", R.string.ifc_f_dz, "0"))
+    ) { p -> runEdit(getString(R.string.ed_move)) { it.edit(guid, "move", p) } }
+
+    private fun askRotate(guid: String) = askIfc(
+        getString(R.string.ed_rotate),
+        listOf(num("deg", R.string.ed_deg, "90"), pt("about", R.string.ed_about, ""))
+    ) { p -> runEdit(getString(R.string.ed_rotate)) { it.edit(guid, "rotate", p) } }
+
+    private fun askClone(guid: String) = askIfc(
+        getString(R.string.ifc_clone),
+        listOf(
+            num("dx", R.string.ifc_f_dx, "1"), num("dy", R.string.ifc_f_dy, "0"), num("dz", R.string.ifc_f_dz, "0"),
+            FormField("count", getString(R.string.ed_count), FormField.Kind.INT, "1")
+        )
+    ) { p -> runEdit(getString(R.string.ifc_clone)) { it.edit(guid, "clone", p) } }
+
+    private fun askRename(guid: String) = askIfc(
+        getString(R.string.ifc_set_name),
+        listOf(txt("value", R.string.ed_f_name, ""))
+    ) { p -> runEdit(getString(R.string.ifc_set_name)) { it.edit(guid, "set_attr", p.put("name", "Name")) } }
+
+    private fun askProp(guid: String) = askIfc(
+        getString(R.string.ifc_set_prop),
+        listOf(txt("pset", R.string.ifc_f_pset, "Pset_Custom"), txt("name", R.string.ifc_f_prop, ""), txt("value", R.string.ifc_f_value, ""))
+    ) { p -> runEdit(getString(R.string.ifc_set_prop)) { it.edit(guid, "set_prop", p) } }
+
+    private fun askRetype(guid: String) = askIfc(
+        getString(R.string.ifc_retype),
+        listOf(txt("type_guid", R.string.ifc_f_type, ""))
+    ) { p -> runEdit(getString(R.string.ifc_retype)) { it.edit(guid, "retype", p) } }
+
+    private fun askStoreyOf(guid: String) = askIfc(
+        getString(R.string.ifc_assign_storey),
+        listOf(txt("storey_guid", R.string.ifc_f_storey, ""))
+    ) { p -> runEdit(getString(R.string.ifc_assign_storey)) { it.edit(guid, "assign_storey", p) } }
+
+    /** Write the model from the session to a cache file (the library reads it back and compares), then the user chooses where it goes. */
+    private fun saveIfc(ed: IfcEditor) {
+        val out = File(cacheDir, "viewer3d_out.ifc")
+        setControlsEnabled(false)
+        worker.execute {
+            val saved = ed.save(out.absolutePath).mapCatching { it to out.readBytes() }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                saved.onSuccess { (reply, bytes) ->
+                    pendingModelBytes = bytes
+                    savingModel = true
+                    showBanner(getString(R.string.ifc_saved_ok, reply.optInt("entities_after"), reply.optInt("guids")))
+                    saveModel.launch(((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) + ".ifc")
+                }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
+            }
+        }
+    }
+
+    private fun guardLeave(proceed: () -> Unit) {
+        if (!dirty) {
+            proceed()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ed_unsaved_title))
+            .setMessage(getString(R.string.ed_unsaved_text))
+            .setPositiveButton(getString(R.string.ed_leave)) { _, _ -> proceed() }
+            .setNegativeButton(getString(R.string.ed_stay), null)
+            .show()
+    }
 
     // ------------------------------------------------------------------ agent view and frame rate
 

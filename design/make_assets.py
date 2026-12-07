@@ -16,10 +16,17 @@ Sizes (px), per spec:
       108/162/216/324/432, subject fitted into a 66dp circle ->
       66/99/132/198/264 centered on the canvas; rest transparent
   play-icon-512.png : 512x512 (NOT bundled into the APK)
-  splash_icon.png : canvas 288dp -> 288/432/576/864/1152, subject fits into
-      192dp circle -> 192/288/384/576/768
-  ic_sikkatu_logo_large.png : width 200/300/400/600/800, height by source
-      aspect (start-screen logo)
+  splash_icon.png : the APP ICON (not the wide picture) in a circle, canvas
+      288dp -> 288/432/576/864/1152, circle 192dp -> 192/288/384/576/768.
+      Android 12+ shows a system splash that can only be an icon on a solid
+      colour (windowSplashScreenBackground); a 2:1 picture shrinks to a speck
+      there, which is what the first version did.
+  NOTE: design/source/app-icon.png is the 882x882 crop (x 290..1172, y 0..882) of splash.png that the
+      owner shipped on 2026-12-06 (commit 76951db). The mipmap-*/ic_launcher*.png files in the repo were put
+      there by hand from that artwork; their foreground layer is not what section 3 below produces, so after
+      running this script restore them with:  git checkout -- app/src/main/res/mipmap-*
+  start_banner.jpg : drawable-nodpi, 1440 px wide, the 2:1 picture of
+      design/source/splash.png for the start screen of the app (empty state)
 """
 import os
 from PIL import Image, ImageDraw, ImageStat
@@ -118,34 +125,28 @@ play_path = os.path.join(OUT_DESIGN, 'play-icon-512.png')
 play.save(play_path, 'PNG')
 print('  ', os.path.relpath(play_path, ROOT), '(store asset, not in APK)')
 
-# 4. Splash icon: 2:1 source, letterboxed inside the 192dp safe circle, no mask, no stretch
-SPLASH_DENSITIES = [  # folder, canvas px, picture width px
-    ('drawable-mdpi', 288, 172),
-    ('drawable-hdpi', 432, 258),
-    ('drawable-xhdpi', 576, 344),
-    ('drawable-xxhdpi', 864, 516),
-    ('drawable-xxxhdpi', 1152, 688),
+# 4. Splash icon: the app icon in a circle (the system splash is an icon on a solid colour)
+SPLASH_DENSITIES = [  # folder, canvas px, circle px
+    ('drawable-mdpi', 288, 192),
+    ('drawable-hdpi', 432, 288),
+    ('drawable-xhdpi', 576, 384),
+    ('drawable-xxhdpi', 864, 576),
+    ('drawable-xxxhdpi', 1152, 768),
 ]
-for folder, canvas_px, pic_w in SPLASH_DENSITIES:
-    pic_h = round(pic_w * SPLASH.height / SPLASH.width)
-    pic = SPLASH.resize((pic_w, pic_h), Image.LANCZOS).convert('RGBA')
+for folder, canvas_px, circle_px in SPLASH_DENSITIES:
+    subj = ICON.resize((circle_px, circle_px), Image.LANCZOS).convert('RGBA')
+    mask = Image.new('L', (circle_px * 4, circle_px * 4), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, circle_px * 4 - 1, circle_px * 4 - 1), fill=255)
+    subj.putalpha(mask.resize((circle_px, circle_px), Image.LANCZOS))
     canvas = Image.new('RGBA', (canvas_px, canvas_px), (0, 0, 0, 0))
-    canvas.paste(pic, ((canvas_px - pic_w) // 2, (canvas_px - pic_h) // 2))
+    canvas.paste(subj, ((canvas_px - circle_px) // 2, (canvas_px - circle_px) // 2), subj)
     path = os.path.join(density_dir(folder), 'splash_icon.png')
     canvas.save(path, 'PNG')
     print('  ', os.path.relpath(path, ROOT))
 
-# 5. Start-screen logo (width 200/300/400/600/800, height by source aspect)
-w, h = SPLASH.size
-aspect = h / w
-for folder, width in [
-    ('drawable-mdpi', 200), ('drawable-hdpi', 300), ('drawable-xhdpi', 400),
-    ('drawable-xxhdpi', 600), ('drawable-xxxhdpi', 800),
-]:
-    height = int(round(width * aspect))
-    logo = SPLASH.resize((width, height), Image.LANCZOS)
-    path = os.path.join(density_dir(folder), 'ic_sikkatu_logo_large.png')
-    logo.save(path, 'PNG')
-    print('  ', os.path.relpath(path, ROOT), f'({width}x{height})')
-
-# stale copy of the plain (non-density) logo: removed from res/drawable by caller
+# 5. Start-screen banner: one JPEG for every density (a photograph-like picture is far smaller as JPEG than as five PNGs)
+BANNER_W = 1440
+banner = SPLASH.resize((BANNER_W, round(BANNER_W * SPLASH.height / SPLASH.width)), Image.LANCZOS)
+path = os.path.join(density_dir('drawable-nodpi'), 'start_banner.jpg')
+banner.save(path, 'JPEG', quality=88, optimize=True, progressive=True)
+print('  ', os.path.relpath(path, ROOT), f'({banner.width}x{banner.height}, {os.path.getsize(path)} bytes)')

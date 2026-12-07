@@ -52,5 +52,5 @@
 
     <!-- Launcher / splash -->
     <color name="ic_launcher_background">#986549</color>
-    <color name="splash_background">#684533</color>
+    <color name="splash_background">#744B33</color>
 </resources>

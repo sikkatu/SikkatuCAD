@@ -5,8 +5,8 @@
     <string name="status_idle">等待打开图纸或工艺文件</string>
     <string name="no_file">未选择文件</string>
     <string name="open_file">打开</string>
-    <string name="empty_hint">移动端 CAD 看图与工艺预演</string>
-    <string name="empty_subtitle">打开 DXF / DWG 图纸。编辑和翻译标注文字、测量、导出。</string>
+    <string name="empty_hint">CAD / BIM 编辑器</string>
+    <string name="empty_subtitle">打开、绘制并编辑 DXF、DWG 和 IFC。测量、翻译标注、导出。</string>
     <string name="action_file">文件</string>
     <string name="action_layers">视图</string>
     <string name="action_measure">工具</string>

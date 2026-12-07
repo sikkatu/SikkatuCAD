@@ -5,8 +5,8 @@
     <string name="status_idle">Waiting for a drawing or process file</string>
     <string name="no_file">No file selected</string>
     <string name="open_file">Open</string>
-    <string name="empty_hint">Mobile CAD Viewer</string>
-    <string name="empty_subtitle">Open DXF / DWG construction drawings. Edit and translate text labels, measure, export.</string>
+    <string name="empty_hint">CAD &amp; BIM editor</string>
+    <string name="empty_subtitle">Open, draw and edit DXF, DWG and IFC. Measure, translate labels, export.</string>
     <string name="action_file">Files</string>
     <string name="action_layers">View</string>
     <string name="action_measure">Tools</string>

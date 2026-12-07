@@ -224,6 +224,48 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
     if matches!(op, "edit" | "edit_batch" | "undo" | "redo" | "history") {
         return crate::edit::run(session, op, &v);
     }
+    if matches!(op, "add" | "pick_at") && matches!(session.doc, Doc::Ifc(_)) {
+        return Err(err(
+            "not_supported_for_format",
+            format!("op {op} is for drawings: an IFC model is picked in the 3D view and gets elements through edit (add_*)"),
+        ));
+    }
+    match op {
+        // Phase 6A. `add` is `edit` with the action `add`: {"op":"add","type":"LINE","layer":"0","params":{geom}}
+        "add" => {
+            let req = json!({
+                "op": "edit", "action": "add",
+                "params": {
+                    "type": v.get("type"), "layer": v.get("layer"), "aci": v.get("aci"), "rgb": v.get("rgb"),
+                    "geom": v.get("params").or_else(|| v.get("geom")),
+                },
+            });
+            let mut out = crate::edit::run(session, "edit", &req)?;
+            if let Some(h) = out.get("h").cloned() {
+                out["ok"] = json!(true);
+                out["h"] = h;
+            }
+            return Ok(out);
+        }
+        // The cheap question an app asks every second: has the document changed under me?
+        "status" => {
+            return Ok(json!({
+                "session": session_id,
+                "format": session.source_format,
+                "rev": session.edit.rev,
+                "unsaved": session.edit.unsaved(),
+                "can_undo": session.edit.can_undo(),
+                "can_redo": session.edit.can_redo(),
+            }));
+        }
+        // Make a session of the app's screen visible to the agent (`sessions`, `session` in requests).
+        "share" => {
+            session.api = true;
+            session.auto = false;
+            return Ok(json!({"session": session_id, "shared": true, "rev": session.edit.rev}));
+        }
+        _ => {}
+    }
     match &session.doc {
         Doc::Cad(doc) => crate::api::dispatch(request, session_id, doc),
         Doc::Ifc(doc) => doc.dispatch(request, session_id),
@@ -240,6 +282,8 @@ pub const API_OPS: &[&str] = &[
     "ping", "info", "scene", "tree", "get", "find", "validate", "mesh_report", "bbox", "pick", "units_report",
     "view", "view_set", "mesh_buffers", "glb", "extract_texts", "apply_texts", "save", "save_as_dxf", "save_as_dwg",
     "edit", "edit_batch", "undo", "redo", "history",
+    // Phase 6A
+    "add", "pick_at", "status", "share",
 ];
 
 fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
@@ -263,6 +307,19 @@ fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
             items.sort_by_key(|x| x.0);
             items.into_iter().map(|x| x.1).collect::<Vec<_>>()
         })})),
+        "new_dxf" => {
+            // a drawing from nothing: {"op":"new_dxf","units":"mm"}; the app and the agent save it with save_as_dxf / save_as_dwg
+            let doc = crate::draw_ops::new_document(&v)?;
+            make_room()?;
+            let id = crate::new_cad_session(doc);
+            with_sessions(|m| {
+                if let Some(s) = m.get_mut(&id) {
+                    s.api = true;
+                    s.auto = false;
+                }
+            });
+            Ok(json!({"session": id, "format": "dxf", "rev": 0, "unsaved": true}))
+        }
         "open" => {
             let (id, reused) = open_named(&v, allow_path, false)?;
             let mut out = with_sessions(|m| m.get(&id).map(|s| session_json(id, s))).unwrap_or_else(|| json!({"session": id}));

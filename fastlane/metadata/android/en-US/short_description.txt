@@ -1,1 +1,1 @@
-Offline DWG/DXF viewer and editor with a 3D viewer for IFC models
+Offline CAD & BIM editor: draw and edit DWG, DXF and IFC

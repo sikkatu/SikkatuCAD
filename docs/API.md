@@ -77,6 +77,9 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
 | `health` | | `{api, version, sessions, max_sessions}` | yes | yes |
 | `open` | `file` | `{session, format, file, auto, reused}` | yes | yes |
 | `sessions` | | `{sessions: [{session, format, file, auto, rev, unsaved}]}` | yes | yes |
+| `new_dxf` | `units` (`mm` by default; `cm`, `m`, `in`, `ft`, `unitless` ...) | `{session, format: "dxf", rev: 0, unsaved: true}`: a drawing from nothing, save it with `save_as_dxf` or `save_as_dwg` | no | yes |
+| `status` | `session` | `{session, format, rev, unsaved, can_undo, can_redo}`: the cheap poll (does not read the document) | yes | yes |
+| `share` | `session` | `{session, shared: true, rev}`: makes a session that the app opened for its own screen visible to the API (`sessions`) | yes | yes |
 | `close` | `session` | `{closed}` | yes | yes |
 | `close_all` | | `{closed: [ids]}` | yes | yes |
 | `info` | | what is in the file (IFC: schema, classes, storeys, unit; drawing: units, layers, entity classes, bounds, warnings) | yes | yes |
@@ -107,7 +110,8 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
 |---|---|---|---|---|
 | `scene` | | the flat list of drawable elements | yes | yes |
 | `tree` | | spatial tree: project, site, building, storeys, elements | yes | no |
-| `get` | `guid` | all attributes, properties and quantities of one element | yes | no |
+| `get` | `guid` (IFC) or `handle` (drawing) | IFC: all attributes, properties and quantities of one element. Drawing: `{h, g, ty, layer, color, linetype, lineweight, geom, geom_editable, bbox}`; `geom` has the keys that `set_geom` takes | yes | yes |
+| `pick_at` | `x`, `y`, `tol` (drawing units, greater than 0), `skip_layers?` | `{hits:[{h, g, ty, layer, dist, bbox}]}`: the entities within `tol` of the point, nearest first, at most 10; a block's content answers as its INSERT. (`pick` is the pixel pick of a view; `pick_at` works in drawing units) | no | yes |
 | `find` | `selector`, `limit` (default 1000) | `{total, returned, items:[{guid, class, name, ...}]}` | yes | no |
 | `bbox` | filters (below) | `{bbox:[x0,y0,z0,x1,y1,z1], size, center, count, unit, core_bbox?, far_elements?}` | yes | yes |
 | `pick` | the `view` parameters, `at:[x,y]`, `tolerance` (pixels, default 3, at most 20) | `{at, size, hit, near:[...]}`: the element under that pixel | yes | yes |
@@ -149,6 +153,7 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `op` | Parameters | Reply |
 |---|---|---|
 | `edit` | `target`, `action`, `params`, `validate` (default `true`) | `{applied, changed, created, deleted, rev, unsaved, validate?, warning_level?}` and what the action reports |
+| `add` | `type`, `layer?`, `params` | a new entity (drawing): `{h, created, layer, type, rev, unsaved}`; see *Drawing actions* below. The same as `edit` with `action: "add"` and `params: {type, layer?, geom}` | no | yes |
 | `edit_batch` | `edits: [{target, action, params}, ...]` (at most 1000), `atomic` (default `true`), `validate` | the same, plus `results: [{ok, ...}]`, one per edit |
 | `undo` | | `{rev, undone, changed, created, deleted, unsaved, can_undo, can_redo}` |
 | `redo` | | the same with `redone` |
@@ -182,7 +187,17 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `delete` | | removes the element with what only exists for it: the openings of a wall, the opening of a window, the parts of an aggregate, relationships left empty, property sets nobody else uses. Types, materials, units and the owner history stay. Spatial structure (site, building, storey, space) and the project are refused |
 | `retype` | `type_guid` | gives the element another type (`IfcRelDefinesByType`) |
 | `assign_storey` | `storey_guid` | puts the element on another storey (`IfcRelContainedInSpatialStructure`); the placement is **not** changed |
-| `add_wall`, `add_slab`, `add_opening` | | `not_supported_for_format` (creating elements is not in this version) |
+| `add_storey` | `name`, `elevation`, `building`? | a new `IfcBuildingStorey` (no `target`) |
+| `add_wall` | `start:[x,y]`, `end:[x,y]`, `thickness`, `height`, `z`?, `name`?, `storey`? | a straight wall in world coordinates (no `target`); `storey` is a GlobalId, default the first storey |
+| `add_slab` | `points:[[x,y],...]`, `thickness`, `z`?, `name`?, `storey`? | a slab over the outline (no `target`) |
+| `add_column` | `at:[x,y]`, `width`, `depth`, `height`, `z`?, `round`?, `name`?, `storey`? | a column; `round: true` makes a circle of diameter `width` (no `target`) |
+| `add_beam` | `start:[x,y,z]`, `end:[x,y,z]`, `width`, `depth`, `name`?, `storey`? | a beam between two points (no `target`) |
+| `add_opening`, `add_door`, `add_window` | `at`, `width`, `height`, `sill`? | `target` is a wall: a void in it (and the door or window that fills it); `at` is the distance along the wall from its start to the centre; the default `sill` is 0 (a window: 0.9) |
+| `clone` | `dx`, `dy`, `dz`?, `count`? | copies of an element (up to 500) with its openings and what fills them; the copies get new GlobalIds |
+
+A new element is a plain extruded solid, which every IFC viewer shows. Every record is checked against the release the
+file declares (IFC2X3, IFC4, IFC4X3): a batch is all or nothing, so the model stays valid. `undo` takes a new element back
+and the saved file is the same as before it.
 
 **Drawing actions** (`target` = handle):
 
@@ -196,6 +211,33 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `set_text` | `text` | text of a TEXT, MTEXT, attribute or attribute definition |
 | `delete` | | removes the entity |
 | `set_xdata_guid` | `guid` | writes an identity for other programs: extended data of the application `SKT` |
+| `set_geom` | the keys of `geom` that change (`get` shows them): `start`, `end` (LINE); `center`, `radius` (CIRCLE); `center`, `radius`, `a0`, `a1` (ARC, degrees); `pts` `[[x,y,bulge?],...]`, `closed`, `elevation` (LWPOLYLINE); `at`, `height`, `rot` (TEXT; MTEXT also `width`); `at` (POINT); `center`, `major`, `ratio`, `a0`, `a1` (ELLIPSE) | changes the geometry of one entity. Only entities in the XY plane (normal +Z); other types are `not_supported_for_format` |
+| `clone` | `dx`, `dy`, `dz`?, `count`? (1..500) | `count` copies, each one offset further; `created` lists the new handles. A copy never carries the `SKT` identity of the original |
+| `mirror` | `p1:[x,y]`, `p2:[x,y]`, `keep`? (default `false`) | mirrors about the line through `p1` and `p2`; with `keep` the original stays and the mirror image is a new entity |
+| `explode` | | replaces the entity by the simpler parts the library splits it into (a polyline into lines and arcs); `created` lists them. An entity that cannot be split is `not_supported_for_format` |
+| `set_linetype` | `name` (`ByLayer` for the layer's own) | sets the linetype |
+| `set_lineweight` | `value` in 1/100 mm (`-1` by layer) | sets the lineweight |
+| `add_layer` | `name`, `aci` or `rgb`?, `linetype`?, `lineweight`? | makes a layer (no `target`) |
+| `set_layer_props` | `name`, `visible`?, `frozen`?, `locked`?, `aci`/`rgb`?, `linetype`?, `lineweight`? | changes a layer (no `target`) |
+| `delete_layer` | `name` | removes an **empty** layer (no `target`); layer `0` and a layer that still holds entities are refused |
+
+**`add`** makes a new entity, in drawing units, in the XY plane. `type` and what `params` takes:
+
+| `type` | `params` |
+|---|---|
+| `LINE` | `start:[x,y]`, `end:[x,y]` |
+| `CIRCLE` | `center:[x,y]`, `radius` |
+| `ARC` | `center:[x,y]`, `radius`, `a0`, `a1` (degrees, counter-clockwise from `a0` to `a1`) |
+| `LWPOLYLINE` | `pts:[[x,y,bulge?],...]` (2 to 10000 points), `closed`? |
+| `RECT` | `p1:[x,y]`, `p2:[x,y]` (opposite corners; a closed polyline) |
+| `POLYGON` | `center:[x,y]`, `radius`, `sides` (3..360), `rot`? |
+| `ELLIPSE` | `center`, `major:[x,y]` (vector of the major semi-axis), `ratio` (minor / major, greater than 0 and at most 1) |
+| `TEXT`, `MTEXT` | `at:[x,y]`, `height`, `text`, `rot`? |
+| `POINT` | `at:[x,y]` |
+| `DIMENSION` | `p1`, `p2`, `offset`, `kind`? (`aligned` by default, `horizontal`, `vertical`), `text`? |
+
+Angles of the API are degrees (the library keeps radians). A bad number, a missing parameter or a layer name with
+`/` is `bad_args` and nothing changes. A drawing step costs a copy of the document (see the history limits above).
 
 The target of `edit` must be an element the `scene` or `find` shows; another handle is `not_found`.
 

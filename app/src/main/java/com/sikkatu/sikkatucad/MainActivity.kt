@@ -11,6 +11,8 @@ import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.util.Log
 import android.view.Gravity
@@ -31,6 +33,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.sikkatu.sikkatucad.databinding.ActivityMainBinding
 import androidx.core.widget.addTextChangedListener
 import java.io.File
+import org.json.JSONObject
 import java.nio.charset.Charset
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -57,12 +60,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     private var currentPreviewDocument: DxfDocument? = null
     private var currentSelection: GeometrySelection? = null
     private var pendingExportBytes: ByteArray? = null
-    private var clipboardEntity: DxfEntity? = null
     private var expandedHistoryContent: View? = null
     private val selectionHiddenLayers = linkedSetOf<String>()
-    private val historyDocuments = mutableListOf<DxfDocument>()
-    private val historyLabels = mutableListOf<String>()
-    private var historyIndex = -1
     private val hiddenLayers = linkedSetOf<String>()
     private val openDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { importAndOpenUri(it, persistPermission = true) }
@@ -96,6 +95,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                 }.onSuccess {
                     runOnUiThread {
                         binding.statusText.text = getString(R.string.s0039)
+                        if (savingDrawing) {
+                            dirty = false
+                            savingDrawing = false
+                        }
                         pendingExportBytes = null
                     }
                 }.onFailure { error ->
@@ -240,7 +243,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                 binding.sidePanel.visibility == View.VISIBLE -> {
                     hideSidePanel()
                 }
-                currentParsed != null || currentPreviewDocument != null -> returnToHome()
+                currentParsed != null || currentPreviewDocument != null -> guardUnsaved { returnToHome() }
                 else -> finish()
             }
         }
@@ -272,6 +275,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
 
     override fun onDestroy() {
         super.onDestroy()
+        uiHandler.removeCallbacks(pollAgent)
         currentSession?.let { CadBridge.close(it) }
         worker.shutdown()
     }
@@ -401,6 +405,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun openUri(uri: Uri, persistPermission: Boolean) {
+        guardUnsaved { openUriNow(uri, persistPermission) }
+    }
+
+    private fun openUriNow(uri: Uri, persistPermission: Boolean) {
         ViewerMemory.closedByUser() // another file: the old viewer must not come back
         if (persistPermission && uri.scheme == "content") {
             runCatching {
@@ -469,7 +477,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         currentParsed = parsed
         currentSelection = null
         clearSelectionBaseView()
-        resetHistory()
         binding.sidePanel.visibility = View.GONE
         updateBottomNavState(null)
         when (parsed) {
@@ -498,7 +505,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                 measureMode = MeasureMode.NONE
                 binding.dxfCanvasView.setMeasureMode(MeasureMode.NONE)
                 currentPreviewDocument = parsed.document
-                pushHistorySnapshot(parsed.document, getString(R.string.s0074))
                 binding.dxfCanvasView.setDocument(parsed.document)
             }
 
@@ -517,7 +523,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                     measureMode = MeasureMode.NONE
                     binding.dxfCanvasView.setMeasureMode(MeasureMode.NONE)
                     currentPreviewDocument = doc
-                    pushHistorySnapshot(doc, getString(R.string.s0074))
                     binding.dxfCanvasView.setDocument(doc)
                 } else {
                     currentPreviewDocument = null
@@ -540,7 +545,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             currentPreviewDocument = null
             currentSelection = null
             clearSelectionBaseView()
-            resetHistory()
         }
         binding.dxfCanvasView.visibility = View.GONE
         binding.emptyPanel.visibility = View.GONE
@@ -556,7 +560,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         currentPreviewDocument = null
         currentSelection = null
         clearSelectionBaseView()
-        resetHistory()
         binding.dxfCanvasView.visibility = View.GONE
         binding.infoScrollView.visibility = View.GONE
         binding.emptyPanel.visibility = View.VISIBLE
@@ -592,10 +595,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         binding.sideContent.addView(entryView(getString(R.string.s0088), libraryStore.storageSummary()))
         binding.sideContent.addView(primaryActionRow(getString(R.string.s0089)) { showNewDrawingDialog() })
         binding.sideContent.addView(primaryActionRow(getString(R.string.s0090)) { openDocument.launch(arrayOf("*/*")) })
-        currentPreviewDocument?.takeIf { currentParsed is ParsedCadFile.Dxf && it.rawDxf != null }?.let { document ->
-            binding.sideContent.addView(actionRow(getString(R.string.s0091)) {
-                exportEditedDxf(document)
-            })
+        if (editor != null) {
+            binding.sideContent.addView(actionRow(getString(R.string.ed_save_dxf)) { saveDrawing("dxf") })
+            binding.sideContent.addView(actionRow(getString(R.string.ed_save_dwg)) { saveDrawing("dwg") })
         }
         if (currentUri != null) {
             binding.sideContent.addView(actionRow(getString(R.string.ui_translation_panel)) { showTranslationPanel() })
@@ -722,31 +724,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         }
     }
 
-    private fun exportEditedDxf(document: DxfDocument) {
-        val raw = document.rawDxf
-        if (raw == null) {
-            binding.statusText.text = getString(R.string.s0123)
-            return
-        }
-        worker.execute {
-            runCatching {
-                DxfLosslessEditor.applyTextEdits(raw, document)
-                    ?: error(getString(R.string.s0124))
-            }.onSuccess { text ->
-                pendingExportBytes = text.toByteArray(Charset.forName(document.rawDxfCharset ?: "UTF-8"))
-                runOnUiThread {
-                    val baseName = (currentFileName ?: document.fileName).substringBeforeLast('.')
-                    exportDocument.launch("${baseName}_edited.dxf")
-                    binding.statusText.text = getString(R.string.ui_dxf_ready)
-                }
-            }.onFailure { error ->
-                runOnUiThread {
-                    binding.statusText.text = "DXF export failed: ${error.message ?: "unknown error"}"
-                }
-            }
-        }
-    }
-
     // ==================== Text translation (Rust bridge) ====================
 
     @Volatile private var currentSession: Long? = null
@@ -755,6 +732,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     private fun adoptSession(newSession: Long?) {
         val old = currentSession
         currentSession = newSession
+        attachEditor(newSession)
         translationItems = emptyList()
         translations.clear()
         if (old != null && old != newSession) {
@@ -1216,7 +1194,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             is ParsedCadFile.Dxf -> ParsedCadFile.Dxf(scaled)
             else -> parsed
         }
-        pushHistorySnapshot(scaled, getString(R.string.s0137))
         binding.dxfCanvasView.setDocument(scaled)
         binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
         binding.statusText.text = getString(R.string.s0138)
@@ -1548,640 +1525,562 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         binding.sideContent.addView(infoLine(getString(R.string.s0205), parsed.layers.size.toString()))
     }
 
-    private fun showSelectionEditor(selection: GeometrySelection) {
-        applySelectionBaseView(selection)
-        // Tap on an editable text -> open its edit dialog right away.
-        // Dimensional/INSERT-interior texts are shown as a plain selection
-        // instead: they cannot be matched in the raw DXF (fix B5).
-        val picked = currentPreviewDocument?.entities?.getOrNull(selection.entityIndex)
-        if (picked is DxfText && picked.isDirectlyEditable) {
-            showEditSelectedEntityDialog()
+    // ==================== Editing of the open drawing (Rust session, phase 6A) ====================
+    // Every change is an API request on the session (DrawingEditor); the canvas is rebuilt from its scene.
+    // Nothing is kept in a Kotlin document, so what is saved is what is on the screen.
+
+    private var editor: DrawingEditor? = null
+    private var selectedHandle: String? = null
+
+    /** The bytes waiting in [pendingExportBytes] are the drawing (not a translation file): a successful write clears [dirty]. */
+    private var savingDrawing = false
+
+    /** Changed here (or by an agent) and not yet written to a file the user chose. */
+    private var dirty = false
+
+    /** The `rev` this screen shows; written by the worker thread, read by the poll. */
+    @Volatile private var lastRev = 0L
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val pollAgent = object : Runnable {
+        override fun run() {
+            val ed = editor ?: return
+            worker.execute {
+                val st = ed.status().getOrNull()
+                if (st != null && editor === ed && st.rev != lastRev) {
+                    val doc = ed.scene(currentFileName ?: "drawing").getOrNull()
+                    if (doc != null) {
+                        lastRev = st.rev
+                        runOnUiThread {
+                            if (editor === ed) {
+                                dirty = true
+                                applyScene(doc, syncLayers = true)
+                                binding.statusText.text = getString(R.string.ed_agent_changed)
+                            }
+                        }
+                    }
+                }
+            }
+            uiHandler.postDelayed(this, 1000)
+        }
+    }
+
+    /** A new session is on the screen: build its editor, show it to agents, start watching for their edits. */
+    private fun attachEditor(session: Long?) {
+        uiHandler.removeCallbacks(pollAgent)
+        selectedHandle = null
+        dirty = false
+        lastRev = 0L
+        editor = session?.let { DrawingEditor(it) }
+        val ed = editor ?: return
+        worker.execute { ed.share() }
+        uiHandler.postDelayed(pollAgent, 1000)
+    }
+
+    private fun applyScene(doc: DxfDocument, syncLayers: Boolean = false) {
+        currentPreviewDocument = doc
+        currentParsed = when (val parsed = currentParsed) {
+            is ParsedCadFile.Dxf -> ParsedCadFile.Dxf(doc, parsed.sessionId)
+            is ParsedCadFile.Dwg -> parsed.copy(document = doc)
+            null -> ParsedCadFile.Dxf(doc, currentSession)
+        }
+        currentSelection = null
+        if (syncLayers) {
+            hiddenLayers.clear()
+            hiddenLayers.addAll(doc.layerInfos.filter { it.isOff || it.isFrozen }.map { it.name })
+        }
+        binding.dxfCanvasView.setDocument(doc)
+        binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
+        binding.dxfCanvasView.clearSelection(notify = false)
+        updateChips()
+    }
+
+    /**
+     * One edit: [block] asks the session, then the scene is read again and shown. [label] is what the status line
+     * says. After it the created object (or the same object, if it still exists) is shown; with [reselect] false the
+     * tools panel comes back instead.
+     */
+    private fun runEdit(
+        label: String,
+        reselect: Boolean = true,
+        syncLayers: Boolean = false,
+        block: (DrawingEditor) -> Result<JSONObject>
+    ) {
+        val ed = editor ?: run {
+            binding.statusText.text = getString(R.string.ed_no_doc)
             return
         }
-        showSidePanel(null, getString(R.string.s0212))
+        worker.execute {
+            val outcome = block(ed).mapCatching { reply ->
+                lastRev = reply.optLong("rev", lastRev)
+                reply to ed.scene(currentFileName ?: "drawing").getOrThrow()
+            }
+            runOnUiThread {
+                outcome.onSuccess { (reply, doc) ->
+                    dirty = true
+                    applyScene(doc, syncLayers)
+                    binding.statusText.text = getString(R.string.ed_done, label)
+                    afterEdit(reply, reselect)
+                }.onFailure {
+                    binding.statusText.text = DrawingEditor.message(it)
+                }
+            }
+        }
+    }
+
+    private fun afterEdit(reply: JSONObject, reselect: Boolean) {
+        val created = reply.optJSONArray("created")
+        val deleted = reply.optJSONArray("deleted")
+        val gone = HashSet<String>()
+        if (deleted != null) for (i in 0 until deleted.length()) gone += deleted.optString(i)
+        val fresh = created?.optString(0)?.takeIf { it.isNotBlank() }
+        val next = fresh ?: selectedHandle?.takeIf { it !in gone }
+        if (reselect && next != null) {
+            showObject(next)
+        } else {
+            selectedHandle = null
+            showCadEditPanel()
+        }
+    }
+
+    private fun guardUnsaved(proceed: () -> Unit) {
+        if (!dirty) {
+            proceed()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ed_unsaved_title))
+            .setMessage(getString(R.string.ed_unsaved_text))
+            .setPositiveButton(getString(R.string.ed_leave)) { _, _ ->
+                dirty = false
+                proceed()
+            }
+            .setNegativeButton(getString(R.string.ed_stay), null)
+            .show()
+    }
+
+    private fun askForm(
+        title: String,
+        fields: List<FormField>,
+        okLabel: String = getString(R.string.ed_apply),
+        onOk: (JSONObject) -> Unit
+    ) {
+        val form = EditForm(this, fields)
+        val scroll = android.widget.ScrollView(this).apply { addView(form.view) }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(scroll)
+            .setPositiveButton(okLabel) { _, _ ->
+                form.collect()
+                    .onSuccess { onOk(it) }
+                    .onFailure { binding.statusText.text = getString(R.string.ed_bad_number, it.message ?: "") }
+            }
+            .setNegativeButton(getString(R.string.s0134), null)
+            .show()
+    }
+
+    private fun numField(key: String, label: Int, initial: String = "") =
+        FormField(key, getString(label), FormField.Kind.NUMBER, initial)
+
+    private fun intField(key: String, label: Int, initial: String = "") =
+        FormField(key, getString(label), FormField.Kind.INT, initial)
+
+    private fun pointField(key: String, label: Int, initial: String = "") =
+        FormField(key, getString(label), FormField.Kind.POINT, initial)
+
+    private fun textField(key: String, label: Int, initial: String = "") =
+        FormField(key, getString(label), FormField.Kind.TEXT, initial)
+
+    private fun flagField(key: String, label: Int, initial: Boolean) =
+        FormField(key, getString(label), FormField.Kind.FLAG, initial.toString())
+
+    private fun geomLabel(key: String): String = when (key) {
+        "start" -> getString(R.string.ed_f_start)
+        "end" -> getString(R.string.ed_f_end)
+        "center" -> getString(R.string.ed_f_center)
+        "radius" -> getString(R.string.ed_f_radius)
+        "a0" -> getString(R.string.ed_f_a0)
+        "a1" -> getString(R.string.ed_f_a1)
+        "pts" -> getString(R.string.ed_f_pts)
+        "closed" -> getString(R.string.ed_f_closed)
+        "p1" -> getString(R.string.ed_f_p1)
+        "p2" -> getString(R.string.ed_f_p2)
+        "sides" -> getString(R.string.ed_f_sides)
+        "major" -> getString(R.string.ed_f_major)
+        "ratio" -> getString(R.string.ed_f_ratio)
+        "at" -> getString(R.string.ed_f_at)
+        "height" -> getString(R.string.ed_f_height)
+        "rot" -> getString(R.string.ed_f_rot)
+        "text" -> getString(R.string.ed_f_text)
+        "width" -> getString(R.string.ed_f_width)
+        "offset" -> getString(R.string.ed_f_offset)
+        "kind" -> getString(R.string.ed_f_kind)
+        "layer" -> getString(R.string.ed_f_layer)
+        "elevation" -> getString(R.string.ed_f_elevation)
+        else -> key
+    }
+
+    private fun typeLabel(type: String): String = when (type) {
+        "LINE" -> getString(R.string.ed_type_LINE)
+        "CIRCLE" -> getString(R.string.ed_type_CIRCLE)
+        "ARC" -> getString(R.string.ed_type_ARC)
+        "LWPOLYLINE" -> getString(R.string.ed_type_LWPOLYLINE)
+        "RECT" -> getString(R.string.ed_type_RECT)
+        "POLYGON" -> getString(R.string.ed_type_POLYGON)
+        "ELLIPSE" -> getString(R.string.ed_type_ELLIPSE)
+        "TEXT" -> getString(R.string.ed_type_TEXT)
+        "MTEXT" -> getString(R.string.ed_type_MTEXT)
+        "POINT" -> getString(R.string.ed_type_POINT)
+        "DIMENSION" -> getString(R.string.ed_type_DIMENSION)
+        else -> type
+    }
+
+    // ---- the selected object
+
+    override fun onSelectionChanged(selection: GeometrySelection?) {
+        currentSelection = selection
+        if (selection == null) {
+            selectedHandle = null
+            clearSelectionBaseView()
+            return
+        }
+        val target = DrawingEditor.targetOf(selection.handle)
+        if (editor != null && target != null) {
+            showObject(target)
+            return
+        }
+        // No live session (a document without one): only what the canvas knows.
+        showSidePanel(null, getString(R.string.ed_selected))
         binding.sideContent.removeAllViews()
         binding.sideContent.addView(infoLine(getString(R.string.s0213), selection.kind))
         binding.sideContent.addView(infoLine(getString(R.string.s0214), selection.layer ?: getString(R.string.s0215)))
-        selection.handle?.let { binding.sideContent.addView(infoLine(getString(R.string.ui_handle), it)) }
-        selection.guid?.let { binding.sideContent.addView(infoLine(getString(R.string.ui_guid), it)) }
-        if (picked is DxfFace || picked is DxfPoint) {
-            // Faces/points have no meaningful "segment" to edit (B6).
-            binding.sideContent.addView(actionRow(getString(R.string.s0221)) {
-                currentSelection = null
-                binding.dxfCanvasView.clearSelection()
-                showInfoPanel()
-            })
-            return
-        }
-        binding.sideContent.addView(infoLine(getString(R.string.s0216), "%.3f".format(segmentLength(selection.start, selection.end))))
-        binding.sideContent.addView(infoLine(getString(R.string.s0217), "ΔX %.3f / ΔY %.3f".format(selection.end.x - selection.start.x, selection.end.y - selection.start.y)))
-        val fields = editablePointFields(selection)
-        val lengthField = lengthInputRow(getString(R.string.s0218), segmentLength(selection.start, selection.end), "segmentLength")
-        binding.sideContent.addView(fields)
-        binding.sideContent.addView(lengthField)
-        binding.sideContent.addView(actionRow(getString(R.string.s0219)) {
-            val startX = fields.findViewWithTag<EditText>("startX").text.toString().toDoubleOrNull()
-            val startY = fields.findViewWithTag<EditText>("startY").text.toString().toDoubleOrNull()
-            val endX = fields.findViewWithTag<EditText>("endX").text.toString().toDoubleOrNull()
-            val endY = fields.findViewWithTag<EditText>("endY").text.toString().toDoubleOrNull()
-            val newLength = lengthField.findViewWithTag<EditText>("segmentLength").text.toString().toDoubleOrNull()
-            if (listOf(startX, startY, endX, endY, newLength).any { it == null }) {
-                binding.statusText.text = getString(R.string.s0220)
-                return@actionRow
+    }
+
+    private fun showObject(handle: String) {
+        val ed = editor ?: return
+        selectedHandle = handle
+        worker.execute {
+            val info = ed.get(handle)
+            runOnUiThread {
+                info.onSuccess { renderObjectPanel(handle, it) }
+                    .onFailure {
+                        selectedHandle = null
+                        binding.statusText.text = DrawingEditor.message(it)
+                    }
             }
-            val adjusted = adjustSegmentToLength(
-                start = Point2(startX!!, startY!!),
-                end = Point2(endX!!, endY!!),
-                targetLength = newLength!!
-            )
-            applySelectionEdit(selection, adjusted.first, adjusted.second)
+        }
+    }
+
+    private fun renderObjectPanel(h: String, info: JSONObject) {
+        showSidePanel(null, getString(R.string.ed_selected))
+        val sc = binding.sideContent
+        sc.removeAllViews()
+        sc.addView(infoLine(getString(R.string.ed_prop_type), info.optString("ty")))
+        sc.addView(infoLine(getString(R.string.s0214), info.optString("layer")))
+        sc.addView(infoLine(getString(R.string.ed_prop_color), info.opt("color")?.toString() ?: "-"))
+        sc.addView(infoLine(getString(R.string.ed_prop_linetype), info.optString("linetype")))
+        sc.addView(infoLine(getString(R.string.ed_prop_lineweight), info.optInt("lineweight").toString()))
+        info.optString("g").takeIf { it.isNotBlank() }?.let { sc.addView(infoLine(getString(R.string.ui_guid), it)) }
+        sc.addView(infoLine(getString(R.string.ui_handle), h))
+
+        val geom = info.optJSONObject("geom")
+        sc.addView(sectionTitle(getString(R.string.ed_geometry)))
+        if (info.optBoolean("geom_editable") && geom != null) {
+            // The text of a TEXT / MTEXT has its own action (set_text); set_geom takes the rest.
+            val form = EditForm(this, EditForm.fieldsOfGeom(geom) { geomLabel(it) }.filter { it.key != "text" })
+            sc.addView(form.view)
+            sc.addView(primaryActionRow(getString(R.string.ed_apply)) {
+                form.collect(onlyChanged = true)
+                    .onSuccess { p ->
+                        if (p.keys().hasNext()) runEdit(getString(R.string.ed_geometry)) { it.edit(h, "set_geom", p) }
+                    }
+                    .onFailure { binding.statusText.text = getString(R.string.ed_bad_number, it.message ?: "") }
+            })
+        } else {
+            sc.addView(infoLine(getString(R.string.ed_geometry), getString(R.string.ed_geom_locked)))
+        }
+
+        sc.addView(sectionTitle(getString(R.string.s0249)))
+        val ty = info.optString("ty")
+        if (geom?.has("text") == true || ty == "ATTRIB" || ty == "ATTDEF") {
+            sc.addView(actionRow(getString(R.string.ed_set_text)) { askText(h, geom?.optString("text").orEmpty()) })
+        }
+        sc.addView(actionRow(getString(R.string.ed_move)) { askMove(h) })
+        sc.addView(actionRow(getString(R.string.ed_rotate)) { askRotate(h) })
+        sc.addView(actionRow(getString(R.string.ed_scale)) { askScale(h) })
+        sc.addView(actionRow(getString(R.string.ed_copy)) { askCopy(h) })
+        sc.addView(actionRow(getString(R.string.ed_mirror)) { askMirror(h) })
+        sc.addView(actionRow(getString(R.string.ed_explode)) {
+            runEdit(getString(R.string.ed_explode), reselect = false) { it.edit(h, "explode") }
         })
-        binding.sideContent.addView(actionRow(getString(R.string.s0221)) {
+        sc.addView(actionRow(getString(R.string.ed_set_layer)) { askLayer(h, info.optString("layer")) })
+        sc.addView(actionRow(getString(R.string.ed_set_color)) { askColor(h) })
+        sc.addView(actionRow(getString(R.string.ed_set_linetype)) { askLinetype(h, info.optString("linetype")) })
+        sc.addView(actionRow(getString(R.string.ed_set_lineweight)) { askLineweight(h) })
+        sc.addView(actionRow(getString(R.string.ed_delete)) {
+            runEdit(getString(R.string.ed_delete), reselect = false) { it.edit(h, "delete") }
+        })
+        sc.addView(actionRow(getString(R.string.ed_undo)) { undoStep() })
+        sc.addView(actionRow(getString(R.string.ed_redo)) { redoStep() })
+        sc.addView(actionRow(getString(R.string.ed_close)) {
+            selectedHandle = null
             currentSelection = null
-            binding.dxfCanvasView.clearSelection()
-            showInfoPanel()
+            binding.dxfCanvasView.clearSelection(notify = false)
+            hideSidePanel()
         })
-        binding.sideContent.addView(infoLine(getString(R.string.s0222), historySummary()))
-        binding.sideContent.addView(historyListView())
     }
 
-    private fun editablePointFields(selection: GeometrySelection): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(pointInputRow(getString(R.string.s0223), selection.start.x, "startX"))
-            addView(pointInputRow(getString(R.string.s0224), selection.start.y, "startY"))
-            addView(pointInputRow(getString(R.string.s0225), selection.end.x, "endX"))
-            addView(pointInputRow(getString(R.string.s0226), selection.end.y, "endY"))
+    private fun askText(h: String, current: String) =
+        askForm(getString(R.string.ed_set_text), listOf(textField("text", R.string.ed_f_text, current))) { p ->
+            runEdit(getString(R.string.ed_set_text)) { it.edit(h, "set_text", p) }
         }
-    }
 
-    private fun pointInputRow(label: String, value: Double, tagValue: String): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val input = EditText(this@MainActivity).apply {
-                tag = tagValue
-                setText("%.4f".format(value))
-                setTextColor(getColor(R.color.textPrimary))
-                setHintTextColor(getColor(R.color.textSecondary))
-                background = getDrawable(R.drawable.bg_panel)
-                setPadding(14.dp, 14.dp, 14.dp, 14.dp)
-            }
-            addView(TextView(this@MainActivity).apply {
-                text = label
-                textSize = 12f
-                // labels sit on a light AlertDialog background -> dark text
-                setTextColor(getColor(R.color.textSecondary))
-            })
-            addView(input)
-        }
-    }
+    private fun askMove(h: String) = askForm(
+        getString(R.string.ed_move),
+        listOf(numField("dx", R.string.ed_dx, "0"), numField("dy", R.string.ed_dy, "0"))
+    ) { p -> runEdit(getString(R.string.ed_move)) { it.edit(h, "move", p) } }
 
-    private fun lengthInputRow(label: String, value: Double, tagValue: String): LinearLayout {
-        return pointInputRow(label, value, tagValue)
-    }
+    private fun askRotate(h: String) = askForm(
+        getString(R.string.ed_rotate),
+        listOf(numField("deg", R.string.ed_deg, "90"), pointField("about", R.string.ed_about))
+    ) { p -> runEdit(getString(R.string.ed_rotate)) { it.edit(h, "rotate", p) } }
 
-    private fun applySelectionEdit(selection: GeometrySelection, newStart: Point2, newEnd: Point2) {
-        val document = currentPreviewDocument ?: return
-        val updatedEntities = document.entities.toMutableList()
-        val entity = updatedEntities.getOrNull(selection.entityIndex) ?: return
-        updatedEntities[selection.entityIndex] = when (entity) {
-            is DxfLine -> entity.copy(start = newStart, end = newEnd)
-            is DxfPolyline -> {
-                val points = entity.points.toMutableList()
-                if (selection.segmentIndex < points.lastIndex) {
-                    points[selection.segmentIndex] = newStart
-                    points[selection.segmentIndex + 1] = newEnd
-                } else if (entity.closed && points.isNotEmpty()) {
-                    points[points.lastIndex] = newStart
-                    points[0] = newEnd
-                }
-                entity.copy(points = points)
-            }
-            else -> entity
-        }
-        val updated = document.copy(entities = updatedEntities)
-        applyDocumentMutation(updated, getString(R.string.s0227))
-        currentSelection = selection.copy(start = newStart, end = newEnd)
-        binding.dxfCanvasView.setSelection(currentSelection)
-        binding.statusText.text = getString(R.string.s0228)
-        currentSelection?.let(::showSelectionEditor)
-    }
+    private fun askScale(h: String) = askForm(
+        getString(R.string.ed_scale),
+        listOf(numField("factor", R.string.ed_factor, "2"), pointField("about", R.string.ed_about))
+    ) { p -> runEdit(getString(R.string.ed_scale)) { it.edit(h, "scale", p) } }
+
+    private fun askCopy(h: String) = askForm(
+        getString(R.string.ed_copy),
+        listOf(
+            numField("dx", R.string.ed_dx, "100"),
+            numField("dy", R.string.ed_dy, "0"),
+            intField("count", R.string.ed_count, "1")
+        )
+    ) { p -> runEdit(getString(R.string.ed_copy)) { it.edit(h, "clone", p) } }
+
+    private fun askMirror(h: String) = askForm(
+        getString(R.string.ed_mirror),
+        listOf(
+            pointField("p1", R.string.ed_m_p1, "0, 0"),
+            pointField("p2", R.string.ed_m_p2, "0, 100"),
+            flagField("keep", R.string.ed_keep, true)
+        )
+    ) { p -> runEdit(getString(R.string.ed_mirror)) { it.edit(h, "mirror", p) } }
+
+    private fun askLayer(h: String, current: String) = askForm(
+        getString(R.string.ed_set_layer),
+        listOf(textField("layer", R.string.ed_f_layer, current))
+    ) { p -> runEdit(getString(R.string.ed_set_layer)) { it.edit(h, "set_layer", p) } }
+
+    private fun askColor(h: String) = askForm(
+        getString(R.string.ed_set_color),
+        listOf(intField("aci", R.string.ed_aci, "256"))
+    ) { p -> runEdit(getString(R.string.ed_set_color)) { it.edit(h, "set_color", p) } }
+
+    private fun askLinetype(h: String, current: String) = askForm(
+        getString(R.string.ed_set_linetype),
+        listOf(textField("name", R.string.ed_ltype, current))
+    ) { p -> runEdit(getString(R.string.ed_set_linetype)) { it.edit(h, "set_linetype", p) } }
+
+    private fun askLineweight(h: String) = askForm(
+        getString(R.string.ed_set_lineweight),
+        listOf(intField("value", R.string.ed_lweight, "-1"))
+    ) { p -> runEdit(getString(R.string.ed_set_lineweight)) { it.edit(h, "set_lineweight", p) } }
+
+    // ---- the tools panel: add objects, layers, undo, save
 
     private fun showCadEditPanel() {
-        val document = currentPreviewDocument ?: run {
-            binding.statusText.text = getString(R.string.s0229)
+        if (editor == null) {
+            binding.statusText.text = getString(R.string.ed_no_doc)
             return
         }
-        showSidePanel(binding.actionMeasure, getString(R.string.s0230))
-        binding.sideContent.removeAllViews()
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0231)))
-        binding.sideContent.addView(primaryActionRow("+ " + getString(R.string.s0232)) { showNewDrawingDialog() })
-        binding.sideContent.addView(gridRow(
-            gridButton("\u2571", getString(R.string.s0233)) { showCreateLineDialog(document) },
-            gridButton("\u25AD", getString(R.string.s0234)) { showCreateRectangleDialog(document) }
-        ))
-        binding.sideContent.addView(gridRow(
-            gridButton("\u25CB", getString(R.string.s0235)) { showCreateCircleDialog(document) },
-            gridButton("\u25D7", getString(R.string.s0236)) { showCreateArcDialog(document) }
-        ))
-        binding.sideContent.addView(gridRow(
-            gridButton("\u29A1", getString(R.string.s0237)) { showCreatePolylineDialog(document) },
-            gridButton("\u270E", getString(R.string.s0238)) { showCreateTextDialog(document) }
-        ))
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0239)))
-        binding.sideContent.addView(gridRow(
-            gridButton("\u27E0", getString(R.string.s0241)) { showInsertTemplateDialog(document, getString(R.string.s0241)) },
-            gridButton("\u229F", getString(R.string.s0243)) { showInsertTemplateDialog(document, getString(R.string.s0243)) }
-        ))
-        binding.sideContent.addView(gridRow(
-            gridButton("\u2295", getString(R.string.s0245)) { showInsertTemplateDialog(document, getString(R.string.s0245)) },
-            gridButton("\u2299", getString(R.string.s0247)) { showInsertTemplateDialog(document, getString(R.string.s0247)) }
-        ))
-        binding.sideContent.addView(gridRow(
-            gridButton("\u229E", getString(R.string.s0248)) { showInsertTemplateDialog(document, getString(R.string.s0248)) }
-        ))
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0249)))
-        binding.sideContent.addView(actionRow(getString(R.string.s0250)) { showEditSelectedEntityDialog() })
-        binding.sideContent.addView(actionRow(getString(R.string.s0251)) { copySelectedEntity() })
-        binding.sideContent.addView(actionRow(getString(R.string.s0252)) { pasteClipboardEntity() })
-        binding.sideContent.addView(actionRow(getString(R.string.s0253)) { trimSelectedSegment(0.1) })
-        binding.sideContent.addView(actionRow(getString(R.string.s0254)) { deleteSelectedEntity() })
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0255)))
-        binding.sideContent.addView(actionRow(getString(R.string.s0256)) { undoHistory() })
-        binding.sideContent.addView(actionRow(getString(R.string.s0257)) { redoHistory() })
-        binding.sideContent.addView(infoLine(getString(R.string.s0258), currentSelection?.let { "${it.kind} · #${it.entityIndex}" } ?: getString(R.string.s0259)))
-        binding.sideContent.addView(infoLine(getString(R.string.s0260), if (clipboardEntity != null) getString(R.string.s0261) else getString(R.string.s0262)))
-        binding.sideContent.addView(infoLine(getString(R.string.s0263), document.entities.size.toString()))
+        showSidePanel(binding.actionMeasure, getString(R.string.s0198))
+        val sc = binding.sideContent
+        sc.removeAllViews()
+        sc.addView(infoLine(getString(R.string.s0149), getString(R.string.ed_pick_hint)))
+        sc.addView(primaryActionRow("+ " + getString(R.string.ed_new_title)) { showNewDrawingDialog() })
+
+        sc.addView(sectionTitle(getString(R.string.ed_add_title)))
+        val kinds = listOf(
+            "╱" to "LINE", "▭" to "RECT",
+            "○" to "CIRCLE", "◗" to "ARC",
+            "⦡" to "LWPOLYLINE", "⬡" to "POLYGON",
+            "⬭" to "ELLIPSE", "·" to "POINT",
+            "✎" to "TEXT", "¶" to "MTEXT",
+            "↔" to "DIMENSION"
+        )
+        kinds.chunked(2).forEach { pair ->
+            val a = gridButton(pair[0].first, typeLabel(pair[0].second)) { showAddDialog(pair[0].second) }
+            val b = pair.getOrNull(1)?.let { p -> gridButton(p.first, typeLabel(p.second)) { showAddDialog(p.second) } }
+            sc.addView(gridRow(a, b))
+        }
+
+        sc.addView(sectionTitle(getString(R.string.ed_layers_title)))
+        sc.addView(actionRow(getString(R.string.ed_layer_add)) { askLayerAdd() })
+        sc.addView(actionRow(getString(R.string.ed_layer_props)) { askLayerProps() })
+        sc.addView(actionRow(getString(R.string.ed_layer_delete)) { askLayerDelete() })
+
+        sc.addView(sectionTitle(getString(R.string.s0249)))
+        sc.addView(actionRow(getString(R.string.ed_undo)) { undoStep() })
+        sc.addView(actionRow(getString(R.string.ed_redo)) { redoStep() })
+        sc.addView(actionRow(getString(R.string.ed_save_dxf)) { saveDrawing("dxf") })
+        sc.addView(actionRow(getString(R.string.ed_save_dwg)) { saveDrawing("dwg") })
     }
 
-    private fun activateDxfDocument(document: DxfDocument, status: String) {
-        adoptSession(null)   // E2: drop any previous session before activating a new document
-        currentParsed = ParsedCadFile.Dxf(document)
-        currentPreviewDocument = document
-        currentUri = null
-        currentFileName = document.fileName
-        currentSelection = null
-        clearSelectionBaseView()
-        resetHistory()
-        pushHistorySnapshot(document, getString(R.string.s0264))
-        hiddenLayers.clear()
-        measureMode = MeasureMode.NONE
-        binding.emptyPanel.visibility = View.GONE
-        binding.infoScrollView.visibility = View.GONE
-        binding.dxfCanvasView.visibility = View.VISIBLE
-        binding.fileTypeChip.text = "DXF"
-        binding.metaChip.text = getString(R.string.s0265, document.layers.size, document.units ?: "mm")
-        binding.dxfCanvasView.setMeasureMode(MeasureMode.NONE)
-        binding.dxfCanvasView.setDocument(document)
-        binding.dxfCanvasView.setHiddenLayers(emptySet())
-        binding.statusText.text = status
+    private fun addFields(type: String): List<FormField> {
+        val p = lastPickedPoint
+        fun at(dx: Double, dy: Double): String =
+            if (p != null) "${EditForm.fmt(p.x + dx)}, ${EditForm.fmt(p.y + dy)}" else "${EditForm.fmt(dx)}, ${EditForm.fmt(dy)}"
+        val fields = when (type) {
+            "LINE" -> listOf(pointField("start", R.string.ed_f_start, at(0.0, 0.0)), pointField("end", R.string.ed_f_end, at(100.0, 0.0)))
+            "CIRCLE" -> listOf(pointField("center", R.string.ed_f_center, at(0.0, 0.0)), numField("radius", R.string.ed_f_radius, "50"))
+            "ARC" -> listOf(
+                pointField("center", R.string.ed_f_center, at(0.0, 0.0)),
+                numField("radius", R.string.ed_f_radius, "50"),
+                numField("a0", R.string.ed_f_a0, "0"),
+                numField("a1", R.string.ed_f_a1, "90")
+            )
+            "LWPOLYLINE" -> listOf(
+                FormField("pts", getString(R.string.ed_f_pts), FormField.Kind.POINTS, listOf(at(0.0, 0.0), at(100.0, 0.0), at(100.0, 60.0)).joinToString("\n")),
+                flagField("closed", R.string.ed_f_closed, false)
+            )
+            "RECT" -> listOf(pointField("p1", R.string.ed_f_p1, at(0.0, 0.0)), pointField("p2", R.string.ed_f_p2, at(100.0, 60.0)))
+            "POLYGON" -> listOf(
+                pointField("center", R.string.ed_f_center, at(0.0, 0.0)),
+                numField("radius", R.string.ed_f_radius, "50"),
+                intField("sides", R.string.ed_f_sides, "6"),
+                numField("rot", R.string.ed_f_rot, "0")
+            )
+            "ELLIPSE" -> listOf(
+                pointField("center", R.string.ed_f_center, at(0.0, 0.0)),
+                pointField("major", R.string.ed_f_major, "100, 0"),
+                numField("ratio", R.string.ed_f_ratio, "0.5")
+            )
+            "TEXT", "MTEXT" -> listOf(
+                pointField("at", R.string.ed_f_at, at(0.0, 0.0)),
+                numField("height", R.string.ed_f_height, "10"),
+                textField("text", R.string.ed_f_text, ""),
+                numField("rot", R.string.ed_f_rot, "0")
+            )
+            "POINT" -> listOf(pointField("at", R.string.ed_f_at, at(0.0, 0.0)))
+            "DIMENSION" -> listOf(
+                pointField("p1", R.string.ed_f_p1, at(0.0, 0.0)),
+                pointField("p2", R.string.ed_f_p2, at(100.0, 0.0)),
+                numField("offset", R.string.ed_f_offset, "20"),
+                textField("kind", R.string.ed_f_kind, "aligned")
+            )
+            else -> emptyList()
+        }
+        return fields + textField("layer", R.string.ed_f_layer, currentSelection?.layer ?: "0")
     }
+
+    private fun showAddDialog(type: String) {
+        askForm(getString(R.string.ed_add_title) + ": " + typeLabel(type), addFields(type), getString(R.string.ed_add)) { p ->
+            val layer = p.optString("layer", "0")
+            p.remove("layer")
+            runEdit(typeLabel(type)) { it.add(type, layer, p) }
+        }
+    }
+
+    private fun askLayerAdd() = askForm(
+        getString(R.string.ed_layer_add),
+        listOf(textField("name", R.string.ed_f_name, ""), intField("aci", R.string.ed_aci, "7")),
+        getString(R.string.ed_add)
+    ) { p -> runEdit(getString(R.string.ed_layer_add), reselect = false) { it.editLayerTable("add_layer", p) } }
+
+    private fun askLayerProps() = askForm(
+        getString(R.string.ed_layer_props),
+        listOf(
+            textField("name", R.string.ed_f_name, currentSelection?.layer ?: "0"),
+            flagField("visible", R.string.ed_f_visible, true),
+            flagField("frozen", R.string.ed_f_frozen, false),
+            flagField("locked", R.string.ed_f_locked, false)
+        )
+    ) { p -> runEdit(getString(R.string.ed_layer_props), reselect = false, syncLayers = true) { it.editLayerTable("set_layer_props", p) } }
+
+    private fun askLayerDelete() = askForm(
+        getString(R.string.ed_layer_delete),
+        listOf(textField("name", R.string.ed_f_name, "")),
+        getString(R.string.ed_delete)
+    ) { p -> runEdit(getString(R.string.ed_layer_delete), reselect = false) { it.editLayerTable("delete_layer", p) } }
+
+    private fun undoStep() = runEdit(getString(R.string.ed_undo), reselect = false) { it.undo() }
+
+    private fun redoStep() = runEdit(getString(R.string.ed_redo), reselect = false) { it.redo() }
+
+    // ---- new drawing and save
 
     private fun showNewDrawingDialog() {
-        val form = editForm(
-            getString(R.string.s0266) to getString(R.string.s0267), getString(R.string.s0268) to "1000", getString(R.string.s0269) to "700", getString(R.string.s0214) to "0"
-        )
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.s0270))
-            .setView(form)
-            .setPositiveButton(getString(R.string.s0271)) { _, _ ->
-                val name = form.valueAt(getString(R.string.s0266)).ifBlank { getString(R.string.s0267) }
-                val w = form.valueAt(getString(R.string.s0268)).toDoubleOrNull() ?: 1000.0
-                val h = form.valueAt(getString(R.string.s0269)).toDoubleOrNull() ?: 700.0
-                activateDxfDocument(DxfDocument(name, emptyList(), units = "mm", declaredBounds = RectBounds(0.0, 0.0, w, h)), getString(R.string.s0272, name))
-                showCadEditPanel()
-            }
-            .setNeutralButton(getString(R.string.s0273)) { _, _ ->
-                val name = form.valueAt(getString(R.string.s0266)).ifBlank { getString(R.string.s0267) }
-                val w = form.valueAt(getString(R.string.s0268)).toDoubleOrNull() ?: 1000.0
-                val h = form.valueAt(getString(R.string.s0269)).toDoubleOrNull() ?: 700.0
-                val layer = form.valueAt(getString(R.string.s0214)).ifBlank { "0" }
-                val entities = listOf(rectPolyline(0.0, 0.0, w, h, layer), DxfText(Point2(20.0, h - 40.0), name, 24.0, "TITLE"))
-                activateDxfDocument(DxfDocument(name, entities, units = "mm", declaredBounds = RectBounds(0.0, 0.0, w, h)), getString(R.string.s0274, name))
-                showCadEditPanel()
-            }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
+        askForm(
+            getString(R.string.ed_new_title),
+            listOf(textField("name", R.string.ed_new_name, getString(R.string.ed_new_default))),
+            getString(R.string.ed_new_create)
+        ) { p ->
+            val name = p.optString("name").trim().ifBlank { getString(R.string.ed_new_default) }
+            guardUnsaved { createDrawing(name) }
+        }
     }
 
-    private fun showCreateLineDialog(document: DxfDocument) {
-        val form = editForm(getString(R.string.s0275) to (lastPickedPoint?.x ?: 0.0).toString(), getString(R.string.s0276) to (lastPickedPoint?.y ?: 0.0).toString(), getString(R.string.s0277) to ((lastPickedPoint?.x ?: 0.0) + 100).toString(), getString(R.string.s0278) to (lastPickedPoint?.y ?: 0.0).toString(), getString(R.string.s0214) to "CAD_EDIT")
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.s0233))
-            .setView(form)
-            .setPositiveButton(getString(R.string.s0279)) { _, _ ->
-                val sx = form.valueAt(getString(R.string.s0275)).toDoubleOrNull() ?: return@setPositiveButton
-                val sy = form.valueAt(getString(R.string.s0276)).toDoubleOrNull() ?: return@setPositiveButton
-                val ex = form.valueAt(getString(R.string.s0277)).toDoubleOrNull() ?: return@setPositiveButton
-                val ey = form.valueAt(getString(R.string.s0278)).toDoubleOrNull() ?: return@setPositiveButton
-                val layer = form.valueAt(getString(R.string.s0214)).ifBlank { "CAD_EDIT" }
-                applyDocumentMutation(document.copy(entities = document.entities + DxfLine(Point2(sx, sy), Point2(ex, ey), layer)), getString(R.string.s0233))
-                showCadEditPanel()
-            }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
-    }
-private fun showCreateRectangleDialog(document: DxfDocument) {
-        val form = editForm(
-            "X" to (lastPickedPoint?.x ?: 0.0).toString(), "Y" to (lastPickedPoint?.y ?: 0.0).toString(), getString(R.string.s0268) to "100", getString(R.string.s0269) to "60", getString(R.string.s0214) to "CAD_EDIT"
-        )
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.s0234))
-            .setView(form)
-            .setPositiveButton(getString(R.string.s0279)) { _, _ ->
-                val x = form.valueAt("X").toDoubleOrNull() ?: return@setPositiveButton
-                val y = form.valueAt("Y").toDoubleOrNull() ?: return@setPositiveButton
-                val w = form.valueAt(getString(R.string.s0268)).toDoubleOrNull() ?: return@setPositiveButton
-                val h = form.valueAt(getString(R.string.s0269)).toDoubleOrNull() ?: return@setPositiveButton
-                val layer = form.valueAt(getString(R.string.s0214)).ifBlank { "CAD_EDIT" }
-                val entity = rectPolyline(x, y, x + w, y + h, layer)
-                applyDocumentMutation(document.copy(entities = document.entities + entity), getString(R.string.s0234))
-                showCadEditPanel()
-            }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
-    }
-
-    private fun showCreateCircleDialog(document: DxfDocument) {
-        val form = editForm(getString(R.string.s0280) to (lastPickedPoint?.x ?: 0.0).toString(), getString(R.string.s0281) to (lastPickedPoint?.y ?: 0.0).toString(), getString(R.string.s0282) to "50", getString(R.string.s0214) to "CAD_EDIT")
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.s0235))
-            .setView(form)
-            .setPositiveButton(getString(R.string.s0279)) { _, _ ->
-                val x = form.valueAt(getString(R.string.s0280)).toDoubleOrNull() ?: return@setPositiveButton
-                val y = form.valueAt(getString(R.string.s0281)).toDoubleOrNull() ?: return@setPositiveButton
-                val r = form.valueAt(getString(R.string.s0282)).toDoubleOrNull() ?: return@setPositiveButton
-                val layer = form.valueAt(getString(R.string.s0214)).ifBlank { "CAD_EDIT" }
-                applyDocumentMutation(document.copy(entities = document.entities + DxfCircle(Point2(x, y), r, layer)), getString(R.string.s0235))
-                showCadEditPanel()
-            }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
-    }
-
-    private fun showCreateArcDialog(document: DxfDocument) {
-        val form = editForm(getString(R.string.s0280) to (lastPickedPoint?.x ?: 0.0).toString(), getString(R.string.s0281) to (lastPickedPoint?.y ?: 0.0).toString(), getString(R.string.s0282) to "50", getString(R.string.s0283) to "0", getString(R.string.s0284) to "90", getString(R.string.s0214) to "CAD_EDIT")
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.s0236))
-            .setView(form)
-            .setPositiveButton(getString(R.string.s0279)) { _, _ ->
-                val x = form.valueAt(getString(R.string.s0280)).toDoubleOrNull() ?: return@setPositiveButton
-                val y = form.valueAt(getString(R.string.s0281)).toDoubleOrNull() ?: return@setPositiveButton
-                val r = form.valueAt(getString(R.string.s0282)).toDoubleOrNull() ?: return@setPositiveButton
-                val start = form.valueAt(getString(R.string.s0283)).toDoubleOrNull() ?: 0.0
-                val end = form.valueAt(getString(R.string.s0284)).toDoubleOrNull() ?: 90.0
-                val layer = form.valueAt(getString(R.string.s0214)).ifBlank { "CAD_EDIT" }
-                applyDocumentMutation(document.copy(entities = document.entities + DxfArc(Point2(x, y), r, start, end, layer)), getString(R.string.s0236))
-                showCadEditPanel()
-            }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
-    }
-
-    private fun showCreatePolylineDialog(document: DxfDocument) {
-        val form = editForm(getString(R.string.s0285) to "0,0;100,0;100,80", getString(R.string.s0286) to "0", getString(R.string.s0214) to "CAD_EDIT")
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.s0237))
-            .setView(form)
-            .setPositiveButton(getString(R.string.s0279)) { _, _ ->
-                val points = parsePointList(form.valueAt(getString(R.string.s0285)))
-                if (points.size < 2) {
-                    binding.statusText.text = getString(R.string.s0287)
-                    return@setPositiveButton
+    private fun createDrawing(name: String) {
+        worker.execute {
+            val made = DrawingEditor.newDrawing().mapCatching { session ->
+                val doc = DrawingEditor(session).scene(name).getOrElse {
+                    CadBridge.close(session)
+                    throw it
                 }
-                val closed = form.valueAt(getString(R.string.s0286)) == "1"
-                val layer = form.valueAt(getString(R.string.s0214)).ifBlank { "CAD_EDIT" }
-                applyDocumentMutation(document.copy(entities = document.entities + DxfPolyline(points, closed, layer)), getString(R.string.s0237))
-                showCadEditPanel()
+                session to doc
             }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
-    }
-
-    private fun showInsertTemplateDialog(document: DxfDocument, template: String) {
-        val form = editForm(getString(R.string.s0288) to "0", getString(R.string.s0289) to "0", getString(R.string.s0268) to "200", getString(R.string.s0269) to "120", getString(R.string.s0290) to "20", getString(R.string.s0214) to "STD_PART")
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.s0291, template))
-            .setView(form)
-            .setPositiveButton(getString(R.string.s0292)) { _, _ ->
-                val x = form.valueAt(getString(R.string.s0288)).toDoubleOrNull() ?: 0.0
-                val y = form.valueAt(getString(R.string.s0289)).toDoubleOrNull() ?: 0.0
-                val w = form.valueAt(getString(R.string.s0268)).toDoubleOrNull() ?: 200.0
-                val h = form.valueAt(getString(R.string.s0269)).toDoubleOrNull() ?: 120.0
-                val t = form.valueAt(getString(R.string.s0290)).toDoubleOrNull() ?: 20.0
-                val layer = form.valueAt(getString(R.string.s0214)).ifBlank { "STD_PART" }
-                val entities = standardTemplateEntities(template, x, y, w, h, t, layer)
-                applyDocumentMutation(document.copy(entities = document.entities + entities), getString(R.string.s0291, template))
-                showCadEditPanel()
+            runOnUiThread {
+                made.onSuccess { (session, doc) ->
+                    currentUri = null
+                    currentFileName = "$name.dxf"
+                    binding.fileNameText.text = currentFileName
+                    val shown = if (doc.entities.isEmpty()) doc.copy(declaredBounds = RectBounds(0.0, 0.0, 1000.0, 700.0)) else doc
+                    render(ParsedCadFile.Dxf(shown, session))
+                    binding.statusText.text = getString(R.string.ed_new_created, name)
+                    showCadEditPanel()
+                }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
             }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
-    }
-
-    private fun parsePointList(raw: String): List<Point2> {
-        return raw.split(';', '\n')
-            .mapNotNull { token ->
-                val parts = token.trim().split(',', ' ' ).filter { it.isNotBlank() }
-                val x = parts.getOrNull(0)?.toDoubleOrNull()
-                val y = parts.getOrNull(1)?.toDoubleOrNull()
-                if (x != null && y != null) Point2(x, y) else null
-            }
-    }
-
-    private fun standardTemplateEntities(template: String, x: Double, y: Double, w: Double, h: Double, t: Double, layer: String): List<DxfEntity> {
-        return when (template) {
-            getString(R.string.s0241) -> listOf(DxfPolyline(listOf(Point2(x, y), Point2(x + w, y), Point2(x + w, y + t), Point2(x + t, y + t), Point2(x + t, y + h), Point2(x, y + h)), true, layer))
-            getString(R.string.s0243) -> listOf(DxfPolyline(listOf(Point2(x, y), Point2(x + w, y), Point2(x + w, y + t), Point2(x + t, y + t), Point2(x + t, y + h - t), Point2(x + w, y + h - t), Point2(x + w, y + h), Point2(x, y + h)), true, layer))
-            getString(R.string.s0245) -> listOf(
-                rectPolyline(x, y, x + w, y + t, layer),
-                rectPolyline(x, y + h - t, x + w, y + h, layer),
-                rectPolyline(x + w / 2 - t / 2, y + t, x + w / 2 + t / 2, y + h - t, layer)
-            )
-            getString(R.string.s0247) -> buildList {
-                add(DxfCircle(Point2(x + w / 2, y + h / 2), kotlin.math.min(w, h) / 2, layer))
-                add(DxfCircle(Point2(x + w / 2, y + h / 2), kotlin.math.min(w, h) / 5, layer))
-                val boltRadius = kotlin.math.min(w, h) * 0.36
-                repeat(8) { idx ->
-                    val a = Math.toRadians(idx * 45.0)
-                    add(DxfCircle(Point2(x + w / 2 + boltRadius * cos(a), y + h / 2 + boltRadius * sin(a)), t / 2, layer))
-                }
-            }
-            getString(R.string.s0248) -> listOf(
-                rectPolyline(x, y, x + w, y + h, layer),
-                DxfPolyline(capsulePoints(x + w * 0.25, y + h / 2, x + w * 0.75, y + h / 2, t), true, layer)
-            )
-            else -> listOf(rectPolyline(x, y, x + w, y + h, layer))
         }
     }
 
-    private fun capsulePoints(x1: Double, y1: Double, x2: Double, y2: Double, radius: Double): List<Point2> {
-        val points = mutableListOf<Point2>()
-        val steps = 12
-        for (i in 0..steps) {
-            val a = Math.PI / 2 - i * Math.PI / steps
-            points += Point2(x2 + radius * cos(a), y2 + radius * sin(a))
-        }
-        for (i in 0..steps) {
-            val a = -Math.PI / 2 - i * Math.PI / steps
-            points += Point2(x1 + radius * cos(a), y1 + radius * sin(a))
-        }
-        return points
-    }
-
-    private fun showCreateTextDialog(document: DxfDocument) {
-        val form = editForm("X" to (lastPickedPoint?.x ?: 0.0).toString(), "Y" to (lastPickedPoint?.y ?: 0.0).toString(), getString(R.string.s0293) to "TEXT", getString(R.string.s0269) to "30", getString(R.string.s0214) to "CAD_TEXT")
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.s0238))
-            .setView(form)
-            .setPositiveButton(getString(R.string.s0294)) { _, _ ->
-                val x = form.valueAt("X").toDoubleOrNull() ?: return@setPositiveButton
-                val y = form.valueAt("Y").toDoubleOrNull() ?: return@setPositiveButton
-                val text = form.valueAt(getString(R.string.s0293)).ifBlank { "TEXT" }
-                val height = form.valueAt(getString(R.string.s0269)).toDoubleOrNull() ?: 30.0
-                val layer = form.valueAt(getString(R.string.s0214)).ifBlank { "CAD_TEXT" }
-                applyDocumentMutation(document.copy(entities = document.entities + DxfText(Point2(x, y), text, height, layer)), getString(R.string.s0238))
-                showCadEditPanel()
-            }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
-    }
-
-    private fun showEditSelectedEntityDialog() {
-        val document = currentPreviewDocument ?: return
-        val selection = currentSelection ?: run {
-            binding.statusText.text = getString(R.string.s0295)
+    /** Write the drawing from the session to a cache file, then let the user choose where it goes. */
+    private fun saveDrawing(format: String, allowLoss: Boolean = false) {
+        val ed = editor ?: run {
+            binding.statusText.text = getString(R.string.ed_no_doc)
             return
         }
-        val entity = document.entities.getOrNull(selection.entityIndex) ?: return
-        val fields = when (entity) {
-            is DxfLine -> arrayOf(getString(R.string.s0275) to entity.start.x.toString(), getString(R.string.s0276) to entity.start.y.toString(), getString(R.string.s0277) to entity.end.x.toString(), getString(R.string.s0278) to entity.end.y.toString(), getString(R.string.s0214) to (entity.layer ?: "0"))
-            is DxfCircle -> arrayOf(getString(R.string.s0280) to entity.center.x.toString(), getString(R.string.s0281) to entity.center.y.toString(), getString(R.string.s0282) to entity.radius.toString(), getString(R.string.s0214) to (entity.layer ?: "0"))
-            is DxfArc -> arrayOf(getString(R.string.s0280) to entity.center.x.toString(), getString(R.string.s0281) to entity.center.y.toString(), getString(R.string.s0282) to entity.radius.toString(), getString(R.string.s0283) to entity.startAngle.toString(), getString(R.string.s0284) to entity.endAngle.toString(), getString(R.string.s0214) to (entity.layer ?: "0"))
-            is DxfText -> arrayOf("X" to entity.position.x.toString(), "Y" to entity.position.y.toString(), getString(R.string.s0293) to entity.text, getString(R.string.s0269) to entity.height.toString(), getString(R.string.s0214) to (entity.layer ?: "0"))
-            is DxfPolyline -> arrayOf(getString(R.string.s0285) to entity.points.joinToString(";") { "${it.x},${it.y}" }, getString(R.string.s0286) to if (entity.closed) "1" else "0", getString(R.string.s0214) to (entity.layer ?: "0"))
-            // Spec 5.3.5: DxfPoint/DxfFace have no editable fields yet.
-            else -> emptyArray()
-        }
-        val form = editForm(*fields)
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.s0250))
-            .setView(form)
-            .setPositiveButton(getString(R.string.s0135)) { _, _ ->
-                val updatedEntity: DxfEntity = when (entity) {
-                    is DxfLine -> entity.copy(
-                        start = Point2(form.valueAt(getString(R.string.s0275)).toDoubleOrNull() ?: entity.start.x, form.valueAt(getString(R.string.s0276)).toDoubleOrNull() ?: entity.start.y),
-                        end = Point2(form.valueAt(getString(R.string.s0277)).toDoubleOrNull() ?: entity.end.x, form.valueAt(getString(R.string.s0278)).toDoubleOrNull() ?: entity.end.y),
-                        layer = form.valueAt(getString(R.string.s0214)).ifBlank { entity.layer ?: "0" }
-                    )
-                    is DxfCircle -> entity.copy(
-                        center = Point2(form.valueAt(getString(R.string.s0280)).toDoubleOrNull() ?: entity.center.x, form.valueAt(getString(R.string.s0281)).toDoubleOrNull() ?: entity.center.y),
-                        radius = form.valueAt(getString(R.string.s0282)).toDoubleOrNull() ?: entity.radius,
-                        layer = form.valueAt(getString(R.string.s0214)).ifBlank { entity.layer ?: "0" }
-                    )
-                    is DxfArc -> entity.copy(
-                        center = Point2(form.valueAt(getString(R.string.s0280)).toDoubleOrNull() ?: entity.center.x, form.valueAt(getString(R.string.s0281)).toDoubleOrNull() ?: entity.center.y),
-                        radius = form.valueAt(getString(R.string.s0282)).toDoubleOrNull() ?: entity.radius,
-                        startAngle = form.valueAt(getString(R.string.s0283)).toDoubleOrNull() ?: entity.startAngle,
-                        endAngle = form.valueAt(getString(R.string.s0284)).toDoubleOrNull() ?: entity.endAngle,
-                        layer = form.valueAt(getString(R.string.s0214)).ifBlank { entity.layer ?: "0" }
-                    )
-                    is DxfText -> entity.copy(
-                        position = Point2(form.valueAt("X").toDoubleOrNull() ?: entity.position.x, form.valueAt("Y").toDoubleOrNull() ?: entity.position.y),
-                        text = form.valueAt(getString(R.string.s0293)).ifBlank { entity.text },
-                        height = form.valueAt(getString(R.string.s0269)).toDoubleOrNull() ?: entity.height,
-                        layer = form.valueAt(getString(R.string.s0214)).ifBlank { entity.layer ?: "0" }
-                    )
-                    is DxfPolyline -> {
-                        val pts = parsePointList(form.valueAt(getString(R.string.s0285))).ifEmpty { entity.points }
-                        entity.copy(points = pts, closed = form.valueAt(getString(R.string.s0286)) == "1", layer = form.valueAt(getString(R.string.s0214)).ifBlank { entity.layer ?: "0" })
+        val base = (currentFileName ?: "drawing").substringBeforeLast('.')
+        val out = File(cacheDir, "save_out.$format")
+        worker.execute {
+            val saved = ed.saveAs(format, out.absolutePath, allowLoss).mapCatching { out.readBytes() }
+            runOnUiThread {
+                saved.onSuccess { bytes ->
+                    pendingExportBytes = bytes
+                    savingDrawing = true
+                    exportDocument.launch("$base.$format")
+                    binding.statusText.text = getString(R.string.ui_dxf_ready)
+                }.onFailure { e ->
+                    binding.statusText.text = getString(R.string.ed_save_failed, DrawingEditor.message(e))
+                    if (DrawingEditor.isLossy(e) && !allowLoss) {
+                        AlertDialog.Builder(this)
+                            .setMessage(DrawingEditor.message(e))
+                            .setPositiveButton(getString(R.string.ed_save_anyway)) { _, _ -> saveDrawing(format, allowLoss = true) }
+                            .setNegativeButton(getString(R.string.s0134), null)
+                            .show()
                     }
-                    // Spec 5.3.5: DxfPoint/DxfFace edits come later.
-                    else -> entity
                 }
-                val updated = document.entities.toMutableList()
-                updated[selection.entityIndex] = updatedEntity
-                currentSelection = null
-                binding.dxfCanvasView.clearSelection(notify = false)
-                applyDocumentMutation(document.copy(entities = updated), getString(R.string.s0296))
-                binding.statusText.text = getString(R.string.s0297)
-                showCadEditPanel()
-            }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
-    }
-
-    private fun copySelectedEntity() {
-        val selection = currentSelection ?: run {
-            binding.statusText.text = getString(R.string.s0298)
-            return
-        }
-        val entity = currentPreviewDocument?.entities?.getOrNull(selection.entityIndex) ?: return
-        clipboardEntity = entity
-        binding.statusText.text = getString(R.string.s0299)
-        showCadEditPanel()
-    }
-
-    private fun pasteClipboardEntity() {
-        val document = currentPreviewDocument ?: return
-        val entity = clipboardEntity ?: run {
-            binding.statusText.text = getString(R.string.s0300)
-            return
-        }
-        applyDocumentMutation(document.copy(entities = document.entities + offsetEntity(entity, 25.0, 25.0)), getString(R.string.s0301))
-        binding.statusText.text = getString(R.string.s0302)
-        showCadEditPanel()
-    }
-
-    private fun deleteSelectedEntity() {
-        val document = currentPreviewDocument ?: return
-        val selection = currentSelection ?: run {
-            binding.statusText.text = getString(R.string.s0303)
-            return
-        }
-        val updated = document.entities.toMutableList()
-        if (selection.entityIndex !in updated.indices) return
-        updated.removeAt(selection.entityIndex)
-        currentSelection = null
-        applyDocumentMutation(document.copy(entities = updated), getString(R.string.s0304))
-        binding.dxfCanvasView.clearSelection(notify = false)
-        binding.statusText.text = getString(R.string.s0305)
-        showCadEditPanel()
-    }
-
-    private fun trimSelectedSegment(ratio: Double) {
-        val selection = currentSelection ?: run {
-            binding.statusText.text = getString(R.string.s0306)
-            return
-        }
-        val dx = selection.end.x - selection.start.x
-        val dy = selection.end.y - selection.start.y
-        applySelectionEdit(selection, selection.start, Point2(selection.end.x - dx * ratio, selection.end.y - dy * ratio))
-        binding.statusText.text = getString(R.string.s0307)
-    }
-
-    private fun applyDocumentMutation(updated: DxfDocument, label: String) {
-        currentPreviewDocument = updated
-        currentParsed = when (val parsed = currentParsed) {
-            is ParsedCadFile.Dxf -> ParsedCadFile.Dxf(updated)
-            else -> parsed
-        }
-        pushHistorySnapshot(updated, label)
-        binding.dxfCanvasView.setDocument(updated)
-        binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
-    }
-
-    private fun offsetEntity(entity: DxfEntity, dx: Double, dy: Double): DxfEntity {
-        fun move(point: Point2) = Point2(point.x + dx, point.y + dy)
-        return when (entity) {
-            is DxfLine -> entity.copy(start = move(entity.start), end = move(entity.end))
-            is DxfPolyline -> entity.copy(points = entity.points.map(::move))
-            is DxfCircle -> entity.copy(center = move(entity.center))
-            is DxfArc -> entity.copy(center = move(entity.center))
-            is DxfText -> entity.copy(position = move(entity.position))
-            // Spec 5.3.5: DxfPoint/DxfFace snapping/offsets come later.
-            else -> entity
-        }
-    }
-
-    private fun editForm(vararg fields: Pair<String, String>): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18.dp, 8.dp, 18.dp, 0)
-            fields.forEach { (label, value) ->
-                addView(pointInputRow(label, value.toDoubleOrNull() ?: 0.0, label).apply {
-                    findViewWithTag<EditText>(label).setText(value)
-                })
             }
         }
     }
 
-    private fun LinearLayout.valueAt(tag: String): String = findViewWithTag<EditText>(tag)?.text?.toString().orEmpty().trim()
-
-    private fun resetHistory() {
-        historyDocuments.clear()
-        historyLabels.clear()
-        historyIndex = -1
-    }
-
-    private fun pushHistorySnapshot(document: DxfDocument, label: String) {
-        if (historyIndex in historyDocuments.indices && historyDocuments[historyIndex].entities == document.entities) {
-            if (historyLabels.isNotEmpty()) historyLabels[historyIndex] = label
-            return
-        }
-        if (historyIndex < historyDocuments.lastIndex) {
-            historyDocuments.subList(historyIndex + 1, historyDocuments.size).clear()
-            historyLabels.subList(historyIndex + 1, historyLabels.size).clear()
-        }
-        historyDocuments += document.copy(entities = document.entities.toList())
-        historyLabels += label
-        historyIndex = historyDocuments.lastIndex
-    }
-
-    private fun undoHistory() {
-        if (historyIndex <= 0) {
-            binding.statusText.text = getString(R.string.s0308)
-            return
-        }
-        historyIndex--
-        restoreHistoryState(getString(R.string.s0309, historyLabels.getOrNull(historyIndex).orEmpty()))
-    }
-
-    private fun redoHistory() {
-        if (historyIndex >= historyDocuments.lastIndex) {
-            binding.statusText.text = getString(R.string.s0310)
-            return
-        }
-        historyIndex++
-        restoreHistoryState(getString(R.string.s0311, historyLabels.getOrNull(historyIndex).orEmpty()))
-    }
-
-    private fun restoreHistoryState(status: String) {
-        val document = historyDocuments.getOrNull(historyIndex) ?: return
-        currentPreviewDocument = document
-        currentParsed = when (val parsed = currentParsed) {
-            is ParsedCadFile.Dxf -> ParsedCadFile.Dxf(document)
-            else -> parsed
-        }
-        currentSelection = null
-        clearSelectionBaseView()
-        binding.dxfCanvasView.setDocument(document)
-        binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
-        binding.dxfCanvasView.clearSelection(notify = false)
-        binding.statusText.text = status
-        showInfoPanel()
-    }
-
-    private fun historySummary(): String {
-        return if (historyDocuments.isEmpty()) "0 / 0" else "${historyIndex + 1} / ${historyDocuments.size}"
-    }
-
-    private fun applySelectionBaseView(selection: GeometrySelection) {
-        clearSelectionBaseView()
-    }
+    // ==================== end of the editing block ====================
 
     private fun clearSelectionBaseView() {
         if (selectionHiddenLayers.isEmpty()) return
         hiddenLayers.removeAll(selectionHiddenLayers)
         selectionHiddenLayers.clear()
         binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
-    }
-
-    private fun historyListView(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            if (historyLabels.isEmpty()) {
-                addView(entryView(getString(R.string.s0312), getString(R.string.s0313)))
-                return@apply
-            }
-            historyLabels.forEachIndexed { index, label ->
-                addView(
-                    entryView(
-                        if (index == historyIndex) getString(R.string.s0314, index + 1) else getString(R.string.s0315, index + 1),
-                        label
-                    )
-                )
-            }
-        }
     }
 
     private fun showInfoPanel() {
@@ -2800,39 +2699,6 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         return null
     }
 
-    private fun rectPolyline(minX: Double, minY: Double, maxX: Double, maxY: Double, layer: String): DxfPolyline {
-        return DxfPolyline(
-            points = listOf(
-                Point2(minX, minY),
-                Point2(maxX, minY),
-                Point2(maxX, maxY),
-                Point2(minX, maxY)
-            ),
-            closed = true,
-            layer = layer
-        )
-    }
-
-    private fun segmentLength(start: Point2, end: Point2): Double {
-        val dx = end.x - start.x
-        val dy = end.y - start.y
-        return kotlin.math.sqrt(dx * dx + dy * dy)
-    }
-
-    private fun adjustSegmentToLength(start: Point2, end: Point2, targetLength: Double): Pair<Point2, Point2> {
-        val dx = end.x - start.x
-        val dy = end.y - start.y
-        val currentLength = kotlin.math.sqrt(dx * dx + dy * dy)
-        if (currentLength <= 0.0001 || targetLength <= 0.0) {
-            return start to end
-        }
-        val scale = targetLength / currentLength
-        return start to Point2(
-            start.x + dx * scale,
-            start.y + dy * scale
-        )
-    }
-
     private val Int.dp: Int
         get() = (this * resources.displayMetrics.density).toInt()
 
@@ -2854,18 +2720,4 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         lastPickedPoint = Point2(x, y)
         binding.statusText.text = getString(R.string.ui_pick_point) + "  X=%.1f  Y=%.1f".format(x, y)
     }
-    override fun onSelectionChanged(selection: GeometrySelection?) {
-        currentSelection = selection
-        if (selection != null) {
-            showSelectionEditor(selection)
-            // H5: faces/points have no editable coordinates (B6) - do not claim they do.
-            binding.statusText.text = getString(
-                if (selection.kind == "FACE" || selection.kind == "POINT") R.string.ui_selected_view_only
-                else R.string.s0444
-            )
-        } else {
-            clearSelectionBaseView()
-        }
-    }
-
 }

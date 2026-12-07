@@ -2,7 +2,7 @@
 <resources>
     <string name="s0005">Неизвестная версия</string>
     <string name="s0006">Неизвестно</string>
-    <string name="s0007">В текущем проекте создан вход для просмотра DWG, но для полной визуализации требуется доступ к библиотеке синтаксического анализа C/C++.</string>
+    <string name="s0007">Встроенный конвертер не смог прочитать этот DWG, поэтому показать и править его нельзя. Попробуйте выгрузку этого чертежа в DXF.</string>
     <string name="s0008" formatted="true">Ширина %1$s · Высота %2$s</string>
     <string name="s0009" formatted="false">Выбранная начальная точка: %.2f, %.2f.</string>
     <string name="s0010" formatted="false">Выбранная начальная точка: %.2f, %.2f, вы можете перетащить/масштабировать вид и щелкнуть вторую точку.</string>
@@ -56,7 +56,6 @@
     <string name="s0071" formatted="true">Количество объектов: %1$s</string>
     <string name="s0072" formatted="true">Слой %1$s · %2$s</string>
     <string name="s0073" formatted="true">Слой %1$s</string>
-    <string name="s0074">Открыть DXF</string>
     <string name="s0079" formatted="true">Распознан файл DWG: %1$s</string>
     <string name="s0080">Информация о предварительном просмотре DWG</string>
     <string name="s0081" formatted="true">Код версии: %1$s\nИдентифицированная версия: %2$s\n\n%3$s</string>
@@ -69,7 +68,6 @@
     <string name="s0088">выделенный каталог</string>
     <string name="s0089">+ Создать новый чертеж САПР</string>
     <string name="s0090">+ Импортировать местные карты</string>
-    <string name="s0091">Сохранить DXF (сохранить исходную структуру изображения)</string>
     <string name="s0092">Выберите корневой каталог хранилища файлов.</string>
     <string name="s0093">текущий файл</string>
     <string name="s0094">Отменить избранное текущего файла</string>
@@ -91,8 +89,6 @@
     <string name="s0110">Управляемая копия удалена.</string>
     <string name="s0111">Удаление не удалось: файл недоступен для записи или не существует.</string>
     <string name="s0112">Пока нет записей</string>
-    <string name="s0123">Для сохранённого исходного потока в настоящее время нет DXF.</string>
-    <string name="s0124">Невозможно обработать DXF</string>
     <string name="s0125" formatted="true">Текущий размер распознавания: Ш %1$s / В %2$s мм.</string>
     <string name="s0126" formatted="true">Исходный размер PDF: Ш %1$s / В %2$s мм.</string>
     <string name="s0127" formatted="true">Коэффициент автоматического распознавания: 1:%1$s, в настоящее время применяется %2$sx</string>
@@ -105,7 +101,6 @@
     <string name="s0134">Отмена</string>
     <string name="s0135">приложение</string>
     <string name="s0136">Введите действительный целевой размер</string>
-    <string name="s0137">Калибровка размера PDF</string>
     <string name="s0138">Размеры PDF, откалиброванные по масштабу</string>
     <string name="s0139">Библиотека файлов</string>
     <string name="s0140">Ни один каталог еще не выбран. Нажав выше «Выбрать корневой каталог библиотеки файлов», вы сможете просматривать все файлы так же, как в исходном приложении.</string>
@@ -153,120 +148,25 @@
     <string name="s0195">сделай шаг назад</string>
     <string name="s0196">Четкие измерения</string>
     <string name="s0197">Редактор САПР</string>
-    <string name="s0198">Открытые профессиональные инструменты рисования</string>
-    <string name="s0199">Нажмите на холст, чтобы выбрать сегмент линии, а затем обрезать, скопировать или удалить его; вы также можете напрямую создать прямоугольник/круг/текст.</string>
+    <string name="s0198">Инструменты рисования</string>
+    <string name="s0199">Нажмите на объект, чтобы выбрать его, затем переместите, скопируйте, поверните, измените или удалите. Кнопки ниже добавляют новые объекты.</string>
     <string name="s0200">Текущий режим</string>
     <string name="s0201">Не включено</string>
     <string name="s0202">расстояние</string>
     <string name="s0203">угол</string>
     <string name="s0204">область</string>
     <string name="s0205">Количество слоев</string>
-    <string name="s0212">Редактирование сегмента линии</string>
     <string name="s0213">Тип</string>
     <string name="s0214">Слои</string>
     <string name="s0215">по умолчанию</string>
-    <string name="s0216">фактическая длина</string>
-    <string name="s0217">разность координат</string>
-    <string name="s0218">Изменить длину</string>
-    <string name="s0219">Сохранить изменения</string>
-    <string name="s0220">Пожалуйста, введите действительные координаты</string>
-    <string name="s0221">Снимите флажок</string>
-    <string name="s0222">История</string>
-    <string name="s0223">Начальная точка</string>
-    <string name="s0224">Начальная точка Y</string>
-    <string name="s0225">конечная точка</string>
-    <string name="s0226">Конечная точка Y</string>
-    <string name="s0227">Изменить сегмент линии</string>
-    <string name="s0228">Сегмент линии обновлен.</string>
-    <string name="s0229">В настоящее время нет редактируемой графики</string>
-    <string name="s0230">Чертеж/редактирование САПР</string>
-    <string name="s0231">Создание графики</string>
-    <string name="s0232">Создайте новый пустой рисунок/холст.</string>
-    <string name="s0233">Создайте прямую линию</string>
-    <string name="s0234">Создать прямоугольник</string>
-    <string name="s0235">Создать круг</string>
-    <string name="s0236">Создать дугу</string>
-    <string name="s0237">Создать полилинию</string>
-    <string name="s0238">Добавить текст</string>
-    <string name="s0239">Часто используемые библиотеки/стандартные детали</string>
-    <string name="s0241">Г-образный уголок стальной</string>
-    <string name="s0243">Швеллер стальной</string>
-    <string name="s0245">двутавр</string>
-    <string name="s0247">Фланец</string>
-    <string name="s0248">Длинная пластина с круглыми отверстиями</string>
     <string name="s0249">Редактировать операции</string>
-    <string name="s0250">Редактировать свойства выбранного объекта</string>
-    <string name="s0251">Копировать выбранные объекты</string>
-    <string name="s0252">Вставить копию (смещение 25 мм)</string>
-    <string name="s0253">Отрезок линии обрезки 10%</string>
-    <string name="s0254">Удалить выбранные объекты</string>
     <string name="s0255">история</string>
-    <string name="s0256">Отмена</string>
-    <string name="s0257">Повторить</string>
-    <string name="s0258">Текущий выбор</string>
-    <string name="s0259">Не выбрано</string>
-    <string name="s0260">буфер обмена</string>
-    <string name="s0261">Объект уже существует и может быть вставлен</string>
-    <string name="s0262">нулевой</string>
     <string name="s0263">Количество объектов</string>
-    <string name="s0264">Новая графика</string>
-    <string name="s0265" formatted="true">Слой %1$s · %2$s</string>
-    <string name="s0266">имя файла</string>
-    <string name="s0267">Создайте новый файл Graphic.dxf.</string>
-    <string name="s0268">ширина</string>
-    <string name="s0269">высокий</string>
-    <string name="s0270">Создайте новый чертеж САПР.</string>
-    <string name="s0271">пустой холст</string>
-    <string name="s0272" formatted="true">Создано новое пустое изображение: %1$s</string>
-    <string name="s0273">Шаблон с рамкой</string>
-    <string name="s0274" formatted="true">Новое изображение с рамкой: %1$s</string>
-    <string name="s0275">Начальная точкаX</string>
-    <string name="s0276">Начальная точка Y</string>
-    <string name="s0277">Конечная точкаX</string>
-    <string name="s0278">Конечная точка Y</string>
-    <string name="s0279">создавать</string>
-    <string name="s0280">ЦентрX</string>
-    <string name="s0281">Центр Y</string>
-    <string name="s0282">радиус</string>
-    <string name="s0283">начальный угол</string>
-    <string name="s0284">конечный угол</string>
-    <string name="s0285">Последовательность точек x,y;x,y</string>
-    <string name="s0286">Закрыто(1/0)</string>
-    <string name="s0287">Полилинии требуют минимум 2 точки.</string>
-    <string name="s0288">Вставить Х</string>
-    <string name="s0289">Вставить Y</string>
-    <string name="s0290">Толщина пластины/диаметр отверстия</string>
-    <string name="s0291" formatted="true">Вставить%1$s</string>
-    <string name="s0292">вставлять</string>
-    <string name="s0293">содержание</string>
-    <string name="s0294">добавить в</string>
-    <string name="s0295">Сначала выберите объект для редактирования</string>
-    <string name="s0296">Редактировать свойства объекта</string>
-    <string name="s0297">Свойства выбранного объекта обновлены.</string>
-    <string name="s0298">Пожалуйста, сначала выберите объект на холсте</string>
-    <string name="s0299">Выбранные объекты скопированы</string>
-    <string name="s0300">Буфер обмена пуст</string>
-    <string name="s0301">Вставить объекты</string>
-    <string name="s0302">Копия объекта вставлена.</string>
-    <string name="s0303">Пожалуйста, сначала выберите объект, который нужно удалить</string>
-    <string name="s0304">Удалить объект</string>
-    <string name="s0305">Выбранный объект удален.</string>
-    <string name="s0306">Сначала выберите сегмент линии, который вы хотите обрезать.</string>
-    <string name="s0307">Сегмент линии обрезается пропорционально</string>
-    <string name="s0308">Нет необратимой истории</string>
-    <string name="s0309" formatted="true">Отменено: %1$s</string>
-    <string name="s0310">Нет истории, которую нужно переделывать</string>
-    <string name="s0311" formatted="true">Переделано: %1$s</string>
-    <string name="s0312">шаг</string>
-    <string name="s0313">Пока нет истории</string>
-    <string name="s0314" formatted="true">Текущий шаг %1$s</string>
-    <string name="s0315" formatted="true">Шаг %1$s</string>
     <string name="s0330">объем</string>
     <string name="s0331">единица</string>
     <string name="s0332">Не указано</string>
     <string name="s0333">соотношение PDF</string>
     <string name="s0334">Текущий масштаб</string>
-    <string name="s0335">Толщина пластины</string>
     <string name="s0336">Стратегия типографики</string>
     <string name="s0337">граница</string>
     <string name="s0350">Версия</string>
@@ -309,7 +209,6 @@
     <string name="s0390" formatted="true">Чертежи DWG · %1$s · %2$s</string>
     <string name="s0391">Файл выбран, предварительный просмотр еще не создан</string>
     <string name="s0392">прикрепить сверху</string>
-    <string name="s0444">Сегмент линии выбран, и координаты можно изменить.</string>
     <string name="s0475">Неизвестная ошибка</string>
     <string name="s0476">Не удалось прочитать файл DXF</string>
     <string name="s0477">Не удалось прочитать файл</string>
@@ -364,7 +263,7 @@
     <string name="ui_extracting">Извлечение текстов…</string>
     <string name="ui_preparing">Подготовка файла (%1$s, %2$s)…</string>
     <string name="ui_png_ready">PNG готов — выберите папку для сохранения</string>
-    <string name="ui_dxf_ready">DXF подготовлен — сохраняется только изменение текста</string>
+    <string name="ui_dxf_ready">DXF готов, все правки сохраняются</string>
     <string name="ui_translation_loaded">Перевод загружен: %1$d записей</string>
     <string name="ui_no_file">Файл не открыт</string>
     <string name="ui_cannot_read">Не удалось прочитать файл</string>
@@ -376,14 +275,13 @@
     <string name="ui_fit_all">Показать всё (полные границы)</string>
     <string name="ui_fit_drawing_status">Вид по основному чертежу</string>
     <string name="ui_fit_all_status">Показаны полные границы, включая далёкие объекты</string>
-    <string name="ui_selected_view_only">Выбрано: только просмотр (координаты не редактируются)</string>
     <string name="ui_hint_angle">Угол между тремя точками</string>
     <string name="ui_hint_area">Площадь по контуру точек</string>
     <string name="ui_hint_exit">Выключить режим замеров</string>
     <string name="ui_hint_undo">Убрать последнюю точку</string>
     <string name="ui_hint_reset">Сбросить текущий замер</string>
     <string name="ui_about_title">SikkatuCAD</string>
-    <string name="ui_about_text">Редактор и переводчик надписей чертежей. Открытие и просмотр DXF/DWG, перевод надписей между любыми языками, сохранение чертежей. Всё работает локально - приложение не выходит в интернет.</string>
+    <string name="ui_about_text">Редактор CAD и BIM для Android. Открывайте, рисуйте и правьте DXF, DWG и IFC, переводите надписи, делайте замеры, сохраняйте. Всё работает локально - приложение не выходит в интернет.</string>
     <string name="ui_links_title">Ссылки</string>
     <string name="ui_link_github">GitHub (исходный код)</string>
     <string name="ui_link_tg_channel">Телеграм-канал</string>
@@ -391,15 +289,17 @@
     <string name="ui_license_title">Лицензия</string>
     <string name="ui_license_text">Свободное ПО под AGPL-3.0-or-later: можно использовать, изменять и распространять. Изменённые версии должны оставаться открытыми под той же лицензией. См. LICENSE в репозитории.</string>
     <string name="ui_view_readme">Посмотреть README и лицензию (полный текст)</string>
-    <string name="ui_readme_full">SikkatuCAD - мобильный редактор и просмотрщик чертежей CAD для Android. Работает с файлами DXF и DWG.
+    <string name="ui_readme_full">SikkatuCAD - редактор CAD и BIM для Android. Открывает, рисует и правит файлы DXF, DWG и IFC.
 
 ВОЗМОЖНОСТИ
-- Открытие и просмотр чертежей DXF / DWG (фасады, планы, разрезы);
-- Перевод надписей (TEXT / MTEXT / ATTRIB) между любыми языками: экспорт текстов в JSON, перевод, импорт обратно в чертёж;
-- Сохранение изменённых чертежей в DXF (надёжно) или DWG (экспериментально);
-- Замеры: расстояние, угол, площадь; авто-размеры;
-- Редактирование геометрии: линия, прямоугольник, окружность, дуга, полилиния, текст;
-- Управление слоями, экспорт вида в PNG.
+- Открытие чертежей DXF / DWG и моделей IFC: 2D-вид и 3D-вид (OpenGL ES 3.0);
+- Правка чертежей: выбор объекта касанием; перенос, поворот, масштаб, копирование, зеркало, массив, расчленение, удаление; смена слоя, цвета, типа и веса линии; правка текста и координат;
+- Рисование: линия, полилиния, прямоугольник, многоугольник, окружность, дуга, эллипс, текст, точка, размер; новый пустой чертёж;
+- Правка моделей IFC: атрибуты и свойства; перенос, поворот, удаление, копирование; смена типа; привязка к этажу; добавление этажей, стен, плит, колонн, балок, проёмов, дверей и окон;
+- Отмена и повтор; сохранение в DXF (надёжно), DWG (экспериментально) или IFC;
+- Перевод надписей (TEXT / MTEXT / ATTRIB) между любыми языками: экспорт в JSON, перевод, импорт обратно в чертёж;
+- Замеры: расстояние, угол, площадь; авто-размеры; управление слоями; экспорт вида в PNG;
+- Необязательный «API для агентов» (по умолчанию выключен): ИИ-агент на этом же устройстве может читать и править файлы через локальный HTTP API на 127.0.0.1. Описание: docs/API.md в репозитории.
 
 ПРИВАТНОСТЬ
 Приложение не отправляет данные в интернет. Все операции с чертежами происходят локально на устройстве. Это можно проверить - весь исходный код на GitHub.

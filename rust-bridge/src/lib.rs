@@ -15,6 +15,7 @@ pub mod view;
 // Phase 5: the one global entry (sessions by name, HTTP-style status) that the CLI, Intent and HTTP transports use.
 pub mod api_global;
 mod edit;
+mod draw_ops;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -47,6 +48,23 @@ struct Session {
     used: u64,
     /// Phase 6: revision counter and undo/redo history of this session (`edit.rs`).
     edit: edit::EditState,
+}
+
+/// A session over a drawing that has no file yet (`new_dxf`). Its `saved_rev` is `None`: it holds nothing a file has.
+pub(crate) fn new_cad_session(doc: CadDocument) -> u64 {
+    let id = {
+        let mut next = NEXT_ID.lock().unwrap_or_else(|e| e.into_inner());
+        let id = *next;
+        *next += 1;
+        id
+    };
+    let used = tick();
+    let mut edit = edit::EditState::default();
+    edit.mark_unsaved();
+    with_sessions(|m| {
+        m.insert(id, Session { doc: Doc::Cad(doc), source_format: "dxf", path: String::new(), stamp: (0, 0), api: false, auto: false, used, edit });
+    });
+    id
 }
 
 /// (length, mtime in ms) of a file; `(0, 0)` when it cannot be read.

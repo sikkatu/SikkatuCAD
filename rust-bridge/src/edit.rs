@@ -90,6 +90,19 @@ impl EditState {
     pub fn unsaved(&self) -> bool {
         self.saved_rev != Some(self.rev)
     }
+
+    /// A document that was never saved: not even "revision 0" is in a file.
+    pub fn mark_unsaved(&mut self) {
+        self.saved_rev = None;
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
 }
 
 fn now_ms() -> u128 {
@@ -194,7 +207,11 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
                         }
                         results.push(line);
                         touched.changed.extend(t.changed.clone());
+                        touched.created.extend(t.created.clone());
                         touched.deleted.extend(t.deleted.clone());
+                        if !batch {
+                            touched.info = t.info.clone(); // a single edit reports its facts at the top of the reply
+                        }
                         applied += 1;
                     }
                     Err(cause) => {
@@ -398,7 +415,21 @@ const CAD_ACTIONS: &[&str] = &[
     "set_text",
     "delete",
     "set_xdata_guid",
+    // Phase 6A (draw_ops.rs)
+    "add",
+    "set_geom",
+    "clone",
+    "mirror",
+    "explode",
+    "set_linetype",
+    "set_lineweight",
+    "add_layer",
+    "set_layer_props",
+    "delete_layer",
 ];
+
+/// Actions that name no entity: they create one, or work on the layer table.
+const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer"];
 
 fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
     let action = e
@@ -411,15 +442,30 @@ fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
             CAD_ACTIONS.join(", ")
         )));
     }
+    let p = match e.get("params") {
+        Some(x) if x.is_object() => x.clone(),
+        _ => json!({}),
+    };
+    if NO_TARGET.contains(&action) {
+        let mut t = Touched::default();
+        match action {
+            "add" => {
+                let (h, info) = crate::draw_ops::add(doc, &p)?;
+                t.created.push(h.clone());
+                t.info = info;
+                t.info.insert("h".into(), json!(h));
+            }
+            "add_layer" => t.info = crate::draw_ops::add_layer(doc, &p)?,
+            "set_layer_props" => t.info = crate::draw_ops::set_layer_props(doc, &p)?,
+            _ => t.info = crate::draw_ops::delete_layer(doc, &p)?,
+        }
+        return Ok(t);
+    }
     let target_text = e
         .get("target")
         .and_then(|x| x.as_str())
         .ok_or_else(|| bad("an edit needs \"target\" (the handle)"))?;
     let handle = parse_handle(target_text)?;
-    let p = match e.get("params") {
-        Some(x) if x.is_object() => x.clone(),
-        _ => json!({}),
-    };
     let key = format!("{:X}", handle.value());
     let mut t = Touched::default();
     t.changed.push(key.clone());
@@ -560,6 +606,33 @@ fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
                 .upsert_record(rec);
             t.info.insert("guid".into(), json!(g));
         }
+        "set_geom" => {
+            let info = crate::draw_ops::set_geom(doc, handle, &p)?;
+            t.info = info;
+        }
+        "clone" => {
+            let made = crate::draw_ops::clone_entity(doc, handle, &p)?;
+            t.changed.clear();
+            t.info.insert("new_h".into(), json!(made[0]));
+            t.info.insert("new_handles".into(), json!(made));
+            t.created = made;
+        }
+        "mirror" => {
+            if let Some(nh) = crate::draw_ops::mirror(doc, handle, &p)? {
+                t.changed.clear();
+                t.info.insert("new_h".into(), json!(nh));
+                t.created.push(nh);
+            }
+        }
+        "explode" => {
+            let made = crate::draw_ops::explode(doc, handle)?;
+            t.changed.clear();
+            t.deleted.push(key);
+            t.info.insert("new_handles".into(), json!(made));
+            t.created = made;
+        }
+        "set_linetype" => crate::draw_ops::set_linetype(doc, handle, &p)?,
+        "set_lineweight" => crate::draw_ops::set_lineweight(doc, handle, &p)?,
         _ => unreachable!("checked against CAD_ACTIONS"),
     }
     Ok(t)

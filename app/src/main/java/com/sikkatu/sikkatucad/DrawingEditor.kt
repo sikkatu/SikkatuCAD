@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+package com.sikkatu.sikkatucad
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Editing of the open drawing (DXF / DWG) through its Rust session.
+ *
+ * Every change is one API request (`edit`, `add`, `undo`, ...); the screen is rebuilt from the `scene`
+ * afterwards. No Kotlin document is changed in place: the session is the only truth, so what the user
+ * sees, what is saved and what an agent reads through the API are the same drawing.
+ * All methods block: call them from the worker thread, never from the UI thread.
+ */
+class DrawingEditor(val session: Long) {
+
+    /** `status`: the cheap poll. [rev] grows with every applied edit, undo and redo. */
+    data class Status(val rev: Long, val unsaved: Boolean, val canUndo: Boolean, val canRedo: Boolean)
+
+    private fun request(op: String, build: JSONObject.() -> Unit = {}): Result<JSONObject> =
+        CadBridge.call(session, JSONObject().put("op", op).put("session", session).apply(build))
+
+    fun status(): Result<Status> = request("status").map { it.toStatus() }
+
+    /** The properties and geometry of one entity: `{h, ty, layer, color, linetype, lineweight, geom, geom_editable, bbox}`. */
+    fun get(handle: String): Result<JSONObject> = request("get") { put("handle", handle) }
+
+    /** `target` is a handle; for something inside a block it is the handle of the INSERT. */
+    fun edit(target: String, action: String, params: JSONObject = JSONObject()): Result<JSONObject> =
+        request("edit") {
+            put("target", target)
+            put("action", action)
+            put("params", params)
+        }
+
+    /** Actions that name no entity: `add_layer`, `set_layer_props`, `delete_layer`. */
+    fun editLayerTable(action: String, params: JSONObject): Result<JSONObject> =
+        request("edit") {
+            put("action", action)
+            put("params", params)
+        }
+
+    /** `add {type, layer?, params}`: LINE, CIRCLE, ARC, LWPOLYLINE, RECT, POLYGON, ELLIPSE, TEXT, MTEXT, POINT, DIMENSION. */
+    fun add(type: String, layer: String?, params: JSONObject): Result<JSONObject> =
+        request("add") {
+            put("type", type)
+            if (!layer.isNullOrBlank()) put("layer", layer)
+            put("params", params)
+        }
+
+    fun undo(): Result<JSONObject> = request("undo")
+
+    fun redo(): Result<JSONObject> = request("redo")
+
+    /** The whole drawing as the canvas draws it. */
+    fun scene(fileName: String): Result<DxfDocument> = request("scene").map { SceneLoader.fromSceneJson(fileName, it) }
+
+    /** Write the drawing to [path] (`dxf` or `dwg`). The caller moves the file to where the user wants it. */
+    fun saveAs(format: String, path: String, allowLoss: Boolean): Result<JSONObject> =
+        request(if (format == "dwg") "save_as_dwg" else "save_as_dxf") {
+            put("path", path)
+            put("overwrite", true)
+            if (allowLoss) put("allow_loss", true)
+        }
+
+    /** Make this session visible to an agent (`sessions`); a session of the app's screen is private until then. */
+    fun share(): Result<JSONObject> = request("share")
+
+    companion object {
+        fun JSONObject.toStatus() = Status(
+            rev = optLong("rev", 0L),
+            unsaved = optBoolean("unsaved", false),
+            canUndo = optBoolean("can_undo", false),
+            canRedo = optBoolean("can_redo", false)
+        )
+
+        /** A drawing from nothing (`new_dxf`); returns the session. The caller owns it and closes it. */
+        fun newDrawing(units: String = "mm"): Result<Long> = runCatching {
+            val reply = JSONObject(CadBridge.api(JSONObject().put("op", "new_dxf").put("units", units).toString(), false))
+            if (!reply.optBoolean("ok", false)) {
+                error(reply.optJSONObject("error")?.optString("msg") ?: reply.toString())
+            }
+            reply.getJSONObject("data").getLong("session")
+        }
+
+        /** The text of an error for the status line: `code=bad_args msg=...` becomes `...`. */
+        fun message(t: Throwable): String = (t.message ?: "?").substringAfter("msg=")
+
+        /** Is the error `lossy_save` (the writer would drop solid bodies)? */
+        fun isLossy(t: Throwable): Boolean = (t.message ?: "").contains("code=lossy_save")
+
+        /** The handle an edit must name: a block's inner handle `A/B` is edited through its INSERT `A`. */
+        fun targetOf(handle: String?): String? = handle?.substringBefore('/')?.takeIf { it.isNotBlank() }
+
+        fun numbers(a: JSONArray?): List<Double> =
+            if (a == null) emptyList() else List(a.length()) { a.optDouble(it, 0.0) }
+    }
+}

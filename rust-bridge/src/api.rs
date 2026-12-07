@@ -82,10 +82,13 @@ pub fn dispatch(
         "info" => Ok(drawing_info(doc)),
         "bbox" => view::bbox_op(&CadView::of(doc), &v),
         "pick" => view::pick_op(&CadView::of(doc), &v),
+        // Phase 6A: the properties of one entity, and the entities near a point in drawing units.
+        "get" => crate::draw_ops::get(doc, &v),
+        "pick_at" => crate::draw_ops::pick_at(doc, &v),
         "units_report" => Ok(units_report(doc)),
         // Phase 3 operations that exist for IFC models only (spec 8.4: the
         // fixed code for "this op does not apply to this file kind").
-        "tree" | "get" | "find" | "validate" | "mesh_report" | "glb" => Err((
+        "tree" | "find" | "validate" | "mesh_report" | "glb" => Err((
             "not_supported_for_format".to_string(),
             format!("op {op} is available for IFC models, not for drawings"),
         )),

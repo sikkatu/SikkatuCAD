@@ -5,8 +5,8 @@
     <string name="status_idle">Ожидание открытия чертежа или технологического файла</string>
     <string name="no_file">Файл не выбран</string>
     <string name="open_file">Открыть</string>
-    <string name="empty_hint">Мобильный просмотрщик CAD</string>
-    <string name="empty_subtitle">Открывайте чертежи DXF / DWG. Редактируйте и переводите надписи, делайте замеры, экспортируйте.</string>
+    <string name="empty_hint">Редактор CAD и BIM</string>
+    <string name="empty_subtitle">Открывайте, рисуйте и правьте DXF, DWG и IFC. Замеры, перевод надписей, экспорт.</string>
     <string name="action_file">Файлы</string>
     <string name="action_layers">Вид</string>
     <string name="action_measure">Замеры</string>

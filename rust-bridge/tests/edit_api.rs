@@ -489,11 +489,12 @@ fn unknown_action_is_bad_args() {
         400,
         "bad_args",
     );
+    // Phase 6A made these real actions: without their parameters they are a bad request, not "unsupported"
     for a in ["add_wall", "add_slab", "add_opening"] {
         fail(
             json!({"op":"edit","session":s,"target":wall,"action":a,"params":{}}),
-            422,
-            "not_supported_for_format",
+            400,
+            "bad_args",
         );
     }
     close(s);
