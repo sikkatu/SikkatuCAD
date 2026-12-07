@@ -68,7 +68,7 @@
     <string name="s0088">dedicated directory</string>
     <string name="s0089">+ Create a new CAD drawing</string>
     <string name="s0090">+ Import local maps</string>
-    <string name="s0092">Select the file vault root directory</string>
+    <string name="s0092">Open folder</string>
     <string name="s0093">current file</string>
     <string name="s0094">Cancel favorites of current file</string>
     <string name="s0095">Save current file</string>
@@ -255,8 +255,7 @@
     <string name="ui_lang_added">Language %1$s added.</string>
     <string name="ui_save_dxf_lang">Save DXF (%1$s)</string>
     <string name="ui_save_dwg_lang">Save DWG (experimental) %1$s</string>
-    <string name="ui_dwg_warn">⚠ DWG writing is experimental — always verify the result in AutoCAD. The reliable format is DXF.
-Only visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names are not translated.</string>
+    <string name="ui_dwg_warn">⚠ DWG writing is experimental — always verify the result in AutoCAD. The reliable format is DXF.\nOnly visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names are not translated.</string>
     <string name="ui_texts">Texts</string>
     <string name="ui_extract_first">Extract texts first.</string>
     <string name="ui_no_translation">— no translation —</string>
@@ -289,28 +288,7 @@ Only visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names ar
     <string name="ui_license_title">License</string>
     <string name="ui_license_text">Free software under AGPL-3.0-or-later: use, modify and share. Modified versions must stay open under the same license. See LICENSE in the repository.</string>
     <string name="ui_view_readme">View README &amp; License (full text)</string>
-    <string name="ui_readme_full">SikkatuCAD - CAD and BIM editor for Android. Opens, draws and edits DXF, DWG and IFC files.
-
-## Features
-- Open DXF / DWG drawings and IFC models: 2D view and 3D view (OpenGL ES 3.0);
-- Edit drawings: select an object by tap; move, rotate, scale, copy, mirror, array, explode, delete; change layer, colour, linetype and lineweight; edit text and coordinates;
-- Draw: line, polyline, rectangle, polygon, circle, arc, ellipse, text, point, dimension; start a new empty drawing;
-- Edit IFC models: change attributes and properties; move, rotate, delete, copy; change the type; assign to a storey; add storeys, walls, slabs, columns, beams, openings, doors and windows;
-- Undo and redo; save as DXF (reliable), DWG (experimental) or IFC;
-- Translate text labels (TEXT / MTEXT / ATTRIB) between any languages: export to JSON, translate, import back into the drawing;
-- Measurements: distance, angle, area; auto-dimensioning; layer control; PNG view export;
-- Optional \"API for agents\" (off by default): an AI agent on the same device can read and edit files through a local HTTP API on 127.0.0.1. Description: docs/API.md in the repository.
-
-## Privacy
-The app does not send anything to the internet. All drawing operations run locally on the device. You can verify this - the full source code is on GitHub.
-
-## License
-Free software under AGPL-3.0-or-later. You may use, modify and redistribute it; modified versions that you distribute or offer over a network must be published with source code under the same license. The names Sikkatu / SikkatuCAD and the cone logo are trademarks and are not covered by this license. Full text: LICENSE in the repository.
-
-## Links
-GitHub: https://github.com/sikkatu/SikkatuCAD
-Telegram channel: https://t.me/sikkatu
-Telegram chat: https://t.me/sikkatuCAD</string>
+    <string name="ui_readme_full">SikkatuCAD - CAD and BIM editor for Android. Opens, draws and edits DXF, DWG and IFC files.\n\n## Features\n- Open DXF / DWG drawings and IFC models: 2D view and 3D view (OpenGL ES 3.0);\n- Edit drawings: select an object by tap; move, rotate, scale, copy, mirror, array, explode, delete; change layer, colour, linetype and lineweight; edit text and coordinates;\n- Draw: line, polyline, rectangle, polygon, circle, arc, ellipse, text, point, dimension; start a new empty drawing;\n- Edit IFC models: change attributes and properties; move, rotate, delete, copy; change the type; assign to a storey; add storeys, walls, slabs, columns, beams, openings, doors and windows;\n- Undo and redo; save as DXF (reliable), DWG (experimental) or IFC;\n- Translate text labels (TEXT / MTEXT / ATTRIB) between any languages: export to JSON, translate, import back into the drawing;\n- Measurements: distance, angle, area; auto-dimensioning; layer control; PNG view export;\n- Optional \"API for agents\" (off by default): an AI agent on the same device can read and edit files through a local HTTP API on 127.0.0.1. Description: docs/API.md in the repository.\n\n## Privacy\nThe app does not send anything to the internet. All drawing operations run locally on the device. You can verify this - the full source code is on GitHub.\n\n## License\nFree software under AGPL-3.0-or-later. You may use, modify and redistribute it; modified versions that you distribute or offer over a network must be published with source code under the same license. The names Sikkatu / SikkatuCAD and the cone logo are trademarks and are not covered by this license. Full text: LICENSE in the repository.\n\n## Links\nGitHub: https://github.com/sikkatu/SikkatuCAD\nTelegram channel: https://t.me/sikkatu\nTelegram chat: https://t.me/sikkatuCAD</string>
     <string name="ui_unsupported_format">Unsupported file format: .%1$s. Supported: DXF, DWG, IFC.</string>
     <string name="ui_dxf_read_failed" formatted="true">Could not read this DXF file (%1$s). The file may be damaged, cut off or not a real DXF.</string>
 </resources>

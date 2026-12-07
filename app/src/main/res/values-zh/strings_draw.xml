@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live drawing: what the corner card and the bottom bar say (phase 6A) -->
+<resources>
+    <string name="dr_numbers">数值</string>
+    <string name="dr_undo_point">撤销点</string>
+    <string name="dr_cancel">取消</string>
+    <string name="dr_f_start">起点</string>
+    <string name="dr_f_len">长度</string>
+    <string name="dr_f_ang">角度，°</string>
+    <string name="dr_f_corner">角点</string>
+    <string name="dr_f_w">宽度</string>
+    <string name="dr_f_h">高度</string>
+    <string name="dr_f_center">圆心</string>
+    <string name="dr_f_radius">半径</string>
+    <string name="dr_f_a0">起始，°</string>
+    <string name="dr_f_a1">终止，°</string>
+    <string name="dr_f_sides">边数</string>
+    <string name="dr_f_rot">旋转，°</string>
+    <string name="dr_f_major">长轴</string>
+    <string name="dr_f_ratio">比例</string>
+    <string name="dr_f_last">末点</string>
+    <string name="dr_f_closed">闭合</string>
+    <string name="dr_f_p1">点 1</string>
+    <string name="dr_f_p2">点 2</string>
+    <string name="dr_f_offset">偏移</string>
+    <string name="dr_f_at">位置</string>
+    <string name="dr_f_height">文字高度</string>
+    <string name="dr_f_text">文字</string>
+    <string name="dr_f_layer">图层</string>
+    <string name="dr_p_START">点击起点</string>
+    <string name="dr_p_END">拖到终点后松手</string>
+    <string name="dr_p_CORNER">点击第一个角</string>
+    <string name="dr_p_OPPOSITE">拖到对角</string>
+    <string name="dr_p_CENTER">点击圆心</string>
+    <string name="dr_p_RADIUS">拖出半径</string>
+    <string name="dr_p_ARC_START">点击圆弧起点</string>
+    <string name="dr_p_ARC_END">拖到圆弧终点（逆时针）</string>
+    <string name="dr_p_MAJOR">点击长轴端点</string>
+    <string name="dr_p_MINOR">点击确定椭圆宽度</string>
+    <string name="dr_p_NEXT_POINT">点击下一点</string>
+    <string name="dr_p_POSITION">点击放置位置</string>
+    <string name="dr_p_SECOND">点击第二点</string>
+    <string name="dr_p_OFFSET">点击标注线位置</string>
+    <string name="dr_p_CONFIRM">合适吗？点“添加”，或拖动点修改</string>
+    <string name="tip_draw_add">把图形放到图纸上</string>
+    <string name="tip_draw_undo">去掉最后一个点</string>
+    <string name="tip_draw_cancel">停止绘制，不添加</string>
+    <string name="tip_draw_numbers">图形的精确数值：输入即可修改</string>
+</resources>

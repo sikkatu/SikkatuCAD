@@ -43,10 +43,7 @@
     <string name="agent_view_title">智能体所见</string>
     <string name="agent_view_info">%1$s 像素 · 用时 %2$d 毫秒</string>
     <string name="agent_view_failed">智能体视图生成失败：%1$s</string>
-    <string name="fps_result">平均 %1$.1f 帧/秒
-95%% 的帧耗时低于 %2$.1f 毫秒
-最慢的一帧 %3$.1f 毫秒
-共 %4$d 帧</string>
+    <string name="fps_result">平均 %1$.1f 帧/秒\n95%% 的帧耗时低于 %2$.1f 毫秒\n最慢的一帧 %3$.1f 毫秒\n共 %4$d 帧</string>
     <string name="prop_identity">标识</string>
     <string name="prop_attributes">属性</string>
     <string name="prop_class">类</string>

@@ -74,4 +74,5 @@
     <color name="inputFill">#F4F8FF</color>
     <color name="inputStroke">#9DB2D1</color>
     <color name="inputFocus">#38BDF8</color>
+    <color name="inputInvalid">#B42318</color>
 </resources>

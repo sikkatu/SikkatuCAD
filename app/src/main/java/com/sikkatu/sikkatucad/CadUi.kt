@@ -7,9 +7,12 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.widget.TooltipCompat
 import androidx.core.content.ContextCompat
+import androidx.core.widget.TextViewCompat
 
 /** The look of the buttons and lists of the side panels, in one place. */
 object CadUi {
@@ -20,9 +23,10 @@ object CadUi {
 
     /**
      * A small oval button: coloured, with a visible edge, no wider than its text (never white: a white box is a text field).
-     * Put it into a [SideColumn] and neighbours stand side by side.
+     * Put it into a [SideColumn] and neighbours stand side by side. With a [glyph] it carries a small drawing in front of
+     * the text and a tooltip (hover, or a long press on a touch screen); without one the tooltip is the label.
      */
-    fun pill(context: Context, label: String, look: Look = Look.NORMAL, onClick: () -> Unit): Pill {
+    fun pill(context: Context, label: String, look: Look = Look.NORMAL, glyph: Glyph? = null, onClick: () -> Unit): Pill {
         val background = when (look) {
             Look.NORMAL -> R.drawable.bg_btn
             Look.PRIMARY -> R.drawable.bg_btn_primary
@@ -46,8 +50,29 @@ object CadUi {
         view.isClickable = true
         view.isFocusable = true
         view.setOnClickListener { onClick() }
+        if (glyph != null) {
+            view.setCompoundDrawablesRelativeWithIntrinsicBounds(ContextCompat.getDrawable(context, glyph.icon), null, null, null)
+            view.compoundDrawablePadding = dp(context, 6)
+            TextViewCompat.setCompoundDrawableTintList(view, ContextCompat.getColorStateList(context, text))
+            view.setPadding(dp(context, 11), dp(context, 6), dp(context, 14), dp(context, 6))
+        }
+        TooltipCompat.setTooltipText(view, if (glyph != null) context.getString(glyph.tip) else label)
         return view
     }
+
+    /**
+     * Tooltips for the views made in a layout file: the content description of a view, else the text of a button.
+     * Call it once after `setContentView`, before the explicit tooltips of [tip] are set.
+     */
+    fun tooltipsIn(root: View) {
+        val tip = root.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+            ?: (root as? TextView)?.takeIf { it.isClickable && it !is EditText }?.text?.toString()?.takeIf { it.isNotBlank() }
+        if (tip != null) TooltipCompat.setTooltipText(root, tip)
+        if (root is ViewGroup) for (i in 0 until root.childCount) tooltipsIn(root.getChildAt(i))
+    }
+
+    /** One tooltip on a view (hover, or a long press on a touch screen). */
+    fun tip(view: View, text: String) = TooltipCompat.setTooltipText(view, text)
 
     /** A full-width row of a list (a file, a folder, a search hit): dark, with an edge. Not a toolbar button. */
     fun listRow(context: Context, label: String, onClick: () -> Unit): TextView {

@@ -60,51 +60,6 @@
                 android:textColor="@color/textMutedOnDark"
                 android:textSize="12sp" />
         </LinearLayout>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnFit"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minWidth="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="@string/viewer_fit"
-            android:textColor="@color/accent" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnFitAll"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minWidth="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="@string/viewer_fit_all"
-            android:textColor="@color/accent"
-            android:visibility="gone" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnAgentView"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minWidth="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="@string/viewer_agent_view"
-            android:textColor="@color/accent" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnFps"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minWidth="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="@string/viewer_fps_test"
-            android:textColor="@color/accent" />
     </LinearLayout>
 
     <TextView
@@ -262,7 +217,7 @@
         </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/ifcBar"
+            android:id="@+id/viewBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_bottom_bar"
@@ -271,16 +226,38 @@
             android:paddingStart="8dp"
             android:paddingTop="6dp"
             android:paddingEnd="8dp"
-            android:paddingBottom="6dp"
-            android:visibility="gone">
+            android:paddingBottom="6dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFit"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/viewer_fit"
+                app:icon="@android:drawable/ic_menu_zoom" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFitAll"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/viewer_fit_all"
+                android:visibility="gone"
+                app:icon="@android:drawable/ic_menu_crop" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAgentView"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/viewer_agent_view"
+                app:icon="@android:drawable/ic_menu_view" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFps"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/viewer_fps_test"
+                app:icon="@android:drawable/ic_menu_recent_history" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/actionIfcEdit"
                 style="@style/Cad.BottomNavButton"
-                android:layout_width="wrap_content"
-                android:layout_weight="0"
-                android:minWidth="140dp"
                 android:text="@string/ifc_tools"
+                android:visibility="gone"
                 app:icon="@android:drawable/ic_menu_edit" />
         </LinearLayout>
     </LinearLayout>

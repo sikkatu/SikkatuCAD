@@ -910,3 +910,107 @@ fn a_new_drawing_through_the_c_abi_as_the_app_makes_it() {
     assert_eq!(ask(json!({"op":"scene","session":session}))["prims"].as_array().unwrap().len(), 1);
     close(session);
 }
+
+/// "New drawing" is a real file (T15d): the app makes the session, writes it to a path of its own with
+/// `save_as_dxf` (`path`, `overwrite`, `allow_loss`, through the session entry), opens that file again like the
+/// file list does, and writes every later change back to the same path.
+#[test]
+fn a_new_drawing_is_a_file_that_keeps_its_changes() {
+    use cadbridge::{cb_close, cb_open};
+    let (_g, _d) = setup();
+    let path = std::env::temp_dir().join(format!("sikkatu-own-drawing-{}.dxf", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let cpath = CString::new(path.to_str().unwrap()).unwrap();
+
+    let raw = take(cb_api_call(CString::new(r#"{"op":"new_dxf","units":"mm"}"#).unwrap().as_ptr(), 0));
+    let session = serde_json::from_str::<Value>(raw.split_once(' ').unwrap().1).unwrap()["data"]["session"]
+        .as_u64()
+        .unwrap();
+    let ask = |s: u64, req: Value| -> Value {
+        let c = CString::new(req.to_string()).unwrap();
+        let v: Value = serde_json::from_str(&take(cb_call(s, c.as_ptr()))).unwrap();
+        assert_eq!(v["ok"], true, "{req} -> {v}");
+        v["data"].clone()
+    };
+    let save = |s: u64| {
+        ask(s, json!({"op":"save_as_dxf","session":s,"path":path.to_str().unwrap(),"overwrite":true,"allow_loss":true}))
+    };
+    let reopen = || -> (u64, usize) {
+        let raw = take(cb_open(cpath.as_ptr()));
+        let id: u64 = raw.parse().unwrap_or_else(|_| panic!("cb_open: {raw}"));
+        let n = ask(id, json!({"op":"scene","session":id}))["prims"].as_array().unwrap().len();
+        (id, n)
+    };
+
+    save(session);
+    assert!(std::fs::metadata(&path).unwrap().len() > 0, "an empty drawing still makes a file");
+    let (r1, n1) = reopen();
+    assert_eq!(n1, 0, "the empty drawing comes back empty");
+    cb_close(r1);
+
+    ask(session, json!({"op":"add","session":session,"type":"LINE","layer":"0","params":{"start":[0,0],"end":[250,0]}}));
+    ask(session, json!({"op":"add","session":session,"type":"CIRCLE","layer":"0","params":{"center":[50,50],"radius":20}}));
+    save(session); // overwrites the file made a moment ago
+    let (r2, n2) = reopen();
+    assert_eq!(n2, 2, "both entities are in the file");
+    // the reopened session is an ordinary one: it can be edited and written back to the same path
+    ask(r2, json!({"op":"add","session":r2,"type":"LINE","layer":"0","params":{"start":[0,10],"end":[5,10]}}));
+    ask(r2, json!({"op":"save_as_dxf","session":r2,"path":path.to_str().unwrap(),"overwrite":true,"allow_loss":true}));
+    cb_close(r2);
+    let (r3, n3) = reopen();
+    assert_eq!(n3, 3);
+    cb_close(r3);
+    close(session);
+    let _ = std::fs::remove_file(&path);
+}
+
+/// The shapes that the live drawing of the app makes (T15c): `tests/fixtures/draw_tool.json` holds the `params` that
+/// `DrawToolTest.kt` gets from a finger, and here the core adds exactly these. The box of the new entity is what the
+/// person drew, and a dimension with a positive offset stands on the left of its p1 -> p2 (the app relies on it).
+#[test]
+fn the_shapes_of_the_live_drawing_are_what_the_core_adds() {
+    let (_g, _d) = setup();
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/draw_tool.json")).unwrap();
+    let all: Value = serde_json::from_str(&text).unwrap();
+    let scenarios = all["scenarios"].as_object().unwrap();
+    assert!(scenarios.len() >= 15);
+    for (name, sc) in scenarios {
+        let s = new_doc();
+        let added = ok(json!({"op":"add","session":s,"type":sc["type"],"layer":"0","params":sc["params"]}));
+        let h = added["h"].as_str().unwrap_or_else(|| panic!("{name}: {added}")).to_string();
+        let got = ok(json!({"op":"get","session":s,"handle":h}));
+        let bb: Vec<f64> = got["bbox"].as_array().unwrap_or_else(|| panic!("{name}: {got}")).iter().map(|v| v.as_f64().unwrap()).collect();
+        if let Some(want) = sc.get("bbox") {
+            let want: Vec<f64> = want.as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+            for i in 0..4 {
+                assert!((bb[i] - want[i]).abs() < 1e-3, "{name}: box {bb:?} wanted {want:?}");
+            }
+        }
+        if let Some(want) = sc.get("geom").and_then(|x| x.as_object()) {
+            for (k, w) in want {
+                let have = &got["geom"][k];
+                let (h, w): (Vec<f64>, Vec<f64>) = match w.as_array() {
+                    Some(a) => (
+                        a.iter().enumerate().map(|(i, _)| have[i].as_f64().unwrap()).collect(),
+                        a.iter().map(|v| v.as_f64().unwrap()).collect(),
+                    ),
+                    None => (vec![have.as_f64().unwrap()], vec![w.as_f64().unwrap()]),
+                };
+                for i in 0..w.len() {
+                    assert!((h[i] - w[i]).abs() < 1e-6, "{name}: geom {k} is {have} wanted {w:?}");
+                }
+            }
+        }
+        match sc.get("side").and_then(|x| x.as_str()) {
+            Some("up") => assert!(bb[3] > 2.5 && bb[1] > -1.0, "{name}: {bb:?}"),
+            Some("down") => assert!(bb[1] < -2.5 && bb[3] < 1.0, "{name}: {bb:?}"),
+            _ => {}
+        }
+        assert_eq!(ask_scene_prims(s) > 0, true, "{name}: nothing to draw");
+        close(s);
+    }
+}
+
+fn ask_scene_prims(s: u64) -> usize {
+    ok(json!({"op":"scene","session":s}))["prims"].as_array().unwrap().len()
+}

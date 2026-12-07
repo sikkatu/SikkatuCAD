@@ -21,9 +21,22 @@ class PillFlow(context: Context) : FlowLayout(context)
  */
 class SideColumn @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : LinearLayout(context, attrs) {
 
+    private var breakGroup = false
+
+    /** The next [Pill] opens a new framed group even when the last view is a group (groups carry no captions). */
+    fun newGroup() {
+        breakGroup = true
+    }
+
+    override fun removeAllViews() {
+        breakGroup = false
+        super.removeAllViews()
+    }
+
     override fun addView(child: View, index: Int, params: ViewGroup.LayoutParams?) {
         if (child is Pill && index < 0) {
-            var flow = (if (childCount > 0) getChildAt(childCount - 1) else null) as? PillFlow
+            var flow = if (breakGroup || childCount == 0) null else getChildAt(childCount - 1) as? PillFlow
+            breakGroup = false
             if (flow == null) {
                 val gap = CadUi.dp(context, 6)
                 val created = PillFlow(context)
@@ -32,7 +45,8 @@ class SideColumn @JvmOverloads constructor(context: Context, attrs: AttributeSet
                 created.background = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.bg_group)
                 created.setPadding(gap + gap / 2, gap + gap / 2, gap + gap / 2, gap + gap / 2)
                 val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                lp.bottomMargin = CadUi.dp(context, 8)
+                lp.topMargin = CadUi.dp(context, 4)
+                lp.bottomMargin = CadUi.dp(context, 6)
                 super.addView(created, -1, lp)
                 flow = created
             }

@@ -68,7 +68,7 @@
     <string name="s0088">专用目录</string>
     <string name="s0089">＋ 新建 CAD 图形</string>
     <string name="s0090">＋ 导入本地图纸</string>
-    <string name="s0092">选择文件库根目录</string>
+    <string name="s0092">打开文件夹</string>
     <string name="s0093">当前文件</string>
     <string name="s0094">取消收藏当前文件</string>
     <string name="s0095">收藏当前文件</string>
@@ -255,8 +255,7 @@
     <string name="ui_lang_added">已添加语言 %1$s。</string>
     <string name="ui_save_dxf_lang">保存 DXF (%1$s)</string>
     <string name="ui_save_dwg_lang">保存 DWG (实验) %1$s</string>
-    <string name="ui_dwg_warn">⚠ DWG 写入为实验性功能 — 请务必在 AutoCAD 中验证结果。可靠格式为 DXF。
-仅翻译可见标注（TEXT/MTEXT/ATTRIB）；不翻译图层和块名。</string>
+    <string name="ui_dwg_warn">⚠ DWG 写入为实验性功能 — 请务必在 AutoCAD 中验证结果。可靠格式为 DXF。\n仅翻译可见标注（TEXT/MTEXT/ATTRIB）；不翻译图层和块名。</string>
     <string name="ui_texts">文本</string>
     <string name="ui_extract_first">请先提取文本。</string>
     <string name="ui_no_translation">— 无翻译 —</string>
@@ -289,28 +288,7 @@
     <string name="ui_license_title">许可证</string>
     <string name="ui_license_text">自由软件，采用 AGPL-3.0-or-later 许可：可使用、修改和分发。修改版本必须以相同许可证保持开源。详见仓库中的 LICENSE。</string>
     <string name="ui_view_readme">查看 README 与许可证（全文）</string>
-    <string name="ui_readme_full">SikkatuCAD - Android 上的 CAD / BIM 编辑器。可打开、绘制并编辑 DXF、DWG 和 IFC 文件。
-
-## 功能
-- 打开 DXF / DWG 图纸和 IFC 模型：2D 视图和 3D 视图（OpenGL ES 3.0）；
-- 编辑图纸：点击选中对象；移动、旋转、缩放、复制、镜像、阵列、分解、删除；修改图层、颜色、线型和线宽；编辑文字和坐标；
-- 绘制：直线、多段线、矩形、多边形、圆、弧、椭圆、文字、点、标注；新建空白图纸；
-- 编辑 IFC 模型：修改属性和特性；移动、旋转、删除、复制；更改类型；归入楼层；添加楼层、墙、楼板、柱、梁、洞口、门和窗；
-- 撤销和重做；保存为 DXF（可靠）、DWG（实验性）或 IFC；
-- 翻译文字标注（TEXT / MTEXT / ATTRIB）：任意语言互译，导出 JSON 翻译后导入回图纸；
-- 测量：距离、角度、面积；自动标注；图层控制；导出 PNG；
-- 可选的“智能体 API”（默认关闭）：同一设备上的 AI 智能体可通过 127.0.0.1 上的本地 HTTP API 读取和编辑文件。说明见仓库中的 docs/API.md。
-
-## 隐私
-应用不发送任何数据到互联网。所有图纸操作都在设备本地完成。可以自行验证 - 完整源代码在 GitHub 上。
-
-## 许可证
-自由软件，采用 AGPL-3.0-or-later 许可。可使用、修改和再分发；您分发或通过网络提供的修改版本必须以相同许可证公开源代码。Sikkatu / SikkatuCAD 名称及锥形标志为商标，不在本许可证范围内。完整文本见仓库中的 LICENSE。
-
-## 链接
-GitHub: https://github.com/sikkatu/SikkatuCAD
-Telegram 频道: https://t.me/sikkatu
-Telegram 聊天: https://t.me/sikkatuCAD</string>
+    <string name="ui_readme_full">SikkatuCAD - Android 上的 CAD / BIM 编辑器。可打开、绘制并编辑 DXF、DWG 和 IFC 文件。\n\n## 功能\n- 打开 DXF / DWG 图纸和 IFC 模型：2D 视图和 3D 视图（OpenGL ES 3.0）；\n- 编辑图纸：点击选中对象；移动、旋转、缩放、复制、镜像、阵列、分解、删除；修改图层、颜色、线型和线宽；编辑文字和坐标；\n- 绘制：直线、多段线、矩形、多边形、圆、弧、椭圆、文字、点、标注；新建空白图纸；\n- 编辑 IFC 模型：修改属性和特性；移动、旋转、删除、复制；更改类型；归入楼层；添加楼层、墙、楼板、柱、梁、洞口、门和窗；\n- 撤销和重做；保存为 DXF（可靠）、DWG（实验性）或 IFC；\n- 翻译文字标注（TEXT / MTEXT / ATTRIB）：任意语言互译，导出 JSON 翻译后导入回图纸；\n- 测量：距离、角度、面积；自动标注；图层控制；导出 PNG；\n- 可选的“智能体 API”（默认关闭）：同一设备上的 AI 智能体可通过 127.0.0.1 上的本地 HTTP API 读取和编辑文件。说明见仓库中的 docs/API.md。\n\n## 隐私\n应用不发送任何数据到互联网。所有图纸操作都在设备本地完成。可以自行验证 - 完整源代码在 GitHub 上。\n\n## 许可证\n自由软件，采用 AGPL-3.0-or-later 许可。可使用、修改和再分发；您分发或通过网络提供的修改版本必须以相同许可证公开源代码。Sikkatu / SikkatuCAD 名称及锥形标志为商标，不在本许可证范围内。完整文本见仓库中的 LICENSE。\n\n## 链接\nGitHub: https://github.com/sikkatu/SikkatuCAD\nTelegram 频道: https://t.me/sikkatu\nTelegram 聊天: https://t.me/sikkatuCAD</string>
     <string name="ui_unsupported_format">不支持的文件格式：.%1$s。支持 DXF、DWG 和 IFC。</string>
     <string name="ui_dxf_read_failed" formatted="true">无法读取该 DXF 文件（%1$s）。文件可能已损坏、被截断，或不是真正的 DXF。</string>
 </resources>

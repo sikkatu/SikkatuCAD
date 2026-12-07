@@ -3,6 +3,35 @@
 Runtime findings, sizes, and timings recorded while working under the Studio
 spec. Newest entries on top.
 
+## 2026-12-08 — T15c: new drawing is a file, icons and tooltips, live drawing, README and captions
+- New drawing did not exist anywhere: "New drawing" only opened an in-memory core session (`new_dxf`); no file was
+written and nothing was put into the recent list, so there was nothing to find after leaving it. Now it writes a real
+`Drawings/<name>.dxf` into the managed storage (`FileLibraryStore.newDrawingFile`, `registerDrawing`), shows up under
+Files / Recent, and saves itself after every edit (`autosaveOwnDrawing`: `save_as_dxf` over the same file; a failed
+save keeps `dirty` and says so in the status line). An empty own drawing that is opened again shows a blank sheet
+(`blankSheet`) instead of the "no entities" card. "Clear history" keeps the own drawings. "Save as DXF/DWG" is still a
+copy exported through the system picker. Locked on the core side by `draw_ops.rs::a_new_drawing_is_a_file_that_keeps_its_changes`.
+- Buttons: no "…" at the end of a label (84 labels), a small drawing in front of every button (`ButtonGlyphs`: one table
+label -> icon + tooltip; 67 vector icons `ic_*`), a tooltip on hover and on long press (`TooltipCompat`, minSdk 24),
+also for the bottom navigation and the buttons of the IFC viewer. `ResourceStringsTest` checks every resource of the
+table exists, every tooltip is in en/ru/zh and no button label ends in dots.
+- Live drawing replaces the number forms of the add buttons: a finger drags a shape on the sheet and it follows the
+finger (dashed, with a live length/angle/radius label and snapping to the points of the drawing), lift the finger to
+put a point, drag a placed point to move it, two fingers still zoom and move the sheet; the person confirms with Add (or
+cancels), then the shape is one `add` request (one undo step). A small card in the top right corner (`DrawPanel`)
+shows the numbers of the shape live and takes typed values for exact geometry (typing into an empty shape makes one at
+the middle of the visible sheet). The logic is `DrawTool` (pure Kotlin, `DrawToolTest`, 12 tests); the shared fixture
+`rust-bridge/tests/fixtures/draw_tool.json` holds what each shape must send, and `draw_ops.rs::the_shapes_of_the_live_drawing_are_what_the_core_adds`
+checks the core accepts and draws exactly those. An edit no longer resets zoom and move (`DxfCanvasView.setDocument(doc, keepView = true)`).
+- README showed one solid paragraph with `##` and `-` visible. Cause: the Android resource compiler folds every raw
+line break inside a `<string>` into a space (only `\n` stays a line break). Fixed by spelling them `\n` in
+`ui_readme_full`, `fps_result` and `ui_dwg_warn`. `ResourceStringsTest` compiles the strings the way aapt2 does.
+- UI: the groups of buttons have no captions or hints (`SideColumn.newGroup()` starts a framed group); the IFC viewer
+keeps Fit, All, Agent view, FPS test and Edit in the bottom bar; the stale "Import local maps" button is gone;
+repeated headings, the About card, "Files by type" and the empty-state texts are gone.
+- Not verified: there was no Gradle build and no run on a device. `CadUi`, `ButtonGlyphs`, `DrawTool`, `DrawPanel`
+type-check against Android stubs; `MainActivity`, `Viewer3dActivity` and `DxfCanvasView` are reviewed by hand only.
+
 ## 2026-12-08 — T15b: fixes on PR #21 (new drawing, dialog fields, button look)
 - Bug: "new drawing" failed with `Value 200 of type java.lang.Integer cannot be converted to JSONObject`.
 Cause: the global `cb_api_call` answers `"<HTTP status> <JSON envelope>"` (not JSON as a whole); `newDrawing`

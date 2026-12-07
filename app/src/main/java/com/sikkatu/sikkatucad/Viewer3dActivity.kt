@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
 import org.json.JSONObject
+import androidx.annotation.StringRes
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Looper
 import android.os.Handler
@@ -83,6 +84,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         binding.btnFitAll.setOnClickListener { binding.glView.fitAll() }
         binding.btnAgentView.setOnClickListener { showAgentView() }
         binding.btnFps.setOnClickListener { runFpsTest() }
+        CadUi.tooltipsIn(binding.root)
+        CadUi.tip(binding.btnFit, getString(R.string.tip_bar_fit))
+        CadUi.tip(binding.btnFitAll, getString(R.string.tip_bar_fit_all))
+        CadUi.tip(binding.btnAgentView, getString(R.string.tip_bar_agent))
+        CadUi.tip(binding.btnFps, getString(R.string.tip_bar_fps))
+        CadUi.tip(binding.actionIfcEdit, getString(R.string.tip_bar_edit))
         binding.actionIfcEdit.setOnClickListener {
             if (binding.sidePanel.visibility == View.VISIBLE) hideEditPanel() else showEditPanel()
         }
@@ -389,7 +396,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         val ed = IfcEditor(sid)
         ifcEditor = ed
         lastRev = 0L
-        binding.ifcBar.visibility = View.VISIBLE
+        binding.actionIfcEdit.visibility = View.VISIBLE
         worker.execute { ed.share() }
         pollHandler.postDelayed(pollAgent, 1000)
     }
@@ -496,60 +503,44 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         if (ifcEditor != null && binding.sidePanel.visibility == View.VISIBLE) renderEditPanel()
     }
 
-    private fun groupTitle(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 13f
-        setTextColor(getColor(R.color.panelTextSecondary))
-        setTypeface(typeface, android.graphics.Typeface.BOLD)
-        setPadding(dp(2), dp(14), 0, dp(7))
-    }
-
     /** A button of the panel; it does nothing while an edit is running (the bottom button is off then). */
-    private fun tool(label: String, look: CadUi.Look = CadUi.Look.NORMAL, block: () -> Unit) =
-        CadUi.pill(this, label, look) { if (binding.actionIfcEdit.isEnabled) block() }
+    private fun tool(@StringRes label: Int, look: CadUi.Look = CadUi.Look.NORMAL, block: () -> Unit) =
+        CadUi.pill(this, getString(label), look, ButtonGlyphs.of(label)) { if (binding.actionIfcEdit.isEnabled) block() }
 
     private fun renderEditPanel() {
         val ed = ifcEditor ?: return
         val guid = selectedGuid()
         val sc = binding.sideContent
         sc.removeAllViews()
-        if (guid == null) {
-            sc.addView(TextView(this).apply {
-                text = getString(R.string.ifc_edit_hint)
-                textSize = 12f
-                setTextColor(getColor(R.color.panelTextSecondary))
-                setPadding(dp(2), dp(4), 0, dp(4))
-            })
-        }
-        sc.addView(groupTitle(getString(R.string.ifc_grp_add)))
-        sc.addView(tool(getString(R.string.ifc_add_storey)) { askStorey() })
-        sc.addView(tool(getString(R.string.ifc_add_wall)) { askWall() })
-        sc.addView(tool(getString(R.string.ifc_add_slab)) { askSlab() })
-        sc.addView(tool(getString(R.string.ifc_add_column)) { askColumn() })
-        sc.addView(tool(getString(R.string.ifc_add_beam)) { askBeam() })
+        sc.newGroup()
+        sc.addView(tool(R.string.ifc_add_storey) { askStorey() })
+        sc.addView(tool(R.string.ifc_add_wall) { askWall() })
+        sc.addView(tool(R.string.ifc_add_slab) { askSlab() })
+        sc.addView(tool(R.string.ifc_add_column) { askColumn() })
+        sc.addView(tool(R.string.ifc_add_beam) { askBeam() })
         if (guid != null) {
-            sc.addView(groupTitle(getString(R.string.ifc_grp_openings)))
-            sc.addView(tool(getString(R.string.ifc_add_opening)) { askOpening(guid, "add_opening", R.string.ifc_add_opening) })
-            sc.addView(tool(getString(R.string.ifc_add_door)) { askOpening(guid, "add_door", R.string.ifc_add_door) })
-            sc.addView(tool(getString(R.string.ifc_add_window)) { askOpening(guid, "add_window", R.string.ifc_add_window) })
+            sc.newGroup()
+            sc.addView(tool(R.string.ifc_add_opening) { askOpening(guid, "add_opening", R.string.ifc_add_opening) })
+            sc.addView(tool(R.string.ifc_add_door) { askOpening(guid, "add_door", R.string.ifc_add_door) })
+            sc.addView(tool(R.string.ifc_add_window) { askOpening(guid, "add_window", R.string.ifc_add_window) })
 
-            sc.addView(groupTitle(getString(R.string.ifc_grp_element)))
-            sc.addView(tool(getString(R.string.ed_move)) { askMove(guid) })
-            sc.addView(tool(getString(R.string.ed_rotate)) { askRotate(guid) })
-            sc.addView(tool(getString(R.string.ifc_clone)) { askClone(guid) })
-            sc.addView(tool(getString(R.string.ifc_set_name)) { askRename(guid) })
-            sc.addView(tool(getString(R.string.ifc_set_prop)) { askProp(guid) })
-            sc.addView(tool(getString(R.string.ifc_retype)) { askRetype(guid) })
-            sc.addView(tool(getString(R.string.ifc_assign_storey)) { askStoreyOf(guid) })
-            sc.addView(tool(getString(R.string.ed_delete), CadUi.Look.DANGER) {
+            sc.newGroup()
+            sc.addView(tool(R.string.ed_move) { askMove(guid) })
+            sc.addView(tool(R.string.ed_rotate) { askRotate(guid) })
+            sc.addView(tool(R.string.ifc_clone) { askClone(guid) })
+            sc.addView(tool(R.string.ifc_set_name) { askRename(guid) })
+            sc.addView(tool(R.string.ifc_set_prop) { askProp(guid) })
+            sc.addView(tool(R.string.ifc_retype) { askRetype(guid) })
+            sc.addView(tool(R.string.ifc_assign_storey) { askStoreyOf(guid) })
+            sc.addView(tool(R.string.ed_delete, CadUi.Look.DANGER) {
                 runEdit(getString(R.string.ed_delete)) { it.edit(guid, "delete") }
             })
         }
-        sc.addView(groupTitle(getString(R.string.ed_grp_history)))
-        sc.addView(tool(getString(R.string.ed_undo)) { runEdit(getString(R.string.ed_undo)) { it.undo() } })
-        sc.addView(tool(getString(R.string.ed_redo)) { runEdit(getString(R.string.ed_redo)) { it.redo() } })
-        sc.addView(groupTitle(getString(R.string.ed_grp_file)))
-        sc.addView(tool(getString(R.string.ifc_save), CadUi.Look.PRIMARY) { saveIfc(ed) })
+        sc.newGroup()
+        sc.addView(tool(R.string.ed_undo) { runEdit(getString(R.string.ed_undo)) { it.undo() } })
+        sc.addView(tool(R.string.ed_redo) { runEdit(getString(R.string.ed_redo)) { it.redo() } })
+        sc.newGroup()
+        sc.addView(tool(R.string.ifc_save, CadUi.Look.PRIMARY) { saveIfc(ed) })
     }
 
     private fun askStorey() = askIfc(

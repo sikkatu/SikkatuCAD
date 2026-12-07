@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+package com.sikkatu.sikkatucad
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+
+/** What a button shows besides its text: a small drawing and a tooltip (hover, or a long press on a touch screen). */
+data class Glyph(@DrawableRes val icon: Int, @StringRes val tip: Int)
+
+/**
+ * The drawing and the tooltip of every button of the side panels, by the string resource of the button's label.
+ * A button whose label is not listed still gets its label as the tooltip; `ResourceStringsTest` checks that every
+ * resource named here exists (the tips in all languages).
+ */
+object ButtonGlyphs {
+
+    private fun g(@DrawableRes icon: Int, @StringRes tip: Int) = Glyph(icon, tip)
+
+    private val table: Map<Int, Glyph> = mapOf(
+        // files
+        R.string.ed_new_title to g(R.drawable.ic_new_file, R.string.tip_new_drawing),
+        R.string.ed_save_dxf to g(R.drawable.ic_download, R.string.tip_save_dxf),
+        R.string.ed_save_dwg to g(R.drawable.ic_download, R.string.tip_save_dwg),
+        R.string.ui_translation_panel to g(R.drawable.ic_globe, R.string.tip_translate),
+        R.string.s0092 to g(R.drawable.ic_folder, R.string.tip_open_folder),
+        R.string.s0094 to g(R.drawable.ic_star_off, R.string.tip_fav_remove),
+        R.string.s0095 to g(R.drawable.ic_star, R.string.tip_fav_add),
+        R.string.s0103 to g(R.drawable.ic_history, R.string.tip_history_all),
+        R.string.s0107 to g(R.drawable.ic_trash, R.string.tip_history_clear),
+        R.string.s0148 to g(R.drawable.ic_search, R.string.tip_search),
+        R.string.s0142 to g(R.drawable.ic_back, R.string.tip_up),
+        R.string.s0362 to g(R.drawable.ic_back, R.string.tip_back_files),
+        R.string.s0381 to g(R.drawable.ic_back, R.string.tip_back_import),
+        R.string.s0374 to g(R.drawable.ic_folder, R.string.tip_open_file),
+        R.string.s0375 to g(R.drawable.ic_pin_off, R.string.tip_unpin),
+        R.string.s0376 to g(R.drawable.ic_pin, R.string.tip_pin),
+        R.string.s0378 to g(R.drawable.ic_close, R.string.tip_remove_history),
+        R.string.s0379 to g(R.drawable.ic_trash, R.string.tip_delete_copy),
+        R.string.s0383 to g(R.drawable.ic_star_off, R.string.tip_fav_remove),
+        R.string.s0084 to g(R.drawable.ic_star, R.string.tip_fav_add),
+        R.string.s0384 to g(R.drawable.ic_upload, R.string.tip_pick_again),
+        // view
+        R.string.ui_fit_drawing to g(R.drawable.ic_fit, R.string.tip_fit_drawing),
+        R.string.ui_fit_all to g(R.drawable.ic_fit_all, R.string.tip_fit_all),
+        R.string.s0172 to g(R.drawable.ic_eye, R.string.tip_show_all),
+        R.string.s0173 to g(R.drawable.ic_eye_off, R.string.tip_hide_all),
+        // settings
+        R.string.ui_save_png to g(R.drawable.ic_image, R.string.tip_png),
+        R.string.api_menu_row to g(R.drawable.ic_plug, R.string.tip_api),
+        R.string.ui_view_readme to g(R.drawable.ic_doc, R.string.tip_readme),
+        R.string.ui_link_github to g(R.drawable.ic_code, R.string.tip_github),
+        R.string.ui_link_tg_channel to g(R.drawable.ic_send, R.string.tip_tg_channel),
+        R.string.ui_link_tg_chat to g(R.drawable.ic_chat, R.string.tip_tg_chat),
+        // translation
+        R.string.ui_extract to g(R.drawable.ic_text, R.string.tip_extract),
+        R.string.ui_load_json to g(R.drawable.ic_upload, R.string.tip_load_json),
+        R.string.ui_export_json to g(R.drawable.ic_download, R.string.tip_export_json),
+        R.string.ui_add_lang to g(R.drawable.ic_plus, R.string.tip_add_lang),
+        // measuring
+        R.string.s0184 to g(R.drawable.ic_ruler, R.string.ui_hint_distance),
+        R.string.s0186 to g(R.drawable.ic_angle, R.string.ui_hint_angle),
+        R.string.s0188 to g(R.drawable.ic_area, R.string.ui_hint_area),
+        R.string.s0190 to g(R.drawable.ic_cursor, R.string.ui_hint_exit),
+        R.string.s0192 to g(R.drawable.ic_area, R.string.tip_autoclose_on),
+        R.string.s0193 to g(R.drawable.ic_area_open, R.string.tip_autoclose_off),
+        R.string.s0194 to g(R.drawable.ic_check, R.string.tip_area_done),
+        R.string.s0195 to g(R.drawable.ic_undo, R.string.ui_hint_undo),
+        R.string.s0196 to g(R.drawable.ic_eraser, R.string.ui_hint_reset),
+        R.string.s0198 to g(R.drawable.ic_pencil, R.string.tip_tools),
+        // changing an object
+        R.string.ed_apply to g(R.drawable.ic_check, R.string.tip_apply),
+        R.string.ed_move to g(R.drawable.ic_move, R.string.tip_move),
+        R.string.ed_rotate to g(R.drawable.ic_rotate, R.string.tip_rotate),
+        R.string.ed_scale to g(R.drawable.ic_scale, R.string.tip_scale),
+        R.string.ed_copy to g(R.drawable.ic_copy, R.string.tip_copy),
+        R.string.ed_mirror to g(R.drawable.ic_mirror, R.string.tip_mirror),
+        R.string.ed_explode to g(R.drawable.ic_explode, R.string.tip_explode),
+        R.string.ed_set_text to g(R.drawable.ic_text, R.string.tip_set_text),
+        R.string.ed_set_layer to g(R.drawable.ic_layers, R.string.tip_set_layer),
+        R.string.ed_set_color to g(R.drawable.ic_palette, R.string.tip_set_color),
+        R.string.ed_set_linetype to g(R.drawable.ic_linetype, R.string.tip_set_linetype),
+        R.string.ed_set_lineweight to g(R.drawable.ic_lineweight, R.string.tip_set_lineweight),
+        R.string.ed_undo to g(R.drawable.ic_undo, R.string.tip_undo),
+        R.string.ed_redo to g(R.drawable.ic_redo, R.string.tip_redo),
+        R.string.ed_delete to g(R.drawable.ic_trash, R.string.tip_delete),
+        R.string.ed_close to g(R.drawable.ic_close, R.string.tip_close_panel),
+        R.string.ed_layer_add to g(R.drawable.ic_plus, R.string.tip_layer_add),
+        R.string.ed_layer_props to g(R.drawable.ic_layers, R.string.tip_layer_props),
+        R.string.ed_layer_delete to g(R.drawable.ic_trash, R.string.tip_layer_delete),
+        // the 3D model (IFC)
+        R.string.ifc_add_storey to g(R.drawable.ic_i_storey, R.string.tip_ifc_storey),
+        R.string.ifc_add_wall to g(R.drawable.ic_i_wall, R.string.tip_ifc_wall),
+        R.string.ifc_add_slab to g(R.drawable.ic_i_slab, R.string.tip_ifc_slab),
+        R.string.ifc_add_column to g(R.drawable.ic_i_column, R.string.tip_ifc_column),
+        R.string.ifc_add_beam to g(R.drawable.ic_i_beam, R.string.tip_ifc_beam),
+        R.string.ifc_add_opening to g(R.drawable.ic_i_opening, R.string.tip_ifc_opening),
+        R.string.ifc_add_door to g(R.drawable.ic_i_door, R.string.tip_ifc_door),
+        R.string.ifc_add_window to g(R.drawable.ic_i_window, R.string.tip_ifc_window),
+        R.string.ifc_clone to g(R.drawable.ic_copy, R.string.tip_ifc_clone),
+        R.string.ifc_set_name to g(R.drawable.ic_pencil, R.string.tip_ifc_name),
+        R.string.ifc_set_prop to g(R.drawable.ic_sliders, R.string.tip_ifc_prop),
+        R.string.ifc_retype to g(R.drawable.ic_swap, R.string.tip_ifc_retype),
+        R.string.ifc_assign_storey to g(R.drawable.ic_i_storey, R.string.tip_ifc_storey_of),
+        R.string.ifc_save to g(R.drawable.ic_download, R.string.tip_ifc_save)
+    )
+
+    /** The glyph of the button whose label is the string [label]; null when none was drawn for it. */
+    fun of(@StringRes label: Int): Glyph? = table[label]
+
+    /** Every listed label with its glyph (for the tests). */
+    fun all(): Map<Int, Glyph> = table
+
+    /** The "save a translated copy" buttons: their labels carry the language, so they cannot be keyed by a resource. */
+    val saveTranslated = g(R.drawable.ic_download, R.string.tip_save_translated)
+
+    /** The drawing that stands for an object type on the "add" buttons. */
+    fun forObjectType(type: String): Int = when (type) {
+        "LINE" -> R.drawable.ic_t_line
+        "RECT" -> R.drawable.ic_t_rect
+        "CIRCLE" -> R.drawable.ic_t_circle
+        "ARC" -> R.drawable.ic_t_arc
+        "LWPOLYLINE" -> R.drawable.ic_t_polyline
+        "POLYGON" -> R.drawable.ic_t_polygon
+        "ELLIPSE" -> R.drawable.ic_t_ellipse
+        "POINT" -> R.drawable.ic_t_point
+        "TEXT" -> R.drawable.ic_text
+        "MTEXT" -> R.drawable.ic_paragraph
+        "DIMENSION" -> R.drawable.ic_t_dim
+        else -> R.drawable.ic_plus
+    }
+}

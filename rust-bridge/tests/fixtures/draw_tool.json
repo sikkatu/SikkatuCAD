@@ -1,0 +1,283 @@
+{
+ "about": "Shapes as the live drawing of the app makes them (DrawToolTest.kt): the parameters of `add`, and the box the core must give back (draw_ops.rs).",
+ "scenarios": {
+  "line_drag": {
+   "type": "LINE",
+   "params": {
+    "start": [
+     0,
+     0
+    ],
+    "end": [
+     100,
+     50
+    ]
+   },
+   "bbox": [
+    0,
+    0,
+    100,
+    50
+   ]
+  },
+  "line_taps": {
+   "type": "LINE",
+   "params": {
+    "start": [
+     0,
+     0
+    ],
+    "end": [
+     30,
+     40
+    ]
+   },
+   "bbox": [
+    0,
+    0,
+    30,
+    40
+   ]
+  },
+  "rect": {
+   "type": "RECT",
+   "params": {
+    "p1": [
+     0,
+     0
+    ],
+    "p2": [
+     40,
+     30
+    ]
+   },
+   "bbox": [
+    0,
+    0,
+    40,
+    30
+   ]
+  },
+  "circle": {
+   "type": "CIRCLE",
+   "params": {
+    "center": [
+     10,
+     10
+    ],
+    "radius": 50
+   },
+   "bbox": [
+    -40,
+    -40,
+    60,
+    60
+   ]
+  },
+  "arc_quarter": {
+   "type": "ARC",
+   "params": {
+    "center": [
+     0,
+     0
+    ],
+    "radius": 10,
+    "a0": 0,
+    "a1": 90
+   },
+   "bbox": [
+    0,
+    0,
+    10,
+    10
+   ]
+  },
+  "arc_three_quarters": {
+   "type": "ARC",
+   "params": {
+    "center": [
+     0,
+     0
+    ],
+    "radius": 10,
+    "a0": 0,
+    "a1": 270
+   },
+   "bbox": [
+    -10,
+    -10,
+    10,
+    10
+   ]
+  },
+  "polygon": {
+   "type": "POLYGON",
+   "params": {
+    "center": [
+     0,
+     0
+    ],
+    "radius": 10,
+    "sides": 5,
+    "rot": 0
+   },
+   "bbox": [
+    -8.0902,
+    -9.5106,
+    10,
+    9.5106
+   ]
+  },
+  "ellipse": {
+   "type": "ELLIPSE",
+   "params": {
+    "center": [
+     0,
+     0
+    ],
+    "major": [
+     10,
+     0
+    ],
+    "ratio": 0.4
+   },
+   "geom": {
+    "ratio": 0.4,
+    "major": [
+     10,
+     0
+    ]
+   }
+  },
+  "polyline_closed": {
+   "type": "LWPOLYLINE",
+   "params": {
+    "pts": [
+     [
+      0,
+      0
+     ],
+     [
+      10,
+      0
+     ],
+     [
+      10,
+      5
+     ]
+    ],
+    "closed": true
+   },
+   "bbox": [
+    0,
+    0,
+    10,
+    5
+   ]
+  },
+  "polyline_open": {
+   "type": "LWPOLYLINE",
+   "params": {
+    "pts": [
+     [
+      0,
+      0
+     ],
+     [
+      10,
+      0
+     ],
+     [
+      10,
+      5
+     ]
+    ],
+    "closed": false
+   },
+   "bbox": [
+    0,
+    0,
+    10,
+    5
+   ]
+  },
+  "point": {
+   "type": "POINT",
+   "params": {
+    "at": [
+     7,
+     8
+    ]
+   },
+   "bbox": [
+    7,
+    8,
+    7,
+    8
+   ]
+  },
+  "text": {
+   "type": "TEXT",
+   "params": {
+    "at": [
+     3,
+     4
+    ],
+    "height": 2.5,
+    "text": "Hi",
+    "rot": 0
+   }
+  },
+  "dimension_left": {
+   "type": "DIMENSION",
+   "params": {
+    "p1": [
+     0,
+     0
+    ],
+    "p2": [
+     10,
+     0
+    ],
+    "offset": 3,
+    "kind": "aligned"
+   },
+   "side": "up"
+  },
+  "dimension_right": {
+   "type": "DIMENSION",
+   "params": {
+    "p1": [
+     0,
+     0
+    ],
+    "p2": [
+     10,
+     0
+    ],
+    "offset": -3,
+    "kind": "aligned"
+   },
+   "side": "down"
+  },
+  "line_typed": {
+   "type": "LINE",
+   "params": {
+    "start": [
+     500,
+     350
+    ],
+    "end": [
+     500,
+     450
+    ]
+   },
+   "bbox": [
+    500,
+    350,
+    500,
+    450
+   ]
+  }
+ }
+}

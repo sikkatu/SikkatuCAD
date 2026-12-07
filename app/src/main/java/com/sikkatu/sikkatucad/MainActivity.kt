@@ -35,7 +35,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.TooltipCompat
+import androidx.annotation.StringRes
 import androidx.documentfile.provider.DocumentFile
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.sikkatu.sikkatucad.databinding.ActivityMainBinding
@@ -52,7 +52,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
+class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Callbacks {
 
     private lateinit var binding: ActivityMainBinding
     private val parser by lazy { DocumentParser(this) }
@@ -245,9 +245,19 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             }
         }
         binding.actionSettings.setOnClickListener { showSettingsPanel() }
+        CadUi.tooltipsIn(binding.root)
+        CadUi.tip(binding.actionFile, getString(R.string.tip_nav_files))
+        CadUi.tip(binding.actionLayers, getString(R.string.tip_nav_view))
+        CadUi.tip(binding.actionMeasure, getString(R.string.tip_nav_tools))
+        CadUi.tip(binding.actionTexts, getString(R.string.tip_nav_texts))
+        CadUi.tip(binding.actionSettings, getString(R.string.tip_nav_settings))
         updateBottomNavState(binding.actionFile)
         onBackPressedDispatcher.addCallback(this) {
             when {
+                drawing != null -> {
+                    stopDrawing()
+                    showCadEditPanel()
+                }
                 binding.sidePanel.visibility == View.VISIBLE -> {
                     hideSidePanel()
                 }
@@ -294,6 +304,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun showSidePanel(active: View?, title: String) {
+        if (drawing != null) stopDrawing()
         updateBottomNavState(active)
         binding.sideTitle.text = title
         binding.sidePanel.animate().cancel()
@@ -475,7 +486,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         binding.statusText.text = getString(R.string.s0070, name)
     }
 
-    private fun render(parsed: ParsedCadFile) {
+    private fun render(source: ParsedCadFile) {
+        val parsed = blankSheet(source)
         adoptSession(
             when (parsed) {
                 is ParsedCadFile.Dwg -> parsed.sessionId
@@ -591,30 +603,27 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         when (currentPanelTab) {
             FilePanelTab.IMPORT -> renderImportPanel()
             FilePanelTab.RECENT -> renderRecentFilesPanel()
-            FilePanelTab.FAVORITES -> renderStoredRefs(getString(R.string.s0084), libraryStore.getFavorites(), getString(R.string.s0085))
+            FilePanelTab.FAVORITES -> renderStoredRefs(libraryStore.getFavorites())
             FilePanelTab.ALL_FILES -> renderAllFiles()
             FilePanelTab.SEARCH -> renderSearchPanel()
         }
     }
 
     private fun renderImportPanel() {
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0086)))
-        binding.sideContent.addView(entryView(getString(R.string.s0082), getString(R.string.s0087)))
-        binding.sideContent.addView(entryView(getString(R.string.s0088), libraryStore.storageSummary()))
-        binding.sideContent.addView(primaryActionRow(getString(R.string.s0089)) { showNewDrawingDialog() })
-        binding.sideContent.addView(primaryActionRow(getString(R.string.s0090)) { openDocument.launch(arrayOf("*/*")) })
+        // Opening a file is the "Open" button of the header; this panel is for what the header does not do.
+        binding.sideContent.addView(primaryActionRow(R.string.ed_new_title) { showNewDrawingDialog() })
         if (editor != null) {
-            binding.sideContent.addView(actionRow(getString(R.string.ed_save_dxf)) { saveDrawing("dxf") })
-            binding.sideContent.addView(actionRow(getString(R.string.ed_save_dwg)) { saveDrawing("dwg") })
+            binding.sideContent.addView(actionRow(R.string.ed_save_dxf) { saveDrawing("dxf") })
+            binding.sideContent.addView(actionRow(R.string.ed_save_dwg) { saveDrawing("dwg") })
         }
+        binding.sideContent.newGroup()
         if (currentUri != null) {
-            binding.sideContent.addView(actionRow(getString(R.string.ui_translation_panel)) { showTranslationPanel() })
+            binding.sideContent.addView(actionRow(R.string.ui_translation_panel) { showTranslationPanel() })
         }
-        binding.sideContent.addView(actionRow(getString(R.string.s0092)) { openDocumentTree.launch(null) })
+        binding.sideContent.addView(actionRow(R.string.s0092) { openDocumentTree.launch(null) })
 
         currentUri?.let { uri ->
             val fileName = currentFileName ?: queryFileName(uri) ?: getString(R.string.s0093)
-            binding.sideContent.addView(sectionTitle(getString(R.string.s0093)))
             binding.sideContent.addView(filePreviewRow(
                 title = fileName,
                 subtitle = currentFileSummary(),
@@ -623,7 +632,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                 onDetail = { showCurrentFileDetail() },
                 onDelete = null
             ))
-            binding.sideContent.addView(actionRow(if (libraryStore.isFavorite(uri)) getString(R.string.s0094) else getString(R.string.s0095)) {
+            binding.sideContent.addView(actionRow(if (libraryStore.isFavorite(uri)) R.string.s0094 else R.string.s0095) {
                 val added = libraryStore.toggleFavorite(uri, fileName)
                 binding.statusText.text = if (added) getString(R.string.s0096, fileName) else getString(R.string.s0097, fileName)
                 renderFilePanel()
@@ -631,10 +640,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         }
 
         val recentFiles = libraryStore.getRecentFiles()
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0098)))
-        if (recentFiles.isEmpty()) {
-            binding.sideContent.addView(entryView(getString(R.string.s0099), getString(R.string.s0100)))
-        } else {
+        if (recentFiles.isNotEmpty()) {
             recentFiles.take(4).forEach { ref ->
                 binding.sideContent.addView(filePreviewRow(
                     title = ref.name,
@@ -652,34 +658,17 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                     }
                 ))
             }
-            binding.sideContent.addView(actionRow(getString(R.string.s0103)) {
+            binding.sideContent.addView(actionRow(R.string.s0103) {
                 currentPanelTab = FilePanelTab.RECENT
                 renderFilePanel()
             })
         }
-
-        val grouped = recentFiles.groupBy { fileTypeBadge(it.name) }
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0104)))
-        if (grouped.isEmpty()) {
-            binding.sideContent.addView(entryView(getString(R.string.s0105), getString(R.string.s0106)))
-        } else {
-            grouped.toSortedMap().forEach { (type, files) ->
-                binding.sideContent.addView(groupSummaryRow(type, files.size) {
-                    currentPanelTab = FilePanelTab.RECENT
-                    renderFilePanel()
-                })
-            }
-        }
     }
 
     private fun renderRecentFilesPanel() {
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0098)))
         val recentFiles = libraryStore.getRecentFiles()
-        if (recentFiles.isEmpty()) {
-            binding.sideContent.addView(entryView(getString(R.string.s0099), getString(R.string.s0100)))
-            return
-        }
-        binding.sideContent.addView(actionRow(getString(R.string.s0107)) {
+        if (recentFiles.isEmpty()) return
+        binding.sideContent.addView(actionRow(R.string.s0107) {
             libraryStore.clearRecentFiles()
             binding.statusText.text = getString(R.string.s0108)
             renderFilePanel()
@@ -711,12 +700,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         }
     }
 
-    private fun renderStoredRefs(title: String, refs: List<StoredFileRef>, emptyText: String = getString(R.string.s0112)) {
-        binding.sideContent.addView(sectionTitle(title))
-        if (refs.isEmpty()) {
-            binding.sideContent.addView(entryView(getString(R.string.s0099), emptyText))
-            return
-        }
+    private fun renderStoredRefs(refs: List<StoredFileRef>) {
+        if (refs.isEmpty()) return
         refs.groupBy { fileTypeBadge(it.name) }.toSortedMap().forEach { (type, files) ->
             binding.sideContent.addView(sectionTitle(getString(R.string.s0109, type, files.size)))
             files.forEach { ref ->
@@ -738,6 +723,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     /** Adopt the session produced by the scene loader (B2): drop the stale
      *  one, clear translation state tied to the previous file. */
     private fun adoptSession(newSession: Long?) {
+        stopDrawing()
         val old = currentSession
         currentSession = newSession
         attachEditor(newSession)
@@ -985,14 +971,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     private fun showSettingsPanel() {
         showSidePanel(binding.actionSettings, getString(R.string.action_settings))
         binding.sideContent.removeAllViews()
-        binding.sideContent.addView(sectionTitle(getString(R.string.language_picker)))
         val langLabels = arrayOf("English", "Русский", "中文", "System")
         val langCodes = arrayOf("en", "ru", "zh", "")
         val current = savedLanguage(this)
         val currentIndex = langCodes.indexOf(current).coerceAtLeast(0)
         langLabels.forEachIndexed { index, label ->
             val selected = index == currentIndex
-            val row = actionRow((if (selected) "✓ " else "") + label) {
+            val row = actionRow(label, if (selected) Glyph(R.drawable.ic_check, R.string.tip_language) else null) {
                 val code = langCodes[index]
                 if (code != current) {
                     prefs(this).edit().putString(KEY_LANGUAGE, code).apply()
@@ -1003,23 +988,16 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             row.isSelected = selected
             binding.sideContent.addView(row)
         }
-        binding.sideContent.addView(sectionTitle(getString(R.string.ui_render_check)))
-        binding.sideContent.addView(actionRow("📸 " + getString(R.string.ui_save_png)) { exportCanvasPng() })
-        binding.sideContent.addView(infoCard(getString(R.string.ui_render_check) to getString(R.string.ui_png_purpose)))
-        binding.sideContent.addView(sectionTitle(getString(R.string.api_menu_row)))
-        binding.sideContent.addView(actionRow("🔌 " + getString(R.string.api_menu_row)) {
+        binding.sideContent.newGroup()
+        binding.sideContent.addView(actionRow(R.string.ui_save_png) { exportCanvasPng() })
+        binding.sideContent.addView(actionRow(R.string.api_menu_row) {
             startActivity(Intent(this, ApiActivity::class.java))
         })
-        binding.sideContent.addView(sectionTitle(getString(R.string.ui_about_title)))
-        binding.sideContent.addView(infoCard(
-            getString(R.string.ui_about) to getString(R.string.ui_about_text),
-            getString(R.string.ui_license_title) to getString(R.string.ui_license_text)
-        ))
-        binding.sideContent.addView(sectionTitle(getString(R.string.ui_links_title)))
-        binding.sideContent.addView(actionRow("📄 " + getString(R.string.ui_view_readme)) { showReadmeDialog() })
-        binding.sideContent.addView(actionRow("⭐ " + getString(R.string.ui_link_github)) { openWebLink("https://github.com/sikkatu/SikkatuCAD") })
-        binding.sideContent.addView(actionRow("✈ " + getString(R.string.ui_link_tg_channel)) { openWebLink("https://t.me/sikkatu") })
-        binding.sideContent.addView(actionRow("💬 " + getString(R.string.ui_link_tg_chat)) { openWebLink("https://t.me/sikkatuCAD") })
+        binding.sideContent.newGroup()
+        binding.sideContent.addView(actionRow(R.string.ui_view_readme) { showReadmeDialog() })
+        binding.sideContent.addView(actionRow(R.string.ui_link_github) { openWebLink("https://github.com/sikkatu/SikkatuCAD") })
+        binding.sideContent.addView(actionRow(R.string.ui_link_tg_channel) { openWebLink("https://t.me/sikkatu") })
+        binding.sideContent.addView(actionRow(R.string.ui_link_tg_chat) { openWebLink("https://t.me/sikkatuCAD") })
     }
     /** Show the full README + license text in a scrollable dialog: headings, bullets, bold, links. */
     private fun showReadmeDialog() {
@@ -1126,23 +1104,23 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         binding.sideContent.removeAllViews()
         binding.sideContent.addView(sectionTitle(getString(R.string.ui_translation_panel)))
         binding.sideContent.addView(entryView(getString(R.string.ui_file), currentFileName ?: "-"))
-        binding.sideContent.addView(actionRow(getString(R.string.ui_extract)) { extractTranslationTexts() })
-        binding.sideContent.addView(actionRow(getString(R.string.ui_load_json)) {
+        binding.sideContent.addView(actionRow(R.string.ui_extract) { extractTranslationTexts() })
+        binding.sideContent.addView(actionRow(R.string.ui_load_json) {
             translationImport.launch(arrayOf("application/json", "text/plain", "*/*"))
         })
-        binding.sideContent.addView(actionRow(getString(R.string.ui_export_json)) { exportTranslationJson() })
-        binding.sideContent.addView(actionRow("\u2795 " + getString(R.string.ui_add_lang)) { showAddLanguageDialog() })
+        binding.sideContent.addView(actionRow(R.string.ui_export_json) { exportTranslationJson() })
+        binding.sideContent.addView(actionRow(R.string.ui_add_lang) { showAddLanguageDialog() })
         binding.sideContent.addView(sectionTitle(getString(R.string.ui_save_with)))
         val saveLangs = translationLangs.toList()
         saveLangs.forEachIndexed { index, lang ->
             val dxfLabel = getString(R.string.ui_save_dxf_lang, lang.uppercase())
             val dwgLabel = getString(R.string.ui_save_dwg_lang, lang.uppercase())
             if (index == 0) {
-                binding.sideContent.addView(primaryActionRow(dxfLabel) { saveTranslated("dxf", lang) })
+                binding.sideContent.addView(primaryActionRow(dxfLabel, ButtonGlyphs.saveTranslated) { saveTranslated("dxf", lang) })
             } else {
-                binding.sideContent.addView(actionRow(dxfLabel) { saveTranslated("dxf", lang) })
+                binding.sideContent.addView(actionRow(dxfLabel, ButtonGlyphs.saveTranslated) { saveTranslated("dxf", lang) })
             }
-            binding.sideContent.addView(actionRow(dwgLabel) { saveTranslated("dwg", lang) })
+            binding.sideContent.addView(actionRow(dwgLabel, ButtonGlyphs.saveTranslated) { saveTranslated("dwg", lang) })
         }
         binding.sideContent.addView(
             TextView(this).apply {
@@ -1292,13 +1270,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     private fun renderAllFiles() {
         val root = libraryStore.resolveTreeRoot(this)
         if (root == null) {
-            binding.sideContent.addView(entryView(getString(R.string.s0139), getString(R.string.s0140)))
+            binding.sideContent.addView(actionRow(R.string.s0092) { openDocumentTree.launch(null) })
             return
         }
         val directory = libraryStore.resolveBrowseDirectory(this) ?: root
-        binding.sideContent.addView(entryView(getString(R.string.s0141), directory.uri.toString()))
         if (directory.uri != root.uri) {
-            binding.sideContent.addView(actionRow(getString(R.string.s0142)) {
+            binding.sideContent.addView(actionRow(R.string.s0142) {
                 val parent = findParentDocument(root, directory.uri)
                 libraryStore.setBrowseUri(parent?.uri ?: root.uri)
                 renderFilePanel()
@@ -1306,10 +1283,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         }
         val children = directory.listFiles()
             .sortedWith(compareBy<DocumentFile> { !it.isDirectory }.thenBy { it.name?.lowercase(Locale.getDefault()) ?: "" })
-        if (children.isEmpty()) {
-            binding.sideContent.addView(entryView(getString(R.string.s0143), getString(R.string.s0144)))
-            return
-        }
+        if (children.isEmpty()) return
         children.forEach { child ->
             val label = if (child.isDirectory) getString(R.string.s0145, child.name) else child.name ?: getString(R.string.s0033)
             if (child.isDirectory) {
@@ -1326,7 +1300,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
     }
 
     private fun renderSearchPanel() {
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0146)))
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             val params = LinearLayout.LayoutParams(
@@ -1345,7 +1318,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             setPadding(12.dp, 10.dp, 12.dp, 10.dp)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val button = CadUi.pill(this, getString(R.string.s0148), CadUi.Look.PRIMARY) {
+        val button = CadUi.pill(this, getString(R.string.s0148), CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.s0148)) {
             lastSearchQuery = input.text?.toString().orEmpty().trim()
             performSearch(lastSearchQuery)
         }.apply {
@@ -1357,9 +1330,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         row.addView(input)
         row.addView(button)
         binding.sideContent.addView(row)
-        if (lastSearchQuery.isBlank()) {
-            binding.sideContent.addView(entryView(getString(R.string.s0149), getString(R.string.s0150)))
-        }
     }
 
     private fun performSearch(query: String) {
@@ -1378,15 +1348,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             searchDocuments(root, query.lowercase(Locale.getDefault()), results)
             runOnUiThread {
                 renderFilePanel()
-                binding.sideContent.addView(sectionTitle(getString(R.string.s0154)))
-                if (results.isEmpty()) {
-                    binding.sideContent.addView(entryView(getString(R.string.s0155), getString(R.string.s0156)))
-                } else {
-                    results.take(80).forEach { ref ->
-                        binding.sideContent.addView(listRow(ref.name) {
-                            openUri(Uri.parse(ref.uri), persistPermission = false)
-                        })
-                    }
+                results.take(80).forEach { ref ->
+                    binding.sideContent.addView(listRow(ref.name) {
+                        openUri(Uri.parse(ref.uri), persistPermission = false)
+                    })
                 }
                 binding.statusText.text = getString(R.string.s0157, results.size)
             }
@@ -1417,7 +1382,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         }
     }
 
-    private var lastPickedPoint: Point2? = null
     private var lastOpenedUri: android.net.Uri? = null
     private var lastOpenedFileName: String? = null
     private fun returnToHome() {
@@ -1448,24 +1412,24 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         // H3: view fitting. The first row always works (also resets zoom/pan, which
         // had no UI before); the second one exists only when the scene carries a robust
         // viewport (`viewBoundsOverride`), i.e. when far-away objects were left out.
-        binding.sideContent.addView(actionRow(getString(R.string.ui_fit_drawing)) {
+        binding.sideContent.addView(actionRow(R.string.ui_fit_drawing) {
             binding.dxfCanvasView.setFitAll(false)
             binding.statusText.text = getString(R.string.ui_fit_drawing_status)
             hideSidePanel()
         })
         if (document.viewBoundsOverride != null) {
-            binding.sideContent.addView(actionRow(getString(R.string.ui_fit_all)) {
+            binding.sideContent.addView(actionRow(R.string.ui_fit_all) {
                 binding.dxfCanvasView.setFitAll(true)
                 binding.statusText.text = getString(R.string.ui_fit_all_status)
                 hideSidePanel()
             })
         }
-        binding.sideContent.addView(actionRow(getString(R.string.s0172)) {
+        binding.sideContent.addView(actionRow(R.string.s0172) {
             hiddenLayers.clear()
             binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
             showLayerPanel()
         })
-        binding.sideContent.addView(actionRow(getString(R.string.s0173)) {
+        binding.sideContent.addView(actionRow(R.string.s0173) {
             hiddenLayers.clear()
             hiddenLayers.addAll(document.layers)
             binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
@@ -1501,7 +1465,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         }
         showSidePanel(binding.actionMeasure, getString(R.string.s0179))
         binding.sideContent.removeAllViews()
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0180)))
         val autoDimensionCheck = CheckBox(this).apply {
             text = getString(R.string.s0181)
             isChecked = binding.dxfCanvasView.isAutoDimensionEnabled()
@@ -1520,56 +1483,48 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         binding.dxfCanvasView.autoDimensionSummary()?.let { summary ->
             binding.sideContent.addView(infoLine(getString(R.string.s0182), summary))
         }
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0183)))
-        binding.sideContent.addView(actionRowIconized("📏", getString(R.string.s0184), getString(R.string.ui_hint_distance), selected = measureMode == MeasureMode.DISTANCE) {
+        binding.sideContent.newGroup()
+        binding.sideContent.addView(modeRow(R.string.s0184, selected = measureMode == MeasureMode.DISTANCE) {
             measureMode = MeasureMode.DISTANCE
             binding.dxfCanvasView.setMeasureMode(measureMode)
             binding.statusText.text = getString(R.string.s0185)
             showMeasurePanel()
         })
-        binding.sideContent.addView(actionRowIconized("📐", getString(R.string.s0186), getString(R.string.ui_hint_angle), selected = measureMode == MeasureMode.ANGLE) {
+        binding.sideContent.addView(modeRow(R.string.s0186, selected = measureMode == MeasureMode.ANGLE) {
             measureMode = MeasureMode.ANGLE
             binding.dxfCanvasView.setMeasureMode(measureMode)
             binding.statusText.text = getString(R.string.s0187)
             showMeasurePanel()
         })
-        binding.sideContent.addView(actionRowIconized("⬠", getString(R.string.s0188), getString(R.string.ui_hint_area), selected = measureMode == MeasureMode.AREA) {
+        binding.sideContent.addView(modeRow(R.string.s0188, selected = measureMode == MeasureMode.AREA) {
             measureMode = MeasureMode.AREA
             binding.dxfCanvasView.setMeasureMode(measureMode)
             binding.dxfCanvasView.setAreaAutoClose(areaAutoClose)
             binding.statusText.text = getString(R.string.s0189)
             showMeasurePanel()
         })
-        binding.sideContent.addView(actionRowIconized("✋", getString(R.string.s0190), getString(R.string.ui_hint_exit), selected = measureMode == MeasureMode.NONE) {
+        binding.sideContent.addView(modeRow(R.string.s0190, selected = measureMode == MeasureMode.NONE) {
             measureMode = MeasureMode.NONE
             binding.dxfCanvasView.setMeasureMode(MeasureMode.NONE)
             binding.statusText.text = getString(R.string.s0191)
             showMeasurePanel()
         })
         if (measureMode == MeasureMode.AREA) {
-            binding.sideContent.addView(actionRow(if (areaAutoClose) getString(R.string.s0192) else getString(R.string.s0193)) {
+            binding.sideContent.addView(actionRow(if (areaAutoClose) R.string.s0192 else R.string.s0193) {
                 areaAutoClose = !areaAutoClose
                 binding.dxfCanvasView.setAreaAutoClose(areaAutoClose)
                 showMeasurePanel()
             })
-            binding.sideContent.addView(actionRow(getString(R.string.s0194)) {
+            binding.sideContent.addView(actionRow(R.string.s0194) {
                 binding.dxfCanvasView.completeAreaMeasurement()
             })
         }
         if (measureMode != MeasureMode.NONE) {
-            binding.sideContent.addView(actionRowIconized("↩", getString(R.string.s0195), getString(R.string.ui_hint_undo)) { binding.dxfCanvasView.undoMeasurementStep() })
-            binding.sideContent.addView(actionRowIconized("🧹", getString(R.string.s0196), getString(R.string.ui_hint_reset)) { binding.dxfCanvasView.clearMeasurement() })
+            binding.sideContent.addView(actionRow(R.string.s0195) { binding.dxfCanvasView.undoMeasurementStep() })
+            binding.sideContent.addView(actionRow(R.string.s0196) { binding.dxfCanvasView.clearMeasurement() })
         }
-        binding.sideContent.addView(sectionTitle(getString(R.string.s0197)))
-        binding.sideContent.addView(primaryActionRow(getString(R.string.s0198)) { showCadEditPanel() })
-        binding.sideContent.addView(infoLine(getString(R.string.s0149), getString(R.string.s0199)))
-        binding.sideContent.addView(infoLine(getString(R.string.s0200), when (measureMode) {
-            MeasureMode.NONE -> getString(R.string.s0201)
-            MeasureMode.DISTANCE -> getString(R.string.s0202)
-            MeasureMode.ANGLE -> getString(R.string.s0203)
-            MeasureMode.AREA -> getString(R.string.s0204)
-        }))
-        binding.sideContent.addView(infoLine(getString(R.string.s0205), parsed.layers.size.toString()))
+        binding.sideContent.newGroup()
+        binding.sideContent.addView(primaryActionRow(R.string.s0198) { showCadEditPanel() })
     }
 
     // ==================== Editing of the open drawing (Rust session, phase 6A) ====================
@@ -1602,6 +1557,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                                 dirty = true
                                 applyScene(doc, syncLayers = true)
                                 binding.statusText.text = getString(R.string.ed_agent_changed)
+                                autosaveOwnDrawing(ed)
                             }
                         }
                     }
@@ -1623,6 +1579,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         uiHandler.postDelayed(pollAgent, 1000)
     }
 
+    /** An edit made the scene new: it replaces the old one in place, the zoom and the move of the sheet stay. */
     private fun applyScene(doc: DxfDocument, syncLayers: Boolean = false) {
         currentPreviewDocument = doc
         currentParsed = when (val parsed = currentParsed) {
@@ -1635,7 +1592,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             hiddenLayers.clear()
             hiddenLayers.addAll(doc.layerInfos.filter { it.isOff || it.isFrozen }.map { it.name })
         }
-        binding.dxfCanvasView.setDocument(doc)
+        binding.dxfCanvasView.setDocument(doc, keepView = true)
         binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
         binding.dxfCanvasView.clearSelection(notify = false)
         updateChips()
@@ -1666,6 +1623,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                     dirty = true
                     applyScene(doc, syncLayers)
                     binding.statusText.text = getString(R.string.ed_done, label)
+                    autosaveOwnDrawing(ed)
                     afterEdit(reply, reselect)
                 }.onFailure {
                     binding.statusText.text = DrawingEditor.message(it)
@@ -1824,11 +1782,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         sc.addView(infoLine(getString(R.string.ui_handle), h))
 
         val geom = info.optJSONObject("geom")
-        sc.addView(sectionTitle(getString(R.string.ed_geometry)))
         if (info.optBoolean("geom_editable") && geom != null) {
             // The text of a TEXT / MTEXT has its own action (set_text); set_geom takes the rest.
             val form = EditForm(this, EditForm.fieldsOfGeom(geom) { geomLabel(it) }.filter { it.key != "text" }, onPanel = true)
-            val applyButton = primaryActionRow(getString(R.string.ed_apply)) {
+            val applyButton = primaryActionRow(R.string.ed_apply) {
                 form.collect(onlyChanged = true)
                     .onSuccess { p ->
                         if (p.keys().hasNext()) runEdit(getString(R.string.ed_geometry)) { it.edit(h, "set_geom", p) }
@@ -1848,34 +1805,34 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         }
 
         val ty = info.optString("ty")
-        sc.addView(sectionTitle(getString(R.string.ed_grp_change)))
-        sc.addView(actionRow(getString(R.string.ed_move)) { askMove(h) })
-        sc.addView(actionRow(getString(R.string.ed_rotate)) { askRotate(h) })
-        sc.addView(actionRow(getString(R.string.ed_scale)) { askScale(h) })
-        sc.addView(actionRow(getString(R.string.ed_copy)) { askCopy(h) })
-        sc.addView(actionRow(getString(R.string.ed_mirror)) { askMirror(h) })
-        sc.addView(actionRow(getString(R.string.ed_explode)) {
+        sc.newGroup()
+        sc.addView(actionRow(R.string.ed_move) { askMove(h) })
+        sc.addView(actionRow(R.string.ed_rotate) { askRotate(h) })
+        sc.addView(actionRow(R.string.ed_scale) { askScale(h) })
+        sc.addView(actionRow(R.string.ed_copy) { askCopy(h) })
+        sc.addView(actionRow(R.string.ed_mirror) { askMirror(h) })
+        sc.addView(actionRow(R.string.ed_explode) {
             runEdit(getString(R.string.ed_explode), reselect = false) { it.edit(h, "explode") }
         })
 
-        sc.addView(sectionTitle(getString(R.string.ed_grp_props)))
+        sc.newGroup()
         if (geom?.has("text") == true || ty == "ATTRIB" || ty == "ATTDEF") {
-            sc.addView(actionRow(getString(R.string.ed_set_text)) { askText(h, geom?.optString("text").orEmpty()) })
+            sc.addView(actionRow(R.string.ed_set_text) { askText(h, geom?.optString("text").orEmpty()) })
         }
-        sc.addView(actionRow(getString(R.string.ed_set_layer)) { askLayer(h, info.optString("layer")) })
-        sc.addView(actionRow(getString(R.string.ed_set_color)) { askColor(h) })
-        sc.addView(actionRow(getString(R.string.ed_set_linetype)) { askLinetype(h, info.optString("linetype")) })
-        sc.addView(actionRow(getString(R.string.ed_set_lineweight)) { askLineweight(h) })
+        sc.addView(actionRow(R.string.ed_set_layer) { askLayer(h, info.optString("layer")) })
+        sc.addView(actionRow(R.string.ed_set_color) { askColor(h) })
+        sc.addView(actionRow(R.string.ed_set_linetype) { askLinetype(h, info.optString("linetype")) })
+        sc.addView(actionRow(R.string.ed_set_lineweight) { askLineweight(h) })
 
-        sc.addView(sectionTitle(getString(R.string.ed_grp_history)))
-        sc.addView(actionRow(getString(R.string.ed_undo)) { undoStep() })
-        sc.addView(actionRow(getString(R.string.ed_redo)) { redoStep() })
+        sc.newGroup()
+        sc.addView(actionRow(R.string.ed_undo) { undoStep() })
+        sc.addView(actionRow(R.string.ed_redo) { redoStep() })
 
-        sc.addView(sectionTitle(getString(R.string.ed_grp_object)))
-        sc.addView(dangerRow(getString(R.string.ed_delete)) {
+        sc.newGroup()
+        sc.addView(dangerRow(R.string.ed_delete) {
             runEdit(getString(R.string.ed_delete), reselect = false) { it.edit(h, "delete") }
         })
-        sc.addView(actionRow(getString(R.string.ed_close)) {
+        sc.addView(actionRow(R.string.ed_close) {
             selectedHandle = null
             currentSelection = null
             binding.dxfCanvasView.clearSelection(notify = false)
@@ -1951,89 +1908,86 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         showSidePanel(binding.actionMeasure, getString(R.string.s0198))
         val sc = binding.sideContent
         sc.removeAllViews()
-        sc.addView(infoLine(getString(R.string.s0149), getString(R.string.ed_pick_hint)))
+        sc.addView(primaryActionRow(R.string.ed_new_title) { showNewDrawingDialog() })
+        sc.addView(actionRow(R.string.ed_save_dxf) { saveDrawing("dxf") })
+        sc.addView(actionRow(R.string.ed_save_dwg) { saveDrawing("dwg") })
 
-        sc.addView(sectionTitle(getString(R.string.ed_grp_file)))
-        sc.addView(primaryActionRow("+ " + getString(R.string.ed_new_title)) { showNewDrawingDialog() })
-        sc.addView(actionRow(getString(R.string.ed_save_dxf)) { saveDrawing("dxf") })
-        sc.addView(actionRow(getString(R.string.ed_save_dwg)) { saveDrawing("dwg") })
-
-        sc.addView(sectionTitle(getString(R.string.ed_add_title)))
-        val kinds = listOf(
-            "╱" to "LINE", "▭" to "RECT",
-            "○" to "CIRCLE", "◗" to "ARC",
-            "⦡" to "LWPOLYLINE", "⬡" to "POLYGON",
-            "⬭" to "ELLIPSE", "·" to "POINT",
-            "✎" to "TEXT", "¶" to "MTEXT",
-            "↔" to "DIMENSION"
-        )
-        kinds.forEach { (icon, type) ->
-            sc.addView(actionRow("$icon  ${typeLabel(type)}") { showAddDialog(type) })
+        sc.newGroup()
+        val kinds = listOf("LINE", "RECT", "CIRCLE", "ARC", "LWPOLYLINE", "POLYGON", "ELLIPSE", "POINT", "TEXT", "MTEXT", "DIMENSION")
+        kinds.forEach { type ->
+            val glyph = Glyph(ButtonGlyphs.forObjectType(type), R.string.tip_add_object)
+            sc.addView(addObjectRow(typeLabel(type), glyph) { startDrawing(type) })
         }
 
-        sc.addView(sectionTitle(getString(R.string.ed_layers_title)))
-        sc.addView(actionRow(getString(R.string.ed_layer_add)) { askLayerAdd() })
-        sc.addView(actionRow(getString(R.string.ed_layer_props)) { askLayerProps() })
-        sc.addView(dangerRow(getString(R.string.ed_layer_delete)) { askLayerDelete() })
+        sc.newGroup()
+        sc.addView(actionRow(R.string.ed_layer_add) { askLayerAdd() })
+        sc.addView(actionRow(R.string.ed_layer_props) { askLayerProps() })
+        sc.addView(dangerRow(R.string.ed_layer_delete) { askLayerDelete() })
 
-        sc.addView(sectionTitle(getString(R.string.ed_grp_history)))
-        sc.addView(actionRow(getString(R.string.ed_undo)) { undoStep() })
-        sc.addView(actionRow(getString(R.string.ed_redo)) { redoStep() })
+        sc.newGroup()
+        sc.addView(actionRow(R.string.ed_undo) { undoStep() })
+        sc.addView(actionRow(R.string.ed_redo) { redoStep() })
     }
 
-    private fun addFields(type: String): List<FormField> {
-        val p = lastPickedPoint
-        fun at(dx: Double, dy: Double): String =
-            if (p != null) "${EditForm.fmt(p.x + dx)}, ${EditForm.fmt(p.y + dy)}" else "${EditForm.fmt(dx)}, ${EditForm.fmt(dy)}"
-        val fields = when (type) {
-            "LINE" -> listOf(pointField("start", R.string.ed_f_start, at(0.0, 0.0)), pointField("end", R.string.ed_f_end, at(100.0, 0.0)))
-            "CIRCLE" -> listOf(pointField("center", R.string.ed_f_center, at(0.0, 0.0)), numField("radius", R.string.ed_f_radius, "50"))
-            "ARC" -> listOf(
-                pointField("center", R.string.ed_f_center, at(0.0, 0.0)),
-                numField("radius", R.string.ed_f_radius, "50"),
-                numField("a0", R.string.ed_f_a0, "0"),
-                numField("a1", R.string.ed_f_a1, "90")
-            )
-            "LWPOLYLINE" -> listOf(
-                FormField("pts", getString(R.string.ed_f_pts), FormField.Kind.POINTS, listOf(at(0.0, 0.0), at(100.0, 0.0), at(100.0, 60.0)).joinToString("\n")),
-                flagField("closed", R.string.ed_f_closed, false)
-            )
-            "RECT" -> listOf(pointField("p1", R.string.ed_f_p1, at(0.0, 0.0)), pointField("p2", R.string.ed_f_p2, at(100.0, 60.0)))
-            "POLYGON" -> listOf(
-                pointField("center", R.string.ed_f_center, at(0.0, 0.0)),
-                numField("radius", R.string.ed_f_radius, "50"),
-                intField("sides", R.string.ed_f_sides, "6"),
-                numField("rot", R.string.ed_f_rot, "0")
-            )
-            "ELLIPSE" -> listOf(
-                pointField("center", R.string.ed_f_center, at(0.0, 0.0)),
-                pointField("major", R.string.ed_f_major, "100, 0"),
-                numField("ratio", R.string.ed_f_ratio, "0.5")
-            )
-            "TEXT", "MTEXT" -> listOf(
-                pointField("at", R.string.ed_f_at, at(0.0, 0.0)),
-                numField("height", R.string.ed_f_height, "10"),
-                textField("text", R.string.ed_f_text, ""),
-                numField("rot", R.string.ed_f_rot, "0")
-            )
-            "POINT" -> listOf(pointField("at", R.string.ed_f_at, at(0.0, 0.0)))
-            "DIMENSION" -> listOf(
-                pointField("p1", R.string.ed_f_p1, at(0.0, 0.0)),
-                pointField("p2", R.string.ed_f_p2, at(100.0, 0.0)),
-                numField("offset", R.string.ed_f_offset, "20"),
-                textField("kind", R.string.ed_f_kind, "aligned")
-            )
-            else -> emptyList()
+    // ---- live drawing: a finger draws the shape, the buttons confirm it
+
+    /** The shape that a finger is drawing now, or null. */
+    private var drawing: DrawTool? = null
+    private var drawPanel: DrawPanel? = null
+
+    /**
+     * Start drawing [type]: the tools panel steps aside, a finger puts the points and the shape follows it. The numbers
+     * in the corner card are for exact geometry. Nothing reaches the drawing until the person presses Add.
+     */
+    private fun startDrawing(type: String) {
+        if (editor == null) {
+            binding.statusText.text = getString(R.string.ed_no_doc)
+            return
         }
-        return fields + textField("layer", R.string.ed_f_layer, currentSelection?.layer ?: "0")
+        stopDrawing()
+        measureMode = MeasureMode.NONE
+        hideSidePanel()
+        val canvas = binding.dxfCanvasView
+        val tool = DrawTool(type, canvas.viewCenter(), canvas.niceSpan())
+        tool.layer = currentSelection?.layer ?: "0"
+        drawing = tool
+        canvas.startDraw(tool)
+        val panel = DrawPanel(this, binding.viewerHost, this)
+        drawPanel = panel
+        panel.show(tool)
+        binding.statusText.text = typeLabel(type)
     }
 
-    private fun showAddDialog(type: String) {
-        askForm(getString(R.string.ed_add_title) + ": " + typeLabel(type), addFields(type), getString(R.string.ed_add)) { p ->
-            val layer = p.optString("layer", "0")
-            p.remove("layer")
-            runEdit(typeLabel(type)) { it.add(type, layer, p) }
-        }
+    private fun stopDrawing() {
+        if (drawing == null && drawPanel == null) return
+        drawing = null
+        binding.dxfCanvasView.stopDraw()
+        drawPanel?.hide()
+        drawPanel = null
+    }
+
+    override fun onDrawChanged() {
+        val panel = drawPanel ?: return
+        panel.blur()
+        panel.refresh()
+    }
+
+    override fun onDrawTyped() {
+        binding.dxfCanvasView.redrawTool()
+    }
+
+    override fun onDrawCancel() {
+        stopDrawing()
+        showCadEditPanel()
+    }
+
+    override fun onDrawConfirm() {
+        val tool = drawing ?: return
+        val params = tool.params() ?: return
+        val type = tool.type
+        val layer = tool.layer
+        stopDrawing()
+        runEdit(typeLabel(type)) { it.add(type, layer, params) }
     }
 
     private fun askLayerAdd() = askForm(
@@ -2075,27 +2029,79 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         }
     }
 
+    /**
+     * A new drawing is a real file from the first second: a session in the core, a `.dxf` in the app's Drawings
+     * folder, an entry in the recent list. Every later change is written back to that file ([autosaveOwnDrawing]).
+     */
     private fun createDrawing(name: String) {
         worker.execute {
-            val made = DrawingEditor.newDrawing().mapCatching { session ->
-                val doc = DrawingEditor(session).scene(name).getOrElse {
+            val made = runCatching {
+                val session = DrawingEditor.newDrawing().getOrThrow()
+                try {
+                    val ed = DrawingEditor(session)
+                    val file = libraryStore.newDrawingFile("$name.dxf")
+                    ed.saveAs("dxf", file.absolutePath, true).getOrThrow()
+                    check(file.length() > 0L) { file.absolutePath }
+                    libraryStore.registerDrawing(file)
+                    Triple(session, ed.scene(file.name).getOrThrow(), file)
+                } catch (t: Throwable) {
                     CadBridge.close(session)
-                    throw it
+                    throw t
                 }
-                session to doc
             }
             runOnUiThread {
-                made.onSuccess { (session, doc) ->
-                    currentUri = null
-                    currentFileName = "$name.dxf"
-                    binding.fileNameText.text = currentFileName
-                    val shown = if (doc.entities.isEmpty()) doc.copy(declaredBounds = RectBounds(0.0, 0.0, 1000.0, 700.0)) else doc
-                    render(ParsedCadFile.Dxf(shown, session))
-                    binding.statusText.text = getString(R.string.ed_new_created, name)
-                    showCadEditPanel()
-                }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+                made.onSuccess { (session, doc, file) ->
+                    runCatching {
+                        currentUri = Uri.fromFile(file)
+                        currentFileName = file.name
+                        binding.fileNameText.text = file.name
+                        render(ParsedCadFile.Dxf(doc, session))
+                        binding.statusText.text = getString(R.string.ed_new_created, file.name)
+                        showCadEditPanel()
+                    }.onFailure { showFailure(getString(R.string.ed_new_title), it) }
+                }.onFailure { showFailure(getString(R.string.ed_new_title), it) }
             }
         }
+    }
+
+    /** The file of the drawing on the screen when "New drawing" made it; null for every other file. */
+    private fun ownDrawingFile(): File? {
+        val uri = currentUri ?: return null
+        if (uri.scheme != "file") return null
+        return uri.path?.let { File(it) }?.takeIf { libraryStore.isOwnDrawing(it) }
+    }
+
+    /** An empty drawing of our own is a blank sheet to draw on, not "nothing found in this file". */
+    private fun blankSheet(parsed: ParsedCadFile): ParsedCadFile {
+        if (parsed !is ParsedCadFile.Dxf || parsed.document.entities.isNotEmpty() || ownDrawingFile() == null) return parsed
+        val doc = parsed.document
+        return parsed.copy(document = doc.copy(rawDxf = null, declaredBounds = doc.declaredBounds ?: RectBounds(0.0, 0.0, 1000.0, 700.0)))
+    }
+
+    /** Write the session back to the drawing's own file after a change; a failure keeps [dirty] set and says so. */
+    private fun autosaveOwnDrawing(ed: DrawingEditor) {
+        val file = ownDrawingFile() ?: return
+        worker.execute {
+            val saved = ed.saveAs("dxf", file.absolutePath, true)
+            runOnUiThread {
+                if (editor !== ed) return@runOnUiThread
+                saved.onSuccess { dirty = false }.onFailure {
+                    dirty = true
+                    binding.statusText.text = getString(R.string.ed_save_failed, DrawingEditor.message(it))
+                }
+            }
+        }
+    }
+
+    /** A failure the person must not miss (the status line is one small line): a dialog with the whole text. */
+    private fun showFailure(title: String, error: Throwable) {
+        val text = DrawingEditor.message(error)
+        binding.statusText.text = text
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage("${error.javaClass.simpleName}: ${error.message ?: text}")
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     /** Write the drawing from the session to a cache file, then let the user choose where it goes. */
@@ -2227,22 +2233,34 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
     }
 
     /** A small oval button; neighbouring ones stand side by side in a framed group (see [SideColumn]). */
-    private fun actionRow(label: String, block: () -> Unit): TextView =
-        CadUi.pill(this, label, CadUi.Look.NORMAL, block)
+    private fun actionRow(@StringRes label: Int, block: () -> Unit): TextView =
+        CadUi.pill(this, getString(label), CadUi.Look.NORMAL, ButtonGlyphs.of(label), block)
+
+    private fun actionRow(label: String, glyph: Glyph?, block: () -> Unit): TextView =
+        CadUi.pill(this, label, CadUi.Look.NORMAL, glyph, block)
 
     /** A button of the destructive kind (delete): reddish. */
-    private fun dangerRow(label: String, block: () -> Unit): TextView =
-        CadUi.pill(this, label, CadUi.Look.DANGER, block)
+    private fun dangerRow(@StringRes label: Int, block: () -> Unit): TextView =
+        CadUi.pill(this, getString(label), CadUi.Look.DANGER, ButtonGlyphs.of(label), block)
 
     /** The main button of a group: blue. */
-    private fun primaryActionRow(label: String, block: () -> Unit): TextView =
-        CadUi.pill(this, label, CadUi.Look.PRIMARY, block)
+    private fun primaryActionRow(@StringRes label: Int, block: () -> Unit): TextView =
+        CadUi.pill(this, getString(label), CadUi.Look.PRIMARY, ButtonGlyphs.of(label), block)
 
-    /** A button with an icon in front; the hint appears on a long press (the status line says the rest when the mode is on). */
-    private fun actionRowIconized(icon: String, label: String, hint: String? = null, selected: Boolean = false, block: () -> Unit): TextView {
-        val pill = CadUi.pill(this, "$icon  $label", CadUi.Look.NORMAL, block)
+    private fun primaryActionRow(label: String, glyph: Glyph?, block: () -> Unit): TextView =
+        CadUi.pill(this, label, CadUi.Look.PRIMARY, glyph, block)
+
+    /** An "add object" button: the tooltip says "Add: <type>". */
+    private fun addObjectRow(type: String, glyph: Glyph, block: () -> Unit): TextView {
+        val pill = CadUi.pill(this, type, CadUi.Look.NORMAL, glyph, block)
+        CadUi.tip(pill, getString(glyph.tip, type))
+        return pill
+    }
+
+    /** A button that shows a state (the mode that is on): selected looks pressed. */
+    private fun modeRow(@StringRes label: Int, selected: Boolean, block: () -> Unit): TextView {
+        val pill = actionRow(label, block)
         pill.isSelected = selected
-        if (hint != null) TooltipCompat.setTooltipText(pill, hint)
         return pill
     }
 
@@ -2325,36 +2343,10 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         }
     }
 
-    private fun groupSummaryRow(type: String, count: Int, block: () -> Unit): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(14.dp, 12.dp, 14.dp, 12.dp)
-            background = getDrawable(R.drawable.bg_list_row)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 8.dp }
-            addView(TextView(context).apply {
-                text = type
-                textSize = 15f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(getColor(R.color.panelTextPrimary))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            addView(TextView(context).apply {
-                text = getString(R.string.s0360, count)
-                textSize = 12f
-                setTextColor(getColor(R.color.panelTextSecondary))
-            })
-            setOnClickListener { block() }
-        }
-    }
-
     private fun showStoredFileDetail(ref: StoredFileRef, allowHistoryActions: Boolean) {
         showSidePanel(binding.actionFile, getString(R.string.s0361))
         binding.sideContent.removeAllViews()
-        binding.sideContent.addView(actionRow(getString(R.string.s0362)) { renderFilePanel() })
+        binding.sideContent.addView(actionRow(R.string.s0362) { renderFilePanel() })
         binding.sideContent.addView(sectionTitle(ref.name))
         binding.sideContent.addView(infoLine(getString(R.string.s0213), fileTypeBadge(ref.name)))
         binding.sideContent.addView(infoLine("URI", ref.uri))
@@ -2370,20 +2362,20 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
             val modified = it.lastModified().takeIf { value -> value > 0L }?.let { value -> formatHistoryTime(value) } ?: getString(R.string.s0006)
             binding.sideContent.addView(infoLine(getString(R.string.s0373), modified))
         }
-        binding.sideContent.addView(primaryActionRow(getString(R.string.s0374)) { openUri(Uri.parse(ref.uri), persistPermission = false) })
+        binding.sideContent.addView(primaryActionRow(R.string.s0374) { openUri(Uri.parse(ref.uri), persistPermission = false) })
         if (allowHistoryActions) {
-            binding.sideContent.addView(actionRow(if (ref.pinned) getString(R.string.s0375) else getString(R.string.s0376)) {
+            binding.sideContent.addView(actionRow(if (ref.pinned) R.string.s0375 else R.string.s0376) {
                 libraryStore.togglePinRecentFile(ref.uri)
                 binding.statusText.text = getString(R.string.s0377)
                 renderFilePanel()
             })
-            binding.sideContent.addView(actionRow(getString(R.string.s0378)) {
+            binding.sideContent.addView(actionRow(R.string.s0378) {
                 libraryStore.removeRecentFile(ref.uri)
                 binding.statusText.text = getString(R.string.s0102)
                 renderFilePanel()
             })
             if (ref.managed) {
-                binding.sideContent.addView(actionRow(getString(R.string.s0379)) {
+                binding.sideContent.addView(actionRow(R.string.s0379) {
                     val deleted = libraryStore.deleteManagedFile(ref)
                     binding.statusText.text = if (deleted) getString(R.string.s0110) else getString(R.string.s0111)
                     renderFilePanel()
@@ -2397,7 +2389,7 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         val fileName = currentFileName ?: queryFileName(uri) ?: getString(R.string.s0093)
         showSidePanel(binding.actionFile, getString(R.string.s0380))
         binding.sideContent.removeAllViews()
-        binding.sideContent.addView(actionRow(getString(R.string.s0381)) {
+        binding.sideContent.addView(actionRow(R.string.s0381) {
             currentPanelTab = FilePanelTab.IMPORT
             renderFilePanel()
         })
@@ -2411,12 +2403,12 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
             val modified = it.lastModified().takeIf { value -> value > 0L }?.let { value -> formatHistoryTime(value) } ?: getString(R.string.s0006)
             binding.sideContent.addView(infoLine(getString(R.string.s0373), modified))
         }
-        binding.sideContent.addView(actionRow(if (libraryStore.isFavorite(uri)) getString(R.string.s0383) else getString(R.string.s0084)) {
+        binding.sideContent.addView(actionRow(if (libraryStore.isFavorite(uri)) R.string.s0383 else R.string.s0084) {
             val added = libraryStore.toggleFavorite(uri, fileName)
             binding.statusText.text = if (added) getString(R.string.s0096, fileName) else getString(R.string.s0097, fileName)
             showCurrentFileDetail()
         })
-        binding.sideContent.addView(primaryActionRow(getString(R.string.s0384)) { openDocument.launch(arrayOf("*/*")) })
+        binding.sideContent.addView(primaryActionRow(R.string.s0384) { openDocument.launch(arrayOf("*/*")) })
     }
 
     private fun fileTypeBadge(name: String): String {
@@ -2619,42 +2611,6 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         }
     }
 
-    /** Info card: multiple rows in ONE frame (not button-like). */
-    private fun infoCard(vararg rows: Pair<String, String>): LinearLayout {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(14.dp, 12.dp, 14.dp, 12.dp)
-            background = getDrawable(R.drawable.bg_info_card)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 10.dp }
-        }
-        rows.forEachIndexed { index, (key, value) ->
-            if (index > 0) {
-                card.addView(TextView(this).apply {
-                    text = ""
-                    setBackgroundColor(getColor(R.color.panelTextSecondary))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, 1.dp
-                    ).apply { topMargin = 8.dp; bottomMargin = 8.dp }
-                    alpha = 0.15f
-                })
-            }
-            card.addView(TextView(this).apply {
-                text = key
-                textSize = 11f
-                setTextColor(getColor(R.color.panelTextSecondary))
-            })
-            card.addView(TextView(this).apply {
-                text = value
-                textSize = 14f
-                setTextColor(getColor(R.color.panelTextPrimary))
-                setPadding(0, 3.dp, 0, 0)
-            })
-        }
-        return card
-    }
     private fun entryView(key: String, value: String): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2716,7 +2672,6 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
     }
 
     override fun onCanvasTap(x: Double, y: Double) {
-        lastPickedPoint = Point2(x, y)
         binding.statusText.text = getString(R.string.ui_pick_point) + "  X=%.1f  Y=%.1f".format(x, y)
     }
 }
