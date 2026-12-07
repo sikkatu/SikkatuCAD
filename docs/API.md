@@ -53,9 +53,12 @@ A reply is one JSON object:
 | `unauthorized` | 401 | no or wrong token |
 | `disabled` | 403 | the transport is switched off in the app |
 | `no_session` | 404 | no `session` and no `file` in the request, or the session does not exist |
-| `not_found` | 404 | no such file, no such element, nothing matches |
-| `not_supported_for_format` | 422 | the operation does not apply to this kind of file (for example `tree` on a drawing) |
+| `not_found` | 404 | no such file, no such element, nothing matches, nothing to undo or redo |
+| `not_supported_for_format` | 422 | the operation does not apply to this kind of file or element (for example `tree` on a drawing, `delete` of a storey, `add_wall`) |
 | `model_broken` | 422 | the file cannot be read, or its geometry is damaged |
+| `edit_failed` | 422 | an edit was refused (`edit_batch`: `error.index` is the number of the edit in the list), or `validate` found a new error and the change was undone |
+| `lossy_save` | 422 | the file written would lose solid bodies (3DSOLID, REGION, BODY); nothing was written (see `allow_loss`) |
+| `save_mismatch` | 500 | the IFC file that was written does not read back the same (a class count or a GlobalId differs); the file stays as `NAME.partial` |
 | `io` | 500 | reading or writing a file failed |
 | `internal` | 500 | a bug; the message tells where |
 
@@ -73,16 +76,30 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
 |---|---|---|---|---|
 | `health` | | `{api, version, sessions, max_sessions}` | yes | yes |
 | `open` | `file` | `{session, format, file, auto, reused}` | yes | yes |
-| `sessions` | | `{sessions: [{session, format, file, auto}]}` | yes | yes |
+| `sessions` | | `{sessions: [{session, format, file, auto, rev, unsaved}]}` | yes | yes |
 | `close` | `session` | `{closed}` | yes | yes |
 | `close_all` | | `{closed: [ids]}` | yes | yes |
 | `info` | | what is in the file (IFC: schema, classes, storeys, unit; drawing: units, layers, entity classes, bounds, warnings) | yes | yes |
-| `save` | `file` | writes the file in its own format into the API directory | yes | yes (DXF as DXF, DWG as DWG) |
-| `save_as_dxf` | `file` | writes a DXF | no | yes |
-| `save_as_dwg` | `file` | writes a DWG (**experimental**; check the result in a CAD program) | no | yes |
+| `save` | see below | writes the file in its own format | yes | yes (DXF as DXF, DWG as DWG) |
+| `save_as_dxf` | see below | writes a DXF | no | yes |
+| `save_as_dwg` | see below | writes a DWG (**experimental**; check the result in a CAD program) | no | yes |
 
-`file` of a save operation is the **output** name; name the input by `session`, because a request that holds
-both `session` and `file` uses the session for the input.
+**Save rules.**
+
+* A save needs a **target**: `"file": "NAME"` together with `"session": N` (a request without `session` uses
+  `file` as the *input*), or `"path": "/absolute/name"` (cadtool and Intent only), or `"overwrite": true`
+  to write over the file the session was opened from. Without any of them the answer is `bad_args`: nothing is
+  ever written over the source by accident.
+* A target that is the source file needs `"overwrite": true`.
+* The file is written to `NAME.partial`, checked, and only then renamed to `NAME`; a folder is not created.
+* **IFC:** the written file is read again; the number of entities of every class and the set of GlobalIds
+  must be those of the model, otherwise `save_mismatch` and the `.partial` file stays for inspection.
+  The reply has `entities_before`, `entities_after`, `guids`, `lost`.
+* **Drawings:** when the drawing holds solid bodies the written file is read back and the bodies counted
+  (`acis_check`); fewer bodies than before is `lossy_save` unless the request has `"allow_loss": true`.
+  `warnings` lists what the writer cannot keep (OLE objects, unknown entities). DXF and DWG of version R2000 and
+  older keep no true colour: `set_color` with `rgb` is saved as the nearest ACI colour.
+* The reply has `saved` (the path written), `bytes`, `overwrote_source`, `unsaved: false`.
 
 ### Read
 
@@ -123,6 +140,65 @@ probably wrong); `model_broken` (IFC: more than 5 % of the products failed to me
 a length unit); `no_geometry`. `hint` explains the verdict in words. For a drawing the size is measured on the
 main part (see §4), `extent` is the full extents and `core_extent` the main part (`null` when there are no far objects).
 
+### Edit, undo, history
+
+An edit is `{target, action, params}`. `target` is a **GlobalId** (IFC) or a **handle** in hexadecimal as the
+`scene` shows it (drawing; for something inside a block use the handle of the `INSERT`). Edits change the session
+in memory; **nothing reaches a file until `save`**. The reply of every edit tells what changed.
+
+| `op` | Parameters | Reply |
+|---|---|---|
+| `edit` | `target`, `action`, `params`, `validate` (default `true`) | `{applied, changed, created, deleted, rev, unsaved, validate?, warning_level?}` and what the action reports |
+| `edit_batch` | `edits: [{target, action, params}, ...]` (at most 1000), `atomic` (default `true`), `validate` | the same, plus `results: [{ok, ...}]`, one per edit |
+| `undo` | | `{rev, undone, changed, created, deleted, unsaved, can_undo, can_redo}` |
+| `redo` | | the same with `redone` |
+| `history` | | `{rev, unsaved, can_undo, can_redo, entries:[{rev, action, target, ts}], redo:[...], limits:{steps, bytes}}` |
+
+* `rev` grows by one with every applied edit or batch; `undo` and `redo` move it back and forth. A batch is one
+  step. A new edit throws away what could be redone.
+* The history keeps **20 steps** and about **200 MB** (drawings are kept as copies of the document, estimated at
+  four times the file size per step; an IFC step is small and exact). A session that was edited is never closed
+  to make room for another one: close it yourself.
+* `atomic: true` (the default of `edit_batch`): the first refused edit undoes the whole batch and the answer is
+  `edit_failed` with `error.index`. With `atomic: false` the edits that worked stay and `results` says which did not.
+  A single `edit` is all or nothing as well.
+* Every edit is read before the first one runs: an unknown action or a missing parameter is `bad_args` and
+  nothing has changed. An unknown `action` is `bad_args`.
+* **Validate after an edit (IFC):** the model is checked before the first edit of a session and after each
+  edit; `validate` is `{errors, warnings, new_errors, new_warnings, new, new_truncated}` where `new` lists only
+  the findings the edit **added** (the ones the file already had do not count). A batch (`atomic`) that adds an
+  error is undone with `edit_failed`; a single `edit` is kept and answers `warning_level: "error"`. The check of a
+  large model takes seconds (measured in a debug build on a PC: one check takes about 1 s for the FZK house and 10 s for the 18 MB Duplex MEP model; the first edit of a session makes two checks, later ones one): pass `"validate": false`
+  for a series of edits and call `validate` once at the end.
+
+**IFC actions** (lengths in metres, angles in degrees):
+
+| `action` | `params` | What it does |
+|---|---|---|
+| `set_attr` | `name`, `value` | sets an attribute of the element by its declared type (text, number, boolean, enumeration; an enumeration value is checked against the schema). Attributes that refer to other entities and `GlobalId` are refused |
+| `set_prop` | `pset`, `name`, `value`, `type`? | sets a property in a property set (made if missing); the type of the value follows the JSON value (`IFCLABEL`, `IFCBOOLEAN`, `IFCINTEGER`, `IFCREAL`) or `type` (for example `IFCLENGTHMEASURE`); `value: null` removes it |
+| `move` | `dx`, `dy`, `dz` | moves the element in the world frame; what is placed relative to it moves with it. A placement that several products share is copied first |
+| `rotate` | `deg`, `about`? `[x,y]` | turns it counter-clockwise (seen from above) about the vertical through `about` (default: the origin of the element) |
+| `delete` | | removes the element with what only exists for it: the openings of a wall, the opening of a window, the parts of an aggregate, relationships left empty, property sets nobody else uses. Types, materials, units and the owner history stay. Spatial structure (site, building, storey, space) and the project are refused |
+| `retype` | `type_guid` | gives the element another type (`IfcRelDefinesByType`) |
+| `assign_storey` | `storey_guid` | puts the element on another storey (`IfcRelContainedInSpatialStructure`); the placement is **not** changed |
+| `add_wall`, `add_slab`, `add_opening` | | `not_supported_for_format` (creating elements is not in this version) |
+
+**Drawing actions** (`target` = handle):
+
+| `action` | `params` | What it does |
+|---|---|---|
+| `set_layer` | `layer` | moves the entity to the layer (made if missing) |
+| `set_color` | `aci` (0..256; 0 by block, 256 by layer) or `rgb` `[r,g,b]` | sets the colour |
+| `move` | `dx`, `dy`, `dz` | translates the entity |
+| `rotate` | `deg`, `about`? `[x,y]` | turns it about a point in the XY plane (default: the centre of its box) |
+| `scale` | `factor` or `sx`, `sy`, `sz`; `about`? | scales it (default: about the centre of its box) |
+| `set_text` | `text` | text of a TEXT, MTEXT, attribute or attribute definition |
+| `delete` | | removes the entity |
+| `set_xdata_guid` | `guid` | writes an identity for other programs: extended data of the application `SKT` |
+
+The target of `edit` must be an element the `scene` or `find` shows; another handle is `not_found`.
+
 ### View
 
 | `op` | Binary | Notes |
@@ -155,7 +231,13 @@ cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
 cadtool call plan.dwg     '{"op":"bbox"}'
 cadtool view FZK-Haus.ifc --preset iso_ne --size 1024x768 --out house.png
 cadtool view plan.dwg --fit all --out whole.png
+cadtool edit FZK-Haus.ifc '{"target":"2XPyKWY018sA1ygZKgQPtU","action":"move","params":{"dx":0.5}}' --save moved.ifc
+cadtool edit plan.dwg '{"edits":[{"target":"2F","action":"set_layer","params":{"layer":"NEW"}}]}' --save plan.dxf
 ```
+
+`cadtool` keeps no session between runs, so `cadtool edit FILE 'JSON' --save OUT` makes the edit (or
+`edit_batch` when the JSON has `"edits"`) and saves in one run; `--overwrite` writes over FILE, `--allow-loss` and
+`--no-validate` pass the options of §2.
 
 Run `cadtool` without arguments for the list of commands. Exit status 0 = ok, 1 = the operation failed,
 2 = wrong usage.
@@ -264,8 +346,9 @@ it. A request with `isolate_guids` is not fitted either: what you isolate is wha
 * A `"file"` in a request is a plain name in this directory: 1 to 100 characters from `A-Z a-z 0-9 . _ -`,
   starting with a letter or digit. Anything with a `/` or `..` is `bad_args`.
 * The app deletes files older than 24 hours from this directory when it starts the API.
-* `save`, `save_as_dxf` and `save_as_dwg` write into this directory; fetch the result with
-  `GET /files/NAME` or `adb pull`.
+* `save`, `save_as_dxf` and `save_as_dwg` write into this directory (see the save rules in §2); fetch the result
+  with `GET /files/NAME` or `adb pull`. The app removes a `NAME.partial` that a failed save left behind with the
+  other old files.
 
 ---
 

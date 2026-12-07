@@ -14,6 +14,7 @@ pub mod scene_emit;
 pub mod view;
 // Phase 5: the one global entry (sessions by name, HTTP-style status) that the CLI, Intent and HTTP transports use.
 pub mod api_global;
+mod edit;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -44,6 +45,8 @@ struct Session {
     auto: bool,
     /// Logical clock of the last use.
     used: u64,
+    /// Phase 6: revision counter and undo/redo history of this session (`edit.rs`).
+    edit: edit::EditState,
 }
 
 /// (length, mtime in ms) of a file; `(0, 0)` when it cannot be read.
@@ -171,6 +174,29 @@ pub extern "C" fn cb_open(path: *const c_char) -> *mut c_char {
     }
 }
 
+/// Parse a DWG or DXF from memory (what `open_path` does for a drawing; `edit.rs` reads a saved file back with it).
+pub(crate) fn read_cad_bytes(bytes: Vec<u8>, is_dwg: bool) -> Result<CadDocument, String> {
+    if is_dwg {
+        let cursor = std::io::Cursor::new(bytes.as_slice());
+        let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::default());
+        Ok(match reader.read() {
+            Ok(d) => d,
+            Err(_) => {
+                let cursor = std::io::Cursor::new(bytes.as_slice());
+                let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::failsafe());
+                reader.read().map_err(|e| format!("dwg: {e}"))?
+            }
+        })
+    } else {
+        // D0: BOM / UTF-16 text DXF -> plain UTF-8 before acadrust sees it.
+        let cursor = std::io::Cursor::new(normalize_dxf_bytes(bytes));
+        DxfReader::from_reader(cursor)
+            .map_err(|e| format!("dxf open: {e}"))?
+            .read()
+            .map_err(|e| format!("dxf: {e}"))
+    }
+}
+
 /// The body of `cb_open` as a Rust function (the global API uses it too): read, recognise by content, register.
 pub(crate) fn open_path(path: &str) -> Result<u64, String> {
     {
@@ -185,26 +211,8 @@ pub(crate) fn open_path(path: &str) -> Result<u64, String> {
         let is_dwg = !is_ifc && bytes.len() >= 6 && &bytes[..2] == b"AC";
         let doc = if is_ifc {
             Doc::Ifc(Box::new(ifc_doc::IfcDoc::open(bytes)?))
-        } else if is_dwg {
-            let cursor = std::io::Cursor::new(bytes.as_slice());
-            let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::default());
-            Doc::Cad(match reader.read() {
-                Ok(d) => d,
-                Err(_) => {
-                    let cursor = std::io::Cursor::new(bytes.as_slice());
-                    let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::failsafe());
-                    reader.read().map_err(|e| format!("dwg: {e}"))?
-                }
-            })
         } else {
-            // D0: BOM / UTF-16 text DXF -> plain UTF-8 before acadrust sees it.
-            let cursor = std::io::Cursor::new(normalize_dxf_bytes(bytes));
-            Doc::Cad(
-                DxfReader::from_reader(cursor)
-                    .map_err(|e| format!("dxf open: {e}"))?
-                    .read()
-                    .map_err(|e| format!("dxf: {e}"))?,
-            )
+            Doc::Cad(read_cad_bytes(bytes, is_dwg)?)
         };
         let source_format = if is_ifc {
             "ifc"
@@ -222,7 +230,7 @@ pub(crate) fn open_path(path: &str) -> Result<u64, String> {
         let used = tick();
         let path = path.to_string();
         with_sessions(|m| {
-            m.insert(id, Session { doc, source_format, path, stamp, api: false, auto: false, used });
+            m.insert(id, Session { doc, source_format, path, stamp, api: false, auto: false, used, edit: edit::EditState::default() });
         });
         Ok(id)
     }

@@ -12,6 +12,7 @@
 //   cadtool bbox    FILE [filters]            box of the whole scene or of a part (see below)
 //   cadtool units   FILE                      the unit and the real size in metres, with a verdict
 //   cadtool pick    FILE X,Y [view options]   the element under a pixel of the picture `view` would draw
+//   cadtool edit    FILE 'JSON' --save OUT    one edit or edit_batch, then save (--overwrite writes over FILE)
 //
 // view options:
 //   --preset NAME            top front back left right iso_ne iso_nw iso_se iso_sw walk
@@ -124,7 +125,7 @@ struct Opts {
 
 impl Opts {
     fn parse(args: &[String]) -> Opts {
-        const SWITCHES: [&str; 2] = ["--labels", "--full"];
+        const SWITCHES: [&str; 5] = ["--labels", "--full", "--overwrite", "--allow-loss", "--no-validate"];
         let mut flags = Vec::new();
         let mut i = 0;
         while i < args.len() {
@@ -319,7 +320,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() < 2 {
         eprintln!(
-            "usage:\n  cadtool info FILE\n  cadtool report FILE\n  cadtool view FILE [--preset iso_ne] [--out a.png] [--size 1024x768] [--section z=1.2] [--color-by class] ...\n  cadtool viewset FILE overview|plans|orbit|sections [--out sheet.png]\n  cadtool get FILE GUID\n  cadtool call FILE 'JSON' [--out FILE]\n  cadtool bbox FILE [--selector S] [--class C] [--layer L] [--storey S] [--guid G]\n  cadtool units FILE\n  cadtool pick FILE X,Y [view options]\nsee the header of src/bin/cadtool.rs for every option"
+            "usage:\n  cadtool info FILE\n  cadtool report FILE\n  cadtool view FILE [--preset iso_ne] [--out a.png] [--size 1024x768] [--section z=1.2] [--color-by class] ...\n  cadtool viewset FILE overview|plans|orbit|sections [--out sheet.png]\n  cadtool get FILE GUID\n  cadtool call FILE 'JSON' [--out FILE]\n  cadtool bbox FILE [--selector S] [--class C] [--layer L] [--storey S] [--guid G]\n  cadtool units FILE\n  cadtool pick FILE X,Y [view options]\n  cadtool edit FILE 'JSON' --save OUT | --overwrite\nsee the header of src/bin/cadtool.rs for every option"
         );
         exit(2);
     }
@@ -369,6 +370,38 @@ fn main() {
                 }
             }
             print_json(&strip_ids(reply, o.has("--full")));
+        }
+        "edit" => {
+            // `cadtool` keeps no session between runs: the edit and the save of a file go in one command.
+            let j = args.get(2).unwrap_or_else(|| usage("edit needs a JSON request ({\"target\",\"action\",\"params\"} or {\"edits\":[...]})"));
+            let mut req: Value = serde_json::from_str(j).unwrap_or_else(|e| usage(&format!("request is not JSON: {e}")));
+            let o = Opts::parse(&args[3..]);
+            let overwrite = o.has("--overwrite");
+            if o.get("--save").is_none() && !overwrite {
+                usage("edit needs --save OUT (a new file) or --overwrite (write over FILE): nothing is saved otherwise");
+            }
+            let batch = req.get("edits").is_some();
+            req["op"] = json!(if batch { "edit_batch" } else { "edit" });
+            if o.has("--no-validate") {
+                req["validate"] = json!(false);
+            }
+            let edited = s.call(&req).unwrap_or_else(|e| fail(e));
+            let mut save = json!({"op": "save", "overwrite": overwrite});
+            if let Some(out) = o.get("--save") {
+                let abs = std::path::absolute(out).unwrap_or_else(|e| usage(&format!("--save {out}: {e}")));
+                let lower = out.to_ascii_lowercase();
+                if lower.ends_with(".dxf") && !file.to_ascii_lowercase().ends_with(".ifc") {
+                    save["op"] = json!("save_as_dxf");
+                } else if lower.ends_with(".dwg") && !file.to_ascii_lowercase().ends_with(".ifc") {
+                    save["op"] = json!("save_as_dwg");
+                }
+                save["path"] = json!(abs.to_string_lossy());
+            }
+            if o.has("--allow-loss") {
+                save["allow_loss"] = json!(true);
+            }
+            let saved = s.call(&save).unwrap_or_else(|e| fail(e));
+            print_json(&json!({"edit": edited, "save": saved}));
         }
         other => usage(&format!("unknown command {other:?}")),
     }
