@@ -139,4 +139,15 @@
     <string name="ifc_save">另存为 IFC…</string>
     <string name="ifc_saved_ok">IFC 已保存。实体 %1$d，GlobalId %2$d</string>
     <string name="ifc_select_first">请先点击一个构件</string>
+
+    <!-- Groups of buttons in the side panels (T15b) -->
+    <string name="ed_grp_file">文件</string>
+    <string name="ed_grp_change">修改</string>
+    <string name="ed_grp_props">特性</string>
+    <string name="ed_grp_history">历史</string>
+    <string name="ed_grp_object">对象</string>
+    <string name="ifc_grp_add">添加</string>
+    <string name="ifc_grp_openings">所选墙上的洞口</string>
+    <string name="ifc_grp_element">选中的构件</string>
+    <string name="ifc_edit_hint">点击模型中的构件即可修改。</string>
 </resources>

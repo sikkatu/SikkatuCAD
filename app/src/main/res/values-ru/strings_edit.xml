@@ -139,4 +139,15 @@
     <string name="ifc_save">Сохранить как IFC…</string>
     <string name="ifc_saved_ok">IFC сохранён. Сущностей %1$d, GlobalId %2$d</string>
     <string name="ifc_select_first">Сначала нажмите на элемент</string>
+
+    <!-- Groups of buttons in the side panels (T15b) -->
+    <string name="ed_grp_file">Файл</string>
+    <string name="ed_grp_change">Изменить</string>
+    <string name="ed_grp_props">Свойства</string>
+    <string name="ed_grp_history">История</string>
+    <string name="ed_grp_object">Объект</string>
+    <string name="ifc_grp_add">Добавить</string>
+    <string name="ifc_grp_openings">Проёмы в выбранной стене</string>
+    <string name="ifc_grp_element">Выбранный элемент</string>
+    <string name="ifc_edit_hint">Нажмите на элемент модели, чтобы изменить его.</string>
 </resources>

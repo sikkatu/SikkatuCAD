@@ -8,7 +8,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use cadbridge::api_global::call;
+use std::ffi::{CStr, CString};
+
+use cadbridge::api_global::{call, cb_api_call};
+use cadbridge::{cb_call, cb_free_string};
 use serde_json::{json, Value};
 
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -863,4 +866,47 @@ fn a_session_of_the_screen_can_be_shared_with_the_agent() {
     edit(s, &h, "move", json!({"dx":1}));
     assert_eq!(ok(json!({"op":"status","session":s}))["rev"].as_u64(), Some(before + 2));
     close(s);
+}
+
+fn take(p: *mut std::os::raw::c_char) -> String {
+    assert!(!p.is_null(), "bridge returned a null string");
+    let s = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+    cb_free_string(p);
+    s
+}
+
+/// A new drawing exactly as the app makes it (T15 acceptance, critical): the global entry answers
+/// `"<status> <json>"`, which is not JSON as a whole (the Kotlin side must split it), and the session it names
+/// is then used through the session entry (`cb_call`) for `scene`, `add`, `get`, `status` and `edit`.
+#[test]
+fn a_new_drawing_through_the_c_abi_as_the_app_makes_it() {
+    let (_g, _d) = setup();
+    let req = CString::new(r#"{"op":"new_dxf","units":"mm"}"#).unwrap();
+    let raw = take(cb_api_call(req.as_ptr(), 0));
+    assert!(raw.starts_with("200 {"), "{raw}");
+    assert!(serde_json::from_str::<Value>(&raw).is_err(), "the whole reply must not be JSON: {raw}");
+    let (status, body) = raw.split_once(' ').unwrap();
+    assert_eq!(status, "200");
+    let reply: Value = serde_json::from_str(body).unwrap();
+    assert_eq!(reply["ok"], true, "{reply}");
+    let session = reply["data"]["session"].as_u64().expect("data.session");
+
+    let ask = |req: Value| -> Value {
+        let c = CString::new(req.to_string()).unwrap();
+        let v: Value = serde_json::from_str(&take(cb_call(session, c.as_ptr()))).unwrap();
+        assert_eq!(v["ok"], true, "{req} -> {v}");
+        v["data"].clone()
+    };
+    assert_eq!(ask(json!({"op":"scene","session":session}))["prims"].as_array().unwrap().len(), 0);
+    let added = ask(json!({"op":"add","session":session,"type":"LINE","layer":"0","params":{"start":[0,0],"end":[100,0]}}));
+    let h = added["h"].as_str().unwrap().to_string();
+    let got = ask(json!({"op":"get","session":session,"handle":h}));
+    assert_eq!(got["ty"], "LINE", "{got}");
+    // what the panel shows: a colour object and no GUID of a drawing entity
+    assert!(got["color"].is_object() && got["color"]["aci"].is_u64(), "{got}");
+    ask(json!({"op":"edit","session":session,"target":h,"action":"set_layer","params":{"layer":"NEW"}}));
+    let st = ask(json!({"op":"status","session":session}));
+    assert_eq!((st["rev"].as_u64(), st["unsaved"].as_bool()), (Some(2), Some(true)), "{st}");
+    assert_eq!(ask(json!({"op":"scene","session":session}))["prims"].as_array().unwrap().len(), 1);
+    close(session);
 }

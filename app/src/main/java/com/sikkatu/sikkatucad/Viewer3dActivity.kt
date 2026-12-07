@@ -8,8 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import org.json.JSONObject
 import androidx.activity.result.contract.ActivityResultContracts
-import android.widget.ScrollView
-import android.widget.Button
 import android.os.Looper
 import android.os.Handler
 import android.view.View
@@ -85,14 +83,13 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         binding.btnFitAll.setOnClickListener { binding.glView.fitAll() }
         binding.btnAgentView.setOnClickListener { showAgentView() }
         binding.btnFps.setOnClickListener { runFpsTest() }
-        val edit = Button(this).apply {
-            text = getString(R.string.ifc_tools)
-            setTextColor(getColor(R.color.textOnDark))
-            visibility = View.GONE
-            setOnClickListener { showEditTools() }
+        binding.actionIfcEdit.setOnClickListener {
+            if (binding.sidePanel.visibility == View.VISIBLE) hideEditPanel() else showEditPanel()
         }
-        editButton = edit
-        binding.topBar.addView(edit)
+        binding.panelClose.setOnClickListener { hideEditPanel() }
+        binding.bottomArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (binding.sidePanel.visibility == View.VISIBLE) layoutEditPanel()
+        }
         binding.btnCloseProps.setOnClickListener { clearSelection() }
         binding.sectionSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
@@ -104,7 +101,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
             override fun onStopTrackingTouch(seekBar: SeekBar) {}
         })
         onBackPressedDispatcher.addCallback(this) {
-            if (binding.propertyPanel.visibility == View.VISIBLE) clearSelection() else leave()
+            when {
+                binding.sidePanel.visibility == View.VISIBLE -> hideEditPanel()
+                binding.propertyPanel.visibility == View.VISIBLE -> clearSelection()
+                else -> leave()
+            }
         }
 
         setControlsEnabled(false)
@@ -217,7 +218,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         binding.btnFitAll.isEnabled = enabled
         binding.btnAgentView.isEnabled = enabled
         binding.btnFps.isEnabled = enabled
-        editButton?.isEnabled = enabled
+        binding.actionIfcEdit.isEnabled = enabled
     }
 
     override fun onGlError(message: String) {
@@ -259,6 +260,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         }
         selectedId = id
         binding.glView.setSelected(id)
+        refreshEditPanel()
         val seq = ++propertySeq
         if (l.kind != "ifc") {
             showPanel(PropertyText.fromHandle(guid, labels))
@@ -281,6 +283,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         propertySeq++
         binding.glView.setSelected(0)
         binding.propertyPanel.visibility = View.GONE
+        refreshEditPanel()
     }
 
     private fun showPanel(panel: PropertyText.Panel) {
@@ -322,7 +325,6 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
     // Every change is an `edit` request on the session (IfcEditor); the 3D model is rebuilt from it afterwards.
 
     private var ifcEditor: IfcEditor? = null
-    private var editButton: Button? = null
 
     /** Changed here (or by an agent) and not yet written to a file the user chose. */
     private var dirty = false
@@ -387,7 +389,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         val ed = IfcEditor(sid)
         ifcEditor = ed
         lastRev = 0L
-        editButton?.visibility = View.VISIBLE
+        binding.ifcBar.visibility = View.VISIBLE
         worker.execute { ed.share() }
         pollHandler.postDelayed(pollAgent, 1000)
     }
@@ -430,17 +432,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
 
     private fun askIfc(title: String, fields: List<FormField>, okLabel: String = getString(R.string.ed_apply), onOk: (JSONObject) -> Unit) {
         val form = EditForm(this, fields)
-        val scroll = ScrollView(this).apply { addView(form.view) }
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(scroll)
-            .setPositiveButton(okLabel) { _, _ ->
-                form.collect()
-                    .onSuccess { onOk(it) }
-                    .onFailure { showBanner(getString(R.string.ed_bad_number, it.message ?: "")) }
-            }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
+        FormDialog.show(this, title, form, okLabel, getString(R.string.s0134)) {
+            form.collect()
+                .onSuccess { onOk(it) }
+                .onFailure { showBanner(getString(R.string.ed_bad_number, it.message ?: "")) }
+        }
     }
 
     private fun num(key: String, label: Int, initial: String) = FormField(key, getString(label), FormField.Kind.NUMBER, initial)
@@ -448,53 +444,112 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
     private fun pt3(key: String, label: Int, initial: String) = FormField(key, getString(label), FormField.Kind.POINT3, initial)
     private fun txt(key: String, label: Int, initial: String) = FormField(key, getString(label), FormField.Kind.TEXT, initial)
 
-    private fun showEditTools() {
+    // The edit panel is the same kind of side panel as the one of the drawings: a button in the bottom bar opens it,
+    // the buttons are small ovals in framed groups (see SideColumn), the forms are dialogs.
+
+    private fun showEditPanel() {
+        if (ifcEditor == null) return
+        renderEditPanel()
+        layoutEditPanel()
+        val p = binding.sidePanel
+        p.animate().cancel()
+        if (p.visibility != View.VISIBLE) {
+            p.translationX = resources.displayMetrics.widthPixels.toFloat()
+            p.alpha = 0f
+            p.visibility = View.VISIBLE
+        }
+        p.animate().translationX(0f).alpha(1f).setDuration(140L).start()
+    }
+
+    private fun hideEditPanel() {
+        val p = binding.sidePanel
+        if (p.visibility != View.VISIBLE) return
+        p.animate().cancel()
+        p.animate()
+            .translationX(resources.displayMetrics.widthPixels.toFloat())
+            .alpha(0f)
+            .setDuration(120L)
+            .withEndAction {
+                p.visibility = View.GONE
+                p.translationX = 0f
+                p.alpha = 1f
+            }
+            .start()
+    }
+
+    /** The panel stands to the right, below the top bar and above the bars at the bottom. */
+    private fun layoutEditPanel() {
+        val p = binding.sidePanel
+        val lp = p.layoutParams as android.widget.FrameLayout.LayoutParams
+        val screen = resources.displayMetrics.widthPixels
+        val width = maxOf((screen * 0.54f).toInt(), dp(300)).coerceAtMost(screen - dp(16))
+        val bottom = binding.bottomArea.height + dp(8)
+        if (lp.width != width || lp.bottomMargin != bottom) {
+            lp.width = width
+            lp.bottomMargin = bottom
+            p.layoutParams = lp
+        }
+    }
+
+    /** The selection changed (or the model was rebuilt): what the panel offers for the element changes with it. */
+    private fun refreshEditPanel() {
+        if (ifcEditor != null && binding.sidePanel.visibility == View.VISIBLE) renderEditPanel()
+    }
+
+    private fun groupTitle(text: String) = TextView(this).apply {
+        this.text = text
+        textSize = 13f
+        setTextColor(getColor(R.color.panelTextSecondary))
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(dp(2), dp(14), 0, dp(7))
+    }
+
+    /** A button of the panel; it does nothing while an edit is running (the bottom button is off then). */
+    private fun tool(label: String, look: CadUi.Look = CadUi.Look.NORMAL, block: () -> Unit) =
+        CadUi.pill(this, label, look) { if (binding.actionIfcEdit.isEnabled) block() }
+
+    private fun renderEditPanel() {
         val ed = ifcEditor ?: return
         val guid = selectedGuid()
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), 0)
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.ifc_tools_title))
-            .setView(ScrollView(this).apply { addView(box) })
-            .setNegativeButton(getString(R.string.ed_close), null)
-            .create()
-        fun row(label: String, block: () -> Unit) {
-            box.addView(TextView(this).apply {
-                text = label
-                textSize = 16f
-                setPadding(0, dp(12), 0, dp(12))
-                setOnClickListener {
-                    dialog.dismiss()
-                    block()
-                }
+        val sc = binding.sideContent
+        sc.removeAllViews()
+        if (guid == null) {
+            sc.addView(TextView(this).apply {
+                text = getString(R.string.ifc_edit_hint)
+                textSize = 12f
+                setTextColor(getColor(R.color.panelTextSecondary))
+                setPadding(dp(2), dp(4), 0, dp(4))
             })
         }
-        row(getString(R.string.ifc_add_storey)) { askStorey() }
-        row(getString(R.string.ifc_add_wall)) { askWall() }
-        row(getString(R.string.ifc_add_slab)) { askSlab() }
-        row(getString(R.string.ifc_add_column)) { askColumn() }
-        row(getString(R.string.ifc_add_beam)) { askBeam() }
+        sc.addView(groupTitle(getString(R.string.ifc_grp_add)))
+        sc.addView(tool(getString(R.string.ifc_add_storey)) { askStorey() })
+        sc.addView(tool(getString(R.string.ifc_add_wall)) { askWall() })
+        sc.addView(tool(getString(R.string.ifc_add_slab)) { askSlab() })
+        sc.addView(tool(getString(R.string.ifc_add_column)) { askColumn() })
+        sc.addView(tool(getString(R.string.ifc_add_beam)) { askBeam() })
         if (guid != null) {
-            row(getString(R.string.ifc_add_opening)) { askOpening(guid, "add_opening", R.string.ifc_add_opening) }
-            row(getString(R.string.ifc_add_door)) { askOpening(guid, "add_door", R.string.ifc_add_door) }
-            row(getString(R.string.ifc_add_window)) { askOpening(guid, "add_window", R.string.ifc_add_window) }
-            row(getString(R.string.ed_move)) { askMove(guid) }
-            row(getString(R.string.ed_rotate)) { askRotate(guid) }
-            row(getString(R.string.ifc_clone)) { askClone(guid) }
-            row(getString(R.string.ifc_set_name)) { askRename(guid) }
-            row(getString(R.string.ifc_set_prop)) { askProp(guid) }
-            row(getString(R.string.ifc_retype)) { askRetype(guid) }
-            row(getString(R.string.ifc_assign_storey)) { askStoreyOf(guid) }
-            row(getString(R.string.ed_delete)) { runEdit(getString(R.string.ed_delete)) { it.edit(guid, "delete") } }
-        } else {
-            row(getString(R.string.ifc_select_first)) { }
+            sc.addView(groupTitle(getString(R.string.ifc_grp_openings)))
+            sc.addView(tool(getString(R.string.ifc_add_opening)) { askOpening(guid, "add_opening", R.string.ifc_add_opening) })
+            sc.addView(tool(getString(R.string.ifc_add_door)) { askOpening(guid, "add_door", R.string.ifc_add_door) })
+            sc.addView(tool(getString(R.string.ifc_add_window)) { askOpening(guid, "add_window", R.string.ifc_add_window) })
+
+            sc.addView(groupTitle(getString(R.string.ifc_grp_element)))
+            sc.addView(tool(getString(R.string.ed_move)) { askMove(guid) })
+            sc.addView(tool(getString(R.string.ed_rotate)) { askRotate(guid) })
+            sc.addView(tool(getString(R.string.ifc_clone)) { askClone(guid) })
+            sc.addView(tool(getString(R.string.ifc_set_name)) { askRename(guid) })
+            sc.addView(tool(getString(R.string.ifc_set_prop)) { askProp(guid) })
+            sc.addView(tool(getString(R.string.ifc_retype)) { askRetype(guid) })
+            sc.addView(tool(getString(R.string.ifc_assign_storey)) { askStoreyOf(guid) })
+            sc.addView(tool(getString(R.string.ed_delete), CadUi.Look.DANGER) {
+                runEdit(getString(R.string.ed_delete)) { it.edit(guid, "delete") }
+            })
         }
-        row(getString(R.string.ed_undo)) { runEdit(getString(R.string.ed_undo)) { it.undo() } }
-        row(getString(R.string.ed_redo)) { runEdit(getString(R.string.ed_redo)) { it.redo() } }
-        row(getString(R.string.ifc_save)) { saveIfc(ed) }
-        dialog.show()
+        sc.addView(groupTitle(getString(R.string.ed_grp_history)))
+        sc.addView(tool(getString(R.string.ed_undo)) { runEdit(getString(R.string.ed_undo)) { it.undo() } })
+        sc.addView(tool(getString(R.string.ed_redo)) { runEdit(getString(R.string.ed_redo)) { it.redo() } })
+        sc.addView(groupTitle(getString(R.string.ed_grp_file)))
+        sc.addView(tool(getString(R.string.ifc_save), CadUi.Look.PRIMARY) { saveIfc(ed) })
     }
 
     private fun askStorey() = askIfc(

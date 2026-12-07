@@ -330,7 +330,7 @@
             android:clipToPadding="false"
             android:overScrollMode="never">
 
-            <LinearLayout
+            <com.sikkatu.sikkatucad.SideColumn
                 android:id="@+id/sideContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

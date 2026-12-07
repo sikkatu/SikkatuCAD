@@ -15,6 +15,13 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.util.Log
+import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.method.LinkMovementMethod
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.text.util.Linkify
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -28,6 +35,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.TooltipCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.sikkatu.sikkatucad.databinding.ActivityMainBinding
@@ -992,6 +1000,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                     recreate()
                 }
             }
+            row.isSelected = selected
             binding.sideContent.addView(row)
         }
         binding.sideContent.addView(sectionTitle(getString(R.string.ui_render_check)))
@@ -1012,21 +1021,67 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         binding.sideContent.addView(actionRow("✈ " + getString(R.string.ui_link_tg_channel)) { openWebLink("https://t.me/sikkatu") })
         binding.sideContent.addView(actionRow("💬 " + getString(R.string.ui_link_tg_chat)) { openWebLink("https://t.me/sikkatuCAD") })
     }
-    /** Show the full README + license text in a scrollable dialog. */
+    /** Show the full README + license text in a scrollable dialog: headings, bullets, bold, links. */
     private fun showReadmeDialog() {
-        val scroll = android.widget.ScrollView(this)
-        val text = TextView(this).apply {
-            text = getString(R.string.ui_readme_full)
-            textSize = 13f
-            setTextColor(getColor(R.color.textPrimary))
-            setPadding(48, 36, 48, 36)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22.dp, 10.dp, 22.dp, 6.dp)
         }
-        scroll.addView(text)
+        MiniMarkdown.parse(getString(R.string.ui_readme_full)).forEachIndexed { index, block ->
+            when (block) {
+                is MiniMarkdown.Block.Heading -> column.addView(TextView(this).apply {
+                    text = styled(block.text)
+                    textSize = if (block.level <= 1) 20f else 16f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(getColor(R.color.btnPrimaryPressed))
+                    setPadding(0, if (index == 0) 0 else 18.dp, 0, 6.dp)
+                })
+                is MiniMarkdown.Block.Bullet -> column.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(2.dp, 3.dp, 0, 3.dp)
+                    addView(TextView(context).apply {
+                        text = "\u2022"
+                        textSize = 14f
+                        setTextColor(getColor(R.color.btnPrimaryPressed))
+                    }, LinearLayout.LayoutParams(16.dp, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    addView(TextView(context).apply {
+                        text = styled(block.text)
+                        textSize = 14f
+                        setTextColor(getColor(R.color.textPrimary))
+                        movementMethod = LinkMovementMethod.getInstance()
+                        setLineSpacing(0f, 1.1f)
+                    }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                })
+                is MiniMarkdown.Block.Para -> column.addView(TextView(this).apply {
+                    text = styled(block.text)
+                    textSize = 14f
+                    setTextColor(getColor(R.color.textPrimary))
+                    movementMethod = LinkMovementMethod.getInstance()
+                    setLineSpacing(0f, 1.1f)
+                    setPadding(0, 2.dp, 0, 4.dp)
+                })
+            }
+        }
+        val scroll = android.widget.ScrollView(this)
+        scroll.addView(column)
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.ui_view_readme))
             .setView(scroll)
             .setPositiveButton(android.R.string.ok, null)
             .show()
+    }
+
+    /** `**bold**` and `code` of a text of the app as spans; web addresses become links. */
+    private fun styled(text: String): CharSequence {
+        val out = SpannableStringBuilder()
+        for (run in MiniMarkdown.runs(text)) {
+            val start = out.length
+            out.append(run.text)
+            if (run.bold) out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (run.code) out.setSpan(TypefaceSpan("monospace"), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        Linkify.addLinks(out, Linkify.WEB_URLS)
+        return out
     }
     /** Open a web link in the browser. */
     private fun openWebLink(url: String) {
@@ -1258,12 +1313,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         children.forEach { child ->
             val label = if (child.isDirectory) getString(R.string.s0145, child.name) else child.name ?: getString(R.string.s0033)
             if (child.isDirectory) {
-                binding.sideContent.addView(actionRow(label) {
+                binding.sideContent.addView(listRow(label) {
                     libraryStore.setBrowseUri(child.uri)
                     renderFilePanel()
                 })
             } else if (isSupportedCadFile(child.name)) {
-                binding.sideContent.addView(actionRow(label) {
+                binding.sideContent.addView(listRow(label) {
                     openUri(child.uri, persistPermission = false)
                 })
             }
@@ -1286,26 +1341,18 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             setText(lastSearchQuery)
             setTextColor(getColor(R.color.textPrimary))
             setHintTextColor(getColor(R.color.textSecondary))
-            background = getDrawable(R.drawable.bg_panel)
-            setPadding(14.dp, 14.dp, 14.dp, 14.dp)
+            background = getDrawable(R.drawable.bg_input)
+            setPadding(12.dp, 10.dp, 12.dp, 10.dp)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val button = TextView(this).apply {
-            text = getString(R.string.s0148)
-            gravity = Gravity.CENTER
-            setPadding(18.dp, 14.dp, 18.dp, 14.dp)
-            setTextColor(getColor(R.color.panelTextPrimary))
-            background = getDrawable(R.drawable.bg_panel)
-            val params = LinearLayout.LayoutParams(
+        val button = CadUi.pill(this, getString(R.string.s0148), CadUi.Look.PRIMARY) {
+            lastSearchQuery = input.text?.toString().orEmpty().trim()
+            performSearch(lastSearchQuery)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            params.marginStart = 8.dp
-            layoutParams = params
-            setOnClickListener {
-                lastSearchQuery = input.text?.toString().orEmpty().trim()
-                performSearch(lastSearchQuery)
-            }
+            ).apply { marginStart = 8.dp }
         }
         row.addView(input)
         row.addView(button)
@@ -1336,7 +1383,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
                     binding.sideContent.addView(entryView(getString(R.string.s0155), getString(R.string.s0156)))
                 } else {
                     results.take(80).forEach { ref ->
-                        binding.sideContent.addView(actionRow(ref.name) {
+                        binding.sideContent.addView(listRow(ref.name) {
                             openUri(Uri.parse(ref.uri), persistPermission = false)
                         })
                     }
@@ -1474,26 +1521,26 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             binding.sideContent.addView(infoLine(getString(R.string.s0182), summary))
         }
         binding.sideContent.addView(sectionTitle(getString(R.string.s0183)))
-        binding.sideContent.addView(actionRowIconized("📏", getString(R.string.s0184), getString(R.string.ui_hint_distance)) {
+        binding.sideContent.addView(actionRowIconized("📏", getString(R.string.s0184), getString(R.string.ui_hint_distance), selected = measureMode == MeasureMode.DISTANCE) {
             measureMode = MeasureMode.DISTANCE
             binding.dxfCanvasView.setMeasureMode(measureMode)
             binding.statusText.text = getString(R.string.s0185)
             showMeasurePanel()
         })
-        binding.sideContent.addView(actionRowIconized("📐", getString(R.string.s0186), getString(R.string.ui_hint_angle)) {
+        binding.sideContent.addView(actionRowIconized("📐", getString(R.string.s0186), getString(R.string.ui_hint_angle), selected = measureMode == MeasureMode.ANGLE) {
             measureMode = MeasureMode.ANGLE
             binding.dxfCanvasView.setMeasureMode(measureMode)
             binding.statusText.text = getString(R.string.s0187)
             showMeasurePanel()
         })
-        binding.sideContent.addView(actionRowIconized("⬠", getString(R.string.s0188), getString(R.string.ui_hint_area)) {
+        binding.sideContent.addView(actionRowIconized("⬠", getString(R.string.s0188), getString(R.string.ui_hint_area), selected = measureMode == MeasureMode.AREA) {
             measureMode = MeasureMode.AREA
             binding.dxfCanvasView.setMeasureMode(measureMode)
             binding.dxfCanvasView.setAreaAutoClose(areaAutoClose)
             binding.statusText.text = getString(R.string.s0189)
             showMeasurePanel()
         })
-        binding.sideContent.addView(actionRowIconized("✋", getString(R.string.s0190), getString(R.string.ui_hint_exit)) {
+        binding.sideContent.addView(actionRowIconized("✋", getString(R.string.s0190), getString(R.string.ui_hint_exit), selected = measureMode == MeasureMode.NONE) {
             measureMode = MeasureMode.NONE
             binding.dxfCanvasView.setMeasureMode(MeasureMode.NONE)
             binding.statusText.text = getString(R.string.s0191)
@@ -1665,17 +1712,11 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         onOk: (JSONObject) -> Unit
     ) {
         val form = EditForm(this, fields)
-        val scroll = android.widget.ScrollView(this).apply { addView(form.view) }
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(scroll)
-            .setPositiveButton(okLabel) { _, _ ->
-                form.collect()
-                    .onSuccess { onOk(it) }
-                    .onFailure { binding.statusText.text = getString(R.string.ed_bad_number, it.message ?: "") }
-            }
-            .setNegativeButton(getString(R.string.s0134), null)
-            .show()
+        FormDialog.show(this, title, form, okLabel, getString(R.string.s0134)) {
+            form.collect()
+                .onSuccess { onOk(it) }
+                .onFailure { binding.statusText.text = getString(R.string.ed_bad_number, it.message ?: "") }
+        }
     }
 
     private fun numField(key: String, label: Int, initial: String = "") =
@@ -1776,34 +1817,38 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         sc.removeAllViews()
         sc.addView(infoLine(getString(R.string.ed_prop_type), info.optString("ty")))
         sc.addView(infoLine(getString(R.string.s0214), info.optString("layer")))
-        sc.addView(infoLine(getString(R.string.ed_prop_color), info.opt("color")?.toString() ?: "-"))
+        sc.addView(infoLine(getString(R.string.ed_prop_color), ObjectText.color(info.opt("color"))))
         sc.addView(infoLine(getString(R.string.ed_prop_linetype), info.optString("linetype")))
-        sc.addView(infoLine(getString(R.string.ed_prop_lineweight), info.optInt("lineweight").toString()))
-        info.optString("g").takeIf { it.isNotBlank() }?.let { sc.addView(infoLine(getString(R.string.ui_guid), it)) }
+        sc.addView(infoLine(getString(R.string.ed_prop_lineweight), ObjectText.lineweight(info.optInt("lineweight", -1))))
+        ObjectText.guid(info)?.let { sc.addView(infoLine(getString(R.string.ui_guid), it)) }
         sc.addView(infoLine(getString(R.string.ui_handle), h))
 
         val geom = info.optJSONObject("geom")
         sc.addView(sectionTitle(getString(R.string.ed_geometry)))
         if (info.optBoolean("geom_editable") && geom != null) {
             // The text of a TEXT / MTEXT has its own action (set_text); set_geom takes the rest.
-            val form = EditForm(this, EditForm.fieldsOfGeom(geom) { geomLabel(it) }.filter { it.key != "text" })
-            sc.addView(form.view)
-            sc.addView(primaryActionRow(getString(R.string.ed_apply)) {
+            val form = EditForm(this, EditForm.fieldsOfGeom(geom) { geomLabel(it) }.filter { it.key != "text" }, onPanel = true)
+            val applyButton = primaryActionRow(getString(R.string.ed_apply)) {
                 form.collect(onlyChanged = true)
                     .onSuccess { p ->
                         if (p.keys().hasNext()) runEdit(getString(R.string.ed_geometry)) { it.edit(h, "set_geom", p) }
                     }
                     .onFailure { binding.statusText.text = getString(R.string.ed_bad_number, it.message ?: "") }
-            })
+            }
+            applyButton.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 10.dp
+                gravity = Gravity.END
+            }
+            sc.addView(CadUi.frame(this, form.view, applyButton))
         } else {
             sc.addView(infoLine(getString(R.string.ed_geometry), getString(R.string.ed_geom_locked)))
         }
 
-        sc.addView(sectionTitle(getString(R.string.s0249)))
         val ty = info.optString("ty")
-        if (geom?.has("text") == true || ty == "ATTRIB" || ty == "ATTDEF") {
-            sc.addView(actionRow(getString(R.string.ed_set_text)) { askText(h, geom?.optString("text").orEmpty()) })
-        }
+        sc.addView(sectionTitle(getString(R.string.ed_grp_change)))
         sc.addView(actionRow(getString(R.string.ed_move)) { askMove(h) })
         sc.addView(actionRow(getString(R.string.ed_rotate)) { askRotate(h) })
         sc.addView(actionRow(getString(R.string.ed_scale)) { askScale(h) })
@@ -1812,15 +1857,24 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         sc.addView(actionRow(getString(R.string.ed_explode)) {
             runEdit(getString(R.string.ed_explode), reselect = false) { it.edit(h, "explode") }
         })
+
+        sc.addView(sectionTitle(getString(R.string.ed_grp_props)))
+        if (geom?.has("text") == true || ty == "ATTRIB" || ty == "ATTDEF") {
+            sc.addView(actionRow(getString(R.string.ed_set_text)) { askText(h, geom?.optString("text").orEmpty()) })
+        }
         sc.addView(actionRow(getString(R.string.ed_set_layer)) { askLayer(h, info.optString("layer")) })
         sc.addView(actionRow(getString(R.string.ed_set_color)) { askColor(h) })
         sc.addView(actionRow(getString(R.string.ed_set_linetype)) { askLinetype(h, info.optString("linetype")) })
         sc.addView(actionRow(getString(R.string.ed_set_lineweight)) { askLineweight(h) })
-        sc.addView(actionRow(getString(R.string.ed_delete)) {
-            runEdit(getString(R.string.ed_delete), reselect = false) { it.edit(h, "delete") }
-        })
+
+        sc.addView(sectionTitle(getString(R.string.ed_grp_history)))
         sc.addView(actionRow(getString(R.string.ed_undo)) { undoStep() })
         sc.addView(actionRow(getString(R.string.ed_redo)) { redoStep() })
+
+        sc.addView(sectionTitle(getString(R.string.ed_grp_object)))
+        sc.addView(dangerRow(getString(R.string.ed_delete)) {
+            runEdit(getString(R.string.ed_delete), reselect = false) { it.edit(h, "delete") }
+        })
         sc.addView(actionRow(getString(R.string.ed_close)) {
             selectedHandle = null
             currentSelection = null
@@ -1898,7 +1952,11 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
         val sc = binding.sideContent
         sc.removeAllViews()
         sc.addView(infoLine(getString(R.string.s0149), getString(R.string.ed_pick_hint)))
+
+        sc.addView(sectionTitle(getString(R.string.ed_grp_file)))
         sc.addView(primaryActionRow("+ " + getString(R.string.ed_new_title)) { showNewDrawingDialog() })
+        sc.addView(actionRow(getString(R.string.ed_save_dxf)) { saveDrawing("dxf") })
+        sc.addView(actionRow(getString(R.string.ed_save_dwg)) { saveDrawing("dwg") })
 
         sc.addView(sectionTitle(getString(R.string.ed_add_title)))
         val kinds = listOf(
@@ -1909,22 +1967,18 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener {
             "✎" to "TEXT", "¶" to "MTEXT",
             "↔" to "DIMENSION"
         )
-        kinds.chunked(2).forEach { pair ->
-            val a = gridButton(pair[0].first, typeLabel(pair[0].second)) { showAddDialog(pair[0].second) }
-            val b = pair.getOrNull(1)?.let { p -> gridButton(p.first, typeLabel(p.second)) { showAddDialog(p.second) } }
-            sc.addView(gridRow(a, b))
+        kinds.forEach { (icon, type) ->
+            sc.addView(actionRow("$icon  ${typeLabel(type)}") { showAddDialog(type) })
         }
 
         sc.addView(sectionTitle(getString(R.string.ed_layers_title)))
         sc.addView(actionRow(getString(R.string.ed_layer_add)) { askLayerAdd() })
         sc.addView(actionRow(getString(R.string.ed_layer_props)) { askLayerProps() })
-        sc.addView(actionRow(getString(R.string.ed_layer_delete)) { askLayerDelete() })
+        sc.addView(dangerRow(getString(R.string.ed_layer_delete)) { askLayerDelete() })
 
-        sc.addView(sectionTitle(getString(R.string.s0249)))
+        sc.addView(sectionTitle(getString(R.string.ed_grp_history)))
         sc.addView(actionRow(getString(R.string.ed_undo)) { undoStep() })
         sc.addView(actionRow(getString(R.string.ed_redo)) { redoStep() })
-        sc.addView(actionRow(getString(R.string.ed_save_dxf)) { saveDrawing("dxf") })
-        sc.addView(actionRow(getString(R.string.ed_save_dwg)) { saveDrawing("dwg") })
     }
 
     private fun addFields(type: String): List<FormField> {
@@ -2143,8 +2197,8 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(10.dp, 8.dp, 10.dp, 8.dp)
-            setTextColor(getColor(if (currentPanelTab == tab) R.color.textOnDark else R.color.textSecondary))
-            background = getDrawable(if (currentPanelTab == tab) R.drawable.bg_chip else R.drawable.bg_panel_compact)
+            setTextColor(getColor(if (currentPanelTab == tab) R.color.btnPrimaryText else R.color.btnText))
+            background = getDrawable(if (currentPanelTab == tab) R.drawable.bg_btn_primary else R.drawable.bg_btn)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = 5.dp
             }
@@ -2172,83 +2226,28 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         return ext in setOf("dxf", "dwg", "pdf", "ifc")
     }
 
-    private fun actionRow(label: String, block: () -> Unit): TextView {
-        return TextView(this).apply {
-            text = label
-            textSize = 13f
-            gravity = Gravity.CENTER_VERTICAL
-            minHeight = 42.dp
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            setPadding(12.dp, 8.dp, 10.dp, 8.dp)
-            setTextColor(getColor(R.color.textPrimary))
-            background = getDrawable(R.drawable.bg_panel_compact)
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            params.bottomMargin = 5.dp
-            layoutParams = params
-            setOnClickListener { block() }
-        }
+    /** A small oval button; neighbouring ones stand side by side in a framed group (see [SideColumn]). */
+    private fun actionRow(label: String, block: () -> Unit): TextView =
+        CadUi.pill(this, label, CadUi.Look.NORMAL, block)
+
+    /** A button of the destructive kind (delete): reddish. */
+    private fun dangerRow(label: String, block: () -> Unit): TextView =
+        CadUi.pill(this, label, CadUi.Look.DANGER, block)
+
+    /** The main button of a group: blue. */
+    private fun primaryActionRow(label: String, block: () -> Unit): TextView =
+        CadUi.pill(this, label, CadUi.Look.PRIMARY, block)
+
+    /** A button with an icon in front; the hint appears on a long press (the status line says the rest when the mode is on). */
+    private fun actionRowIconized(icon: String, label: String, hint: String? = null, selected: Boolean = false, block: () -> Unit): TextView {
+        val pill = CadUi.pill(this, "$icon  $label", CadUi.Look.NORMAL, block)
+        pill.isSelected = selected
+        if (hint != null) TooltipCompat.setTooltipText(pill, hint)
+        return pill
     }
 
-    /** Compact icon tile button (for 2-column grid). */
-    private fun gridButton(icon: String, label: String, block: () -> Unit): TextView {
-        return TextView(this).apply {
-            text = icon + "\n" + label
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(6.dp, 10.dp, 6.dp, 10.dp)
-            setTextColor(getColor(R.color.textPrimary))
-            background = getDrawable(R.drawable.bg_panel_compact)
-            setOnClickListener { block() }
-        }
-    }
-    /** Row of two compact tiles. */
-    private fun gridRow(a: TextView, b: TextView? = null): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 5.dp }
-            addView(a, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 5.dp })
-            b?.let { addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) }
-                ?: addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        }
-    }
-    /** Action row with an explanatory icon on the left. */
-    private fun actionRowIconized(icon: String, label: String, hint: String? = null, block: () -> Unit): TextView {
-        return TextView(this).apply {
-            text = if (hint == null) icon + "   " + label else icon + "   " + label + "  -  " + hint
-            textSize = 13f
-            gravity = Gravity.CENTER_VERTICAL
-            minHeight = 46.dp
-            setPadding(12.dp, 9.dp, 10.dp, 9.dp)
-            setTextColor(getColor(R.color.textPrimary))
-            background = getDrawable(R.drawable.bg_panel_compact)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 5.dp }
-            setOnClickListener { block() }
-        }
-    }
-    private fun primaryActionRow(label: String, block: () -> Unit): TextView {
-        return TextView(this).apply {
-            text = label
-            textSize = 14f
-            gravity = Gravity.CENTER
-            minHeight = 44.dp
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(12.dp, 9.dp, 12.dp, 9.dp)
-            setTextColor(getColor(R.color.textOnDark))
-            background = getDrawable(R.drawable.bg_chip)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 6.dp }
-            setOnClickListener { block() }
-        }
-    }
+    /** A full-width row of a list (a file, a folder, a hit of the search): dark, not a toolbar button. */
+    private fun listRow(label: String, block: () -> Unit): TextView = CadUi.listRow(this, label, block)
 
     private fun filePreviewRow(
         title: String,
@@ -2261,7 +2260,7 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(11.dp, 8.dp, 11.dp, 8.dp)
-            background = getDrawable(R.drawable.bg_panel_compact)
+            background = getDrawable(R.drawable.bg_list_row)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -2275,7 +2274,7 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         header.addView(TextView(this).apply {
             text = title
             textSize = 13.5f
-            setTextColor(getColor(R.color.textPrimary))
+            setTextColor(getColor(R.color.panelTextPrimary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
@@ -2295,7 +2294,7 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
             textSize = 11f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setTextColor(getColor(R.color.textSecondary))
+            setTextColor(getColor(R.color.panelTextSecondary))
             setPadding(0, 4.dp, 0, 0)
         })
         val actions = LinearLayout(this).apply {
@@ -2315,9 +2314,9 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
             text = label
             textSize = 12f
             gravity = Gravity.CENTER
-            setTextColor(getColor(R.color.textSecondary))
-            background = getDrawable(R.drawable.bg_panel_compact)
-            setPadding(10.dp, 7.dp, 10.dp, 7.dp)
+            setTextColor(getColor(R.color.btnText))
+            background = getDrawable(R.drawable.bg_btn)
+            setPadding(12.dp, 6.dp, 12.dp, 6.dp)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -2331,7 +2330,7 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(14.dp, 12.dp, 14.dp, 12.dp)
-            background = getDrawable(R.drawable.bg_panel_compact)
+            background = getDrawable(R.drawable.bg_list_row)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -2340,13 +2339,13 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
                 text = type
                 textSize = 15f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(getColor(R.color.textPrimary))
+                setTextColor(getColor(R.color.panelTextPrimary))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
             addView(TextView(context).apply {
                 text = getString(R.string.s0360, count)
                 textSize = 12f
-                setTextColor(getColor(R.color.textSecondary))
+                setTextColor(getColor(R.color.panelTextSecondary))
             })
             setOnClickListener { block() }
         }

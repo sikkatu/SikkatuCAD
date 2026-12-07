@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The frame of a group of buttons in a side panel -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/groupFill" />
+    <corners android:radius="12dp" />
+    <stroke android:width="1dp" android:color="@color/groupStroke" />
+</shape>

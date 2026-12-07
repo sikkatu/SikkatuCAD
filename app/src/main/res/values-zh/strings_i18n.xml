@@ -291,7 +291,7 @@
     <string name="ui_view_readme">查看 README 与许可证（全文）</string>
     <string name="ui_readme_full">SikkatuCAD - Android 上的 CAD / BIM 编辑器。可打开、绘制并编辑 DXF、DWG 和 IFC 文件。
 
-功能
+## 功能
 - 打开 DXF / DWG 图纸和 IFC 模型：2D 视图和 3D 视图（OpenGL ES 3.0）；
 - 编辑图纸：点击选中对象；移动、旋转、缩放、复制、镜像、阵列、分解、删除；修改图层、颜色、线型和线宽；编辑文字和坐标；
 - 绘制：直线、多段线、矩形、多边形、圆、弧、椭圆、文字、点、标注；新建空白图纸；
@@ -301,13 +301,13 @@
 - 测量：距离、角度、面积；自动标注；图层控制；导出 PNG；
 - 可选的“智能体 API”（默认关闭）：同一设备上的 AI 智能体可通过 127.0.0.1 上的本地 HTTP API 读取和编辑文件。说明见仓库中的 docs/API.md。
 
-隐私
+## 隐私
 应用不发送任何数据到互联网。所有图纸操作都在设备本地完成。可以自行验证 - 完整源代码在 GitHub 上。
 
-许可证
+## 许可证
 自由软件，采用 AGPL-3.0-or-later 许可。可使用、修改和再分发；您分发或通过网络提供的修改版本必须以相同许可证公开源代码。Sikkatu / SikkatuCAD 名称及锥形标志为商标，不在本许可证范围内。完整文本见仓库中的 LICENSE。
 
-链接：
+## 链接
 GitHub: https://github.com/sikkatu/SikkatuCAD
 Telegram 频道: https://t.me/sikkatu
 Telegram 聊天: https://t.me/sikkatuCAD</string>

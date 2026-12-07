@@ -291,7 +291,7 @@ Only visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names ar
     <string name="ui_view_readme">View README &amp; License (full text)</string>
     <string name="ui_readme_full">SikkatuCAD - CAD and BIM editor for Android. Opens, draws and edits DXF, DWG and IFC files.
 
-FEATURES
+## Features
 - Open DXF / DWG drawings and IFC models: 2D view and 3D view (OpenGL ES 3.0);
 - Edit drawings: select an object by tap; move, rotate, scale, copy, mirror, array, explode, delete; change layer, colour, linetype and lineweight; edit text and coordinates;
 - Draw: line, polyline, rectangle, polygon, circle, arc, ellipse, text, point, dimension; start a new empty drawing;
@@ -301,13 +301,13 @@ FEATURES
 - Measurements: distance, angle, area; auto-dimensioning; layer control; PNG view export;
 - Optional \"API for agents\" (off by default): an AI agent on the same device can read and edit files through a local HTTP API on 127.0.0.1. Description: docs/API.md in the repository.
 
-PRIVACY
+## Privacy
 The app does not send anything to the internet. All drawing operations run locally on the device. You can verify this - the full source code is on GitHub.
 
-LICENSE
+## License
 Free software under AGPL-3.0-or-later. You may use, modify and redistribute it; modified versions that you distribute or offer over a network must be published with source code under the same license. The names Sikkatu / SikkatuCAD and the cone logo are trademarks and are not covered by this license. Full text: LICENSE in the repository.
 
-Links:
+## Links
 GitHub: https://github.com/sikkatu/SikkatuCAD
 Telegram channel: https://t.me/sikkatu
 Telegram chat: https://t.me/sikkatuCAD</string>

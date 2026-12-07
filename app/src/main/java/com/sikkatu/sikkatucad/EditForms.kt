@@ -6,10 +6,14 @@ import android.content.Context
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -25,14 +29,20 @@ data class FormField(
     enum class Kind { NUMBER, INT, TEXT, POINT, POINT3, POINTS, FLAG }
 }
 
-/** A form that is built from [FormField]s and answers with the JSON the API takes. */
-class EditForm(private val context: Context, private val fields: List<FormField>) {
+/**
+ * A form that is built from [FormField]s and answers with the JSON the API takes.
+ * [onPanel]: the form sits in a dark side panel (light text boxes with dark text, light captions);
+ * otherwise it is in a dialog and keeps the colours of the dialog.
+ */
+class EditForm(private val context: Context, private val fields: List<FormField>, private val onPanel: Boolean = false) {
 
     val view = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        val pad = (16 * context.resources.displayMetrics.density).toInt()
+        val pad = if (onPanel) 0 else (16 * context.resources.displayMetrics.density).toInt()
         setPadding(pad, pad / 2, pad, 0)
     }
+
+    private fun dp(v: Int): Int = CadUi.dp(context, v)
 
     private val inputs = LinkedHashMap<String, List<View>>()
     private val hiddenZ = HashMap<String, Double>()
@@ -50,8 +60,8 @@ class EditForm(private val context: Context, private val fields: List<FormField>
                     val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                     val x = edit(parts.getOrElse(0) { "" }, decimal = true)
                     val y = edit(parts.getOrElse(1) { "" }, decimal = true)
-                    row.addView(x, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    row.addView(y, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    row.addView(x, cell(last = false))
+                    row.addView(y, cell(last = true))
                     view.addView(row)
                     listOf(x, y)
                 }
@@ -59,7 +69,7 @@ class EditForm(private val context: Context, private val fields: List<FormField>
                     val parts = f.initial.split(',').map { it.trim() }
                     val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                     val boxes = (0 until 3).map { edit(parts.getOrElse(it) { "" }, decimal = true) }
-                    boxes.forEach { row.addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
+                    boxes.forEachIndexed { i, box -> row.addView(box, cell(last = i == boxes.lastIndex)) }
                     view.addView(row)
                     boxes
                 }
@@ -67,6 +77,7 @@ class EditForm(private val context: Context, private val fields: List<FormField>
                 FormField.Kind.FLAG -> listOf(CheckBox(context).apply {
                     text = f.label
                     isChecked = f.initial == "true"
+                    if (onPanel) setTextColor(ContextCompat.getColor(context, R.color.panelTextPrimary))
                 })
             }
             if (f.kind != FormField.Kind.POINT && f.kind != FormField.Kind.POINT3) created.forEach { view.addView(it) }
@@ -74,15 +85,29 @@ class EditForm(private val context: Context, private val fields: List<FormField>
         }
     }
 
+    /** A cell of a row of boxes: equal width, a gap after every box but the last. */
+    private fun cell(last: Boolean) = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        if (!last) marginEnd = dp(6)
+    }
+
     private fun caption(text: String) = TextView(context).apply {
         this.text = text
         textSize = 12f
-        setPadding(0, (8 * context.resources.displayMetrics.density).toInt(), 0, 0)
+        setPadding(0, dp(8), 0, dp(2))
+        if (onPanel) setTextColor(ContextCompat.getColor(context, R.color.panelTextSecondary))
     }
 
     private fun edit(value: String, decimal: Boolean = false, multiline: Boolean = false) = EditText(context).apply {
         setText(value)
+        // What is shown is a default or the old value: typing replaces it (a tap, the first focus of a dialog, the keyboard).
         setSelectAllOnFocus(true)
+        setOnFocusChangeListener { v, hasFocus -> if (hasFocus) v.post { (v as EditText).selectAll() } }
+        if (onPanel) {
+            setTextColor(ContextCompat.getColor(context, R.color.textPrimary))
+            setHintTextColor(ContextCompat.getColor(context, R.color.textSecondary))
+            background = ContextCompat.getDrawable(context, R.drawable.bg_input)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
         inputType = when {
             multiline && decimal -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             multiline -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -92,6 +117,13 @@ class EditForm(private val context: Context, private val fields: List<FormField>
     }
 
     private fun text(v: View) = (v as EditText).text.toString().trim()
+
+    /** The first text box gets the focus with its text selected (a dialog calls this when it is shown). */
+    fun focusFirst() {
+        val first = inputs.values.firstOrNull()?.firstOrNull() as? EditText ?: return
+        first.requestFocus()
+        first.post { first.selectAll() }
+    }
 
     /**
      * The values as JSON. With [onlyChanged] a field that still shows its initial text is left out, so an edit
@@ -189,5 +221,22 @@ class EditForm(private val context: Context, private val fields: List<FormField>
             }
             return out
         }
+    }
+}
+
+/** A dialog around an [EditForm]: the first box has the focus and the keyboard, its default text is selected. */
+object FormDialog {
+    fun show(context: Context, title: String, form: EditForm, okLabel: String, cancelLabel: String, onOk: () -> Unit) {
+        val scroll = ScrollView(context)
+        scroll.addView(form.view)
+        val dialog = AlertDialog.Builder(context)
+            .setTitle(title)
+            .setView(scroll)
+            .setPositiveButton(okLabel) { _, _ -> onOk() }
+            .setNegativeButton(cancelLabel, null)
+            .create()
+        dialog.setOnShowListener { form.focusFirst() }
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.show()
     }
 }

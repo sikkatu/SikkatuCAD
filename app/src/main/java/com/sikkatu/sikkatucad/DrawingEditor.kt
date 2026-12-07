@@ -77,11 +77,8 @@ class DrawingEditor(val session: Long) {
 
         /** A drawing from nothing (`new_dxf`); returns the session. The caller owns it and closes it. */
         fun newDrawing(units: String = "mm"): Result<Long> = runCatching {
-            val reply = JSONObject(CadBridge.api(JSONObject().put("op", "new_dxf").put("units", units).toString(), false))
-            if (!reply.optBoolean("ok", false)) {
-                error(reply.optJSONObject("error")?.optString("msg") ?: reply.toString())
-            }
-            reply.getJSONObject("data").getLong("session")
+            // the reply of the global entry is `200 {json}`, not JSON: see ApiReply
+            ApiReply.session(CadBridge.api(JSONObject().put("op", "new_dxf").put("units", units).toString(), false))
         }
 
         /** The text of an error for the status line: `code=bad_args msg=...` becomes `...`. */

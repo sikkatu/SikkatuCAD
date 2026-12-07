@@ -3,6 +3,22 @@
 Runtime findings, sizes, and timings recorded while working under the Studio
 spec. Newest entries on top.
 
+## 2026-12-08 — T15b: fixes on PR #21 (new drawing, dialog fields, button look)
+- Bug: "new drawing" failed with `Value 200 of type java.lang.Integer cannot be converted to JSONObject`.
+Cause: the global `cb_api_call` answers `"<HTTP status> <JSON envelope>"` (not JSON as a whole); `newDrawing`
+parsed it as JSON. Fix: `ApiReply` (splits with `ApiRouter.splitStatus`, throws with the error code on
+non-200). Locked by `rust-bridge/tests/draw_ops.rs::a_new_drawing_through_the_c_abi_as_the_app_makes_it`
+(the C ABI exactly as the app calls it) and by `ApiReplyTest`.
+- Bug: dialog fields kept their old value, typing "NEW" gave "0NEW". Fix: every `EditForm` text field selects
+all on focus (`setSelectAllOnFocus` + a focus listener) and `FormDialog` focuses the first field when shown.
+- UI: buttons are small coloured ovals with a visible edge (never white, white is for inputs), grouped by
+function in framed groups and flowing side by side (`CadUi`, `FlowLayout`, `SideColumn`). The IFC edit tools are
+a side panel opened from a bottom-bar button, like the DXF/DWG one. The object panel shows colours,
+lineweights and GUIDs as text (`ObjectText`), geometry fields have light text in the dark panel,
+View Readme renders headings, bullets, bold and links (`MiniMarkdown`).
+- Checked: Rust tests, JVM tests of `ApiReply`, `ObjectText`, `MiniMarkdown`; the UI classes type-check against
+Android stubs only. A Gradle build and a tablet pass are still needed.
+
 ## 2026-11-28 — Phase 2 review items 1,2,3,5,9: SrcMeta/EmitCtx refactor + new tests
 Commits since item 6/4:
 - 4c45def (items 1,2,3,5): `to_wcs()` (arbitrary axis) wired into CIRCLE/ARC

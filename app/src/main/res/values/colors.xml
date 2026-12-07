@@ -53,4 +53,25 @@
     <!-- Launcher / splash -->
     <color name="ic_launcher_background">#986549</color>
     <color name="splash_background">#744B33</color>
+    <!-- Buttons, groups and inputs of the dark side panels (T15b): buttons are coloured ovals, inputs are light boxes -->
+    <color name="btnFill">#26405F</color>
+    <color name="btnFillPressed">#355C8A</color>
+    <color name="btnStroke">#4D74A6</color>
+    <color name="btnText">#EAF2FF</color>
+    <color name="btnDisabledFill">#18222F</color>
+    <color name="btnDisabledStroke">#2E3C50</color>
+    <color name="btnDisabledText">#6F7F96</color>
+    <color name="btnPrimaryFill">#2563EB</color>
+    <color name="btnPrimaryPressed">#1D4ED8</color>
+    <color name="btnPrimaryStroke">#7FA8FF</color>
+    <color name="btnPrimaryText">#FFFFFF</color>
+    <color name="btnDangerFill">#3C202B</color>
+    <color name="btnDangerPressed">#58303F</color>
+    <color name="btnDangerStroke">#B4546A</color>
+    <color name="btnDangerText">#FFC7D1</color>
+    <color name="groupFill">#33081020</color>
+    <color name="groupStroke">#4A6A96</color>
+    <color name="inputFill">#F4F8FF</color>
+    <color name="inputStroke">#9DB2D1</color>
+    <color name="inputFocus">#38BDF8</color>
 </resources>
