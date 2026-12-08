@@ -148,4 +148,21 @@ class ExchangeInboxTest {
         assertNull("outside the directory", ExchangeInbox.nameOf(dir, ApiTestSupport.tempDir().resolve("x/m.ifc")))
         assertNull("the way out through ..", ExchangeInbox.nameOf(File(dir, "house"), f))
     }
+
+    @Test
+    fun theNumberOnTheButtonCountsMarkedFiles() {
+        put("a/one.ifc")
+        put("a/two.dxf")
+        put("b/three.ifc")
+        assertEquals(3, ExchangeInbox.markedCount(ExchangeInbox.scan(dir, seen)))
+        ExchangeInbox.markSeen(dir, "a/one.ifc", seen)
+        ExchangeInbox.markSeen(dir, "a/two.dxf", seen)
+        assertEquals(1, ExchangeInbox.markedCount(ExchangeInbox.scan(dir, seen)))
+        assertEquals("a file a program asked to show counts too", 2, ExchangeInbox.markedCount(ExchangeInbox.scan(dir, seen, setOf("a/one.ifc"))))
+        ExchangeInbox.markSeen(dir, "b/three.ifc", seen)
+        assertEquals(0, ExchangeInbox.markedCount(ExchangeInbox.scan(dir, seen)))
+        put("a/one.ifc", "changed", ageMs = -5000L) // newer than what was seen
+        assertEquals(1, ExchangeInbox.markedCount(ExchangeInbox.scan(dir, seen)))
+        assertEquals(0, ExchangeInbox.markedCount(emptyList()))
+    }
 }

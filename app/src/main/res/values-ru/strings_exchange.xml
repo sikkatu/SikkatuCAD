@@ -12,4 +12,5 @@
     <string name="save_next_done">Сохранено рядом с исходным: %1$s</string>
     <string name="tip_save_next">Сохранить правку рядом с исходным файлом, с паспортом</string>
     <string name="tip_inbox">Файлы, которые другие программы оставили для приложения, по папкам</string>
+    <string name="tip_inbox_new">Новое во «Входящих»: открыть</string>
 </resources>

@@ -62,6 +62,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private var currentUri: Uri? = null
     /** The element a program asked to show (`show`): selected once the file is on the screen. */
     private var pendingSelect: String? = null
+    private val inboxBadge by lazy { InboxBadge(this) }
     private var currentFileName: String? = null
     private var currentPanelTab = FilePanelTab.IMPORT
     private var lastSearchQuery = ""
@@ -274,6 +275,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         updateChips()
         ApiRuntime.resumeIfEnabled(this) // the HTTP server comes back if the user left it switched on
         ForegroundTracker.install(application) // tells the core the screen is on and takes the requests of `show`
+        inboxBadge.attach(binding.topBar, binding.openButton) // the number of new files, in the header
         // Reopen file after language change (recreate): the drawing must not be lost.
         pendingReopenUri?.let { uri ->
             pendingReopenUri = null
@@ -296,8 +298,19 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         handleIntent(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        inboxBadge.start()
+    }
+
+    override fun onPause() {
+        inboxBadge.stop()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        inboxBadge.release()
         uiHandler.removeCallbacks(pollAgent)
         currentSession?.let { CadBridge.close(it) }
         worker.shutdown()

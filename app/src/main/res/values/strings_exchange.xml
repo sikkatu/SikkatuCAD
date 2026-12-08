@@ -12,4 +12,5 @@
     <string name="save_next_done">Saved next to the source: %1$s</string>
     <string name="tip_save_next">Save the edit next to the source file, with its passport</string>
     <string name="tip_inbox">Files that other programs left for the app, by folder</string>
+    <string name="tip_inbox_new">New files in the inbox: open it</string>
 </resources>

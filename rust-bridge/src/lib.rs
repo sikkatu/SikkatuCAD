@@ -259,8 +259,13 @@ pub(crate) fn open_path(path: &str) -> Result<u64, String> {
         };
         let used = tick();
         let path = path.to_string();
+        // the passport next to the file, when it describes exactly these bytes, carries the chain of edits on
+        let mut edit = edit::EditState::default();
+        if let Some((hash, _)) = &source {
+            edit.prior = edit::read_prior(&path, hash);
+        }
         with_sessions(|m| {
-            m.insert(id, Session { doc, source_format, path, stamp, api: false, auto: false, used, edit: edit::EditState::default(), source });
+            m.insert(id, Session { doc, source_format, path, stamp, api: false, auto: false, used, edit, source });
         });
         Ok(id)
     }
