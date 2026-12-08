@@ -11,7 +11,9 @@ data class GeometrySelection(
     val layer: String?,
     val kind: String,
     val handle: String? = null,
-    val guid: String? = null
+    val guid: String? = null,
+    /** What the core found by `pick_at` (a text, a block, a dimension ...): [start] and [end] are the corners of its box. */
+    val box: Boolean = false
 )
 
 data class Point2(
@@ -74,16 +76,7 @@ data class DxfText(
     val dxfType: String = "TEXT",
     override val handle: String? = null,
     override val guid: String? = null
-) : DxfEntity {
-    /** Compatibility alias (used by DxfLosslessEditor). */
-    val sourceHandle: String? get() = handle
-}
-/** True when the text can be located verbatim in the raw DXF (top-level
- *  TEXT/MTEXT). Texts from DIMENSION interiors or INSERT children carry
- *  composite handles ("<insert>/<child>") or ty=DIMENSION and cannot be
- *  safely matched inside the raw DXF (fix B5). */
-val DxfText.isDirectlyEditable: Boolean
-    get() = handle == null || ('/' !in handle!! && dxfType != "DIMENSION")
+) : DxfEntity
 /** 3D point (scene coordinate, WCS, spec 5.3). */
 data class Point3(val x: Double, val y: Double, val z: Double)
 /** Scene POINT primitive (review item 20 / spec 5.3). */
@@ -110,8 +103,6 @@ data class DxfDocument(
     val declaredBounds: RectBounds? = null,
     val layerInfos: List<DxfLayerInfo> = emptyList(),
     val metadata: Map<String, String> = emptyMap(),
-    val rawDxf: String? = null,
-    val rawDxfCharset: String? = null,
     /** H2: robust initial viewport from the Rust scene (`view_bounds`); null
      *  for ordinary drawings. Only the canvas fit uses it — `bounds` stays the
      *  honest extents shown in the info panel. */

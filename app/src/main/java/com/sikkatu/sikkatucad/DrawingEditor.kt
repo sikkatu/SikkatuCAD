@@ -26,6 +26,13 @@ class DrawingEditor(val session: Long) {
     /** The properties and geometry of one entity: `{h, ty, layer, color, linetype, lineweight, geom, geom_editable, bbox}`. */
     fun get(handle: String): Result<JSONObject> = request("get") { put("handle", handle) }
 
+    /** What is under a touch (`pick_at`): `{hits:[{h, ty, dist, bbox:[x0,y0,x1,y1]}]}`, nearest first; [tolerance] is in drawing units. */
+    fun pickAt(x: Double, y: Double, tolerance: Double): Result<JSONObject> = request("pick_at") {
+        put("x", x)
+        put("y", y)
+        put("tol", tolerance)
+    }
+
     /** `target` is a handle; for something inside a block it is the handle of the INSERT. */
     fun edit(target: String, action: String, params: JSONObject = JSONObject()): Result<JSONObject> =
         request("edit") {
@@ -41,13 +48,26 @@ class DrawingEditor(val session: Long) {
             put("params", params)
         }
 
-    /** `add {type, layer?, params}`: LINE, CIRCLE, ARC, LWPOLYLINE, RECT, POLYGON, ELLIPSE, TEXT, MTEXT, POINT, DIMENSION. */
+    /** `add {type, layer?, params}`: LINE, CIRCLE, ARC, LWPOLYLINE, RECT, POLYGON, ELLIPSE, TEXT, MTEXT, POINT, DIMENSION, LEADER, INSERT. */
     fun add(type: String, layer: String?, params: JSONObject): Result<JSONObject> =
         request("add") {
             put("type", type)
             if (!layer.isNullOrBlank()) put("layer", layer)
             put("params", params)
         }
+
+    /** The blocks of the drawing that can be inserted: names, in the order of `blocks` (by name). */
+    fun blocks(): Result<List<String>> = request("blocks").map { reply ->
+        val rows = reply.optJSONArray("blocks")
+        (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotBlank() } }
+    }
+
+    /** Length, perimeter and area of one entity (`measure`); fails for what is not measured (a text, a dimension). */
+    fun measure(handle: String): Result<JSONObject> = request("measure") { put("handle", handle) }
+
+    /** Turn the entities [handles] into the block [name] and put one reference of it where they were (`make_block`). */
+    fun makeBlock(name: String, handles: List<String>): Result<JSONObject> =
+        editLayerTable("make_block", JSONObject().put("name", name).put("handles", JSONArray(handles)))
 
     fun undo(): Result<JSONObject> = request("undo")
 

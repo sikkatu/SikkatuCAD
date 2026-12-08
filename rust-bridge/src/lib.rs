@@ -5,6 +5,7 @@
 //! Session-based: open once, extract texts, apply edits, save as DXF or DWG.
 pub mod glb;
 pub mod ifc_doc;
+#[cfg(feature = "android")]
 mod jni_api;
 pub mod raster;
 pub mod render_scene;

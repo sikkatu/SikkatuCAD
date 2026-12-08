@@ -46,6 +46,10 @@ cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
 cadtool call plan.dxf '{"op":"bbox"}'
 ```
 
+## Missing a feature?
+
+If you see a paid option in a closed-source competitor, tell us: we will build it as open source and keep it free. Open an [issue](https://github.com/sikkatu/SikkatuCAD/issues) or write in the [Telegram chat](https://t.me/sikkatuCAD).
+
 ## Privacy
 
 The app **does not send anything to the internet**. All drawing operations run locally on the device.

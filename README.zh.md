@@ -45,6 +45,10 @@ cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
 cadtool call plan.dxf '{"op":"bbox"}'
 ```
 
+## 缺少某个功能？
+
+如果您在闭源竞品中看到收费功能，请告诉我们：我们会以开源且免费的方式把它做出来。请提交 [issue](https://github.com/sikkatu/SikkatuCAD/issues)，或在 [Telegram 群聊](https://t.me/sikkatuCAD)中留言。
+
 ## 隐私
 
 应用**不发送任何数据到互联网**。所有图纸操作都在设备本地完成。

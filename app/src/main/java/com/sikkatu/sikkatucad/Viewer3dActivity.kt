@@ -45,6 +45,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
     private var loaded: Viewer3dLoader.Loaded? = null
 
     private var selectedId = 0
+    /** The selected element is pinned in the SIKKATU project (`SKT_Element.locked`): the editor warns before a change. */
+    private var selectedLocked = false
     private var propertySeq = 0
 
     private var sectionEnabled = false
@@ -266,6 +268,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
             return
         }
         selectedId = id
+        selectedLocked = false
         binding.glView.setSelected(id)
         refreshEditPanel()
         val seq = ++propertySeq
@@ -279,7 +282,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
             val reply = Viewer3dLoader.properties(sid, guid)
             runOnUiThread {
                 if (isDestroyed || seq != propertySeq) return@runOnUiThread
-                reply.onSuccess { showPanel(PropertyText.fromIfc(it, labels)) }
+                reply.onSuccess {
+                    selectedLocked = PropertyText.isLocked(it)
+                    showPanel(PropertyText.fromIfc(it, labels))
+                }
                     .onFailure { showPanel(PropertyText.Panel(guid, getString(R.string.prop_load_failed, it.message ?: ""), emptyList())) }
             }
         }
@@ -287,6 +293,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
 
     private fun clearSelection() {
         selectedId = 0
+        selectedLocked = false
         propertySeq++
         binding.glView.setSelected(0)
         binding.propertyPanel.visibility = View.GONE
@@ -437,6 +444,19 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
 
     private fun selectedGuid(): String? = loaded?.mesh?.guidOf(selectedId)
 
+    /** A pinned element gets a warning first; the change is not forbidden. */
+    private fun guarded(block: () -> Unit) {
+        if (!selectedLocked) {
+            block()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setMessage(R.string.ifc_locked_warning)
+            .setPositiveButton(android.R.string.ok) { _, _ -> block() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun askIfc(title: String, fields: List<FormField>, okLabel: String = getString(R.string.ed_apply), onOk: (JSONObject) -> Unit) {
         val form = EditForm(this, fields)
         FormDialog.show(this, title, form, okLabel, getString(R.string.s0134)) {
@@ -520,20 +540,20 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         sc.addView(tool(R.string.ifc_add_beam) { askBeam() })
         if (guid != null) {
             sc.newGroup()
-            sc.addView(tool(R.string.ifc_add_opening) { askOpening(guid, "add_opening", R.string.ifc_add_opening) })
-            sc.addView(tool(R.string.ifc_add_door) { askOpening(guid, "add_door", R.string.ifc_add_door) })
-            sc.addView(tool(R.string.ifc_add_window) { askOpening(guid, "add_window", R.string.ifc_add_window) })
+            sc.addView(tool(R.string.ifc_add_opening) { guarded { askOpening(guid, "add_opening", R.string.ifc_add_opening) } })
+            sc.addView(tool(R.string.ifc_add_door) { guarded { askOpening(guid, "add_door", R.string.ifc_add_door) } })
+            sc.addView(tool(R.string.ifc_add_window) { guarded { askOpening(guid, "add_window", R.string.ifc_add_window) } })
 
             sc.newGroup()
-            sc.addView(tool(R.string.ed_move) { askMove(guid) })
-            sc.addView(tool(R.string.ed_rotate) { askRotate(guid) })
-            sc.addView(tool(R.string.ifc_clone) { askClone(guid) })
-            sc.addView(tool(R.string.ifc_set_name) { askRename(guid) })
-            sc.addView(tool(R.string.ifc_set_prop) { askProp(guid) })
-            sc.addView(tool(R.string.ifc_retype) { askRetype(guid) })
-            sc.addView(tool(R.string.ifc_assign_storey) { askStoreyOf(guid) })
+            sc.addView(tool(R.string.ed_move) { guarded { askMove(guid) } })
+            sc.addView(tool(R.string.ed_rotate) { guarded { askRotate(guid) } })
+            sc.addView(tool(R.string.ifc_clone) { guarded { askClone(guid) } })
+            sc.addView(tool(R.string.ifc_set_name) { guarded { askRename(guid) } })
+            sc.addView(tool(R.string.ifc_set_prop) { guarded { askProp(guid) } })
+            sc.addView(tool(R.string.ifc_retype) { guarded { askRetype(guid) } })
+            sc.addView(tool(R.string.ifc_assign_storey) { guarded { askStoreyOf(guid) } })
             sc.addView(tool(R.string.ed_delete, CadUi.Look.DANGER) {
-                runEdit(getString(R.string.ed_delete)) { it.edit(guid, "delete") }
+                guarded { runEdit(getString(R.string.ed_delete)) { it.edit(guid, "delete") } }
             })
         }
         sc.newGroup()

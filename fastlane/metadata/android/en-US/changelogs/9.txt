@@ -1,0 +1,6 @@
+• Edit drawings on the tablet: move, rotate, scale, copy, mirror, explode, layers, colour, linetype, text
+• Draw with a finger: the shape follows your finger, then Add; exact sizes in the small Numbers card
+• A new drawing is a real .dxf file in Drawings/, saved by itself as you draw
+• IFC models can be edited on the device too (walls, slabs, columns, doors, windows)
+• An icon and a tooltip on every button; README readable in the app
+• Agents can edit through the local API

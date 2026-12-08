@@ -22,7 +22,9 @@ use ifc::geometry::Transform;
 use ifc::{authoring_handle, AuthorOp, CopyProductOptions, EntityId, Model, Schema};
 use serde_json::{json, Value as J};
 
-use super::ifc_edit::{apply_pt, bad, find_guid, guid, invert, is_a, lin, num, place, text, Touched, IV, V3};
+use super::ifc_edit::{
+    apply_pt, bad, find_guid, guid, invert, is_a, leave_list, lin, num, place, relations_of, slot_of, text, Touched, IV, V3,
+};
 use super::*;
 
 /// What an element needs to be made: where it goes, in which frame, and in which representation context.
@@ -728,6 +730,52 @@ fn add_opening(
     Ok(())
 }
 
+/// The property set that gives an element its SIKKATU identity. A copy is a new element, so it never carries it.
+const IDENTITY_SET: &str = "SKT_Element";
+
+/// Take the `SKT_Element` property set off a copy (and every opening and filling copied with it), as `clone` does for
+/// a drawing, where the copy keeps no XDATA `SKT`. The set stays on the original: a set the copy shares with it
+/// loses only the copy; one the copy owns goes with its properties.
+fn drop_identity_set(m: &mut Model, schema: &'static Schema, copy: EntityId) -> Result<(), ApiErr> {
+    let class = "IfcRelDefinesByProperties";
+    let related = slot_of(schema, class, "RelatedObjects")?;
+    let relating = slot_of(schema, class, "RelatingPropertyDefinition")?;
+    // the copy, and what was copied with it: its openings and what fills them
+    let mut subjects = vec![copy];
+    let mut next = 0;
+    while next < subjects.len() {
+        let one = subjects[next];
+        next += 1;
+        for slot_class in [("IfcRelVoidsElement", "RelatingBuildingElement", "RelatedOpeningElement"),
+                           ("IfcRelFillsElement", "RelatingOpeningElement", "RelatedBuildingElement")] {
+            let (rel_class, from, to) = slot_class;
+            for rel in relations_of(m, schema, one, rel_class, from)? {
+                let to_slot = slot_of(schema, rel_class, to)?;
+                if let Some(other) = m.get(rel).and_then(|e| e.attributes.get(to_slot)).and_then(|v| v.as_ref_id()) {
+                    if !subjects.contains(&other) {
+                        subjects.push(other);
+                    }
+                }
+            }
+        }
+    }
+    for one in subjects {
+        for rel in relations_of(m, schema, one, class, "RelatedObjects")? {
+            let named = m
+                .get(rel)
+                .and_then(|e| e.attributes.get(relating))
+                .and_then(|v| v.as_ref_id())
+                .and_then(|set| ifc::root_identity(m, schema, set))
+                .and_then(|w| w.name)
+                == Some(IDENTITY_SET);
+            if named {
+                leave_list(m, schema, rel, related, one);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn clone(m: &mut Model, schema: &'static Schema, id: EntityId, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
     if !is_a(m, schema, id, "IfcProduct") {
         return Err(err(
@@ -761,6 +809,7 @@ fn clone(m: &mut Model, schema: &'static Schema, id: EntityId, p: &J, t: &mut To
             .copied()
             .flatten()
             .ok_or_else(|| err("internal", "the copy has no id"))?;
+        drop_identity_set(m, schema, copy)?;
         let k = i as f64;
         if d != [0.0; 3] {
             let mut scratch = Touched::default();

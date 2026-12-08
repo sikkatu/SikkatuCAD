@@ -110,7 +110,7 @@ class DrawPanel(
         }
         prompt?.setText(promptText(t.prompt()))
         add?.isEnabled = t.canConfirm()
-        undo?.isEnabled = t.points.isNotEmpty()
+        undo?.isEnabled = t.started
     }
 
     /** A finger went onto the sheet: a number that was being typed is finished (the keyboard goes away). */
@@ -145,6 +145,9 @@ class DrawPanel(
         DrawTool.Prompt.SECOND -> R.string.dr_p_SECOND
         DrawTool.Prompt.OFFSET -> R.string.dr_p_OFFSET
         DrawTool.Prompt.CONFIRM -> R.string.dr_p_CONFIRM
+        DrawTool.Prompt.THIRD -> R.string.dr_p_THIRD
+        DrawTool.Prompt.ARROW -> R.string.dr_p_ARROW
+        DrawTool.Prompt.STROKE -> R.string.dr_p_STROKE
     }
 
     @StringRes
@@ -167,6 +170,9 @@ class DrawPanel(
         "closed" -> R.string.dr_f_closed
         "p1" -> R.string.dr_f_p1
         "p2" -> R.string.dr_f_p2
+        "p3" -> R.string.dr_f_p3
+        "block" -> R.string.dr_f_block
+        "scale" -> R.string.dr_f_scale
         "offset" -> R.string.dr_f_offset
         "at" -> R.string.dr_f_at
         "height" -> R.string.dr_f_height

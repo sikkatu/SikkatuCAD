@@ -5,10 +5,6 @@ package com.sikkatu.sikkatucad
 
 import android.net.Uri
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
 
 /**
  * Entry point for opening a drawing (spec 5.3.3, block D of the review ТЗ).
@@ -17,7 +13,6 @@ import java.nio.charset.CodingErrorAction
  * bridge (`SceneLoader`). What is left is the part that has no Rust twin:
  *  - routing by extension and file content (PDF / binary DXF / DWG / DXF),
  *  - the DWG version preview card,
- *  - the raw DXF text kept for the lossless text export (`DxfLosslessEditor`),
  *  - MTEXT -> plain text for the translation rows (`plainTextForDisplay`).
  */
 class DocumentParser(private val activity: MainActivity) {
@@ -69,24 +64,14 @@ class DocumentParser(private val activity: MainActivity) {
 
     /**
      * Open a text DXF through the Rust scene pipeline (block D). The bridge
-     * session stays open (the translation panel reuses it); the raw text is
-     * kept next to the scene only for `DxfLosslessEditor`.
+     * session stays open (the translation panel and the editor reuse it).
      * A file the bridge cannot read is an error, never an empty drawing.
      */
     private fun parsedDxf(uri: Uri, fileName: String): ParsedCadFile.Dxf {
         val scene = SceneLoader.load(activity, uri, fileName).getOrElse { cause ->
             throw IOException(activity.getString(R.string.ui_dxf_read_failed, cause.message ?: "?"), cause)
         }
-        val raw = try {
-            readRawDxf(uri)
-        } catch (t: Throwable) {
-            runCatching { CadBridge.close(scene.sessionId) }   // no orphan Rust session on a failed read
-            throw t
-        }
-        return ParsedCadFile.Dxf(
-            document = scene.document.copy(rawDxf = raw.text, rawDxfCharset = raw.charset.name()),
-            sessionId = scene.sessionId
-        )
+        return ParsedCadFile.Dxf(document = scene.document, sessionId = scene.sessionId)
     }
 
     /** Open a DWG through the Rust scene pipeline (fix B1): preview + scene
@@ -121,59 +106,6 @@ class DocumentParser(private val activity: MainActivity) {
     /** Public wrapper: clean text for UI display (no MTEXT codes). */
     fun plainTextForDisplay(raw: String): String = plainCadText(raw)
 
-    private data class RawDxfText(val text: String, val charset: Charset)
-
-    /**
-     * Raw DXF text for the lossless text export. Decoded the way the Rust
-     * reader (acadrust) decodes it, so both see the same characters: BOM
-     * first, then UTF-8 when the bytes are valid UTF-8, otherwise the code
-     * page named by $DWGCODEPAGE (old Russian DXF: ANSI_1251), else Latin-1.
-     */
-    private fun readRawDxf(uri: Uri): RawDxfText {
-        val bytes = activity.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { activity.getString(R.string.s0476) }
-            input.readBytes()
-        }
-        detectBomCharset(bytes)?.let { bom ->
-            return RawDxfText(bytes.toString(bom).removePrefix("\uFEFF"), bom)
-        }
-        decodeStrict(bytes, Charsets.UTF_8)?.let { return RawDxfText(it, Charsets.UTF_8) }
-        val legacy = declaredCharset(bytes) ?: Charsets.ISO_8859_1
-        return RawDxfText(bytes.toString(legacy), legacy)
-    }
-
-    private fun decodeStrict(bytes: ByteArray, charset: Charset): String? = try {
-        charset.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(bytes))
-            .toString()
-    } catch (e: CharacterCodingException) {
-        null
-    }
-
-    /** Charset named by the header variable $DWGCODEPAGE (DXF before 2007);
-     *  null when it is missing or unknown. Same code pages as acadrust. */
-    private fun declaredCharset(bytes: ByteArray): Charset? {
-        val head = String(bytes, 0, minOf(bytes.size, 32 * 1024), Charsets.ISO_8859_1)
-        val at = head.indexOf("\$DWGCODEPAGE")
-        if (at < 0) return null
-        // lines: "$DWGCODEPAGE", "  3", "ANSI_1251"
-        val name = head.substring(at).split(Regex("\r\n|\n|\r")).getOrNull(2)?.trim()?.lowercase()
-            ?: return null
-        val javaName = when {
-            name.startsWith("ansi_125") || name == "ansi_874" -> "windows-" + name.removePrefix("ansi_")
-            name == "ansi_932" -> "windows-31j"
-            name == "ansi_936" || name == "gb2312" -> "GBK"
-            name == "ansi_949" || name == "korean" -> "EUC-KR"
-            name == "ansi_950" || name == "big5" -> "Big5"
-            name.startsWith("dos") -> "IBM" + name.removePrefix("dos")
-            name.startsWith("iso8859-") -> "ISO-8859-" + name.removePrefix("iso8859-")
-            else -> return null
-        }
-        return runCatching { Charset.forName(javaName) }.getOrNull()
-    }
-
     private fun readHeader(uri: Uri, count: Int): String {
         activity.contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { activity.getString(R.string.s0477) }
@@ -198,29 +130,12 @@ class DocumentParser(private val activity: MainActivity) {
         }
     }
 
-    private fun detectBomCharset(bytes: ByteArray): Charset? {
-        if (bytes.size >= 3 &&
-            bytes[0] == 0xEF.toByte() &&
-            bytes[1] == 0xBB.toByte() &&
-            bytes[2] == 0xBF.toByte()
-        ) {
-            return Charset.forName("UTF-8")
-        }
-        if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
-            return Charset.forName("UTF-16LE")
-        }
-        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
-            return Charset.forName("UTF-16BE")
-        }
-        return null
-    }
 }
 
 /**
  * Convert MTEXT/TEXT to readable form: strip AutoCAD formatting codes.
  * Twin of the Rust `scene_build::plain_text` (the scene already carries text in
- * this form) — change both together. `DxfLosslessEditor` uses it to tell a
- * really edited text from one that merely differs in formatting codes.
+ * this form) — change both together.
  */
 fun plainCadText(raw: String): String {
     var t = raw

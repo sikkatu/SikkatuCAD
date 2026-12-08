@@ -141,4 +141,20 @@
     <string name="ifc_select_first">请先点击一个构件</string>
 
     <!-- Groups of buttons in the side panels (T15b) -->
+    <string name="ed_type_CIRCLE2P">两点圆</string>
+    <string name="ed_type_CIRCLE3P">三点圆</string>
+    <string name="ed_type_ARC3P">三点圆弧</string>
+    <string name="ed_type_LEADER">引线</string>
+    <string name="ed_type_BLOCK">块</string>
+    <string name="ed_type_SMARTPEN">智能笔</string>
+    <string name="ed_blocks_title">选择块</string>
+    <string name="ed_blocks_none">图纸中还没有块：先选中对象，再将其制作成块</string>
+    <string name="ed_make_block">制作块</string>
+    <string name="ed_block_name">块名称</string>
+    <string name="ed_m_length">长度</string>
+    <string name="ed_m_perimeter">周长</string>
+    <string name="ed_m_area">面积</string>
+    <string name="ed_m_area_closed">闭合后的面积</string>
+    <string name="ed_m_sector">扇形面积</string>
+    <string name="ifc_locked_warning">该构件已在项目中锁定：管理该项目的程序不会接受对它的修改。仍要修改吗？</string>
 </resources>

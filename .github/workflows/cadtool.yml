@@ -39,6 +39,13 @@ jobs:
           workspaces: rust-bridge
           key: ${{ matrix.name }}
 
+      - name: Library without JNI
+        run: |
+          cd rust-bridge
+          cargo build --release --locked --lib --no-default-features
+          if cargo tree --locked --no-default-features -e normal | grep -q ' jni v'; then
+            echo "jni is still in the no-default-features tree"; exit 1; fi
+
       - name: Build cadtool
         run: |
           cd rust-bridge

@@ -141,4 +141,20 @@
     <string name="ifc_select_first">Tap an element first</string>
 
     <!-- Groups of buttons in the side panels (T15b) -->
+    <string name="ed_type_CIRCLE2P">Circle, 2 points</string>
+    <string name="ed_type_CIRCLE3P">Circle, 3 points</string>
+    <string name="ed_type_ARC3P">Arc, 3 points</string>
+    <string name="ed_type_LEADER">Leader</string>
+    <string name="ed_type_BLOCK">Block</string>
+    <string name="ed_type_SMARTPEN">Smart pen</string>
+    <string name="ed_blocks_title">Choose a block</string>
+    <string name="ed_blocks_none">The drawing has no blocks yet: pick an object and make a block of it</string>
+    <string name="ed_make_block">Make block</string>
+    <string name="ed_block_name">Block name</string>
+    <string name="ed_m_length">Length</string>
+    <string name="ed_m_perimeter">Perimeter</string>
+    <string name="ed_m_area">Area</string>
+    <string name="ed_m_area_closed">Area if closed</string>
+    <string name="ed_m_sector">Sector area</string>
+    <string name="ifc_locked_warning">This element is pinned in the project: the program that owns the project will not take a change of it back. Change it anyway?</string>
 </resources>

@@ -907,14 +907,14 @@ pub(super) fn place(
 
 // ----------------------------------------------------------------------------------------- relations
 
-fn slot_of(schema: &Schema, type_name: &str, attr: &str) -> Result<usize, ApiErr> {
+pub(super) fn slot_of(schema: &Schema, type_name: &str, attr: &str) -> Result<usize, ApiErr> {
     ifc::attribute_slot(schema, type_name, attr)
         .map(|s| s.index)
         .map_err(|e| err("not_supported_for_format", format!("{type_name}.{attr}: {e}")))
 }
 
 /// Relationship entities of class `rel_class` that refer to `id` in slot `attr`.
-fn relations_of(
+pub(super) fn relations_of(
     m: &Model,
     schema: &Schema,
     id: ifc::EntityId,
@@ -939,7 +939,7 @@ fn relations_of(
 }
 
 /// Take `id` out of the list in slot `slot` of `rel`; the relationship goes when the list is empty.
-fn leave_list(m: &mut Model, schema: &Schema, rel: ifc::EntityId, slot: usize, id: ifc::EntityId) -> bool {
+pub(super) fn leave_list(m: &mut Model, schema: &Schema, rel: ifc::EntityId, slot: usize, id: ifc::EntityId) -> bool {
     let Some(IV::List(items)) = m.get(rel).and_then(|e| e.attributes.get(slot)).cloned() else {
         return false;
     };

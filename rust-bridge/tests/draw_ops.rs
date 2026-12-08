@@ -487,6 +487,20 @@ fn clone_makes_a_row_of_copies_and_never_copies_the_guid() {
 }
 
 #[test]
+fn dxf_clone_drops_skt_xdata() {
+    // what the file holds, not only what `get` says: the SKT record of the original is written once
+    let (_g, d) = setup();
+    let s = new_doc();
+    let l = add(s, "LINE", "0", json!({"start":[0,0],"end":[10,0]}));
+    edit(s, &l, "set_xdata_guid", json!({"guid":"BBBB-2222"}));
+    edit(s, &l, "clone", json!({"dx":0,"dy":5,"count":2}));
+    ok(json!({"op":"save","session":s,"file":"skt_clone.dxf"}));
+    let text = std::fs::read_to_string(d.join("skt_clone.dxf")).unwrap();
+    assert_eq!(text.matches("guid:BBBB-2222").count(), 1, "only the original carries the GlobalId");
+    close(s);
+}
+
+#[test]
 fn mirror_flips_about_a_line_with_or_without_the_original() {
     let (_g, _d) = setup();
     let s = new_doc();
@@ -683,6 +697,24 @@ fn pick_at_finds_the_nearest_of_every_kind() {
     assert!(pick(s, 40.0, 0.0, 2.0).is_empty());
     let (_, v) = ask(json!({"op":"pick_at","session":s,"x":1,"y":1}));
     assert_eq!(v["error"]["code"], "bad_args");
+    close(s);
+}
+
+#[test]
+fn pick_at_text() {
+    // the app asks the core for what its own picker misses: a TEXT or an MTEXT is found by its box
+    let (_g, _d) = setup();
+    let s = new_doc();
+    let t = add(s, "TEXT", "0", json!({"at":[300,0],"height":10,"text":"Room 12"}));
+    let m = add(s, "MTEXT", "0", json!({"at":[300,100],"height":10,"width":80,"text":"Two\\Plines"}));
+    let h = pick(s, 305.0, 5.0, 0.5);
+    assert_eq!((h.len(), h[0]["h"].as_str(), h[0]["ty"].as_str()), (1, Some(t.as_str()), Some("TEXT")), "{h:?}");
+    let h = pick(s, 305.0, 105.0, 0.5);
+    assert_eq!(h[0]["h"].as_str(), Some(m.as_str()), "{h:?}");
+    assert_eq!(h[0]["ty"].as_str(), Some("MTEXT"));
+    // the box of the answer is what the app highlights
+    assert!(h[0]["bbox"].as_array().is_some_and(|b| b.len() == 4), "{h:?}");
+    assert!(pick(s, 305.0, 50.0, 0.5).is_empty(), "between the two texts is nothing");
     close(s);
 }
 
@@ -1013,4 +1045,206 @@ fn the_shapes_of_the_live_drawing_are_what_the_core_adds() {
 
 fn ask_scene_prims(s: u64) -> usize {
     ok(json!({"op":"scene","session":s}))["prims"].as_array().unwrap().len()
+}
+
+// ------------------------------------------------------------------------- leader, blocks, measuring (T16)
+
+fn prims_of(s: u64, ty: &str) -> Vec<Value> {
+    scene(s)["prims"].as_array().unwrap().iter().filter(|p| p["ty"] == ty).cloned().collect()
+}
+
+fn measure(s: u64, h: &str) -> Value {
+    ok(json!({"op":"measure","session":s,"handle":h}))
+}
+
+fn is_about(v: &Value, want: f64) {
+    let have = v.as_f64().unwrap_or_else(|| panic!("not a number: {v}"));
+    assert!((have - want).abs() < 1e-6 * want.abs().max(1.0), "{have} is not {want}");
+}
+
+#[test]
+fn a_leader_is_a_path_with_an_arrow_and_a_note_that_survive_a_save() {
+    let (_g, _d) = setup();
+    let s = new_doc();
+    let d = ok(json!({"op":"add","session":s,"type":"LEADER","layer":"NOTES","params":{
+        "pts":[[0,0],[50,30],[80,30]],"text":"Column C1","height":5}}));
+    let h = d["h"].as_str().unwrap().to_string();
+    let note = d["annotation"].as_str().unwrap_or_else(|| panic!("no note in {d}")).to_string();
+    assert_ne!(h, note);
+    // two segments of the path, one arrow, one note
+    let leader: Vec<Value> = scene(s)["prims"].as_array().unwrap().iter().filter(|p| p["h"] == h.as_str()).cloned().collect();
+    assert_eq!(leader.len(), 3, "{leader:?}");
+    assert!(leader.iter().all(|p| p["ty"] == "LEADER"), "{leader:?}");
+    let texts = prims_of(s, "MTEXT");
+    assert_eq!(texts.len(), 1);
+    assert_eq!(texts[0]["h"], note.as_str());
+    assert_eq!(texts[0]["s"], "Column C1");
+    assert!(texts[0]["p"][0].as_f64().unwrap() > 80.0, "the note stands past the end of the path: {}", texts[0]);
+    assert_eq!(get(s, &h)["ty"], "LEADER");
+    // one undo step takes the leader and its note away together
+    ok(json!({"op":"undo","session":s}));
+    assert_eq!(prim_count(s), 0);
+    ok(json!({"op":"redo","session":s}));
+    assert_eq!(prim_count(s), 4);
+    // the file keeps both
+    save_dxf(s, "leader-note.dxf");
+    let r = open("leader-note.dxf");
+    assert_eq!(prim_count(r), 4);
+    assert_eq!(prims_of(r, "MTEXT").len(), 1);
+    assert_eq!(prims_of(r, "LEADER").len(), 3);
+    close(r);
+    close(s);
+}
+
+#[test]
+fn a_leader_without_a_note_and_the_leaders_that_are_refused() {
+    let (_g, _d) = setup();
+    let s = new_doc();
+    let d = ok(json!({"op":"add","session":s,"type":"LEADER","params":{"pts":[[0,0],[40,0]]}}));
+    assert!(d.get("annotation").is_none(), "{d}");
+    assert_eq!(prim_count(s), 2, "one segment and the arrow");
+    for bad in [
+        json!({"pts":[[0,0]]}),
+        json!({"pts":[[1,1],[1,1]]}),
+        json!({"pts":[[0,0],[1,1]],"height":0}),
+        json!({"text":"no path"}),
+    ] {
+        fail(json!({"op":"add","session":s,"type":"LEADER","params":bad}), 400, "bad_args");
+    }
+    assert_eq!(prim_count(s), 2, "a refused leader changes nothing");
+    close(s);
+}
+
+#[test]
+fn a_drawing_lists_its_blocks_and_takes_one_more_of_them() {
+    let (_g, _d) = setup();
+    let s = open("blocks.dxf");
+    let list = ok(json!({"op":"blocks","session":s}));
+    let rows = list["blocks"].as_array().unwrap();
+    assert!(!rows.is_empty(), "the file has blocks: {list}");
+    assert!(rows.iter().all(|b| !b["name"].as_str().unwrap().starts_with('*')), "{list}");
+    let name = rows[0]["name"].as_str().unwrap().to_string();
+    let inside = rows[0]["entities"].as_u64().unwrap() as usize;
+    assert!(inside > 0);
+    let before = prim_count(s);
+    let h = add(s, "INSERT", "0", json!({"block":name,"at":[1000,2000],"scale":2,"rot":90}));
+    assert!(prim_count(s) >= before + inside, "the new reference draws the block");
+    assert!(handles(s).iter().any(|x| x.starts_with(&format!("{h}/"))), "its parts carry the handle of the reference");
+    // a block that is not there is refused, and nothing changes
+    let n = prim_count(s);
+    fail(json!({"op":"add","session":s,"type":"INSERT","params":{"block":"NO SUCH BLOCK","at":[0,0]}}), 404, "not_found");
+    fail(json!({"op":"add","session":s,"type":"INSERT","params":{"block":name,"at":[0,0],"scale":0}}), 400, "bad_args");
+    assert_eq!(prim_count(s), n);
+    close(s);
+}
+
+#[test]
+fn entities_become_a_block_that_is_inserted_again_and_kept_in_the_file() {
+    let (_g, _d) = setup();
+    let s = new_doc();
+    assert_eq!(ok(json!({"op":"blocks","session":s}))["blocks"].as_array().unwrap().len(), 0);
+    let a = add(s, "LINE", "0", json!({"start":[100,100],"end":[200,100]}));
+    let b = add(s, "LINE", "0", json!({"start":[200,100],"end":[200,150]}));
+    let c = add(s, "CIRCLE", "0", json!({"center":[150,120],"radius":10}));
+    let made = ok(json!({"op":"edit","session":s,"action":"make_block","params":{"name":"Unit","handles":[a,b,c]}}));
+    assert_eq!(made["block"], "Unit", "{made}");
+    assert_eq!(made["deleted"].as_array().unwrap().len(), 3, "{made}");
+    let ins = made["created"][0].as_str().unwrap().to_string();
+    assert_eq!(prim_count(s), 3, "the picture is the same");
+    assert!(handles(s).iter().all(|x| x.starts_with(&format!("{ins}/"))), "{:?}", handles(s));
+    let list = ok(json!({"op":"blocks","session":s}));
+    assert_eq!((list["blocks"][0]["name"].as_str(), list["blocks"][0]["entities"].as_u64()), (Some("Unit"), Some(3)), "{list}");
+    // the shape is where it was: the first line is drawn from (100, 100) to (200, 100) again
+    let lines = prims_of(s, "LINE");
+    assert!(
+        lines.iter().any(|l| near(&l["p"], &[100.0, 100.0, 0.0, 200.0, 100.0, 0.0])),
+        "the block puts the line back where it was: {lines:?}"
+    );
+
+    add(s, "INSERT", "0", json!({"block":"Unit","at":[1000,0]}));
+    assert_eq!(prim_count(s), 6);
+    // the same name twice, and a name that is not one, are refused
+    let (a2, _) = (add(s, "POINT", "0", json!({"at":[0,0]})), 0);
+    for bad in ["Unit", "*Special", "a<b", ""] {
+        let (st, v) = ask(json!({"op":"edit","session":s,"action":"make_block","params":{"name":bad,"handles":[a2.clone()]}}));
+        assert_ne!(st, 200, "{bad:?}: {v}");
+    }
+    let (st, _) = ask(json!({"op":"edit","session":s,"action":"make_block","params":{"name":"Other","handles":["FFFFF"]}}));
+    assert_eq!(st, 404);
+
+    let file = save_dxf(s, "made-block.dxf");
+    assert!(file.exists());
+    let r = open("made-block.dxf");
+    let list = ok(json!({"op":"blocks","session":r}));
+    assert_eq!(list["blocks"][0]["name"], "Unit", "{list}");
+    assert_eq!(list["blocks"][0]["entities"], 3);
+    assert_eq!(prim_count(r), 7, "two references of the block and the point");
+    close(r);
+
+    // undo gives the three entities back and takes the block away
+    ok(json!({"op":"undo","session":s})); // the point
+    ok(json!({"op":"undo","session":s})); // the second reference
+    ok(json!({"op":"undo","session":s})); // make_block
+    assert_eq!(prim_count(s), 3);
+    assert_eq!(ok(json!({"op":"blocks","session":s}))["blocks"].as_array().unwrap().len(), 0);
+    assert_eq!(class_count(s, "LINE"), 2);
+    close(s);
+}
+
+#[test]
+fn measuring_gives_length_perimeter_and_area_in_drawing_units() {
+    let (_g, _d) = setup();
+    let s = new_doc();
+    let line = add(s, "LINE", "0", json!({"start":[0,0],"end":[3,4]}));
+    let m = measure(s, &line);
+    is_about(&m["length"], 5.0);
+    assert_eq!(m["units"], "Millimeters");
+
+    let rect = add(s, "RECT", "0", json!({"p1":[0,0],"p2":[100,50]}));
+    let m = measure(s, &rect);
+    is_about(&m["perimeter"], 300.0);
+    is_about(&m["area"], 5000.0);
+    assert_eq!(m["closed"], true);
+
+    let circle = add(s, "CIRCLE", "0", json!({"center":[0,0],"radius":10}));
+    let m = measure(s, &circle);
+    is_about(&m["perimeter"], 2.0 * std::f64::consts::PI * 10.0);
+    is_about(&m["area"], std::f64::consts::PI * 100.0);
+
+    // a closed polyline whose first side is a half circle (bulge 1) over a diameter of 10
+    let half = add(s, "LWPOLYLINE", "0", json!({"pts":[[0,0,1],[10,0]],"closed":true}));
+    let m = measure(s, &half);
+    is_about(&m["area"], std::f64::consts::PI * 25.0 / 2.0);
+    is_about(&m["perimeter"], std::f64::consts::PI * 5.0 + 10.0);
+    // the other way round (bulge -1) is the same half circle on the other side: the same numbers
+    let other = add(s, "LWPOLYLINE", "0", json!({"pts":[[0,0,-1],[10,0]],"closed":true}));
+    is_about(&measure(s, &other)["area"], std::f64::consts::PI * 25.0 / 2.0);
+
+    // an open polyline has a length, and says what it would enclose if it were closed
+    let open_pl = add(s, "LWPOLYLINE", "0", json!({"pts":[[0,0],[10,0],[10,10]],"closed":false}));
+    let m = measure(s, &open_pl);
+    is_about(&m["length"], 20.0);
+    is_about(&m["area_if_closed"], 50.0);
+    assert!(m.get("area").is_none(), "{m}");
+
+    let arc = add(s, "ARC", "0", json!({"center":[0,0],"radius":10,"a0":0,"a1":90}));
+    is_about(&measure(s, &arc)["length"], std::f64::consts::PI * 5.0);
+
+    let ell = add(s, "ELLIPSE", "0", json!({"center":[0,0],"major":[10,0],"ratio":0.5}));
+    is_about(&measure(s, &ell)["area"], std::f64::consts::PI * 10.0 * 5.0);
+
+    let text = add(s, "TEXT", "0", json!({"at":[0,0],"height":5,"text":"x"}));
+    fail(json!({"op":"measure","session":s,"handle":text}), 422, "not_supported_for_format");
+    fail(json!({"op":"measure","session":s,"handle":"FFFFF"}), 404, "not_found");
+    fail(json!({"op":"measure","session":s}), 400, "bad_args");
+    close(s);
+}
+
+#[test]
+fn blocks_and_measuring_are_for_drawings() {
+    let (_g, _d) = setup();
+    let s = open("fzk.ifc");
+    fail(json!({"op":"blocks","session":s}), 422, "not_supported_for_format");
+    fail(json!({"op":"measure","session":s,"handle":"1"}), 422, "not_supported_for_format");
+    close(s);
 }

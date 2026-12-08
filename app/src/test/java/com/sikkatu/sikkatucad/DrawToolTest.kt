@@ -71,6 +71,14 @@ class DrawToolTest {
         "dimension_left" -> tool("DIMENSION").also { tap(it, 0.0, 0.0); tap(it, 10.0, 0.0); tap(it, 5.0, 3.0) }
         "dimension_right" -> tool("DIMENSION").also { tap(it, 0.0, 0.0); tap(it, 10.0, 0.0); tap(it, 5.0, -3.0) }
         "line_typed" -> tool("LINE").also { assertTrue(it.set("len", "100")); assertTrue(it.set("ang", "90")) }
+        "circle_2p" -> tool("CIRCLE2P").also { tap(it, 0.0, 0.0); tap(it, 40.0, 0.0) }
+        "circle_3p" -> tool("CIRCLE3P").also { tap(it, 10.0, 0.0); tap(it, 0.0, 10.0); tap(it, -10.0, 0.0) }
+        "arc_3p_over_the_top" -> tool("ARC3P").also { tap(it, 10.0, 0.0); tap(it, 0.0, 10.0); tap(it, -10.0, 0.0) }
+        "arc_3p_under_the_bottom" -> tool("ARC3P").also { tap(it, 10.0, 0.0); tap(it, 0.0, -10.0); tap(it, -10.0, 0.0) }
+        "leader_with_a_note" -> tool("LEADER").also {
+            tap(it, 0.0, 0.0); tap(it, 30.0, 20.0); tap(it, 60.0, 20.0)
+            assertTrue(it.set("text", "A1")); assertTrue(it.set("height", "5"))
+        }
         else -> error(name)
     }
 
@@ -247,5 +255,136 @@ class DrawToolTest {
         t.undoPoint()
         t.undoPoint() // nothing left: no failure
         assertTrue(t.points.isEmpty())
+    }
+
+    // ---------------------------------------------------------------------------------------- T16: the new tools
+
+    @Test
+    fun aCircleByTwoPointsHasThePointsForItsDiameter() {
+        val t = tool("CIRCLE2P")
+        assertEquals("CIRCLE", t.type)
+        assertEquals(Prompt.START, t.prompt())
+        tap(t, 0.0, 0.0)
+        assertEquals(Prompt.END, t.prompt())
+        tap(t, 40.0, 0.0)
+        assertEquals("R 20", t.liveLabel())
+        assertEquals(listOf("p1", "p2", "radius", "layer"), t.fields().map { it.key })
+        assertEquals("20", t.fields().first { it.key == "radius" }.value)
+        // the radius typed in keeps the middle and the direction of the diameter
+        assertTrue(t.set("radius", "5"))
+        assertEquals(5.0, t.params()!!.getDouble("radius"), 1e-9)
+        assertEquals(20.0, t.params()!!.getJSONArray("center").getDouble(0), 1e-9)
+        assertFalse(t.set("radius", "0"))
+        assertTrue(t.preview().any { it is Prim.Circle })
+    }
+
+    @Test
+    fun aThreePointCircleOrArcRefusesThreePointsOnALine() {
+        for (kind in listOf("CIRCLE3P", "ARC3P")) {
+            val t = tool(kind)
+            tap(t, 0.0, 0.0); tap(t, 5.0, 5.0)
+            assertEquals("$kind", Prompt.THIRD, t.prompt())
+            tap(t, 10.0, 10.0)
+            assertNull(kind, t.params())
+            assertFalse(kind, t.canConfirm())
+            assertTrue("a line of points is still drawn", t.preview().isNotEmpty())
+            // a third point off the line makes it
+            assertTrue(t.set("p3", "10, 0"))
+            assertNotNull(kind, t.params())
+        }
+    }
+
+    @Test
+    fun aLeaderHasAnArrowAnAPathAndANote() {
+        val t = tool("LEADER")
+        assertEquals(Prompt.ARROW, t.prompt())
+        tap(t, 0.0, 0.0)
+        assertEquals(Prompt.NEXT_POINT, t.prompt())
+        assertFalse(t.canConfirm())
+        tap(t, 30.0, 20.0)
+        assertTrue(t.canConfirm())
+        assertTrue(t.set("text", "Column"))
+        assertTrue(t.set("height", "4"))
+        val prims = t.preview()
+        assertTrue("the path", prims.any { it is Prim.Poly && !it.closed && it.points.size == 2 })
+        assertTrue("the arrow", prims.any { it is Prim.Poly && it.closed && it.points.size == 3 })
+        assertTrue("the note", prims.any { it is Prim.Text && it.text == "Column" })
+        val p = t.params()!!
+        assertEquals("Column", p.getString("text"))
+        assertEquals(4.0, p.getDouble("height"), 0.0)
+        assertEquals(2, p.getJSONArray("pts").length())
+        // a note that is only blanks is no note
+        assertTrue(t.set("text", "  "))
+        assertFalse(t.params()!!.has("text"))
+        // two points on the same spot are no path
+        assertTrue(t.set("last", "0, 0"))
+        assertNull(t.params())
+        // the arrow end is moved by its number
+        assertTrue(t.set("start", "-5, -5"))
+        assertNotNull(t.params())
+    }
+
+    @Test
+    fun aBlockIsPlacedAtAPointOnceItHasAName() {
+        val t = tool("BLOCK")
+        assertEquals("INSERT", t.type)
+        assertEquals(Prompt.POSITION, t.prompt())
+        tap(t, 12.0, 34.0)
+        assertFalse("no block named yet", t.canConfirm())
+        assertTrue(t.set("block", " Unit "))
+        assertFalse(t.set("scale", "0"))
+        assertTrue(t.set("scale", "2"))
+        assertTrue(t.set("rot", "90"))
+        val p = t.params()!!
+        assertEquals("Unit", p.getString("block"))
+        assertEquals(2.0, p.getDouble("scale"), 0.0)
+        assertEquals(90.0, p.getDouble("rot"), 0.0)
+        assertEquals(12.0, p.getJSONArray("at").getDouble(0), 0.0)
+        assertEquals(listOf("at", "block", "scale", "rot", "layer"), t.fields().map { it.key })
+    }
+
+    @Test
+    fun theSmartPenTakesAStrokeForAShapeAndUndoTakesItBack() {
+        val t = tool("SMARTPEN")
+        assertTrue(t.freehand)
+        assertEquals(Prompt.STROKE, t.prompt())
+        assertFalse(t.started)
+        assertFalse(t.canConfirm())
+        // a circle drawn with the finger: down, many moves, up
+        val c = Point2(100.0, 100.0)
+        val ring = (0..60).map {
+            val a = Math.toRadians(370.0 * it / 60)
+            Point2(c.x + (40.0 + 1.2 * Math.sin(it * 12.9898)) * Math.cos(a), c.y + (40.0 + 1.2 * Math.sin(it * 12.9898)) * Math.sin(a))
+        }
+        t.down(ring.first(), 5.0)
+        for (p in ring.drop(1)) t.move(p, 1.0)
+        assertTrue("the stroke is shown while the finger draws", t.preview().single() is Prim.Poly)
+        assertNull("nothing is decided before the finger lifts", t.recognized)
+        t.up(ring.last())
+        assertEquals("CIRCLE", t.type)
+        assertTrue(t.complete)
+        assertTrue(t.started)
+        assertEquals(Prompt.CONFIRM, t.prompt())
+        assertTrue(t.preview().single() is Prim.Circle)
+        assertEquals(40.0, t.params()!!.getDouble("radius"), 3.0)
+        // a tap afterwards changes nothing; a new stroke replaces the shape
+        t.down(Point2(0.0, 0.0), 5.0)
+        t.up(Point2(0.0, 0.0))
+        assertEquals("CIRCLE", t.type)
+        t.down(Point2(0.0, 0.0), 5.0)
+        for (i in 1..30) t.move(Point2(i * 4.0, i * 2.0), 1.0)
+        t.up(Point2(120.0, 60.0))
+        assertEquals("LINE", t.type)
+        // a second finger is a zoom: the stroke is dropped, the shape stays
+        t.down(Point2(0.0, 0.0), 5.0)
+        t.move(Point2(50.0, 50.0), 1.0)
+        t.cancelTouch()
+        assertEquals("LINE", t.type)
+        t.undoPoint()
+        assertNull(t.recognized)
+        assertFalse(t.started)
+        assertNull(t.params())
+        assertTrue("typing a number into a free stroke is refused", !t.set("len", "5"))
+        assertTrue(t.set("layer", "NOTES"))
     }
 }

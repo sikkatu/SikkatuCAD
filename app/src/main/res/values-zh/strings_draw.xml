@@ -46,4 +46,10 @@
     <string name="tip_draw_undo">去掉最后一个点</string>
     <string name="tip_draw_cancel">停止绘制，不添加</string>
     <string name="tip_draw_numbers">图形的精确数值：输入即可修改</string>
+    <string name="dr_f_p3">点 3</string>
+    <string name="dr_f_block">块</string>
+    <string name="dr_f_scale">比例</string>
+    <string name="dr_p_THIRD">点击第三个点</string>
+    <string name="dr_p_ARROW">点击箭头指向的位置</string>
+    <string name="dr_p_STROKE">用手指画出形状</string>
 </resources>

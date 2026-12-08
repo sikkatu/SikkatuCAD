@@ -18,6 +18,8 @@ jobs:
             echo "$missing"
             exit 1
           fi
+      - name: Fastlane metadata for the release (a changelog for every versionCode)
+        run: python3 tools/check_fdroid_metadata.py --release
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -46,6 +48,15 @@ jobs:
 
       - name: Build Rust bridge for Android
         run: cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
+
+      - name: JNI symbols of the library are the ones the app binds to
+        run: |
+          ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
+          nm="$(ls "$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-nm | head -1)"
+          "$nm" -D --defined-only app/src/main/jniLibs/arm64-v8a/libcadbridge.so \
+            | awk '$3 ~ /^Java_/ { print $3 }' | LC_ALL=C sort > /tmp/jni_symbols.txt
+          cat /tmp/jni_symbols.txt
+          diff -u rust-bridge/tests/golden/jni_symbols.txt /tmp/jni_symbols.txt
 
       - name: Link the IFC probe for Android and report native sizes
         run: |

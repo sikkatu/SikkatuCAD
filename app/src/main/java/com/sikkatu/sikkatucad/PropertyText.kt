@@ -77,6 +77,31 @@ object PropertyText {
         return Panel(name ?: cls ?: "?", if (name != null) cls ?: "" else "", rows)
     }
 
+    /**
+     * True when the element is pinned in the SIKKATU project: its property set `SKT_Element` says `locked` = true.
+     * A program that owns the element will not take a change of it back, so the editor warns first.
+     */
+    fun isLocked(get: JSONObject): Boolean {
+        val sets = get.optJSONArray("property_sets") ?: return false
+        for (i in 0 until sets.length()) {
+            val s = sets.optJSONObject(i) ?: continue
+            if (text(s, "name") != "SKT_Element") continue
+            val props = s.optJSONArray("properties") ?: continue
+            for (k in 0 until props.length()) {
+                val p = props.optJSONObject(k) ?: continue
+                if (text(p, "name") != "locked") continue
+                val v = (p.opt("value") as? JSONObject)?.opt("value")
+                val on = when (v) {
+                    is Boolean -> v
+                    is String -> v.equals("true", true) || v == ".T." || v.equals("TRUE", true)
+                    else -> false
+                }
+                if (on) return true
+            }
+        }
+        return false
+    }
+
     /** Drawings have no properties in phase 4B: the handle is all there is. */
     fun fromHandle(handle: String, l: Labels): Panel =
         Panel(handle, "", listOf(Row.Section(l.identity), Row.Item(l.handle, handle)))
