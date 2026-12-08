@@ -4,25 +4,56 @@
 
 ![SikkatuCAD](docs/readme-image.jpg)
 
-Mobile CAD drawing text editor and viewer for Android. Works with **DXF** and **DWG** drawings and shows **IFC** models in 3D.
+CAD and BIM editor for Android. Opens, draws and edits **DXF**, **DWG** and **IFC** files: select an object by tap, change it, add new ones, undo, save.
+It also has a local API, so an AI agent on the same device can edit the file you have open.
 Interface: English / Russian / Chinese.
 
 ## Features
 
-- **Open and view** DXF / DWG construction drawings (facades, plans, sections);
-- **Open and view IFC models in 3D** (read-only): orbit, pan and zoom, fit view ("All"), section by height, tap an element to see its properties;
-- **Agent-friendly inspection**: element properties are shown as clean structured text, equally readable by a human and by an AI agent;
+### Drawings (DXF / DWG)
+
+- **Open and view** construction drawings (facades, plans, sections), 2D and 3D;
+- **Select** an object by tap and see its properties (layer, colour, linetype, lineweight, geometry);
+- **Edit**: move, rotate, scale, copy (also as a row of copies), mirror, explode, delete;
+  change layer, colour, linetype and lineweight; edit text; edit coordinates, radius, angles and polyline vertices;
+- **Draw** (live: the shape is previewed under your finger before it is added): line, polyline, rectangle,
+  polygon, circle, arc, ellipse, text, multiline text, point, dimension; exact coordinates and sizes are typed
+  in the **Numbers** panel;
+- **Start a new drawing** — it is a real `.dxf` file in `Drawings/` (shows up in Files → Recent, auto-saved as you draw);
+- **Layers**: create, show / hide, freeze, change colour, delete an empty layer;
 - **Translate text labels** (TEXT / MTEXT / ATTRIB) between **any languages** (add any target languages in the panel):
   export texts to JSON → translate → import back into the drawing;
-- **Save** edited drawings as DXF (reliable) or DWG (experimental);
-- Measurements: distance, angle, area; auto-dimensioning;
-- Geometry editing: line, rectangle, circle, arc, polyline, text;
-- Layer control, PNG view export.
+- Measurements: distance, angle, area; auto-dimensioning; PNG view export;
+- **Undo / redo** and **save** as DXF (reliable) or DWG (experimental).
+- **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
+  the full README is readable in the app (EN / RU / ZH).
+### IFC models
+
+- **Open and view in 3D** (OpenGL ES 3.0): orbit, pan and zoom, fit view ("All"), section by height, tap an element to see its properties;
+- **Edit**: change attributes and properties, move, rotate, copy, delete, change the type (for example IfcWall → IfcWallStandardCase), assign to a storey;
+- **Add**: storeys, walls, slabs, columns, beams, openings, doors and windows;
+- **Undo / redo** and **save** as IFC.
+
+### For AI agents
+
+- **Optional API for AI agents** (off by default): an agent in Termux or PRoot, a script or `adb` can read, search, measure, render and **edit**
+  IFC models and drawings, both files and the document you have open in the app. The API is JSON over the `cadtool` command line,
+  an Intent or HTTP on `127.0.0.1`, with a token. There is no built-in MCP server: the API is plain JSON and
+  is described in [docs/API.md](docs/API.md).
+
+```bash
+cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
+cadtool call plan.dxf '{"op":"bbox"}'
+```
 
 ## Privacy
 
 The app **does not send anything to the internet**. All drawing operations run locally on the device.
 You can verify this yourself — the full source code is in this repository.
+
+The app declares the `INTERNET` permission for one reason: the optional **API for agents** (off by default,
+see [docs/API.md](docs/API.md)) listens on `127.0.0.1`, and Android allows even that only with this permission.
+The app makes no outgoing connection, and the server cannot be reached from the network.
 
 ## Building
 

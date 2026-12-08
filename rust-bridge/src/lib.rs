@@ -12,6 +12,10 @@ pub mod scene;
 pub mod scene_build;
 pub mod scene_emit;
 pub mod view;
+// Phase 5: the one global entry (sessions by name, HTTP-style status) that the CLI, Intent and HTTP transports use.
+pub mod api_global;
+mod edit;
+mod draw_ops;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -33,6 +37,58 @@ enum Doc {
 struct Session {
     doc: Doc,
     source_format: &'static str, // "dwg" | "dxf" | "ifc"
+    /// Where it was opened from, and the file's (length, mtime ms) then: a changed file is opened afresh.
+    path: String,
+    stamp: (u64, u128),
+    /// Opened through the global API (`api_global`), not by the app's own screen.
+    api: bool,
+    /// Opened by a request that named a file (not by `open`): the oldest of these is dropped when the cap is hit.
+    auto: bool,
+    /// Logical clock of the last use.
+    used: u64,
+    /// Phase 6: revision counter and undo/redo history of this session (`edit.rs`).
+    edit: edit::EditState,
+}
+
+/// A session over a drawing that has no file yet (`new_dxf`). Its `saved_rev` is `None`: it holds nothing a file has.
+pub(crate) fn new_cad_session(doc: CadDocument) -> u64 {
+    let id = {
+        let mut next = NEXT_ID.lock().unwrap_or_else(|e| e.into_inner());
+        let id = *next;
+        *next += 1;
+        id
+    };
+    let used = tick();
+    let mut edit = edit::EditState::default();
+    edit.mark_unsaved();
+    with_sessions(|m| {
+        m.insert(id, Session { doc: Doc::Cad(doc), source_format: "dxf", path: String::new(), stamp: (0, 0), api: false, auto: false, used, edit });
+    });
+    id
+}
+
+/// (length, mtime in ms) of a file; `(0, 0)` when it cannot be read.
+fn file_stamp(path: &str) -> (u64, u128) {
+    match std::fs::metadata(path) {
+        Ok(m) => {
+            let t = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            (m.len(), t)
+        }
+        Err(_) => (0, 0),
+    }
+}
+
+static CLOCK: Mutex<u64> = Mutex::new(0);
+
+fn tick() -> u64 {
+    let mut c = CLOCK.lock().unwrap_or_else(|e| e.into_inner());
+    *c += 1;
+    *c
 }
 
 const NOT_A_DRAWING: &str = "not a drawing";
@@ -127,7 +183,43 @@ pub(crate) fn normalize_dxf_bytes(bytes: Vec<u8>) -> Vec<u8> {
 pub extern "C" fn cb_open(path: *const c_char) -> *mut c_char {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<String, String> {
         let path = cstr_to_string(path)?;
-        let bytes = std::fs::read(&path).map_err(|e| format!("read: {e}"))?;
+        open_path(&path).map(|id| id.to_string())
+    }));
+    match result {
+        Ok(Ok(id)) => CString::new(id).unwrap().into_raw(),
+        Ok(Err(msg)) => make_err(&msg),
+        Err(_) => make_err("panic in cb_open"),
+    }
+}
+
+/// Parse a DWG or DXF from memory (what `open_path` does for a drawing; `edit.rs` reads a saved file back with it).
+pub(crate) fn read_cad_bytes(bytes: Vec<u8>, is_dwg: bool) -> Result<CadDocument, String> {
+    if is_dwg {
+        let cursor = std::io::Cursor::new(bytes.as_slice());
+        let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::default());
+        Ok(match reader.read() {
+            Ok(d) => d,
+            Err(_) => {
+                let cursor = std::io::Cursor::new(bytes.as_slice());
+                let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::failsafe());
+                reader.read().map_err(|e| format!("dwg: {e}"))?
+            }
+        })
+    } else {
+        // D0: BOM / UTF-16 text DXF -> plain UTF-8 before acadrust sees it.
+        let cursor = std::io::Cursor::new(normalize_dxf_bytes(bytes));
+        DxfReader::from_reader(cursor)
+            .map_err(|e| format!("dxf open: {e}"))?
+            .read()
+            .map_err(|e| format!("dxf: {e}"))
+    }
+}
+
+/// The body of `cb_open` as a Rust function (the global API uses it too): read, recognise by content, register.
+pub(crate) fn open_path(path: &str) -> Result<u64, String> {
+    {
+        let bytes = std::fs::read(path).map_err(|e| format!("read: {e}"))?;
+        let stamp = file_stamp(path);
         // 6.3: the format is decided by content, not by file name. ISO-10303-21
         // in the first bytes = IFC (STEP); "AC" = DWG; anything else = DXF.
         if let Some(why) = ifc_doc::unsupported_ifc_container(&bytes) {
@@ -137,26 +229,8 @@ pub extern "C" fn cb_open(path: *const c_char) -> *mut c_char {
         let is_dwg = !is_ifc && bytes.len() >= 6 && &bytes[..2] == b"AC";
         let doc = if is_ifc {
             Doc::Ifc(Box::new(ifc_doc::IfcDoc::open(bytes)?))
-        } else if is_dwg {
-            let cursor = std::io::Cursor::new(bytes.as_slice());
-            let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::default());
-            Doc::Cad(match reader.read() {
-                Ok(d) => d,
-                Err(_) => {
-                    let cursor = std::io::Cursor::new(bytes.as_slice());
-                    let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::failsafe());
-                    reader.read().map_err(|e| format!("dwg: {e}"))?
-                }
-            })
         } else {
-            // D0: BOM / UTF-16 text DXF -> plain UTF-8 before acadrust sees it.
-            let cursor = std::io::Cursor::new(normalize_dxf_bytes(bytes));
-            Doc::Cad(
-                DxfReader::from_reader(cursor)
-                    .map_err(|e| format!("dxf open: {e}"))?
-                    .read()
-                    .map_err(|e| format!("dxf: {e}"))?,
-            )
+            Doc::Cad(read_cad_bytes(bytes, is_dwg)?)
         };
         let source_format = if is_ifc {
             "ifc"
@@ -171,15 +245,12 @@ pub extern "C" fn cb_open(path: *const c_char) -> *mut c_char {
             *next += 1;
             id
         };
+        let used = tick();
+        let path = path.to_string();
         with_sessions(|m| {
-            m.insert(id, Session { doc, source_format });
+            m.insert(id, Session { doc, source_format, path, stamp, api: false, auto: false, used, edit: edit::EditState::default() });
         });
-        Ok(id.to_string())
-    }));
-    match result {
-        Ok(Ok(id)) => CString::new(id).unwrap().into_raw(),
-        Ok(Err(msg)) => make_err(&msg),
-        Err(_) => make_err("panic in cb_open"),
+        Ok(id)
     }
 }
 
@@ -357,24 +428,29 @@ fn normalize_blocks(doc: &mut CadDocument) {
         }
     }
 }
+/// Write a drawing as DXF or DWG (what `cb_save_*` and the API ops `save_as_*` do).
+pub(crate) fn save_drawing(doc: &mut CadDocument, path: &str, as_dwg: bool) -> Result<(), String> {
+    normalize_blocks(doc);
+    if as_dwg {
+        // Keep the source DWG version so raw blobs stay compatible.
+        let version = doc.version;
+        doc.dwg_source_version = Some(version);
+        DwgWriter::write_to_file(path, doc).map_err(|e| format!("dwg write: {e}"))?;
+    } else {
+        DxfWriter::new(doc)
+            .write_to_file(path)
+            .map_err(|e| format!("dxf write: {e}"))?;
+    }
+    Ok(())
+}
+
 fn save_impl(session_id: u64, path: *const c_char, as_dwg: bool) -> *mut c_char {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<String, String> {
         let path = cstr_to_string(path)?;
         with_sessions(|m| {
             let sess = m.get_mut(&session_id).ok_or_else(|| "no session".to_string())?;
             let doc = sess.cad_mut()?;
-            normalize_blocks(doc);
-            if as_dwg {
-                // Keep the source DWG version so raw blobs stay compatible.
-                let version = doc.version;
-                doc.dwg_source_version = Some(version);
-                DwgWriter::write_to_file(&path, doc)
-                    .map_err(|e| format!("dwg write: {e}"))?;
-            } else {
-                DxfWriter::new(doc)
-                    .write_to_file(&path)
-                    .map_err(|e| format!("dxf write: {e}"))?;
-            }
+            save_drawing(doc, &path, as_dwg)?;
             Ok("OK".to_string())
         })
     }));
@@ -475,10 +551,8 @@ pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_cha
                         format!("unknown session {session_id}"),
                     )
                 })?;
-            match &session.doc {
-                Doc::Cad(doc) => api::dispatch(&req, session_id, doc),
-                Doc::Ifc(doc) => doc.dispatch(&req, session_id),
-            }
+            // JNI and cadtool are trusted callers: absolute `path` in save ops is allowed here.
+            api_global::run_op(session, session_id, &req, true)
         })
     }));
     // Response envelope (spec 5.2): {"ok":true,"data":...} or

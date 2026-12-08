@@ -29,6 +29,10 @@ import kotlin.math.tan
 /** H3: pinch-zoom ceiling (was 20f; too low for drawings in millimetres on a tablet). */
 private const val MAX_ZOOM = 100f
 
+/** Live drawing: a finger this near (dp) to a placed point takes it, a finger that goes this far (dp) is dragging. */
+private const val GRAB_DP = 28f
+private const val SLOP_DP = 10f
+
 class DxfCanvasView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -39,6 +43,8 @@ class DxfCanvasView @JvmOverloads constructor(
         fun onSelectionChanged(selection: GeometrySelection?)
         /** Called on a tap on empty drawing area with model coordinates. */
         fun onCanvasTap(x: Double, y: Double) {}
+        /** Live drawing: the shape changed (a finger placed or moved a point); the numbers and buttons follow it. */
+        fun onDrawChanged() {}
     }
 
     private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -107,6 +113,23 @@ class DxfCanvasView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    /** The shape being drawn: dashed, bright; its placed points are white dots. */
+    private val toolPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#ffd54a")
+        strokeWidth = 3.5f
+        style = Paint.Style.STROKE
+        pathEffect = DashPathEffect(floatArrayOf(16f, 9f), 0f)
+    }
+    private val toolDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.FILL
+    }
+    private val toolRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#ffd54a")
+        strokeWidth = 3f
+        style = Paint.Style.STROKE
+    }
+
     private val scaleDetector = ScaleGestureDetector(context, ScaleListener())
     private val gestureDetector = GestureDetector(context, GestureListener())
 
@@ -134,13 +157,31 @@ class DxfCanvasView @JvmOverloads constructor(
     private var touchDownY = 0f
     var listener: Listener? = null
 
-    fun setDocument(document: DxfDocument) {
+    /** The shape that a finger is drawing now (null: the canvas selects and measures as before). */
+    private var drawTool: DrawTool? = null
+    private var drawMultiTouch = false
+    private var lastFocusX = 0f
+    private var lastFocusY = 0f
+
+    /**
+     * The area of the drawing that the screen shows. Null: the drawing's own (`viewBounds` or `bounds`). After an edit it
+     * stays what it was, so zooming in on a corner and adding objects there does not throw the view back to the whole.
+     */
+    private var frame: RectBounds? = null
+
+    /** [keepView]: the same drawing after an edit: keep the zoom, the move and the area on the screen. */
+    fun setDocument(document: DxfDocument, keepView: Boolean = false) {
+        val kept = if (keepView) this.document?.let { frame ?: activeBounds(it) } else null
         this.document = document
-        fitAll = false
         hiddenLayers = emptySet()
         selectedGeometry = null
         clearMeasurement()
-        resetViewport()
+        if (kept != null) {
+            frame = kept
+        } else {
+            fitAll = false
+            resetViewport()
+        }
         invalidate()
     }
 
@@ -378,6 +419,7 @@ class DxfCanvasView @JvmOverloads constructor(
         drawSnapOverlay(canvas, viewBounds, baseScale)
         drawDimensionOverlay(canvas, viewBounds, baseScale)
         drawMeasureOverlay(canvas, viewBounds, baseScale)
+        drawToolOverlay(canvas, viewBounds, baseScale)
     }
 
     private fun isPdfTextEntity(document: DxfDocument, entity: DxfText): Boolean {
@@ -386,6 +428,7 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        drawTool?.let { return handleDrawTouch(it, event) }
         scaleDetector.onTouchEvent(event)
         gestureDetector.onTouchEvent(event)
         when (event.actionMasked) {
@@ -466,6 +509,201 @@ class DxfCanvasView @JvmOverloads constructor(
         return true
     }
 
+    // ---- live drawing: a finger places the points of a shape, the shape follows the finger
+
+    /** Start drawing [tool]: from now on a finger draws; two fingers still zoom and move the sheet. */
+    fun startDraw(tool: DrawTool) {
+        drawTool = tool
+        drawMultiTouch = false
+        selectedGeometry = null
+        setMeasureMode(MeasureMode.NONE)
+        invalidate()
+    }
+
+    fun stopDraw() {
+        drawTool = null
+        drawMultiTouch = false
+        snapPreview = null
+        invalidate()
+    }
+
+    val isDrawing: Boolean get() = drawTool != null
+
+    /** The shape was changed from outside (a number was typed): draw it again. */
+    fun redrawTool() = invalidate()
+
+    /** Where a shape that is typed in starts: the middle of the visible sheet, in drawing units. */
+    fun viewCenter(): Point2 = screenToModel(width / 2f, height / 2f)
+
+    /** About a fifth of the visible width in drawing units, rounded to 1, 2 or 5 times a power of ten. */
+    fun niceSpan(): Double {
+        val raw = pxToModel(width / 5f)
+        if (!raw.isFinite() || raw <= 0.0) return 100.0
+        val pow = Math.pow(10.0, Math.floor(Math.log10(raw)))
+        val m = raw / pow
+        return pow * when {
+            m < 1.5 -> 1.0
+            m < 3.5 -> 2.0
+            m < 7.5 -> 5.0
+            else -> 10.0
+        }
+    }
+
+    private fun pxToModel(px: Float): Double {
+        val doc = document ?: return px.toDouble()
+        return px / (baseScale(activeBounds(doc)) * zoom)
+    }
+
+    private fun snapDrawPoint(x: Float, y: Float): SnapPreview = snapMeasurementPoint(screenToModel(x, y))
+
+    private fun focusOf(event: MotionEvent, skip: Int = -1): Pair<Float, Float> {
+        var sx = 0f
+        var sy = 0f
+        var n = 0
+        for (i in 0 until event.pointerCount) {
+            if (i == skip) continue
+            sx += event.getX(i)
+            sy += event.getY(i)
+            n++
+        }
+        return if (n == 0) Pair(event.x, event.y) else Pair(sx / n, sy / n)
+    }
+
+    private fun handleDrawTouch(tool: DrawTool, event: MotionEvent): Boolean {
+        scaleDetector.onTouchEvent(event)
+        val density = resources.displayMetrics.density
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                drawMultiTouch = false
+                val snap = snapDrawPoint(event.x, event.y)
+                snapPreview = snap
+                tool.down(snap.point, pxToModel(GRAB_DP * density))
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // a second finger: this is a zoom or a move of the sheet, not a point
+                drawMultiTouch = true
+                tool.cancelTouch()
+                snapPreview = null
+                val f = focusOf(event)
+                lastFocusX = f.first
+                lastFocusY = f.second
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (drawMultiTouch || event.pointerCount > 1 || scaleDetector.isInProgress) {
+                    // a pinch keeps its focus under the fingers by itself; fingers that only slide move the sheet
+                    val f = focusOf(event)
+                    val doc = document
+                    if (doc != null && !scaleDetector.isInProgress) {
+                        panX += f.first - lastFocusX
+                        panY += f.second - lastFocusY
+                        val bounds = activeBounds(doc)
+                        clampPan(bounds, baseScale(bounds))
+                    }
+                    lastFocusX = f.first
+                    lastFocusY = f.second
+                } else {
+                    val snap = snapDrawPoint(event.x, event.y)
+                    snapPreview = snap
+                    tool.move(snap.point, pxToModel(SLOP_DP * density))
+                }
+            }
+
+            MotionEvent.ACTION_POINTER_UP -> {
+                drawMultiTouch = true
+                val f = focusOf(event, skip = event.actionIndex)
+                lastFocusX = f.first
+                lastFocusY = f.second
+            }
+
+            MotionEvent.ACTION_UP -> {
+                if (!drawMultiTouch) {
+                    tool.up(snapDrawPoint(event.x, event.y).point)
+                }
+                drawMultiTouch = false
+                snapPreview = null
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                tool.cancelTouch()
+                drawMultiTouch = false
+                snapPreview = null
+            }
+        }
+        listener?.onDrawChanged()
+        invalidate()
+        return true
+    }
+
+    private fun drawToolOverlay(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
+        val tool = drawTool ?: return
+        for (prim in tool.preview()) {
+            when (prim) {
+                is DrawTool.Prim.Poly -> {
+                    val path = Path()
+                    prim.points.forEachIndexed { i, p ->
+                        val m = mapPoint(p, bounds, baseScale)
+                        if (i == 0) path.moveTo(m.first, m.second) else path.lineTo(m.first, m.second)
+                    }
+                    if (prim.closed) path.close()
+                    canvas.drawPath(path, toolPaint)
+                }
+
+                is DrawTool.Prim.Circle -> {
+                    val c = mapPoint(prim.center, bounds, baseScale)
+                    canvas.drawCircle(c.first, c.second, (prim.radius * baseScale * zoom).toFloat(), toolPaint)
+                }
+
+                is DrawTool.Prim.Arc -> {
+                    val c = mapPoint(prim.center, bounds, baseScale)
+                    val r = (prim.radius * baseScale * zoom).toFloat()
+                    val rect = RectF(c.first - r, c.second - r, c.first + r, c.second + r)
+                    canvas.drawArc(
+                        rect,
+                        cadAngleToCanvasAngle(prim.a0).toFloat(),
+                        cadSweepToCanvasSweep(prim.a1 - prim.a0).toFloat(),
+                        false,
+                        toolPaint
+                    )
+                }
+
+                is DrawTool.Prim.Mark -> {
+                    val m = mapPoint(prim.at, bounds, baseScale)
+                    canvas.drawLine(m.first - 12f, m.second, m.first + 12f, m.second, toolRingPaint)
+                    canvas.drawLine(m.first, m.second - 12f, m.first, m.second + 12f, toolRingPaint)
+                }
+
+                is DrawTool.Prim.Text -> {
+                    val m = mapPoint(prim.at, bounds, baseScale)
+                    textPaint.textSize = max(18f, (prim.height * baseScale * zoom * 0.45f).toFloat())
+                    textPaint.color = toolRingPaint.color
+                    canvas.save()
+                    canvas.rotate((-prim.rotation).toFloat(), m.first, m.second)
+                    canvas.drawText(prim.text, m.first, m.second, textPaint)
+                    canvas.restore()
+                }
+            }
+        }
+        tool.points.forEach { p ->
+            val m = mapPoint(p, bounds, baseScale)
+            canvas.drawCircle(m.first, m.second, 8f, toolDotPaint)
+            canvas.drawCircle(m.first, m.second, 8f, toolRingPaint)
+        }
+        val label = tool.liveLabel()
+        val at = tool.labelAt()
+        if (label != null && at != null) {
+            val m = mapPoint(at, bounds, baseScale)
+            textPaint.textSize = 26f
+            textPaint.color = Color.WHITE
+            val w = textPaint.measureText(label)
+            val x = (m.first - w / 2f).coerceIn(14f, max(14f, width - w - 14f))
+            val y = (m.second - 70f).coerceAtLeast(44f)
+            canvas.drawRoundRect(RectF(x - 10f, y - 30f, x + w + 10f, y + 12f), 12f, 12f, dimensionTextBgPaint)
+            canvas.drawText(label, x, y, textPaint)
+        }
+    }
+
     private fun commitMeasurementPoint(point: Point2) {
         when (measureMode) {
             MeasureMode.DISTANCE -> {
@@ -498,6 +736,7 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     private fun resetViewport() {
+        frame = null
         zoom = 1f
         panX = 0f
         panY = 0f
@@ -526,7 +765,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     private fun activeBounds(document: DxfDocument): RectBounds {
         // H2: robust fit (== bounds for ordinary drawings); H3: user can ask for all.
-        return if (fitAll) document.bounds else document.viewBounds
+        return frame ?: if (fitAll) document.bounds else document.viewBounds
     }
 
     private fun isLayerHidden(layer: String?): Boolean {

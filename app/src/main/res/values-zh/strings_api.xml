@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="api_menu_row">智能体 API</string>
+    <string name="api_title">智能体 API</string>
+    <string name="api_intro">允许本机上的程序（Termux 或 PRoot 中的 AI 智能体、脚本、adb）使用 CAD 功能：读取 IFC 或图纸、查找构件、生成视图图片。默认全部关闭，数据不会离开手机，每次调用都需要下面的令牌。</string>
+    <string name="api_http_title">HTTP 服务</string>
+    <string name="api_http_switch">HTTP 127.0.0.1:%1$d</string>
+    <string name="api_http_hint">仅监听本机（网络无法访问）。显示通知时，息屏后仍会运行；不用时请关闭。</string>
+    <string name="api_port_change">更改端口</string>
+    <string name="api_port_range">%1$d 到 %2$d 之间的数字。</string>
+    <string name="api_port_bad">端口无效。</string>
+    <string name="api_intent_title">Intent</string>
+    <string name="api_intent_switch">接受 Intent 调用</string>
+    <string name="api_intent_hint">用于 adb 和 Termux（am broadcast）。令牌放在调用的 extra 中。</string>
+    <string name="api_token_title">令牌</string>
+    <string name="api_copy">复制</string>
+    <string name="api_copied">已复制</string>
+    <string name="api_regenerate">新令牌</string>
+    <string name="api_regenerate_confirm">旧令牌会立即失效，使用它的程序需要换成新令牌。</string>
+    <string name="api_example_title">示例</string>
+    <string name="api_dir_line">API 文件目录：%1$s</string>
+    <string name="api_start_failed">HTTP 服务未能启动：%1$s</string>
+    <string name="api_channel">API 服务</string>
+    <string name="api_notification_title">SikkatuCAD API 已开启</string>
+    <string name="api_notification_text">HTTP 127.0.0.1:%1$d</string>
+    <string name="api_stop">停止</string>
+</resources>

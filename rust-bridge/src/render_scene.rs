@@ -9,7 +9,7 @@
 //! Draw `i` has id `i + 1` in the image's id buffer; id 0 is the background.
 use std::collections::HashMap;
 
-use crate::raster::camera::{cross, dot, BBox, V3};
+use crate::raster::camera::{bulk_box, cross, dot, BBox, OUTLIER_SAMPLES, V3};
 use crate::scene::{Prim, Scene};
 
 /// One drawable element.
@@ -176,6 +176,27 @@ impl RenderScene {
             }
         }
         RenderScene { kind, draws, infos, bbox, by_guid }
+    }
+
+    /// Box of the bulk of the listed draws, or `None` when they form a compact
+    /// whole (see `camera::bulk_box`). `full` is the box of the same draws.
+    pub fn bulk_bbox(&self, which: &[usize], full: &BBox) -> Option<BBox> {
+        // Every element counts once, by the two corners of its box, whatever its vertex count: one dense
+        // tessellated solid must not outweigh a hundred plain lines (example_2018.dwg has 180 000 mesh vertices
+        // in a corner and the drawing proper in lines and small shapes).
+        let step = ((which.len() + OUTLIER_SAMPLES - 1) / OUTLIER_SAMPLES).max(1);
+        let mut pts: Vec<V3> = Vec::with_capacity(which.len() / step * 2 + 4);
+        for (k, &i) in which.iter().enumerate() {
+            if k % step != 0 {
+                continue;
+            }
+            let b = &self.draws[i].bbox;
+            if !b.is_empty() {
+                pts.push(b.lo);
+                pts.push(b.hi);
+            }
+        }
+        bulk_box(&pts, full)
     }
 
     /// The id table of spec 7.3: `ids[0] == ""` (background), `ids[i + 1]` is

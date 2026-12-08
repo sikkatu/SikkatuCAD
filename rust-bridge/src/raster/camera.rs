@@ -75,6 +75,18 @@ impl BBox {
     pub fn radius(&self) -> f64 {
         (0.5 * len(sub(self.hi, self.lo))).max(1e-3)
     }
+    /// Length of the diagonal (0 for an empty box).
+    pub fn diagonal(&self) -> f64 {
+        if self.is_empty() {
+            0.0
+        } else {
+            len(sub(self.hi, self.lo))
+        }
+    }
+    /// True when the two boxes share at least one point.
+    pub fn intersects(&self, o: &BBox) -> bool {
+        !self.is_empty() && !o.is_empty() && (0..3).all(|k| self.lo[k] <= o.hi[k] && o.lo[k] <= self.hi[k])
+    }
     pub fn corners(&self) -> [V3; 8] {
         let (l, h) = (self.lo, self.hi);
         [
@@ -88,6 +100,61 @@ impl BBox {
             [h[0], h[1], h[2]],
         ]
     }
+}
+
+/// Share of the points ignored on each side of each axis when looking for the
+/// bulk of a model (the same rule as `MeshModel.robustBox` in the app).
+pub const OUTLIER_CUT: f64 = 0.02;
+/// The bulk box grows by this share of its longest side on every side.
+pub const OUTLIER_MARGIN: f64 = 0.10;
+/// The bulk box replaces the full one only when the full diagonal is more than
+/// this many times longer.
+pub const OUTLIER_RATIO: f64 = 8.0;
+/// At most this many points are looked at (evenly spread by the caller).
+pub const OUTLIER_SAMPLES: usize = 200_000;
+const OUTLIER_MIN_POINTS: usize = 20;
+
+/// Box of the bulk of `points`, or `None` when the model is compact (the
+/// common case: every IFC file and drawing tried so far has a full diagonal
+/// within 1.3 times of the bulk one). Drops the outermost `OUTLIER_CUT` on both
+/// sides of every axis, adds `OUTLIER_MARGIN` of the longest side and clips to
+/// `full`. A few stray entities millions of units away (example_2018.dwg)
+/// would otherwise shrink the real drawing to a speck.
+pub fn bulk_box(points: &[V3], full: &BBox) -> Option<BBox> {
+    if full.is_empty() {
+        return None;
+    }
+    let mut axes: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    for p in points {
+        if p.iter().all(|v| v.is_finite()) {
+            for k in 0..3 {
+                axes[k].push(p[k]);
+            }
+        }
+    }
+    let n = axes[0].len();
+    if n < OUTLIER_MIN_POINTS {
+        return None;
+    }
+    for a in axes.iter_mut() {
+        a.sort_by(|x, y| x.total_cmp(y));
+    }
+    let cut = (n as f64 * OUTLIER_CUT) as usize;
+    let plo = [axes[0][cut], axes[1][cut], axes[2][cut]];
+    let phi = [axes[0][n - 1 - cut], axes[1][n - 1 - cut], axes[2][n - 1 - cut]];
+    let span = (0..3).map(|k| phi[k] - plo[k]).fold(0.0f64, f64::max);
+    let margin = OUTLIER_MARGIN * span;
+    let mut core = BBox::EMPTY;
+    core.grow([plo[0] - margin, plo[1] - margin, plo[2] - margin]);
+    core.grow([phi[0] + margin, phi[1] + margin, phi[2] + margin]);
+    for k in 0..3 {
+        core.lo[k] = core.lo[k].max(full.lo[k]);
+        core.hi[k] = core.hi[k].min(full.hi[k]);
+    }
+    if core.is_empty() {
+        return None;
+    }
+    (full.diagonal() > OUTLIER_RATIO * core.diagonal()).then_some(core)
 }
 
 #[derive(Clone, Debug, PartialEq)]

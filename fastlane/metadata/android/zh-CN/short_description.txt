@@ -1,1 +1,1 @@
-离线查看和编辑 DWG/DXF 图纸，支持 IFC 模型三维查看
+离线 CAD / BIM 编辑器：绘制并编辑 DWG、DXF 和 IFC

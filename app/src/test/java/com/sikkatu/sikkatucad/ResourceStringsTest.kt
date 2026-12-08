@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+package com.sikkatu.sikkatucad
+
+import com.sikkatu.sikkatucad.MiniMarkdown.Block
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The texts of the app as the Android resource compiler makes them. A raw line break inside a `<string>` is folded
+ * into a space there (only `\n` stays a line break), so a text that is read as lines (the README) must spell them `\n`.
+ */
+class ResourceStringsTest {
+
+    private fun resDir(): File =
+        listOf("src/main/res", "app/src/main/res").map { File(it) }.first { it.isDirectory }
+
+    /** `name -> raw text between the tags` of every `<string>` of the `strings*.xml` files of one values folder. */
+    private fun rawStrings(folder: String): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        File(resDir(), folder).listFiles { f -> f.name.startsWith("strings") && f.name.endsWith(".xml") }!!.forEach { file ->
+            Regex("""<string name="([^"]+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+                .findAll(file.readText()).forEach { out[it.groupValues[1]] = it.groupValues[2] }
+        }
+        return out
+    }
+
+    /** What aapt2 makes of an unquoted `<string>`: runs of white space fold into one space, backslash escapes apply. */
+    private fun compiled(raw: String): String {
+        val text = raw.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
+        val out = StringBuilder()
+        var pendingSpace = false
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '\\' && i + 1 < text.length) {
+                if (pendingSpace && out.isNotEmpty()) out.append(' ')
+                pendingSpace = false
+                out.append(
+                    when (val e = text[i + 1]) {
+                        'n' -> '\n'
+                        't' -> '\t'
+                        else -> e
+                    }
+                )
+                i += 2
+            } else {
+                if (c.isWhitespace()) {
+                    pendingSpace = true
+                } else {
+                    if (pendingSpace && out.isNotEmpty()) out.append(' ')
+                    pendingSpace = false
+                    out.append(c)
+                }
+                i++
+            }
+        }
+        return out.toString()
+    }
+
+    @Test
+    fun noStringHasARawLineBreak() {
+        for (folder in listOf("values", "values-ru", "values-zh")) {
+            val bad = rawStrings(folder).filter { it.value.contains('\n') }.keys
+            assertTrue("raw line breaks (write \\n) in $folder: $bad", bad.isEmpty())
+        }
+    }
+
+    @Test
+    fun theReadmeIsHeadingsBulletsAndParagraphsInEveryLanguage() {
+        for (folder in listOf("values", "values-ru", "values-zh")) {
+            val blocks = MiniMarkdown.parse(compiled(rawStrings(folder).getValue("ui_readme_full")))
+            val headings = blocks.filterIsInstance<Block.Heading>()
+            val bullets = blocks.filterIsInstance<Block.Bullet>()
+            assertEquals("$folder headings: $headings", 4, headings.size)
+            assertTrue("$folder bullets: ${bullets.size}", bullets.size >= 5)
+            assertTrue("$folder: no heading may swallow the text", headings.all { it.text.length < 40 })
+            assertTrue("$folder: it starts with a paragraph", blocks.first() is Block.Para)
+        }
+    }
+
+    private fun sourceDir(): File =
+        listOf("src/main/java/com/sikkatu/sikkatucad", "app/src/main/java/com/sikkatu/sikkatucad").map { File(it) }.first { it.isDirectory }
+
+    @Test
+    fun everyResourceOfTheButtonTableExists() {
+        val text = File(sourceDir(), "ButtonGlyphs.kt").readText()
+        val strings = rawStrings("values").keys
+        val icons = File(resDir(), "drawable").listFiles()!!.map { it.nameWithoutExtension }.toSet()
+        val usedStrings = Regex("""R\.string\.(\w+)""").findAll(text).map { it.groupValues[1] }.toSet()
+        val usedIcons = Regex("""R\.drawable\.(\w+)""").findAll(text).map { it.groupValues[1] }.toSet()
+        assertTrue("no such string: ${usedStrings - strings}", (usedStrings - strings).isEmpty())
+        assertTrue("no such drawable: ${usedIcons - icons}", (usedIcons - icons).isEmpty())
+        assertTrue("the table looks empty", usedStrings.size > 60 && usedIcons.size > 30)
+    }
+
+    @Test
+    fun everyTooltipIsTranslatedAndNoButtonLabelEndsInDots() {
+        val tips = rawStrings("values").keys.filter { it.startsWith("tip_") }
+        assertTrue(tips.size > 60)
+        for (folder in listOf("values-ru", "values-zh")) {
+            val other = rawStrings(folder)
+            assertTrue("untranslated tips in $folder: ${tips - other.keys}", (tips - other.keys).isEmpty())
+        }
+        // a button says what it does, without trailing dots; "…" is for texts that tell of a running job
+        for (folder in listOf("values", "values-ru", "values-zh")) {
+            val labels = rawStrings(folder).filterKeys { (it.startsWith("ed_") || it.startsWith("ifc_")) && it != "ed_ltype" }
+            val dotted = labels.filter { it.value.contains("…") || it.value.contains("...") }.keys
+            assertTrue("button labels with dots in $folder: $dotted", dotted.isEmpty())
+        }
+    }
+
+    @Test
+    fun everyPromptAndNumberOfTheLiveDrawingHasItsWordsInEveryLanguage() {
+        val panel = File(sourceDir(), "DrawPanel.kt").readText()
+        val names = LinkedHashSet<String>()
+        for (p in DrawTool.Prompt.values()) {
+            assertTrue("DrawPanel does not map the prompt ${p.name}", panel.contains("DrawTool.Prompt.${p.name} -> R.string.dr_p_${p.name}"))
+            names += "dr_p_${p.name}"
+        }
+        val types = listOf("LINE", "RECT", "CIRCLE", "ARC", "POLYGON", "ELLIPSE", "LWPOLYLINE", "DIMENSION", "TEXT", "MTEXT", "POINT")
+        for (type in types) {
+            for (f in DrawTool(type, Point2(0.0, 0.0), 100.0).fields()) {
+                val mapped = Regex("\"${f.key}\" -> R\\.string\\.(dr_f_[A-Za-z0-9_]+)").find(panel)
+                assertTrue("DrawPanel has no label for the number '${f.key}' of $type", mapped != null)
+                names += mapped!!.groupValues[1]
+            }
+        }
+        listOf("dr_numbers", "dr_undo_point", "dr_cancel", "tip_draw_add", "tip_draw_undo", "tip_draw_cancel", "tip_draw_numbers").forEach { names += it }
+        for (folder in listOf("values", "values-ru", "values-zh")) {
+            val have = rawStrings(folder)
+            for (n in names) assertTrue("$folder has no $n", have.containsKey(n) && compiled(have.getValue(n)).isNotBlank())
+        }
+    }
+
+    @Test
+    fun aRawLineBreakIsFoldedByTheCompiler() {
+        assertEquals("a b", compiled("a\nb"))
+        assertEquals("a\nb", compiled("a\\nb"))
+    }
+}

@@ -60,51 +60,6 @@
                 android:textColor="@color/textMutedOnDark"
                 android:textSize="12sp" />
         </LinearLayout>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnFit"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minWidth="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="@string/viewer_fit"
-            android:textColor="@color/accent" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnFitAll"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minWidth="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="@string/viewer_fit_all"
-            android:textColor="@color/accent"
-            android:visibility="gone" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnAgentView"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minWidth="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="@string/viewer_agent_view"
-            android:textColor="@color/accent" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnFps"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:minWidth="0dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:text="@string/viewer_fps_test"
-            android:textColor="@color/accent" />
     </LinearLayout>
 
     <TextView
@@ -260,5 +215,112 @@
                 android:max="1000"
                 android:progress="1000" />
         </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/viewBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_bottom_bar"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="6dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFit"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/viewer_fit"
+                app:icon="@android:drawable/ic_menu_zoom" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFitAll"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/viewer_fit_all"
+                android:visibility="gone"
+                app:icon="@android:drawable/ic_menu_crop" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAgentView"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/viewer_agent_view"
+                app:icon="@android:drawable/ic_menu_view" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFps"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/viewer_fps_test"
+                app:icon="@android:drawable/ic_menu_recent_history" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/actionIfcEdit"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/ifc_tools"
+                android:visibility="gone"
+                app:icon="@android:drawable/ic_menu_edit" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/sidePanel"
+        android:layout_width="320dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:layout_marginTop="58dp"
+        android:layout_marginEnd="8dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_side_panel"
+        android:elevation="12dp"
+        android:orientation="vertical"
+        android:paddingTop="2dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:id="@+id/sideTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/ifc_tools_title"
+                android:textColor="@color/panelTextPrimary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/panelClose"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:contentDescription="@string/close_panel"
+                android:gravity="center"
+                android:text="×"
+                android:textColor="@color/panelTextSecondary"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:overScrollMode="never">
+
+            <com.sikkatu.sikkatucad.SideColumn
+                android:id="@+id/sideContent"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="14dp" />
+        </ScrollView>
     </LinearLayout>
 </FrameLayout>

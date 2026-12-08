@@ -5,8 +5,8 @@
     <string name="status_idle">等待打开图纸或工艺文件</string>
     <string name="no_file">未选择文件</string>
     <string name="open_file">打开</string>
-    <string name="empty_hint">移动端 CAD 看图与工艺预演</string>
-    <string name="empty_subtitle">打开 DXF / DWG 图纸。编辑和翻译标注文字、测量、导出。</string>
+    <string name="empty_hint">CAD / BIM 编辑器</string>
+    <string name="empty_subtitle">打开、绘制并编辑 DXF、DWG 和 IFC。测量、翻译标注、导出。</string>
     <string name="action_file">文件</string>
     <string name="action_layers">视图</string>
     <string name="action_measure">工具</string>
@@ -43,10 +43,7 @@
     <string name="agent_view_title">智能体所见</string>
     <string name="agent_view_info">%1$s 像素 · 用时 %2$d 毫秒</string>
     <string name="agent_view_failed">智能体视图生成失败：%1$s</string>
-    <string name="fps_result">平均 %1$.1f 帧/秒
-95%% 的帧耗时低于 %2$.1f 毫秒
-最慢的一帧 %3$.1f 毫秒
-共 %4$d 帧</string>
+    <string name="fps_result">平均 %1$.1f 帧/秒\n95%% 的帧耗时低于 %2$.1f 毫秒\n最慢的一帧 %3$.1f 毫秒\n共 %4$d 帧</string>
     <string name="prop_identity">标识</string>
     <string name="prop_attributes">属性</string>
     <string name="prop_class">类</string>

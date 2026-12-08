@@ -1,0 +1,438 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+//! Phase 5 (supreme spec, section 8): the one entry the three transports share (cadtool CLI, the Intent API and
+//! the loopback HTTP server). The whole functionality is the `op` catalogue behind `cb_call`; this module adds
+//! what a transport without an app screen needs:
+//!  - files by NAME: `{"file":"FZK-Haus.ifc"}` is a file of the API directory (`cb_api_set_dir`), and a request
+//!    that names a file but no session opens it by itself and remembers it (at most [`MAX_API_SESSIONS`] sessions;
+//!    the least recently used of the auto-opened ones is dropped, a changed file is opened afresh);
+//!  - session management ops: `open`, `close`, `close_all`, `sessions`, `health`;
+//!  - one table from error code to HTTP status, so that every transport answers alike.
+//!
+//! No JNI and no sockets here: it is plain Rust and testable on the host.
+use std::ffi::CString;
+use std::os::raw::c_char;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use serde_json::{json, Value};
+
+use crate::view::ApiErr;
+use crate::{cstr_to_string, file_stamp, open_path, tick, with_sessions, ByteBuf, Doc, Session};
+
+/// Version of the request/reply contract (docs/API.md). `health` reports it.
+pub const API_LEVEL: u32 = 1;
+/// Sessions the API keeps at once (a phone has little memory; an IFC model can take hundreds of MB).
+pub const MAX_API_SESSIONS: usize = 4;
+
+static API_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn err(code: &str, msg: impl Into<String>) -> ApiErr {
+    (code.to_string(), msg.into())
+}
+
+/// Set the directory that `"file"` names refer to (created when missing).
+pub fn set_dir(path: &str) -> Result<(), String> {
+    std::fs::create_dir_all(path).map_err(|e| format!("cannot create {path}: {e}"))?;
+    *API_DIR.lock().unwrap_or_else(|e| e.into_inner()) = Some(PathBuf::from(path));
+    Ok(())
+}
+
+fn dir() -> Option<PathBuf> {
+    API_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The one error-code -> HTTP status table (spec 8.4 codes, plus the two the transports add).
+pub fn status_of(code: &str) -> u16 {
+    match code {
+        "bad_args" => 400,
+        "unauthorized" => 401,
+        "disabled" | "forbidden" => 403,
+        "no_session" | "not_found" => 404,
+        "not_supported_for_format" | "model_broken" | "edit_failed" | "lossy_save" => 422,
+        _ => 500, // io, internal, save_mismatch, anything unknown
+    }
+}
+
+/// A file name of the API directory: the same rule the Kotlin router applies (no path separators, no dot files).
+pub fn is_safe_name(n: &str) -> bool {
+    let mut chars = n.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphanumeric() => {}
+        _ => return false,
+    }
+    n.len() <= 100 && chars.all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
+}
+
+/// `"file"` (a name in the API directory) or `"path"` (absolute; only when the transport allows it).
+pub(crate) fn resolve_path(v: &Value, allow_path: bool) -> Result<String, ApiErr> {
+    if let Some(p) = v.get("path") {
+        let p = p.as_str().ok_or_else(|| err("bad_args", "\"path\" must be a string"))?;
+        if !allow_path {
+            return Err(err(
+                "bad_args",
+                "\"path\" is not accepted by this transport: upload the file (PUT /files/NAME) and use \"file\"",
+            ));
+        }
+        if !std::path::Path::new(p).is_absolute() {
+            return Err(err("bad_args", "\"path\" must be absolute"));
+        }
+        return Ok(p.to_string());
+    }
+    let name = v
+        .get("file")
+        .and_then(|x| x.as_str())
+        .ok_or_else(|| err("bad_args", "need \"file\" (a name in the API directory)"))?;
+    if !is_safe_name(name) {
+        return Err(err(
+            "bad_args",
+            "\"file\" is a plain name: 1-100 characters A-Z a-z 0-9 . _ - starting with a letter or digit",
+        ));
+    }
+    let d = dir().ok_or_else(|| err("io", "the API directory is not set (cb_api_set_dir)"))?;
+    Ok(d.join(name).to_string_lossy().into_owned())
+}
+
+fn resolve_input(v: &Value, allow_path: bool) -> Result<String, ApiErr> {
+    let p = resolve_path(v, allow_path)?;
+    if !std::path::Path::new(&p).is_file() {
+        let shown = v.get("file").and_then(|x| x.as_str()).unwrap_or(&p);
+        return Err(err("not_found", format!("no such file: {shown}")));
+    }
+    Ok(p)
+}
+
+fn open_error(msg: String) -> ApiErr {
+    if msg.starts_with("read:") {
+        err("io", msg)
+    } else if msg.contains("not supported") {
+        err("not_supported_for_format", msg)
+    } else {
+        err("model_broken", msg)
+    }
+}
+
+fn api_session_count() -> usize {
+    with_sessions(|m| m.values().filter(|s| s.api).count())
+}
+
+/// Free a slot for one more session: drop the least recently used auto-opened one when the cap is reached.
+fn make_room() -> Result<(), ApiErr> {
+    with_sessions(|m| {
+        let api: Vec<(u64, bool, u64)> = m.iter().filter(|(_, s)| s.api).map(|(i, s)| (*i, s.auto, s.used)).collect();
+        if api.len() < MAX_API_SESSIONS {
+            return Ok(());
+        }
+        match api.iter().filter(|x| x.1).min_by_key(|x| x.2) {
+            Some(oldest) => {
+                m.remove(&oldest.0);
+                Ok(())
+            }
+            None => Err(err(
+                "bad_args",
+                format!("{MAX_API_SESSIONS} sessions are open and all were opened by \"open\": close one (op close) first"),
+            )),
+        }
+    })
+}
+
+/// Open (or find) the session of a file. Returns `(session id, reused)`.
+fn open_named(v: &Value, allow_path: bool, auto: bool) -> Result<(u64, bool), ApiErr> {
+    let path = resolve_input(v, allow_path)?;
+    let stamp = file_stamp(&path);
+    let hit = with_sessions(|m| {
+        let stale: Vec<u64> = m.iter().filter(|(_, s)| s.api && s.path == path && s.stamp != stamp).map(|(i, _)| *i).collect();
+        for id in stale {
+            m.remove(&id);
+        }
+        let hit = m.iter().find(|(_, s)| s.api && s.path == path).map(|(i, _)| *i);
+        if let Some(id) = hit {
+            if let Some(s) = m.get_mut(&id) {
+                s.used = tick();
+                if !auto {
+                    s.auto = false; // an explicit open promotes it: never dropped behind the caller's back
+                }
+            }
+        }
+        hit
+    });
+    if let Some(id) = hit {
+        return Ok((id, true));
+    }
+    make_room()?;
+    let id = open_path(&path).map_err(open_error)?;
+    with_sessions(|m| {
+        if let Some(s) = m.get_mut(&id) {
+            s.api = true;
+            s.auto = auto;
+        }
+    });
+    Ok((id, false))
+}
+
+fn parse_session(v: &Value) -> Result<Option<u64>, ApiErr> {
+    match v.get("session") {
+        None | Some(Value::Null) => Ok(None),
+        Some(s) => s
+            .as_u64()
+            .or_else(|| s.as_str().and_then(|x| x.trim().parse().ok()))
+            .map(Some)
+            .ok_or_else(|| err("bad_args", "\"session\" must be the number that open returned")),
+    }
+}
+
+/// The session a request addresses: by `session`, or opened from `file` / `path`.
+fn resolve_session(v: &Value, allow_path: bool) -> Result<u64, ApiErr> {
+    if let Some(id) = parse_session(v)? {
+        let known = with_sessions(|m| m.get(&id).map(|s| s.api) == Some(true));
+        return if known {
+            Ok(id)
+        } else {
+            Err(err("no_session", format!("unknown session {id}: open the file again (op open)")))
+        };
+    }
+    if v.get("file").is_some() || v.get("path").is_some() {
+        return open_named(v, allow_path, true).map(|x| x.0);
+    }
+    Err(err("no_session", "name a \"session\" (from op open) or a \"file\" of the API directory"))
+}
+
+fn session_json(id: u64, s: &Session) -> Value {
+    let name = std::path::Path::new(&s.path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    json!({"session": id, "format": s.source_format, "file": name, "auto": s.auto, "rev": s.edit.rev, "unsaved": s.edit.unsaved()})
+}
+
+// ---------------------------------------------------------------- running one op
+
+/// One op against one open session (what `cb_call` and the global entry both run). `allow_path` tells whether
+/// an absolute `path` is accepted by the save ops (JNI and cadtool: yes; HTTP and Intent: no).
+pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allow_path: bool) -> Result<Value, ApiErr> {
+    let v: Value = serde_json::from_str(request).map_err(|e| err("bad_args", e.to_string()))?;
+    let op = v
+        .get("op")
+        .and_then(|x| x.as_str())
+        .ok_or_else(|| err("bad_args", "missing \"op\" field"))?;
+    session.used = tick();
+    if matches!(op, "save" | "save_as_dxf" | "save_as_dwg") {
+        return crate::edit::save(session, op, &v, allow_path, v.get("session").is_some());
+    }
+    if matches!(op, "edit" | "edit_batch" | "undo" | "redo" | "history") {
+        return crate::edit::run(session, op, &v);
+    }
+    if matches!(op, "add" | "pick_at") && matches!(session.doc, Doc::Ifc(_)) {
+        return Err(err(
+            "not_supported_for_format",
+            format!("op {op} is for drawings: an IFC model is picked in the 3D view and gets elements through edit (add_*)"),
+        ));
+    }
+    match op {
+        // Phase 6A. `add` is `edit` with the action `add`: {"op":"add","type":"LINE","layer":"0","params":{geom}}
+        "add" => {
+            let req = json!({
+                "op": "edit", "action": "add",
+                "params": {
+                    "type": v.get("type"), "layer": v.get("layer"), "aci": v.get("aci"), "rgb": v.get("rgb"),
+                    "geom": v.get("params").or_else(|| v.get("geom")),
+                },
+            });
+            let mut out = crate::edit::run(session, "edit", &req)?;
+            if let Some(h) = out.get("h").cloned() {
+                out["ok"] = json!(true);
+                out["h"] = h;
+            }
+            return Ok(out);
+        }
+        // The cheap question an app asks every second: has the document changed under me?
+        "status" => {
+            return Ok(json!({
+                "session": session_id,
+                "format": session.source_format,
+                "rev": session.edit.rev,
+                "unsaved": session.edit.unsaved(),
+                "can_undo": session.edit.can_undo(),
+                "can_redo": session.edit.can_redo(),
+            }));
+        }
+        // Make a session of the app's screen visible to the agent (`sessions`, `session` in requests).
+        "share" => {
+            session.api = true;
+            session.auto = false;
+            return Ok(json!({"session": session_id, "shared": true, "rev": session.edit.rev}));
+        }
+        _ => {}
+    }
+    match &session.doc {
+        Doc::Cad(doc) => crate::api::dispatch(request, session_id, doc),
+        Doc::Ifc(doc) => doc.dispatch(request, session_id),
+    }
+}
+
+// ---------------------------------------------------------------- the global entry
+
+/// Every op that a session answers (drawings and IFC models together). Ops that apply to one kind of file only
+/// answer `not_supported_for_format` on the other; ops not in this list are `bad_args`. Keep it in step with
+/// `api::dispatch` and `IfcDoc::dispatch` (the test `every_listed_op_is_known_to_a_session` checks the list
+/// against them).
+pub const API_OPS: &[&str] = &[
+    "ping", "info", "scene", "tree", "get", "find", "validate", "mesh_report", "bbox", "pick", "units_report",
+    "view", "view_set", "mesh_buffers", "glb", "extract_texts", "apply_texts", "save", "save_as_dxf", "save_as_dwg",
+    "edit", "edit_batch", "undo", "redo", "history",
+    // Phase 6A
+    "add", "pick_at", "status", "share",
+];
+
+fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
+    let v: Value = serde_json::from_str(request).map_err(|e| err("bad_args", format!("the request is not JSON: {e}")))?;
+    if !v.is_object() {
+        return Err(err("bad_args", "the request must be a JSON object"));
+    }
+    let op = v
+        .get("op")
+        .and_then(|x| x.as_str())
+        .ok_or_else(|| err("bad_args", "missing \"op\" field"))?;
+    match op {
+        "health" => Ok(json!({
+            "api": API_LEVEL,
+            "version": env!("CARGO_PKG_VERSION"),
+            "sessions": api_session_count(),
+            "max_sessions": MAX_API_SESSIONS,
+        })),
+        "sessions" => Ok(json!({"sessions": with_sessions(|m| {
+            let mut items: Vec<(u64, Value)> = m.iter().filter(|(_, s)| s.api).map(|(i, s)| (*i, session_json(*i, s))).collect();
+            items.sort_by_key(|x| x.0);
+            items.into_iter().map(|x| x.1).collect::<Vec<_>>()
+        })})),
+        "new_dxf" => {
+            // a drawing from nothing: {"op":"new_dxf","units":"mm"}; the app and the agent save it with save_as_dxf / save_as_dwg
+            let doc = crate::draw_ops::new_document(&v)?;
+            make_room()?;
+            let id = crate::new_cad_session(doc);
+            with_sessions(|m| {
+                if let Some(s) = m.get_mut(&id) {
+                    s.api = true;
+                    s.auto = false;
+                }
+            });
+            Ok(json!({"session": id, "format": "dxf", "rev": 0, "unsaved": true}))
+        }
+        "open" => {
+            let (id, reused) = open_named(&v, allow_path, false)?;
+            let mut out = with_sessions(|m| m.get(&id).map(|s| session_json(id, s))).unwrap_or_else(|| json!({"session": id}));
+            out["reused"] = json!(reused);
+            Ok(out)
+        }
+        "close" => {
+            let id = parse_session(&v)?.ok_or_else(|| err("bad_args", "close needs \"session\""))?;
+            let removed = with_sessions(|m| if m.get(&id).map(|s| s.api) == Some(true) { m.remove(&id).is_some() } else { false });
+            if removed {
+                Ok(json!({"closed": id}))
+            } else {
+                Err(err("no_session", format!("unknown session {id}")))
+            }
+        }
+        "close_all" => {
+            let ids = with_sessions(|m| {
+                let ids: Vec<u64> = m.iter().filter(|(_, s)| s.api).map(|(i, _)| *i).collect();
+                for i in &ids {
+                    m.remove(i);
+                }
+                ids
+            });
+            Ok(json!({"closed": ids}))
+        }
+        _ => {
+            // An op that exists nowhere is a bad request whatever else is missing (no file, no session): check it
+            // first, so that `{"op":"nonsense"}` is `bad_args` and not `no_session`.
+            if !API_OPS.contains(&op) {
+                return Err(err("bad_args", format!("unknown op: {op}")));
+            }
+            let id = resolve_session(&v, allow_path)?;
+            with_sessions(|m| {
+                let s = m.get_mut(&id).ok_or_else(|| err("no_session", format!("unknown session {id}")))?;
+                run_op(s, id, request, allow_path)
+            })
+        }
+    }
+}
+
+/// One JSON request in, `(HTTP status, JSON envelope)` out: `{"ok":true,"data":...}` or
+/// `{"ok":false,"error":{"code","msg"}}` (spec 5.2). Never panics.
+pub fn call(request: &str, allow_path: bool) -> (u16, String) {
+    let res = catch_unwind(AssertUnwindSafe(|| call_inner(request, allow_path)))
+        .unwrap_or_else(|_| Err(err("internal", "panic in the API core")));
+    match res {
+        Ok(data) => (200, json!({"ok": true, "data": data}).to_string()),
+        Err((code, msg)) => {
+            let mut e = json!({"code": code, "msg": msg});
+            // `edit_failed` from a batch carries the number of the failing edit: "#2: not_found: ..."
+            if code == "edit_failed" {
+                if let Some((idx, tail)) = msg.strip_prefix('#').and_then(|r| r.split_once(": ")) {
+                    if let Ok(i) = idx.parse::<usize>() {
+                        e["index"] = json!(i);
+                        e["msg"] = json!(tail);
+                    }
+                }
+            }
+            (status_of(&code), json!({"ok": false, "error": e}).to_string())
+        }
+    }
+}
+
+/// Binary ops (`view`, `view_set`, `mesh_buffers`, `glb`). Failure is an empty vector; the reason is what
+/// [`call`] answers to the same request.
+pub fn call_bytes(request: &str, allow_path: bool) -> Vec<u8> {
+    catch_unwind(AssertUnwindSafe(|| -> Option<Vec<u8>> {
+        let v: Value = serde_json::from_str(request).ok()?;
+        let id = resolve_session(&v, allow_path).ok()?;
+        with_sessions(|m| {
+            let s = m.get_mut(&id)?;
+            s.used = tick();
+            match &s.doc {
+                Doc::Ifc(d) => d.dispatch_bytes(request).ok(),
+                Doc::Cad(d) => crate::api::dispatch_bytes(request, d).ok(),
+            }
+        })
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or_default()
+}
+
+// ---------------------------------------------------------------- C ABI (JNI wraps these)
+
+fn raw(s: String) -> *mut c_char {
+    CString::new(s.replace('\0', " ")).unwrap_or_default().into_raw()
+}
+
+/// Set the API directory. Returns "OK" or "ERR:...".
+#[no_mangle]
+pub extern "C" fn cb_api_set_dir(path: *const c_char) -> *mut c_char {
+    match cstr_to_string(path).and_then(|p| set_dir(&p)) {
+        Ok(()) => raw("OK".into()),
+        Err(e) => raw(format!("ERR:{e}")),
+    }
+}
+
+/// `"<status> <json envelope>"`, for example `200 {"data":...,"ok":true}` (free with `cb_free_string`).
+#[no_mangle]
+pub extern "C" fn cb_api_call(request: *const c_char, allow_path: i32) -> *mut c_char {
+    let (status, body) = match cstr_to_string(request) {
+        Ok(r) => call(&r, allow_path != 0),
+        Err(m) => (400, json!({"ok": false, "error": {"code": "bad_args", "msg": m}}).to_string()),
+    };
+    raw(format!("{status} {body}"))
+}
+
+/// Binary reply or a zero-length buffer (free with `cb_free_bytes`).
+#[no_mangle]
+pub extern "C" fn cb_api_call_bytes(request: *const c_char, allow_path: i32) -> ByteBuf {
+    match cstr_to_string(request) {
+        Ok(r) => ByteBuf::from_vec(call_bytes(&r, allow_path != 0)),
+        Err(_) => ByteBuf::from_vec(Vec::new()),
+    }
+}

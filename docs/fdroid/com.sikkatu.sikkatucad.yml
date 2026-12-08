@@ -17,6 +17,9 @@ Builds:
     versionCode: 8
     commit: v1.1.0
     subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y --no-install-recommends build-essential
     gradle:
       - yes
     srclibs:
