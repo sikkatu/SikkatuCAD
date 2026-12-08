@@ -3,6 +3,51 @@
 Runtime findings, sizes, and timings recorded while working under the Studio
 spec. Newest entries on top.
 
+## 2026-12-08 — T15c: new drawing is a file, icons and tooltips, live drawing, README and captions
+- New drawing did not exist anywhere: "New drawing" only opened an in-memory core session (`new_dxf`); no file was
+written and nothing was put into the recent list, so there was nothing to find after leaving it. Now it writes a real
+`Drawings/<name>.dxf` into the managed storage (`FileLibraryStore.newDrawingFile`, `registerDrawing`), shows up under
+Files / Recent, and saves itself after every edit (`autosaveOwnDrawing`: `save_as_dxf` over the same file; a failed
+save keeps `dirty` and says so in the status line). An empty own drawing that is opened again shows a blank sheet
+(`blankSheet`) instead of the "no entities" card. "Clear history" keeps the own drawings. "Save as DXF/DWG" is still a
+copy exported through the system picker. Locked on the core side by `draw_ops.rs::a_new_drawing_is_a_file_that_keeps_its_changes`.
+- Buttons: no "…" at the end of a label (84 labels), a small drawing in front of every button (`ButtonGlyphs`: one table
+label -> icon + tooltip; 67 vector icons `ic_*`), a tooltip on hover and on long press (`TooltipCompat`, minSdk 24),
+also for the bottom navigation and the buttons of the IFC viewer. `ResourceStringsTest` checks every resource of the
+table exists, every tooltip is in en/ru/zh and no button label ends in dots.
+- Live drawing replaces the number forms of the add buttons: a finger drags a shape on the sheet and it follows the
+finger (dashed, with a live length/angle/radius label and snapping to the points of the drawing), lift the finger to
+put a point, drag a placed point to move it, two fingers still zoom and move the sheet; the person confirms with Add (or
+cancels), then the shape is one `add` request (one undo step). A small card in the top right corner (`DrawPanel`)
+shows the numbers of the shape live and takes typed values for exact geometry (typing into an empty shape makes one at
+the middle of the visible sheet). The logic is `DrawTool` (pure Kotlin, `DrawToolTest`, 12 tests); the shared fixture
+`rust-bridge/tests/fixtures/draw_tool.json` holds what each shape must send, and `draw_ops.rs::the_shapes_of_the_live_drawing_are_what_the_core_adds`
+checks the core accepts and draws exactly those. An edit no longer resets zoom and move (`DxfCanvasView.setDocument(doc, keepView = true)`).
+- README showed one solid paragraph with `##` and `-` visible. Cause: the Android resource compiler folds every raw
+line break inside a `<string>` into a space (only `\n` stays a line break). Fixed by spelling them `\n` in
+`ui_readme_full`, `fps_result` and `ui_dwg_warn`. `ResourceStringsTest` compiles the strings the way aapt2 does.
+- UI: the groups of buttons have no captions or hints (`SideColumn.newGroup()` starts a framed group); the IFC viewer
+keeps Fit, All, Agent view, FPS test and Edit in the bottom bar; the stale "Import local maps" button is gone;
+repeated headings, the About card, "Files by type" and the empty-state texts are gone.
+- Not verified: there was no Gradle build and no run on a device. `CadUi`, `ButtonGlyphs`, `DrawTool`, `DrawPanel`
+type-check against Android stubs; `MainActivity`, `Viewer3dActivity` and `DxfCanvasView` are reviewed by hand only.
+
+## 2026-12-08 — T15b: fixes on PR #21 (new drawing, dialog fields, button look)
+- Bug: "new drawing" failed with `Value 200 of type java.lang.Integer cannot be converted to JSONObject`.
+Cause: the global `cb_api_call` answers `"<HTTP status> <JSON envelope>"` (not JSON as a whole); `newDrawing`
+parsed it as JSON. Fix: `ApiReply` (splits with `ApiRouter.splitStatus`, throws with the error code on
+non-200). Locked by `rust-bridge/tests/draw_ops.rs::a_new_drawing_through_the_c_abi_as_the_app_makes_it`
+(the C ABI exactly as the app calls it) and by `ApiReplyTest`.
+- Bug: dialog fields kept their old value, typing "NEW" gave "0NEW". Fix: every `EditForm` text field selects
+all on focus (`setSelectAllOnFocus` + a focus listener) and `FormDialog` focuses the first field when shown.
+- UI: buttons are small coloured ovals with a visible edge (never white, white is for inputs), grouped by
+function in framed groups and flowing side by side (`CadUi`, `FlowLayout`, `SideColumn`). The IFC edit tools are
+a side panel opened from a bottom-bar button, like the DXF/DWG one. The object panel shows colours,
+lineweights and GUIDs as text (`ObjectText`), geometry fields have light text in the dark panel,
+View Readme renders headings, bullets, bold and links (`MiniMarkdown`).
+- Checked: Rust tests, JVM tests of `ApiReply`, `ObjectText`, `MiniMarkdown`; the UI classes type-check against
+Android stubs only. A Gradle build and a tablet pass are still needed.
+
 ## 2026-11-28 — Phase 2 review items 1,2,3,5,9: SrcMeta/EmitCtx refactor + new tests
 Commits since item 6/4:
 - 4c45def (items 1,2,3,5): `to_wcs()` (arbitrary axis) wired into CIRCLE/ARC
@@ -452,3 +497,49 @@ example_2000.dwg (1 3DSOLID + 2 плоских REGION): ящики верные.
   атомарный откат пакета на лимите истории, DXF set_layer трогает только свой handle, SONSBEEK-V1 Sparingen.dwg:
   сдвиг линии на 100 → DXF → все остальные handle и координаты прежние, лимит 20 шагов, закрепление сессии).
   Не проверялось: поведение на планшете (изменений Android нет).
+
+## 2026-12-07 — Фаза 6А: правка человеком в приложении (DXF/DWG и IFC), экран запуска, тексты, README
+- **Ядро.** Всё, что делает пользователь, — те же запросы, что у агента (`edit`, `add`, `undo`, `redo`, `status`,
+  `share`, `scene`, `save_as_dxf/dwg`, `save`). Для чертежей: `rust-bridge/src/draw_ops.rs` (добавление 11 типов,
+  `set_geom`, `clone`, `mirror`, `explode`, линетип/вес линии, таблица слоёв, `get`, `pick_at`, `new_dxf`).
+  Для IFC: `ifc_doc/ifc_author.rs` (`add_storey/wall/slab/column/beam/opening/door/window`, `clone`) через проверяемые
+  пакеты библиотеки (`ifc::apply_authoring`): новый элемент — выдавленное тело, пакет проверяется на выпуске файла
+  (IFC2X3/IFC4/IFC4X3), `undo` возвращает файл побайтно. Описание — `docs/API.md`.
+- **Отклонения от спецификации 9А.** (1) `pick` в API уже занят (пиксельный выбор вида), поэтому выбор в единицах
+  чертежа называется `pick_at`. (2) Вместо поля `info.rev` — отдельная дешёвая операция `status` (не читает документ).
+  (3) Касание на холсте по-прежнему находит объект самим холстом (`DxfCanvasView.findNearestSelection`, нужен для
+  подсветки сегмента); дальше всё идёт по handle из сцены через `get`/`edit`. `GeometrySelection` остался как модель
+  подсветки холста, из `MainActivity` он ушёл. `pick_at` в интерфейсе не вызывается (оставлен для агента и для
+  выбора среди перекрывающихся объектов — это можно добавить позже). (4) У IFC в 3D правка идёт с `"validate": false`
+  (проверка всей модели — секунды на больших моделях; геометрия новых элементов проверяется библиотекой).
+- **Что в Kotlin.** `DrawingEditor.kt`, `IfcEditor.kt` (тонкие клиенты API), `EditForms.kt` (формы из JSON `geom`),
+  блок «Editing of the open drawing» в `MainActivity` и блок «editing of the model» в `Viewer3dActivity`. Удалён старый
+  редактор на Kotlin-документе (история `DxfDocument`, шаблоны уголок/швеллер/двутавр/фланец/пластина, вставка
+  по смещению, `exportEditedDxf`: он сохранял только текст). Теперь сохранение — запись сессии Rust.
+- **Сессия и агент.** Приложение вызывает `share` для открытого чертежа/модели и раз в секунду читает `status`; если
+  `rev` ушёл (правил агент), сцена перечитывается. Общая сессия занимает слот из `MAX_API_SESSIONS = 4`.
+- **Несохранённое.** Флаг `dirty` ставится на каждую правку и снимается только после записи пользовательского файла
+  (а не после записи в кэш): отмена выбора места в диалоге Android не стирает правки. Выход/открытие другого файла/новый
+  чертёж спрашивают подтверждение. Смена языка (`recreate`) по-прежнему перезапускает экран без вопроса.
+- **Экран запуска.** Системная заставка Android 12+ — только значок на однотонном фоне, широкая картинка там превращается
+  в точку; поэтому `splash_icon` — иконка приложения в круге (холст 288 dp, круг 192 dp), а широкая картинка
+  (`design/source/splash.png`) показана на стартовом экране как `drawable-nodpi/start_banner.jpg` (1440 px). Фон
+  заставки (`splash_background`) считается из картинки. Короткая сторона исходника 887 px < 1080 из ТЗ 4Б: на
+  планшетах с плотностью выше xhdpi баннер слегка растягивается. Старый `ic_sikkatu_logo_large` удалён.
+  Иконки запуска (`mipmap-*`) и `fastlane/.../icon.png` владелец заменил вручную 2026-12-06 (коммит 76951db), а
+  `design/source/app-icon.png` остался со старым рисунком — при перегенерации скрипт вернул бы старую иконку. Поэтому
+  `app-icon.png` теперь вырезка 882×882 из `splash.png` (x 290..1172; совпадает с иконкой на фастлейне: среднее
+  отклонение 2,2 из 255), `splash_icon` и `play-icon-512` сделаны из неё, а `mipmap-*` оставлены байт в байт как были
+  (после запуска скрипта их надо вернуть `git checkout -- app/src/main/res/mipmap-*`: слой foreground у скрипта другой).
+  `ic_launcher_background` (#986549) посчитан по старому рисунку; по новому среднее #67422E. Не менял: это вид иконки
+  на лаунчерах, решение владельца.
+- **Тексты.** «Mobile CAD Viewer», «Open DXF/DWG», «DXF готов — сохраняется только изменение текста» и прочее заменены
+  на «редактор CAD и BIM» (RU/EN/ZH); README ×3 и fastlane (название, короткое и полное описание) переписаны. Список
+  изменений fastlane (`changelogs/N.txt`) не тронут: он привязан к `versionCode` и пишется при «релиз».
+- **`DxfLosslessEditor`** оставлен, но из приложения больше не вызывается (его единственный вызов был в
+  `exportEditedDxf`). Вместе с ним в `DocumentParser` читается сырой текст DXF (`rawDxf`) без потребителя: это лишняя
+  память на больших DXF; удалить можно отдельным маленьким PR.
+- **Проверка Kotlin без Android SDK.** Обычная сборка недоступна (нет `android.jar`). Новые файлы, `Viewer3dActivity`
+  целиком и блок правки из `MainActivity` (вынут и подан компилятору с заглушками сигнатур вспомогательных функций)
+  проходят `kotlinc`. Остальные строки `MainActivity` (вызовы `guardUnsaved`, `attachEditor`, правка панели файла) и вся
+  работа на устройстве не проверялись.

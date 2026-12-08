@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value as J};
 
 use super::*;
 
-type IV = ifc::Value;
+pub(super) type IV = ifc::Value;
 
 /// What one edit (or a batch) touched; GUIDs of the entities that have a `GlobalId`.
 #[derive(Default, Clone)]
@@ -79,7 +79,7 @@ pub(crate) struct IfcDone {
     pub results: Vec<J>,
 }
 
-fn bad(msg: impl Into<String>) -> ApiErr {
+pub(super) fn bad(msg: impl Into<String>) -> ApiErr {
     err("bad_args", msg)
 }
 
@@ -194,6 +194,9 @@ impl IfcDoc {
                             line[k.as_str()] = v.clone();
                         }
                         results.push(line);
+                        if !batch {
+                            touched.info = t.info.clone(); // a single edit reports its facts at the top of the reply
+                        }
                         touched.merge(t);
                         applied += 1;
                     }
@@ -321,14 +324,13 @@ fn check_shape(e: &J) -> Result<(), ApiErr> {
             ACTIONS.join(", ")
         )));
     }
-    if e.get("target").and_then(|x| x.as_str()).is_none() {
+    if e.get("target").and_then(|x| x.as_str()).is_none() && !super::ifc_author::needs_no_target(action) {
         return Err(bad("an edit needs \"target\" (the GlobalId of the element)"));
     }
     Ok(())
 }
 
-/// The IFC actions (spec 9.2). `add_wall`, `add_slab`, `add_opening` are named so that they answer
-/// `not_supported_for_format` and not `bad_args`.
+/// The IFC actions (spec 9.2, and the authoring of phase 6A in `ifc_author.rs`).
 pub(crate) const ACTIONS: &[&str] = &[
     "set_attr",
     "set_prop",
@@ -337,25 +339,32 @@ pub(crate) const ACTIONS: &[&str] = &[
     "delete",
     "retype",
     "assign_storey",
+    // Phase 6A (ifc_author.rs)
+    "add_storey",
     "add_wall",
     "add_slab",
+    "add_column",
+    "add_beam",
     "add_opening",
+    "add_door",
+    "add_window",
+    "clone",
 ];
 
-fn guid(model: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
+pub(super) fn guid(model: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
     ifc::root_identity(model, schema, id)
         .and_then(|w| w.global_id)
         .map(str::to_string)
 }
 
-fn params(e: &J) -> J {
+pub(super) fn params(e: &J) -> J {
     match e.get("params") {
         Some(p) if p.is_object() => p.clone(),
         _ => json!({}),
     }
 }
 
-fn num(p: &J, key: &str) -> Result<Option<f64>, ApiErr> {
+pub(super) fn num(p: &J, key: &str) -> Result<Option<f64>, ApiErr> {
     match p.get(key) {
         None | Some(J::Null) => Ok(None),
         Some(v) => match v.as_f64() {
@@ -365,7 +374,7 @@ fn num(p: &J, key: &str) -> Result<Option<f64>, ApiErr> {
     }
 }
 
-fn text<'a>(p: &'a J, key: &str) -> Result<&'a str, ApiErr> {
+pub(super) fn text<'a>(p: &'a J, key: &str) -> Result<&'a str, ApiErr> {
     p.get(key)
         .and_then(|x| x.as_str())
         .filter(|s| !s.is_empty())
@@ -373,7 +382,7 @@ fn text<'a>(p: &'a J, key: &str) -> Result<&'a str, ApiErr> {
 }
 
 /// The entity a GlobalId names (one only).
-fn find_guid(model: &Model, text: &str) -> Result<ifc::EntityId, ApiErr> {
+pub(super) fn find_guid(model: &Model, text: &str) -> Result<ifc::EntityId, ApiErr> {
     let g = Guid::parse(text).ok_or_else(|| bad(format!("{text} is not a GlobalId")))?;
     match model.global_id_candidates(&g) {
         [] => Err(err("not_found", format!("no entity with guid {text}"))),
@@ -382,18 +391,17 @@ fn find_guid(model: &Model, text: &str) -> Result<ifc::EntityId, ApiErr> {
     }
 }
 
-fn is_a(model: &Model, schema: &Schema, id: ifc::EntityId, ancestor: &str) -> bool {
+pub(super) fn is_a(model: &Model, schema: &Schema, id: ifc::EntityId, ancestor: &str) -> bool {
     model.get(id).is_some_and(|e| schema.is_a(&e.type_name, ancestor))
 }
 
 fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, ApiErr> {
     check_shape(e)?;
     let action = e["action"].as_str().unwrap_or_default();
-    if matches!(action, "add_wall" | "add_slab" | "add_opening") {
-        return Err(err(
-            "not_supported_for_format",
-            "adding new elements is not part of this phase (the list of actions is fixed)",
-        ));
+    if super::ifc_author::needs_no_target(action) {
+        let mut t = Touched::default();
+        super::ifc_author::run(m, schema, action, None, &params(e), &mut t)?;
+        return Ok(t);
     }
     let target = find_guid(m, e["target"].as_str().unwrap_or_default())?;
     if !is_a(m, schema, target, "IfcRoot") {
@@ -409,9 +417,12 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
         "delete" => delete(m, schema, target, &mut t)?,
         "retype" => retype(m, schema, target, &p, &mut t)?,
         "assign_storey" => assign_storey(m, schema, target, &p, &mut t)?,
+        a if super::ifc_author::is_author_action(a) => {
+            super::ifc_author::run(m, schema, a, Some(target), &p, &mut t)?
+        }
         _ => return Err(bad(format!("unknown action: {action}"))),
     }
-    if action != "delete" && !t.changed.contains(&tg) && !tg.is_empty() {
+    if action != "delete" && action != "clone" && !t.changed.contains(&tg) && !tg.is_empty() {
         t.changed.insert(0, tg);
     }
     Ok(t)
@@ -563,7 +574,7 @@ fn set_prop(m: &mut Model, _schema: &'static Schema, id: ifc::EntityId, p: &J, t
 
 // ----------------------------------------------------------------------------------- move and rotate
 
-type V3 = [f64; 3];
+pub(super) type V3 = [f64; 3];
 
 fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -583,7 +594,7 @@ fn unit(a: V3) -> Option<V3> {
 }
 
 /// `a` applied to a vector (the linear part only).
-fn lin(t: &Transform, v: V3) -> V3 {
+pub(super) fn lin(t: &Transform, v: V3) -> V3 {
     let b = &t.basis;
     [
         b[0][0] * v[0] + b[1][0] * v[1] + b[2][0] * v[2],
@@ -592,13 +603,13 @@ fn lin(t: &Transform, v: V3) -> V3 {
     ]
 }
 
-fn apply_pt(t: &Transform, p: V3) -> V3 {
+pub(super) fn apply_pt(t: &Transform, p: V3) -> V3 {
     let l = lin(t, p);
     [l[0] + t.origin[0], l[1] + t.origin[1], l[2] + t.origin[2]]
 }
 
 /// `a` after `b` (apply `b` first).
-fn compose(a: &Transform, b: &Transform) -> Transform {
+pub(super) fn compose(a: &Transform, b: &Transform) -> Transform {
     Transform {
         basis: [lin(a, b.basis[0]), lin(a, b.basis[1]), lin(a, b.basis[2])],
         origin: apply_pt(a, b.origin),
@@ -606,7 +617,7 @@ fn compose(a: &Transform, b: &Transform) -> Transform {
 }
 
 /// The inverse of a placement (an orthonormal frame and an origin).
-fn invert(t: &Transform) -> Transform {
+pub(super) fn invert(t: &Transform) -> Transform {
     let b = t.basis;
     let tr = [
         [b[0][0], b[1][0], b[2][0]],
@@ -738,7 +749,7 @@ fn collect_garbage(m: &mut Model, schema: &Schema, candidates: Vec<ifc::EntityId
     removed
 }
 
-fn place(
+pub(super) fn place(
     m: &mut Model,
     schema: &'static Schema,
     id: ifc::EntityId,

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live drawing: what the corner card and the bottom bar say (phase 6A) -->
+<resources>
+    <string name="dr_numbers">Цифры</string>
+    <string name="dr_undo_point">Убрать точку</string>
+    <string name="dr_cancel">Отмена</string>
+    <string name="dr_f_start">Начало</string>
+    <string name="dr_f_len">Длина</string>
+    <string name="dr_f_ang">Угол, °</string>
+    <string name="dr_f_corner">Угол фигуры</string>
+    <string name="dr_f_w">Ширина</string>
+    <string name="dr_f_h">Высота</string>
+    <string name="dr_f_center">Центр</string>
+    <string name="dr_f_radius">Радиус</string>
+    <string name="dr_f_a0">От, °</string>
+    <string name="dr_f_a1">До, °</string>
+    <string name="dr_f_sides">Сторон</string>
+    <string name="dr_f_rot">Поворот, °</string>
+    <string name="dr_f_major">Длинная ось</string>
+    <string name="dr_f_ratio">Сжатие</string>
+    <string name="dr_f_last">Посл. точка</string>
+    <string name="dr_f_closed">Замкнуть</string>
+    <string name="dr_f_p1">Точка 1</string>
+    <string name="dr_f_p2">Точка 2</string>
+    <string name="dr_f_offset">Отступ</string>
+    <string name="dr_f_at">Место</string>
+    <string name="dr_f_height">Высота текста</string>
+    <string name="dr_f_text">Текст</string>
+    <string name="dr_f_layer">Слой</string>
+    <string name="dr_p_START">Коснитесь начала</string>
+    <string name="dr_p_END">Ведите палец к концу и отпустите</string>
+    <string name="dr_p_CORNER">Коснитесь первого угла</string>
+    <string name="dr_p_OPPOSITE">Ведите палец к противоположному углу</string>
+    <string name="dr_p_CENTER">Коснитесь центра</string>
+    <string name="dr_p_RADIUS">Ведите палец, задавая радиус</string>
+    <string name="dr_p_ARC_START">Коснитесь, где дуга начинается</string>
+    <string name="dr_p_ARC_END">Ведите к концу дуги (против часовой стрелки)</string>
+    <string name="dr_p_MAJOR">Коснитесь конца длинной оси</string>
+    <string name="dr_p_MINOR">Коснитесь, чтобы задать ширину эллипса</string>
+    <string name="dr_p_NEXT_POINT">Коснитесь следующей точки</string>
+    <string name="dr_p_POSITION">Коснитесь места</string>
+    <string name="dr_p_SECOND">Коснитесь второй точки</string>
+    <string name="dr_p_OFFSET">Коснитесь, где пройдёт размерная линия</string>
+    <string name="dr_p_CONFIRM">Подходит? Нажмите «Добавить» или сдвиньте точку</string>
+    <string name="tip_draw_add">Поместить фигуру на чертёж</string>
+    <string name="tip_draw_undo">Убрать последнюю точку</string>
+    <string name="tip_draw_cancel">Закончить рисование без добавления</string>
+    <string name="tip_draw_numbers">Точные цифры фигуры: введите, чтобы изменить</string>
+</resources>

@@ -2,7 +2,7 @@
 <resources>
     <string name="s0005">Unknown version</string>
     <string name="s0006">Unknown</string>
-    <string name="s0007">The current project has created a DWG viewing entrance, but complete rendering requires access to the C/C++ parsing library.</string>
+    <string name="s0007">The built-in converter could not read this DWG, so it cannot be shown or edited. Try a DXF export of the same drawing.</string>
     <string name="s0008" formatted="true">Width %1$s · Height %2$s</string>
     <string name="s0009" formatted="false">Selected starting point: %.2f, %.2f</string>
     <string name="s0010" formatted="false">Selected starting point: %.2f, %.2f, you can drag/zoom the view and click the second point</string>
@@ -56,7 +56,6 @@
     <string name="s0071" formatted="true">Objects: %1$s</string>
     <string name="s0072" formatted="true">Layer %1$s · %2$s</string>
     <string name="s0073" formatted="true">Layer %1$s</string>
-    <string name="s0074">Open DXF</string>
     <string name="s0079" formatted="true">DWG file recognized: %1$s</string>
     <string name="s0080">DWG preview information</string>
     <string name="s0081" formatted="true">Version code: %1$s\nIdentified version: %2$s\n\n%3$s</string>
@@ -69,8 +68,7 @@
     <string name="s0088">dedicated directory</string>
     <string name="s0089">+ Create a new CAD drawing</string>
     <string name="s0090">+ Import local maps</string>
-    <string name="s0091">Save DXF (retain original image structure)</string>
-    <string name="s0092">Select the file vault root directory</string>
+    <string name="s0092">Open folder</string>
     <string name="s0093">current file</string>
     <string name="s0094">Cancel favorites of current file</string>
     <string name="s0095">Save current file</string>
@@ -91,8 +89,6 @@
     <string name="s0110">Managed copy deleted</string>
     <string name="s0111">Delete failed: file is not writable or does not exist</string>
     <string name="s0112">No record yet</string>
-    <string name="s0123">There is currently no DXF for сохранённого исходного потока</string>
-    <string name="s0124">Unable подготовить DXF</string>
     <string name="s0125" formatted="true">Current recognition size: W %1$s / H %2$s mm</string>
     <string name="s0126" formatted="true">Original PDF size: W %1$s / H %2$s mm</string>
     <string name="s0127" formatted="true">Automatic recognition ratio: 1:%1$s, currently applied %2$sx</string>
@@ -105,7 +101,6 @@
     <string name="s0134">Cancel</string>
     <string name="s0135">application</string>
     <string name="s0136">Please enter a valid target size</string>
-    <string name="s0137">PDF size calibration</string>
     <string name="s0138">PDF dimensions calibrated to scale</string>
     <string name="s0139">File library</string>
     <string name="s0140">No directory has been selected yet. After clicking \"Select file library root directory\" above, you can browse all files just like the original application.</string>
@@ -153,120 +148,25 @@
     <string name="s0195">take a step back</string>
     <string name="s0196">Clear measurements</string>
     <string name="s0197">CAD editor</string>
-    <string name="s0198">Open professional drawing tools</string>
-    <string name="s0199">Click on the canvas to select a line segment and then trim, copy, or delete it; you can also directly create a rectangle/circle/text.</string>
+    <string name="s0198">Drawing tools</string>
+    <string name="s0199">Tap an object to select it, then move, copy, rotate, change or delete it. The buttons below add new objects.</string>
     <string name="s0200">Current mode</string>
     <string name="s0201">Not turned on</string>
     <string name="s0202">distance</string>
     <string name="s0203">angle</string>
     <string name="s0204">area</string>
     <string name="s0205">Number of layers</string>
-    <string name="s0212">Line segment editing</string>
     <string name="s0213">Type</string>
     <string name="s0214">Layers</string>
     <string name="s0215">default</string>
-    <string name="s0216">actual length</string>
-    <string name="s0217">coordinate difference</string>
-    <string name="s0218">Modify length</string>
-    <string name="s0219">Save changes</string>
-    <string name="s0220">Please enter valid coordinates</string>
-    <string name="s0221">Uncheck</string>
-    <string name="s0222">History</string>
-    <string name="s0223">Starting point</string>
-    <string name="s0224">Starting point Y</string>
-    <string name="s0225">end point</string>
-    <string name="s0226">End point Y</string>
-    <string name="s0227">Modify line segment</string>
-    <string name="s0228">Line segment updated</string>
-    <string name="s0229">There are currently no editable graphics</string>
-    <string name="s0230">CAD drawing/editing</string>
-    <string name="s0231">Create graphics</string>
-    <string name="s0232">Create a new blank graphic/canvas</string>
-    <string name="s0233">Create a straight line</string>
-    <string name="s0234">Create rectangle</string>
-    <string name="s0235">Create circle</string>
-    <string name="s0236">Create arc</string>
-    <string name="s0237">Create polyline</string>
-    <string name="s0238">Add text</string>
-    <string name="s0239">Commonly used libraries/standard parts</string>
-    <string name="s0241">L shaped angle steel</string>
-    <string name="s0243">Channel steel</string>
-    <string name="s0245">I-beam</string>
-    <string name="s0247">Flange</string>
-    <string name="s0248">Long round hole plate</string>
     <string name="s0249">Edit operations</string>
-    <string name="s0250">Edit selected object properties</string>
-    <string name="s0251">Copy selected entities</string>
-    <string name="s0252">Paste copy (offset 25mm)</string>
-    <string name="s0253">Trim line segment 10%</string>
-    <string name="s0254">Delete selected entities</string>
     <string name="s0255">history</string>
-    <string name="s0256">Cancel</string>
-    <string name="s0257">Redo</string>
-    <string name="s0258">Current selection</string>
-    <string name="s0259">Not selected</string>
-    <string name="s0260">clipboard</string>
-    <string name="s0261">Entity already exists and can be pasted</string>
-    <string name="s0262">null</string>
     <string name="s0263">Number of entities</string>
-    <string name="s0264">New graphic</string>
-    <string name="s0265" formatted="true">Layer %1$s · %2$s</string>
-    <string name="s0266">file name</string>
-    <string name="s0267">Create new graphic.dxf</string>
-    <string name="s0268">width</string>
-    <string name="s0269">high</string>
-    <string name="s0270">Create a new CAD drawing</string>
-    <string name="s0271">blank canvas</string>
-    <string name="s0272" formatted="true">A new blank graphic has been created: %1$s</string>
-    <string name="s0273">Template with border</string>
-    <string name="s0274" formatted="true">New bordered graphic: %1$s</string>
-    <string name="s0275">Starting pointX</string>
-    <string name="s0276">Starting point Y</string>
-    <string name="s0277">End pointX</string>
-    <string name="s0278">End point Y</string>
-    <string name="s0279">create</string>
-    <string name="s0280">CenterX</string>
-    <string name="s0281">Center Y</string>
-    <string name="s0282">radius</string>
-    <string name="s0283">starting angle</string>
-    <string name="s0284">end angle</string>
-    <string name="s0285">Point sequence x,y;x,y</string>
-    <string name="s0286">Closed(1/0)</string>
-    <string name="s0287">Polylines require at least 2 points</string>
-    <string name="s0288">Insert X</string>
-    <string name="s0289">Insert Y</string>
-    <string name="s0290">Plate thickness/hole diameter</string>
-    <string name="s0291" formatted="true">Insert%1$s</string>
-    <string name="s0292">insert</string>
-    <string name="s0293">content</string>
-    <string name="s0294">Add to</string>
-    <string name="s0295">Please select the entity to edit first</string>
-    <string name="s0296">Edit object properties</string>
-    <string name="s0297">Selected object properties updated</string>
-    <string name="s0298">Please select the entity in the canvas first</string>
-    <string name="s0299">Selected entities copied</string>
-    <string name="s0300">Clipboard is empty</string>
-    <string name="s0301">Paste entities</string>
-    <string name="s0302">Entity copy pasted</string>
-    <string name="s0303">Please select the entity to delete first</string>
-    <string name="s0304">Delete entity</string>
-    <string name="s0305">Selected entity deleted</string>
-    <string name="s0306">Please select the line segment you want to trim first</string>
-    <string name="s0307">Line segment trimmed proportionally</string>
-    <string name="s0308">No undoable history</string>
-    <string name="s0309" formatted="true">Canceled: %1$s</string>
-    <string name="s0310">No history to redo</string>
-    <string name="s0311" formatted="true">Redone: %1$s</string>
-    <string name="s0312">step</string>
-    <string name="s0313">No history yet</string>
-    <string name="s0314" formatted="true">Current step %1$s</string>
-    <string name="s0315" formatted="true">Step %1$s</string>
     <string name="s0330">scope</string>
     <string name="s0331">unit</string>
     <string name="s0332">Unspecified</string>
     <string name="s0333">PDF ratio</string>
     <string name="s0334">Current zoom</string>
-    <string name="s0335">Plate thickness</string>
     <string name="s0336">Typography strategy</string>
     <string name="s0337">boundary</string>
     <string name="s0350">Version</string>
@@ -309,7 +209,6 @@
     <string name="s0390" formatted="true">DWG drawings · %1$s · %2$s</string>
     <string name="s0391">File selected, preview not generated yet</string>
     <string name="s0392">pin to top</string>
-    <string name="s0444">The line segment has been selected and the coordinates can be modified</string>
     <string name="s0475">Unknown error</string>
     <string name="s0476">Unable to read DXF file</string>
     <string name="s0477">Unable to read file</string>
@@ -356,15 +255,14 @@
     <string name="ui_lang_added">Language %1$s added.</string>
     <string name="ui_save_dxf_lang">Save DXF (%1$s)</string>
     <string name="ui_save_dwg_lang">Save DWG (experimental) %1$s</string>
-    <string name="ui_dwg_warn">⚠ DWG writing is experimental — always verify the result in AutoCAD. The reliable format is DXF.
-Only visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names are not translated.</string>
+    <string name="ui_dwg_warn">⚠ DWG writing is experimental — always verify the result in AutoCAD. The reliable format is DXF.\nOnly visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names are not translated.</string>
     <string name="ui_texts">Texts</string>
     <string name="ui_extract_first">Extract texts first.</string>
     <string name="ui_no_translation">— no translation —</string>
     <string name="ui_extracting">Extracting texts…</string>
     <string name="ui_preparing">Preparing file (%1$s, %2$s)…</string>
     <string name="ui_png_ready">PNG ready — choose a folder to save</string>
-    <string name="ui_dxf_ready">DXF ready — only text changes are saved</string>
+    <string name="ui_dxf_ready">DXF ready, all edits saved</string>
     <string name="ui_translation_loaded">Translation loaded: %1$d entries</string>
     <string name="ui_no_file">No file open</string>
     <string name="ui_cannot_read">Cannot read file</string>
@@ -376,14 +274,13 @@ Only visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names ar
     <string name="ui_fit_all">Show everything (full extents)</string>
     <string name="ui_fit_drawing_status">View fitted to the drawing</string>
     <string name="ui_fit_all_status">Showing full extents, including far-away objects</string>
-    <string name="ui_selected_view_only">Selected: view only (no editable coordinates)</string>
     <string name="ui_hint_angle">Angle between three points</string>
     <string name="ui_hint_area">Area by point contour</string>
     <string name="ui_hint_exit">Exit measurement mode</string>
     <string name="ui_hint_undo">Remove last point</string>
     <string name="ui_hint_reset">Reset current measurement</string>
     <string name="ui_about_title">SikkatuCAD</string>
-    <string name="ui_about_text">Drawing text editor and translator. Open and view DXF/DWG, translate labels between any languages, save drawings. Everything runs locally - the app makes no internet connections.</string>
+    <string name="ui_about_text">CAD and BIM editor for Android. Open, draw and edit DXF, DWG and IFC, translate labels, measure, save. Everything runs locally - the app makes no internet connections.</string>
     <string name="ui_links_title">Links</string>
     <string name="ui_link_github">GitHub (source code)</string>
     <string name="ui_link_tg_channel">Telegram channel</string>
@@ -391,26 +288,7 @@ Only visible labels are translated (TEXT/MTEXT/ATTRIB); layer and block names ar
     <string name="ui_license_title">License</string>
     <string name="ui_license_text">Free software under AGPL-3.0-or-later: use, modify and share. Modified versions must stay open under the same license. See LICENSE in the repository.</string>
     <string name="ui_view_readme">View README &amp; License (full text)</string>
-    <string name="ui_readme_full">SikkatuCAD - mobile CAD drawing text editor and viewer for Android. Works with DXF and DWG drawings.
-
-FEATURES
-- Open and view DXF / DWG construction drawings (facades, plans, sections);
-- Translate text labels (TEXT / MTEXT / ATTRIB) between any languages: export texts to JSON, translate, import back into the drawing;
-- Save edited drawings as DXF (reliable) or DWG (experimental);
-- Measurements: distance, angle, area; auto-dimensioning;
-- Geometry editing: line, rectangle, circle, arc, polyline, text;
-- Layer control, PNG view export.
-
-PRIVACY
-The app does not send anything to the internet. All drawing operations run locally on the device. You can verify this - the full source code is on GitHub.
-
-LICENSE
-Free software under AGPL-3.0-or-later. You may use, modify and redistribute it; modified versions that you distribute or offer over a network must be published with source code under the same license. The names Sikkatu / SikkatuCAD and the cone logo are trademarks and are not covered by this license. Full text: LICENSE in the repository.
-
-Links:
-GitHub: https://github.com/sikkatu/SikkatuCAD
-Telegram channel: https://t.me/sikkatu
-Telegram chat: https://t.me/sikkatuCAD</string>
+    <string name="ui_readme_full">SikkatuCAD - CAD and BIM editor for Android. Opens, draws and edits DXF, DWG and IFC files.\n\n## Features\n- Open DXF / DWG drawings and IFC models: 2D view and 3D view (OpenGL ES 3.0);\n- Edit drawings: select an object by tap; move, rotate, scale, copy, mirror, array, explode, delete; change layer, colour, linetype and lineweight; edit text and coordinates;\n- Draw: line, polyline, rectangle, polygon, circle, arc, ellipse, text, point, dimension; start a new empty drawing;\n- Edit IFC models: change attributes and properties; move, rotate, delete, copy; change the type; assign to a storey; add storeys, walls, slabs, columns, beams, openings, doors and windows;\n- Undo and redo; save as DXF (reliable), DWG (experimental) or IFC;\n- Translate text labels (TEXT / MTEXT / ATTRIB) between any languages: export to JSON, translate, import back into the drawing;\n- Measurements: distance, angle, area; auto-dimensioning; layer control; PNG view export;\n- Optional \"API for agents\" (off by default): an AI agent on the same device can read and edit files through a local HTTP API on 127.0.0.1. Description: docs/API.md in the repository.\n\n## Privacy\nThe app does not send anything to the internet. All drawing operations run locally on the device. You can verify this - the full source code is on GitHub.\n\n## License\nFree software under AGPL-3.0-or-later. You may use, modify and redistribute it; modified versions that you distribute or offer over a network must be published with source code under the same license. The names Sikkatu / SikkatuCAD and the cone logo are trademarks and are not covered by this license. Full text: LICENSE in the repository.\n\n## Links\nGitHub: https://github.com/sikkatu/SikkatuCAD\nTelegram channel: https://t.me/sikkatu\nTelegram chat: https://t.me/sikkatuCAD</string>
     <string name="ui_unsupported_format">Unsupported file format: .%1$s. Supported: DXF, DWG, IFC.</string>
     <string name="ui_dxf_read_failed" formatted="true">Could not read this DXF file (%1$s). The file may be damaged, cut off or not a real DXF.</string>
 </resources>

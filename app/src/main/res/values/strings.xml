@@ -5,8 +5,8 @@
     <string name="status_idle">Waiting for a drawing or process file</string>
     <string name="no_file">No file selected</string>
     <string name="open_file">Open</string>
-    <string name="empty_hint">Mobile CAD Viewer</string>
-    <string name="empty_subtitle">Open DXF / DWG construction drawings. Edit and translate text labels, measure, export.</string>
+    <string name="empty_hint">CAD &amp; BIM editor</string>
+    <string name="empty_subtitle">Open, draw and edit DXF, DWG and IFC. Measure, translate labels, export.</string>
     <string name="action_file">Files</string>
     <string name="action_layers">View</string>
     <string name="action_measure">Tools</string>
@@ -43,10 +43,7 @@
     <string name="agent_view_title">What the agent sees</string>
     <string name="agent_view_info">%1$s px · rendered in %2$d ms</string>
     <string name="agent_view_failed">Agent view failed: %1$s</string>
-    <string name="fps_result">%1$.1f fps on average
-95%% of the frames took under %2$.1f ms
-slowest frame %3$.1f ms
-%4$d frames</string>
+    <string name="fps_result">%1$.1f fps on average\n95%% of the frames took under %2$.1f ms\nslowest frame %3$.1f ms\n%4$d frames</string>
     <string name="prop_identity">Identity</string>
     <string name="prop_attributes">Attributes</string>
     <string name="prop_class">Class</string>

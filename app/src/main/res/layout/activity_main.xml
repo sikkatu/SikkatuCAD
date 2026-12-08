@@ -63,11 +63,11 @@
                 android:paddingBottom="34dp">
 
                 <ImageView
-                    android:layout_width="200dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:adjustViewBounds="true"
                     android:contentDescription="@string/app_name"
-                    android:src="@drawable/ic_sikkatu_logo_large"
+                    android:src="@drawable/start_banner"
                     android:scaleType="fitCenter" />
 
                 <TextView
@@ -330,7 +330,7 @@
             android:clipToPadding="false"
             android:overScrollMode="never">
 
-            <LinearLayout
+            <com.sikkatu.sikkatucad.SideColumn
                 android:id="@+id/sideContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

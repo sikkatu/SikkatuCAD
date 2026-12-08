@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live drawing: what the corner card and the bottom bar say (phase 6A) -->
+<resources>
+    <string name="dr_numbers">Numbers</string>
+    <string name="dr_undo_point">Undo point</string>
+    <string name="dr_cancel">Cancel</string>
+    <string name="dr_f_start">Start</string>
+    <string name="dr_f_len">Length</string>
+    <string name="dr_f_ang">Angle, °</string>
+    <string name="dr_f_corner">Corner</string>
+    <string name="dr_f_w">Width</string>
+    <string name="dr_f_h">Height</string>
+    <string name="dr_f_center">Center</string>
+    <string name="dr_f_radius">Radius</string>
+    <string name="dr_f_a0">From, °</string>
+    <string name="dr_f_a1">To, °</string>
+    <string name="dr_f_sides">Sides</string>
+    <string name="dr_f_rot">Turn, °</string>
+    <string name="dr_f_major">Long axis</string>
+    <string name="dr_f_ratio">Ratio</string>
+    <string name="dr_f_last">Last point</string>
+    <string name="dr_f_closed">Closed</string>
+    <string name="dr_f_p1">Point 1</string>
+    <string name="dr_f_p2">Point 2</string>
+    <string name="dr_f_offset">Offset</string>
+    <string name="dr_f_at">Position</string>
+    <string name="dr_f_height">Text height</string>
+    <string name="dr_f_text">Text</string>
+    <string name="dr_f_layer">Layer</string>
+    <string name="dr_p_START">Touch where it starts</string>
+    <string name="dr_p_END">Drag to the end, lift your finger to put it</string>
+    <string name="dr_p_CORNER">Touch the first corner</string>
+    <string name="dr_p_OPPOSITE">Drag to the opposite corner</string>
+    <string name="dr_p_CENTER">Touch the centre</string>
+    <string name="dr_p_RADIUS">Drag out the radius</string>
+    <string name="dr_p_ARC_START">Touch where the arc starts</string>
+    <string name="dr_p_ARC_END">Drag to where the arc ends (counter-clockwise)</string>
+    <string name="dr_p_MAJOR">Touch the end of the long axis</string>
+    <string name="dr_p_MINOR">Touch the width of the ellipse</string>
+    <string name="dr_p_NEXT_POINT">Touch the next point</string>
+    <string name="dr_p_POSITION">Touch where it goes</string>
+    <string name="dr_p_SECOND">Touch the second point</string>
+    <string name="dr_p_OFFSET">Touch where the dimension line goes</string>
+    <string name="dr_p_CONFIRM">Fits? Press Add, or drag a point to change it</string>
+    <string name="tip_draw_add">Put the shape on the drawing</string>
+    <string name="tip_draw_undo">Take the last point away</string>
+    <string name="tip_draw_cancel">Stop drawing; nothing is added</string>
+    <string name="tip_draw_numbers">Exact numbers of the shape: type to change them</string>
+</resources>

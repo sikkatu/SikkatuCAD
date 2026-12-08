@@ -40,6 +40,8 @@ enum class MeasureMode {
     AREA
 }
 
+private const val DRAWINGS_DIR = "Drawings"
+
 class FileLibraryStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("cad_library_store", Context.MODE_PRIVATE)
@@ -91,8 +93,11 @@ class FileLibraryStore(context: Context) {
         return updated.firstOrNull { it.uri == uri }?.pinned == true
     }
 
+    /** Clear the history. The person's own drawings stay: they are not history, and the list is the way back to them. */
     fun clearRecentFiles() {
-        writeRefs("recent_files", emptyList())
+        writeRefs("recent_files", readRefs("recent_files").filter { ref ->
+            ref.managed && ref.localPath?.let { isOwnDrawing(File(it)) } == true
+        })
     }
 
     fun getFavorites(): List<StoredFileRef> = readRefs("favorite_files")
@@ -149,6 +154,22 @@ class FileLibraryStore(context: Context) {
 
     fun managedDirectoryFor(name: String): File {
         return File(managedRootDirectory(), managedTypeFor(name)).apply { mkdirs() }
+    }
+
+    /** Drawings made by "New drawing": real files that the app lists, reopens and keeps up to date. */
+    fun drawingsDirectory(): File = File(managedRootDirectory(), DRAWINGS_DIR).apply { mkdirs() }
+
+    /** A fresh, not yet existing `.dxf` file in [drawingsDirectory] named after [name]. */
+    fun newDrawingFile(name: String): File {
+        val safe = sanitizeFileName(name).let { if (it.endsWith(".dxf", ignoreCase = true)) it else "$it.dxf" }
+        return uniqueFile(drawingsDirectory(), safe)
+    }
+
+    fun isOwnDrawing(file: File): Boolean = file.parentFile?.name == DRAWINGS_DIR
+
+    /** Put a drawing file into the recent list (it is a managed file: it shows up under Files). */
+    fun registerDrawing(file: File) {
+        addRecentFile(Uri.fromFile(file), file.name, localPath = file.absolutePath, managed = true)
     }
     fun importToManagedStorage(resolver: ContentResolver, sourceUri: Uri, originalName: String): StoredFileRef {
         if (isZipArchive(originalName)) {

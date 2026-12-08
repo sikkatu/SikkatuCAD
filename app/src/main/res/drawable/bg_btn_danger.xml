@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Small oval button: fill and a visible 1 dp edge; pressed, selected and disabled look different -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+    <shape>
+        <solid android:color="@color/btnDisabledFill" />
+        <corners android:radius="999dp" />
+        <stroke android:width="1dp" android:color="@color/btnDisabledStroke" />
+    </shape>
+    </item>
+    <item android:state_pressed="true">
+    <shape>
+        <solid android:color="@color/btnDangerPressed" />
+        <corners android:radius="999dp" />
+        <stroke android:width="1dp" android:color="@color/btnDangerStroke" />
+    </shape>
+    </item>
+    <item>
+    <shape>
+        <solid android:color="@color/btnDangerFill" />
+        <corners android:radius="999dp" />
+        <stroke android:width="1dp" android:color="@color/btnDangerStroke" />
+    </shape>
+    </item>
+</selector>

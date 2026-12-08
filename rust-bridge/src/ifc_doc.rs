@@ -27,6 +27,7 @@ use crate::render_scene::{Draw, Info, RenderScene, SceneKind};
 use crate::view::{self, Health, Storey, ViewSource};
 
 pub(crate) mod ifc_edit;
+pub(crate) mod ifc_author;
 
 /// `(code, message)` as in `api.rs`; codes are the fixed set of spec 8.4.
 pub type ApiErr = (String, String);

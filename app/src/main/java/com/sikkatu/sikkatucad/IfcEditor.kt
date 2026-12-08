@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+package com.sikkatu.sikkatucad
+
+import org.json.JSONObject
+
+/**
+ * Editing of the open IFC model through its Rust session (phase 6A): the same `edit` requests an agent sends.
+ * Lengths are metres in world coordinates, angles are degrees. All methods block: call them from the worker thread.
+ *
+ * The model is checked by the library when an element is made or changed (an authoring batch is all or nothing),
+ * so the whole-model `validate` is not run after every touch here; an agent or the user can ask for it separately.
+ */
+class IfcEditor(val session: Long) {
+
+    private fun request(op: String, build: JSONObject.() -> Unit = {}): Result<JSONObject> =
+        CadBridge.call(session, JSONObject().put("op", op).put("session", session).apply(build))
+
+    /** `target` is the GlobalId of the element; null for the actions that name none (the `add_*` that start a new element). */
+    fun edit(target: String?, action: String, params: JSONObject = JSONObject()): Result<JSONObject> =
+        request("edit") {
+            if (target != null) put("target", target)
+            put("action", action)
+            put("params", params)
+            put("validate", false)
+        }
+
+    fun undo(): Result<JSONObject> = request("undo")
+
+    fun redo(): Result<JSONObject> = request("redo")
+
+    fun status(): Result<DrawingEditor.Status> = request("status").map { with(DrawingEditor) { it.toStatus() } }
+
+    /** Make the session visible to an agent (`sessions`). */
+    fun share(): Result<JSONObject> = request("share")
+
+    /** Write the model to [path] as IFC. The library reads it back and compares entity counts and GlobalIds. */
+    fun save(path: String): Result<JSONObject> = request("save") {
+        put("path", path)
+        put("overwrite", true)
+    }
+
+    companion object {
+        /** Actions that start a new element and name no target. */
+        val CREATE = listOf("add_storey", "add_wall", "add_slab", "add_column", "add_beam")
+    }
+}
