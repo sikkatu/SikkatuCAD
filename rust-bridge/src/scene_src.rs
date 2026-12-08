@@ -44,7 +44,14 @@ pub struct EmitCtx {
     pub limit: usize,
     /// Names of block records currently being expanded, outermost first.
     pub block_path: Vec<String>,
+    /// Line segments of hatch patterns drawn so far; past `HATCH_SEGMENTS` a hatch keeps its outline and a light fill.
+    pub hatch_segments: usize,
+    /// Things worth a warning in the scene: (type, handle).
+    pub notes: Vec<(String, String)>,
 }
+
+/// Pattern segments for all hatches of one drawing.
+pub const HATCH_SEGMENTS: usize = 400_000;
 
 impl EmitCtx {
     pub fn new() -> Self {
@@ -53,6 +60,8 @@ impl EmitCtx {
             truncated: false,
             limit: 2_000_000,
             block_path: Vec::new(),
+            hatch_segments: 0,
+            notes: Vec::new(),
         }
     }
     /// Account for `n` freshly produced prims, clipping to the remaining room.

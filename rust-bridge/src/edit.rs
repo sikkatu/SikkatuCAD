@@ -27,6 +27,9 @@ pub const MAX_UNDO: usize = 20;
 pub const MAX_BYTES: u64 = 200 * 1024 * 1024;
 /// Edits in one `edit_batch`.
 pub const MAX_BATCH: usize = 1000;
+/// Records of the journal that the passport of an edit carries (spec С4.3). The journal is kept apart from the undo
+/// history, so it is not cut at `MAX_UNDO`.
+pub const MAX_JOURNAL: usize = 10_000;
 
 fn err(code: &str, msg: impl Into<String>) -> ApiErr {
     (code.to_string(), msg.into())
@@ -49,12 +52,32 @@ struct Entry {
     rev_after: u64,
     action: String,
     target: String,
+    /// What the edit was asked to do (one edit: its `params`; a batch: `{"edits": [{action, target, params}]}`).
+    params: Value,
+    /// When, as UTC text.
+    at: String,
     ts: u128,
     /// What the edit did when it ran forwards (GUIDs or handles): an undo reports `created` as deleted and the other way round.
     changed: Vec<String>,
     created: Vec<String>,
     deleted: Vec<String>,
     snap: Snap,
+}
+
+/// One line of the journal: an edit that is in force (an undone edit leaves the journal, a redone one comes back).
+#[derive(Clone)]
+pub struct JRec {
+    pub rev: u64,
+    pub action: String,
+    pub target: String,
+    pub params: Value,
+    pub at: String,
+}
+
+impl JRec {
+    fn json(&self) -> Value {
+        json!({"rev": self.rev, "action": self.action, "target": self.target, "params": self.params, "at": self.at})
+    }
 }
 
 /// Revision counter and history of one session.
@@ -70,6 +93,11 @@ pub struct EditState {
     baseline: Option<Findings>,
     /// The undo and redo steps of an IFC model (what `undo` and `redo` above describe, entry by entry).
     ifc: ifc::History,
+    /// The edits in force, in order (the passport's `journal`), and the undone ones that a `redo` brings back.
+    pub journal: Vec<JRec>,
+    journal_undone: Vec<JRec>,
+    /// Records that fell off the front of a journal longer than `MAX_JOURNAL`.
+    pub journal_dropped: usize,
 }
 
 impl Default for EditState {
@@ -81,6 +109,9 @@ impl Default for EditState {
             redo: Vec::new(),
             baseline: None,
             ifc: ifc::History::new(MAX_UNDO),
+            journal: Vec::new(),
+            journal_undone: Vec::new(),
+            journal_dropped: 0,
         }
     }
 }
@@ -105,6 +136,27 @@ impl EditState {
     }
 }
 
+/// `2026-12-07T12:34:56Z` for a time in milliseconds since 1970 (civil date from the day count, no time zones).
+pub fn iso_utc(ms: u128) -> String {
+    let secs = (ms / 1000) as i64;
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+pub fn now_iso() -> String {
+    iso_utc(now_ms())
+}
+
 fn now_ms() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -127,7 +179,7 @@ pub(crate) fn run(s: &mut Session, op: &str, v: &Value) -> Result<Value, ApiErr>
 fn history(s: &Session) -> Value {
     let list = |v: &Vec<Entry>| -> Vec<Value> {
         v.iter()
-            .map(|e| json!({"rev": e.rev_after, "action": e.action, "target": e.target, "ts": e.ts}))
+            .map(|e| json!({"rev": e.rev_after, "action": e.action, "target": e.target, "params": e.params, "at": e.at, "ts": e.ts}))
             .collect()
     };
     json!({
@@ -245,11 +297,46 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
     }
     s.edit.redo.clear();
     s.auto = false; // an edited session is kept until it is closed: the edits exist only here
+    // the journal: every edit that applied, all with the revision of this step
+    let at = now_iso();
+    let mut recs: Vec<JRec> = Vec::new();
+    for (i, e) in edits.iter().enumerate() {
+        if !results.get(i).and_then(|r| r.get("ok")).and_then(|x| x.as_bool()).unwrap_or(true) {
+            continue;
+        }
+        let mut target = e.get("target").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        if target.is_empty() {
+            // an edit that makes something names it by what it made
+            let made = results.get(i).and_then(|r| r.get("created")).and_then(|c| c.as_array()).and_then(|a| a.first()).and_then(|x| x.as_str());
+            target = made.map(str::to_string).or_else(|| if edits.len() == 1 { touched.created.first().cloned() } else { None }).unwrap_or_default();
+        }
+        recs.push(JRec {
+            rev: s.edit.rev,
+            action: e.get("action").and_then(|x| x.as_str()).unwrap_or("?").to_string(),
+            target,
+            params: e.get("params").cloned().unwrap_or_else(|| json!({})),
+            at: at.clone(),
+        });
+    }
+    let step_params = if recs.len() == 1 && edits.len() == 1 {
+        recs[0].params.clone()
+    } else {
+        json!({"edits": recs.iter().map(|r| json!({"action": r.action, "target": r.target, "params": r.params})).collect::<Vec<_>>()})
+    };
+    s.edit.journal.extend(recs);
+    s.edit.journal_undone.clear();
+    if s.edit.journal.len() > MAX_JOURNAL {
+        let over = s.edit.journal.len() - MAX_JOURNAL;
+        s.edit.journal.drain(..over);
+        s.edit.journal_dropped += over;
+    }
     s.edit.undo.push(Entry {
         rev_before,
         rev_after: s.edit.rev,
         action: label.0,
         target: label.1,
+        params: step_params,
+        at,
         ts: now_ms(),
         changed: touched.changed.clone(),
         created: touched.created.clone(),
@@ -311,6 +398,8 @@ fn step(s: &mut Session, undo: bool) -> Result<Value, ApiErr> {
         rev_after,
         action,
         target,
+        params,
+        at,
         ts,
         changed,
         created,
@@ -326,6 +415,8 @@ fn step(s: &mut Session, undo: bool) -> Result<Value, ApiErr> {
                     rev_after,
                     action,
                     target,
+                    params,
+                    at,
                     ts,
                     changed,
                     created,
@@ -359,11 +450,21 @@ fn step(s: &mut Session, undo: bool) -> Result<Value, ApiErr> {
     } else {
         (changed.clone(), created.clone(), deleted.clone())
     };
+    // the journal follows the step: an undone edit leaves it, a redone one comes back
+    {
+        let EditState { journal, journal_undone, .. } = &mut s.edit;
+        let (from, to) = if undo { (journal, journal_undone) } else { (journal_undone, journal) };
+        let (moving, staying): (Vec<JRec>, Vec<JRec>) = std::mem::take(from).into_iter().partition(|r| r.rev == rev_after);
+        *from = staying;
+        to.extend(moving);
+    }
     let moved = Entry {
         rev_before,
         rev_after,
         action: action.clone(),
         target,
+        params,
+        at,
         ts,
         changed,
         created,
@@ -726,6 +827,12 @@ pub(crate) fn save(s: &mut Session, op: &str, v: &Value, allow_path: bool, has_s
             "save needs a target: \"path\" (or \"file\" together with \"session\"), or \"overwrite\": true to write over the source file",
         ));
     };
+    if v.get("path").is_none() {
+        // a name in a folder of the API directory: the folder may not exist yet
+        if let Some(parent) = std::path::Path::new(&target).parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
     let over_source = same_file(&target, &s.path);
     if over_source && !overwrite {
         return Err(bad(
@@ -758,7 +865,60 @@ pub(crate) fn save(s: &mut Session, op: &str, v: &Value, allow_path: bool, has_s
     reply["overwrote_source"] = json!(over_source);
     s.edit.saved_rev = Some(s.edit.rev);
     reply["unsaved"] = json!(false);
+    if v.get("passport").and_then(|x| x.as_bool()).unwrap_or(false) {
+        let (passport, file) = write_passport(s, &target, v)?;
+        reply["passport"] = passport;
+        reply["passport_file"] = json!(file);
+    }
     Ok(reply)
+}
+
+/// Where the passport of a saved file goes: the same name with the extension `json` (`model.edited.ifc` ->
+/// `model.edited.json`).
+pub fn passport_path(saved: &str) -> String {
+    let p = std::path::Path::new(saved);
+    p.with_extension("json").to_string_lossy().into_owned()
+}
+
+fn base_name(path: &str) -> String {
+    std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// The passport of an edit (С4.3): what the edit started from, what was saved, who did it, and the edits in force.
+/// It is written next to the saved file, to a temporary file first and then renamed.
+pub fn passport_of(s: &Session, saved: &str, app_version: &str) -> Result<Value, ApiErr> {
+    let sha = crate::sha256::hex_of_file(saved).map_err(|e| err("io", format!("read back {saved}: {e}")))?;
+    let bytes = std::fs::metadata(saved).map(|m| m.len()).unwrap_or(0);
+    let source = match &s.source {
+        Some((hash, n)) => json!({"name": base_name(&s.path), "sha256": hash, "bytes": n}),
+        None => Value::Null,
+    };
+    let mut out = json!({
+        "format": "sikkatucad-edit",
+        "version": 1,
+        "source": source,
+        "saved": {"name": base_name(saved), "sha256": sha, "bytes": bytes, "at": now_iso()},
+        "app": {"name": "SikkatuCAD", "version": app_version},
+        "journal": s.edit.journal.iter().map(JRec::json).collect::<Vec<_>>(),
+    });
+    if s.edit.journal_dropped > 0 {
+        out["journal_dropped"] = json!(s.edit.journal_dropped);
+    }
+    Ok(out)
+}
+
+fn write_passport(s: &Session, saved: &str, v: &Value) -> Result<(Value, String), ApiErr> {
+    let version = v.get("app_version").and_then(|x| x.as_str()).unwrap_or(env!("CARGO_PKG_VERSION"));
+    let passport = passport_of(s, saved, version)?;
+    let target = passport_path(saved);
+    let tmp = format!("{target}.partial");
+    let text = serde_json::to_string_pretty(&passport).map_err(|e| err("internal", e.to_string()))?;
+    std::fs::write(&tmp, text.as_bytes()).map_err(|e| err("io", format!("the file was saved, the passport was not: {tmp}: {e}")))?;
+    std::fs::rename(&tmp, &target).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        err("io", format!("the file was saved, the passport was not: {target}: {e}"))
+    })?;
+    Ok((passport, target))
 }
 
 fn save_cad(doc: &mut CadDocument, target: &str, tmp: &str, as_dwg: bool, allow_loss: bool) -> Result<Value, ApiErr> {

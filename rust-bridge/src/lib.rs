@@ -4,6 +4,10 @@
 //! C-ABI bridge between Kotlin (Android) and the acadrust CAD library.
 //! Session-based: open once, extract texts, apply edits, save as DXF or DWG.
 pub mod dim_build;
+pub mod exchange;
+pub mod fill;
+pub mod font;
+pub mod hatch_build;
 pub mod glb;
 pub mod ifc_doc;
 #[cfg(feature = "android")]
@@ -13,6 +17,8 @@ pub mod render_scene;
 pub mod scene;
 pub mod scene_build;
 pub mod scene_emit;
+pub mod sha256;
+pub mod table_build;
 pub mod view;
 // Phase 5: the one global entry (sessions by name, HTTP-style status) that the CLI, Intent and HTTP transports use.
 pub mod api_global;
@@ -50,6 +56,9 @@ struct Session {
     used: u64,
     /// Phase 6: revision counter and undo/redo history of this session (`edit.rs`).
     edit: edit::EditState,
+    /// SHA-256 and size of the bytes the session was read from: the base of every edit made here (the passport of
+    /// a saved file names it). `None` for a drawing made from nothing.
+    source: Option<(String, u64)>,
 }
 
 /// A session over a drawing that has no file yet (`new_dxf`). Its `saved_rev` is `None`: it holds nothing a file has.
@@ -64,7 +73,7 @@ pub(crate) fn new_cad_session(doc: CadDocument) -> u64 {
     let mut edit = edit::EditState::default();
     edit.mark_unsaved();
     with_sessions(|m| {
-        m.insert(id, Session { doc: Doc::Cad(doc), source_format: "dxf", path: String::new(), stamp: (0, 0), api: false, auto: false, used, edit });
+        m.insert(id, Session { doc: Doc::Cad(doc), source_format: "dxf", path: String::new(), stamp: (0, 0), api: false, auto: false, used, edit, source: None });
     });
     id
 }
@@ -227,6 +236,7 @@ pub(crate) fn open_path(path: &str) -> Result<u64, String> {
         if let Some(why) = ifc_doc::unsupported_ifc_container(&bytes) {
             return Err(why.to_string());
         }
+        let source = Some((sha256::hex_of(&bytes), bytes.len() as u64));
         let is_ifc = ifc_doc::looks_like_ifc(&bytes);
         let is_dwg = !is_ifc && bytes.len() >= 6 && &bytes[..2] == b"AC";
         let doc = if is_ifc {
@@ -250,7 +260,7 @@ pub(crate) fn open_path(path: &str) -> Result<u64, String> {
         let used = tick();
         let path = path.to_string();
         with_sessions(|m| {
-            m.insert(id, Session { doc, source_format, path, stamp, api: false, auto: false, used, edit: edit::EditState::default() });
+            m.insert(id, Session { doc, source_format, path, stamp, api: false, auto: false, used, edit: edit::EditState::default(), source });
         });
         Ok(id)
     }

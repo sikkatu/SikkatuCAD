@@ -28,6 +28,18 @@ License: MIT/Apache-2.0
 
 Other Rust crates: Apache-2.0, 0BSD, BSD-2-Clause, BSD-3-Clause, BSL-1.0, LGPL-2.1-or-later (only as an OR-alternative alongside MIT/Apache-2.0), MIT, Unicode-3.0, Unlicense, Zlib
 
+## DejaVu Sans (Bitstream Vera licence, DejaVu changes in the public domain)
+
+The raster views (`view`, `viewset`) draw text with a cut-down copy of DejaVu Sans: Latin, Cyrillic and a few signs,
+without hinting (`rust-bridge/assets/DejaVuSans-subset.ttf`, 23 KB). The family name of the copy is still
+"DejaVu Sans"; it carries neither "Bitstream" nor "Vera" in its name, as the licence asks of a modified font. The
+licence text is in `rust-bridge/assets/LICENSE-DejaVu.txt` and is part of this notice.
+
+## earcutr (ISC), ttf-parser (MIT OR Apache-2.0)
+
+Triangulation of hatch regions and glyph outlines, and the reader of the embedded font. `itertools` (MIT OR Apache-2.0)
+comes with `earcutr`.
+
 ## Artwork
 
 The application icon, the splash image and the cone logo are original works of the copyright holder

@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 
 use crate::raster::camera::{bulk_box, cross, dot, BBox, OUTLIER_SAMPLES, V3};
-use crate::scene::{Prim, Scene};
+use crate::scene::{Meta, Prim, Scene};
 
 /// One drawable element.
 #[derive(Clone, Debug)]
@@ -231,8 +231,12 @@ impl RenderScene {
         let rel = |x: f64, y: f64, z: f64| [(x - origin[0]) as f32, (y - origin[1]) as f32, (z - origin[2]) as f32];
         let mut draws = Vec::new();
         let mut infos = Vec::new();
+        // Letters are triangles; a drawing with tens of thousands of notes would drown the renderer, so the text
+        // stops (the rest of the drawing stays) after this many triangles.
+        let mut text_budget: usize = TEXT_TRIANGLES;
+        let mut pending: Option<(Meta, Vec<f32>)> = None;
         for p in &scene.prims {
-            let (meta, mut segs, mut pos, mut idx): (_, Vec<f32>, Vec<f32>, Vec<u32>) = match p {
+            let (meta, segs, pos, idx): (_, Vec<f32>, Vec<f32>, Vec<u32>) = match p {
                 Prim::Line { p, meta } => {
                     let a = rel(p[0], p[1], p[2]);
                     let b = rel(p[3], p[4], p[5]);
@@ -285,40 +289,75 @@ impl RenderScene {
                     }
                     (meta, s, v, i)
                 }
-                // Text has no geometry in this renderer.
-                Prim::Text { .. } => continue,
+                Prim::Fill { loops, meta } => {
+                    let rings: Vec<crate::fill::Loop> = loops
+                        .iter()
+                        .map(|l| l.chunks_exact(3).map(|c| [c[0] - origin[0] as f64, c[1] - origin[1] as f64]).collect())
+                        .collect();
+                    let z = loops.iter().find_map(|l| l.get(2)).map_or(0.0, |z| z - origin[2] as f64) as f32;
+                    let Some((v, t)) = crate::fill::triangulate(&rings) else { continue };
+                    let mut pos = Vec::with_capacity(v.len() * 3);
+                    for q in &v {
+                        pos.extend_from_slice(&[q[0] as f32, q[1] as f32, z]);
+                    }
+                    (meta, vec![], pos, t)
+                }
+                Prim::Text { p, s, h, rot, meta } => {
+                    if text_budget == 0 {
+                        continue;
+                    }
+                    let (pos, idx) = text_mesh(*p, s, *h, *rot, origin);
+                    text_budget = text_budget.saturating_sub(idx.len() / 3);
+                    (meta, vec![], pos, idx)
+                }
             };
-            if segs.is_empty() && idx.is_empty() {
+            // the pattern lines of one hatch are one draw, not thousands
+            if matches!(p, Prim::Line { .. }) && meta.ty == "HATCH" {
+                if let Some((m, s)) = &mut pending {
+                    if m.h == meta.h {
+                        s.extend(segs);
+                        continue;
+                    }
+                }
+                if let Some((m, s)) = pending.take() {
+                    push_cad_draw(&mut draws, &mut infos, basis, origin, &m, s, vec![], vec![]);
+                }
+                pending = Some((meta.clone(), segs));
                 continue;
             }
-            segs.shrink_to_fit();
-            pos.shrink_to_fit();
-            idx.shrink_to_fit();
-            // Drawings have white / black "paper" colours that vanish on the
-            // light background: swap near-white for dark grey.
-            let (r, g, b) = (((meta.col >> 16) & 255) as f32, ((meta.col >> 8) & 255) as f32, (meta.col & 255) as f32);
-            let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-            let (r, g, b) = if lum > 215.0 { (40.0, 40.0, 40.0) } else { (r, g, b) };
-            draws.push(Draw::new(
-                Some([r / 255.0, g / 255.0, b / 255.0, 1.0]),
-                false,
-                basis,
-                origin,
-                pos,
-                idx,
-                segs,
-            ));
-            infos.push(Info {
-                guid: meta.g.clone().unwrap_or_else(|| meta.h.clone()),
-                class: meta.ty.clone(),
-                name: None,
-                storey: None,
-                layer: Some(meta.l.clone()),
-                entity: 0,
-            });
+            if let Some((m, s)) = pending.take() {
+                push_cad_draw(&mut draws, &mut infos, basis, origin, &m, s, vec![], vec![]);
+            }
+            push_cad_draw(&mut draws, &mut infos, basis, origin, meta, segs, pos, idx);
+        }
+        if let Some((m, s)) = pending.take() {
+            push_cad_draw(&mut draws, &mut infos, basis, origin, &m, s, vec![], vec![]);
         }
         RenderScene::new(SceneKind::Cad, draws, infos)
     }
+}
+
+/// One draw of a drawing: lines (`segs`) or triangles (`pos`, `idx`) in one colour.
+fn push_cad_draw(draws: &mut Vec<Draw>, infos: &mut Vec<Info>, basis: [V3; 3], origin: V3, meta: &Meta, mut segs: Vec<f32>, mut pos: Vec<f32>, mut idx: Vec<u32>) {
+    if segs.is_empty() && idx.is_empty() {
+        return;
+    }
+    segs.shrink_to_fit();
+    pos.shrink_to_fit();
+    idx.shrink_to_fit();
+    // Drawings have white / black "paper" colours that vanish on the light background: swap near-white for dark grey.
+    let (r, g, b) = (((meta.col >> 16) & 255) as f32, ((meta.col >> 8) & 255) as f32, (meta.col & 255) as f32);
+    let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    let (r, g, b) = if lum > 215.0 { (40.0, 40.0, 40.0) } else { (r, g, b) };
+    draws.push(Draw::new(Some([r / 255.0, g / 255.0, b / 255.0, 1.0]), false, basis, origin, pos, idx, segs));
+    infos.push(Info {
+        guid: meta.g.clone().unwrap_or_else(|| meta.h.clone()),
+        class: meta.ty.clone(),
+        name: None,
+        storey: None,
+        layer: Some(meta.l.clone()),
+        entity: 0,
+    });
 }
 
 fn arc_segments(c: [f64; 3], r: f64, a0_deg: f64, sweep_deg: f64, rel: &dyn Fn(f64, f64, f64) -> [f32; 3]) -> Vec<f32> {
@@ -351,6 +390,52 @@ fn prim_points(p: &Prim, f: &mut dyn FnMut(V3)) {
             f([c[0] + r, c[1] + r, c[2]]);
         }
         Prim::Point { p, .. } => f(*p),
-        Prim::Text { .. } => {}
+        Prim::Text { p, s, h, rot, .. } => {
+            // the box of the text, by its real width
+            let (w, hh) = (crate::font::text_width(s.lines().next().unwrap_or(""), *h), *h * (1.0 + 1.6 * s.lines().count().saturating_sub(1) as f64));
+            let (sn, cs) = rot.to_radians().sin_cos();
+            for (u, v) in [(0.0, 0.0), (w, -hh + *h), (w, *h), (0.0, *h)] {
+                f([p[0] + u * cs - v * sn, p[1] + u * sn + v * cs, p[2]]);
+            }
+        }
+        Prim::Fill { loops, .. } => {
+            for l in loops {
+                for c in l.chunks_exact(3) {
+                    f([c[0], c[1], c[2]]);
+                }
+            }
+        }
     }
+}
+
+/// Triangles drawn for all notes of one drawing.
+const TEXT_TRIANGLES: usize = 600_000;
+/// The distance between the baselines of two lines, in capital heights.
+pub const LINE_STEP: f64 = 1.6;
+
+/// The letters of a text as triangles (x, y, z relative to `origin`, flat) and indices. `p` is the left end of
+/// the baseline of the first line; further lines go down; `rot` is in degrees.
+fn text_mesh(p: [f64; 3], s: &str, h: f64, rot: f64, origin: V3) -> (Vec<f32>, Vec<u32>) {
+    let mut pos: Vec<f32> = Vec::new();
+    let mut idx: Vec<u32> = Vec::new();
+    if !(h.is_finite() && h > 0.0) || !p.iter().all(|v| v.is_finite()) {
+        return (pos, idx);
+    }
+    let (sn, cs) = rot.to_radians().sin_cos();
+    for (n, line) in s.lines().take(200).enumerate() {
+        let line: String = line.chars().take(1000).collect();
+        let (v, t) = crate::font::text_triangles(&line, h);
+        let dy = -(n as f64) * LINE_STEP * h;
+        let base = (pos.len() / 3) as u32;
+        for q in &v {
+            let (u, w) = (q[0], q[1] + dy);
+            pos.extend_from_slice(&[
+                (p[0] + u * cs - w * sn - origin[0] as f64) as f32,
+                (p[1] + u * sn + w * cs - origin[1] as f64) as f32,
+                (p[2] - origin[2] as f64) as f32,
+            ]);
+        }
+        idx.extend(t.iter().map(|i| base + i));
+    }
+    (pos, idx)
 }

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Sikkatu
 
-//! PNG writer, 5x7 bitmap font, text drawing and contact sheets (spec 7.2 /
-//! 7.4). The PNG container is written by hand; only deflate comes from
-//! `miniz_oxide`. The font is a table in this file (nothing is pulled in).
+//! PNG writer, text drawing and contact sheets (spec 7.2 / 7.4). The PNG container is written by hand; only
+//! deflate comes from `miniz_oxide`. Text is the outlines of the embedded font (`crate::font`).
 use miniz_oxide::deflate::compress_to_vec_zlib;
 
 /// An RGB8 image, top row first.
@@ -213,124 +212,77 @@ pub fn decode_png_rgb(png: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
     Ok((w, h, out))
 }
 
-// ------------------------------------------------------------------ font
+// ------------------------------------------------------------------ text
 
-/// 5x7 glyphs for ASCII 0x20..=0x5F, one byte per row, bit 4 = leftmost pixel.
-/// Lower case is drawn as upper case; anything else as `?`.
-const GLYPHS: [[u8; 7]; 64] = [
-    [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000], // (space)
-    [0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100], // !
-    [0b01010, 0b01010, 0b01010, 0b00000, 0b00000, 0b00000, 0b00000], // "
-    [0b01010, 0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010], // #
-    [0b00100, 0b01111, 0b10100, 0b01110, 0b00101, 0b11110, 0b00100], // $
-    [0b11000, 0b11001, 0b00010, 0b00100, 0b01000, 0b10011, 0b00011], // %
-    [0b01100, 0b10010, 0b10100, 0b01000, 0b10101, 0b10010, 0b01101], // &
-    [0b00100, 0b00100, 0b01000, 0b00000, 0b00000, 0b00000, 0b00000], // apostrophe
-    [0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010], // (
-    [0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000], // )
-    [0b00000, 0b00100, 0b10101, 0b01110, 0b10101, 0b00100, 0b00000], // *
-    [0b00000, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0b00000], // +
-    [0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b00100, 0b01000], // ,
-    [0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000], // -
-    [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100], // .
-    [0b00000, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b00000], // /
-    [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110], // 0
-    [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110], // 1
-    [0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111], // 2
-    [0b11111, 0b00010, 0b00100, 0b00010, 0b00001, 0b10001, 0b01110], // 3
-    [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010], // 4
-    [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110], // 5
-    [0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110], // 6
-    [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000], // 7
-    [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110], // 8
-    [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100], // 9
-    [0b00000, 0b01100, 0b01100, 0b00000, 0b01100, 0b01100, 0b00000], // :
-    [0b00000, 0b01100, 0b01100, 0b00000, 0b01100, 0b00100, 0b01000], // ;
-    [0b00010, 0b00100, 0b01000, 0b10000, 0b01000, 0b00100, 0b00010], // <
-    [0b00000, 0b00000, 0b11111, 0b00000, 0b11111, 0b00000, 0b00000], // =
-    [0b01000, 0b00100, 0b00010, 0b00001, 0b00010, 0b00100, 0b01000], // >
-    [0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b00000, 0b00100], // ?
-    [0b01110, 0b10001, 0b00001, 0b01101, 0b10101, 0b10101, 0b01110], // @
-    [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001], // A
-    [0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110], // B
-    [0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110], // C
-    [0b11100, 0b10010, 0b10001, 0b10001, 0b10001, 0b10010, 0b11100], // D
-    [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111], // E
-    [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000], // F
-    [0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01111], // G
-    [0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001], // H
-    [0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110], // I
-    [0b00111, 0b00010, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100], // J
-    [0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001], // K
-    [0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111], // L
-    [0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001], // M
-    [0b10001, 0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001], // N
-    [0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110], // O
-    [0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000], // P
-    [0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101], // Q
-    [0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001], // R
-    [0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110], // S
-    [0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100], // T
-    [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110], // U
-    [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100], // V
-    [0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b10101, 0b01010], // W
-    [0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001], // X
-    [0b10001, 0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100], // Y
-    [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111], // Z
-    [0b01110, 0b01000, 0b01000, 0b01000, 0b01000, 0b01000, 0b01110], // [
-    [0b00000, 0b10000, 0b01000, 0b00100, 0b00010, 0b00001, 0b00000], // backslash
-    [0b01110, 0b00010, 0b00010, 0b00010, 0b00010, 0b00010, 0b01110], // ]
-    [0b00100, 0b01010, 0b10001, 0b00000, 0b00000, 0b00000, 0b00000], // ^
-    [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111], // _
-];
+/// The capital letters are `7 * scale` pixels high, as before with the old 5x7 font; the letters themselves are
+/// the outlines of the embedded DejaVu Sans (`crate::font`), drawn with anti-aliasing.
+const CAP_PIXELS: usize = 7;
 
-fn glyph(ch: char) -> &'static [u8; 7] {
-    let c = ch.to_ascii_uppercase();
-    let code = if (' '..='_').contains(&c) { c as usize } else { '?' as usize };
-    &GLYPHS[code - 0x20]
-}
-
-/// Width in pixels of `text` at integer `scale` (one pixel gap per glyph, none at the end).
+/// Width in pixels of `text` at integer `scale`.
 pub fn text_width(text: &str, scale: usize) -> usize {
-    let n = text.chars().count();
-    if n == 0 {
-        0
-    } else {
-        (6 * n - 1) * scale
-    }
+    crate::font::text_width(text, (CAP_PIXELS * scale.max(1)) as f64).ceil() as usize
 }
 
+/// Height in pixels of a line at integer `scale`: the capitals and the tails of the letters under the line.
 pub fn text_height(scale: usize) -> usize {
-    7 * scale
+    (CAP_PIXELS + 2) * scale.max(1)
 }
 
 impl Canvas {
-    /// Draw `text` with its top-left corner at `(x, y)`. `bg` paints a
-    /// 2-pixel (scaled) padded rectangle behind the text first.
+    /// Draw `text` with its top-left corner at `(x, y)`. `bg` paints a padded rectangle behind the text first.
     pub fn draw_text(&mut self, x: i64, y: i64, text: &str, scale: usize, fg: [u8; 3], bg: Option<([u8; 3], f32)>) {
         let s = scale.max(1) as i64;
+        let (tw, th) = (text_width(text, scale) as i64, text_height(scale) as i64);
         if let Some((c, a)) = bg {
             let pad = 2 * s;
-            self.fill_rect(
-                x - pad,
-                y - pad,
-                text_width(text, scale) as i64 + 2 * pad,
-                text_height(scale) as i64 + 2 * pad,
-                c,
-                a,
-            );
+            self.fill_rect(x - pad, y - pad, tw + 2 * pad, th + 2 * pad, c, a);
         }
-        let mut cx = x;
-        for ch in text.chars() {
-            let g = glyph(ch);
-            for (row, bits) in g.iter().enumerate() {
-                for col in 0..5 {
-                    if bits & (1 << (4 - col)) != 0 {
-                        self.fill_rect(cx + col * s, y + row as i64 * s, s, s, fg, 1.0);
+        let (verts, tris) = crate::font::text_triangles(text, (CAP_PIXELS as i64 * s) as f64);
+        if tris.is_empty() {
+            return;
+        }
+        // the coverage of every pixel of the text box, summed over the triangles of the letters (they do not overlap)
+        let (bw, bh) = ((tw + 2).max(1) as usize, (th + 2).max(1) as usize);
+        let mut cov = vec![0f32; bw * bh];
+        let base = (CAP_PIXELS as i64 * s) as f64 + 0.5; // the baseline, in box rows
+        let pt = |i: u32| {
+            let v = verts[i as usize];
+            (v[0] + 0.5, base - v[1])
+        };
+        const N: usize = 4;
+        for t in tris.chunks_exact(3) {
+            let (a, b, c) = (pt(t[0]), pt(t[1]), pt(t[2]));
+            let (x0, x1) = (a.0.min(b.0).min(c.0).floor().max(0.0) as usize, (a.0.max(b.0).max(c.0).ceil().max(0.0) as usize).min(bw));
+            let (y0, y1) = (a.1.min(b.1).min(c.1).floor().max(0.0) as usize, (a.1.max(b.1).max(c.1).ceil().max(0.0) as usize).min(bh));
+            let area = (b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1);
+            if area.abs() < 1e-12 {
+                continue;
+            }
+            for py in y0..y1 {
+                for px in x0..x1 {
+                    let mut n = 0;
+                    for sy in 0..N {
+                        for sx in 0..N {
+                            let (qx, qy) = (px as f64 + (sx as f64 + 0.5) / N as f64, py as f64 + (sy as f64 + 0.5) / N as f64);
+                            let w0 = (b.0 - a.0) * (qy - a.1) - (qx - a.0) * (b.1 - a.1);
+                            let w1 = (c.0 - b.0) * (qy - b.1) - (qx - b.0) * (c.1 - b.1);
+                            let w2 = (a.0 - c.0) * (qy - c.1) - (qx - c.0) * (a.1 - c.1);
+                            if (w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0) || (w0 <= 0.0 && w1 <= 0.0 && w2 <= 0.0) {
+                                n += 1;
+                            }
+                        }
                     }
+                    cov[py * bw + px] += n as f32 / (N * N) as f32;
                 }
             }
-            cx += 6 * s;
+        }
+        for py in 0..bh {
+            for px in 0..bw {
+                let a = cov[py * bw + px].min(1.0);
+                if a > 0.01 {
+                    self.blend(x + px as i64, y + py as i64, fg, a);
+                }
+            }
         }
     }
 }
@@ -387,27 +339,36 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn text_has_the_documented_geometry_and_draws_pixels() {
+    fn text_has_a_geometry_that_grows_with_the_scale_and_draws_pixels() {
         assert_eq!(text_width("", 2), 0);
-        assert_eq!(text_width("A", 1), 5);
-        assert_eq!(text_width("AB", 2), 22);
-        let mut c = Canvas::new(40, 12, [0, 0, 0]);
+        let (w1, w2) = (text_width("Hi", 1), text_width("Hi", 2));
+        assert!(w1 >= 8 && w1 <= 16, "{w1}");
+        assert!(w2 >= 2 * w1 - 1 && w2 <= 2 * w1 + 1, "{w1} {w2}");
+        assert_eq!(text_height(2), 2 * text_height(1));
+        let mut c = Canvas::new(40, 14, [0, 0, 0]);
         c.draw_text(1, 1, "Hi", 1, [255, 255, 255], None);
-        let lit = c.rgb.chunks(3).filter(|p| p[0] == 255).count();
-        // H = 17 lit cells, I = 11 lit cells in this font
-        assert_eq!(lit, 17 + 11);
+        let lit = c.rgb.chunks(3).filter(|p| p[0] > 127).count();
+        assert!(lit >= 12 && lit <= 60, "{lit}");
     }
 
     #[test]
-    fn every_glyph_row_fits_five_bits_and_letters_are_not_blank() {
-        for (i, g) in GLYPHS.iter().enumerate() {
-            assert!(g.iter().all(|r| *r < 32), "glyph {i}");
-        }
-        for ch in ('A'..='Z').chain('0'..='9') {
-            assert!(glyph(ch).iter().any(|r| *r != 0), "{ch} is blank");
-        }
-        assert_eq!(glyph('a'), glyph('A'), "lower case folds to upper case");
-        assert_eq!(glyph('\u{0e01}'), glyph('?'), "non-ASCII shows as ?");
+    fn the_capitals_are_seven_pixels_high_and_cyrillic_is_drawn() {
+        let rows = |s: &str| {
+            let mut c = Canvas::new(60, 30, [0, 0, 0]);
+            c.draw_text(2, 4, s, 1, [255, 255, 255], None);
+            let lit: Vec<usize> = (0..30).filter(|y| (0..60).any(|x| c.rgb[(y * 60 + x) * 3] > 127)).collect();
+            (lit.first().copied().unwrap_or(0), lit.last().copied().unwrap_or(0), lit.len())
+        };
+        let (top, bottom, n) = rows("H");
+        assert!(n >= 6 && n <= 8 && bottom - top <= 7, "{top} {bottom} {n}");
+        let (_, _, ru) = rows("Спальня");
+        assert!(ru >= 6, "{ru}");
+        // lower case and upper case are different letters
+        let mut a = Canvas::new(20, 14, [0, 0, 0]);
+        let mut b = a.clone();
+        a.draw_text(1, 1, "a", 1, [255, 255, 255], None);
+        b.draw_text(1, 1, "A", 1, [255, 255, 255], None);
+        assert_ne!(a, b);
     }
 
     #[test]

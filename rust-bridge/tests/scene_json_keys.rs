@@ -33,6 +33,7 @@ fn every_prim_kind_keeps_h_as_string_and_has_no_extra_collision() {
         Prim::Text { p: [0.0; 3], s: "x".into(), h: 2.5, rot: 0.0, meta: m.clone() },
         Prim::Point { p: [0.0; 3], meta: m.clone() },
         Prim::Face { p: vec![0.0; 9], fill: false, inv: 0, meta: m.clone() },
+        Prim::Fill { loops: vec![vec![0.0; 9]], meta: m.clone() },
     ];
     for p in prims {
         let j = p.to_json();

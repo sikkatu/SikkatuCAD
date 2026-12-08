@@ -29,6 +29,8 @@ pub enum Prim {
     Text { p: [f64; 3], s: String, h: f64, rot: f64, meta: Meta },
     Point { p: [f64; 3], meta: Meta },
     Face { p: Vec<f64>, fill: bool, inv: u32, meta: Meta },
+    /// A filled region (hatch): closed loops as flat x, y, z lists; the even-odd rule decides what is inside.
+    Fill { loops: Vec<Vec<f64>>, meta: Meta },
 }
 
 fn meta_json(m: &Meta) -> Value {
@@ -67,6 +69,7 @@ impl Prim {
             Prim::Face { p, fill, inv, meta } => {
                 merge(json!({"k":"FACE","p":p,"fill":fill,"inv":inv}), meta)
             }
+            Prim::Fill { loops, meta } => merge(json!({"k":"FILL","loops":loops}), meta),
         }
     }
 }

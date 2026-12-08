@@ -211,7 +211,7 @@ class LocalApiServerTest {
 
     @Test
     fun aBusyPortIsAnErrorNotACrash() {
-        val second = LocalApiServer(ApiRouter(backend, dir, "1", { TOKEN }), server.boundPort)
+        val second = LocalApiServer(ApiRouter(backend, dir, "1") { TOKEN }, server.boundPort)
         try {
             second.start()
             throw AssertionError("two servers on one port")

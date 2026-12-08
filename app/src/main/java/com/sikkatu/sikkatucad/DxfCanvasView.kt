@@ -394,6 +394,24 @@ class DxfCanvasView @JvmOverloads constructor(
                     canvas.drawLine(cx - 3f, cy, cx + 3f, cy, paint)
                     canvas.drawLine(cx, cy - 3f, cx, cy + 3f, paint)
                 }
+                is DxfFill -> {
+                    // One path for all loops: even-odd leaves holes and islands as the file says.
+                    val path = android.graphics.Path().apply { fillType = android.graphics.Path.FillType.EVEN_ODD }
+                    for (loop in entity.loops) {
+                        val first = mapPoint(loop.first(), viewBounds, baseScale)
+                        path.moveTo(first.first, first.second)
+                        for (i in 1 until loop.size) {
+                            val q = mapPoint(loop[i], viewBounds, baseScale)
+                            path.lineTo(q.first, q.second)
+                        }
+                        path.close()
+                    }
+                    val fillPaint = android.graphics.Paint(paintForLayer(entity.layer)).apply {
+                        alpha = (alpha * 0.5f).toInt().coerceIn(0, 255)
+                        style = android.graphics.Paint.Style.FILL
+                    }
+                    canvas.drawPath(path, fillPaint)
+                }
                 is DxfFace -> {
                     val paint = paintForLayer(entity.layer)
                     if (entity.points.isEmpty()) return@forEach
@@ -1504,6 +1522,26 @@ class DxfCanvasView @JvmOverloads constructor(
                     if (d < bestDistance) {
                         bestDistance = d
                         best = GeometrySelection(entityIndex, 0, pts.first(), pts.last(), entity.layer, "FACE", entity.handle, entity.guid)
+                    }
+                }
+                is DxfFill -> {
+                    // Boundary distance; inside the region counts as half the tolerance, so lines drawn over it win.
+                    var d = Double.MAX_VALUE
+                    var inside = false
+                    var firstPoint: Point2? = null
+                    var lastPoint: Point2? = null
+                    for (loop in entity.loops) {
+                        for (i in loop.indices) {
+                            d = minOf(d, pointToSegmentDistance(point, loop[i], loop[(i + 1) % loop.size]))
+                        }
+                        if (pointInPolygon(point, loop)) inside = !inside
+                        if (firstPoint == null) firstPoint = loop.first()
+                        lastPoint = loop.last()
+                    }
+                    if (inside) d = minOf(d, selectionTolerance() * 0.5)
+                    if (d < bestDistance && firstPoint != null && lastPoint != null) {
+                        bestDistance = d
+                        best = GeometrySelection(entityIndex, 0, firstPoint, lastPoint, entity.layer, "FILL", entity.handle, entity.guid)
                     }
                 }
                 else -> Unit

@@ -844,6 +844,83 @@ pub fn emit_walk(
                 }
             }
         }
+        EntityType::Hatch(hatch) => {
+            let mut built = crate::hatch_build::build(hatch);
+            let handle = combine_handle(&src.h, insert_parent);
+            for w in &built.warnings {
+                ctx.notes.push((w.clone(), handle.clone()));
+            }
+            if built.loops.is_empty() {
+                *unsupported.entry(type_tag(e)).or_insert(0) += 1;
+                return;
+            }
+            // the pattern of one drawing is limited as a whole: past it a hatch keeps its outline and a light fill
+            if ctx.hatch_segments + built.segments.len() > super::scene_src::HATCH_SEGMENTS {
+                built.segments.clear();
+                built.fill = true;
+                built.outline = true;
+                ctx.notes.push(("hatch_pattern_dropped".into(), handle));
+            }
+            ctx.hatch_segments += built.segments.len();
+            let mut meta = make_meta(e, src, insert_parent, layer_colors);
+            if let Some(rgb) = built.fill_rgb {
+                meta.col = rgb;
+            }
+            if built.outline {
+                // a light fill: the colour of the hatch halfway to white
+                let mix = |c: u32| (c + 255) / 2;
+                meta.col = (mix((meta.col >> 16) & 255) << 16) | (mix((meta.col >> 8) & 255) << 8) | mix(meta.col & 255);
+            }
+            let z = hatch.elevation;
+            let up = |q: [f64; 2]| -> [f64; 3] {
+                let w = to_wcs(Vector3::new(q[0], q[1], z), hatch.normal);
+                [w.x, w.y, w.z]
+            };
+            let mut prims: Vec<Prim> = Vec::new();
+            let flat = |l: &Vec<[f64; 2]>| -> Vec<f64> { l.iter().flat_map(|q| up(*q)).collect() };
+            if built.fill {
+                prims.push(Prim::Fill { loops: built.loops.iter().map(flat).collect(), meta: meta.clone() });
+            }
+            if built.outline {
+                let mut line_meta = meta.clone();
+                line_meta.col = make_meta(e, src, insert_parent, layer_colors).col;
+                for l in &built.loops {
+                    prims.push(Prim::Poly { p: flat(l), closed: true, meta: line_meta.clone() });
+                }
+            }
+            for sgm in &built.segments {
+                let (a, b) = (up([sgm[0], sgm[1]]), up([sgm[2], sgm[3]]));
+                prims.push(Prim::Line { p: [a[0], a[1], a[2], b[0], b[1], b[2]], meta: meta.clone() });
+            }
+            emit_with_limit(out, prims, ctx);
+        }
+        EntityType::Table(table) => {
+            // a table made by a drawing program has its anonymous block with the finished geometry: drawn as it is
+            if !table.block_name.is_empty() {
+                let block_entities: Vec<EntityType> = doc.entities_in_block(&table.block_name).cloned().collect();
+                if !block_entities.is_empty() {
+                    let handle = entity_handle(e);
+                    for child in &block_entities {
+                        emit_walk_dim(doc, child, &handle, src, out, unsupported, depth + 1, layer_colors, ctx);
+                    }
+                    return;
+                }
+            }
+            let parts = crate::table_build::parts(table);
+            if parts.is_empty() {
+                *unsupported.entry(type_tag(e)).or_insert(0) += 1;
+                return;
+            }
+            let meta = make_meta(e, src, insert_parent, layer_colors);
+            let prims: Vec<Prim> = parts
+                .into_iter()
+                .map(|p| match p {
+                    crate::table_build::Part::Line(p) => Prim::Line { p, meta: meta.clone() },
+                    crate::table_build::Part::Text { p, s, h, rot } => Prim::Text { p, s, h, rot, meta: meta.clone() },
+                })
+                .collect();
+            emit_with_limit(out, prims, ctx);
+        }
         _ => {
             let exploded = e.explode();
             if exploded.is_empty() {
@@ -979,7 +1056,8 @@ fn set_prim_handle(p: &mut Prim, h: &str) {
         | Prim::Arc { meta, .. }
         | Prim::Text { meta, .. }
         | Prim::Point { meta, .. }
-        | Prim::Face { meta, .. } => meta,
+        | Prim::Face { meta, .. }
+        | Prim::Fill { meta, .. } => meta,
     };
     m.h = h.to_string();
 }
@@ -992,7 +1070,8 @@ fn prim_meta(p: &Prim) -> &Meta {
         | Prim::Arc { meta, .. }
         | Prim::Text { meta, .. }
         | Prim::Point { meta, .. }
-        | Prim::Face { meta, .. } => meta,
+        | Prim::Face { meta, .. }
+        | Prim::Fill { meta, .. } => meta,
     }
 }
 
@@ -1110,6 +1189,9 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
             warnings.push(serde_json::json!({"type": "solid3d_not_meshed", "handle": m.h}));
         }
     }
+    for (ty, h) in ctx.notes.iter().take(200) {
+        warnings.push(serde_json::json!({"type": ty, "handle": h}));
+    }
     Scene {
         prims,
         layers,
@@ -1135,23 +1217,39 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
 /// more than 8x wider/taller than that core — normal drawings (MEP) get
 /// `None` and keep fitting the declared extents. Needs >= 20 primitives.
 pub fn view_bounds(prims: &[Prim]) -> Option<[f64; 4]> {
-    let boxes: Vec<[f64; 4]> = prims
-        .iter()
-        .filter_map(|p| {
-            let pts = prim_points(p);
-            if pts.is_empty() {
-                return None;
+    // A hatch pattern or a table is hundreds of primitives for one thing: it counts once, as the box of the whole,
+    // so that one big hatch does not decide what "the middle of the drawing" is.
+    let mut boxes: Vec<[f64; 4]> = Vec::new();
+    let mut open_group: Option<String> = None;
+    for p in prims {
+        let pts = prim_points(p);
+        if pts.is_empty() {
+            continue;
+        }
+        let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        for q in &pts {
+            b[0] = b[0].min(q[0]);
+            b[1] = b[1].min(q[1]);
+            b[2] = b[2].max(q[0]);
+            b[3] = b[3].max(q[1]);
+        }
+        if !b.iter().all(|v| v.is_finite()) {
+            continue;
+        }
+        let m = prim_meta(p);
+        let grouped = matches!(m.ty.as_str(), "HATCH" | "TABLE");
+        if grouped && open_group.as_deref() == Some(m.h.as_str()) {
+            if let Some(last) = boxes.last_mut() {
+                last[0] = last[0].min(b[0]);
+                last[1] = last[1].min(b[1]);
+                last[2] = last[2].max(b[2]);
+                last[3] = last[3].max(b[3]);
+                continue;
             }
-            let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-            for q in &pts {
-                b[0] = b[0].min(q[0]);
-                b[1] = b[1].min(q[1]);
-                b[2] = b[2].max(q[0]);
-                b[3] = b[3].max(q[1]);
-            }
-            b.iter().all(|v| v.is_finite()).then_some(b)
-        })
-        .collect();
+        }
+        open_group = if grouped { Some(m.h.clone()) } else { None };
+        boxes.push(b);
+    }
     if boxes.len() < 20 {
         return None;
     }
@@ -1216,6 +1314,10 @@ fn prim_points(p: &Prim) -> Vec<[f64; 3]> {
         Prim::Face { p, .. } => p
             .chunks_exact(3)
             .map(|c| [c[0], c[1], c[2]])
+            .collect(),
+        Prim::Fill { loops, .. } => loops
+            .iter()
+            .flat_map(|l| l.chunks_exact(3).map(|c| [c[0], c[1], c[2]]))
             .collect(),
     }
 }

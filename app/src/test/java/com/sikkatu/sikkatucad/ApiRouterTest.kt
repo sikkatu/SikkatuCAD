@@ -156,9 +156,10 @@ class ApiRouterTest {
         for (bad in listOf("..", ".hidden", "a b.ifc", "a%2Fb", "x".repeat(101), "-x", "\u00e4.ifc")) {
             assertEquals("name $bad", 400, router.handle(request("PUT", "/files/$bad", "x".toByteArray())).status)
         }
-        // a path that climbs out or holds a slash never becomes a file name
-        assertEquals(400, router.handle(request("PUT", "/files/a/b.ifc", "x".toByteArray())).status)
-        assertEquals(400, router.handle(request("PUT", "/files/../x.ifc", "x".toByteArray())).status)
+        // a path that climbs out, has a second level or an empty part never becomes a file name
+        for (bad in listOf("../x.ifc", "a/../x.ifc", "a/b/c.ifc", "a//b.ifc", "a/", "/a", ".a/b.ifc", "a/.b", "a/..", "a\\b")) {
+            assertEquals("name $bad", 400, router.handle(request("PUT", "/files/$bad", "x".toByteArray())).status)
+        }
         assertEquals(0, dir.listFiles()!!.size)
         assertEquals(200, router.handle(request("PUT", "/files/ok_1.2-3.ifc", "x".toByteArray())).status)
         assertEquals(200, router.handle(request("PUT", "/files/${"y".repeat(100)}", "x".toByteArray())).status)
@@ -182,7 +183,8 @@ class ApiRouterTest {
     }
 
     @Test
-    fun theDirectoryHoldsAtMostSixtyFourFiles() {
+    fun theDirectoryHoldsAtMost512Files() {
+        assertEquals(512, ApiRouter.MAX_FILES)
         for (i in 0 until ApiRouter.MAX_FILES) assertEquals(200, router.handle(request("PUT", "/files/f$i.bin", "x".toByteArray())).status)
         assertEquals(409, router.handle(request("PUT", "/files/one-more.bin", "x".toByteArray())).status)
         assertEquals("an existing name may be overwritten", 200, router.handle(request("PUT", "/files/f0.bin", "yy".toByteArray())).status)
@@ -198,6 +200,122 @@ class ApiRouterTest {
         router.sweep()
         assertFalse(File(dir, "old.bin").exists())
         assertTrue(File(dir, "new.bin").exists())
+    }
+
+    // ------------------------------------------------------------------ folders (С4.1)
+
+    private fun put(name: String, body: String) = router.handle(request("PUT", "/files/$name", body.toByteArray()))
+
+    @Test
+    fun aFileLivesInAFolderAndComesBack() {
+        val put = put("house-1/model.ifc", "ISO-10303-21;")
+        assertEquals(text(put), 200, put.status)
+        assertTrue(json(put).contains("\"file\":\"house-1/model.ifc\""))
+        assertEquals("ISO-10303-21;", File(File(dir, "house-1"), "model.ifc").readText())
+        val get = router.handle(request("GET", "/files/house-1/model.ifc"))
+        assertEquals(200, get.status)
+        assertEquals("ISO-10303-21;", get.file!!.readText())
+        // a folder file and a flat file of the same name are two files
+        assertEquals(200, put("model.ifc", "flat").status)
+        assertEquals("flat", File(dir, "model.ifc").readText())
+        assertEquals("ISO-10303-21;", router.handle(request("GET", "/files/house-1/model.ifc")).file!!.readText())
+        assertEquals(404, router.handle(request("GET", "/files/house-2/model.ifc")).status)
+    }
+
+    @Test
+    fun aFolderAndAFileCannotShareAName() {
+        assertEquals(200, put("a/x.bin", "x").status)
+        assertEquals("a folder is there", 409, put("a", "flat").status)
+        assertEquals(200, put("b", "flat").status)
+        assertEquals("a file is there", 409, put("b/x.bin", "x").status)
+        assertFalse(File(dir, "b").isDirectory)
+    }
+
+    @Test
+    fun theListShowsFoldersWithTimesAndSha256() {
+        put("house-1/model.ifc", "abc")
+        put("house-1/folder.json", "{\"title\":\"House\"}")
+        put("house-2/plan.dxf", "x")
+        put("loose.ifc", "")
+        val all = json(router.handle(request("GET", "/files")))
+        for (n in listOf("house-1/model.ifc", "house-1/folder.json", "house-2/plan.dxf", "loose.ifc")) assertTrue("$n in $all", all.contains("\"name\":\"$n\""))
+        // SHA-256 of "abc" and of the empty file are the published test vectors
+        assertTrue(all.contains("\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\""))
+        assertTrue(all.contains("\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\""))
+        assertTrue(Regex("\"mtime_ms\":\\d{10,}").containsMatchIn(all))
+        val one = json(router.handle(request("GET", "/files", query = mapOf("folder" to "house-1"))))
+        assertTrue(one.contains("house-1/model.ifc") && one.contains("house-1/folder.json"))
+        assertFalse(one.contains("house-2") || one.contains("loose.ifc"))
+        assertEquals(400, router.handle(request("GET", "/files", query = mapOf("folder" to "../x"))).status)
+        assertEquals(400, router.handle(request("GET", "/files", query = mapOf("folder" to "a/b"))).status)
+        val none = json(router.handle(request("GET", "/files", query = mapOf("folder" to "nothing"))))
+        assertTrue(none.contains("\"files\":[]"))
+    }
+
+    @Test
+    fun theHashIsComputedOnceUntilTheFileChanges() {
+        put("h/m.ifc", "first")
+        router.handle(request("GET", "/files"))
+        router.handle(request("GET", "/files"))
+        router.handle(request("GET", "/files", query = mapOf("folder" to "h")))
+        assertEquals("one file, one computation", 1, router.hashRuns.get())
+        // another body of another size: a new hash
+        put("h/m.ifc", "second body")
+        val list = json(router.handle(request("GET", "/files")))
+        assertEquals(2, router.hashRuns.get())
+        val want = java.security.MessageDigest.getInstance("SHA-256").digest("second body".toByteArray()).joinToString("") { "%02x".format(it) }
+        assertTrue(list.contains(want))
+        // the same size but another time: the pair (size, mtime) tells it changed
+        val f = File(File(dir, "h"), "m.ifc")
+        f.writeText("SECOND BODY")
+        f.setLastModified(f.lastModified() + 5_000)
+        val after = json(router.handle(request("GET", "/files")))
+        assertEquals(3, router.hashRuns.get())
+        assertFalse(after.contains(want))
+    }
+
+    @Test
+    fun theTotalSizeIsLimitedAndAnOverwriteCountsOnlyTheDifference() {
+        val smallDir = ApiTestSupport.tempDir()
+        val small = ApiRouter(backend, smallDir, "9.9.9", maxFiles = 512, maxTotalBytes = 100) { TOKEN }
+        fun p(name: String, n: Int) = small.handle(request("PUT", "/files/$name", ByteArray(n)))
+        assertEquals(200, p("a/x.bin", 60).status)
+        val over = p("b/y.bin", 50)
+        assertEquals(409, over.status)
+        assertTrue(json(over).contains("\"io\""))
+        assertFalse("a failed upload leaves no folder", File(smallDir, "b").exists())
+        assertEquals(200, p("b/y.bin", 40).status)
+        assertEquals("full", 409, p("c.bin", 1).status)
+        assertEquals("100 bytes held, 60 replaced by 60", 200, p("a/x.bin", 60).status)
+        assertEquals("replaced by a bigger one", 409, p("a/x.bin", 61).status)
+        small.handle(request("DELETE", "/files/a/x.bin"))
+        assertEquals(200, p("c.bin", 60).status)
+    }
+
+    @Test
+    fun deleteInAFolderRemovesTheFolderWhenItIsEmpty() {
+        put("house-1/a.ifc", "a")
+        put("house-1/b.ifc", "b")
+        assertEquals(200, router.handle(request("DELETE", "/files/house-1/a.ifc")).status)
+        assertTrue(File(dir, "house-1").isDirectory)
+        assertEquals(404, router.handle(request("DELETE", "/files/house-1/a.ifc")).status)
+        assertEquals(200, router.handle(request("DELETE", "/files/house-1/b.ifc")).status)
+        assertFalse("the empty folder is gone", File(dir, "house-1").exists())
+        // a folder name is not a file: DELETE does not remove a folder that still holds files
+        put("house-2/a.ifc", "a")
+        assertEquals(404, router.handle(request("DELETE", "/files/house-2")).status)
+        assertTrue(File(dir, "house-2/a.ifc").isFile)
+    }
+
+    @Test
+    fun theSweepLeavesFoldersAlone() {
+        put("rel/model.ifc", "x")
+        File(dir, "rel/model.ifc").setLastModified(System.currentTimeMillis() - 5 * 24 * 3600 * 1000L)
+        File(dir, "loose.bin").writeText("x")
+        File(dir, "loose.bin").setLastModified(System.currentTimeMillis() - 5 * 24 * 3600 * 1000L)
+        router.sweep()
+        assertFalse(File(dir, "loose.bin").exists())
+        assertTrue(File(dir, "rel/model.ifc").exists())
     }
 
     // ------------------------------------------------------------------ Intent
@@ -235,11 +353,18 @@ class ApiRouterTest {
 
     @Test
     fun intentReplyNamesAreChecked() {
-        for (bad in listOf("../x", "a/b", ".h", "")) {
+        for (bad in listOf("../x", "a/b/c", "a/../b", ".h", "")) {
             assertEquals(400, router.handleIntent(true, "{}", TOKEN, bad, null).status)
             assertEquals(400, router.handleIntent(true, "{}", TOKEN, null, bad).status)
         }
         assertTrue(backend.calls.isEmpty())
+    }
+
+    @Test
+    fun intentReplyMayGoIntoAFolder() {
+        val r = router.handleIntent(true, "{\"op\":\"health\"}", TOKEN, "house-1/reply.json", null)
+        assertTrue(r.text, r.ok)
+        assertTrue(File(File(dir, "house-1"), "reply.json").isFile)
     }
 
     @Test
@@ -297,7 +422,13 @@ class ApiRouterTest {
         assertTrue(ApiRouter.isSafeName("FZK-Haus.ifc"))
         assertTrue(ApiRouter.isSafeName("a"))
         assertFalse(ApiRouter.isSafeName(""))
-        assertFalse(ApiRouter.isSafeName("a/b"))
+        assertTrue(ApiRouter.isSafeName("house-1/model.ifc"))
+        assertTrue(ApiRouter.isSafeName("a/b"))
+        assertFalse("two levels", ApiRouter.isSafeName("a/b/c"))
+        assertFalse(ApiRouter.isSafeName("a/"))
+        assertFalse(ApiRouter.isSafeName("/a"))
+        assertFalse(ApiRouter.isSafeName("a/.."))
+        assertFalse(ApiRouter.isSafeName("../a"))
         assertFalse(ApiRouter.isSafeName("..\\x"))
         assertFalse(ApiRouter.isSafeName("a\nb"))
     }

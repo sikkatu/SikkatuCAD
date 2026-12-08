@@ -22,7 +22,8 @@ fn prim_meta(p: &Prim) -> PrimMeta {
         | Prim::Arc { meta, .. }
         | Prim::Text { meta, .. }
         | Prim::Point { meta, .. }
-        | Prim::Face { meta, .. } => meta.clone(),
+        | Prim::Face { meta, .. }
+        | Prim::Fill { meta, .. } => meta.clone(),
     }
 }
 
@@ -66,6 +67,7 @@ fn scene_line_text_handle_echoes_dxf_group5() {
             Prim::Arc { .. } => "ARC",
             Prim::Point { .. } => "POINT",
             Prim::Face { .. } => "FACE",
+            Prim::Fill { .. } => "FILL",
         });
     }
     kinds.sort();
