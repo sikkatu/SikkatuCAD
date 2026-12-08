@@ -191,6 +191,24 @@ class LocalApiServerTest {
         }
     }
 
+    /** `stop` must not return while the port still takes connections (a thread blocked in accept held it open). */
+    @Test
+    fun stopClosesThePortEveryTime() {
+        repeat(300) { n ->
+            val s = LocalApiServer(ApiRouter(backend, dir, "1.2.3") { TOKEN }, 0)
+            s.start()
+            val port = s.boundPort
+            s.stop()
+            try {
+                Socket("127.0.0.1", port).use { c ->
+                    // A connect to a free port of the ephemeral range may meet itself (same source and target port).
+                    if (c.localPort != port) throw AssertionError("the port is still open after stop, round $n")
+                }
+            } catch (_: java.net.ConnectException) {
+            }
+        }
+    }
+
     @Test
     fun aBusyPortIsAnErrorNotACrash() {
         val second = LocalApiServer(ApiRouter(backend, dir, "1", { TOKEN }), server.boundPort)

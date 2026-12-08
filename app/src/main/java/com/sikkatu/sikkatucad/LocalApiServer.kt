@@ -28,6 +28,7 @@ class LocalApiServer(private val router: ApiRouter, val port: Int) {
         const val MAX_CLIENTS = 4
         const val MAX_HEAD_BYTES = 16 * 1024
         const val READ_TIMEOUT_MS = 30_000
+        private const val STOP_WAIT_MS = 2_000L
         private val LOOPBACK: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
         private val REASONS = mapOf(
             200 to "OK", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden", 404 to "Not Found",
@@ -38,6 +39,7 @@ class LocalApiServer(private val router: ApiRouter, val port: Int) {
 
     private var server: ServerSocket? = null
     private var pool: ExecutorService? = null
+    private var acceptor: Thread? = null
     @Volatile private var running = false
     @Volatile var requests = 0L
         private set
@@ -55,7 +57,7 @@ class LocalApiServer(private val router: ApiRouter, val port: Int) {
             Thread(r, "sikkatu-api-client").apply { isDaemon = true }
         }
         running = true
-        Thread({
+        acceptor = Thread({
             while (running) {
                 val c = try {
                     s.accept()
@@ -68,7 +70,7 @@ class LocalApiServer(private val router: ApiRouter, val port: Int) {
                     refuse(c)
                 }
             }
-        }, "sikkatu-api-accept").apply { isDaemon = true }.start()
+        }, "sikkatu-api-accept").apply { isDaemon = true; start() }
     }
 
     @Synchronized
@@ -79,6 +81,14 @@ class LocalApiServer(private val router: ApiRouter, val port: Int) {
         } catch (_: IOException) {
         }
         server = null
+        // A thread blocked in accept() keeps the listening socket alive in the kernel until it wakes up, so a
+        // connection made right after close() can still be queued; wait for the thread, then the port is shut.
+        try {
+            acceptor?.join(STOP_WAIT_MS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        acceptor = null
         pool?.shutdownNow()
         pool = null
     }
