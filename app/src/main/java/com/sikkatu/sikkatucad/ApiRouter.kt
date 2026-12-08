@@ -7,6 +7,8 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * What the Rust core offers to the API transports (spec phase 5, section 8). Two calls, both take the JSON of one
@@ -56,20 +58,25 @@ class HttpRequest(
  *  - POST /call                        body = JSON request, answer = JSON envelope
  *  - POST /call-bin[?part=png|json|ids] binary answer of view / view_set / glb
  *  - PUT  /files/NAME                  upload (up to 64 MB) into the API directory; then {"file":"NAME"} in requests
- *  - GET  /files/NAME, GET /files      download, list
+ *  - GET  /files/NAME, GET /files      download, list (with `mtime_ms` and `sha256`; `?folder=F` lists one folder)
  *  - DELETE /files/NAME
+ * NAME is `NAME` or `FOLDER/NAME` (one level); a folder is how a program hands over one set of files (a release).
+ * The directory holds at most [MAX_FILES] files and [MAX_TOTAL_BYTES] bytes together.
  */
 class ApiRouter(
     private val backend: ApiBackend,
     private val dir: File,
     private val version: String,
+    private val maxFiles: Int = MAX_FILES,
+    private val maxTotalBytes: Long = MAX_TOTAL_BYTES,
     private val token: () -> String,
 ) {
     companion object {
         const val API_LEVEL = 1
         const val MAX_JSON_BYTES = 1L shl 20
         const val MAX_UPLOAD_BYTES = 64L shl 20
-        const val MAX_FILES = 64
+        const val MAX_FILES = 512
+        const val MAX_TOTAL_BYTES = 1L shl 30
         private const val INTENT_REPLY_LIMIT = 150_000
         private val SAFE_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
@@ -100,7 +107,39 @@ class ApiRouter(
             else 500 to errorJson("internal", "bad reply of the core: " + raw.take(80))
         }
 
-        fun isSafeName(name: String): Boolean = SAFE_NAME.matches(name)
+        /** One part of a name: a file name or a folder name. */
+        fun isSafePart(part: String): Boolean = SAFE_NAME.matches(part)
+
+        /** `NAME` or `FOLDER/NAME`: every part is safe, one level of folders. */
+        fun isSafeName(name: String): Boolean {
+            val parts = name.split('/')
+            return parts.size in 1..2 && parts.all { isSafePart(it) }
+        }
+    }
+
+    /** How many times a SHA-256 was really computed (the cache keeps it from being computed again): for the tests. */
+    val hashRuns = AtomicInteger(0)
+    private val shaCache = ConcurrentHashMap<String, Triple<Long, Long, String>>()
+
+    /** SHA-256 of a file in lower-case hexadecimal; cached by (path, size, modification time). */
+    fun sha256(f: File): String {
+        val key = f.absolutePath
+        val size = f.length()
+        val mtime = f.lastModified()
+        shaCache[key]?.let { if (it.first == size && it.second == mtime) return it.third }
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        hashRuns.incrementAndGet()
+        val hex = md.digest().joinToString("") { "%02x".format(it) }
+        shaCache[key] = Triple(size, mtime, hex)
+        return hex
     }
 
     init {
@@ -141,7 +180,7 @@ class ApiRouter(
             when {
                 r.path == "/call" -> if (r.method == "POST") call(r) else error(405, "bad_args", "use POST")
                 r.path == "/call-bin" -> if (r.method == "POST") callBin(r) else error(405, "bad_args", "use POST")
-                r.path == "/files" -> if (r.method == "GET") listFiles() else error(405, "bad_args", "use GET")
+                r.path == "/files" -> if (r.method == "GET") listFiles(r.query["folder"]) else error(405, "bad_args", "use GET")
                 r.path.startsWith("/files/") -> files(r, r.path.removePrefix("/files/"))
                 else -> error(404, "bad_args", "unknown endpoint ${r.path}")
             }
@@ -206,31 +245,64 @@ class ApiRouter(
 
     // ------------------------------------------------------------------ files
 
-    private fun listFiles(): HttpReply {
-        val names = (dir.listFiles() ?: emptyArray()).filter { it.isFile && !it.name.startsWith(".") }.sortedBy { it.name }
-        val items = names.joinToString(",") { "{\"name\":\"${escape(it.name)}\",\"bytes\":${it.length()}}" }
+    /** A file of the directory and its name for the API: `NAME` or `FOLDER/NAME`. Hidden files are not listed. */
+    private class Entry(val name: String, val file: File)
+
+    private fun allFiles(): List<Entry> {
+        val out = ArrayList<Entry>()
+        for (f in dir.listFiles() ?: emptyArray()) {
+            if (f.name.startsWith(".")) continue
+            if (f.isFile) {
+                out += Entry(f.name, f)
+            } else if (f.isDirectory && isSafePart(f.name)) {
+                for (g in f.listFiles() ?: emptyArray()) {
+                    if (g.isFile && !g.name.startsWith(".")) out += Entry("${f.name}/${g.name}", g)
+                }
+            }
+        }
+        return out.sortedBy { it.name }
+    }
+
+    private fun listFiles(folder: String?): HttpReply {
+        if (folder != null && !isSafePart(folder)) return error(400, "bad_args", "folder: 1-100 characters A-Z a-z 0-9 . _ - , starting with a letter or digit")
+        val shown = allFiles().filter { folder == null || it.name.startsWith("$folder/") }
+        val items = shown.joinToString(",") {
+            "{\"name\":\"${escape(it.name)}\",\"bytes\":${it.file.length()},\"mtime_ms\":${it.file.lastModified()},\"sha256\":\"${sha256(it.file)}\"}"
+        }
         return json(200, "{\"data\":{\"dir\":\"${escape(dir.absolutePath)}\",\"files\":[$items]},\"ok\":true}")
     }
 
     private fun files(r: HttpRequest, name: String): HttpReply {
-        if (!isSafeName(name)) return error(400, "bad_args", "file name: 1-100 characters A-Z a-z 0-9 . _ - , starting with a letter or digit")
+        if (!isSafeName(name)) return error(400, "bad_args", "file name: NAME or FOLDER/NAME, each 1-100 characters A-Z a-z 0-9 . _ - , starting with a letter or digit")
         val target = File(dir, name)
         return when (r.method) {
             "GET" -> if (target.isFile) HttpReply(200, "application/octet-stream", null, target) else error(404, "not_found", "no such file: $name")
-            "DELETE" -> if (target.delete()) json(200, "{\"data\":{\"deleted\":\"${escape(name)}\"},\"ok\":true}") else error(404, "not_found", "no such file: $name")
-            "PUT" -> upload(r, target)
+            "DELETE" -> if (target.isFile && target.delete()) {
+                // the last file of a folder takes the folder with it
+                val parent = target.parentFile
+                if (parent != null && parent != dir && parent.list()?.isEmpty() == true) parent.delete()
+                json(200, "{\"data\":{\"deleted\":\"${escape(name)}\"},\"ok\":true}")
+            } else error(404, "not_found", "no such file: $name")
+            "PUT" -> upload(r, name, target)
             else -> error(405, "bad_args", "use GET, PUT or DELETE")
         }
     }
 
-    private fun upload(r: HttpRequest, target: File): HttpReply {
+    private fun upload(r: HttpRequest, name: String, target: File): HttpReply {
         if (r.contentLength < 0) return error(411, "bad_args", "Content-Length is required")
         if (r.contentLength > MAX_UPLOAD_BYTES) return error(413, "bad_args", "upload is limited to ${MAX_UPLOAD_BYTES shr 20} MB")
-        val existing = (dir.listFiles() ?: emptyArray()).count { it.isFile && !it.name.startsWith(".") }
-        if (!target.exists() && existing >= MAX_FILES) {
-            return error(409, "io", "the API directory already holds $MAX_FILES files; DELETE some first")
+        if (target.isDirectory) return error(409, "io", "a folder has the name $name")
+        val held = allFiles()
+        if (!target.exists() && held.size >= maxFiles) {
+            return error(409, "io", "the API directory already holds $maxFiles files; DELETE some first")
         }
-        val tmp = File(dir, ".upload-${target.name}.tmp")
+        val total = held.sumOf { it.file.length() } - (if (target.isFile) target.length() else 0L)
+        if (total + r.contentLength > maxTotalBytes) {
+            return error(409, "io", "the API directory would hold more than ${maxTotalBytes shr 20} MB; DELETE some files first")
+        }
+        val parent = target.parentFile ?: dir
+        if (!parent.isDirectory && !parent.mkdirs()) return error(409, "io", "cannot make the folder ${name.substringBefore('/')}")
+        val tmp = File(parent, ".upload-${target.name}.tmp")
         var left = r.contentLength
         try {
             tmp.outputStream().use { out ->
@@ -246,11 +318,13 @@ class ApiRouter(
             if (!tmp.renameTo(target)) throw IOException("cannot move the upload into place")
         } finally {
             if (tmp.exists()) tmp.delete()
+            // a folder made for a failed upload does not stay
+            if (!target.exists() && parent != dir && parent.list()?.isEmpty() == true) parent.delete()
         }
-        return json(200, "{\"data\":{\"file\":\"${escape(target.name)}\",\"bytes\":${target.length()},\"path\":\"${escape(target.absolutePath)}\"},\"ok\":true}")
+        return json(200, "{\"data\":{\"file\":\"${escape(name)}\",\"bytes\":${target.length()},\"path\":\"${escape(target.absolutePath)}\"},\"ok\":true}")
     }
 
-    /** Files older than this are removed (called when the server starts). */
+    /** Loose files older than this are removed (called when the server starts); the folders are left alone. */
     fun sweep(maxAgeMs: Long = 24L * 3600 * 1000) {
         val now = System.currentTimeMillis()
         (dir.listFiles() ?: emptyArray()).filter { it.isFile && now - it.lastModified() > maxAgeMs }.forEach { it.delete() }

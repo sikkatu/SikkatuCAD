@@ -37,7 +37,8 @@ A reply is one JSON object:
 
 ### Which file or session
 
-* `"file": "NAME"`: a plain file name in the **API directory** (see §5). The first request that names a file
+* `"file": "NAME"` or `"file": "FOLDER/NAME"`: a file name in the **API directory** (see §5; a folder is one level
+  down, see *Exchange folders*). The first request that names a file
   opens it; the next ones reuse it. At most **4** files stay open; the least recently used one that was opened
   this way is closed to make room. A file that changed on disk is opened again.
 * `"session": N`: a session made by `{"op":"open","file":"NAME"}`. Sessions made by `open` are never closed
@@ -49,7 +50,8 @@ A reply is one JSON object:
 
 | `code` | HTTP | Meaning |
 |---|---|---|
-| `bad_args` | 400 | missing or wrong parameter, unknown `op`, bad selector, a name that is not a plain name |
+| `bad_args` | 400 | missing or wrong parameter, unknown `op`, bad selector, a name that is not `NAME` or `FOLDER/NAME` |
+| `forbidden` | 403 | an operation that only the app's own screen may call (`show_pending`, `show_take`, `ui_state`) came over a transport for agents |
 | `unauthorized` | 401 | no or wrong token |
 | `disabled` | 403 | the transport is switched off in the app |
 | `no_session` | 404 | no `session` and no `file` in the request, or the session does not exist |
@@ -94,7 +96,8 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
   to write over the file the session was opened from. Without any of them the answer is `bad_args`: nothing is
   ever written over the source by accident.
 * A target that is the source file needs `"overwrite": true`.
-* The file is written to `NAME.partial`, checked, and only then renamed to `NAME`; a folder is not created.
+* The file is written to `NAME.partial`, checked, and only then renamed to `NAME`. The folder of a
+  `"file": "FOLDER/NAME"` is made when it is not there; a folder of a `"path"` is not.
 * **IFC:** the written file is read again; the number of entities of every class and the set of GlobalIds
   must be those of the model, otherwise `save_mismatch` and the `.partial` file stays for inspection.
   The reply has `entities_before`, `entities_after`, `guids`, `lost`.
@@ -103,6 +106,26 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
   `warnings` lists what the writer cannot keep (OLE objects, unknown entities). DXF and DWG of version R2000 and
   older keep no true colour: `set_color` with `rgb` is saved as the nearest ACI colour.
 * The reply has `saved` (the path written), `bytes`, `overwrote_source`, `unsaved: false`.
+* **Passport.** `"passport": true` (IFC and drawings) writes the passport of the edit next to the saved file
+  (`model.edited.ifc` gives `model.edited.json`: written to a temporary file and renamed, every save writes it
+  again) and returns it as `passport`, with the path as `passport_file`. `"app_version"` (optional) is the version
+  the passport names. The saved file itself is already in place when the passport fails: the answer is then `io`
+  and says so.
+
+```json
+{"format": "sikkatucad-edit", "version": 1,
+ "source": {"name": "model.ifc", "sha256": "…", "bytes": 1234567},
+ "saved":  {"name": "model.edited.ifc", "sha256": "…", "bytes": 1240000, "at": "2026-12-08T12:34:56Z"},
+ "app":    {"name": "SikkatuCAD", "version": "1.2.0"},
+ "journal": [{"rev": 1, "action": "move", "target": "<GlobalId or handle>", "params": {"dx": 0, "dy": 0.6}, "at": "…"}]}
+```
+
+  `source` is the file the session was **opened from**, as it was when it was read (a file replaced on disk since
+  does not change it); a session made by `new_dxf` has no `source` (`null`). `journal` holds the edits in force, in
+  order; a batch gives several records with one `rev`; `undo` takes its records out and `redo` brings them back.
+  It is kept apart from the undo history, so the 20-step limit does not cut it; it holds at most 10 000 records
+  (the oldest go, and `journal_dropped` says how many). Units are those of `edit`: metres for IFC, drawing units
+  for DXF and DWG.
 
 ### Read
 
@@ -132,6 +155,17 @@ left of the picture). `hit` is the nearest element within `tolerance` pixels, or
 elements around the point, nearest first, each with `guid`, `class`, `name`, `storey`, `layer`,
 `distance_px`. Thin lines of a drawing need a tolerance of 3 to 6 pixels.
 
+**Scene of a drawing.** Each element of `scene.prims` has a kind `k`: `LINE`, `POLY`, `CIRCLE`, `ARC`, `TEXT`,
+`POINT`, `FACE` and `FILL`, with the handle `h`, the layer `l`, the colour `col`, the identity `g`, the source type
+`ty`. A `FILL` is a filled region: `loops` is a list of closed loops, each a flat `x, y, z` list, and the
+**even-odd** rule says what is inside (holes and islands as the file has them). A hatch is made of a `FILL` (solid
+fill, and the light fill under a pattern of lines) and of `LINE` primitives that carry the same handle (the lines
+of a pattern, the edges of the boundary); a table is lines (the grid) and `TEXT` (the cells), also under one handle.
+The pattern data in a file is **already** scaled and turned, so it is not scaled again. Limits: 20 000 pattern
+lines for one hatch and 400 000 for a scene; what is left out is named in `warnings` (`hatch_without_boundary`,
+`hatch_too_many_loops`, `hatch_pattern_missing`, `hatch_pattern_too_dense`). `view` paints a `FILL` and writes
+text with a vector font (DejaVu Sans, a subset); the size of a `TEXT` is its capital height.
+
 ### Check
 
 | `op` | Parameters | Reply | IFC | DWG |
@@ -159,7 +193,7 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `edit_batch` | `edits: [{target, action, params}, ...]` (at most 1000), `atomic` (default `true`), `validate` | the same, plus `results: [{ok, ...}]`, one per edit |
 | `undo` | | `{rev, undone, changed, created, deleted, unsaved, can_undo, can_redo}` |
 | `redo` | | the same with `redone` |
-| `history` | | `{rev, unsaved, can_undo, can_redo, entries:[{rev, action, target, ts}], redo:[...], limits:{steps, bytes}}` |
+| `history` | | `{rev, unsaved, can_undo, can_redo, entries:[{rev, action, target, params, at, ts}], redo:[...], limits:{steps, bytes}}` |
 
 * `rev` grows by one with every applied edit or batch; `undo` and `redo` move it back and forth. A batch is one
   step. A new edit throws away what could be redone.
@@ -340,8 +374,8 @@ the phone, so an agent inside PRoot reaches it at `http://127.0.0.1:8765`.
 | `GET /health` | liveness check, `{"ok":true,"api":1,"version":"..."}`, **no token needed** |
 | `POST /call` | body = the JSON request, answer = the JSON reply |
 | `POST /call-bin[?part=json\|png\|ids]` | binary reply of `view`, `view_set`, `mesh_buffers`, `glb` |
-| `PUT /files/NAME` | upload a file (up to 64 MB) into the API directory |
-| `GET /files/NAME`, `GET /files` | download, list |
+| `PUT /files/NAME`, `PUT /files/FOLDER/NAME` | upload a file (up to 64 MB) into the API directory |
+| `GET /files/NAME`, `GET /files[?folder=FOLDER]` | download, list (with `sha256`) |
 | `DELETE /files/NAME` | delete |
 
 Everything except `/health` needs the header `Authorization: Bearer TOKEN`; without it the answer is **401**.
@@ -360,7 +394,7 @@ curl -s -H "$H" -d '{"op":"view","file":"FZK-Haus.ifc","camera":{"preset":"iso_n
 ```
 
 Limits: one request per connection, 4 requests at a time (the next gets 503 and `Retry-After`), request body
-1 MB, upload 64 MB, 64 files in the API directory, request head 16 KB, 30 s without data closes the connection.
+1 MB, upload 64 MB, 512 files and 1 GiB in the API directory, request head 16 KB, 30 s without data closes the connection.
 
 ---
 
@@ -396,12 +430,45 @@ it. A request with `isolate_guids` is not fitted either: what you isolate is wha
 
 * The **API directory** is `Android/data/com.sikkatu.sikkatucad/files/api/` (`getExternalFilesDir("api")`, or the
   app's private `files/api` where external storage is missing). The settings screen shows its path.
-* A `"file"` in a request is a plain name in this directory: 1 to 100 characters from `A-Z a-z 0-9 . _ -`,
-  starting with a letter or digit. Anything with a `/` or `..` is `bad_args`.
-* The app deletes files older than 24 hours from this directory when it starts the API.
+* A `"file"` in a request is `NAME` or `FOLDER/NAME` in this directory. Each part is 1 to 100 characters from
+  `A-Z a-z 0-9 . _ -`, starting with a letter or digit; there is **one** folder level. Anything else with a `/`,
+  and `..`, is `bad_args`.
+* The app deletes **loose** files older than 24 hours from this directory when it starts the API. Folders and what
+  is in them stay: the program that made a folder removes it (`DELETE`).
 * `save`, `save_as_dxf` and `save_as_dwg` write into this directory (see the save rules in §2); fetch the result
   with `GET /files/NAME` or `adb pull`. The app removes a `NAME.partial` that a failed save left behind with the
   other old files.
+
+### Exchange folders
+
+A program that publishes several files that belong together (a model, its drawings, a note) puts them in a folder
+of the API directory: `PUT /files/house-1/model.ifc`, `GET /files/house-1/model.ifc`, `DELETE /files/house-1/model.ifc`
+and `"file": "house-1/model.ifc"` in `/call` work as for a loose name. A folder is made by the first `PUT`.
+
+`GET /files` lists everything, `GET /files?folder=house-1` one folder:
+
+```json
+{"ok":true,"data":{"dir":"…","files":[
+  {"name":"house-1/model.ifc","bytes":1234567,"mtime_ms":1765100000000,"sha256":"…"}]}}
+```
+
+`sha256` is that of the content; the app keeps it by (size, modification time), so a list does not read an
+unchanged file again. `house-1/folder.json` is a name like any other; the app shows its `title` as the heading of
+the folder when it reads as `{"title": …, "source": …, "published_at": …}` (other fields stay as they are).
+Limits: 64 MB a file, **512 files and 1 GiB** together; one more is `409 io`.
+
+**Save next to the source.** An edit of `house-1/model.ifc` saved with
+`{"op":"save","session":N,"file":"house-1/model.edited.ifc","passport":true}` leaves `model.edited.ifc` and
+`model.edited.json` (the passport, above) in the same folder. The program that published the model reads the pair
+and checks `source.sha256` against what it has.
+
+**`show`.** `{"op":"show","file":"FOLDER/NAME","select":"GlobalId or handle","highlight":["…"],"isolate":["…"]}`
+asks the app to show an element. The file must exist (`not_found`). When the screen of the app is on, the reply is
+`{"shown":true}` and the screen takes the request; when it is not, the request waits (the latest one for each
+folder, at most 64) and the reply is `{"shown":false,"pending":true}`. **Nothing is started and no notification is
+made**: the person finds the mark in the app. The queue is in the app's process and is lost with it.
+`show_pending`, `show_take` and `ui_state` are the app's own side of this queue (the screen reads it and tells
+that it is on); they are `forbidden` on HTTP, and `cadtool` and the Intent transport, which may name paths, accept them.
 
 ---
 

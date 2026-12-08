@@ -56,14 +56,21 @@ pub fn status_of(code: &str) -> u16 {
     }
 }
 
-/// A file name of the API directory: the same rule the Kotlin router applies (no path separators, no dot files).
-pub fn is_safe_name(n: &str) -> bool {
+/// One part of a name of the API directory: a file name or a folder name (1-100 characters `A-Z a-z 0-9 . _ -`,
+/// starting with a letter or a digit).
+pub fn is_safe_part(n: &str) -> bool {
     let mut chars = n.chars();
     match chars.next() {
         Some(c) if c.is_ascii_alphanumeric() => {}
         _ => return false,
     }
     n.len() <= 100 && chars.all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
+}
+
+/// A file name of the API directory: `NAME` or `FOLDER/NAME` (one level). The same rule the Kotlin router applies.
+pub fn is_safe_name(n: &str) -> bool {
+    let parts: Vec<&str> = n.split('/').collect();
+    (1..=2).contains(&parts.len()) && parts.iter().all(|p| is_safe_part(p))
 }
 
 /// `"file"` (a name in the API directory) or `"path"` (absolute; only when the transport allows it).
@@ -88,7 +95,7 @@ pub(crate) fn resolve_path(v: &Value, allow_path: bool) -> Result<String, ApiErr
     if !is_safe_name(name) {
         return Err(err(
             "bad_args",
-            "\"file\" is a plain name: 1-100 characters A-Z a-z 0-9 . _ - starting with a letter or digit",
+            "\"file\" is NAME or FOLDER/NAME: each part 1-100 characters A-Z a-z 0-9 . _ - starting with a letter or digit",
         ));
     }
     let d = dir().ok_or_else(|| err("io", "the API directory is not set (cb_api_set_dir)"))?;
@@ -298,6 +305,24 @@ fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
         .and_then(|x| x.as_str())
         .ok_or_else(|| err("bad_args", "missing \"op\" field"))?;
     match op {
+        // Exchange with an outside program (С4.4). `show` is for the outside program; the three others are the app's own.
+        "show" => {
+            let exists = match resolve_path(&v, false) {
+                Ok(p) => std::path::Path::new(&p).is_file(),
+                Err(e) => return Err(e),
+            };
+            crate::exchange::show(&v, exists)
+        }
+        "show_pending" | "show_take" | "ui_state" => {
+            if !allow_path {
+                return Err(err("forbidden", format!("op {op} is for the app's own screen, not for this transport")));
+            }
+            match op {
+                "show_pending" => Ok(crate::exchange::pending()),
+                "show_take" => Ok(crate::exchange::take(&v)),
+                _ => crate::exchange::set_foreground(&v),
+            }
+        }
         "health" => Ok(json!({
             "api": API_LEVEL,
             "version": env!("CARGO_PKG_VERSION"),

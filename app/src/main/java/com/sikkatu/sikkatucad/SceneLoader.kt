@@ -135,6 +135,21 @@ object SceneLoader {
                         guid = guid
                     )
                 }
+                "FILL" -> {
+                    // Flat x,y,z per point, as for POLY/FACE; a loop with fewer than three points paints nothing.
+                    val ls = p.getJSONArray("loops")
+                    val loops = ArrayList<List<Point2>>(ls.length())
+                    for (i in 0 until ls.length()) {
+                        val a = ls.getJSONArray(i)
+                        if (a.length() < 9) continue
+                        val pts = ArrayList<Point2>(a.length() / 3)
+                        for (k in 0 until a.length() - 2 step 3) pts += Point2(a.getDouble(k), a.getDouble(k + 1))
+                        loops += pts
+                    }
+                    if (loops.isNotEmpty()) {
+                        entities += DxfFill(loops = loops, layer = layer, handle = handle, guid = guid)
+                    }
+                }
                 "FACE" -> {
                     val v = p.getJSONArray("p")
                     val pts = ArrayList<Point3>(v.length() / 3)

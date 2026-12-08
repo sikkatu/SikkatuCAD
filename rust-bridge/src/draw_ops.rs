@@ -1068,6 +1068,14 @@ fn prim_hit(prim: &Prim, x: f64, y: f64) -> (f64, [f64; 4]) {
             let d = if *fill && inside(x, y, &pts) { 0.0 } else { edge };
             (d, bb(&pts))
         }
+        Prim::Fill { loops, .. } => {
+            let rings: Vec<Vec<(f64, f64)>> = loops.iter().map(|l| prim_xy(l)).collect();
+            let all: Vec<(f64, f64)> = rings.iter().flatten().copied().collect();
+            let region: Vec<crate::fill::Loop> = rings.iter().map(|r| r.iter().map(|q| [q.0, q.1]).collect()).collect();
+            let edge = rings.iter().map(|r| path_dist(x, y, r, true)).fold(f64::MAX, f64::min);
+            let d = if crate::fill::point_in_region([x, y], &region) { 0.0 } else { edge };
+            (d, bb(&all))
+        }
     }
 }
 
@@ -1079,7 +1087,8 @@ fn meta_of(p: &Prim) -> &Meta {
         | Prim::Arc { meta, .. }
         | Prim::Text { meta, .. }
         | Prim::Point { meta, .. }
-        | Prim::Face { meta, .. } => meta,
+        | Prim::Face { meta, .. }
+        | Prim::Fill { meta, .. } => meta,
     }
 }
 
@@ -1104,6 +1113,8 @@ pub(crate) fn pick_at(doc: &CadDocument, v: &Value) -> Result<Value, ApiErr> {
             continue;
         }
         let (d, b) = prim_hit(prim, x, y);
+        // the inside of a hatch answers, but a line under the finger comes first
+        let d = if matches!(prim, Prim::Fill { .. }) && d == 0.0 { tol * 0.5 } else { d };
         // an INSERT answers as the insert, whatever part of it was hit
         let (base, is_insert) = match m.h.split_once('/') {
             Some((a, _)) => (a.to_string(), true),

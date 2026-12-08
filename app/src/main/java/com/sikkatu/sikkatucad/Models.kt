@@ -96,6 +96,14 @@ data class DxfFace(
     override val guid: String? = null
 ) : DxfEntity
 
+/** Scene FILL primitive (hatch regions, table cell fills): closed XY loops painted with the even-odd rule. */
+data class DxfFill(
+    val loops: List<List<Point2>>,
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
+) : DxfEntity
+
 data class DxfDocument(
     val fileName: String,
     val entities: List<DxfEntity>,
@@ -176,6 +184,14 @@ data class RectBounds(
                         entity.points.forEach {
                             xs += it.x
                             ys += it.y
+                        }
+                    }
+                    is DxfFill -> {
+                        entity.loops.forEach { loop ->
+                            loop.forEach {
+                                xs += it.x
+                                ys += it.y
+                            }
                         }
                     }
                 }

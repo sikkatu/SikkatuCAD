@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+package com.sikkatu.sikkatucad
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** T18: the scene's FILL primitive (hatch regions) becomes a [DxfFill]. Loops come as flat x, y, z lists. */
+class SceneLoaderFillTest {
+    private fun load(prims: String) =
+        SceneLoader.fromSceneJson("t.dxf", JSONObject("""{"prims":$prims,"layers":[]}"""))
+
+    @Test
+    fun loopsKeepTheirPointsLayerAndHandle() {
+        val doc = load(
+            """[{"k":"FILL","loops":[[0,0,0,10,0,0,10,10,0,0,10,0],[2,2,0,4,2,0,4,4,0,2,4,0]],"l":"HATCH","h":"AB"}]"""
+        )
+        val fill = doc.entities.single() as DxfFill
+        assertEquals(2, fill.loops.size)
+        assertEquals(4, fill.loops[0].size)
+        assertEquals(Point2(4.0, 4.0), fill.loops[1][2])
+        assertEquals("HATCH", fill.layer)
+        assertEquals("AB", fill.handle)
+    }
+
+    @Test
+    fun aLoopOfTwoPointsPaintsNothingAndIsDropped() {
+        val doc = load("""[{"k":"FILL","loops":[[0,0,0,1,1,0]],"l":"X"},{"k":"LINE","p":[0,0,0,5,5,0],"l":"0"}]""")
+        assertEquals(1, doc.entities.size)
+        assertTrue(doc.entities[0] is DxfLine)
+    }
+
+    @Test
+    fun fillsCountInTheExtents() {
+        val doc = load("""[{"k":"FILL","loops":[[0,0,0,10,0,0,10,10,0,0,10,0]],"l":"H"}]""")
+        val b = RectBounds.fromEntities(doc.entities)
+        assertEquals(0.0, b.minX, 0.0)
+        assertEquals(10.0, b.maxX, 0.0)
+        assertEquals(10.0, b.maxY, 0.0)
+    }
+}

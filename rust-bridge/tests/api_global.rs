@@ -109,10 +109,11 @@ fn bad_requests_get_a_json_error_never_a_crash() {
     fails(json!({"op": "info", "session": 987654}), 404, "no_session");
     fails(json!({"op": "info", "session": "x"}), 400, "bad_args");
     fails(json!({"op": "info", "file": "missing.ifc"}), 404, "not_found");
-    // names are plain names; absolute paths are refused by HTTP-like transports
-    for bad in ["../x.ifc", "a/b.ifc", ".hidden", "", "x y.ifc"] {
+    // names are NAME or FOLDER/NAME (one level); absolute paths are refused by HTTP-like transports
+    for bad in ["../x.ifc", "a/b/c.ifc", "a/../b.ifc", "a//b.ifc", "/b.ifc", ".hidden", "", "x y.ifc"] {
         fails(json!({"op": "info", "file": bad}), 400, "bad_args");
     }
+    fails(json!({"op": "info", "file": "a/b.ifc"}), 404, "not_found");
     fails(json!({"op": "info", "path": "/etc/hostname"}), 400, "bad_args");
     fails(json!({"op": "close"}), 400, "bad_args");
     fails(json!({"op": "close", "session": 424242}), 404, "no_session");
