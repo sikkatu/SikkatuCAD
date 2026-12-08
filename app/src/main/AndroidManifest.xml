@@ -59,6 +59,12 @@
             android:label="@string/api_title"
             android:theme="@style/Theme.SikkatuCAD" />
 
+        <activity
+            android:name="com.sikkatu.sikkatucad.InboxActivity"
+            android:exported="false"
+            android:label="@string/inbox_title"
+            android:theme="@style/Theme.SikkatuCAD" />
+
         <service
             android:name="com.sikkatu.sikkatucad.ApiService"
             android:exported="false"

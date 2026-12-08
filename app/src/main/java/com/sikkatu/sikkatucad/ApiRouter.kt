@@ -324,10 +324,21 @@ class ApiRouter(
         return json(200, "{\"data\":{\"file\":\"${escape(name)}\",\"bytes\":${target.length()},\"path\":\"${escape(target.absolutePath)}\"},\"ok\":true}")
     }
 
-    /** Loose files older than this are removed (called when the server starts); the folders are left alone. */
-    fun sweep(maxAgeMs: Long = 24L * 3600 * 1000) {
+    /**
+     * Called when the server starts. A loose file older than [maxAgeMs] is removed. A folder goes whole when its
+     * newest file is older than [folderAgeMs] (30 days); a folder with no file in it goes at once. One new file
+     * keeps the folder and everything in it, so a folder that is being worked on does not disappear.
+     */
+    fun sweep(maxAgeMs: Long = 24L * 3600 * 1000, folderAgeMs: Long = 30L * 24 * 3600 * 1000) {
         val now = System.currentTimeMillis()
-        (dir.listFiles() ?: emptyArray()).filter { it.isFile && now - it.lastModified() > maxAgeMs }.forEach { it.delete() }
+        for (f in dir.listFiles() ?: emptyArray()) {
+            if (f.isFile) {
+                if (now - f.lastModified() > maxAgeMs) f.delete()
+            } else if (f.isDirectory) {
+                val newest = f.listFiles()?.filter { it.isFile }?.maxOfOrNull { it.lastModified() }
+                if (newest == null || now - newest > folderAgeMs) f.deleteRecursively()
+            }
+        }
     }
 
     // ----------------------------------------------------------------- Intent

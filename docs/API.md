@@ -433,8 +433,9 @@ it. A request with `isolate_guids` is not fitted either: what you isolate is wha
 * A `"file"` in a request is `NAME` or `FOLDER/NAME` in this directory. Each part is 1 to 100 characters from
   `A-Z a-z 0-9 . _ -`, starting with a letter or digit; there is **one** folder level. Anything else with a `/`,
   and `..`, is `bad_args`.
-* The app deletes **loose** files older than 24 hours from this directory when it starts the API. Folders and what
-  is in them stay: the program that made a folder removes it (`DELETE`).
+* The app deletes **loose** files older than 24 hours from this directory when it starts the API. A **folder** goes
+  whole when its newest file is older than **30 days** (one new file keeps all the others), and an empty folder goes
+  at once. `DELETE` removes a file; the last file of a folder takes the folder with it.
 * `save`, `save_as_dxf` and `save_as_dwg` write into this directory (see the save rules in §2); fetch the result
   with `GET /files/NAME` or `adb pull`. The app removes a `NAME.partial` that a failed save left behind with the
   other old files.
@@ -469,6 +470,14 @@ folder, at most 64) and the reply is `{"shown":false,"pending":true}`. **Nothing
 made**: the person finds the mark in the app. The queue is in the app's process and is lost with it.
 `show_pending`, `show_take` and `ui_state` are the app's own side of this queue (the screen reads it and tells
 that it is on); they are `forbidden` on HTTP, and `cadtool` and the Intent transport, which may name paths, accept them.
+
+**What the app does with it.** While one of its screens is on, the app polls the queue (about every 0.8 s) and opens the
+file of the newest request in the main screen or the 3D viewer, with `select` selected (a GlobalId in a model, a handle
+in a drawing). `highlight` and `isolate` are accepted and queued; this version of the screen does not act on them. The
+screen "Inbox" (Settings) lists the folders, newest first, and marks what is new, what changed since it was opened, and
+what a program asked to show while the screen was off. A file of a folder is opened where it lies, not copied, so the
+passport of an edit names the real file. The button "Save" writes `NAME.edited.EXT` and its passport `NAME.edited.json` into
+the same folder (the source stays as it was).
 
 ---
 

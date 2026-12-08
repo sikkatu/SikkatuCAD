@@ -40,6 +40,14 @@ object ApiRuntime {
     fun settings(ctx: Context): ApiSettings =
         ApiSettings(PrefsApiStore(ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)))
 
+    /** The version name of the app (for the API and for the passport of an edit). */
+    fun appVersion(ctx: Context): String =
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
+
+    /** Which version of each exchange file the person has opened (the marks of the Inbox); excluded from backups too. */
+    fun seen(ctx: Context): InboxSeen =
+        StoreSeen(PrefsApiStore(ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)))
+
     /** `Android/data/<package>/files/api` (reachable with `adb push`), or the private files directory. */
     fun apiDir(ctx: Context): File {
         val base = ctx.applicationContext.getExternalFilesDir("api") ?: File(ctx.applicationContext.filesDir, "api")
@@ -53,8 +61,7 @@ object ApiRuntime {
         val app = ctx.applicationContext
         val dir = apiDir(app)
         CadBridge.apiSetDir(dir.absolutePath)
-        val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
-        val r = ApiRouter(NativeApiBackend, dir, version) { settings(app).token }
+        val r = ApiRouter(NativeApiBackend, dir, appVersion(app)) { settings(app).token }
         r.sweep()
         router = r
         return r

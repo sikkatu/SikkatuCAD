@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox_title">Входящие</string>
+    <string name="inbox_none">Папок нет</string>
+    <string name="inbox_mark_new">новое</string>
+    <string name="inbox_mark_updated">обновлено</string>
+    <string name="inbox_mark_asked">просили показать</string>
+    <string name="inbox_folder_line">Файлов: %1$d, %2$s</string>
+    <string name="inbox_file_line">%1$s, %2$s</string>
+    <string name="inbox_missing">Файла уже нет</string>
+    <string name="save_next">Сохранить</string>
+    <string name="save_next_done">Сохранено рядом с исходным: %1$s</string>
+    <string name="tip_save_next">Сохранить правку рядом с исходным файлом, с паспортом</string>
+    <string name="tip_inbox">Файлы, которые другие программы оставили для приложения, по папкам</string>
+</resources>

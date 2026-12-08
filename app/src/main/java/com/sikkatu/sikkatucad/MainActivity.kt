@@ -60,6 +60,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private val libraryStore by lazy { FileLibraryStore(this) }
     private var currentParsed: ParsedCadFile? = null
     private var currentUri: Uri? = null
+    /** The element a program asked to show (`show`): selected once the file is on the screen. */
+    private var pendingSelect: String? = null
     private var currentFileName: String? = null
     private var currentPanelTab = FilePanelTab.IMPORT
     private var lastSearchQuery = ""
@@ -271,6 +273,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         handleIntent(intent)
         updateChips()
         ApiRuntime.resumeIfEnabled(this) // the HTTP server comes back if the user left it switched on
+        ForegroundTracker.install(application) // tells the core the screen is on and takes the requests of `show`
         // Reopen file after language change (recreate): the drawing must not be lost.
         pendingReopenUri?.let { uri ->
             pendingReopenUri = null
@@ -301,8 +304,31 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     }
 
     private fun handleIntent(intent: Intent?) {
+        ForegroundTracker.requestOf(intent)?.let { openApiFile(it); return }
         val data = intent?.data ?: return
         importAndOpenUri(data, persistPermission = true)
+    }
+
+    /**
+     * A file of an exchange folder (from the Inbox, or a `show` request of a program): opened where it lies, with no
+     * copy, so the core knows its real name and the passport of an edit names it.
+     */
+    private fun openApiFile(req: ShowRequest) {
+        val dir = ApiRuntime.apiDir(this)
+        val file = ExchangeInbox.fileOf(dir, req.file)
+        if (file == null) {
+            binding.statusText.text = getString(R.string.inbox_missing)
+            return
+        }
+        ExchangeInbox.markSeen(dir, req.file, ApiRuntime.seen(this))
+        pendingSelect = req.select
+        openUri(Uri.fromFile(file), persistPermission = false)
+    }
+
+    /** `FOLDER/NAME` when [uri] is a file of the API directory (it was opened by [openApiFile]), else null. */
+    private fun apiNameOf(uri: Uri?): String? {
+        val f = uri?.let { SceneLoader.apiFileOf(this, it) } ?: return null
+        return ExchangeInbox.nameOf(ApiRuntime.apiDir(this), f)
     }
 
     private fun showSidePanel(active: View?, title: String) {
@@ -431,6 +457,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     private fun openUriNow(uri: Uri, persistPermission: Boolean) {
         ViewerMemory.closedByUser() // another file: the old viewer must not come back
+        if (apiNameOf(uri) == null) pendingSelect = null // a `show` that was never carried out must not select in this file
         if (persistPermission && uri.scheme == "content") {
             runCatching {
                 contentResolver.takePersistableUriPermission(
@@ -442,13 +469,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         val fileName = queryFileName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: getString(R.string.s0033)
         if (fileName.substringAfterLast('.', "").equals("ifc", ignoreCase = true)) {
             // IFC has no 2D drawing: it goes straight to the 3D viewer (phase 4B).
-            libraryStore.addRecentFile(uri, fileName)
+            if (apiNameOf(uri) == null) libraryStore.addRecentFile(uri, fileName) // exchange files: the Inbox lists them
             start3dViewer(uri, fileName)
             return
         }
         currentUri = uri
         currentFileName = fileName
-        libraryStore.addRecentFile(uri, fileName)
+        if (apiNameOf(uri) == null) libraryStore.addRecentFile(uri, fileName)
         binding.fileNameText.text = fileName
         binding.statusText.text = getString(R.string.s0065, fileName)
         showEmpty()
@@ -473,10 +500,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     /** The 3D viewer opens its own session on a copy of the file: nothing is shared with this activity. */
     private fun start3dViewer(uri: Uri, fileName: String) {
         ViewerMemory.opened(uri.toString(), fileName)
+        val select = pendingSelect
+        pendingSelect = null
         startActivity(
             Intent(this, Viewer3dActivity::class.java)
                 .setData(uri)
                 .putExtra(Viewer3dActivity.EXTRA_TITLE, fileName)
+                .putExtra(ShowRequest.EXTRA_SELECT, select)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         )
     }
@@ -557,6 +587,31 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             }
         }
         updateChips()
+        applyPendingSelect()
+    }
+
+    /** The element a program asked to show (`show`): outlined on the canvas and opened in the side panel. */
+    private fun applyPendingSelect() {
+        val handle = DrawingEditor.targetOf(pendingSelect) ?: return
+        pendingSelect = null
+        val ed = editor ?: return
+        worker.execute {
+            val info = ed.get(handle)
+            runOnUiThread {
+                if (editor !== ed) return@runOnUiThread
+                info.onSuccess { o ->
+                    val box = o.optJSONArray("bbox")
+                    if (box != null && box.length() >= 4) {
+                        binding.dxfCanvasView.selectBox(
+                            handle, o.optString("ty"), o.optString("layer"),
+                            box.optDouble(0), box.optDouble(1), box.optDouble(2), box.optDouble(3)
+                        )
+                    }
+                    currentSelection = null
+                    showObject(handle)
+                }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+            }
+        }
     }
 
     private fun renderMessageCard(title: String, body: String, resetDrawingState: Boolean = false) {
@@ -613,6 +668,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         // Opening a file is the "Open" button of the header; this panel is for what the header does not do.
         binding.sideContent.addView(primaryActionRow(R.string.ed_new_title) { showNewDrawingDialog() })
         if (editor != null) {
+            if (apiNameOf(currentUri) != null) binding.sideContent.addView(actionRow(R.string.save_next) { saveNext() })
             binding.sideContent.addView(actionRow(R.string.ed_save_dxf) { saveDrawing("dxf") })
             binding.sideContent.addView(actionRow(R.string.ed_save_dwg) { saveDrawing("dwg") })
         }
@@ -990,6 +1046,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
         binding.sideContent.newGroup()
         binding.sideContent.addView(actionRow(R.string.ui_save_png) { exportCanvasPng() })
+        binding.sideContent.addView(actionRow(R.string.inbox_title) {
+            startActivity(Intent(this, InboxActivity::class.java))
+        })
         binding.sideContent.addView(actionRow(R.string.api_menu_row) {
             startActivity(Intent(this, ApiActivity::class.java))
         })
@@ -2223,6 +2282,38 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                         AlertDialog.Builder(this)
                             .setMessage(DrawingEditor.message(e))
                             .setPositiveButton(getString(R.string.ed_save_anyway)) { _, _ -> saveDrawing(format, allowLoss = true) }
+                            .setNegativeButton(getString(R.string.s0134), null)
+                            .show()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * "Save" for a drawing that came from an exchange folder: next to the source as `NAME.edited.EXT`, with the
+     * passport `NAME.edited.json` (what it started from, who edited, the edits). The source stays as it was.
+     */
+    private fun saveNext(allowLoss: Boolean = false) {
+        val ed = editor ?: return
+        val source = apiNameOf(currentUri) ?: return
+        val format = if (source.substringAfterLast('.', "").equals("dwg", ignoreCase = true)) "dwg" else "dxf"
+        val name = ExchangeInbox.editedName(source)
+        val dir = ApiRuntime.apiDir(this)
+        val version = ApiRuntime.appVersion(this)
+        worker.execute {
+            val saved = ed.saveAs(format, File(dir, name).absolutePath, allowLoss, passport = true, appVersion = version)
+            runOnUiThread {
+                saved.onSuccess {
+                    dirty = false
+                    ExchangeInbox.markSeen(dir, name, ApiRuntime.seen(this)) // the person's own file is not "new"
+                    binding.statusText.text = getString(R.string.save_next_done, name)
+                }.onFailure { e ->
+                    binding.statusText.text = getString(R.string.ed_save_failed, DrawingEditor.message(e))
+                    if (DrawingEditor.isLossy(e) && !allowLoss) {
+                        AlertDialog.Builder(this)
+                            .setMessage(DrawingEditor.message(e))
+                            .setPositiveButton(getString(R.string.ed_save_anyway)) { _, _ -> saveNext(allowLoss = true) }
                             .setNegativeButton(getString(R.string.s0134), null)
                             .show()
                     }

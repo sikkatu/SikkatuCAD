@@ -24,15 +24,25 @@ object SceneLoader {
         val truncated: Boolean
     )
 
-    /** Copy [uri] to the cache dir, open the bridge and build the scene. */
+    /**
+     * Copy [uri] to the cache dir, open the bridge and build the scene. A file of the API directory (a `file:` Uri,
+     * from the Inbox) is opened where it lies: the session then knows its real name and the passport of a saved edit
+     * names the file the edit started from.
+     */
     fun load(context: Context, uri: Uri, fileName: String): Result<LoadedScene> = runCatching {
-        val ext = fileName.substringAfterLast('.', "dwg")
-        val tmp = File(context.cacheDir, "scene_src.$ext")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            tmp.outputStream().use { output -> input.copyTo(output) }
-        } ?: error("cannot read $uri")
+        val inPlace = apiFileOf(context, uri)
+        val path = if (inPlace != null) {
+            inPlace.absolutePath
+        } else {
+            val ext = fileName.substringAfterLast('.', "dwg")
+            val tmp = File(context.cacheDir, "scene_src.$ext")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                tmp.outputStream().use { output -> input.copyTo(output) }
+            } ?: error("cannot read $uri")
+            tmp.absolutePath
+        }
 
-        val sessionId = CadBridge.open(tmp.absolutePath).getOrThrow()
+        val sessionId = CadBridge.open(path).getOrThrow()
         try {
             val format = CadBridge.sourceFormat(sessionId).getOrDefault("dxf")
             val reply = CadBridge.call(
@@ -50,6 +60,15 @@ object SceneLoader {
             runCatching { CadBridge.close(sessionId) }   // E3: no orphan Rust session on a failed load
             throw t
         }
+    }
+
+    /** The file of [uri] when it is a `file:` Uri of a file inside the API directory, else null. */
+    fun apiFileOf(context: Context, uri: Uri): File? {
+        if (uri.scheme != "file") return null
+        val f = File(uri.path ?: return null)
+        if (!f.isFile) return null
+        val root = ApiRuntime.apiDir(context).canonicalPath + File.separator
+        return f.takeIf { it.canonicalPath.startsWith(root) }
     }
 
     /** Map the Rust `Scene` JSON (spec 5.1) to a Kotlin `DxfDocument`. */

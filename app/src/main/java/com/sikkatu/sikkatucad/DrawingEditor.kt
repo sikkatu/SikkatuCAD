@@ -77,11 +77,15 @@ class DrawingEditor(val session: Long) {
     fun scene(fileName: String): Result<DxfDocument> = request("scene").map { SceneLoader.fromSceneJson(fileName, it) }
 
     /** Write the drawing to [path] (`dxf` or `dwg`). The caller moves the file to where the user wants it. */
-    fun saveAs(format: String, path: String, allowLoss: Boolean): Result<JSONObject> =
+    fun saveAs(format: String, path: String, allowLoss: Boolean, passport: Boolean = false, appVersion: String? = null): Result<JSONObject> =
         request(if (format == "dwg") "save_as_dwg" else "save_as_dxf") {
             put("path", path)
             put("overwrite", true)
             if (allowLoss) put("allow_loss", true)
+            if (passport) {
+                put("passport", true) // the passport goes beside the file: NAME.json
+                appVersion?.let { put("app_version", it) }
+            }
         }
 
     /** Make this session visible to an agent (`sessions`); a session of the app's screen is private until then. */

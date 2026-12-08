@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox_title">Inbox</string>
+    <string name="inbox_none">No folders</string>
+    <string name="inbox_mark_new">new</string>
+    <string name="inbox_mark_updated">updated</string>
+    <string name="inbox_mark_asked">asked to show</string>
+    <string name="inbox_folder_line">%1$d files, %2$s</string>
+    <string name="inbox_file_line">%1$s, %2$s</string>
+    <string name="inbox_missing">The file is no longer there</string>
+    <string name="save_next">Save</string>
+    <string name="save_next_done">Saved next to the source: %1$s</string>
+    <string name="tip_save_next">Save the edit next to the source file, with its passport</string>
+    <string name="tip_inbox">Files that other programs left for the app, by folder</string>
+</resources>
