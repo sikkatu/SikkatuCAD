@@ -349,6 +349,10 @@ pub(crate) const ACTIONS: &[&str] = &[
     "add_door",
     "add_window",
     "clone",
+    // Stage C5 (ifc_opening.rs)
+    "slide",
+    "resize_opening",
+    "move_normal",
 ];
 
 pub(super) fn guid(model: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
@@ -420,6 +424,7 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
         a if super::ifc_author::is_author_action(a) => {
             super::ifc_author::run(m, schema, a, Some(target), &p, &mut t)?
         }
+        a if super::ifc_opening::is_opening_action(a) => super::ifc_opening::run(m, schema, a, target, &p, &mut t)?,
         _ => return Err(bad(format!("unknown action: {action}"))),
     }
     if action != "delete" && action != "clone" && !t.changed.contains(&tg) && !tg.is_empty() {
@@ -635,7 +640,7 @@ pub(super) fn invert(t: &Transform) -> Transform {
     }
 }
 
-fn coords(model: &Model, id: ifc::EntityId) -> Option<Vec<f64>> {
+pub(super) fn coords(model: &Model, id: ifc::EntityId) -> Option<Vec<f64>> {
     let e = model.get(id)?;
     let list = e.attributes.first()?;
     match list {
@@ -645,7 +650,7 @@ fn coords(model: &Model, id: ifc::EntityId) -> Option<Vec<f64>> {
 }
 
 /// The `IfcAxis2Placement3D` as a frame, in metres.
-fn read_axis3(model: &Model, ax: ifc::EntityId, to_m: f64) -> Result<Transform, ApiErr> {
+pub(super) fn read_axis3(model: &Model, ax: ifc::EntityId, to_m: f64) -> Result<Transform, ApiErr> {
     let e = model.get(ax).ok_or_else(|| bad("the relative placement is missing"))?;
     if !e.type_name.eq_ignore_ascii_case("IFCAXIS2PLACEMENT3D") {
         return Err(err(
@@ -700,7 +705,7 @@ fn read_axis3(model: &Model, ax: ifc::EntityId, to_m: f64) -> Result<Transform, 
     })
 }
 
-fn snap(v: f64) -> f64 {
+pub(super) fn snap(v: f64) -> f64 {
     if v.abs() < 1e-12 {
         0.0
     } else {
@@ -708,7 +713,7 @@ fn snap(v: f64) -> f64 {
     }
 }
 
-fn push(m: &mut Model, ty: &str, attrs: Vec<IV>) -> ifc::EntityId {
+pub(super) fn push(m: &mut Model, ty: &str, attrs: Vec<IV>) -> ifc::EntityId {
     m.push(Entity::new(ty, attrs))
 }
 
@@ -733,7 +738,7 @@ fn disposable(m: &Model, schema: &Schema, id: ifc::EntityId) -> bool {
 }
 
 /// Delete `candidates` and what only they referred to, when nothing refers to them any more.
-fn collect_garbage(m: &mut Model, schema: &Schema, candidates: Vec<ifc::EntityId>) -> usize {
+pub(super) fn collect_garbage(m: &mut Model, schema: &Schema, candidates: Vec<ifc::EntityId>) -> usize {
     let mut work = candidates;
     let mut removed = 0;
     while let Some(id) = work.pop() {

@@ -67,6 +67,9 @@
     <string name="tip_ifc_opening">Прорезать проём в выбранной стене</string>
     <string name="tip_ifc_door">Поставить дверь в выбранную стену</string>
     <string name="tip_ifc_window">Поставить окно в выбранную стену</string>
+    <string name="tip_ifc_slide">Сдвинуть выбранные дверь, окно или проём вдоль стены</string>
+    <string name="tip_ifc_resize">Изменить ширину, высоту или подоконник выбранного проёма</string>
+    <string name="tip_ifc_across">Сдвинуть выбранную стену поперёк оси вместе с проёмами</string>
     <string name="tip_ifc_clone">Сделать копию выбранного элемента</string>
     <string name="tip_ifc_name">Переименовать выбранный элемент</string>
     <string name="tip_ifc_prop">Задать свойство выбранного элемента</string>

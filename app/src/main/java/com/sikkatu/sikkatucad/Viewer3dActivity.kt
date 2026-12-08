@@ -426,14 +426,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         worker.execute {
             val outcome = block(ed).mapCatching { reply ->
                 lastRev = reply.optLong("rev", lastRev)
-                Viewer3dLoader.load(session).getOrThrow()
+                Viewer3dLoader.load(session).getOrThrow() to (reply.optJSONArray("warnings")?.length() ?: 0)
             }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                outcome.onSuccess {
+                outcome.onSuccess { (model, notes) ->
                     dirty = true
-                    applyEdited(it)
-                    showBanner(getString(R.string.ed_done, label))
+                    applyEdited(model)
+                    showBanner(getString(if (notes > 0) R.string.ifc_done_notes else R.string.ed_done, label))
                 }.onFailure {
                     setControlsEnabled(loaded?.mesh?.isEmpty == false)
                     showBanner(DrawingEditor.message(it))
@@ -545,6 +545,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
             sc.addView(tool(R.string.ifc_add_window) { guarded { askOpening(guid, "add_window", R.string.ifc_add_window) } })
 
             sc.newGroup()
+            sc.addView(tool(R.string.ifc_slide) { guarded { askSlide(guid) } })
+            sc.addView(tool(R.string.ifc_resize_opening) { guarded { askResize(guid) } })
+            sc.addView(tool(R.string.ifc_move_normal) { guarded { askAcross(guid) } })
+
+            sc.newGroup()
             sc.addView(tool(R.string.ed_move) { guarded { askMove(guid) } })
             sc.addView(tool(R.string.ed_rotate) { guarded { askRotate(guid) } })
             sc.addView(tool(R.string.ifc_clone) { guarded { askClone(guid) } })
@@ -614,6 +619,24 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         ),
         getString(R.string.ed_add)
     ) { p -> runEdit(getString(title)) { it.edit(wall, action, p) } }
+
+    private fun askSlide(guid: String) = askIfc(
+        getString(R.string.ifc_slide),
+        listOf(num("along", R.string.ifc_f_along, "0.5"))
+    ) { p -> runEdit(getString(R.string.ifc_slide)) { it.edit(guid, "slide", p) } }
+
+    /** An empty field keeps that size as it is. */
+    private fun askResize(guid: String) = askIfc(
+        getString(R.string.ifc_resize_opening),
+        listOf(
+            num("width", R.string.ifc_f_width, ""), num("height", R.string.ifc_f_height, ""), num("sill", R.string.ifc_f_sill, "")
+        )
+    ) { p -> runEdit(getString(R.string.ifc_resize_opening)) { it.edit(guid, "resize_opening", p) } }
+
+    private fun askAcross(guid: String) = askIfc(
+        getString(R.string.ifc_move_normal),
+        listOf(num("by", R.string.ifc_f_across, "0.1"))
+    ) { p -> runEdit(getString(R.string.ifc_move_normal)) { it.edit(guid, "move_normal", p) } }
 
     private fun askMove(guid: String) = askIfc(
         getString(R.string.ed_move),

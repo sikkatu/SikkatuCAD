@@ -67,6 +67,9 @@
     <string name="tip_ifc_opening">Cut an opening in the selected wall</string>
     <string name="tip_ifc_door">Put a door into the selected wall</string>
     <string name="tip_ifc_window">Put a window into the selected wall</string>
+    <string name="tip_ifc_slide">Slide the selected door, window or opening along its wall</string>
+    <string name="tip_ifc_resize">Change the width, height or sill of the selected opening</string>
+    <string name="tip_ifc_across">Shift the selected wall across its axis, with its openings</string>
     <string name="tip_ifc_clone">Make a copy of the selected element</string>
     <string name="tip_ifc_name">Rename the selected element</string>
     <string name="tip_ifc_prop">Set a property of the selected element</string>

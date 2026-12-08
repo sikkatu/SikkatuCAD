@@ -1996,6 +1996,15 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private var drawing: DrawTool? = null
     private var drawPanel: DrawPanel? = null
 
+    /** The layer the person chose for new objects; it stays for the next shapes of this drawing. */
+    private var drawLayer: String? = null
+
+    override fun drawLayers(): List<String> = currentPreviewDocument?.layers.orEmpty()
+
+    override fun onDrawLayerPicked(name: String) {
+        drawLayer = name
+    }
+
     /**
      * Start drawing [type]: the tools panel steps aside, a finger puts the points and the shape follows it. The numbers
      * in the corner card are for exact geometry. Nothing reaches the drawing until the person presses Add.
@@ -2036,7 +2045,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         hideSidePanel()
         val canvas = binding.dxfCanvasView
         val tool = DrawTool(kind, canvas.viewCenter(), canvas.niceSpan())
-        tool.layer = currentSelection?.layer ?: "0"
+        tool.layer = drawLayer?.takeIf { it in drawLayers() } ?: currentSelection?.layer ?: "0"
         if (block != null) tool.blockName = block
         drawing = tool
         canvas.startDraw(tool)

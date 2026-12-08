@@ -46,6 +46,7 @@
     <string name="tip_draw_undo">Take the last point away</string>
     <string name="tip_draw_cancel">Stop drawing; nothing is added</string>
     <string name="tip_draw_numbers">Exact numbers of the shape: type to change them</string>
+    <string name="tip_draw_layer">Layer of the new object: tap to choose</string>
     <string name="dr_f_p3">Point 3</string>
     <string name="dr_f_block">Block</string>
     <string name="dr_f_scale">Scale</string>

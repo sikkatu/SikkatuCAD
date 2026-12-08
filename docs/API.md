@@ -195,6 +195,9 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `add_column` | `at:[x,y]`, `width`, `depth`, `height`, `z`?, `round`?, `name`?, `storey`? | a column; `round: true` makes a circle of diameter `width` (no `target`) |
 | `add_beam` | `start:[x,y,z]`, `end:[x,y,z]`, `width`, `depth`, `name`?, `storey`? | a beam between two points (no `target`) |
 | `add_opening`, `add_door`, `add_window` | `at`, `width`, `height`, `sill`? | `target` is a wall: a void in it (and the door or window that fills it); `at` is the distance along the wall from its start to the centre; the default `sill` is 0 (a window: 0.9) |
+| `slide` | `along` | `target` is a door, a window or an opening: shifts it along the axis of its wall (metres, positive towards the end of the axis) with what fills it. Refused when the result would leave the wall or overlap another opening of the wall. The reply carries `host`, `opening`, `fillers`, `along_m`, `axis`, `axis_from` (`Axis` or `local X`), `span_along_before_m`, `span_along_after_m`, `warnings` |
+| `resize_opening` | `width`?, `height`?, `sill`? | `target` is a door, a window or an opening: the extruded rectangles of the opening get the new size, the centre along the wall stays; `sill` is the height of the bottom above the origin of the wall (without it the bottom stays). The filling gets the new `OverallWidth` and `OverallHeight`; **the body of the filling is not rebuilt** (a `warnings` entry says so). An opening whose profile is not a rectangle (for example `IFCARBITRARYCLOSEDPROFILEDEF`) is `not_supported_for_format`. The reply carries `width_m_before/after`, `height_m_before/after`, `sill_m_before/after`, `host`, `opening`, `fillers`, `axis_from`, `warnings` |
+| `move_normal` | `by` | `target` is a wall: shifts it across its axis (metres, positive to the left of the axis direction seen from above) with its openings and what fills them. Walls joined to it (`IfcRelConnectsPathElements`) are **not** moved: a `warnings` entry names them. The reply carries `by_m`, `axis`, `normal`, `axis_from`, `followed`, `warnings` |
 | `clone` | `dx`, `dy`, `dz`?, `count`? | copies of an element (up to 500) with its openings and what fills them; the copies get new GlobalIds and never carry the property set `SKT_Element` of the original (their other property sets are copied) |
 
 A new element is a plain extruded solid, which every IFC viewer shows. Every record is checked against the release the
@@ -244,6 +247,8 @@ and the saved file is the same as before it.
 A `LEADER` with a `text` gets the note as an `MTEXT` next to its far end; the file format does not tie the two
 together, so moving the leader later does not move the note. Angles of the API are degrees (the library keeps radians). A bad number, a missing parameter or a layer name with
 `/` is `bad_args` and nothing changes. A drawing step costs a copy of the document (see the history limits above).
+
+A `DIMENSION` made by this API or the app gets a dimension style named `SKT_` and the text height (for example `SKT_2_5e0`), whose text height and arrow size are about a thirtieth of the length being measured, so the figure is readable at any scale; one that names a style the drawing already has keeps that style. The scene of a dimension without a block of its own is drawn from `dim_build`: two extension lines, the dimension line with two arrow heads and the number (`dimdec`, `dimzin` and `dimtxt` of the style; the text of the dimension overrides it). Angular, ordinate and arc dimensions are drawn as before.
 
 The target of `edit` must be an element the `scene` or `find` shows; another handle is `not_found`.
 

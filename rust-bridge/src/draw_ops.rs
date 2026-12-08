@@ -559,6 +559,14 @@ pub(crate) fn add(doc: &mut CadDocument, p: &Value) -> Result<(String, Map<Strin
         EntityType::Leader(l) => leader_note(g).map(|t| leader_note_entity(l, t)),
         _ => None,
     };
+    if let EntityType::Dimension(d) = &mut ent {
+        // text and arrows of a size that reads on this drawing
+        let named = d.base().style_name.trim().to_string();
+        if named.is_empty() || named.eq_ignore_ascii_case("Standard") {
+            let style = crate::dim_build::sized_style(doc, d.measurement());
+            d.base_mut().style_name = style;
+        }
+    }
     let layer = p.get("layer").and_then(|x| x.as_str()).unwrap_or("0");
     let mut info = Map::new();
     if ensure_layer(doc, layer)? {

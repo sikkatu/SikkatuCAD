@@ -46,6 +46,7 @@
     <string name="tip_draw_undo">Убрать последнюю точку</string>
     <string name="tip_draw_cancel">Закончить рисование без добавления</string>
     <string name="tip_draw_numbers">Точные цифры фигуры: введите, чтобы изменить</string>
+    <string name="tip_draw_layer">Слой нового объекта: нажмите, чтобы выбрать</string>
     <string name="dr_f_p3">Точка 3</string>
     <string name="dr_f_block">Блок</string>
     <string name="dr_f_scale">Масштаб</string>
