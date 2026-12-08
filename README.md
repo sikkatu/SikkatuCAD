@@ -16,14 +16,17 @@ Interface: English / Russian / Chinese.
 - **Select** an object by tap and see its properties (layer, colour, linetype, lineweight, geometry);
 - **Edit**: move, rotate, scale, copy (also as a row of copies), mirror, explode, delete;
   change layer, colour, linetype and lineweight; edit text; edit coordinates, radius, angles and polyline vertices;
-- **Draw**: line, polyline, rectangle, polygon, circle, arc, ellipse, text, multiline text, point, dimension;
-  start a **new empty drawing**;
+- **Draw** (live: the shape is previewed under your finger before it is added): line, polyline, rectangle,
+  polygon, circle, arc, ellipse, text, multiline text, point, dimension; exact coordinates and sizes are typed
+  in the **Numbers** panel;
+- **Start a new drawing** — it is a real `.dxf` file in `Drawings/` (shows up in Files → Recent, auto-saved as you draw);
 - **Layers**: create, show / hide, freeze, change colour, delete an empty layer;
 - **Translate text labels** (TEXT / MTEXT / ATTRIB) between **any languages** (add any target languages in the panel):
   export texts to JSON → translate → import back into the drawing;
 - Measurements: distance, angle, area; auto-dimensioning; PNG view export;
 - **Undo / redo** and **save** as DXF (reliable) or DWG (experimental).
-
+- **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
+  the full README is readable in the app (EN / RU / ZH).
 ### IFC models
 
 - **Open and view in 3D** (OpenGL ES 3.0): orbit, pan and zoom, fit view ("All"), section by height, tap an element to see its properties;
