@@ -803,10 +803,41 @@ pub fn emit_walk(
                     emit_walk_dim(doc, child, &dim_handle, src, out, unsupported, depth + 1, layer_colors, ctx);
                 }
             } else {
-                let exploded = e.explode();
+                // No block: a linear or aligned dimension is built here (arrows, offset line, styled text)
+                let style = crate::dim_build::Style::of(doc, &dimension.base().style_name);
+                if let Some(parts) = crate::dim_build::parts(dimension, &style) {
+                    let meta = make_meta(e, src, insert_parent, layer_colors);
+                    let prims: Vec<Prim> = parts
+                        .into_iter()
+                        .map(|p| match p {
+                            crate::dim_build::Part::Line(p) => Prim::Line { p, meta: meta.clone() },
+                            crate::dim_build::Part::Poly(p, closed) => Prim::Poly { p, closed, meta: meta.clone() },
+                            crate::dim_build::Part::Text { p, s, h, rot } => Prim::Text { p, s, h, rot, meta: meta.clone() },
+                        })
+                        .collect();
+                    emit_with_limit(out, prims, ctx);
+                    return;
+                }
+                let mut exploded = e.explode();
                 if exploded.is_empty() {
                     *unsupported.entry(type_tag(e)).or_insert(0) += 1;
                     return;
+                }
+                // a radius or a diameter keeps the simple drawing of the library and gets the text of the style
+                let prefix = match dimension {
+                    acadrust::entities::Dimension::Radius(_) => Some("R"),
+                    acadrust::entities::Dimension::Diameter(_) => Some("\u{D8}"),
+                    _ => None,
+                };
+                if let Some(prefix) = prefix {
+                    let user = dimension.base().text_override().map(str::to_owned);
+                    let shown = crate::dim_build::text_of(dimension.measurement(), user.as_deref(), &style);
+                    for part in &mut exploded {
+                        if let EntityType::Text(t) = part {
+                            t.value = if user.is_some() { shown.clone() } else { format!("{prefix}{shown}") };
+                            t.height = style.txt * style.scale;
+                        }
+                    }
                 }
                 for part in &exploded {
                     emit_walk(doc, part, insert_parent, src, out, unsupported, depth + 1, layer_colors, ctx);

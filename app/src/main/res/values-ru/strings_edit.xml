@@ -82,6 +82,7 @@
     <string name="ed_undo">Отменить</string>
     <string name="ed_redo">Повторить</string>
     <string name="ed_done">Готово: %1$s</string>
+    <string name="ifc_done_notes">Готово: %1$s. Учтите: дверь или окно сохраняют форму, а соединённые стены остаются на месте.</string>
     <string name="ed_save_dxf">Сохранить как DXF</string>
     <string name="ed_save_dwg">Сохранить как DWG (экспериментально)</string>
     <string name="ed_save_failed">Не сохранено: %1$s</string>
@@ -109,6 +110,9 @@
     <string name="ifc_add_opening">Добавить проём</string>
     <string name="ifc_add_door">Добавить дверь</string>
     <string name="ifc_add_window">Добавить окно</string>
+    <string name="ifc_slide">Сдвинуть по стене</string>
+    <string name="ifc_resize_opening">Размер проёма</string>
+    <string name="ifc_move_normal">Сдвинуть стену поперёк</string>
     <string name="ifc_clone">Копировать</string>
     <string name="ifc_set_name">Переименовать</string>
     <string name="ifc_set_prop">Задать свойство</string>
@@ -132,6 +136,8 @@
     <string name="ifc_f_dy">Сдвиг Y, м</string>
     <string name="ifc_f_dz">Сдвиг Z, м</string>
     <string name="ifc_f_offset">Расстояние вдоль стены, м</string>
+    <string name="ifc_f_along">Вдоль стены, м (+ к концу оси)</string>
+    <string name="ifc_f_across">Поперёк стены, м (+ влево от оси)</string>
     <string name="ifc_f_b1">Начало x, y, z (м)</string>
     <string name="ifc_f_b2">Конец x, y, z (м)</string>
     <string name="ifc_f_round">Круглая (ширина — диаметр)</string>

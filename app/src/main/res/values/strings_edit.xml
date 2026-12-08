@@ -82,6 +82,7 @@
     <string name="ed_undo">Undo</string>
     <string name="ed_redo">Redo</string>
     <string name="ed_done">Done: %1$s</string>
+    <string name="ifc_done_notes">Done: %1$s. Note: a door or window keeps its shape, and joined walls stay where they were.</string>
     <string name="ed_save_dxf">Save as DXF</string>
     <string name="ed_save_dwg">Save as DWG (experimental)</string>
     <string name="ed_save_failed">Not saved: %1$s</string>
@@ -109,6 +110,9 @@
     <string name="ifc_add_opening">Add opening</string>
     <string name="ifc_add_door">Add door</string>
     <string name="ifc_add_window">Add window</string>
+    <string name="ifc_slide">Slide along wall</string>
+    <string name="ifc_resize_opening">Resize opening</string>
+    <string name="ifc_move_normal">Shift wall across</string>
     <string name="ifc_clone">Copy</string>
     <string name="ifc_set_name">Rename</string>
     <string name="ifc_set_prop">Set property</string>
@@ -132,6 +136,8 @@
     <string name="ifc_f_dy">Shift Y, m</string>
     <string name="ifc_f_dz">Shift Z, m</string>
     <string name="ifc_f_offset">Offset along the wall, m</string>
+    <string name="ifc_f_along">Along the wall, m (+ towards the end of the axis)</string>
+    <string name="ifc_f_across">Across the wall, m (+ to the left of the axis)</string>
     <string name="ifc_f_b1">Start x, y, z (m)</string>
     <string name="ifc_f_b2">End x, y, z (m)</string>
     <string name="ifc_f_round">Round (the width is the diameter)</string>

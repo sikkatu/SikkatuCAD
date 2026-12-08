@@ -28,6 +28,7 @@ use crate::view::{self, Health, Storey, ViewSource};
 
 pub(crate) mod ifc_edit;
 pub(crate) mod ifc_author;
+pub(crate) mod ifc_opening;
 
 /// `(code, message)` as in `api.rs`; codes are the fixed set of spec 8.4.
 pub type ApiErr = (String, String);

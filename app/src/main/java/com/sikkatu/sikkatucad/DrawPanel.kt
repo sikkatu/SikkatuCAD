@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.StringRes
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.widget.TextViewCompat
 
@@ -42,6 +43,12 @@ class DrawPanel(
 
         /** A number was typed and the tool changed: the canvas draws the shape again. */
         fun onDrawTyped()
+
+        /** The layers of the drawing, for the picker of the layer of the new object (empty: a text box instead). */
+        fun drawLayers(): List<String>
+
+        /** The person chose [name] as the layer of the new objects. */
+        fun onDrawLayerPicked(name: String)
     }
 
     private var tool: DrawTool? = null
@@ -102,7 +109,10 @@ class DrawPanel(
                         show(row.boxes[0] as EditText, parts.getOrElse(0) { "" })
                         show(row.boxes[1] as EditText, parts.getOrElse(1) { "" })
                     }
-                    else -> show(row.boxes[0] as EditText, f.value)
+                    else -> {
+                        val first = row.boxes[0]
+                        if (first is EditText) show(first, f.value) else (first as TextView).text = f.value
+                    }
                 }
             }
         } finally {
@@ -267,10 +277,20 @@ class DrawPanel(
                 boxes = listOf(x, y)
             }
             DrawTool.Field.Kind.TEXT -> {
-                val e = box(InputType.TYPE_CLASS_TEXT, 154)
-                e.addTextChangedListener(watcher(e) { send(t, f.key, e.text.toString(), e) })
-                row.addView(e)
-                boxes = listOf(e)
+                if (f.key == "layer" && callbacks.drawLayers().isNotEmpty()) {
+                    // the layer is chosen from the layers of the drawing; the button shows the one now chosen
+                    val pick = CadUi.pill(
+                        context, f.value, CadUi.Look.NORMAL, Glyph(R.drawable.ic_layers, R.string.tip_draw_layer)
+                    ) { chooseLayer(t) }
+                    pick.maxWidth = dp(154)
+                    row.addView(pick)
+                    boxes = listOf(pick)
+                } else {
+                    val e = box(InputType.TYPE_CLASS_TEXT, 154)
+                    e.addTextChangedListener(watcher(e) { send(t, f.key, e.text.toString(), e) })
+                    row.addView(e)
+                    boxes = listOf(e)
+                }
             }
             DrawTool.Field.Kind.INT -> {
                 val e = box(InputType.TYPE_CLASS_NUMBER, 74)
@@ -287,6 +307,20 @@ class DrawPanel(
         }
         rows += Row(f, boxes)
         return row
+    }
+
+    private fun chooseLayer(t: DrawTool) {
+        val names = callbacks.drawLayers()
+        AlertDialog.Builder(context)
+            .setTitle(R.string.dr_f_layer)
+            .setSingleChoiceItems(names.toTypedArray(), names.indexOf(t.layer)) { dialog, i ->
+                t.set("layer", names[i])
+                callbacks.onDrawLayerPicked(names[i])
+                dialog.dismiss()
+                refresh()
+            }
+            .setNegativeButton(R.string.s0134, null)
+            .show()
     }
 
     /** A small light text box (never mistaken for a button). */

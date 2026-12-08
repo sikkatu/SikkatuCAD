@@ -82,6 +82,7 @@
     <string name="ed_undo">撤销</string>
     <string name="ed_redo">重做</string>
     <string name="ed_done">完成：%1$s</string>
+    <string name="ifc_done_notes">完成：%1$s。注意：门窗形状不变，相连的墙不会移动。</string>
     <string name="ed_save_dxf">另存为 DXF</string>
     <string name="ed_save_dwg">另存为 DWG（实验性）</string>
     <string name="ed_save_failed">未保存：%1$s</string>
@@ -109,6 +110,9 @@
     <string name="ifc_add_opening">添加洞口</string>
     <string name="ifc_add_door">添加门</string>
     <string name="ifc_add_window">添加窗</string>
+    <string name="ifc_slide">沿墙滑动</string>
+    <string name="ifc_resize_opening">调整洞口尺寸</string>
+    <string name="ifc_move_normal">垂直移动墙</string>
     <string name="ifc_clone">复制</string>
     <string name="ifc_set_name">重命名</string>
     <string name="ifc_set_prop">设置特性</string>
@@ -132,6 +136,8 @@
     <string name="ifc_f_dy">Y 位移，米</string>
     <string name="ifc_f_dz">Z 位移，米</string>
     <string name="ifc_f_offset">沿墙偏移，米</string>
+    <string name="ifc_f_along">沿墙，米（+ 朝轴线末端）</string>
+    <string name="ifc_f_across">垂直墙，米（+ 轴线左侧）</string>
     <string name="ifc_f_b1">起点 x, y, z（米）</string>
     <string name="ifc_f_b2">终点 x, y, z（米）</string>
     <string name="ifc_f_round">圆形（宽度为直径）</string>

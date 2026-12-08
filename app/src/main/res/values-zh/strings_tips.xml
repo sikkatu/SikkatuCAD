@@ -67,6 +67,9 @@
     <string name="tip_ifc_opening">在所选墙上开洞</string>
     <string name="tip_ifc_door">在所选墙上添加门</string>
     <string name="tip_ifc_window">在所选墙上添加窗</string>
+    <string name="tip_ifc_slide">沿墙滑动所选的门、窗或洞口</string>
+    <string name="tip_ifc_resize">更改所选洞口的宽度、高度或窗台高度</string>
+    <string name="tip_ifc_across">将所选墙连同洞口垂直于轴线移动</string>
     <string name="tip_ifc_clone">复制所选构件</string>
     <string name="tip_ifc_name">重命名所选构件</string>
     <string name="tip_ifc_prop">设置所选构件的属性</string>
