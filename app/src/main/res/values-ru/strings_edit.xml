@@ -141,4 +141,20 @@
     <string name="ifc_select_first">Сначала нажмите на элемент</string>
 
     <!-- Groups of buttons in the side panels (T15b) -->
+    <string name="ed_type_CIRCLE2P">Окружность по 2 точкам</string>
+    <string name="ed_type_CIRCLE3P">Окружность по 3 точкам</string>
+    <string name="ed_type_ARC3P">Дуга по 3 точкам</string>
+    <string name="ed_type_LEADER">Выноска</string>
+    <string name="ed_type_BLOCK">Блок</string>
+    <string name="ed_type_SMARTPEN">Умное перо</string>
+    <string name="ed_blocks_title">Выберите блок</string>
+    <string name="ed_blocks_none">В чертеже ещё нет блоков: выберите объект и сделайте из него блок</string>
+    <string name="ed_make_block">Сделать блок</string>
+    <string name="ed_block_name">Имя блока</string>
+    <string name="ed_m_length">Длина</string>
+    <string name="ed_m_perimeter">Периметр</string>
+    <string name="ed_m_area">Площадь</string>
+    <string name="ed_m_area_closed">Площадь, если замкнуть</string>
+    <string name="ed_m_sector">Площадь сектора</string>
+    <string name="ifc_locked_warning">Элемент закреплён в проекте: внешняя программа эту правку не примет. Править всё равно?</string>
 </resources>

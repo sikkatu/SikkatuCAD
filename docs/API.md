@@ -112,6 +112,8 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
 | `tree` | | spatial tree: project, site, building, storeys, elements | yes | no |
 | `get` | `guid` (IFC) or `handle` (drawing) | IFC: all attributes, properties and quantities of one element. Drawing: `{h, g, ty, layer, color, linetype, lineweight, geom, geom_editable, bbox}`; `geom` has the keys that `set_geom` takes | yes | yes |
 | `pick_at` | `x`, `y`, `tol` (drawing units, greater than 0), `skip_layers?` | `{hits:[{h, g, ty, layer, dist, bbox}]}`: the entities within `tol` of the point, nearest first, at most 10; a block's content answers as its INSERT. (`pick` is the pixel pick of a view; `pick_at` works in drawing units) | no | yes |
+| `blocks` | | `{blocks:[{name, entities}]}`: the blocks of the drawing that can be inserted (not layouts and not the anonymous ones that dimensions and hatches make) | `not_supported_for_format` | yes |
+| `measure` | `handle` | `{handle, type, units, length?, perimeter?, area?, area_if_closed?, sector_area?, closed?}` in drawing units and square units: LINE, ARC, CIRCLE, a full ELLIPSE, LWPOLYLINE (bulges count as arcs; an open one gives the area its closing chord would enclose as `area_if_closed`); another type is `not_supported_for_format` | `not_supported_for_format` | yes |
 | `find` | `selector`, `limit` (default 1000) | `{total, returned, items:[{guid, class, name, ...}]}` | yes | no |
 | `bbox` | filters (below) | `{bbox:[x0,y0,z0,x1,y1,z1], size, center, count, unit, core_bbox?, far_elements?}` | yes | yes |
 | `pick` | the `view` parameters, `at:[x,y]`, `tolerance` (pixels, default 3, at most 20) | `{at, size, hit, near:[...]}`: the element under that pixel | yes | yes |
@@ -193,7 +195,7 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `add_column` | `at:[x,y]`, `width`, `depth`, `height`, `z`?, `round`?, `name`?, `storey`? | a column; `round: true` makes a circle of diameter `width` (no `target`) |
 | `add_beam` | `start:[x,y,z]`, `end:[x,y,z]`, `width`, `depth`, `name`?, `storey`? | a beam between two points (no `target`) |
 | `add_opening`, `add_door`, `add_window` | `at`, `width`, `height`, `sill`? | `target` is a wall: a void in it (and the door or window that fills it); `at` is the distance along the wall from its start to the centre; the default `sill` is 0 (a window: 0.9) |
-| `clone` | `dx`, `dy`, `dz`?, `count`? | copies of an element (up to 500) with its openings and what fills them; the copies get new GlobalIds |
+| `clone` | `dx`, `dy`, `dz`?, `count`? | copies of an element (up to 500) with its openings and what fills them; the copies get new GlobalIds and never carry the property set `SKT_Element` of the original (their other property sets are copied) |
 
 A new element is a plain extruded solid, which every IFC viewer shows. Every record is checked against the release the
 file declares (IFC2X3, IFC4, IFC4X3): a batch is all or nothing, so the model stays valid. `undo` takes a new element back
@@ -220,6 +222,7 @@ and the saved file is the same as before it.
 | `add_layer` | `name`, `aci` or `rgb`?, `linetype`?, `lineweight`? | makes a layer (no `target`) |
 | `set_layer_props` | `name`, `visible`?, `frozen`?, `locked`?, `aci`/`rgb`?, `linetype`?, `lineweight`? | changes a layer (no `target`) |
 | `delete_layer` | `name` | removes an **empty** layer (no `target`); layer `0` and a layer that still holds entities are refused |
+| `make_block` | `name`, `handles:[...]`, `base`? `[x,y]`, `insert`? (default `true`) | turns entities into the block `name` (no `target`): they leave the drawing, `base` (default the lower left corner of their box) becomes the origin of the block, and one `INSERT` stands where they were (`insert: false` only defines the block). `created` lists the `INSERT`, `deleted` the entities. An existing name is `already_exists`; a name with `*` first or with one of `<>/\":;?*|=` and the comma is `bad_args` |
 
 **`add`** makes a new entity, in drawing units, in the XY plane. `type` and what `params` takes:
 
@@ -235,8 +238,11 @@ and the saved file is the same as before it.
 | `TEXT`, `MTEXT` | `at:[x,y]`, `height`, `text`, `rot`? |
 | `POINT` | `at:[x,y]` |
 | `DIMENSION` | `p1`, `p2`, `offset`, `kind`? (`aligned` by default, `horizontal`, `vertical`), `text`? |
+| `LEADER` | `pts:[[x,y],...]` (2 or more points, the arrow point first), `height`? (text height, default 2.5), `text`? (a note) |
+| `INSERT` | `block` (the name of a block the drawing has, see `blocks`), `at:[x,y]`, `scale`? (default 1), `rot`? |
 
-Angles of the API are degrees (the library keeps radians). A bad number, a missing parameter or a layer name with
+A `LEADER` with a `text` gets the note as an `MTEXT` next to its far end; the file format does not tie the two
+together, so moving the leader later does not move the note. Angles of the API are degrees (the library keeps radians). A bad number, a missing parameter or a layer name with
 `/` is `bad_args` and nothing changes. A drawing step costs a copy of the document (see the history limits above).
 
 The target of `edit` must be an element the `scene` or `find` shows; another handle is `not_found`.
@@ -420,3 +426,36 @@ it. A request with `isolate_guids` is not fitted either: what you isolate is wha
 | `422 not_supported_for_format` | the operation does not apply to this file kind (§2 tables) |
 | port in use | change the port in the settings |
 | the server stops overnight | the phone's battery saver closed it; exclude the app from battery optimisation |
+
+---
+
+## 8. Use as a Rust library
+
+A Rust program (a CLI tool, a server, another CAD application) can use the same core without Android: the JNI part
+of the crate sits behind the feature `android`, which is on by default, so a library user turns it off.
+
+```toml
+[dependencies]
+cadbridge = { git = "https://github.com/sikkatu/SikkatuCAD", rev = "<commit>", default-features = false }
+```
+
+```rust
+let (status, body) = cadbridge::api_global::call(
+    r#"{"op":"find","path":"/data/house.ifc","selector":"IfcWall","limit":5}"#,
+    true, // true: an absolute "path" is accepted
+);
+// status is the HTTP status (200, 400, 404, 422 ...); body is the JSON text
+// {"ok":true,"data":{...}} or {"ok":false,"error":{"code":"...","msg":"..."}}
+```
+
+* The reply is always the envelope above, whatever the operation; the operations are the ones in §2. With
+  `allow_path` set to `true` the request may name a file by an absolute `"path"`; with `false` only `"file"`, a
+  plain name in the API directory (`api_global::set_dir`), is accepted.
+* At most **4 sessions** stay open. A request that only names a file opens a session by itself; when the limit is
+  reached the least recently used of those is closed. A session made by `open` is closed by `close` or `close_all`;
+  one that was edited is never closed to make room.
+* `mesh_report` (IFC) answers `totals: {products, ok, empty, failed, triangles}`; `verdict` is present only when
+  the run found a problem.
+* Binary operations (`view`, `glb` ...) use `api_global::call_bytes`; an empty result means a failure, and `call`
+  with the same request tells why.
+* The licence is AGPL-3.0-or-later: a program that links the crate is a derivative work.

@@ -426,10 +426,11 @@ const CAD_ACTIONS: &[&str] = &[
     "add_layer",
     "set_layer_props",
     "delete_layer",
+    "make_block",
 ];
 
-/// Actions that name no entity: they create one, or work on the layer table.
-const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer"];
+/// Actions that name no entity: they create one, or work on the layer table, or name many entities themselves.
+const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block"];
 
 fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
     let action = e
@@ -452,8 +453,22 @@ fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
             "add" => {
                 let (h, info) = crate::draw_ops::add(doc, &p)?;
                 t.created.push(h.clone());
+                if let Some(a) = info.get("annotation").and_then(|x| x.as_str()) {
+                    t.created.push(a.to_string());
+                }
                 t.info = info;
                 t.info.insert("h".into(), json!(h));
+            }
+            "make_block" => {
+                let (made, gone, info) = crate::draw_ops::make_block(doc, &p)?;
+                if let Some(h) = made.first() {
+                    t.info.insert("h".into(), json!(h));
+                }
+                t.created = made;
+                t.deleted = gone;
+                for (k, v) in info {
+                    t.info.insert(k, v);
+                }
             }
             "add_layer" => t.info = crate::draw_ops::add_layer(doc, &p)?,
             "set_layer_props" => t.info = crate::draw_ops::set_layer_props(doc, &p)?,

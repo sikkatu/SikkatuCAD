@@ -52,7 +52,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Callbacks {
+class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Callbacks, MeasureBar.Callbacks {
 
     private lateinit var binding: ActivityMainBinding
     private val parser by lazy { DocumentParser(this) }
@@ -65,6 +65,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private var lastSearchQuery = ""
     private var measureMode = MeasureMode.NONE
     private var areaAutoClose = true
+    private var measureBar: MeasureBar? = null
     private var currentPreviewDocument: DxfDocument? = null
     private var currentSelection: GeometrySelection? = null
     private var pendingExportBytes: ByteArray? = null
@@ -258,6 +259,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                     stopDrawing()
                     showCadEditPanel()
                 }
+                measureMode != MeasureMode.NONE -> setMeasureMode(MeasureMode.NONE)
                 binding.sidePanel.visibility == View.VISIBLE -> {
                     hideSidePanel()
                 }
@@ -501,7 +503,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         updateBottomNavState(null)
         when (parsed) {
             is ParsedCadFile.Dxf -> {
-                if (parsed.document.entities.isEmpty() && parsed.document.rawDxf != null) {
+                if (parsed.document.entities.isEmpty() && ownDrawingFile() == null) {
                     binding.statusText.text = getString(R.string.s0071, 0)
                     binding.fileTypeChip.text = "DXF"
                     binding.metaChip.text = null
@@ -522,8 +524,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 binding.dxfCanvasView.visibility = View.VISIBLE
                 hiddenLayers.clear()
                 hiddenLayers.addAll(parsed.document.layerInfos.filter { it.isOff || it.isFrozen }.map { it.name })
-                measureMode = MeasureMode.NONE
-                binding.dxfCanvasView.setMeasureMode(MeasureMode.NONE)
+                setMeasureMode(MeasureMode.NONE)
                 currentPreviewDocument = parsed.document
                 binding.dxfCanvasView.setDocument(parsed.document)
             }
@@ -540,8 +541,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                     binding.dxfCanvasView.visibility = View.VISIBLE
                     hiddenLayers.clear()
                     hiddenLayers.addAll(doc.layerInfos.filter { it.isOff || it.isFrozen }.map { it.name })
-                    measureMode = MeasureMode.NONE
-                    binding.dxfCanvasView.setMeasureMode(MeasureMode.NONE)
+                    setMeasureMode(MeasureMode.NONE)
                     currentPreviewDocument = doc
                     binding.dxfCanvasView.setDocument(doc)
                 } else {
@@ -1395,6 +1395,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         currentFileName = null
         hiddenLayers.clear()
         pendingExportBytes = null
+        setMeasureMode(MeasureMode.NONE)
         binding.fileNameText.text = getString(R.string.no_file)
         binding.statusText.text = getString(R.string.status_idle)
         binding.dxfCanvasView.clearSelection(notify = false)
@@ -1484,47 +1485,65 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             binding.sideContent.addView(infoLine(getString(R.string.s0182), summary))
         }
         binding.sideContent.newGroup()
+        // A tool that is on is put down by touching it again (or by Stop on the sheet, or by Back).
         binding.sideContent.addView(modeRow(R.string.s0184, selected = measureMode == MeasureMode.DISTANCE) {
-            measureMode = MeasureMode.DISTANCE
-            binding.dxfCanvasView.setMeasureMode(measureMode)
-            binding.statusText.text = getString(R.string.s0185)
+            toggleMeasure(MeasureMode.DISTANCE)
             showMeasurePanel()
         })
         binding.sideContent.addView(modeRow(R.string.s0186, selected = measureMode == MeasureMode.ANGLE) {
-            measureMode = MeasureMode.ANGLE
-            binding.dxfCanvasView.setMeasureMode(measureMode)
-            binding.statusText.text = getString(R.string.s0187)
+            toggleMeasure(MeasureMode.ANGLE)
             showMeasurePanel()
         })
         binding.sideContent.addView(modeRow(R.string.s0188, selected = measureMode == MeasureMode.AREA) {
-            measureMode = MeasureMode.AREA
-            binding.dxfCanvasView.setMeasureMode(measureMode)
-            binding.dxfCanvasView.setAreaAutoClose(areaAutoClose)
-            binding.statusText.text = getString(R.string.s0189)
+            toggleMeasure(MeasureMode.AREA)
             showMeasurePanel()
         })
-        binding.sideContent.addView(modeRow(R.string.s0190, selected = measureMode == MeasureMode.NONE) {
-            measureMode = MeasureMode.NONE
-            binding.dxfCanvasView.setMeasureMode(MeasureMode.NONE)
-            binding.statusText.text = getString(R.string.s0191)
-            showMeasurePanel()
-        })
-        if (measureMode == MeasureMode.AREA) {
-            binding.sideContent.addView(actionRow(if (areaAutoClose) R.string.s0192 else R.string.s0193) {
-                areaAutoClose = !areaAutoClose
-                binding.dxfCanvasView.setAreaAutoClose(areaAutoClose)
-                showMeasurePanel()
-            })
-            binding.sideContent.addView(actionRow(R.string.s0194) {
-                binding.dxfCanvasView.completeAreaMeasurement()
-            })
-        }
-        if (measureMode != MeasureMode.NONE) {
-            binding.sideContent.addView(actionRow(R.string.s0195) { binding.dxfCanvasView.undoMeasurementStep() })
-            binding.sideContent.addView(actionRow(R.string.s0196) { binding.dxfCanvasView.clearMeasurement() })
-        }
         binding.sideContent.newGroup()
         binding.sideContent.addView(primaryActionRow(R.string.s0198) { showCadEditPanel() })
+    }
+
+    /** Turn the measuring tool [mode] on, or off when it is the one that is on already. */
+    private fun toggleMeasure(mode: MeasureMode) {
+        setMeasureMode(if (measureMode == mode) MeasureMode.NONE else mode)
+    }
+
+    /**
+     * The one place that changes the measuring tool: the canvas, the buttons on the sheet and the status line follow it,
+     * so the tool cannot stay on in one place while another place thinks it is off.
+     */
+    private fun setMeasureMode(mode: MeasureMode) {
+        measureMode = mode
+        val canvas = binding.dxfCanvasView
+        canvas.setMeasureMode(mode)
+        if (mode == MeasureMode.AREA) canvas.setAreaAutoClose(areaAutoClose)
+        if (mode == MeasureMode.NONE) {
+            measureBar?.hide()
+            if (currentParsed != null || currentPreviewDocument != null) binding.statusText.text = getString(R.string.s0191)
+            return
+        }
+        val bar = measureBar ?: MeasureBar(this, binding.viewerHost, this).also { measureBar = it }
+        bar.show(mode, areaAutoClose)
+        binding.statusText.text = getString(
+            when (mode) {
+                MeasureMode.DISTANCE -> R.string.s0185
+                MeasureMode.ANGLE -> R.string.s0187
+                else -> R.string.s0189
+            }
+        )
+    }
+
+    override fun onMeasureStop() = setMeasureMode(MeasureMode.NONE)
+
+    override fun onMeasureUndo() = binding.dxfCanvasView.undoMeasurementStep()
+
+    override fun onMeasureClear() = binding.dxfCanvasView.clearMeasurement()
+
+    override fun onMeasureFinishArea() = binding.dxfCanvasView.completeAreaMeasurement()
+
+    override fun onMeasureToggleAutoClose() {
+        areaAutoClose = !areaAutoClose
+        binding.dxfCanvasView.setAreaAutoClose(areaAutoClose)
+        measureBar?.show(measureMode, areaAutoClose)
     }
 
     // ==================== Editing of the open drawing (Rust session, phase 6A) ====================
@@ -1730,6 +1749,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         "MTEXT" -> getString(R.string.ed_type_MTEXT)
         "POINT" -> getString(R.string.ed_type_POINT)
         "DIMENSION" -> getString(R.string.ed_type_DIMENSION)
+        "CIRCLE2P" -> getString(R.string.ed_type_CIRCLE2P)
+        "CIRCLE3P" -> getString(R.string.ed_type_CIRCLE3P)
+        "ARC3P" -> getString(R.string.ed_type_ARC3P)
+        "LEADER" -> getString(R.string.ed_type_LEADER)
+        "BLOCK", "INSERT" -> getString(R.string.ed_type_BLOCK)
+        "SMARTPEN" -> getString(R.string.ed_type_SMARTPEN)
         else -> type
     }
 
@@ -1759,8 +1784,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         selectedHandle = handle
         worker.execute {
             val info = ed.get(handle)
+            // what can be measured (a line, a circle, a closed polyline ...) shows its length / perimeter / area
+            val measured = if (info.isSuccess) ed.measure(handle).getOrNull() else null
             runOnUiThread {
-                info.onSuccess { renderObjectPanel(handle, it) }
+                info.onSuccess { renderObjectPanel(handle, it, measured) }
                     .onFailure {
                         selectedHandle = null
                         binding.statusText.text = DrawingEditor.message(it)
@@ -1769,7 +1796,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
     }
 
-    private fun renderObjectPanel(h: String, info: JSONObject) {
+    private fun renderObjectPanel(h: String, info: JSONObject, measured: JSONObject? = null) {
         showSidePanel(null, getString(R.string.ed_selected))
         val sc = binding.sideContent
         sc.removeAllViews()
@@ -1780,6 +1807,18 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.addView(infoLine(getString(R.string.ed_prop_lineweight), ObjectText.lineweight(info.optInt("lineweight", -1))))
         ObjectText.guid(info)?.let { sc.addView(infoLine(getString(R.string.ui_guid), it)) }
         sc.addView(infoLine(getString(R.string.ui_handle), h))
+        measured?.let { m ->
+            ObjectText.measureRows(m).forEach { (key, text) ->
+                val label = when (key) {
+                    "length" -> R.string.ed_m_length
+                    "perimeter" -> R.string.ed_m_perimeter
+                    "area" -> R.string.ed_m_area
+                    "area_if_closed" -> R.string.ed_m_area_closed
+                    else -> R.string.ed_m_sector
+                }
+                sc.addView(infoLine(getString(label), text))
+            }
+        }
 
         val geom = info.optJSONObject("geom")
         if (info.optBoolean("geom_editable") && geom != null) {
@@ -1825,6 +1864,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.addView(actionRow(R.string.ed_set_lineweight) { askLineweight(h) })
 
         sc.newGroup()
+        if (ty != "INSERT") sc.addView(actionRow(R.string.ed_make_block) { askMakeBlock(h) })
         sc.addView(actionRow(R.string.ed_undo) { undoStep() })
         sc.addView(actionRow(R.string.ed_redo) { redoStep() })
 
@@ -1838,6 +1878,19 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             binding.dxfCanvasView.clearSelection(notify = false)
             hideSidePanel()
         })
+    }
+
+    private fun askMakeBlock(h: String) = askForm(
+        getString(R.string.ed_make_block),
+        listOf(textField("name", R.string.ed_block_name, "")),
+        getString(R.string.ed_make_block)
+    ) { p ->
+        val name = p.optString("name").trim()
+        if (name.isEmpty()) {
+            binding.statusText.text = getString(R.string.ed_bad_number, getString(R.string.ed_block_name))
+        } else {
+            runEdit(getString(R.string.ed_make_block)) { it.makeBlock(name, listOf(h)) }
+        }
     }
 
     private fun askText(h: String, current: String) =
@@ -1912,11 +1965,19 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.addView(actionRow(R.string.ed_save_dxf) { saveDrawing("dxf") })
         sc.addView(actionRow(R.string.ed_save_dwg) { saveDrawing("dwg") })
 
-        sc.newGroup()
-        val kinds = listOf("LINE", "RECT", "CIRCLE", "ARC", "LWPOLYLINE", "POLYGON", "ELLIPSE", "POINT", "TEXT", "MTEXT", "DIMENSION")
-        kinds.forEach { type ->
-            val glyph = Glyph(ButtonGlyphs.forObjectType(type), R.string.tip_add_object)
-            sc.addView(addObjectRow(typeLabel(type), glyph) { startDrawing(type) })
+        // the drawing tools, grouped by what they make: free hand and straight shapes, round shapes, notes, blocks
+        val groups = listOf(
+            listOf("SMARTPEN", "LINE", "LWPOLYLINE", "RECT", "POLYGON"),
+            listOf("CIRCLE", "CIRCLE2P", "CIRCLE3P", "ARC", "ARC3P", "ELLIPSE"),
+            listOf("TEXT", "MTEXT", "LEADER", "DIMENSION", "POINT"),
+            listOf("BLOCK")
+        )
+        groups.forEach { group ->
+            sc.newGroup()
+            group.forEach { kind ->
+                val glyph = Glyph(ButtonGlyphs.forObjectType(kind), R.string.tip_add_object)
+                sc.addView(addObjectRow(typeLabel(kind), glyph) { startDrawing(kind) })
+            }
         }
 
         sc.newGroup()
@@ -1939,23 +2000,50 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
      * Start drawing [type]: the tools panel steps aside, a finger puts the points and the shape follows it. The numbers
      * in the corner card are for exact geometry. Nothing reaches the drawing until the person presses Add.
      */
-    private fun startDrawing(type: String) {
-        if (editor == null) {
+    private fun startDrawing(kind: String) {
+        val ed = editor
+        if (ed == null) {
             binding.statusText.text = getString(R.string.ed_no_doc)
             return
         }
+        if (kind == "BLOCK") {
+            // the blocks that the drawing has are asked for first: the person picks one, and then places it
+            worker.execute {
+                val names = ed.blocks()
+                runOnUiThread {
+                    names.onSuccess { list ->
+                        if (list.isEmpty()) {
+                            binding.statusText.text = getString(R.string.ed_blocks_none)
+                        } else {
+                            AlertDialog.Builder(this)
+                                .setTitle(getString(R.string.ed_blocks_title))
+                                .setItems(list.toTypedArray()) { _, i -> beginDrawing(kind, list[i]) }
+                                .setNegativeButton(getString(R.string.s0134), null)
+                                .show()
+                        }
+                    }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+                }
+            }
+            return
+        }
+        beginDrawing(kind, null)
+    }
+
+    private fun beginDrawing(kind: String, block: String?) {
+        if (editor == null) return
         stopDrawing()
-        measureMode = MeasureMode.NONE
+        setMeasureMode(MeasureMode.NONE)
         hideSidePanel()
         val canvas = binding.dxfCanvasView
-        val tool = DrawTool(type, canvas.viewCenter(), canvas.niceSpan())
+        val tool = DrawTool(kind, canvas.viewCenter(), canvas.niceSpan())
         tool.layer = currentSelection?.layer ?: "0"
+        if (block != null) tool.blockName = block
         drawing = tool
         canvas.startDraw(tool)
         val panel = DrawPanel(this, binding.viewerHost, this)
         drawPanel = panel
         panel.show(tool)
-        binding.statusText.text = typeLabel(type)
+        binding.statusText.text = typeLabel(kind)
     }
 
     private fun stopDrawing() {
@@ -2075,7 +2163,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun blankSheet(parsed: ParsedCadFile): ParsedCadFile {
         if (parsed !is ParsedCadFile.Dxf || parsed.document.entities.isNotEmpty() || ownDrawingFile() == null) return parsed
         val doc = parsed.document
-        return parsed.copy(document = doc.copy(rawDxf = null, declaredBounds = doc.declaredBounds ?: RectBounds(0.0, 0.0, 1000.0, 700.0)))
+        return parsed.copy(document = doc.copy(declaredBounds = doc.declaredBounds ?: RectBounds(0.0, 0.0, 1000.0, 700.0)))
     }
 
     /** Write the session back to the drawing's own file after a change; a failure keeps [dirty] set and says so. */
@@ -2671,7 +2759,20 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         }
     }
 
-    override fun onCanvasTap(x: Double, y: Double) {
+    override fun onCanvasTap(x: Double, y: Double, tolerance: Double) {
         binding.statusText.text = getString(R.string.ui_pick_point) + "  X=%.1f  Y=%.1f".format(x, y)
+        val ed = editor ?: return
+        // The canvas picks lines, arcs, circles and polylines itself; the core picks the rest (a text, a block, a dimension, a hatch).
+        worker.execute {
+            val hit = ed.pickAt(x, y, tolerance).getOrNull()?.optJSONArray("hits")?.optJSONObject(0)
+            val handle = DrawingEditor.targetOf(hit?.optString("h"))
+            val box = hit?.optJSONArray("bbox")
+            runOnUiThread {
+                if (hit == null || handle == null || box == null || box.length() < 4 || editor !== ed) return@runOnUiThread
+                binding.dxfCanvasView.selectBox(handle, hit.optString("ty"), null, box.optDouble(0), box.optDouble(1), box.optDouble(2), box.optDouble(3))
+                currentSelection = null
+                showObject(handle)
+            }
+        }
     }
 }

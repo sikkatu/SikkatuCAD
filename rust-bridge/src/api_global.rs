@@ -284,6 +284,8 @@ pub const API_OPS: &[&str] = &[
     "edit", "edit_batch", "undo", "redo", "history",
     // Phase 6A
     "add", "pick_at", "status", "share",
+    // Blocks and measuring
+    "blocks", "measure",
 ];
 
 fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {

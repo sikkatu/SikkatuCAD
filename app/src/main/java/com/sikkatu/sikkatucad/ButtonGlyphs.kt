@@ -83,6 +83,7 @@ object ButtonGlyphs {
         R.string.ed_set_lineweight to g(R.drawable.ic_lineweight, R.string.tip_set_lineweight),
         R.string.ed_undo to g(R.drawable.ic_undo, R.string.tip_undo),
         R.string.ed_redo to g(R.drawable.ic_redo, R.string.tip_redo),
+        R.string.ed_make_block to g(R.drawable.ic_t_block, R.string.tip_make_block),
         R.string.ed_delete to g(R.drawable.ic_trash, R.string.tip_delete),
         R.string.ed_close to g(R.drawable.ic_close, R.string.tip_close_panel),
         R.string.ed_layer_add to g(R.drawable.ic_plus, R.string.tip_layer_add),
@@ -127,6 +128,12 @@ object ButtonGlyphs {
         "TEXT" -> R.drawable.ic_text
         "MTEXT" -> R.drawable.ic_paragraph
         "DIMENSION" -> R.drawable.ic_t_dim
+        "CIRCLE2P" -> R.drawable.ic_t_circle2
+        "CIRCLE3P" -> R.drawable.ic_t_circle3
+        "ARC3P" -> R.drawable.ic_t_arc3
+        "LEADER" -> R.drawable.ic_t_leader
+        "BLOCK", "INSERT" -> R.drawable.ic_t_block
+        "SMARTPEN" -> R.drawable.ic_t_pen
         else -> R.drawable.ic_plus
     }
 }

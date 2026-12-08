@@ -278,6 +278,95 @@
     500,
     450
    ]
+  },
+  "circle_2p": {
+   "type": "CIRCLE",
+   "params": {
+    "center": [
+     20,
+     0
+    ],
+    "radius": 20
+   },
+   "bbox": [
+    0,
+    -20,
+    40,
+    20
+   ]
+  },
+  "circle_3p": {
+   "type": "CIRCLE",
+   "params": {
+    "center": [
+     0,
+     0
+    ],
+    "radius": 10
+   },
+   "bbox": [
+    -10,
+    -10,
+    10,
+    10
+   ]
+  },
+  "arc_3p_over_the_top": {
+   "type": "ARC",
+   "params": {
+    "center": [
+     0,
+     0
+    ],
+    "radius": 10,
+    "a0": 0,
+    "a1": 180
+   },
+   "bbox": [
+    -10,
+    0,
+    10,
+    10
+   ]
+  },
+  "arc_3p_under_the_bottom": {
+   "type": "ARC",
+   "params": {
+    "center": [
+     0,
+     0
+    ],
+    "radius": 10,
+    "a0": 180,
+    "a1": 360
+   },
+   "bbox": [
+    -10,
+    -10,
+    10,
+    0
+   ]
+  },
+  "leader_with_a_note": {
+   "type": "LEADER",
+   "params": {
+    "pts": [
+     [
+      0,
+      0
+     ],
+     [
+      30,
+      20
+     ],
+     [
+      60,
+      20
+     ]
+    ],
+    "height": 5,
+    "text": "A1"
+   }
   }
  }
 }

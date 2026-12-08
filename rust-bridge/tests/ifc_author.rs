@@ -371,6 +371,73 @@ fn clone_copies_with_the_openings_and_moves_each_copy() {
     close(s);
 }
 
+/// The names of the property sets an element states, from `get`.
+fn set_names(s: u64, guid: &str) -> Vec<String> {
+    ok(json!({"op":"get","session":s,"guid":guid}))["property_sets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["name"].as_str().map(str::to_string))
+        .collect()
+}
+
+#[test]
+fn ifc_clone_drops_skt() {
+    let (_g, dir) = setup();
+    let s = open("fzk.ifc");
+    let wall = new_guid(&edit(
+        s,
+        "add_wall",
+        None,
+        json!({"start":[100,100],"end":[104,100],"thickness":0.2,"height":3.0}),
+    ));
+    let win = new_guid(&edit(
+        s,
+        "add_window",
+        Some(&wall),
+        json!({"at":2.0,"width":1.0,"height":1.0,"depth":0.5}),
+    ));
+    // the owner's identity (SKT_Element) on the wall and on the window, and an ordinary set that must be copied
+    for g in [&wall, &win] {
+        edit(s, "set_prop", Some(g), json!({"pset":"SKT_Element","name":"guid","value":"owner-1"}));
+        edit(s, "set_prop", Some(g), json!({"pset":"Custom_Note","name":"Remark","value":"keep me"}));
+    }
+    let windows_before = guids(s, "IfcWindow");
+    ok(json!({"op":"save","session":s,"file":"skt_before.ifc"}));
+    let c = edit(s, "clone", Some(&wall), json!({"dx":0.0,"dy":4.0,"count":2}));
+    let copies: Vec<String> = c["new_guids"].as_array().unwrap().iter().map(|g| g.as_str().unwrap().to_string()).collect();
+    assert_eq!(copies.len(), 2, "{c}");
+    for g in &copies {
+        let names = set_names(s, g);
+        assert!(!names.iter().any(|n| n == "SKT_Element"), "the copy keeps no SKT_Element: {names:?}");
+        assert!(names.iter().any(|n| n == "Custom_Note"), "the other sets are copied: {names:?}");
+    }
+    // the copied windows lose it too
+    let new_windows: Vec<String> = guids(s, "IfcWindow").difference(&windows_before).cloned().collect();
+    assert_eq!(new_windows.len(), 2);
+    for g in &new_windows {
+        let names = set_names(s, g);
+        assert!(!names.iter().any(|n| n == "SKT_Element"), "{names:?}");
+        assert!(names.iter().any(|n| n == "Custom_Note"), "{names:?}");
+    }
+    // the originals keep it, value included
+    for g in [&wall, &win] {
+        let d = ok(json!({"op":"get","session":s,"guid":g}));
+        let skt = d["property_sets"].as_array().unwrap().iter().find(|p| p["name"] == "SKT_Element").expect("the original keeps its set");
+        assert!(skt.to_string().contains("owner-1"), "{skt}");
+    }
+    // the model is still valid, and one undo takes the whole clone away, down to the entity count
+    ok(json!({"op":"validate","session":s}));
+    ok(json!({"op":"undo","session":s}));
+    ok(json!({"op":"save","session":s,"file":"skt_undone.ifc"}));
+    assert_eq!(
+        step_entity_count(&dir.join("skt_undone.ifc")),
+        step_entity_count(&dir.join("skt_before.ifc")),
+        "no entity is left behind"
+    );
+    close(s);
+}
+
 #[test]
 fn authoring_is_one_undo_step_and_undo_restores_the_file_exactly() {
     let (_g, dir) = setup();

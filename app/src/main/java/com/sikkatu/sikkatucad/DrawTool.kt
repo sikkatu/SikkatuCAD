@@ -24,11 +24,26 @@ import kotlin.math.sin
  * @param origin where a shape that is typed in without any touch starts (the middle of the visible sheet)
  * @param span   about a fifth of the visible width, in drawing units: the size of such a shape
  */
-class DrawTool(val type: String, private val origin: Point2, private val span: Double) {
+class DrawTool(val kind: String, private val origin: Point2, private val span: Double) {
+
+    /**
+     * What the API request `add` is told: the entity type. Most tools make the entity of their own name; the circle by
+     * two or three points and the arc by three points make a CIRCLE and an ARC, the block tool makes an INSERT, and the
+     * smart pen makes whatever it took the stroke for.
+     */
+    val type: String
+        get() = when (kind) {
+            "CIRCLE2P", "CIRCLE3P" -> "CIRCLE"
+            "ARC3P" -> "ARC"
+            "BLOCK" -> "INSERT"
+            "SMARTPEN" -> recognized?.type ?: "LWPOLYLINE"
+            else -> kind
+        }
 
     /** What the next touch places (the panel and the status line say it in words). */
     enum class Prompt {
-        START, END, CORNER, OPPOSITE, CENTER, RADIUS, ARC_START, ARC_END, MAJOR, MINOR, NEXT_POINT, POSITION, SECOND, OFFSET, CONFIRM
+        START, END, CORNER, OPPOSITE, CENTER, RADIUS, ARC_START, ARC_END, MAJOR, MINOR, NEXT_POINT, POSITION, SECOND, OFFSET, CONFIRM,
+        THIRD, ARROW, STROKE
     }
 
     /** One number or text of the panel in the corner. [key] names it for [set]; [value] is the text to show. */
@@ -60,21 +75,36 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
     var textHeight: Double = (span / 25.0).coerceAtLeast(1e-6)
     var rotation: Double = 0.0
 
+    /** The block that the block tool inserts, and its scale. */
+    var blockName: String = ""
+    var scale: Double = 1.0
+
+    /** The smart pen: the stroke that the finger is drawing now, and the shape that the last stroke was taken for. */
+    private val stroke = ArrayList<Point2>()
+    var recognized: SmartPen.Shape? = null
+        private set
+
+    /** The finger draws a free stroke (the smart pen): its points are not snapped to the drawing. */
+    val freehand: Boolean get() = kind == "SMARTPEN"
+
     /** How many points make the shape (a polyline: at least this many, as many more as the person wants). */
-    val required: Int = when (type) {
-        "POINT", "TEXT", "MTEXT" -> 1
-        "LINE", "RECT", "CIRCLE", "POLYGON", "LWPOLYLINE" -> 2
-        "ARC", "ELLIPSE", "DIMENSION" -> 3
+    val required: Int = when (kind) {
+        "POINT", "TEXT", "MTEXT", "BLOCK" -> 1
+        "LINE", "RECT", "CIRCLE", "POLYGON", "LWPOLYLINE", "CIRCLE2P", "LEADER" -> 2
+        "ARC", "ELLIPSE", "DIMENSION", "CIRCLE3P", "ARC3P" -> 3
         else -> 2
     }
 
-    private val unbounded: Boolean get() = type == "LWPOLYLINE"
+    private val unbounded: Boolean get() = kind == "LWPOLYLINE" || kind == "LEADER"
 
-    /** All points of the shape are there (a polyline: it has enough to be one). */
-    val complete: Boolean get() = points.size >= required
+    /** All points of the shape are there (a polyline: it has enough to be one; the smart pen: a stroke was taken for a shape). */
+    val complete: Boolean get() = if (freehand) recognized != null else points.size >= required
+
+    /** Something was put down that the Undo button can take back. */
+    val started: Boolean get() = points.isNotEmpty() || recognized != null
 
     /** No more touch places a point (a polyline never says so: the person confirms it). */
-    private val full: Boolean get() = !unbounded && points.size >= required
+    private val full: Boolean get() = !freehand && !unbounded && points.size >= required
 
     // ------------------------------------------------------------------------------------------- touches
 
@@ -87,6 +117,12 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
         grabbed = null
         moved = false
         down = p
+        if (freehand) {
+            stroke.clear()
+            stroke += p
+            cursor = p
+            return
+        }
         if (full) {
             // the shape is whole: a touch near one of its points takes that point and moves it
             val nearest = points.indices.minByOrNull { dist(points[it], p) }
@@ -99,6 +135,11 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
 
     /** The finger is at [p]; [slop] is how far it must go to count as a drag and not a tap. */
     fun move(p: Point2, slop: Double) {
+        if (freehand) {
+            if (down != null && (stroke.isEmpty() || dist(stroke.last(), p) > slop * 0.25)) stroke += p
+            if (down != null) cursor = p
+            return
+        }
         grabbed?.let { points[it] = p; return }
         if (full) return
         val start = down ?: return
@@ -112,6 +153,17 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
 
     /** The finger lifts at [p]: the point is placed (a drag with the first point already placed: the end of the drag). */
     fun up(p: Point2) {
+        if (freehand) {
+            if (down != null) {
+                stroke += p
+                // a stroke that makes nothing (a tap) leaves what was recognized before as it was
+                SmartPen.recognize(stroke, span)?.let { recognized = it }
+            }
+            stroke.clear()
+            down = null
+            cursor = null
+            return
+        }
         val g = grabbed
         if (g != null) {
             points[g] = p
@@ -127,6 +179,7 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
 
     /** A second finger came: the touch was a zoom or a move of the sheet, not a point. */
     fun cancelTouch() {
+        stroke.clear()
         grabbed = null
         down = null
         moved = false
@@ -136,7 +189,8 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
     /** Take the last placed point back. */
     fun undoPoint() {
         cancelTouch()
-        if (points.isNotEmpty()) points.removeAt(points.lastIndex)
+        if (freehand) recognized = null
+        else if (points.isNotEmpty()) points.removeAt(points.lastIndex)
     }
 
     /** Is a touch (or a drag) going on that the panel should follow? */
@@ -146,8 +200,12 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
 
     fun prompt(): Prompt {
         val n = points.size
-        return when (type) {
+        return when (kind) {
             "LINE" -> if (n == 0) Prompt.START else if (n == 1) Prompt.END else Prompt.CONFIRM
+            "CIRCLE2P" -> if (n == 0) Prompt.START else if (n == 1) Prompt.END else Prompt.CONFIRM
+            "CIRCLE3P", "ARC3P" -> if (n == 0) Prompt.START else if (n == 1) Prompt.SECOND else if (n == 2) Prompt.THIRD else Prompt.CONFIRM
+            "LEADER" -> if (n == 0) Prompt.ARROW else if (n == 1) Prompt.NEXT_POINT else Prompt.CONFIRM
+            "SMARTPEN" -> if (recognized == null) Prompt.STROKE else Prompt.CONFIRM
             "RECT" -> if (n == 0) Prompt.CORNER else if (n == 1) Prompt.OPPOSITE else Prompt.CONFIRM
             "CIRCLE", "POLYGON" -> if (n == 0) Prompt.CENTER else if (n == 1) Prompt.RADIUS else Prompt.CONFIRM
             "ARC" -> if (n == 0) Prompt.CENTER else if (n == 1) Prompt.ARC_START else if (n == 2) Prompt.ARC_END else Prompt.CONFIRM
@@ -227,10 +285,14 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
 
     /** What the canvas draws for the shape as it is now (the finger counts as the next point). */
     fun preview(): List<Prim> {
+        if (freehand) {
+            // the stroke while the finger draws, the shape it was taken for after the finger lifts
+            return if (down != null && stroke.size >= 2) listOf(Prim.Poly(stroke.toList())) else recognized?.preview ?: emptyList()
+        }
         val e = effective()
         if (e.isEmpty()) return emptyList()
         val out = ArrayList<Prim>()
-        when (type) {
+        when (kind) {
             "LINE" -> if (e.size >= 2) out += Prim.Poly(listOf(e[0], e[1])) else out += Prim.Mark(e[0])
             "RECT" -> if (e.size >= 2) {
                 val a = e[0]
@@ -277,17 +339,71 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
                 }
             }
             "TEXT", "MTEXT" -> out += Prim.Text(e[0], text.ifEmpty { "Abc" }, textHeight, rotation)
+            "CIRCLE2P" -> if (e.size >= 2 && dist(e[0], e[1]) > 0) {
+                out += Prim.Circle(mid(e[0], e[1]), dist(e[0], e[1]) / 2)
+                out += Prim.Poly(listOf(e[0], e[1]))
+            } else out += Prim.Mark(e[0])
+            "CIRCLE3P" -> {
+                for (p in e) out += Prim.Mark(p)
+                if (e.size >= 3) {
+                    val c = ShapeFit.circumcircle(e[0], e[1], e[2])
+                    if (c != null) out += Prim.Circle(c.center, c.radius) else out += Prim.Poly(e)
+                } else if (e.size == 2) out += Prim.Poly(e)
+            }
+            "ARC3P" -> {
+                for (p in e) out += Prim.Mark(p)
+                if (e.size >= 3) {
+                    val a = ShapeFit.arcThrough(e[0], e[1], e[2])
+                    if (a != null) out += Prim.Arc(a.center, a.radius, a.a0, a.a1) else out += Prim.Poly(e)
+                } else if (e.size == 2) out += Prim.Poly(e)
+            }
+            "LEADER" -> {
+                if (e.size >= 2) {
+                    out += Prim.Poly(e)
+                    arrowhead(e[0], e[1])?.let { out += Prim.Poly(it, closed = true) }
+                    if (text.isNotEmpty()) out += Prim.Text(noteAt(e), text, textHeight, 0.0)
+                } else out += Prim.Mark(e[0])
+            }
+            "BLOCK" -> {
+                out += Prim.Mark(e[0])
+                if (blockName.isNotEmpty()) out += Prim.Text(e[0], blockName, textHeight, rotation)
+            }
             else -> out += Prim.Mark(e[0])
         }
         return out
     }
 
+    private fun mid(a: Point2, b: Point2) = Point2((a.x + b.x) / 2, (a.y + b.y) / 2)
+
+    /** The arrow at [tip] pointing away from [next]: a small triangle as long as the text is high. */
+    private fun arrowhead(tip: Point2, next: Point2): List<Point2>? {
+        val len = dist(tip, next)
+        if (len < 1e-12) return null
+        val size = textHeight.coerceAtMost(len * 0.8)
+        val ux = (next.x - tip.x) / len
+        val uy = (next.y - tip.y) / len
+        val bx = tip.x + ux * size
+        val by = tip.y + uy * size
+        val w = size / 6.0
+        return listOf(tip, Point2(bx - uy * w, by + ux * w), Point2(bx + uy * w, by - ux * w))
+    }
+
+    /** Where the note of a leader starts: past the end of the path, on the side the path is heading to. */
+    private fun noteAt(e: List<Point2>): Point2 {
+        val last = e[e.size - 1]
+        val prev = e[e.size - 2]
+        val gap = textHeight * 0.4
+        val longest = text.lines().maxOfOrNull { it.length } ?: 1
+        return if (last.x >= prev.x) Point2(last.x + gap, last.y) else Point2(last.x - gap - longest * textHeight * 0.6, last.y)
+    }
+
     /** The measure to show beside the finger, for example `L 120.5   30°`. Null when there is nothing to say yet. */
     fun liveLabel(): String? {
+        if (freehand) return if (down != null) null else recognized?.label
         val e = effective()
         if (e.size < 2) return null
-        return when (type) {
-            "LINE", "LWPOLYLINE" -> {
+        return when (kind) {
+            "LINE", "LWPOLYLINE", "LEADER" -> {
                 val a = e[e.size - 2]
                 val b = e[e.size - 1]
                 "L ${num(dist(a, b))}   ${num(angleDeg(a, b))}°"
@@ -299,6 +415,8 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
                 val a0 = angleDeg(e[0], e[1])
                 "R ${num(dist(e[0], e[1]))}   ${num(a0)}° → ${num(ccwEnd(a0, angleDeg(e[0], e[2])) % 360.0)}°"
             } else "R ${num(dist(e[0], e[1]))}"
+            "CIRCLE2P" -> "R ${num(dist(e[0], e[1]) / 2)}"
+            "CIRCLE3P", "ARC3P" -> if (e.size >= 3) ShapeFit.circumcircle(e[0], e[1], e[2])?.let { "R ${num(it.radius)}" } else null
             "ELLIPSE" -> if (e.size >= 3) "${num(dist(e[0], e[1]))} : ${num(ratioOf(e[0], e[1], e[2]))}" else num(dist(e[0], e[1]))
             "DIMENSION" -> if (e.size >= 3) "${num(dist(e[0], e[1]))}   ↕ ${num(signedOffset(e[0], e[1], e[2]))}" else num(dist(e[0], e[1]))
             else -> null
@@ -306,11 +424,11 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
     }
 
     /** Where the canvas puts the label: at the finger, else at the last placed point. */
-    fun labelAt(): Point2? = cursor ?: points.lastOrNull()
+    fun labelAt(): Point2? = cursor ?: points.lastOrNull() ?: recognized?.points?.lastOrNull()
 
     // ------------------------------------------------------------------------------------------- numbers
 
-    private fun offsets(): List<Point2> = when (type) {
+    private fun offsets(): List<Point2> = when (kind) {
         "LINE" -> listOf(Point2(0.0, 0.0), Point2(span, 0.0))
         "RECT" -> listOf(Point2(0.0, 0.0), Point2(span, span * 0.6))
         "CIRCLE", "POLYGON" -> listOf(Point2(0.0, 0.0), Point2(span / 2, 0.0))
@@ -318,6 +436,9 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
         "ELLIPSE" -> listOf(Point2(0.0, 0.0), Point2(span / 2, 0.0), Point2(0.0, span / 4))
         "DIMENSION" -> listOf(Point2(0.0, 0.0), Point2(span, 0.0), Point2(span / 2, span / 5))
         "LWPOLYLINE" -> listOf(Point2(0.0, 0.0), Point2(span, 0.0), Point2(span, span * 0.6))
+        "LEADER" -> listOf(Point2(0.0, 0.0), Point2(span / 2, span / 3))
+        "CIRCLE2P" -> listOf(Point2(0.0, 0.0), Point2(span, 0.0))
+        "CIRCLE3P", "ARC3P" -> listOf(Point2(0.0, 0.0), Point2(span / 2, span / 2), Point2(span, 0.0))
         else -> listOf(Point2(0.0, 0.0))
     }
 
@@ -346,8 +467,12 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
         fun n(f: () -> Double): String = if (whole) num(f()) else ""
         fun p(i: Int): String = if (e.size > i) pt(e[i]) else ""
         val out = ArrayList<Field>()
-        fun add(key: String, kind: Field.Kind, value: String) { out += Field(key, kind, value) }
-        when (type) {
+        fun add(key: String, fieldKind: Field.Kind, value: String) { out += Field(key, fieldKind, value) }
+        if (freehand) {
+            add("layer", Field.Kind.TEXT, layer)
+            return out
+        }
+        when (kind) {
             "LINE" -> {
                 add("start", Field.Kind.POINT, p(0))
                 add("len", Field.Kind.NUMBER, n { dist(e[0], e[1]) })
@@ -389,6 +514,29 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
                 add("p2", Field.Kind.POINT, p(1))
                 add("offset", Field.Kind.NUMBER, n { signedOffset(e[0], e[1], e[2]) })
             }
+            "CIRCLE2P" -> {
+                add("p1", Field.Kind.POINT, p(0))
+                add("p2", Field.Kind.POINT, p(1))
+                add("radius", Field.Kind.NUMBER, n { dist(e[0], e[1]) / 2 })
+            }
+            "CIRCLE3P", "ARC3P" -> {
+                add("p1", Field.Kind.POINT, p(0))
+                add("p2", Field.Kind.POINT, p(1))
+                add("p3", Field.Kind.POINT, p(2))
+                add("radius", Field.Kind.NUMBER, if (whole) ShapeFit.circumcircle(e[0], e[1], e[2])?.let { num(it.radius) } ?: "" else "")
+            }
+            "LEADER" -> {
+                add("start", Field.Kind.POINT, p(0))
+                add("last", Field.Kind.POINT, if (e.size >= 2) pt(e.last()) else "")
+                add("height", Field.Kind.NUMBER, num(textHeight))
+                add("text", Field.Kind.TEXT, text)
+            }
+            "BLOCK" -> {
+                add("at", Field.Kind.POINT, p(0))
+                add("block", Field.Kind.TEXT, blockName)
+                add("scale", Field.Kind.NUMBER, num(scale))
+                add("rot", Field.Kind.NUMBER, num(rotation))
+            }
             "TEXT", "MTEXT" -> {
                 add("at", Field.Kind.POINT, p(0))
                 add("height", Field.Kind.NUMBER, num(textHeight))
@@ -423,11 +571,14 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
             "closed" -> { closed = raw == "true"; return true }
             "sides" -> { sides = raw.trim().toIntOrNull()?.coerceIn(3, 360) ?: return false; return true }
             "height" -> { textHeight = parse(raw)?.takeIf { it > 0 } ?: return false; return true }
-            "rot" -> if (type == "TEXT" || type == "MTEXT") { rotation = parse(raw) ?: return false; return true }
+            "rot" -> if (kind == "TEXT" || kind == "MTEXT" || kind == "BLOCK") { rotation = parse(raw) ?: return false; return true }
+            "block" -> { blockName = raw.trim(); return true }
+            "scale" -> { scale = parse(raw)?.takeIf { it != 0.0 } ?: return false; return true }
         }
+        if (freehand) return false
         makeWhole()
         val p = points
-        when (type) {
+        when (kind) {
             "LINE" -> {
                 val a = p[0]
                 val b = p[1]
@@ -454,7 +605,7 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
                 when (key) {
                     "center" -> { val s = parsePoint(raw) ?: return false; p[0] = s; p[1] = Point2(r.x + s.x - c.x, r.y + s.y - c.y) }
                     "radius" -> { val v = parse(raw)?.takeIf { it > 0 } ?: return false; p[1] = polar(c, v, angleDeg(c, r)) }
-                    "rot" -> if (type == "POLYGON") { val g = parse(raw) ?: return false; p[1] = polar(c, dist(c, r), g) } else return false
+                    "rot" -> if (kind == "POLYGON") { val g = parse(raw) ?: return false; p[1] = polar(c, dist(c, r), g) } else return false
                     else -> return false
                 }
             }
@@ -497,6 +648,29 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
                 "last" -> { val s = parsePoint(raw) ?: return false; p[p.lastIndex] = s }
                 else -> return false
             }
+            "LEADER" -> when (key) {
+                "start" -> { val s = parsePoint(raw) ?: return false; p[0] = s }
+                "last" -> { val s = parsePoint(raw) ?: return false; p[p.lastIndex] = s }
+                else -> return false
+            }
+            "CIRCLE2P" -> when (key) {
+                "p1" -> { p[0] = parsePoint(raw) ?: return false }
+                "p2" -> { p[1] = parsePoint(raw) ?: return false }
+                "radius" -> {
+                    val v = parse(raw)?.takeIf { it > 0 } ?: return false
+                    val c = mid(p[0], p[1])
+                    val a = angleDeg(c, p[1])
+                    p[0] = polar(c, v, a + 180.0)
+                    p[1] = polar(c, v, a)
+                }
+                else -> return false
+            }
+            "CIRCLE3P", "ARC3P" -> when (key) {
+                "p1" -> { p[0] = parsePoint(raw) ?: return false }
+                "p2" -> { p[1] = parsePoint(raw) ?: return false }
+                "p3" -> { p[2] = parsePoint(raw) ?: return false }
+                else -> return false
+            }
             "DIMENSION" -> {
                 val a = p[0]
                 val b = p[1]
@@ -527,10 +701,11 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
     /** The `params` of the API request `add` for the shape, or null while it cannot be added (too few points, no size, no text). */
     fun params(): JSONObject? {
         if (!complete) return null
+        if (freehand) return recognized?.params?.let { JSONObject(it.toString()) }
         val p = points
         val eps = 1e-9
         val out = JSONObject()
-        when (type) {
+        when (kind) {
             "LINE" -> {
                 if (dist(p[0], p[1]) < eps) return null
                 out.put("start", arr(p[0])).put("end", arr(p[1]))
@@ -576,6 +751,31 @@ class DrawTool(val type: String, private val origin: Point2, private val span: D
                 out.put("at", arr(p[0])).put("height", textHeight).put("text", text).put("rot", rotation)
             }
             "POINT" -> out.put("at", arr(p[0]))
+            "CIRCLE2P" -> {
+                val d = dist(p[0], p[1])
+                if (d < eps) return null
+                val c = mid(p[0], p[1])
+                out.put("center", arr(c)).put("radius", d / 2)
+            }
+            "CIRCLE3P" -> {
+                val c = ShapeFit.circumcircle(p[0], p[1], p[2]) ?: return null
+                out.put("center", arr(c.center)).put("radius", c.radius)
+            }
+            "ARC3P" -> {
+                val a = ShapeFit.arcThrough(p[0], p[1], p[2]) ?: return null
+                out.put("center", arr(a.center)).put("radius", a.radius).put("a0", a.a0).put("a1", a.a1)
+            }
+            "LEADER" -> {
+                for (i in 1 until p.size) if (dist(p[i - 1], p[i]) < eps) return null
+                val rows = JSONArray()
+                p.forEach { rows.put(arr(it)) }
+                out.put("pts", rows).put("height", textHeight)
+                if (text.isNotBlank()) out.put("text", text)
+            }
+            "BLOCK" -> {
+                if (blockName.isEmpty() || scale == 0.0) return null
+                out.put("block", blockName).put("at", arr(p[0])).put("scale", scale).put("rot", rotation)
+            }
             else -> return null
         }
         return out

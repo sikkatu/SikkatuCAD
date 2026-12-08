@@ -75,7 +75,7 @@ class ResourceStringsTest {
             val blocks = MiniMarkdown.parse(compiled(rawStrings(folder).getValue("ui_readme_full")))
             val headings = blocks.filterIsInstance<Block.Heading>()
             val bullets = blocks.filterIsInstance<Block.Bullet>()
-            assertEquals("$folder headings: $headings", 4, headings.size)
+            assertEquals("$folder headings: $headings", 5, headings.size)
             assertTrue("$folder bullets: ${bullets.size}", bullets.size >= 5)
             assertTrue("$folder: no heading may swallow the text", headings.all { it.text.length < 40 })
             assertTrue("$folder: it starts with a paragraph", blocks.first() is Block.Para)
@@ -121,7 +121,8 @@ class ResourceStringsTest {
             assertTrue("DrawPanel does not map the prompt ${p.name}", panel.contains("DrawTool.Prompt.${p.name} -> R.string.dr_p_${p.name}"))
             names += "dr_p_${p.name}"
         }
-        val types = listOf("LINE", "RECT", "CIRCLE", "ARC", "POLYGON", "ELLIPSE", "LWPOLYLINE", "DIMENSION", "TEXT", "MTEXT", "POINT")
+        val types = listOf("LINE", "RECT", "CIRCLE", "ARC", "POLYGON", "ELLIPSE", "LWPOLYLINE", "DIMENSION", "TEXT", "MTEXT", "POINT",
+            "CIRCLE2P", "CIRCLE3P", "ARC3P", "LEADER", "BLOCK", "SMARTPEN")
         for (type in types) {
             for (f in DrawTool(type, Point2(0.0, 0.0), 100.0).fields()) {
                 val mapped = Regex("\"${f.key}\" -> R\\.string\\.(dr_f_[A-Za-z0-9_]+)").find(panel)
@@ -133,6 +134,27 @@ class ResourceStringsTest {
         for (folder in listOf("values", "values-ru", "values-zh")) {
             val have = rawStrings(folder)
             for (n in names) assertTrue("$folder has no $n", have.containsKey(n) && compiled(have.getValue(n)).isNotBlank())
+        }
+    }
+
+    @Test
+    fun everyDrawingToolHasALabelAnIconAndAButtonInTheToolsPanel() {
+        val kinds = listOf(
+            "SMARTPEN", "LINE", "LWPOLYLINE", "RECT", "POLYGON", "CIRCLE", "CIRCLE2P", "CIRCLE3P", "ARC", "ARC3P", "ELLIPSE",
+            "TEXT", "MTEXT", "LEADER", "DIMENSION", "POINT", "BLOCK"
+        )
+        val glyphs = File(sourceDir(), "ButtonGlyphs.kt").readText()
+        val main = File(sourceDir(), "MainActivity.kt").readText()
+        val label = main.substringAfter("private fun typeLabel").substringBefore("// ---- the selected object")
+        for (kind in kinds) {
+            assertTrue("the tools panel has no button for $kind", main.contains("\"$kind\""))
+            assertTrue("MainActivity.typeLabel does not know $kind", label.contains("\"$kind\""))
+            val icon = Regex("\"$kind\"[A-Z\", 0-9]* -> R\\.drawable\\.(ic_[a-z0-9_]+)").find(glyphs)
+            assertTrue("ButtonGlyphs.forObjectType has no icon for $kind", icon != null)
+            assertTrue("the icon ${icon!!.groupValues[1]} of $kind is missing", File(resDir(), "drawable/${icon.groupValues[1]}.xml").isFile)
+            for (folder in listOf("values", "values-ru", "values-zh")) {
+                assertTrue("$folder has no ed_type_$kind", rawStrings(folder).containsKey("ed_type_$kind"))
+            }
         }
     }
 

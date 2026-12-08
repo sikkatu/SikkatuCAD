@@ -61,7 +61,7 @@
     <string name="s0081" formatted="true">Version code: %1$s\nIdentified version: %2$s\n\n%3$s</string>
     <string name="s0082">illustrate</string>
     <string name="s0083">File</string>
-    <string name="s0084">Collection files</string>
+    <string name="s0084">Add to favorites</string>
     <string name="s0085">There are no favorite files yet. After opening the drawing, you can save the current file in the details.</string>
     <string name="s0086">Import file</string>
     <string name="s0087">The import will first be copied to the application-specific category directory and then opened from the copy; history deletion will only remove records by default to avoid accidentally deleting the original drawings.</string>
@@ -70,8 +70,8 @@
     <string name="s0090">+ Import local maps</string>
     <string name="s0092">Open folder</string>
     <string name="s0093">current file</string>
-    <string name="s0094">Cancel favorites of current file</string>
-    <string name="s0095">Save current file</string>
+    <string name="s0094">Remove file from favorites</string>
+    <string name="s0095">Add file to favorites</string>
     <string name="s0096" formatted="true">Collected %1$s</string>
     <string name="s0097" formatted="true">Canceled collection %1$s</string>
     <string name="s0098">historical documents</string>
@@ -134,18 +134,18 @@
     <string name="s0181">Mark the width and height of drawings with one click</string>
     <string name="s0182">border size</string>
     <string name="s0183">Manual measurement</string>
-    <string name="s0184">distance measurement</string>
+    <string name="s0184">Measure distance</string>
     <string name="s0185">Distance measurement is on</string>
-    <string name="s0186">angle measurement</string>
+    <string name="s0186">Measure angle</string>
     <string name="s0187">Angle measurement is on</string>
-    <string name="s0188">area measurement</string>
+    <string name="s0188">Measure area</string>
     <string name="s0189">Area measurement is enabled</string>
-    <string name="s0190">Close measurement</string>
+    <string name="s0190">Stop measuring</string>
     <string name="s0191">Measurement is off</string>
-    <string name="s0192">Automatic closing: open</string>
-    <string name="s0193">Automatic closing: off</string>
-    <string name="s0194">Completed area</string>
-    <string name="s0195">take a step back</string>
+    <string name="s0192">Auto-close: on</string>
+    <string name="s0193">Auto-close: off</string>
+    <string name="s0194">Finish area</string>
+    <string name="s0195">Undo last point</string>
     <string name="s0196">Clear measurements</string>
     <string name="s0197">CAD editor</string>
     <string name="s0198">Drawing tools</string>
@@ -195,14 +195,14 @@
     <string name="s0373">modification time</string>
     <string name="s0374">open file</string>
     <string name="s0375">Unpin</string>
-    <string name="s0376">Pin history</string>
+    <string name="s0376">Pin to top</string>
     <string name="s0377">History updated</string>
     <string name="s0378">Remove from history</string>
     <string name="s0379">Delete a managed copy</string>
     <string name="s0380">Current file details</string>
     <string name="s0381">Return to import page</string>
     <string name="s0382">Preview</string>
-    <string name="s0383">Cancel favorites</string>
+    <string name="s0383">Remove from favorites</string>
     <string name="s0384">Reimport the file</string>
     <string name="s0386">DXF drawing</string>
     <string name="s0387" formatted="true">%1$s · %2$s entities · %3$s layers · W %4$s / H %5$s</string>
@@ -288,7 +288,7 @@
     <string name="ui_license_title">License</string>
     <string name="ui_license_text">Free software under AGPL-3.0-or-later: use, modify and share. Modified versions must stay open under the same license. See LICENSE in the repository.</string>
     <string name="ui_view_readme">View README &amp; License (full text)</string>
-    <string name="ui_readme_full">SikkatuCAD - CAD and BIM editor for Android. Opens, draws and edits DXF, DWG and IFC files.\n\n## Features\n- Open DXF / DWG drawings and IFC models: 2D view and 3D view (OpenGL ES 3.0);\n- Edit drawings: select an object by tap; move, rotate, scale, copy, mirror, array, explode, delete; change layer, colour, linetype and lineweight; edit text and coordinates;\n- Draw: line, polyline, rectangle, polygon, circle, arc, ellipse, text, point, dimension; start a new empty drawing;\n- Edit IFC models: change attributes and properties; move, rotate, delete, copy; change the type; assign to a storey; add storeys, walls, slabs, columns, beams, openings, doors and windows;\n- Undo and redo; save as DXF (reliable), DWG (experimental) or IFC;\n- Translate text labels (TEXT / MTEXT / ATTRIB) between any languages: export to JSON, translate, import back into the drawing;\n- Measurements: distance, angle, area; auto-dimensioning; layer control; PNG view export;\n- Optional \"API for agents\" (off by default): an AI agent on the same device can read and edit files through a local HTTP API on 127.0.0.1. Description: docs/API.md in the repository.\n\n## Privacy\nThe app does not send anything to the internet. All drawing operations run locally on the device. You can verify this - the full source code is on GitHub.\n\n## License\nFree software under AGPL-3.0-or-later. You may use, modify and redistribute it; modified versions that you distribute or offer over a network must be published with source code under the same license. The names Sikkatu / SikkatuCAD and the cone logo are trademarks and are not covered by this license. Full text: LICENSE in the repository.\n\n## Links\nGitHub: https://github.com/sikkatu/SikkatuCAD\nTelegram channel: https://t.me/sikkatu\nTelegram chat: https://t.me/sikkatuCAD</string>
+    <string name="ui_readme_full">SikkatuCAD - CAD and BIM editor for Android. Opens, draws and edits DXF, DWG and IFC files.\n\n## Features\n- Open DXF / DWG drawings and IFC models: 2D view and 3D view (OpenGL ES 3.0);\n- Edit drawings: select an object by tap; move, rotate, scale, copy, mirror, array, explode, delete; change layer, colour, linetype and lineweight; edit text and coordinates;\n- Draw: line, polyline, rectangle, polygon, circle, arc, ellipse, text, point, dimension; start a new empty drawing;\n- Edit IFC models: change attributes and properties; move, rotate, delete, copy; change the type; assign to a storey; add storeys, walls, slabs, columns, beams, openings, doors and windows;\n- Undo and redo; save as DXF (reliable), DWG (experimental) or IFC;\n- Translate text labels (TEXT / MTEXT / ATTRIB) between any languages: export to JSON, translate, import back into the drawing;\n- Measurements: distance, angle, area; auto-dimensioning; layer control; PNG view export;\n- Optional \"API for agents\" (off by default): an AI agent on the same device can read and edit files through a local HTTP API on 127.0.0.1. Description: docs/API.md in the repository.\n\n## Privacy\nThe app does not send anything to the internet. All drawing operations run locally on the device. You can verify this - the full source code is on GitHub.\n\n## License\nFree software under AGPL-3.0-or-later. You may use, modify and redistribute it; modified versions that you distribute or offer over a network must be published with source code under the same license. The names Sikkatu / SikkatuCAD and the cone logo are trademarks and are not covered by this license. Full text: LICENSE in the repository.\n\n## Missing a feature?\nIf you see a paid option in a closed-source competitor, tell us: we will build it as open source and keep it free. Open an issue on GitHub or write in the Telegram chat (links below).\n\n## Links\nGitHub: https://github.com/sikkatu/SikkatuCAD\nTelegram channel: https://t.me/sikkatu\nTelegram chat: https://t.me/sikkatuCAD</string>
     <string name="ui_unsupported_format">Unsupported file format: .%1$s. Supported: DXF, DWG, IFC.</string>
     <string name="ui_dxf_read_failed" formatted="true">Could not read this DXF file (%1$s). The file may be damaged, cut off or not a real DXF.</string>
 </resources>

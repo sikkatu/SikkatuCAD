@@ -84,4 +84,5 @@
     <string name="tip_nav_tools">测量距离、角度和面积；绘制和编辑</string>
     <string name="tip_nav_texts">提取并翻译图纸中的文字</string>
     <string name="tip_nav_settings">语言、智能体 API、README 和链接</string>
+    <string name="tip_make_block">将此对象制作成块，并在原位置放置该块的引用</string>
 </resources>

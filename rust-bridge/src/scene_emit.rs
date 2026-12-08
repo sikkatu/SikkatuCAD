@@ -822,8 +822,42 @@ pub fn emit_walk(
             for part in &exploded {
                 emit_walk(doc, part, insert_parent, src, out, unsupported, depth + 1, layer_colors, ctx);
             }
+            // `explode` turns a leader into its line segments only: the arrow is drawn here, as the entity's own part.
+            if let EntityType::Leader(leader) = e {
+                if let Some(p) = leader_arrowhead(leader) {
+                    let meta = make_meta(e, src, insert_parent, layer_colors);
+                    emit_with_limit(out, vec![Prim::Poly { p, closed: true, meta }], ctx);
+                }
+            }
         }
     }
+}
+
+/// The arrow at the first vertex of a leader: a small triangle (flat x, y, z triples), as long as the text is high
+/// (the arrow size of the dimension style is not read from the file here). `None` for a leader without an arrow or a
+/// path without direction.
+fn leader_arrowhead(l: &acadrust::entities::Leader) -> Option<Vec<f64>> {
+    if !l.arrow_enabled || l.vertices.len() < 2 {
+        return None;
+    }
+    let (a, b) = (l.vertices[0], l.vertices[1]);
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1e-12 {
+        return None;
+    }
+    let wanted = if l.arrow_size > 0.0 {
+        l.arrow_size
+    } else if l.text_height > 0.0 {
+        l.text_height
+    } else {
+        2.5
+    };
+    let size = wanted.min(len * 0.8);
+    let (ux, uy) = (dx / len, dy / len);
+    let (bx, by) = (a.x + ux * size, a.y + uy * size);
+    let w = size / 6.0;
+    Some(vec![a.x, a.y, a.z, bx - uy * w, by + ux * w, a.z, bx + uy * w, by - ux * w, a.z])
 }
 
 /// Walk a DIMENSION-block child, stamping every produced primitive's `h`

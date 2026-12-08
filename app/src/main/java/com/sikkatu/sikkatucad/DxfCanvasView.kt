@@ -41,8 +41,8 @@ class DxfCanvasView @JvmOverloads constructor(
     interface Listener {
         fun onMeasureUpdated(text: String?)
         fun onSelectionChanged(selection: GeometrySelection?)
-        /** Called on a tap on empty drawing area with model coordinates. */
-        fun onCanvasTap(x: Double, y: Double) {}
+        /** A tap that [onSelectionChanged] did not take: model coordinates and the touch tolerance in drawing units. */
+        fun onCanvasTap(x: Double, y: Double, tolerance: Double) {}
         /** Live drawing: the shape changed (a finger placed or moved a point); the numbers and buttons follow it. */
         fun onDrawChanged() {}
     }
@@ -201,6 +201,12 @@ class DxfCanvasView @JvmOverloads constructor(
 
     fun setSelection(selection: GeometrySelection?) {
         selectedGeometry = selection
+        invalidate()
+    }
+
+    /** Mark something the core found (a text, a block, a dimension): its box is outlined. */
+    fun selectBox(handle: String, kind: String, layer: String?, minX: Double, minY: Double, maxX: Double, maxY: Double) {
+        selectedGeometry = GeometrySelection(-1, 0, Point2(minX, minY), Point2(maxX, maxY), layer, kind, handle, null, box = true)
         invalidate()
     }
 
@@ -569,15 +575,24 @@ class DxfCanvasView @JvmOverloads constructor(
         return if (n == 0) Pair(event.x, event.y) else Pair(sx / n, sy / n)
     }
 
+    /** The point under the finger: snapped to the drawing, except for a free stroke (the smart pen) that must not jump. */
+    private fun drawPoint(tool: DrawTool, x: Float, y: Float): Point2 {
+        if (tool.freehand) {
+            snapPreview = null
+            return screenToModel(x, y)
+        }
+        val snap = snapDrawPoint(x, y)
+        snapPreview = snap
+        return snap.point
+    }
+
     private fun handleDrawTouch(tool: DrawTool, event: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(event)
         val density = resources.displayMetrics.density
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 drawMultiTouch = false
-                val snap = snapDrawPoint(event.x, event.y)
-                snapPreview = snap
-                tool.down(snap.point, pxToModel(GRAB_DP * density))
+                tool.down(drawPoint(tool, event.x, event.y), pxToModel(GRAB_DP * density))
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -604,9 +619,7 @@ class DxfCanvasView @JvmOverloads constructor(
                     lastFocusX = f.first
                     lastFocusY = f.second
                 } else {
-                    val snap = snapDrawPoint(event.x, event.y)
-                    snapPreview = snap
-                    tool.move(snap.point, pxToModel(SLOP_DP * density))
+                    tool.move(drawPoint(tool, event.x, event.y), pxToModel(SLOP_DP * density))
                 }
             }
 
@@ -619,7 +632,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP -> {
                 if (!drawMultiTouch) {
-                    tool.up(snapDrawPoint(event.x, event.y).point)
+                    tool.up(if (tool.freehand) screenToModel(event.x, event.y) else snapDrawPoint(event.x, event.y).point)
                 }
                 drawMultiTouch = false
                 snapPreview = null
@@ -1273,6 +1286,21 @@ class DxfCanvasView @JvmOverloads constructor(
         val selection = selectedGeometry ?: return
         val a = mapPoint(selection.start, bounds, baseScale)
         val b = mapPoint(selection.end, bounds, baseScale)
+        if (selection.box) {
+            val pad = 6f
+            val left = minOf(a.first, b.first) - pad
+            val right = maxOf(a.first, b.first) + pad
+            val top = minOf(a.second, b.second) - pad
+            val bottom = maxOf(a.second, b.second) + pad
+            accentPaint.strokeWidth = 9f
+            accentPaint.color = Color.parseColor("#8be9fd")
+            canvas.drawRect(left, top, right, bottom, accentPaint)
+            accentPaint.strokeWidth = 4f
+            accentPaint.color = context.getColor(R.color.entityAccent)
+            canvas.drawRect(left, top, right, bottom, accentPaint)
+            accentPaint.strokeWidth = 2f
+            return
+        }
         accentPaint.strokeWidth = 9f
         accentPaint.color = Color.parseColor("#8be9fd")
         canvas.drawLine(a.first, a.second, b.first, b.second, accentPaint)
@@ -1593,7 +1621,7 @@ class DxfCanvasView @JvmOverloads constructor(
             selectedGeometry = selection
             listener?.onSelectionChanged(selection)
             if (selection == null) {
-                listener?.onCanvasTap(model.x, model.y)
+                listener?.onCanvasTap(model.x, model.y, selectionTolerance())
             }
             invalidate()
             return true

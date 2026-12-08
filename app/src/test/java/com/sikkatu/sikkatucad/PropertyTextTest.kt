@@ -118,4 +118,20 @@ class PropertyTextTest {
         assertEquals("2F3", items(p)["Handle"])
         assertNotNull(p.rows.firstOrNull())
     }
+
+    private fun withSkt(locked: String?): JSONObject {
+        val props = if (locked == null) "[]" else """[{"id":1,"kind":"single","name":"id","value":{"measure":"IFCIDENTIFIER","value":"W-1"}},{"id":2,"kind":"single","name":"locked","value":{"measure":"IFCBOOLEAN","value":$locked}}]"""
+        return JSONObject("""{"property_sets":[{"id":9,"name":"SKT_Element","source":"occurrence","properties":$props}]}""")
+    }
+
+    @Test
+    fun aLockedElementOfTheProjectIsKnown() {
+        assertTrue(PropertyText.isLocked(withSkt("true")))
+        assertTrue(PropertyText.isLocked(withSkt("\"TRUE\"")))
+        assertFalse(PropertyText.isLocked(withSkt("false")))
+        assertFalse(PropertyText.isLocked(withSkt(null)))
+        // a set of another name does not count, and an element with no sets is not locked
+        assertFalse(PropertyText.isLocked(JSONObject("""{"property_sets":[{"name":"Other","properties":[{"name":"locked","kind":"single","value":{"value":true}}]}]}""")))
+        assertFalse(PropertyText.isLocked(JSONObject(wall)))
+    }
 }

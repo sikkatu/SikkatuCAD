@@ -49,4 +49,16 @@ class ObjectTextTest {
         assertNull(ObjectText.guid(JSONObject("""{"g":" "}""")))
         assertEquals("3Fj9", ObjectText.guid(JSONObject("""{"g":"3Fj9"}""")))
     }
+
+    @Test
+    fun measureRowsShowLengthsAndAreasInTheUnitOfTheDrawing() {
+        val rect = JSONObject("""{"handle":"2A","type":"LWPOLYLINE","units":"Millimeters","perimeter":300.0,"area":5000.0,"closed":true}""")
+        assertEquals(listOf("perimeter" to "300 mm", "area" to "5000 mm²"), ObjectText.measureRows(rect))
+        val line = JSONObject("""{"units":"Meters","length":5.12345}""")
+        assertEquals(listOf("length" to "5.123 m"), ObjectText.measureRows(line))
+        val open = JSONObject("""{"units":"Unspecified","length":20.0,"area_if_closed":50.0}""")
+        assertEquals(listOf("length" to "20", "area_if_closed" to "50"), ObjectText.measureRows(open))
+        assertEquals(emptyList<Pair<String, String>>(), ObjectText.measureRows(JSONObject("""{"units":"Meters"}""")))
+        assertEquals("0.001 km²", ObjectText.measureValue(0.0010004, "Kilometers", area = true))
+    }
 }

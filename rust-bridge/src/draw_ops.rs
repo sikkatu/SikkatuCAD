@@ -5,20 +5,23 @@
 //! screen, in the same `edit` vocabulary the agent uses.
 //!
 //! Edit actions (all run in `edit.rs`, so each is one undo step and may sit in an `edit_batch`):
-//!  - `add`        create an entity: LINE, CIRCLE, ARC, LWPOLYLINE, RECT, POLYGON, ELLIPSE, TEXT, MTEXT, POINT, DIMENSION
+//!  - `add`        create an entity: LINE, CIRCLE, ARC, LWPOLYLINE, RECT, POLYGON, ELLIPSE, TEXT, MTEXT, POINT, DIMENSION,
+//!                 LEADER (an arrow, a path and an optional note) and INSERT (a block that the drawing has)
+//!  - `make_block` turn entities into a block and put one reference of it where they were
 //!  - `set_geom`   change the geometry of LINE, CIRCLE, ARC, LWPOLYLINE (vertices), TEXT, MTEXT, POINT, ELLIPSE
 //!  - `clone`      copy by an offset (`count` copies make a row); a copy never inherits the SKT GUID
 //!  - `mirror`     mirror about a line, keeping the original or not
 //!  - `explode`    replace a polyline / INSERT / dimension ... by the parts it is made of
 //!  - `set_linetype`, `set_lineweight`, `add_layer`, `set_layer_props`, `delete_layer`
-//! Reading ops (no session state): `get` (the properties of one entity, the numbers behind the edit forms) and
-//! `pick_at` (the entities near a point, nearest first, in drawing units).
+//! Reading ops (no session state): `get` (the properties of one entity, the numbers behind the edit forms),
+//! `pick_at` (the entities near a point, nearest first, in drawing units), `blocks` (the blocks a drawing has) and
+//! `measure` (length, perimeter and area of one entity, in drawing units and in square units).
 //!
 //! Angles are degrees, counter-clockwise, in the request and the reply; the library keeps radians.
 use acadrust::document::CadDocument;
 use acadrust::entities::{
-    Arc, Circle, Dimension, DimensionAligned, DimensionLinear, Ellipse, EntityType, Line, LwPolyline, LwVertex, MText,
-    Point, Text,
+    Arc, AttachmentPoint, Circle, Dimension, DimensionAligned, DimensionLinear, Ellipse, EntityType, Insert, Leader,
+    LeaderCreationType, Line, LwPolyline, LwVertex, MText, Point, Text,
 };
 use acadrust::tables::Layer;
 use acadrust::types::{Color, Handle, LineWeight, Vector2, Vector3};
@@ -302,6 +305,7 @@ pub(crate) fn delete_layer(doc: &mut CadDocument, p: &Value) -> Result<Map<Strin
 
 const ADD_TYPES: &[&str] = &[
     "LINE", "CIRCLE", "ARC", "LWPOLYLINE", "RECT", "POLYGON", "ELLIPSE", "TEXT", "MTEXT", "POINT", "DIMENSION",
+    "LEADER", "INSERT",
 ];
 
 fn lwpoly(vs: Vec<LwVertex>, closed: bool) -> LwPolyline {
@@ -474,10 +478,66 @@ fn build(ty: &str, g: &Value) -> Result<EntityType, ApiErr> {
             let _ = &mut dim;
             EntityType::Dimension(dim)
         }
+        "LEADER" => {
+            let rows = g
+                .get("pts")
+                .and_then(|x| x.as_array())
+                .ok_or_else(|| bad("params need \"pts\": [[x, y], ...] (the arrow point first)"))?;
+            if rows.len() < 2 || rows.len() > MAX_VERTICES {
+                return Err(bad(format!("a leader has 2..{MAX_VERTICES} points")));
+            }
+            let vs: Vec<Vector3> = rows.iter().map(|v| point_of(v, "a point of \"pts\"")).collect::<Result<_, _>>()?;
+            if vs.windows(2).any(|w| same_xy(w[0], w[1])) {
+                return Err(bad("two following points of a leader must differ"));
+            }
+            let mut l = Leader::from_vertices(vs);
+            l.text_height = match num(g, "height")? {
+                Some(h) if h > 0.0 => h,
+                Some(_) => return Err(bad("\"height\" must be greater than zero")),
+                None => 2.5,
+            };
+            l.creation_type = if leader_note(g).is_some() { LeaderCreationType::WithText } else { LeaderCreationType::NoAnnotation };
+            EntityType::Leader(l)
+        }
+        "INSERT" => {
+            let name = g
+                .get("block")
+                .and_then(|x| x.as_str())
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| bad("params need \"block\" (the name of a block of the drawing)"))?;
+            let at = need_point(g, "at")?;
+            let scale = match num(g, "scale")? {
+                Some(s) if s != 0.0 => s,
+                Some(_) => return Err(bad("\"scale\" must not be zero")),
+                None => 1.0,
+            };
+            let rot = num(g, "rot")?.unwrap_or(0.0).to_radians();
+            EntityType::Insert(Insert::new(name, at).with_uniform_scale(scale).with_rotation(rot))
+        }
         other => {
             return Err(bad(format!("cannot add {other} (a drawing takes: {})", ADD_TYPES.join(", "))));
         }
     })
+}
+
+/// The note of a leader (`text`), when there is one.
+fn leader_note(g: &Value) -> Option<&str> {
+    g.get("text").and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty())
+}
+
+/// Where the note of a leader stands: at the far end of the path, on the side the path is heading to. The note is
+/// attached by its middle left, so a note on the left of the path starts one text width before the end.
+fn leader_note_entity(l: &Leader, text: &str) -> MText {
+    let n = l.vertices.len();
+    let (last, prev) = (l.vertices[n - 1], l.vertices[n - 2]);
+    let h = l.text_height;
+    let gap = h * 0.4;
+    let longest = text.lines().map(|s| s.chars().count()).max().unwrap_or(1) as f64;
+    let x = if last.x >= prev.x { last.x + gap } else { last.x - gap - longest * h * 0.6 };
+    let mut m = MText::with_value(text, Vector3::new(x, last.y, last.z));
+    m.height = h;
+    m.attachment_point = AttachmentPoint::MiddleLeft;
+    m
 }
 
 /// `add`: `{type, layer?, aci|rgb?, geom: {...}}`. Returns the new handle and what to report.
@@ -487,18 +547,45 @@ pub(crate) fn add(doc: &mut CadDocument, p: &Value) -> Result<(String, Map<Strin
     let empty = json!({});
     let g = p.get("geom").filter(|x| x.is_object()).unwrap_or(&empty);
     let mut ent = build(&ty, g)?;
+    if let EntityType::Insert(i) = &ent {
+        if !doc.block_records.contains(&i.block_name) {
+            return Err(err(
+                "not_found",
+                format!("the drawing has no block named {} (the op \"blocks\" lists them)", i.block_name),
+            ));
+        }
+    }
+    let note = match &ent {
+        EntityType::Leader(l) => leader_note(g).map(|t| leader_note_entity(l, t)),
+        _ => None,
+    };
     let layer = p.get("layer").and_then(|x| x.as_str()).unwrap_or("0");
     let mut info = Map::new();
     if ensure_layer(doc, layer)? {
         info.insert("layer_created".into(), json!(true));
     }
     ent.as_entity_mut().set_layer(layer.to_string());
-    if let Some(c) = color_of(p)? {
+    let colour = color_of(p)?;
+    if let Some(c) = colour {
         ent.as_entity_mut().set_color(c);
     }
     let h = doc
         .add_entity(ent)
         .map_err(|m| err("edit_failed", format!("cannot add {ty}: {m}")))?;
+    if let Some(m) = note {
+        let mut ann = EntityType::MText(m);
+        ann.as_entity_mut().set_layer(layer.to_string());
+        if let Some(c) = colour {
+            ann.as_entity_mut().set_color(c);
+        }
+        let ah = doc
+            .add_entity(ann)
+            .map_err(|m| err("edit_failed", format!("cannot add the note of the leader: {m}")))?;
+        if let Some(EntityType::Leader(l)) = doc.get_entity_mut(h) {
+            l.annotation_handle = ah;
+        }
+        info.insert("annotation".into(), json!(key_of(ah)));
+    }
     info.insert("type".into(), json!(ty));
     info.insert("layer".into(), json!(layer));
     Ok((key_of(h), info))
@@ -1060,4 +1147,213 @@ pub(crate) fn new_document(v: &Value) -> Result<CadDocument, ApiErr> {
     };
     doc.header.insertion_units = code;
     Ok(doc)
+}
+
+// ------------------------------------------------------------------------------------------- blocks
+
+/// Characters that a block name must not have (DXF table names).
+const BAD_NAME_CHARS: &str = "<>/\\\":;?*|=`,";
+
+/// `blocks`: the blocks a drawing has that a person can insert (not the layouts and the anonymous ones the
+/// dimensions and hatches make), by name, with the number of entities in each.
+pub(crate) fn blocks(doc: &CadDocument) -> Value {
+    let mut rows: Vec<(String, usize)> = doc
+        .block_records
+        .iter()
+        .filter(|b| !b.name.starts_with('*') && !b.name.is_empty())
+        .map(|b| (b.name.clone(), doc.entities_in_block(&b.name).count()))
+        .collect();
+    rows.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    json!({"blocks": rows.iter().map(|(n, c)| json!({"name": n, "entities": c})).collect::<Vec<_>>()})
+}
+
+/// `make_block`: `{name, handles: [...], base?: [x, y], insert?: true}`. The entities leave the drawing and become the
+/// block `name` (moved so that `base`, by default the lower left corner of their box, is the block's origin); one
+/// INSERT of the block stands where they were. With `"insert": false` nothing is put back (the block is only defined).
+/// Returns the handles that were created (the INSERT) and the ones that went (the entities).
+pub(crate) fn make_block(doc: &mut CadDocument, p: &Value) -> Result<(Vec<String>, Vec<String>, Map<String, Value>), ApiErr> {
+    let name = p
+        .get("name")
+        .and_then(|x| x.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| bad("params need \"name\" (the new block's name)"))?;
+    if name.starts_with('*') || name.chars().any(|c| BAD_NAME_CHARS.contains(c) || c.is_control()) || name.chars().count() > 255 {
+        return Err(bad(format!("{name:?} is not a block name (no leading *, none of {BAD_NAME_CHARS})")));
+    }
+    if doc.block_records.contains(name) {
+        return Err(err("already_exists", format!("the drawing has a block named {name} already")));
+    }
+    let rows = p
+        .get("handles")
+        .and_then(|x| x.as_array())
+        .filter(|a| !a.is_empty() && a.len() <= MAX_VERTICES)
+        .ok_or_else(|| bad("params need \"handles\": [\"...\", ...] (the entities that make the block)"))?;
+    let mut handles: Vec<Handle> = Vec::new();
+    for r in rows {
+        let t = r.as_str().ok_or_else(|| bad("\"handles\" are strings"))?;
+        let h = parse_handle(t)?;
+        if handles.contains(&h) {
+            continue;
+        }
+        match doc.get_entity(h) {
+            None => return Err(err("not_found", format!("no entity with handle {t}"))),
+            Some(EntityType::Viewport(_) | EntityType::Block(_) | EntityType::BlockEnd(_)) => {
+                return Err(not_supported(format!("{t} cannot be part of a block")))
+            }
+            Some(_) => handles.push(h),
+        }
+    }
+    let mut lo = (f64::INFINITY, f64::INFINITY);
+    for h in &handles {
+        let bb = doc.get_entity(*h).expect("checked above").as_entity().bounding_box();
+        lo = (lo.0.min(bb.min.x), lo.1.min(bb.min.y));
+    }
+    let base = match point(p, "base")? {
+        Some(b) => b,
+        None if lo.0.is_finite() && lo.1.is_finite() => Vector3::new(lo.0, lo.1, 0.0),
+        None => Vector3::ZERO,
+    };
+    let insert = p.get("insert").and_then(|x| x.as_bool()).unwrap_or(true);
+
+    let br_handle = doc.allocate_handle();
+    let mut br = acadrust::tables::BlockRecord::new(name);
+    br.handle = br_handle;
+    br.block_entity_handle = doc.allocate_handle();
+    br.block_end_handle = doc.allocate_handle();
+    let layer = doc.get_entity(handles[0]).expect("checked above").as_entity().layer().to_string();
+    let mut members: Vec<EntityType> = Vec::new();
+    let mut gone: Vec<String> = Vec::new();
+    for h in &handles {
+        let mut e = doc.remove_entity(*h).expect("checked above");
+        e.as_entity_mut().translate(Vector3::new(-base.x, -base.y, 0.0));
+        let cm = e.common_mut();
+        cm.handle = Handle::NULL;
+        cm.owner_handle = br_handle;
+        members.push(e);
+        gone.push(key_of(*h));
+    }
+    doc.block_records
+        .add(br)
+        .map_err(|m| err("edit_failed", format!("cannot add the block {name}: {m}")))?;
+    for e in members {
+        doc.add_entity(e).map_err(|m| err("edit_failed", format!("cannot add an entity to the block: {m}")))?;
+    }
+    let mut made = Vec::new();
+    if insert {
+        let mut ins = EntityType::Insert(Insert::new(name, base));
+        ins.as_entity_mut().set_layer(layer);
+        let ih = doc.add_entity(ins).map_err(|m| err("edit_failed", format!("cannot insert the block: {m}")))?;
+        made.push(key_of(ih));
+    }
+    let mut info = Map::new();
+    info.insert("block".into(), json!(name));
+    info.insert("base".into(), json!([base.x, base.y]));
+    info.insert("entities".into(), json!(handles.len()));
+    Ok((made, gone, info))
+}
+
+// ------------------------------------------------------------------------------------------ measure
+
+/// Length of the arc of a polyline segment from `a` to `b` with `bulge` (tangent of a quarter of the sweep) and the
+/// signed area between the arc and its chord (positive on the left of a to b, as the sweep is).
+fn bulge_arc(a: (f64, f64), b: (f64, f64), bulge: f64) -> (f64, f64) {
+    let chord = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+    if bulge == 0.0 || chord == 0.0 {
+        return (chord, 0.0);
+    }
+    let sweep = 4.0 * bulge.atan();
+    let r = chord / (2.0 * (sweep / 2.0).sin().abs());
+    (r * sweep.abs(), r * r / 2.0 * (sweep - sweep.sin()))
+}
+
+/// Perimeter (or length) and the area of a polyline with bulges. The area is of the closed shape.
+fn polyline_numbers(pts: &[(f64, f64, f64)], closed: bool) -> (f64, f64) {
+    let n = pts.len();
+    let segs = if closed { n } else { n.saturating_sub(1) };
+    let (mut len, mut shoelace, mut caps) = (0.0, 0.0, 0.0);
+    for i in 0..segs {
+        let (a, b) = (pts[i], pts[(i + 1) % n]);
+        let (l, cap) = bulge_arc((a.0, a.1), (b.0, b.1), a.2);
+        len += l;
+        caps += cap;
+        shoelace += a.0 * b.1 - b.0 * a.1;
+    }
+    // the area of the shape the path closes (an open path is closed by the chord from its end to its start)
+    if !closed && n > 2 {
+        let (a, b) = (pts[n - 1], pts[0]);
+        shoelace += a.0 * b.1 - b.0 * a.1;
+    }
+    ((len), (shoelace / 2.0 + caps).abs())
+}
+
+/// `measure {handle}`: the length / perimeter and the area of one entity, in drawing units and square units, with the
+/// declared unit. Supports LINE, ARC, CIRCLE, ELLIPSE (a full one has an area), LWPOLYLINE (bulges are arcs; an open
+/// one reports the area that its closing chord would enclose as `area_if_closed`).
+pub(crate) fn measure(doc: &CadDocument, v: &Value) -> Result<Value, ApiErr> {
+    let t = v
+        .get("handle")
+        .and_then(|x| x.as_str())
+        .ok_or_else(|| bad("measure needs \"handle\""))?;
+    let h = parse_handle(t)?;
+    let ent = doc.get_entity(h).ok_or_else(|| err("not_found", format!("no entity with handle {t}")))?;
+    let mut out = Map::new();
+    out.insert("handle".into(), json!(key_of(h)));
+    out.insert("type".into(), json!(type_name(ent)));
+    out.insert("units".into(), json!(crate::scene_emit::ins_units_name(doc.header.insertion_units)));
+    match ent {
+        EntityType::Line(l) => {
+            out.insert("length".into(), json!(((l.end.x - l.start.x).powi(2) + (l.end.y - l.start.y).powi(2) + (l.end.z - l.start.z).powi(2)).sqrt()));
+        }
+        EntityType::Circle(c) => {
+            out.insert("perimeter".into(), json!(2.0 * std::f64::consts::PI * c.radius));
+            out.insert("area".into(), json!(std::f64::consts::PI * c.radius * c.radius));
+            out.insert("closed".into(), json!(true));
+        }
+        EntityType::Arc(a) => {
+            let mut sweep = a.end_angle - a.start_angle;
+            if sweep <= 0.0 {
+                sweep += 2.0 * std::f64::consts::PI;
+            }
+            out.insert("length".into(), json!(a.radius * sweep));
+            out.insert("sector_area".into(), json!(a.radius * a.radius * sweep / 2.0));
+        }
+        EntityType::Ellipse(e) => {
+            let a = (e.major_axis.x.powi(2) + e.major_axis.y.powi(2) + e.major_axis.z.powi(2)).sqrt();
+            let b = a * e.minor_axis_ratio;
+            let full = (e.end_parameter - e.start_parameter - 2.0 * std::f64::consts::PI).abs() < 1e-9 || (e.start_parameter == 0.0 && e.end_parameter == 0.0);
+            if !full {
+                return Err(not_supported("only a full ellipse is measured"));
+            }
+            // Ramanujan's second approximation of the perimeter
+            let hh = ((a - b) / (a + b)).powi(2);
+            out.insert("perimeter".into(), json!(std::f64::consts::PI * (a + b) * (1.0 + 3.0 * hh / (10.0 + (4.0 - 3.0 * hh).sqrt()))));
+            out.insert("area".into(), json!(std::f64::consts::PI * a * b));
+            out.insert("closed".into(), json!(true));
+        }
+        EntityType::LwPolyline(p) => {
+            let pts: Vec<(f64, f64, f64)> = p.vertices.iter().map(|x| (x.location.x, x.location.y, x.bulge)).collect();
+            if pts.len() < 2 {
+                return Err(bad("the polyline has fewer than two points"));
+            }
+            let (len, area) = polyline_numbers(&pts, p.is_closed);
+            out.insert("closed".into(), json!(p.is_closed));
+            if p.is_closed {
+                out.insert("perimeter".into(), json!(len));
+                out.insert("area".into(), json!(area));
+            } else {
+                out.insert("length".into(), json!(len));
+                if pts.len() > 2 {
+                    out.insert("area_if_closed".into(), json!(area));
+                }
+            }
+        }
+        other => {
+            return Err(not_supported(format!(
+                "{} is not measured (LINE, ARC, CIRCLE, ELLIPSE and LWPOLYLINE are)",
+                type_name(other)
+            )))
+        }
+    }
+    Ok(Value::Object(out))
 }

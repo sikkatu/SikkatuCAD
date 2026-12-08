@@ -35,4 +35,47 @@ object ObjectText {
         if (info.isNull("g")) return null
         return info.optString("g").takeIf { it.isNotBlank() }
     }
+
+    /** The short sign of the unit that the core names in full (`$INSUNITS`); null when the drawing declares none. */
+    fun unitSign(name: String?): String? = when (name) {
+        "Inches" -> "in"
+        "Feet" -> "ft"
+        "Miles" -> "mi"
+        "Millimeters" -> "mm"
+        "Centimeters" -> "cm"
+        "Meters" -> "m"
+        "Kilometers" -> "km"
+        "Yards" -> "yd"
+        "Decimeters" -> "dm"
+        "Micrometers" -> "µm"
+        "Nanometers" -> "nm"
+        else -> null
+    }
+
+    private fun trimmed(v: Double): String {
+        val s = String.format(Locale.US, "%.3f", v).trimEnd('0').trimEnd('.')
+        return if (s == "-0" || s.isEmpty()) "0" else s
+    }
+
+    /** One number of `measure` with its unit: lengths in the unit, areas in the unit squared (`12.5 mm²`). */
+    fun measureValue(v: Double, units: String?, area: Boolean): String {
+        val sign = unitSign(units) ?: return trimmed(v)
+        return trimmed(v) + " " + sign + if (area) "²" else ""
+    }
+
+    /**
+     * The numbers of `measure` as (key, text) rows, in the order a person reads them; the keys are `length`, `perimeter`,
+     * `area`, `area_if_closed` and `sector_area` (the caller puts the words to them). Empty when there is nothing.
+     */
+    fun measureRows(reply: JSONObject): List<Pair<String, String>> {
+        val units = if (reply.isNull("units")) null else reply.optString("units")
+        val rows = ArrayList<Pair<String, String>>()
+        for (key in listOf("length", "perimeter", "area", "area_if_closed", "sector_area")) {
+            if (!reply.has(key) || reply.isNull(key)) continue
+            val v = reply.optDouble(key, Double.NaN)
+            if (v.isNaN()) continue
+            rows += key to measureValue(v, units, area = key.contains("area"))
+        }
+        return rows
+    }
 }
