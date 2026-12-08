@@ -30,6 +30,8 @@ pub const MAX_BATCH: usize = 1000;
 /// Records of the journal that the passport of an edit carries (spec С4.3). The journal is kept apart from the undo
 /// history, so it is not cut at `MAX_UNDO`.
 pub const MAX_JOURNAL: usize = 10_000;
+/// The largest passport read back when a file is opened (a journal of `MAX_JOURNAL` records is a few megabytes).
+const MAX_PASSPORT_BYTES: u64 = 32 << 20;
 
 fn err(code: &str, msg: impl Into<String>) -> ApiErr {
     (code.to_string(), msg.into())
@@ -80,6 +82,53 @@ impl JRec {
     }
 }
 
+/// What earlier sessions left in the passport next to the file this session opened: the chain of edits that led to it.
+/// It is read when the file is opened, and only when the passport describes exactly this file (`saved.sha256`).
+#[derive(Clone)]
+pub struct Prior {
+    /// `source` of that passport: what the first edit of the chain started from (null for a drawing made from nothing).
+    source: Value,
+    /// `saved` of that passport: the file this session started from.
+    previous: Value,
+    /// Its journal, every record with its `session`.
+    journal: Vec<Value>,
+    dropped: u64,
+    /// The sessions that wrote the chain so far.
+    sessions: u64,
+}
+
+/// The passport that sits next to `path`, when it describes the bytes just read (`sha`): `Prior` of the new session.
+/// Anything else (no passport, another format, a file that changed since, damaged JSON) is a fresh chain.
+pub fn read_prior(path: &str, sha: &str) -> Option<Prior> {
+    let file = passport_path(path);
+    let meta = std::fs::metadata(&file).ok()?;
+    if !meta.is_file() || meta.len() > MAX_PASSPORT_BYTES {
+        return None;
+    }
+    let v: Value = serde_json::from_slice(&std::fs::read(&file).ok()?).ok()?;
+    if v.get("format")?.as_str()? != "sikkatucad-edit" || v.get("version")?.as_u64()? != 1 {
+        return None;
+    }
+    let previous = v.get("saved")?.clone();
+    if previous.get("sha256")?.as_str()? != sha {
+        return None;
+    }
+    let mut journal: Vec<Value> = v.get("journal")?.as_array()?.iter().filter(|r| r.is_object()).cloned().collect();
+    for r in &mut journal {
+        if r.get("session").and_then(|x| x.as_u64()).is_none() {
+            r["session"] = json!(1); // a passport of the first release has no `session`: one session wrote it
+        }
+    }
+    let mut dropped = v.get("journal_dropped").and_then(|x| x.as_u64()).unwrap_or(0);
+    if journal.len() > MAX_JOURNAL {
+        let over = journal.len() - MAX_JOURNAL;
+        journal.drain(..over);
+        dropped += over as u64;
+    }
+    let sessions = v.get("sessions").and_then(|x| x.as_u64()).unwrap_or(1).max(1);
+    Some(Prior { source: v.get("source").cloned().unwrap_or(Value::Null), previous, journal, dropped, sessions })
+}
+
 /// Revision counter and history of one session.
 pub struct EditState {
     /// Grows by one with every applied edit or batch; undo and redo move it back and forth.
@@ -98,6 +147,8 @@ pub struct EditState {
     journal_undone: Vec<JRec>,
     /// Records that fell off the front of a journal longer than `MAX_JOURNAL`.
     pub journal_dropped: usize,
+    /// The chain of edits behind the file this session opened (the passport next to it), if there is one.
+    pub prior: Option<Prior>,
 }
 
 impl Default for EditState {
@@ -112,6 +163,7 @@ impl Default for EditState {
             journal: Vec::new(),
             journal_undone: Vec::new(),
             journal_dropped: 0,
+            prior: None,
         }
     }
 }
@@ -886,23 +938,48 @@ fn base_name(path: &str) -> String {
 
 /// The passport of an edit (С4.3): what the edit started from, what was saved, who did it, and the edits in force.
 /// It is written next to the saved file, to a temporary file first and then renamed.
+///
+/// When the file this session opened had a passport of its own that describes it (`Prior`), the chain goes on: `source`
+/// stays what the first edit started from, `previous` is the file this session started from, `journal` is the earlier
+/// records and then this session's, every record with the `session` that made it, and `sessions` counts them.
 pub fn passport_of(s: &Session, saved: &str, app_version: &str) -> Result<Value, ApiErr> {
     let sha = crate::sha256::hex_of_file(saved).map_err(|e| err("io", format!("read back {saved}: {e}")))?;
     let bytes = std::fs::metadata(saved).map(|m| m.len()).unwrap_or(0);
-    let source = match &s.source {
-        Some((hash, n)) => json!({"name": base_name(&s.path), "sha256": hash, "bytes": n}),
-        None => Value::Null,
+    let (source, previous, sessions, mut journal, mut dropped) = match &s.edit.prior {
+        Some(p) => (p.source.clone(), Some(p.previous.clone()), p.sessions + 1, p.journal.clone(), p.dropped),
+        None => {
+            let own = match &s.source {
+                Some((hash, n)) => json!({"name": base_name(&s.path), "sha256": hash, "bytes": n}),
+                None => Value::Null,
+            };
+            (own, None, 1, Vec::new(), 0)
+        }
     };
+    journal.extend(s.edit.journal.iter().map(|r| {
+        let mut j = r.json();
+        j["session"] = json!(sessions);
+        j
+    }));
+    dropped += s.edit.journal_dropped as u64;
+    if journal.len() > MAX_JOURNAL {
+        let over = journal.len() - MAX_JOURNAL;
+        journal.drain(..over);
+        dropped += over as u64;
+    }
     let mut out = json!({
         "format": "sikkatucad-edit",
         "version": 1,
         "source": source,
         "saved": {"name": base_name(saved), "sha256": sha, "bytes": bytes, "at": now_iso()},
         "app": {"name": "SikkatuCAD", "version": app_version},
-        "journal": s.edit.journal.iter().map(JRec::json).collect::<Vec<_>>(),
+        "sessions": sessions,
+        "journal": journal,
     });
-    if s.edit.journal_dropped > 0 {
-        out["journal_dropped"] = json!(s.edit.journal_dropped);
+    if let Some(prev) = previous {
+        out["previous"] = prev;
+    }
+    if dropped > 0 {
+        out["journal_dropped"] = json!(dropped);
     }
     Ok(out)
 }

@@ -208,6 +208,147 @@ fn the_journal_is_not_cut_at_twenty_steps_and_stops_at_ten_thousand() {
     ok(json!({"op":"close","session":s}), true);
 }
 
+/// A copy of the plan under another name in the same folder (the tests below must not touch `plan.dxf`).
+fn copy_plan(name: &str) -> PathBuf {
+    let dir = DIR.get().unwrap().clone();
+    let to = dir.join("house-1").join(name);
+    std::fs::copy(dir.join("house-1/plan.dxf"), &to).unwrap();
+    to
+}
+
+fn passport_on_disk(dir: &Path, name: &str) -> Value {
+    serde_json::from_slice(&std::fs::read(dir.join("house-1").join(name)).unwrap()).unwrap()
+}
+
+#[test]
+fn the_chain_of_edits_goes_on_when_an_edited_file_is_opened_again() {
+    let (_g, dir) = setup();
+    let original = std::fs::read(dir.join("house-1/plan.dxf")).unwrap();
+    // session 1: plan.dxf -> chain.edited.dxf
+    let s1 = open("house-1/plan.dxf");
+    ok(json!({"op":"edit","session":s1,"target":"250","action":"move","params":{"dx":10.0}}), true);
+    ok(json!({"op":"edit","session":s1,"target":"251","action":"set_color","params":{"aci":1}}), true);
+    ok(json!({"op":"save","session":s1,"file":"house-1/chain.edited.dxf","passport":true}), true);
+    ok(json!({"op":"close","session":s1}), true);
+    let first_saved = hex_of_file(dir.join("house-1/chain.edited.dxf").to_str().unwrap()).unwrap();
+
+    // session 2: the edited file, one more edit, saved over itself
+    let s2 = open("house-1/chain.edited.dxf");
+    ok(json!({"op":"edit","session":s2,"target":"250","action":"move","params":{"dx":2.0}}), true);
+    ok(json!({"op":"save","session":s2,"file":"house-1/chain.edited.dxf","passport":true,"overwrite":true}), true);
+    let p = passport_on_disk(&dir, "chain.edited.json");
+    assert_eq!(p["sessions"], 2);
+    assert_eq!(p["source"]["name"], "plan.dxf", "the source stays what the first edit started from");
+    assert_eq!(p["source"]["sha256"], hex_of(&original).as_str());
+    assert_eq!(p["previous"]["name"], "chain.edited.dxf");
+    assert_eq!(p["previous"]["sha256"], first_saved.as_str(), "previous is the file this session started from");
+    let j = p["journal"].as_array().unwrap();
+    let shape: Vec<(u64, u64, &str)> = j.iter().map(|r| (r["session"].as_u64().unwrap(), r["rev"].as_u64().unwrap(), r["action"].as_str().unwrap())).collect();
+    assert_eq!(shape, vec![(1, 1, "move"), (1, 2, "set_color"), (2, 1, "move")], "{j:?}");
+    assert_eq!(j[0]["params"], json!({"dx":10.0}));
+    assert!(p.get("journal_dropped").is_none());
+
+    // an undo takes back this session's edit only; the earlier records are history, not steps
+    ok(json!({"op":"undo","session":s2}), true);
+    let (status, _) = ask(json!({"op":"undo","session":s2}), true);
+    assert_ne!(status, 200, "nothing of the first session can be undone");
+    ok(json!({"op":"save","session":s2,"file":"house-1/chain.edited.dxf","passport":true,"overwrite":true}), true);
+    assert_eq!(passport_on_disk(&dir, "chain.edited.json")["journal"].as_array().unwrap().len(), 2);
+    ok(json!({"op":"close","session":s2}), true);
+
+    // session 3 saves with no edit at all: the chain is carried as it is, one session longer
+    let second_saved = hex_of_file(dir.join("house-1/chain.edited.dxf").to_str().unwrap()).unwrap();
+    let s3 = open("house-1/chain.edited.dxf");
+    ok(json!({"op":"save","session":s3,"file":"house-1/chain3.dxf","passport":true}), true);
+    let p3 = passport_on_disk(&dir, "chain3.json");
+    assert_eq!((p3["sessions"].as_u64(), p3["journal"].as_array().unwrap().len()), (Some(3), 2));
+    assert_eq!(p3["previous"]["sha256"], second_saved.as_str());
+    assert_eq!(p3["source"]["sha256"], hex_of(&original).as_str());
+    ok(json!({"op":"close","session":s3}), true);
+}
+
+#[test]
+fn a_file_that_changed_since_its_passport_starts_a_fresh_chain() {
+    let (_g, dir) = setup();
+    let s1 = open("house-1/plan.dxf");
+    ok(json!({"op":"edit","session":s1,"target":"250","action":"move","params":{"dx":10.0}}), true);
+    ok(json!({"op":"save","session":s1,"file":"house-1/fresh.edited.dxf","passport":true}), true);
+    ok(json!({"op":"close","session":s1}), true);
+    // another program replaced the edited file: its passport no longer describes it
+    std::fs::copy(dir.join("house-1/plan.dxf"), dir.join("house-1/fresh.edited.dxf")).unwrap();
+    let changed = hex_of_file(dir.join("house-1/fresh.edited.dxf").to_str().unwrap()).unwrap();
+    let s2 = open("house-1/fresh.edited.dxf");
+    ok(json!({"op":"edit","session":s2,"target":"251","action":"set_color","params":{"aci":3}}), true);
+    ok(json!({"op":"save","session":s2,"file":"house-1/fresh2.dxf","passport":true}), true);
+    let p = passport_on_disk(&dir, "fresh2.json");
+    assert_eq!(p["sessions"], 1);
+    assert!(p.get("previous").is_none());
+    assert_eq!((p["source"]["name"].as_str(), p["source"]["sha256"].as_str()), (Some("fresh.edited.dxf"), Some(changed.as_str())));
+    assert_eq!(p["journal"].as_array().unwrap().len(), 1);
+    ok(json!({"op":"close","session":s2}), true);
+}
+
+#[test]
+fn a_damaged_or_foreign_passport_is_ignored() {
+    let (_g, dir) = setup();
+    let file = copy_plan("odd.dxf");
+    let sha = hex_of_file(file.to_str().unwrap()).unwrap();
+    let saved = json!({"name":"odd.dxf","sha256":sha,"bytes":1,"at":"2026-01-01T00:00:00Z"});
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        ("not JSON", b"{ this is not json".to_vec()),
+        ("another format", json!({"format":"something-else","version":1,"saved":saved,"journal":[]}).to_string().into_bytes()),
+        ("another version", json!({"format":"sikkatucad-edit","version":2,"saved":saved,"journal":[]}).to_string().into_bytes()),
+        ("no journal", json!({"format":"sikkatucad-edit","version":1,"saved":saved}).to_string().into_bytes()),
+        ("a list", b"[1,2,3]".to_vec()),
+    ];
+    for (what, bytes) in cases {
+        std::fs::write(dir.join("house-1/odd.json"), bytes).unwrap();
+        let s = open("house-1/odd.dxf");
+        ok(json!({"op":"edit","session":s,"target":"250","action":"move","params":{"dx":1.0}}), true);
+        ok(json!({"op":"save","session":s,"file":"house-1/odd.edited.dxf","passport":true}), true);
+        let p = passport_on_disk(&dir, "odd.edited.json");
+        assert_eq!((p["sessions"].as_u64(), p["journal"].as_array().unwrap().len()), (Some(1), 1), "{what}");
+        assert_eq!(p["source"]["name"], "odd.dxf", "{what}");
+        ok(json!({"op":"close","session":s}), true);
+    }
+    // a passport that is not a file at all (a folder of that name)
+    let _ = std::fs::remove_file(dir.join("house-1/odd.json"));
+    std::fs::create_dir_all(dir.join("house-1/odd.json")).unwrap();
+    let s = open("house-1/odd.dxf");
+    ok(json!({"op":"close","session":s}), true);
+    let _ = std::fs::remove_dir(dir.join("house-1/odd.json"));
+}
+
+#[test]
+fn a_passport_of_the_first_release_is_taken_over_and_the_chain_is_capped() {
+    let (_g, dir) = setup();
+    let file = copy_plan("old.dxf");
+    let sha = hex_of_file(file.to_str().unwrap()).unwrap();
+    // no `sessions`, no `session` in the records, and a journal at the cap with a count of dropped records
+    let rec = |i: u64| json!({"rev": i, "action": "move", "target": "250", "params": {"dx": 0.001}, "at": "2026-01-01T00:00:00Z"});
+    let old = json!({
+        "format": "sikkatucad-edit", "version": 1,
+        "source": {"name": "first.dxf", "sha256": "ab".repeat(32), "bytes": 5},
+        "saved": {"name": "old.dxf", "sha256": sha, "bytes": 1, "at": "2026-01-01T00:00:00Z"},
+        "app": {"name": "SikkatuCAD", "version": "1.0"},
+        "journal": (1..=10_000u64).map(rec).collect::<Vec<_>>(),
+        "journal_dropped": 3,
+    });
+    std::fs::write(dir.join("house-1/old.json"), old.to_string()).unwrap();
+    let s = open("house-1/old.dxf");
+    ok(json!({"op":"edit","session":s,"target":"250","action":"move","params":{"dx":0.5}}), true);
+    ok(json!({"op":"save","session":s,"file":"house-1/old.edited.dxf","passport":true}), true);
+    let p = passport_on_disk(&dir, "old.edited.json");
+    assert_eq!(p["sessions"], 2);
+    assert_eq!(p["source"]["name"], "first.dxf");
+    let j = p["journal"].as_array().unwrap();
+    assert_eq!(j.len(), 10_000, "the chain is capped like a journal");
+    assert_eq!(p["journal_dropped"], 4, "the 3 that were dropped before and the 1 that no longer fits");
+    assert_eq!((j[0]["rev"].as_u64(), j[0]["session"].as_u64()), (Some(2), Some(1)), "the oldest record went");
+    assert_eq!((j[9_999]["rev"].as_u64(), j[9_999]["session"].as_u64()), (Some(1), Some(2)));
+    ok(json!({"op":"close","session":s}), true);
+}
+
 #[test]
 fn show_queue_through_the_api() {
     let (_g, _dir) = setup();

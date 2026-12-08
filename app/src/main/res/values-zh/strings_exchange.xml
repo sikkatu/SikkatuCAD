@@ -12,4 +12,5 @@
     <string name="save_next_done">已保存在源文件旁：%1$s</string>
     <string name="tip_save_next">把修改保存在源文件旁，并附上护照文件</string>
     <string name="tip_inbox">其他程序留给应用的文件，按文件夹分组</string>
+    <string name="tip_inbox_new">收件箱有新内容：打开</string>
 </resources>

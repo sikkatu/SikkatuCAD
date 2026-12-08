@@ -94,6 +94,10 @@ object ExchangeInbox {
         return out
     }
 
+    /** How many files carry a mark (new, updated, asked to show): the number on the button of the main screen. */
+    fun markedCount(folders: List<InboxFolder>): Int =
+        folders.sumOf { f -> f.files.count { it.mark != InboxMark.NONE || it.asked } }
+
     /** The person opened this version of the file: the marks go away until it changes. */
     fun markSeen(dir: File, name: String, seen: InboxSeen) {
         val f = fileOf(dir, name) ?: return

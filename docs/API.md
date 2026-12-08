@@ -117,7 +117,8 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
  "source": {"name": "model.ifc", "sha256": "…", "bytes": 1234567},
  "saved":  {"name": "model.edited.ifc", "sha256": "…", "bytes": 1240000, "at": "2026-12-08T12:34:56Z"},
  "app":    {"name": "SikkatuCAD", "version": "1.2.0"},
- "journal": [{"rev": 1, "action": "move", "target": "<GlobalId or handle>", "params": {"dx": 0, "dy": 0.6}, "at": "…"}]}
+ "sessions": 1,
+ "journal": [{"rev": 1, "session": 1, "action": "move", "target": "<GlobalId or handle>", "params": {"dx": 0, "dy": 0.6}, "at": "…"}]}
 ```
 
   `source` is the file the session was **opened from**, as it was when it was read (a file replaced on disk since
@@ -126,6 +127,17 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
   It is kept apart from the undo history, so the 20-step limit does not cut it; it holds at most 10 000 records
   (the oldest go, and `journal_dropped` says how many). Units are those of `edit`: metres for IFC, drawing units
   for DXF and DWG.
+
+  **The chain.** When a session opens a file that has a passport next to it (`model.edited.ifc` and
+  `model.edited.json`) and `saved.sha256` of that passport equals the sha-256 of the bytes just read, the chain goes
+  on: `source` stays what the first edit started from, `previous` (a copy of the old `saved`) is the file this
+  session started from, `journal` is the earlier records followed by this session's, every record with the `session`
+  that made it (records of a passport without `session` count as session 1), and `sessions` is the number of sessions
+  so far. An `undo` takes back only this session's edits. The cap of 10 000 records is for the whole chain, and
+  `journal_dropped` adds up. A passport that is damaged, of another `format` or `version`, or that does not describe the
+  file as it is now (someone replaced it) is not used: the chain starts again from that file, `sessions` is 1 and
+  there is no `previous`. Opening the original `model.ifc` again starts a new chain too: only a file opened with its own
+  matching passport continues one.
 
 ### Read
 
@@ -474,7 +486,7 @@ that it is on); they are `forbidden` on HTTP, and `cadtool` and the Intent trans
 **What the app does with it.** While one of its screens is on, the app polls the queue (about every 0.8 s) and opens the
 file of the newest request in the main screen or the 3D viewer, with `select` selected (a GlobalId in a model, a handle
 in a drawing). `highlight` and `isolate` are accepted and queued; this version of the screen does not act on them. The
-screen "Inbox" (Settings) lists the folders, newest first, and marks what is new, what changed since it was opened, and
+screen "Inbox" (Settings, and a small button with the number of marked files in the header while there are any) lists the folders, newest first, and marks what is new, what changed since it was opened, and
 what a program asked to show while the screen was off. A file of a folder is opened where it lies, not copied, so the
 passport of an edit names the real file. The button "Save" writes `NAME.edited.EXT` and its passport `NAME.edited.json` into
 the same folder (the source stays as it was).
