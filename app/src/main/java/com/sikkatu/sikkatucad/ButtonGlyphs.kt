@@ -48,6 +48,7 @@ object ButtonGlyphs {
         // settings
         R.string.ui_save_png to g(R.drawable.ic_image, R.string.tip_png),
         R.string.api_menu_row to g(R.drawable.ic_plug, R.string.tip_api),
+        R.string.inbox_title to g(R.drawable.ic_folder, R.string.tip_inbox),
         R.string.ui_view_readme to g(R.drawable.ic_doc, R.string.tip_readme),
         R.string.ui_link_github to g(R.drawable.ic_code, R.string.tip_github),
         R.string.ui_link_tg_channel to g(R.drawable.ic_send, R.string.tip_tg_channel),
@@ -106,7 +107,8 @@ object ButtonGlyphs {
         R.string.ifc_set_prop to g(R.drawable.ic_sliders, R.string.tip_ifc_prop),
         R.string.ifc_retype to g(R.drawable.ic_swap, R.string.tip_ifc_retype),
         R.string.ifc_assign_storey to g(R.drawable.ic_i_storey, R.string.tip_ifc_storey_of),
-        R.string.ifc_save to g(R.drawable.ic_download, R.string.tip_ifc_save)
+        R.string.ifc_save to g(R.drawable.ic_download, R.string.tip_ifc_save),
+        R.string.save_next to g(R.drawable.ic_download, R.string.tip_save_next)
     )
 
     /** The glyph of the button whose label is the string [label]; null when none was drawn for it. */

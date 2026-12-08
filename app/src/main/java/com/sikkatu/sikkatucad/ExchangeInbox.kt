@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+package com.sikkatu.sikkatucad
+
+import org.json.JSONObject
+import java.io.File
+
+/** What is new about a file of an exchange folder since the person opened it (ТЗ 2, С4.2). */
+enum class InboxMark { NONE, NEW, UPDATED }
+
+/** One openable file of a folder. [name] is how the API names it, `FOLDER/NAME`. */
+data class InboxFile(
+    val name: String,
+    val shortName: String,
+    val bytes: Long,
+    val mtimeMs: Long,
+    val mark: InboxMark,
+    /** An outside program asked to show this file (`show`) while the screen was not on. */
+    val asked: Boolean,
+)
+
+data class InboxFolder(
+    val name: String,
+    /** The `title` of `folder.json`, else the name of the folder. */
+    val title: String,
+    val files: List<InboxFile>,
+    val newestMs: Long,
+) {
+    val marked: Boolean get() = files.any { it.mark != InboxMark.NONE || it.asked }
+}
+
+/** Which version of a file the person has opened: the modification time, by name. */
+interface InboxSeen {
+    fun get(name: String): Long?
+    fun put(name: String, mtimeMs: Long)
+}
+
+/** [InboxSeen] over the same key-value store as the API settings. */
+class StoreSeen(private val store: ApiStore) : InboxSeen {
+    override fun get(name: String): Long? = store.getString(PREFIX + name)?.toLongOrNull()
+    override fun put(name: String, mtimeMs: Long) = store.put(PREFIX + name, mtimeMs.toString())
+
+    private companion object {
+        const val PREFIX = "seen:"
+    }
+}
+
+/**
+ * The list of exchange folders for the screen "Inbox" (ТЗ 2, С4.2): what a program left in the API directory, one
+ * level of folders, with the marks "new", "updated" and "asked to show". Plain files, no Android.
+ */
+object ExchangeInbox {
+    /** What the app can open. Other files of a folder (the passport `*.json`, `folder.json`) are not listed. */
+    val OPENABLE = setOf("ifc", "dxf", "dwg")
+
+    fun isOpenable(fileName: String): Boolean = fileName.substringAfterLast('.', "").lowercase() in OPENABLE
+
+    /** The `title` of `FOLDER/folder.json` when the file reads as a JSON object with a non-blank title. */
+    fun folderTitle(folderDir: File): String {
+        val fallback = folderDir.name
+        val f = File(folderDir, "folder.json")
+        if (!f.isFile || f.length() > 64 * 1024) return fallback
+        return runCatching { JSONObject(f.readText(Charsets.UTF_8)).optString("title", "").trim() }
+            .getOrNull()?.takeIf { it.isNotEmpty() && it != "null" } ?: fallback
+    }
+
+    /**
+     * The folders of [dir], the one with the newest file first. [asked] holds the names (`FOLDER/NAME`) that a program
+     * asked to show. A file is NEW when the person has never opened it, UPDATED when it changed after that.
+     */
+    fun scan(dir: File, seen: InboxSeen, asked: Set<String> = emptySet()): List<InboxFolder> {
+        val out = ArrayList<InboxFolder>()
+        for (d in dir.listFiles() ?: emptyArray()) {
+            if (!d.isDirectory || d.name.startsWith(".") || !ApiRouter.isSafePart(d.name)) continue
+            val files = ArrayList<InboxFile>()
+            for (f in d.listFiles() ?: emptyArray()) {
+                if (!f.isFile || f.name.startsWith(".") || !isOpenable(f.name) || !ApiRouter.isSafePart(f.name)) continue
+                val name = "${d.name}/${f.name}"
+                val mtime = f.lastModified()
+                val before = seen.get(name)
+                val mark = when {
+                    before == null -> InboxMark.NEW
+                    mtime > before -> InboxMark.UPDATED
+                    else -> InboxMark.NONE
+                }
+                files += InboxFile(name, f.name, f.length(), mtime, mark, name in asked)
+            }
+            if (files.isEmpty()) continue
+            files.sortWith(compareByDescending<InboxFile> { it.mtimeMs }.thenBy { it.name })
+            out += InboxFolder(d.name, folderTitle(d), files, files.maxOf { it.mtimeMs })
+        }
+        out.sortWith(compareByDescending<InboxFolder> { it.newestMs }.thenBy { it.name })
+        return out
+    }
+
+    /** The person opened this version of the file: the marks go away until it changes. */
+    fun markSeen(dir: File, name: String, seen: InboxSeen) {
+        val f = fileOf(dir, name) ?: return
+        seen.put(name, f.lastModified())
+    }
+
+    /** The file of an API name `FOLDER/NAME`, or null when the name is not one or there is no such file. */
+    fun fileOf(dir: File, name: String): File? {
+        if (!ApiRouter.isSafeName(name) || !name.contains('/')) return null
+        val f = File(dir, name)
+        return f.takeIf { it.isFile }
+    }
+
+    /** The API name `FOLDER/NAME` of [file] when it lies one folder deep inside [dir], else null. */
+    fun nameOf(dir: File, file: File): String? {
+        val root = dir.canonicalFile
+        val rel = runCatching { file.canonicalFile.relativeTo(root).path }.getOrNull() ?: return null
+        val name = rel.replace(File.separatorChar, '/')
+        if (name.startsWith("..") || name.count { it == '/' } != 1) return null
+        return name.takeIf { ApiRouter.isSafeName(it) }
+    }
+
+    /**
+     * Where "Save" puts the result of an edit: `FOLDER/NAME.edited.EXT` next to the source (the same name when the
+     * source already is one). The passport goes beside it as `NAME.edited.json`.
+     */
+    fun editedName(name: String): String {
+        val slash = name.lastIndexOf('/')
+        val folder = if (slash >= 0) name.substring(0, slash + 1) else ""
+        val short = name.substring(slash + 1)
+        val dot = short.lastIndexOf('.')
+        if (dot <= 0) return "$folder$short.edited"
+        val base = short.substring(0, dot)
+        val ext = short.substring(dot)
+        return if (base.endsWith(".edited")) "$folder$short" else "$folder$base.edited$ext"
+    }
+
+    /**
+     * The first `.ifc` of the folder of [name] that holds the GlobalId [guid], or null. A GlobalId stands in an IFC
+     * text between quotes; the files are read in blocks, none whole.
+     */
+    fun ifcWithGuid(dir: File, name: String, guid: String): String? {
+        if (guid.length != 22) return null
+        val folder = name.substringBefore('/', "")
+        if (folder.isEmpty() || !ApiRouter.isSafePart(folder)) return null
+        val needle = "'$guid'".toByteArray(Charsets.ISO_8859_1)
+        for (f in (File(dir, folder).listFiles() ?: emptyArray()).sortedBy { it.name }) {
+            if (f.isFile && f.name.lowercase().endsWith(".ifc") && contains(f, needle)) return "$folder/${f.name}"
+        }
+        return null
+    }
+
+    private fun contains(file: File, needle: ByteArray): Boolean = runCatching {
+        file.inputStream().use { input ->
+            val buf = ByteArray(1 shl 16)
+            var kept = 0 // bytes at the start of buf carried over from the previous block
+            var found = false
+            while (!found) {
+                val n = input.read(buf, kept, buf.size - kept)
+                if (n < 0) break
+                val end = kept + n
+                var i = 0
+                while (i + needle.size <= end && !found) {
+                    var k = 0
+                    while (k < needle.size && buf[i + k] == needle[k]) k++
+                    if (k == needle.size) found = true
+                    i++
+                }
+                if (!found) {
+                    kept = minOf(needle.size - 1, end)
+                    System.arraycopy(buf, end - kept, buf, 0, kept)
+                }
+            }
+            found
+        }
+    }.getOrDefault(false)
+}

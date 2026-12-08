@@ -35,9 +35,13 @@ class IfcEditor(val session: Long) {
     fun share(): Result<JSONObject> = request("share")
 
     /** Write the model to [path] as IFC. The library reads it back and compares entity counts and GlobalIds. */
-    fun save(path: String): Result<JSONObject> = request("save") {
+    fun save(path: String, passport: Boolean = false, appVersion: String? = null): Result<JSONObject> = request("save") {
         put("path", path)
         put("overwrite", true)
+        if (passport) {
+            put("passport", true) // the passport goes beside the file: NAME.json
+            appVersion?.let { put("app_version", it) }
+        }
     }
 
     companion object {

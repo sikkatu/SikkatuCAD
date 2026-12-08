@@ -52,6 +52,10 @@ class MeshModelTest {
         assertEquals("guid-2", m.guidOf(2))
         assertNull(m.guidOf(0))
         assertNull(m.guidOf(99))
+        // and back: the image id of a GlobalId (`show` selects by it); the background has none
+        assertEquals(2, m.idOf("guid-2"))
+        assertNull(m.idOf("none"))
+        assertNull(m.idOf(""))
     }
 
     @Test

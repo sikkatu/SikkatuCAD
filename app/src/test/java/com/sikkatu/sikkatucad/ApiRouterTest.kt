@@ -307,15 +307,50 @@ class ApiRouterTest {
         assertTrue(File(dir, "house-2/a.ifc").isFile)
     }
 
+    private fun ageDays(name: String, days: Long) {
+        File(dir, name).setLastModified(System.currentTimeMillis() - days * 24 * 3600 * 1000L - 60_000L)
+    }
+
     @Test
-    fun theSweepLeavesFoldersAlone() {
+    fun theSweepKeepsAFolderForThirtyDays() {
         put("rel/model.ifc", "x")
-        File(dir, "rel/model.ifc").setLastModified(System.currentTimeMillis() - 5 * 24 * 3600 * 1000L)
+        ageDays("rel/model.ifc", 5)
         File(dir, "loose.bin").writeText("x")
-        File(dir, "loose.bin").setLastModified(System.currentTimeMillis() - 5 * 24 * 3600 * 1000L)
+        ageDays("loose.bin", 5)
+        put("young/model.ifc", "x")
+        ageDays("young/model.ifc", 29)
         router.sweep()
-        assertFalse(File(dir, "loose.bin").exists())
+        assertFalse("a loose file goes after a day", File(dir, "loose.bin").exists())
         assertTrue(File(dir, "rel/model.ifc").exists())
+        assertTrue("29 days is not enough", File(dir, "young/model.ifc").exists())
+    }
+
+    @Test
+    fun aFolderWhoseNewestFileIsOlderThanThirtyDaysGoesWhole() {
+        put("gone/model.ifc", "x")
+        put("gone/model.edited.ifc", "x")
+        put("gone/folder.json", "{}")
+        for (n in listOf("gone/model.ifc", "gone/model.edited.ifc", "gone/folder.json")) ageDays(n, 31)
+        router.sweep()
+        assertFalse(File(dir, "gone").exists())
+    }
+
+    @Test
+    fun oneNewFileKeepsTheWholeFolder() {
+        put("live/model.ifc", "x")
+        put("live/model.edited.ifc", "x")
+        ageDays("live/model.ifc", 90)
+        router.sweep()
+        assertTrue("the old file stays with its folder", File(dir, "live/model.ifc").exists())
+        assertTrue(File(dir, "live/model.edited.ifc").exists())
+    }
+
+    @Test
+    fun anEmptyFolderGoesAtOnce() {
+        File(dir, "empty").mkdirs()
+        assertTrue(File(dir, "empty").isDirectory)
+        router.sweep()
+        assertFalse(File(dir, "empty").exists())
     }
 
     // ------------------------------------------------------------------ Intent

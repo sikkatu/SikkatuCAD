@@ -82,6 +82,9 @@ class MeshModel private constructor(
     /** GlobalId (IFC) or handle (drawing) of the element with image id [id]; null for the background. */
     fun guidOf(id: Int): String? = ids.getOrNull(id)?.takeIf { it.isNotEmpty() }
 
+    /** Image id of the element with this GlobalId (IFC) or handle (drawing); null when the model has none. */
+    fun idOf(guid: String): Int? = ids.indexOf(guid).takeIf { it > 0 }
+
     /** Rough world-space size of the model, for the status line. */
     fun extent(): FloatArray = floatArrayOf(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])
 

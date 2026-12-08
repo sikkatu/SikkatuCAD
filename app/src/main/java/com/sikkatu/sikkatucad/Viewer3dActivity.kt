@@ -35,13 +35,17 @@ import java.util.concurrent.Executors
  * copies it to the cache and opens a session of its own, so that it never depends on the session of
  * [MainActivity] (which closes it when it goes away).
  */
-class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
+class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits {
+
+    override fun hasUnsavedEdits(): Boolean = dirty
 
     private lateinit var binding: ActivityViewer3dBinding
     private val worker = Executors.newSingleThreadExecutor()
 
     @Volatile private var session = 0L
     private var tempFile: File? = null
+    /** The file when it lies in the API directory (opened in place, no copy): "Save" goes next to it. */
+    private var apiFile: File? = null
     private var loaded: Viewer3dLoader.Loaded? = null
 
     private var selectedId = 0
@@ -75,8 +79,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         binding = ActivityViewer3dBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        ForegroundTracker.install(application) // a `show` of a program reaches this screen too
         val uri = intent.data
         val title = intent.getStringExtra(EXTRA_TITLE) ?: uri?.lastPathSegment?.substringAfterLast('/') ?: ""
+        apiFile = uri?.let { SceneLoader.apiFileOf(this, it) }
         binding.titleText.text = title
         binding.statsText.text = ""
         binding.glView.listener = this
@@ -159,6 +165,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
 
     /** Worker thread: copies the file into the cache and opens a session on it. */
     private fun openSession(uri: android.net.Uri, title: String): Long {
+        apiFile?.let { f -> // an exchange file: opened where it lies, so the passport names the real file
+            val sid = CadBridge.open(f.absolutePath).getOrThrow()
+            session = sid
+            return sid
+        }
         val ext = title.substringAfterLast('.', "").lowercase(Locale.ROOT).ifEmpty { "ifc" }
         val tmp = File(cacheDir, "viewer3d_src.$ext")
         tempFile = tmp
@@ -195,6 +206,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
             applySection(binding.sectionSeek.max)
         }
         setControlsEnabled(!l.mesh.isEmpty)
+        // the element a program asked to show (`show`)
+        intent.getStringExtra(ShowRequest.EXTRA_SELECT)?.let { guid ->
+            val id = l.mesh.idOf(guid)
+            if (id != null) select(id) else showBanner(getString(R.string.inbox_missing))
+        }
     }
 
     private fun updateStats() {
@@ -565,7 +581,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
         sc.addView(tool(R.string.ed_undo) { runEdit(getString(R.string.ed_undo)) { it.undo() } })
         sc.addView(tool(R.string.ed_redo) { runEdit(getString(R.string.ed_redo)) { it.redo() } })
         sc.newGroup()
-        sc.addView(tool(R.string.ifc_save, CadUi.Look.PRIMARY) { saveIfc(ed) })
+        if (apiFile != null) sc.addView(tool(R.string.save_next, CadUi.Look.PRIMARY) { saveIfcNext(ed) })
+        sc.addView(tool(R.string.ifc_save, if (apiFile != null) CadUi.Look.NORMAL else CadUi.Look.PRIMARY) { saveIfc(ed) })
     }
 
     private fun askStorey() = askIfc(
@@ -690,6 +707,30 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener {
                     savingModel = true
                     showBanner(getString(R.string.ifc_saved_ok, reply.optInt("entities_after"), reply.optInt("guids")))
                     saveModel.launch(((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) + ".ifc")
+                }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
+            }
+        }
+    }
+
+    /**
+     * "Save" for a model that came from an exchange folder: next to the source as `NAME.edited.ifc`, with the passport
+     * `NAME.edited.json`. The source stays as it was.
+     */
+    private fun saveIfcNext(ed: IfcEditor) {
+        val dir = ApiRuntime.apiDir(this)
+        val source = apiFile?.let { ExchangeInbox.nameOf(dir, it) } ?: return
+        val name = ExchangeInbox.editedName(source)
+        val version = ApiRuntime.appVersion(this)
+        setControlsEnabled(false)
+        worker.execute {
+            val saved = ed.save(File(dir, name).absolutePath, passport = true, appVersion = version)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                saved.onSuccess {
+                    dirty = false
+                    ExchangeInbox.markSeen(dir, name, ApiRuntime.seen(this)) // the person's own file is not "new"
+                    showBanner(getString(R.string.save_next_done, name))
                 }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
             }
         }
