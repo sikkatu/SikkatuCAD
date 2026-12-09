@@ -56,7 +56,7 @@ private class LineSampleView(context: Context, private val pattern: List<Double>
         val total = pattern.sumOf { Math.abs(it) }
         // one period is about 28 dp wide: the same picture for every drawing, only the proportions of the pattern count
         val perUnit = if (total > 0.0) CadUi.dp(context, 28) / total else 1.0
-        val dashes = LinePattern.intervals(pattern, perUnit, dotPx = paint.strokeWidth, minPeriodPx = 0.0)
+        val dashes = LinePattern.intervals(pattern, perUnit, dotPx = paint.strokeWidth.toDouble(), minPeriodPx = 0.0)
         paint.pathEffect = if (dashes != null) DashPathEffect(dashes, 0f) else null
         canvas.drawLine(0f, y, width.toFloat(), y, paint)
     }
