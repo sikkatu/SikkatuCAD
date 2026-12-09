@@ -11,7 +11,7 @@ use cadbridge::scene::{Meta, Prim};
 use cadbridge::scene_emit::build_scene;
 
 fn meta() -> Meta {
-    Meta { h: "1814".into(), l: "L".into(), col: 0xFFFFFF, g: None, ty: "MTEXT".into(), lw: 25, gw: 0.0 }
+    Meta { h: "1814".into(), l: "L".into(), col: 0xFFFFFF, g: None, ty: "MTEXT".into(), lw: 25, gw: 0.0, lt: vec![], ltn: String::new(), lts: 1.0 }
 }
 
 #[test]

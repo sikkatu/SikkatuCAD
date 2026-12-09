@@ -96,6 +96,11 @@ object ButtonGlyphs {
         R.string.ed_close to g(R.drawable.ic_close, R.string.tip_close_panel),
         R.string.ed_layer_add to g(R.drawable.ic_plus, R.string.tip_layer_add),
         R.string.ed_layer_props to g(R.drawable.ic_layers, R.string.tip_layer_props),
+        R.string.ed_layer_color to g(R.drawable.ic_palette, R.string.tip_layer_color),
+        R.string.ed_layer_ltype to g(R.drawable.ic_linetype, R.string.tip_layer_ltype),
+        R.string.ed_move_numbers to g(R.drawable.ic_sliders, R.string.tip_move_numbers),
+        R.string.s0134 to g(R.drawable.ic_close, R.string.tip_cancel_action),
+        R.string.ifc_open_file to g(R.drawable.ic_folder, R.string.tip_ifc_open_file),
         R.string.ed_layer_delete to g(R.drawable.ic_trash, R.string.tip_layer_delete),
         // the 3D model (IFC)
         R.string.ifc_add_storey to g(R.drawable.ic_i_storey, R.string.tip_ifc_storey),

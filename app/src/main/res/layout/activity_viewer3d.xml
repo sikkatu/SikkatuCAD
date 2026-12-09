@@ -63,6 +63,25 @@
     </LinearLayout>
 
     <TextView
+        android:id="@+id/btnScaleCorner"
+        android:layout_width="wrap_content"
+        android:layout_height="34dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="64dp"
+        android:background="@drawable/bg_overlay_chip"
+        android:drawablePadding="6dp"
+        android:drawableStart="@drawable/ic_scale_corner"
+        android:gravity="center"
+        android:minWidth="54dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="14dp"
+        android:text="@string/ui_scale_corner"
+        android:textColor="@color/textOnDark"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <TextView
         android:id="@+id/bannerText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -103,6 +122,14 @@
             android:textColor="@color/textOnDark"
             android:textSize="14sp" />
     </LinearLayout>
+
+    <com.sikkatu.sikkatucad.ScaleCornerView
+        android:id="@+id/scaleCorner"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="6dp"
+        android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/bottomArea"
@@ -227,6 +254,12 @@
             android:paddingTop="6dp"
             android:paddingEnd="8dp"
             android:paddingBottom="6dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFiles"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/action_file"
+                app:icon="@drawable/ic_folder" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnFit"

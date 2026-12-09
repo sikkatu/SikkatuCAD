@@ -23,6 +23,14 @@ pub struct Meta {
     pub lw: i16,
     /// Geometric width in drawing units (a polyline with a width), 0 = a plain line.
     pub gw: f64,
+    /// The linetype pattern in drawing units (positive dash, negative gap, zero dot), already scaled by LTSCALE and the
+    /// entity's own scale; empty = a solid line. While the scene is built it is empty: `scene_emit::resolve_line_types`
+    /// fills it from [`Meta::ltn`] and [`Meta::lts`].
+    pub lt: Vec<f64>,
+    /// The linetype name the entity says ("" and "ByLayer" take the layer's, "ByBlock" the insert's). Not written out.
+    pub ltn: String,
+    /// The linetype scale of the entity itself. Not written out.
+    pub lts: f64,
 }
 
 /// The weight of a line that says nothing (0.25 mm). A primitive with this weight carries no `lw` key.
@@ -49,6 +57,9 @@ fn meta_json(m: &Meta) -> Value {
     }
     if m.gw > 0.0 {
         v["gw"] = json!(m.gw);
+    }
+    if !m.lt.is_empty() {
+        v["lt"] = json!(m.lt);
     }
     v
 }

@@ -3,6 +3,62 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## 1.3.1
+
+### Drawings (DXF / DWG)
+
+- **Colour and linetype** of the selected object (and of a layer) are chosen from a colour palette and from a list of
+  linetypes with a sample line each; both are drawn on the canvas, so a change is seen at once. The colours a DWG
+  carries itself are shown, in a shade that stays readable on the canvas. A standard linetype that the drawing does not
+  have yet (DASHED, HIDDEN, CENTER, PHANTOM, DOT, DASHDOT, DIVIDE, BORDER and their sizes) is added to it when picked.
+- **Line weights** are drawn (button "Line weights" in the View panel, on by default).
+- **Move by finger**: drag the selected object (a ghost shows where it goes, snapping works), or tap the start and the
+  end; "Numbers" keeps the exact input and "Cancel" leaves the mode.
+- **Scale corner**: what one and two cells of the grid are in mm, cm or m. A button at the top left shows or hides it;
+  the choice is remembered. The grid now follows the zoom (a round step, anchored at the origin of the drawing).
+- **Measuring**: the numbers of distance, angle and area were shown as 0.00; fixed. The buttons of the lower row are no
+  longer cut off. The automatic dimension label says "Height".
+
+### IFC models
+
+- **Viewer panels**: Files (open a file, recent files; a drawing opens on the main screen), Settings and Texts.
+- **Texts of an IFC model** can be extracted, translated and applied (names, descriptions, text values of single
+  properties); a copy with the translation can be saved; the edit can be undone.
+- **Move by finger**: carry an element over the horizontal plane through its centre, or tap where it should stand; the
+  shift in metres is shown live. The scale corner works in 3D too (at the orbit target).
+- **The view and the selection stay after an edit** (they were reset after every edit); after "Copy" the copy is
+  selected. A wall that is deleted leaves its windows and doors in place, and the message says how many.
+- **Switching to another app and back** (the taskbar icon of the app included) keeps the model with its unsaved edits,
+  the camera, the selected element and the section. If the system unloads the whole app from memory, the model is read
+  from the file again and the screen says that the unsaved edits are lost.
+- The "agent view" dialog can show the view the way the screen sees the model.
+
+### Interface
+
+- The language chosen in Settings applies to all screens (the 3D viewer, the Inbox and the API screen too); messages of
+  the core are shown in Russian and Chinese (the most frequent ones with exact wording).
+- The README in the app is made from `README.md`, `README.ru.md` and `README.zh.md`; the Inbox and the API screen have a
+  header with "Back".
+
+### Local API and library
+
+- New: the operation `linetypes`; the key `lt` of every primitive of the scene; `lineweights` of `view`; `extract_texts`
+  and `apply_texts` for IFC; `orphaned_fillings` in the reply of `delete`. `set_linetype`, `add_layer` and
+  `set_layer_props` add a standard linetype to the drawing when it is named.
+- Fixed: `measure_points` was unknown through the session entry of the library.
+- Details: [docs/API.md](docs/API.md).
+
+### Known limits
+
+- Moving in 3D has no ghost, only the live shift; the scale corner in 3D takes the unit of the model for a metre and is
+  exact only at the plane of the orbit target.
+- After the app is started again by the launcher, a 3D view that was opened by "show" with highlight or isolate comes
+  back with the whole model.
+- The 3D viewer still works on a copy and does not watch the file on disk; most messages of the core have a translation
+  only by their code word.
+- The yellow automatic dimension label can overlap its neighbours; the 3D viewer may close after returning from the list
+  of recent files (cause not found).
+
 ## 1.3.0
 
 ### Drawings (DXF / DWG)

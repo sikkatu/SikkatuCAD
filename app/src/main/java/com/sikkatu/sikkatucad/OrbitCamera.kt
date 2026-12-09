@@ -3,6 +3,7 @@
 
 package com.sikkatu.sikkatucad
 
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -177,6 +178,30 @@ class OrbitCamera {
     }
 
     /**
+     * Where the ray through the pixel ([xPx], [yPx]) meets the horizontal plane at height [z] (centre-relative, like every
+     * coordinate here), as `[x, y]`. Null when the ray runs level with the plane or the plane is behind the camera.
+     * The inverse of [project] on that plane; the 3D viewer uses it to carry an element with a finger.
+     */
+    fun hitHorizontalPlane(xPx: Float, yPx: Float, widthPx: Int, heightPx: Int, z: Double): DoubleArray? {
+        if (widthPx <= 0 || heightPx <= 0) return null
+        val b = basis()
+        val e = eye()
+        val k = tan(Math.toRadians(fovDeg) * 0.5)
+        val aspect = widthPx.toDouble() / heightPx
+        val nx = (xPx.toDouble() / widthPx - 0.5) * 2.0
+        val ny = (0.5 - yPx.toDouble() / heightPx) * 2.0
+        val rx = nx * k * aspect
+        val ry = ny * k
+        val dx = b[6] + b[0] * rx + b[3] * ry
+        val dy = b[7] + b[1] * rx + b[4] * ry
+        val dz = b[8] + b[2] * rx + b[5] * ry
+        if (abs(dz) < 1e-9) return null
+        val t = (z - e[2]) / dz
+        if (!(t > 0.0)) return null
+        return doubleArrayOf(e[0] + t * dx, e[1] + t * dy)
+    }
+
+    /**
      * World (centre-relative) point -> pixel `(x, y, depth)`, y downwards, pixel centres at +0.5;
      * the pixel convention of the Rust `Projector`. `null` behind the camera. Used by the tests
      * and by anything that needs to place a label on the model.
@@ -198,6 +223,24 @@ class OrbitCamera {
         return doubleArrayOf((nx * 0.5 + 0.5) * widthPx, (0.5 - ny * 0.5) * heightPx, cf)
     }
 
+    /** Where the camera stands, in world coordinates, so that it survives a new model (a rebuild after an edit). */
+    fun pose(centre: DoubleArray): CameraPose =
+        CameraPose(targetX + centre[0], targetY + centre[1], targetZ + centre[2], azimuthDeg, elevationDeg, distance)
+
+    /**
+     * Puts the camera back where [p] says, for a model whose centre is [centre]. The box of the model has to be set
+     * first ([fitBox]): the limits of the target and of the distance follow it, so a pose from an older, larger or
+     * smaller model never leaves the camera lost.
+     */
+    fun restore(p: CameraPose, centre: DoubleArray) {
+        val limit = 1.5 * sceneRadius
+        targetX = (p.targetX - centre[0]).coerceIn(homeX - limit, homeX + limit)
+        targetY = (p.targetY - centre[1]).coerceIn(homeY - limit, homeY + limit)
+        targetZ = (p.targetZ - centre[2]).coerceIn(homeZ - limit, homeZ + limit)
+        setAngles(p.azimuthDeg, p.elevationDeg)
+        distance = p.distance.coerceIn(sceneRadius * MIN_DISTANCE_RATIO, sceneRadius * MAX_DISTANCE_RATIO)
+    }
+
     companion object {
         const val DEFAULT_AZIMUTH = 45.0
         const val DEFAULT_ELEVATION = 30.0
@@ -209,3 +252,13 @@ class OrbitCamera {
         const val MIN_RADIUS = 0.05
     }
 }
+
+/** A camera in world coordinates (the model centre added back): the target and the angles and distance of the orbit. */
+class CameraPose(
+    val targetX: Double,
+    val targetY: Double,
+    val targetZ: Double,
+    val azimuthDeg: Double,
+    val elevationDeg: Double,
+    val distance: Double,
+)

@@ -4,6 +4,9 @@
 package com.sikkatu.sikkatucad
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
@@ -54,6 +57,21 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** What a `show` asked to highlight or isolate; part of the mesh, so every reload passes it (until "whole model"). */
     @Volatile private var viewFilter = ViewFilter.NONE
 
+    /** The file this viewer shows, as text: the name [ViewerMemory] knows it by. */
+    private var uriText: String? = null
+
+    /** The user leaves (Back, the arrow, another file): the session is closed, not parked for a viewer that comes back. */
+    private var leaving = false
+
+    /** The camera at the last pause: what a viewer that comes back (see [ViewerMemory]) puts back. */
+    private var camSnap: CameraPose? = null
+
+    /** The view that the system closed and that this viewer replaces: put back once the model is on screen. */
+    private var restore: ViewerMemory.ViewState? = null
+
+    /** The revision of an adopted session: without it the first poll would take the old edits for an agent's change. */
+    private var adoptedRev: Long? = null
+
     private var selectedId = 0
     /** The selected element is pinned in the SIKKATU project (`SKT_Element.locked`): the editor warns before a change. */
     private var selectedLocked = false
@@ -92,7 +110,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
         ForegroundTracker.install(application) // a `show` of a program reaches this screen too
         val uri = intent.data
+        uriText = uri?.toString()
+        ViewerMemory.releaser = { p -> closeParked(p) }
         val title = intent.getStringExtra(EXTRA_TITLE) ?: uri?.lastPathSegment?.substringAfterLast('/') ?: ""
+        // Restored by the system after the process was killed: the memory of the process is empty, so this viewer
+        // makes itself known again (it can then be parked, and a start by the launcher brings it back).
+        if (savedInstanceState != null && uriText != null && ViewerMemory.toReopen(true) == null) {
+            ViewerMemory.opened(uriText!!, title)
+        }
         apiFile = uri?.let { SceneLoader.apiFileOf(this, it) }
         binding.titleText.text = title
         binding.statsText.text = ""
@@ -120,9 +145,20 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.btnTexts.setOnClickListener { togglePanel(PanelKind.TEXTS) }
         CadUi.tip(binding.btnSettings, getString(R.string.tip_nav_settings))
         binding.btnSettings.setOnClickListener { togglePanel(PanelKind.SETTINGS) }
+        CadUi.tip(binding.btnFiles, getString(R.string.tip_bar_files))
+        binding.btnFiles.setOnClickListener { togglePanel(PanelKind.FILES) }
+        CadUi.tip(binding.btnScaleCorner, getString(R.string.tip_scale_corner))
+        binding.btnScaleCorner.setOnClickListener {
+            ScaleCornerPrefs.set(this, !ScaleCornerPrefs.isOn(this))
+            applyScaleCornerState()
+        }
+        // the model is in metres: the corner shows what one and two cells of its scale are worth at the orbit target
+        binding.glView.onScale = { pxPerMetre -> binding.scaleCorner.update(ScaleBar.cell(pxPerMetre, 1000.0)) }
+        applyScaleCornerState()
         binding.panelClose.setOnClickListener { hideEditPanel() }
         binding.bottomArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (binding.sidePanel.visibility == View.VISIBLE) layoutEditPanel()
+            layoutScaleCorner()
         }
         binding.btnCloseProps.setOnClickListener { clearSelection() }
         binding.sectionSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -136,6 +172,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         })
         onBackPressedDispatcher.addCallback(this) {
             when {
+                binding.glView.isMoving -> endFingerMove()
                 binding.sidePanel.visibility == View.VISIBLE -> hideEditPanel()
                 binding.propertyPanel.visibility == View.VISIBLE -> clearSelection()
                 else -> leave()
@@ -148,9 +185,20 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             fail(getString(R.string.viewer_no_source))
             return
         }
+        // The system closed the viewer of this very file (the launcher started the main screen again, or the screen was
+        // recreated): its session, with the edits that were not saved yet, the view and the selection come back.
+        val parked = uriText?.let { ViewerMemory.takeParked(it) }
+        restore = parked?.state ?: savedInstanceState?.let { readViewState(it) }
+        if (parked != null) {
+            dirty = parked.dirty
+            adoptedRev = parked.rev
+        } else if (savedInstanceState?.getBoolean(STATE_DIRTY) == true) {
+            // the process was killed: the session is gone, the model is read from the file again
+            binding.root.post { showBanner(getString(R.string.viewer_edits_lost)) }
+        }
         worker.execute {
             val result = runCatching {
-                val sid = openSession(uri, title)
+                val sid = if (parked != null) adoptSession(parked) else openSession(uri, title)
                 Viewer3dLoader.load(sid, viewFilter).getOrThrow()
             }
             runOnUiThread { if (!isDestroyed) onLoaded(result) }
@@ -163,24 +211,67 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     override fun onPause() {
+        // the camera belongs to the GL thread, which answers before it pauses
+        loaded?.let { l -> binding.glView.cameraPose(l.mesh.centre) { camSnap = it } }
         binding.glView.onPause()
         super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        writeViewState(outState, viewState())
+        outState.putBoolean(STATE_DIRTY, dirty)
+    }
+
+    /** What the viewer shows apart from the model: the camera, the selected element and the section. */
+    private fun viewState() = ViewerMemory.ViewState(
+        camSnap,
+        selectedGuid(),
+        if (binding.sectionBar.visibility == View.VISIBLE) binding.sectionSeek.progress else -1,
+    )
+
+    private fun writeViewState(b: Bundle, st: ViewerMemory.ViewState) {
+        st.pose?.let {
+            b.putDoubleArray(STATE_POSE, doubleArrayOf(it.targetX, it.targetY, it.targetZ, it.azimuthDeg, it.elevationDeg, it.distance))
+        }
+        st.selectedGuid?.let { b.putString(STATE_SELECTED, it) }
+        b.putInt(STATE_SECTION, st.sectionProgress)
+    }
+
+    private fun readViewState(b: Bundle): ViewerMemory.ViewState {
+        val a = b.getDoubleArray(STATE_POSE)
+        val pose = if (a != null && a.size == 6) CameraPose(a[0], a[1], a[2], a[3], a[4], a[5]) else null
+        return ViewerMemory.ViewState(pose, b.getString(STATE_SELECTED), b.getInt(STATE_SECTION, -1))
     }
 
     override fun onDestroy() {
         super.onDestroy()
         pollHandler.removeCallbacks(pollAgent)
-        // Closed on the worker, behind anything still running with the session.
         val sid = session
         val tmp = tempFile
-        worker.execute {
-            if (sid > 0L) CadBridge.close(sid)
-            tmp?.delete()
+        // Closed by the system, not by the user (the launcher started the main screen again, the screen is made anew):
+        // the session stays open with its edits for the viewer that comes back (see ViewerMemory).
+        val uri = uriText
+        val parked = sid > 0L && uri != null && !leaving && !isChangingConfigurations &&
+            ViewerMemory.park(ViewerMemory.Parked(uri, sid, tmp?.absolutePath, lastRev, dirty, viewState()))
+        if (!parked) {
+            // Closed on the worker, behind anything still running with the session.
+            worker.execute {
+                if (sid > 0L) CadBridge.close(sid)
+                tmp?.delete()
+            }
         }
         worker.shutdown()
     }
 
     // ------------------------------------------------------------------ loading
+
+    /** Worker thread: the session that a viewer closed by the system left open (edits and all). */
+    private fun adoptSession(p: ViewerMemory.Parked): Long {
+        session = p.session
+        tempFile = p.tempPath?.let { File(it) }
+        return p.session
+    }
 
     /** Worker thread: copies the file into the cache and opens a session on it. */
     private fun openSession(uri: android.net.Uri, title: String): Long {
@@ -208,6 +299,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         loaded = l
         if (l.kind == "ifc") attachEditor()
+        adoptedRev?.let { lastRev = it; adoptedRev = null }
         binding.glView.setModel(l.mesh)
         binding.btnFitAll.visibility = if (l.mesh.hasOutliers) View.VISIBLE else View.GONE
         binding.btnShowAll.visibility = if (viewFilter.isEmpty) View.GONE else View.VISIBLE
@@ -232,6 +324,15 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val id = l.mesh.idOf(guid)
             if (id != null) select(id) else showBanner(getString(R.string.inbox_missing))
         }
+        restore?.let { st ->
+            restore = null
+            st.pose?.let { binding.glView.restoreCamera(it, l.mesh.centre) }
+            if (binding.sectionBar.visibility == View.VISIBLE && st.sectionProgress in 0..binding.sectionSeek.max) {
+                binding.sectionSeek.progress = st.sectionProgress
+                applySection(st.sectionProgress)
+            }
+            st.selectedGuid?.let { g -> l.mesh.idOf(g)?.let { select(it) } }
+        }
     }
 
     private fun updateStats() {
@@ -250,6 +351,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun leave() = guardLeave { leaveNow() }
 
     private fun leaveNow() {
+        leaving = true
         ViewerMemory.closedByUser()
         finish()
     }
@@ -450,15 +552,18 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     /** A model (rebuilt after an edit) replaces the one on the screen. */
-    private fun applyEdited(l: Viewer3dLoader.Loaded) {
+    private fun applyEdited(l: Viewer3dLoader.Loaded, keepView: Boolean = true) {
+        val keep = selectedGuid() // asked of the model on the screen, before it is replaced
         loaded = l
         clearSelection()
-        binding.glView.setModel(l.mesh)
+        binding.glView.setModel(l.mesh, keepView)
         updateStats()
         sectionLoWorld = l.mesh.centre[2] + l.mesh.lo[2]
         sectionHiWorld = l.mesh.centre[2] + l.mesh.hi[2]
         applySection(binding.sectionSeek.progress)
         setControlsEnabled(!l.mesh.isEmpty)
+        // the same element stays selected (with its new properties) unless the edit removed it
+        keep?.let { g -> l.mesh.idOf(g)?.let { select(it) } }
     }
 
     private fun runEdit(label: String, block: (IfcEditor) -> Result<JSONObject>) {
@@ -467,9 +572,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         worker.execute {
             // The windows and doors that a deleted wall leaves without a wall (`orphaned_fillings`).
             var orphans = 0
+            var newGuid: String? = null // the element an edit made (a copy, a wall ...): it is selected, so the person sees it
             val outcome = block(ed).mapCatching { reply ->
                 lastRev = reply.optLong("rev", lastRev)
                 orphans = reply.optJSONArray("orphaned_fillings")?.length() ?: 0
+                newGuid = reply.optString("new_guid").ifEmpty { null }
                 Viewer3dLoader.load(session, viewFilter).getOrThrow() to (reply.optJSONArray("warnings")?.length() ?: 0)
             }
             runOnUiThread {
@@ -478,6 +585,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     dirty = true
                     textsOutOfDate()
                     applyEdited(model)
+                    newGuid?.let { g -> model.mesh.idOf(g)?.let { select(it) } }
                     showBanner(
                         when {
                             orphans > 0 -> getString(R.string.ifc_done_orphans, label, orphans)
@@ -507,7 +615,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 fresh.onSuccess { model ->
-                    applyEdited(model)
+                    applyEdited(model, keepView = false)
                     keep?.let { g -> model.mesh.idOf(g)?.let { select(it) } }
                 }.onFailure {
                     setControlsEnabled(loaded?.mesh?.isEmpty == false)
@@ -548,7 +656,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     // the buttons are small ovals in framed groups (see SideColumn), the forms are dialogs.
 
     private fun showEditPanel(kind: PanelKind = PanelKind.EDIT) {
-        if (kind != PanelKind.SETTINGS && ifcEditor == null) return
+        if (kind != PanelKind.SETTINGS && kind != PanelKind.FILES && ifcEditor == null) return
         panelKind = kind
         renderSidePanel()
         layoutEditPanel()
@@ -624,7 +732,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             sc.addView(tool(R.string.ifc_move_normal) { guarded { askAcross(guid) } })
 
             sc.newGroup()
-            sc.addView(tool(R.string.ed_move) { guarded { askMove(guid) } })
+            sc.addView(tool(R.string.ed_move) { guarded { startFingerMove(guid) } })
             sc.addView(tool(R.string.ed_rotate) { guarded { askRotate(guid) } })
             sc.addView(tool(R.string.ifc_clone) { guarded { askClone(guid) } })
             sc.addView(tool(R.string.ifc_set_name) { guarded { askRename(guid) } })
@@ -645,7 +753,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     // ------------------------------------------------------------------ side panels: edit, texts, settings
 
-    private enum class PanelKind { EDIT, TEXTS, SETTINGS }
+    private enum class PanelKind { EDIT, TEXTS, SETTINGS, FILES }
 
     private var panelKind = PanelKind.EDIT
 
@@ -670,7 +778,156 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 binding.sideTitle.setText(R.string.action_settings)
                 renderSettingsPanel()
             }
+            PanelKind.FILES -> {
+                binding.sideTitle.setText(R.string.action_file)
+                renderFilesPanel()
+            }
         }
+    }
+
+    // ------------------------------------------------------------------ files: open another file
+
+    private val openDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) guardLeave { openOther(uri, stored = false) }
+    }
+
+    /** Open a file, and the files opened lately (the same list as the main screen keeps). Saving stays in the edit panel. */
+    private fun renderFilesPanel() {
+        val sc = binding.sideContent
+        sc.removeAllViews()
+        sc.newGroup()
+        sc.addView(
+            CadUi.pill(this, getString(R.string.ifc_open_file), CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.ifc_open_file)) {
+                openDocument.launch(arrayOf("*/*"))
+            }
+        )
+        val here = intent.data?.toString()
+        val recents = FileLibraryStore(this).getRecentFiles().filter { it.uri != here }.take(MAX_RECENT_ROWS)
+        if (recents.isEmpty()) return
+        sc.newGroup()
+        recents.forEach { ref ->
+            sc.addView(
+                CadUi.pill(this, ref.name, CadUi.Look.NORMAL, Glyph(R.drawable.ic_history, R.string.tip_open_file)) {
+                    guardLeave { openOther(Uri.parse(ref.uri), stored = true, name = ref.name) }
+                }
+            )
+        }
+    }
+
+    /**
+     * Opens [uri] in place of this model: an IFC in a viewer of its own (this one closes), a drawing on the main screen.
+     * [stored]: the file is one of the recent ones, the main screen opens it as it opens them (no new import).
+     */
+    private fun openOther(uri: Uri, stored: Boolean, name: String? = null) {
+        val title = name ?: displayName(uri)
+        leaving = true // this viewer is replaced by the user's choice: its session is closed, not kept for a return
+        hideEditPanel()
+        if (title.substringAfterLast('.', "").equals("ifc", ignoreCase = true)) {
+            if (!stored) {
+                runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                FileLibraryStore(this).addRecentFile(uri, title)
+            }
+            ViewerMemory.opened(uri.toString(), title)
+            startActivity(
+                Intent(this, Viewer3dActivity::class.java)
+                    .setData(uri)
+                    .putExtra(EXTRA_TITLE, title)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            )
+        } else {
+            ViewerMemory.closedByUser()
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .setAction(Intent.ACTION_VIEW)
+                    .setData(uri)
+                    .putExtra(MainActivity.EXTRA_OPEN_STORED, stored)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            )
+        }
+        finish()
+    }
+
+    private fun displayName(uri: Uri): String {
+        if (uri.scheme == "content") {
+            runCatching {
+                contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (c.moveToFirst() && i >= 0) c.getString(i)?.let { return it }
+                }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: ""
+    }
+
+    // ------------------------------------------------------------------ the scale corner
+
+    private fun applyScaleCornerState() {
+        val on = ScaleCornerPrefs.isOn(this)
+        binding.btnScaleCorner.alpha = if (on) 1f else 0.55f
+        binding.scaleCorner.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    /** The corner stands just above the bars at the bottom, whatever their height. */
+    private fun layoutScaleCorner() {
+        val lp = binding.scaleCorner.layoutParams as android.widget.FrameLayout.LayoutParams
+        val want = binding.bottomArea.height + dp(6)
+        if (lp.bottomMargin != want) {
+            lp.bottomMargin = want
+            binding.scaleCorner.layoutParams = lp
+        }
+    }
+
+    // ------------------------------------------------------------------ move with a finger
+
+    private var moveBar: MoveBar? = null
+
+    /**
+     * "Move" of the selected element: one finger carries it on the horizontal plane through its middle, or a tap puts
+     * its middle at the tapped point; the camera keeps two fingers. The shift shows while the finger is down and the
+     * model is changed when it is lifted. Up and down stays with the numbers form (the bar's button).
+     */
+    private fun startFingerMove(guid: String) {
+        val element = loaded?.mesh?.element(selectedId)
+        if (element == null) {
+            askMove(guid)
+            return
+        }
+        val cx = 0.5 * (element.lo[0] + element.hi[0])
+        val cy = 0.5 * (element.lo[1] + element.hi[1])
+        val cz = 0.5 * (element.lo[2] + element.hi[2])
+        hideEditPanel()
+        val bar = moveBar ?: MoveBar(
+            this, binding.root as android.widget.FrameLayout,
+            onCancel = { endFingerMove() },
+            onNumbers = { endFingerMove(); askMove(guid) },
+        ).also { moveBar = it }
+        binding.glView.startMove(object : GlSceneView.MoveListener {
+            override fun planeZ(): Double = cz.toDouble()
+
+            override fun centreXY(): DoubleArray = doubleArrayOf(cx.toDouble(), cy.toDouble())
+
+            override fun onMoveProgress(dx: Double, dy: Double) {
+                if (dx == 0.0 && dy == 0.0) {
+                    binding.bannerText.visibility = View.GONE
+                } else {
+                    showBanner(getString(R.string.ifc_move_progress, ScaleBar.format(dx), ScaleBar.format(dy)))
+                }
+            }
+
+            override fun onMoveBy(dx: Double, dy: Double) {
+                endFingerMove()
+                if (dx == 0.0 && dy == 0.0) return
+                val p = JSONObject().put("dx", dx).put("dy", dy).put("dz", 0.0)
+                runEdit(getString(R.string.ed_move)) { it.edit(guid, "move", p) }
+            }
+        })
+        bar.show(binding.bottomArea.height + dp(12))
+    }
+
+    private fun endFingerMove() {
+        binding.glView.stopMove()
+        moveBar?.hide()
+        binding.bannerText.visibility = View.GONE
     }
 
     /** The same Settings as the drawing screen: the language, the inbox, the API for agents, the README and the links. */
@@ -1155,9 +1412,21 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     companion object {
         const val EXTRA_TITLE = "com.sikkatu.sikkatucad.viewer3d.TITLE"
+        private const val STATE_POSE = "viewer3d.pose"
+        private const val STATE_SELECTED = "viewer3d.selected"
+        private const val STATE_SECTION = "viewer3d.section"
+        private const val STATE_DIRTY = "viewer3d.dirty"
+
+        /** A parked session nobody took: closed off the UI thread (the file copy stays: the next viewer writes over it). */
+        private fun closeParked(p: ViewerMemory.Parked) {
+            Thread { CadBridge.close(p.session) }.start()
+        }
         private const val BENCH_MS = 5000L
 
         /** Rows of texts drawn in the panel; the translation file and the copies hold all of them. */
         private const val MAX_TEXT_ROWS = 300
+
+        /** Recent files shown in the Files panel. */
+        private const val MAX_RECENT_ROWS = 8
     }
 }

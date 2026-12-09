@@ -329,10 +329,18 @@ class DxfCanvasView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
-        drawGrid(canvas)
-        val doc = document ?: return
+        val doc = document
+        if (doc == null) {
+            drawFixedGrid(canvas)
+            scaleCorner?.update(null)
+            return
+        }
         val viewBounds = activeBounds(doc)
         val baseScale = baseScale(viewBounds)
+        val cell = ScaleBar.cell(baseScale * zoom, ScaleBar.mmPerUnit(doc.units))
+        drawGrid(canvas, cell, viewBounds, baseScale)
+        scaleCorner?.update(cell)
+        drawSelectionHalo(canvas, viewBounds, baseScale)
         doc.entities.forEach { entity ->
             if (isLayerHidden(entity.layer)) {
                 return@forEach
@@ -341,26 +349,16 @@ class DxfCanvasView @JvmOverloads constructor(
                 is DxfLine -> {
                     val a = mapPoint(entity.start, viewBounds, baseScale)
                     val b = mapPoint(entity.end, viewBounds, baseScale)
-                        canvas.drawLine(a.first, a.second, b.first, b.second, paintFor(entity.layer, entity.lineWeight))
+                        canvas.drawLine(a.first, a.second, b.first, b.second, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
                 }
 
                 is DxfPolyline -> {
-                    val paint = paintFor(entity.layer, entity.lineWeight, entity.geomWidth, baseScale * zoom)
-                    for (index in 0 until entity.points.lastIndex) {
-                        val a = mapPoint(entity.points[index], viewBounds, baseScale)
-                        val b = mapPoint(entity.points[index + 1], viewBounds, baseScale)
-                            canvas.drawLine(a.first, a.second, b.first, b.second, paint)
-                    }
-                    if (entity.closed && entity.points.size > 2) {
-                        val a = mapPoint(entity.points.first(), viewBounds, baseScale)
-                        val b = mapPoint(entity.points.last(), viewBounds, baseScale)
-                            canvas.drawLine(a.first, a.second, b.first, b.second, paint)
-                    }
+                    drawPolylineEntity(canvas, entity, viewBounds, baseScale)
                 }
 
                 is DxfCircle -> {
                     val center = mapPoint(entity.center, viewBounds, baseScale)
-                    canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintFor(entity.layer, entity.lineWeight))
+                    canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
                 }
 
                 is DxfArc -> {
@@ -375,7 +373,7 @@ class DxfCanvasView @JvmOverloads constructor(
                     )
                     val screenStart = cadAngleToCanvasAngle(entity.startAngle)
                     val screenSweep = cadSweepToCanvasSweep(sweep)
-                    canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity.layer, entity.lineWeight))
+                    canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
                 }
 
                 is DxfText -> {
@@ -386,7 +384,7 @@ class DxfCanvasView @JvmOverloads constructor(
                         max(18f, (entity.height * baseScale * zoom * 0.45f).toFloat())
                     }
                     textPaint.textSize = size
-                    textPaint.color = textColorForLayer(entity.layer)
+                    textPaint.color = EntityColors.display(entity.color) ?: textColorForLayer(entity.layer)
                     drawOrientedText(canvas, entity, p.first, p.second)
                 }
                 // Spec 5.3.5: DxfPoint — 6px cross; DxfFace — XY polygon,
@@ -448,6 +446,7 @@ class DxfCanvasView @JvmOverloads constructor(
         drawDimensionOverlay(canvas, viewBounds, baseScale)
         drawMeasureOverlay(canvas, viewBounds, baseScale)
         drawToolOverlay(canvas, viewBounds, baseScale)
+        drawMoveGhost(canvas, viewBounds, baseScale)
     }
 
     private fun isPdfTextEntity(document: DxfDocument, entity: DxfText): Boolean {
@@ -457,6 +456,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         drawTool?.let { return handleDrawTouch(it, event) }
+        moveListener?.let { return handleMoveTouch(it, event) }
         scaleDetector.onTouchEvent(event)
         gestureDetector.onTouchEvent(event)
         when (event.actionMasked) {
@@ -777,7 +777,8 @@ class DxfCanvasView @JvmOverloads constructor(
         panY = 0f
     }
 
-    private fun drawGrid(canvas: Canvas) {
+    /** The grid of an empty sheet: a plain 64 px net. */
+    private fun drawFixedGrid(canvas: Canvas) {
         val step = 64
         var x = 0
         while (x <= width) {
@@ -788,6 +789,38 @@ class DxfCanvasView @JvmOverloads constructor(
         while (y <= height) {
             canvas.drawLine(0f, y.toFloat(), width.toFloat(), y.toFloat(), gridPaint)
             y += step
+        }
+    }
+
+    /**
+     * The grid of a drawing: lines at whole multiples of the cell (see [ScaleBar.cell]) from the origin of the drawing,
+     * so the grid stays under the drawing when it is moved and has a size that can be read off the scale corner.
+     */
+    private fun drawGrid(canvas: Canvas, cell: ScaleBar.Cell?, bounds: RectBounds, baseScale: Double) {
+        if (cell == null || cell.stepPx < 4.0) {
+            drawFixedGrid(canvas)
+            return
+        }
+        val s = baseScale * zoom
+        val scaledWidth = bounds.width * s
+        val scaledHeight = bounds.height * s
+        val offsetX = ((width - scaledWidth) / 2.0).coerceAtLeast(32.0)
+        val offsetY = ((height - scaledHeight) / 2.0).coerceAtLeast(32.0)
+        // the screen position of the drawing origin (see mapPoint)
+        val originX = offsetX + panX - bounds.minX * s
+        val originY = height - offsetY + panY + bounds.minY * s
+        val stepPx = cell.stepPx
+        var k = Math.ceil(-originX / stepPx)
+        while (originX + k * stepPx <= width) {
+            val x = (originX + k * stepPx).toFloat()
+            canvas.drawLine(x, 0f, x, height.toFloat(), gridPaint)
+            k += 1.0
+        }
+        k = Math.ceil((originY - height) / stepPx)
+        while (originY - k * stepPx >= 0.0) {
+            val y = (originY - k * stepPx).toFloat()
+            canvas.drawLine(0f, y, width.toFloat(), y, gridPaint)
+            k += 1.0
         }
     }
 
@@ -837,24 +870,14 @@ class DxfCanvasView @JvmOverloads constructor(
             is DxfLine -> {
                 val a = mapPoint(entity.start, bounds, baseScale)
                 val b = mapPoint(entity.end, bounds, baseScale)
-                canvas.drawLine(a.first, a.second, b.first, b.second, paintFor(entity.layer, entity.lineWeight))
+                canvas.drawLine(a.first, a.second, b.first, b.second, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
             }
             is DxfPolyline -> {
-                val paint = paintFor(entity.layer, entity.lineWeight, entity.geomWidth, baseScale * zoom)
-                for (index in 0 until entity.points.lastIndex) {
-                    val a = mapPoint(entity.points[index], bounds, baseScale)
-                    val b = mapPoint(entity.points[index + 1], bounds, baseScale)
-                    canvas.drawLine(a.first, a.second, b.first, b.second, paint)
-                }
-                if (entity.closed && entity.points.size > 2) {
-                    val a = mapPoint(entity.points.first(), bounds, baseScale)
-                    val b = mapPoint(entity.points.last(), bounds, baseScale)
-                    canvas.drawLine(a.first, a.second, b.first, b.second, paint)
-                }
+                drawPolylineEntity(canvas, entity, bounds, baseScale)
             }
             is DxfCircle -> {
                 val center = mapPoint(entity.center, bounds, baseScale)
-                canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintFor(entity.layer, entity.lineWeight))
+                canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
             }
             is DxfArc -> {
                 val center = mapPoint(entity.center, bounds, baseScale)
@@ -867,13 +890,13 @@ class DxfCanvasView @JvmOverloads constructor(
                 )
                 val screenStart = cadAngleToCanvasAngle(entity.startAngle)
                 val screenSweep = cadSweepToCanvasSweep(normalizeSweep(entity.startAngle, entity.endAngle))
-                canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity.layer, entity.lineWeight))
+                canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
             }
             is DxfText -> {
                 val p = mapPoint(entity.position, bounds, baseScale)
                 val size = max(18f, (entity.height * baseScale * zoom * 0.45f).toFloat())
                 textPaint.textSize = size
-                textPaint.color = textColorForLayer(entity.layer)
+                textPaint.color = EntityColors.display(entity.color) ?: textColorForLayer(entity.layer)
                 drawOrientedText(canvas, entity, p.first, p.second)
             }
             // Spec 5.3.5: DxfPoint/DxfFace render only in onDraw; this is the
@@ -921,6 +944,171 @@ class DxfCanvasView @JvmOverloads constructor(
             }
         }
 
+    /** The scale corner of this canvas: it is told the cell of the grid at every draw. Null when there is none. */
+    var scaleCorner: ScaleCornerView? = null
+
+    // ---- carrying the picked object with a finger
+
+    /** What the canvas tells while the move mode is on. */
+    interface MoveListener {
+        /** The picked object was carried by ([dx], [dy]) drawing units, by a drag or by two taps (from, to). */
+        fun onMoveBy(dx: Double, dy: Double)
+    }
+
+    private var moveListener: MoveListener? = null
+    /** Where the drag began (a drag carries from there). */
+    private var moveFrom: Point2? = null
+    /** Where the finger is while it drags; both points are snapped to the drawing like the measuring points are. */
+    private var moveTo: Point2? = null
+    /** The first of two taps (from), waiting for the second (to). */
+    private var moveTapBase: Point2? = null
+    private var moveDownPoint: Point2? = null
+    private var moveDownX = 0f
+    private var moveDownY = 0f
+    private var moveDragging = false
+    private var moveMulti = false
+
+    val isMoving: Boolean get() = moveListener != null
+
+    /** Turns the move mode on: one finger carries the picked object, or two taps say from where to where. */
+    fun startMove(listener: MoveListener) {
+        moveListener = listener
+        moveTapBase = null
+        clearMove()
+        invalidate()
+    }
+
+    fun stopMove() {
+        moveListener = null
+        moveTapBase = null
+        clearMove()
+        invalidate()
+    }
+
+    private fun clearMove() {
+        moveFrom = null
+        moveTo = null
+        moveDownPoint = null
+        moveDragging = false
+        moveMulti = false
+        snapPreview = null
+    }
+
+    private fun finishMove(listener: MoveListener, from: Point2, to: Point2) {
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        moveTapBase = null
+        clearMove()
+        if (Math.hypot(dx, dy) > 1e-9) listener.onMoveBy(dx, dy)
+    }
+
+    private fun handleMoveTouch(listener: MoveListener, event: MotionEvent): Boolean {
+        scaleDetector.onTouchEvent(event)
+        val density = resources.displayMetrics.density
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                moveMulti = false
+                moveDragging = false
+                moveTo = null
+                moveDownX = event.x
+                moveDownY = event.y
+                val snap = snapMeasurementPoint(screenToModel(event.x, event.y))
+                snapPreview = snap
+                moveDownPoint = snap.point
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // a second finger: a zoom or a move of the sheet, not a carry
+                moveMulti = true
+                moveDragging = false
+                moveTo = null
+                snapPreview = null
+                val f = focusOf(event)
+                lastFocusX = f.first
+                lastFocusY = f.second
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (moveMulti || event.pointerCount > 1 || scaleDetector.isInProgress) {
+                    val f = focusOf(event)
+                    val doc = document
+                    if (doc != null && !scaleDetector.isInProgress) {
+                        panX += f.first - lastFocusX
+                        panY += f.second - lastFocusY
+                        val bounds = activeBounds(doc)
+                        clampPan(bounds, baseScale(bounds))
+                    }
+                    lastFocusX = f.first
+                    lastFocusY = f.second
+                } else {
+                    val travelled = Math.hypot((event.x - moveDownX).toDouble(), (event.y - moveDownY).toDouble())
+                    if (!moveDragging && travelled > SLOP_DP * density) {
+                        moveDragging = true
+                        moveFrom = moveDownPoint
+                    }
+                    if (moveDragging) {
+                        val snap = snapMeasurementPoint(screenToModel(event.x, event.y))
+                        snapPreview = snap
+                        moveTo = snap.point
+                    }
+                }
+            }
+
+            MotionEvent.ACTION_POINTER_UP -> {
+                moveMulti = true
+                val f = focusOf(event, skip = event.actionIndex)
+                lastFocusX = f.first
+                lastFocusY = f.second
+            }
+
+            MotionEvent.ACTION_UP -> {
+                if (!moveMulti) {
+                    val snap = snapMeasurementPoint(screenToModel(event.x, event.y))
+                    val from = moveFrom
+                    if (moveDragging && from != null) {
+                        finishMove(listener, from, snap.point)
+                    } else {
+                        val first = moveTapBase
+                        if (first == null) {
+                            moveTapBase = snap.point // the first tap: from here
+                            clearMove()
+                            snapPreview = snap
+                        } else {
+                            finishMove(listener, first, snap.point)
+                        }
+                    }
+                } else {
+                    clearMove()
+                }
+                moveMulti = false
+            }
+
+            MotionEvent.ACTION_CANCEL -> clearMove()
+        }
+        invalidate()
+        return true
+    }
+
+    /** The picked object where the finger would put it, with a line from where it was grabbed. */
+    private fun drawMoveGhost(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
+        if (moveListener == null) return
+        val picked = selected ?: return
+        val from = moveFrom ?: return
+        val to = moveTo ?: return
+        val s = baseScale * zoom
+        val a = mapPoint(from, bounds, baseScale)
+        val b = mapPoint(to, bounds, baseScale)
+        accentPaint.strokeWidth = 3f
+        accentPaint.color = Color.argb(230, 0xff, 0xd1, 0x66)
+        canvas.drawLine(a.first, a.second, b.first, b.second, accentPaint)
+        canvas.save()
+        canvas.translate(((to.x - from.x) * s).toFloat(), (-(to.y - from.y) * s).toFloat())
+        picked.shapes.forEach { strokePickShape(canvas, it, bounds, baseScale) }
+        canvas.restore()
+        accentPaint.strokeWidth = 2f
+        accentPaint.color = context.getColor(R.color.entityAccent)
+    }
+
     private val weightedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     /**
@@ -928,6 +1116,61 @@ class DxfCanvasView @JvmOverloads constructor(
      * weight (and of its geometric width at [pxPerUnit]). One reusable paint is enough: every caller draws with it
      * before the next call.
      */
+    /**
+     * The paint of an entity: its weight (see below), its own colour when the scene gives one that is not the plain white
+     * of a line that says nothing, and its linetype as a dash effect. The one reusable paint is returned when it has
+     * something of its own.
+     */
+    private fun paintFor(entity: DxfEntity, weight: Int, geomWidth: Double, pxPerUnit: Double): Paint {
+        val base = paintFor(entity.layer, weight, geomWidth, pxPerUnit)
+        val shown = EntityColors.display(entity.color)
+        val dash = dashEffect(entity.dash, pxPerUnit)
+        if (shown == null && dash == null) return base
+        entityPaint.set(base)
+        if (shown != null) entityPaint.color = shown
+        entityPaint.pathEffect = dash
+        return entityPaint
+    }
+
+    private val entityPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val dashCache = HashMap<List<Double>, DashPathEffect?>()
+    private var dashCacheScale = Double.NaN
+
+    /** The dash effect of a linetype pattern at [pxPerUnit] (one per pattern while the scale stays the same), null for a solid line. */
+    private fun dashEffect(pattern: List<Double>?, pxPerUnit: Double): DashPathEffect? {
+        if (pattern == null) return null
+        if (pxPerUnit != dashCacheScale) {
+            dashCache.clear()
+            dashCacheScale = pxPerUnit
+        }
+        return dashCache.getOrPut(pattern) { LinePattern.intervals(pattern, pxPerUnit)?.let { DashPathEffect(it, 0f) } }
+    }
+
+    /** A polyline: segment by segment, but as one path when it has a linetype, so the dashes run on across the corners. */
+    private fun drawPolylineEntity(canvas: Canvas, entity: DxfPolyline, bounds: RectBounds, baseScale: Double) {
+        val paint = paintFor(entity, entity.lineWeight, entity.geomWidth, baseScale * zoom)
+        if (paint.pathEffect != null && entity.points.size > 1) {
+            val path = Path()
+            entity.points.forEachIndexed { i, pt ->
+                val m = mapPoint(pt, bounds, baseScale)
+                if (i == 0) path.moveTo(m.first, m.second) else path.lineTo(m.first, m.second)
+            }
+            if (entity.closed && entity.points.size > 2) path.close()
+            canvas.drawPath(path, paint)
+            return
+        }
+        for (index in 0 until entity.points.lastIndex) {
+            val a = mapPoint(entity.points[index], bounds, baseScale)
+            val b = mapPoint(entity.points[index + 1], bounds, baseScale)
+            canvas.drawLine(a.first, a.second, b.first, b.second, paint)
+        }
+        if (entity.closed && entity.points.size > 2) {
+            val a = mapPoint(entity.points.first(), bounds, baseScale)
+            val b = mapPoint(entity.points.last(), bounds, baseScale)
+            canvas.drawLine(a.first, a.second, b.first, b.second, paint)
+        }
+    }
+
     private fun paintFor(layer: String?, weight: Int, geomWidth: Double = 0.0, pxPerUnit: Double = 0.0): Paint {
         val base = paintForLayer(layer)
         if (!lineWeightsOn || LineWeights.isPlain(weight, geomWidth)) return base
@@ -1226,13 +1469,26 @@ class DxfCanvasView @JvmOverloads constructor(
         return SnapPreview(Point2(x, y), context.getString(label))
     }
 
-    /** The outline of the picked object: a pale wide stroke under a narrow accent one, from the shapes the core sent. */
+    /**
+     * A pale wide stroke along the picked object, drawn **under** the entities: the object keeps its own colour, weight and
+     * linetype on top of it, so a change of colour can be seen at once and the selection is still plain.
+     */
+    private fun drawSelectionHalo(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
+        val picked = selected ?: return
+        accentPaint.strokeWidth = 11f
+        accentPaint.color = Color.argb(150, 0x8b, 0xe9, 0xfd)
+        picked.shapes.forEach { if (it !is PickShape.Dot) strokePickShape(canvas, it, bounds, baseScale) }
+        accentPaint.strokeWidth = 2f
+        accentPaint.color = context.getColor(R.color.entityAccent)
+    }
+
+    /** What marks the picked object above the drawing: the frame of a whole object (a block, a hatch) and the end points. */
     private fun drawSelectionOverlay(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
         val picked = selected ?: return
         for ((width, color) in listOf(9f to Color.parseColor("#8be9fd"), 4f to context.getColor(R.color.entityAccent))) {
             accentPaint.strokeWidth = width
             accentPaint.color = color
-            picked.shapes.forEach { strokePickShape(canvas, it, bounds, baseScale) }
+            picked.shapes.forEach { if (it is PickShape.Dot) strokePickShape(canvas, it, bounds, baseScale) }
             val box = picked.box
             if (picked.outlineBox && box != null) {
                 val a = mapPoint(Point2(box[0], box[1]), bounds, baseScale)

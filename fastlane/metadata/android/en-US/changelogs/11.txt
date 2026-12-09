@@ -1,0 +1,6 @@
+• Colour and linetype of drawing objects: palette, linetype list with samples; both are drawn on the canvas, line weights too
+• Move by finger or tap, in drawings and in IFC
+• Scale corner (1-2 grid cells in mm, cm, m) with a show/hide button, in 2D and 3D
+• IFC viewer: Files, Settings and Texts panels; translate IFC texts
+• Switching to another app and back keeps edits, view and selection
+• Measuring numbers fixed; interface language on all screens; README in the app

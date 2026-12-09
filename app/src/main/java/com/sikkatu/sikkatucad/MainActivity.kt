@@ -146,6 +146,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     }
 
     companion object {
+        /** Set (true) on an intent that opens one of the recent files: no new import, as the recent list opens them. */
+        const val EXTRA_OPEN_STORED = "com.sikkatu.sikkatucad.OPEN_STORED"
         private const val PREFS_NAME = "cad_prefs"
         private const val KEY_LINE_WEIGHTS = "line_weights_on"
         /** "" = system default, "ru", "en", "zh" */
@@ -207,6 +209,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             if (uri != null && name != null && currentParsed != null) start3dViewer(uri, name)
         }
         binding.languageButton.setOnClickListener { showLanguageDialog() }
+        binding.dxfCanvasView.scaleCorner = binding.scaleCorner
+        CadUi.tip(binding.btnScaleCorner, getString(R.string.tip_scale_corner))
+        binding.btnScaleCorner.setOnClickListener {
+            ScaleCornerPrefs.set(this, !ScaleCornerPrefs.isOn(this))
+            updateChips()
+        }
         binding.autoDimensionChip.setOnClickListener {
             val doc = currentPreviewDocument
             if (doc == null) {
@@ -301,6 +309,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         super.onDestroy()
         inboxBadge.release()
         uiHandler.removeCallbacks(pollAgent)
+        if (isFinishing) ViewerMemory.closedByUser() // the app is closed: a session parked for the viewer is let go
         currentSession?.let { CadBridge.close(it) }
         worker.shutdown()
     }
@@ -308,7 +317,11 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun handleIntent(intent: Intent?) {
         ForegroundTracker.requestOf(intent)?.let { openApiFile(it); return }
         val data = intent?.data ?: return
-        importAndOpenUri(data, persistPermission = true)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_STORED, false) == true) {
+            openUri(data, persistPermission = false)
+        } else {
+            importAndOpenUri(data, persistPermission = true)
+        }
     }
 
     /**
@@ -336,6 +349,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     private fun showSidePanel(active: View?, title: String) {
         if (drawing != null) stopDrawing()
+        if (binding.dxfCanvasView.isMoving) endFingerMove()
         updateBottomNavState(active)
         binding.sideTitle.text = title
         binding.sidePanel.animate().cancel()
@@ -406,6 +420,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             else -> 0.65f
         }
         binding.autoDimensionChip.text = if (binding.dxfCanvasView.isAutoDimensionEnabled()) getString(R.string.s0056) else getString(R.string.s0057)
+        val cornerOn = ScaleCornerPrefs.isOn(this)
+        binding.btnScaleCorner.alpha = if (cornerOn) 1f else 0.55f
+        binding.scaleCorner.visibility = if (cornerOn && hasDocument) View.VISIBLE else View.GONE
     }
 
     private fun importAndOpenUri(uri: Uri, persistPermission: Boolean) {
@@ -654,6 +671,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     }
 
     private fun showEmpty() {
+        if (binding.dxfCanvasView.isMoving) endFingerMove()
         adoptSession(null)   // E2: drop the previous file's bridge session and translation state
         currentParsed = null
         currentPreviewDocument = null
@@ -1999,7 +2017,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
         val ty = info.optString("ty")
         sc.newGroup()
-        sc.addView(actionRow(R.string.ed_move) { askMove(h) })
+        sc.addView(actionRow(R.string.ed_move) { startFingerMove(h) })
         sc.addView(actionRow(R.string.ed_rotate) { askRotate(h) })
         sc.addView(actionRow(R.string.ed_scale) { askScale(h) })
         sc.addView(actionRow(R.string.ed_copy) { askCopy(h) })
@@ -2013,7 +2031,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             sc.addView(actionRow(R.string.ed_set_text) { askText(h, geom?.optString("text").orEmpty()) })
         }
         sc.addView(actionRow(R.string.ed_set_layer) { askLayer(h, info.optString("layer")) })
-        sc.addView(actionRow(R.string.ed_set_color) { askColor(h) })
+        sc.addView(actionRow(R.string.ed_set_color) { askColor(h, info.optJSONObject("color")) })
         sc.addView(actionRow(R.string.ed_set_linetype) { askLinetype(h, info.optString("linetype")) })
         sc.addView(actionRow(R.string.ed_set_lineweight) { askLineweight(h) })
 
@@ -2051,6 +2069,35 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         askForm(getString(R.string.ed_set_text), listOf(textField("text", R.string.ed_f_text, current))) { p ->
             runEdit(getString(R.string.ed_set_text)) { it.edit(h, "set_text", p) }
         }
+
+    private var moveBar: MoveBar? = null
+
+    /**
+     * "Move" of the picked object: a finger carries it (the object follows, points snap to the drawing), or two taps say
+     * from where to where. The numbers form stays one button away. Nothing reaches the drawing until the finger is lifted.
+     */
+    private fun startFingerMove(h: String) {
+        val canvas = binding.dxfCanvasView
+        hideSidePanel()
+        val bar = moveBar ?: MoveBar(
+            this, binding.viewerHost,
+            onCancel = { endFingerMove() },
+            onNumbers = { endFingerMove(); askMove(h) },
+        ).also { moveBar = it }
+        canvas.startMove(object : DxfCanvasView.MoveListener {
+            override fun onMoveBy(dx: Double, dy: Double) {
+                endFingerMove()
+                val p = JSONObject().put("dx", dx).put("dy", dy)
+                runEdit(getString(R.string.ed_move)) { it.edit(h, "move", p) }
+            }
+        })
+        bar.show()
+    }
+
+    private fun endFingerMove() {
+        binding.dxfCanvasView.stopMove()
+        moveBar?.hide()
+    }
 
     private fun askMove(h: String) = askForm(
         getString(R.string.ed_move),
@@ -2090,15 +2137,60 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         listOf(textField("layer", R.string.ed_f_layer, current))
     ) { p -> runEdit(getString(R.string.ed_set_layer)) { it.edit(h, "set_layer", p) } }
 
-    private fun askColor(h: String) = askForm(
-        getString(R.string.ed_set_color),
-        listOf(intField("aci", R.string.ed_aci, "256"))
-    ) { p -> runEdit(getString(R.string.ed_set_color)) { it.edit(h, "set_color", p) } }
+    /** The colour of an entity from the palette (the 255 colours of the table, by layer, by block, or one's own). */
+    private fun askColor(h: String, current: JSONObject?) {
+        ColorPicker.show(this, getString(R.string.ed_set_color), ColorChoice.fromJson(current)) { choice ->
+            runEdit(getString(R.string.ed_set_color)) { it.edit(h, "set_color", choice.params()) }
+        }
+    }
 
-    private fun askLinetype(h: String, current: String) = askForm(
-        getString(R.string.ed_set_linetype),
-        listOf(textField("name", R.string.ed_ltype, current))
-    ) { p -> runEdit(getString(R.string.ed_set_linetype)) { it.edit(h, "set_linetype", p) } }
+    /** Asks the core for the linetypes (the drawing's and the standard ones) and shows them with a sample each. */
+    private fun withLinetypes(show: (List<LinetypeEntry>) -> Unit) {
+        val ed = editor ?: run {
+            binding.statusText.text = getString(R.string.ed_no_doc)
+            return
+        }
+        worker.execute {
+            val list = ed.linetypes()
+            runOnUiThread {
+                list.onSuccess { show(it) }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+            }
+        }
+    }
+
+    private fun askLinetype(h: String, current: String) = withLinetypes { entries ->
+        LinetypePicker.show(this, getString(R.string.ed_set_linetype), current, entries) { name ->
+            runEdit(getString(R.string.ed_set_linetype)) { it.edit(h, "set_linetype", JSONObject().put("name", name)) }
+        }
+    }
+
+    /** One of the layers of the drawing, the layer of the picked object first. */
+    private fun pickLayer(then: (String) -> Unit) {
+        val all = drawLayers().ifEmpty { listOf("0") }
+        val mine = currentSelection?.layer
+        val names = if (mine != null && mine in all) listOf(mine) + all.filter { it != mine } else all
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ed_f_layer))
+            .setItems(names.toTypedArray()) { _, i -> then(names[i]) }
+            .setNegativeButton(getString(R.string.s0134), null)
+            .show()
+    }
+
+    private fun askLayerColor() = pickLayer { layer ->
+        ColorPicker.show(this, getString(R.string.ed_layer_color), null, special = false) { choice ->
+            val p = choice.params().put("name", layer)
+            runEdit(getString(R.string.ed_layer_color), reselect = false, syncLayers = true) { it.editLayerTable("set_layer_props", p) }
+        }
+    }
+
+    private fun askLayerLinetype() = pickLayer { layer ->
+        withLinetypes { entries ->
+            LinetypePicker.show(this, getString(R.string.ed_layer_ltype), "", entries, byLayer = false) { name ->
+                val p = JSONObject().put("name", layer).put("linetype", name)
+                runEdit(getString(R.string.ed_layer_ltype), reselect = false, syncLayers = true) { it.editLayerTable("set_layer_props", p) }
+            }
+        }
+    }
 
     private fun askLineweight(h: String) = askForm(
         getString(R.string.ed_set_lineweight),
@@ -2137,6 +2229,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.newGroup()
         sc.addView(actionRow(R.string.ed_layer_add) { askLayerAdd() })
         sc.addView(actionRow(R.string.ed_layer_props) { askLayerProps() })
+        sc.addView(actionRow(R.string.ed_layer_color) { askLayerColor() })
+        sc.addView(actionRow(R.string.ed_layer_ltype) { askLayerLinetype() })
         sc.addView(dangerRow(R.string.ed_layer_delete) { askLayerDelete() })
 
         sc.newGroup()
@@ -2241,11 +2335,17 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         runEdit(typeLabel(type)) { it.add(type, layer, params) }
     }
 
+    /** A new layer: its name, then its colour from the palette. */
     private fun askLayerAdd() = askForm(
         getString(R.string.ed_layer_add),
-        listOf(textField("name", R.string.ed_f_name, ""), intField("aci", R.string.ed_aci, "7")),
+        listOf(textField("name", R.string.ed_f_name, "")),
         getString(R.string.ed_add)
-    ) { p -> runEdit(getString(R.string.ed_layer_add), reselect = false) { it.editLayerTable("add_layer", p) } }
+    ) { named ->
+        ColorPicker.show(this, getString(R.string.ed_layer_add), null, special = false) { choice ->
+            val p = choice.params().put("name", named.optString("name"))
+            runEdit(getString(R.string.ed_layer_add), reselect = false) { it.editLayerTable("add_layer", p) }
+        }
+    }
 
     private fun askLayerProps() = askForm(
         getString(R.string.ed_layer_props),

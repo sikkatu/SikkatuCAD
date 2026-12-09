@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pick_by_layer">By layer</string>
+    <string name="pick_by_block">By block</string>
+    <string name="color_custom">Own colour</string>
+    <string name="color_aci_line">Index %1$d, %2$s</string>
+    <string name="color_rgb_line">RGB %1$s</string>
+    <string name="tip_color_by_layer">Take the colour of the layer</string>
+    <string name="tip_color_by_block">Take the colour of the block</string>
+    <string name="tip_color_custom">Mix any colour from red, green and blue</string>
+    <string name="lt_solid">Continuous</string>
+    <string name="lt_in_drawing">In the drawing</string>
+    <string name="lt_standard">Standard</string>
+    <string name="ed_layer_color">Layer colour</string>
+    <string name="ed_layer_ltype">Layer linetype</string>
+    <string name="tip_layer_color">Change the colour of a layer</string>
+    <string name="tip_layer_ltype">Change the linetype of a layer</string>
+    <string name="ed_move_numbers">Numbers</string>
+    <string name="tip_move_numbers">Type the shift as numbers</string>
+    <string name="tip_cancel_action">Cancel and change nothing</string>
+    <string name="scale_unit_mm">mm</string>
+    <string name="scale_unit_cm">cm</string>
+    <string name="scale_unit_m">m</string>
+    <string name="scale_unit_km">km</string>
+    <string name="scale_unit_units">units</string>
+    <string name="ui_scale_corner">Scale</string>
+    <string name="tip_scale_corner">Show or hide the scale corner: what one and two grid cells are in mm, cm or m</string>
+    <string name="ifc_open_file">Open file</string>
+    <string name="tip_ifc_open_file">Pick an IFC, DXF or DWG file on the device and open it</string>
+    <string name="tip_bar_files">Open a file or a recent one</string>
+    <string name="ifc_move_progress">Shift: X %1$s m, Y %2$s m</string>
+    <string name="viewer_edits_lost">The system unloaded the app from memory: changes that were not saved are lost</string>
+</resources>

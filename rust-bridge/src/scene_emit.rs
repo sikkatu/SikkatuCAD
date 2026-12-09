@@ -100,6 +100,9 @@ fn make_meta(
         ty: src.ty.clone(),
         lw: e.common().line_weight.value(),
         gw: 0.0,
+        lt: Vec::new(),
+        ltn: e.common().linetype.clone(),
+        lts: e.common().linetype_scale,
     }
 }
 
@@ -1144,6 +1147,42 @@ fn resolve_line_weights(doc: &CadDocument, prims: &mut [Prim]) {
     }
 }
 
+/// Gives every primitive the pattern of the linetype it is drawn with: its own, else its layer's, else (by block)
+/// the one of the INSERT it sits in; scaled by LTSCALE and the entity's own scale. A solid line gets none.
+fn resolve_line_types(doc: &CadDocument, prims: &mut [Prim]) {
+    let scale = if doc.header.linetype_scale > 0.0 { doc.header.linetype_scale } else { 1.0 };
+    let layer_lt: std::collections::HashMap<String, String> =
+        doc.layers.iter().map(|l| (l.name.clone(), l.line_type.clone())).collect();
+    let by = |n: &str, k: &str| n.eq_ignore_ascii_case(k);
+    let of_layer = |layer: &str| layer_lt.get(layer).cloned().unwrap_or_default();
+    let mut insert_lt: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for e in doc.model_space_entities() {
+        if let EntityType::Insert(_) = e {
+            let raw = e.common().linetype.clone();
+            let name = if raw.is_empty() || by(&raw, "bylayer") { of_layer(&e.common().layer) } else { raw };
+            insert_lt.insert(entity_handle(e), name);
+        }
+    }
+    for p in prims.iter_mut() {
+        let meta = prim_meta_mut(p);
+        let name = if meta.ltn.is_empty() || by(&meta.ltn, "bylayer") {
+            of_layer(&meta.l)
+        } else if by(&meta.ltn, "byblock") {
+            meta.h
+                .split('/')
+                .next()
+                .filter(|_| meta.h.contains('/'))
+                .and_then(|h| insert_lt.get(h))
+                .cloned()
+                .unwrap_or_default()
+        } else {
+            meta.ltn.clone()
+        };
+        let k = scale * if meta.lts > 0.0 { meta.lts } else { 1.0 };
+        meta.lt = crate::linetypes::pattern_of(doc, &name).map(|p| p.iter().map(|x| x * k).collect()).unwrap_or_default();
+    }
+}
+
 /// Table of layers for `Scene::layers` (name, resolved color, linetype, off,
 /// frozen) straight from the DXF LAYER table.
 pub fn scene_layers(doc: &CadDocument) -> Vec<LayerInfo> {
@@ -1210,6 +1249,7 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
     }
     let truncated = ctx.truncated;
     resolve_line_weights(doc, &mut prims);
+    resolve_line_types(doc, &mut prims);
 
     // Bounds from the produced primitives (spec 5.1: computed across prims).
     let mut bounds = [0.0f64; 6]; // minx,miny,minz,maxx,maxy,maxz
