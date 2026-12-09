@@ -266,6 +266,8 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
         // Numbers of a measurement (С7): arithmetic on the points. The app asks through the session of the open file
         // (`cb_call`), the global entry answers the same without one.
         "measure_points" => return crate::snap::measure_points(&v),
+        "palette" => return crate::ifc_doc::ifc_palette::op_palette(&v),
+        "classes" => return crate::ifc_doc::ifc_palette::op_classes(&v),
         // The cheap question an app asks every second: has the document changed under me?
         "status" => {
             return Ok(json!({
@@ -322,6 +324,8 @@ pub const API_OPS: &[&str] = &[
     "blocks", "measure", "linetypes",
     // Stage С7: where a touch lands, and the numbers of a measurement
     "snap_at", "measure_points",
+    // Stage C10: ports, networks and systems of a model; what can be made (these two need no file)
+    "ports", "trace", "systems", "mep_check", "storeys", "palette", "classes",
 ];
 
 fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
@@ -354,6 +358,25 @@ fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
         }
         // Numbers of a measurement (С7): arithmetic on the points, no file and no session needed.
         "measure_points" => crate::snap::measure_points(&v),
+        // What can be made (C10): the ready elements and the IFC classes; no file and no session needed.
+        "palette" => crate::ifc_doc::ifc_palette::op_palette(&v),
+        "classes" => crate::ifc_doc::ifc_palette::op_classes(&v),
+        // A model from nothing (C10), like new_dxf: {"op":"new_ifc","name":"House","units":"m","storeys":[...]}
+        "new_ifc" => {
+            let (doc, mut out) = crate::ifc_doc::ifc_new::op_new_ifc(&v)?;
+            make_room()?;
+            let id = crate::new_ifc_session(doc);
+            with_sessions(|m| {
+                if let Some(s) = m.get_mut(&id) {
+                    s.api = true;
+                    s.auto = false;
+                }
+            });
+            out["session"] = json!(id);
+            out["rev"] = json!(0);
+            out["unsaved"] = json!(true);
+            Ok(out)
+        }
         "health" => Ok(json!({
             "api": API_LEVEL,
             "version": env!("CARGO_PKG_VERSION"),

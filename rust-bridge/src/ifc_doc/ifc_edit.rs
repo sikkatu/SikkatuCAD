@@ -9,7 +9,8 @@
 //! library's own calls (`set_attribute_by_name`, `apply_property_edits`) or with plain `Model` writes for
 //! placements and relationships. A batch is one history entry.
 //!
-//! Actions: `set_attr`, `set_prop`, `move`, `rotate`, `delete`, `retype`, `assign_storey`.
+//! Actions: `set_attr`, `set_prop`, `move`, `rotate`, `delete`, `retype`, `assign_storey`; the authoring actions of
+//! `ifc_author.rs`, `ifc_opening.rs` and (stage C10) `ifc_mep.rs`.
 use std::collections::HashSet;
 
 use ifc::geometry::Transform;
@@ -326,6 +327,7 @@ fn check_shape(e: &J) -> Result<(), ApiErr> {
     }
     if e.get("target").and_then(|x| x.as_str()).is_none()
         && !super::ifc_author::needs_no_target(action)
+        && !super::ifc_mep::needs_no_target(action)
         && action != "set_prop_batch"
     {
         return Err(bad("an edit needs \"target\" (the GlobalId of the element)"));
@@ -357,6 +359,17 @@ pub(crate) const ACTIONS: &[&str] = &[
     "slide",
     "resize_opening",
     "move_normal",
+    // Stage C10 (ifc_mep.rs)
+    "add_element",
+    "add_type",
+    "add_preset",
+    "add_run",
+    "add_port",
+    "connect",
+    "disconnect",
+    "add_system",
+    "assign_system",
+    "unassign_system",
 ];
 
 pub(super) fn guid(model: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
@@ -411,6 +424,11 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
         super::ifc_author::run(m, schema, action, None, &params(e), &mut t)?;
         return Ok(t);
     }
+    if super::ifc_mep::needs_no_target(action) {
+        let mut t = Touched::default();
+        super::ifc_mep::run(m, schema, action, None, &params(e), &mut t)?;
+        return Ok(t);
+    }
     if action == "set_prop_batch" {
         let mut t = Touched::default();
         set_prop_batch(m, schema, &params(e), &mut t)?;
@@ -434,6 +452,7 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
             super::ifc_author::run(m, schema, a, Some(target), &p, &mut t)?
         }
         a if super::ifc_opening::is_opening_action(a) => super::ifc_opening::run(m, schema, a, target, &p, &mut t)?,
+        a if super::ifc_mep::is_mep_action(a) => super::ifc_mep::run(m, schema, a, Some(target), &p, &mut t)?,
         _ => return Err(bad(format!("unknown action: {action}"))),
     }
     if action != "delete" && action != "clone" && !t.changed.contains(&tg) && !tg.is_empty() {
@@ -514,7 +533,7 @@ fn set_attr(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, p: &J, t:
 // -------------------------------------------------------------------------------------------- set_prop
 
 /// The `IfcValue` wrapper of a property value: the named type, or one chosen from the JSON value.
-fn prop_value(v: &J, type_name: Option<&str>) -> Result<IV, ApiErr> {
+pub(super) fn prop_value(v: &J, type_name: Option<&str>) -> Result<IV, ApiErr> {
     let ty = match type_name {
         Some(t) => t.to_ascii_uppercase(),
         None => match v {
@@ -649,11 +668,11 @@ fn set_prop_batch(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched
 
 pub(super) type V3 = [f64; 3];
 
-fn dot(a: V3, b: V3) -> f64 {
+pub(super) fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: V3, b: V3) -> V3 {
+pub(super) fn cross(a: V3, b: V3) -> V3 {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -661,7 +680,7 @@ fn cross(a: V3, b: V3) -> V3 {
     ]
 }
 
-fn unit(a: V3) -> Option<V3> {
+pub(super) fn unit(a: V3) -> Option<V3> {
     let n = dot(a, a).sqrt();
     (n > 1e-12).then(|| [a[0] / n, a[1] / n, a[2] / n])
 }
@@ -1028,7 +1047,7 @@ pub(super) fn leave_list(m: &mut Model, schema: &Schema, rel: ifc::EntityId, slo
     }
 }
 
-fn append_list(m: &mut Model, rel: ifc::EntityId, slot: usize, id: ifc::EntityId) {
+pub(super) fn append_list(m: &mut Model, rel: ifc::EntityId, slot: usize, id: ifc::EntityId) {
     let mut items = match m.get(rel).and_then(|e| e.attributes.get(slot)).cloned() {
         Some(IV::List(items)) => items,
         _ => Vec::new(),
@@ -1210,6 +1229,8 @@ fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, t: &mut Tou
     // What goes together with the element (spec 9.2): the openings it hosts, and the opening a window or
     // door filled when nothing else fills it.
     let mut victims: Vec<ifc::EntityId> = vec![id];
+    // Stage C10: the ports of the element go with it (and their connections: the ports they met stay, free)
+    victims.extend(super::ifc_mep::dependants(m, schema, id));
     let mut openings_to_check: Vec<ifc::EntityId> = Vec::new();
     // The windows and doors that stood in the openings of this element stay (deleting a wall deletes a wall); they are
     // named in the reply so that nobody finds them hanging in the air by chance.
@@ -1277,7 +1298,7 @@ fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, t: &mut Tou
 /// Remove `id` and everything that only it held together: references to it are taken out of lists or set to
 /// `$` (a relationship that would be left empty goes), and what only it referred to goes when nothing else
 /// refers to it. Returns how many entities were removed.
-fn cascade_remove(
+pub(super) fn cascade_remove(
     m: &mut Model,
     schema: &'static Schema,
     id: ifc::EntityId,

@@ -10,3 +10,9 @@ pyftsubset DejaVuSans.ttf --unicodes="U+0020-007E,U+00A0-00FF,U+0401-045F,U+0490
   --layout-features='' --no-hinting --desubroutinize --drop-tables+=GSUB,GPOS,GDEF,kern,DSIG,hdmx,VDMX,LTSH,PCLT,gasp,prep,fpgm,cvt \
   --output-file=DejaVuSans-subset.ttf
 ```
+
+`palette.json` (stage C10) is the palette of ready elements: sections, and in each the elements with their IFC class,
+`PredefinedType`, geometry (boxes and cylinders in the element's own frame), ports, and the defaults of their forms.
+It is built into the library (`include_str!`) and answered by the operation `palette`; the app draws a button for each
+item with the picture `ic_p_<icon>.xml`. The unit test `the_palette_speaks_ifc4` checks every class, type and port
+against IFC4, and `tests/palette_icons.rs` checks that every item has its picture.

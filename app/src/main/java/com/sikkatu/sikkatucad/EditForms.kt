@@ -7,10 +7,12 @@ import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -23,10 +25,12 @@ data class FormField(
     val key: String,
     val label: String,
     val kind: Kind,
-    /** NUMBER and INT: the number; TEXT: the text; POINT: `x, y` or `x, y, z` (z is kept as it is); POINT3: `x, y, z` all three shown; POINTS: one `x, y[, bulge]` per line; FLAG: `true` / `false`. */
-    val initial: String = ""
+    /** NUMBER and INT: the number; TEXT: the text; POINT: `x, y` or `x, y, z` (z is kept as it is); POINT3: `x, y, z` all three shown; POINTS: one `x, y[, bulge]` per line; FLAG: `true` / `false`; CHOICE: one of [options]. */
+    val initial: String = "",
+    /** CHOICE: the values offered (the first empty one means "leave it out"). */
+    val options: List<String> = emptyList()
 ) {
-    enum class Kind { NUMBER, INT, TEXT, POINT, POINT3, POINTS, FLAG }
+    enum class Kind { NUMBER, INT, TEXT, POINT, POINT3, POINTS, FLAG, CHOICE }
 }
 
 /**
@@ -78,6 +82,11 @@ class EditForm(private val context: Context, private val fields: List<FormField>
                     text = f.label
                     isChecked = f.initial == "true"
                     if (onPanel) setTextColor(ContextCompat.getColor(context, R.color.panelTextPrimary))
+                })
+                FormField.Kind.CHOICE -> listOf(Spinner(context).apply {
+                    adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, f.options)
+                    val at = f.options.indexOf(f.initial)
+                    if (at >= 0) setSelection(at)
                 })
             }
             if (f.kind != FormField.Kind.POINT && f.kind != FormField.Kind.POINT3) created.forEach { view.addView(it) }
@@ -167,6 +176,11 @@ class EditForm(private val context: Context, private val fields: List<FormField>
                     if (raws.all { it.isEmpty() } && !onlyChanged) continue
                     val nums = raws.map { parse(it) ?: throw IllegalArgumentException(f.label) }
                     out.put(f.key, JSONArray(nums))
+                }
+                FormField.Kind.CHOICE -> {
+                    val now = (views[0] as Spinner).selectedItem?.toString().orEmpty()
+                    if (onlyChanged && now == f.initial) continue
+                    if (now.isNotEmpty()) out.put(f.key, now)
                 }
                 FormField.Kind.POINTS -> {
                     val raw = (views[0] as EditText).text.toString()

@@ -165,6 +165,12 @@ class FileLibraryStore(context: Context) {
         return uniqueFile(drawingsDirectory(), safe)
     }
 
+    /** Stage C10: a new 3D model (`new_ifc`) lies beside the new drawings. */
+    fun newModelFile(name: String): File {
+        val safe = sanitizeFileName(name).let { if (it.endsWith(".ifc", ignoreCase = true)) it else "$it.ifc" }
+        return uniqueFile(drawingsDirectory(), safe)
+    }
+
     fun isOwnDrawing(file: File): Boolean = file.parentFile?.name == DRAWINGS_DIR
 
     /** Put a drawing file into the recent list (it is a managed file: it shows up under Files). */

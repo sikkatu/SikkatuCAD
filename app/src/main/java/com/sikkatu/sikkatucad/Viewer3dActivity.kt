@@ -10,6 +10,7 @@ import android.provider.OpenableColumns
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
+import org.json.JSONArray
 import org.json.JSONObject
 import androidx.annotation.StringRes
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,7 +18,9 @@ import android.os.Looper
 import android.os.Handler
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.ListView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -173,6 +176,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         onBackPressedDispatcher.addCallback(this) {
             when {
                 binding.glView.isMoving -> endFingerMove()
+                binding.glView.pointsActive -> stopTaps()
                 binding.sidePanel.visibility == View.VISIBLE -> hideEditPanel()
                 binding.propertyPanel.visibility == View.VISIBLE -> clearSelection()
                 else -> leave()
@@ -548,6 +552,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.actionIfcEdit.visibility = View.VISIBLE
         binding.btnTexts.visibility = View.VISIBLE
         worker.execute { ed.share() }
+        refreshStoreys(ed)
         pollHandler.postDelayed(pollAgent, 1000)
     }
 
@@ -585,6 +590,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     dirty = true
                     textsOutOfDate()
                     applyEdited(model)
+                    ifcEditor?.let { refreshStoreys(it) } // a storey may have been added
                     newGuid?.let { g -> model.mesh.idOf(g)?.let { select(it) } }
                     showBanner(
                         when {
@@ -720,6 +726,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         sc.addView(tool(R.string.ifc_add_slab) { askSlab() })
         sc.addView(tool(R.string.ifc_add_column) { askColumn() })
         sc.addView(tool(R.string.ifc_add_beam) { askBeam() })
+        // stage C10: ready elements of every section, systems and the check of the networks
+        sc.newGroup()
+        sc.addView(tool(R.string.ifc_palette, CadUi.Look.PRIMARY) { togglePanel(PanelKind.PALETTE) })
+        sc.addView(tool(R.string.ifc_systems) { showSystems() })
+        sc.addView(tool(R.string.ifc_mep_check) { runMepCheck() })
+        if (guid != null) sc.addView(tool(R.string.ifc_network) { showNetwork(guid) })
         if (guid != null) {
             sc.newGroup()
             sc.addView(tool(R.string.ifc_add_opening) { guarded { askOpening(guid, "add_opening", R.string.ifc_add_opening) } })
@@ -753,7 +765,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     // ------------------------------------------------------------------ side panels: edit, texts, settings
 
-    private enum class PanelKind { EDIT, TEXTS, SETTINGS, FILES }
+    private enum class PanelKind { EDIT, TEXTS, SETTINGS, FILES, PALETTE }
 
     private var panelKind = PanelKind.EDIT
 
@@ -782,6 +794,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 binding.sideTitle.setText(R.string.action_file)
                 renderFilesPanel()
             }
+            PanelKind.PALETTE -> {
+                binding.sideTitle.setText(R.string.ifc_palette_title)
+                renderPalettePanel()
+            }
         }
     }
 
@@ -801,6 +817,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 openDocument.launch(arrayOf("*/*"))
             }
         )
+        sc.addView(CadUi.pill(this, getString(R.string.ifc_new_model), CadUi.Look.NORMAL, ButtonGlyphs.of(R.string.ifc_new_model)) { askNewModel() })
         val here = intent.data?.toString()
         val recents = FileLibraryStore(this).getRecentFiles().filter { it.uri != here }.take(MAX_RECENT_ROWS)
         if (recents.isEmpty()) return
@@ -874,6 +891,422 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (lp.bottomMargin != want) {
             lp.bottomMargin = want
             binding.scaleCorner.layoutParams = lp
+        }
+    }
+
+    // ------------------------------------------------------------------ stage C10: the palette, places and routes
+
+    /** The palette of the core in the app's language, read once (see [PaletteModel]). */
+    private var palette: List<PaletteCategory> = emptyList()
+
+    private val palettePanel by lazy {
+        PalettePanel(
+            this,
+            onItem = { askPaletteItem(it) },
+            onAnyClass = { askAnyClass() },
+            onChanged = { if (panelKind == PanelKind.PALETTE) renderPalettePanel() },
+        )
+    }
+
+    /** The storeys of the model (lowest first) and the one new elements go on. */
+    private var storeys: List<IfcEditor.Storey> = emptyList()
+    private var storeyIndex = 0
+
+    private var tapBar: TapBar? = null
+
+    /** The points of the route being drawn, world x and y in metres. */
+    private val routePoints = ArrayList<DoubleArray>()
+
+    private fun refreshStoreys(ed: IfcEditor) {
+        worker.execute {
+            val st = ed.storeys().getOrNull() ?: return@execute
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                storeys = st
+                if (storeyIndex >= st.size) storeyIndex = 0
+            }
+        }
+    }
+
+    private fun storeyGuid(): String? = storeys.getOrNull(storeyIndex)?.guid
+
+    /** The world height of the floor of the storey that new elements go on (0 when the model says none). */
+    private fun floorZ(): Double = storeys.getOrNull(storeyIndex)?.z ?: 0.0
+
+    private fun storeyText(st: IfcEditor.Storey): String =
+        "${st.name} (${String.format(Locale.ROOT, "%.2f", st.z)} m)"
+
+    private fun renderPalettePanel() {
+        val sc = binding.sideContent
+        if (palette.isEmpty()) {
+            sc.removeAllViews()
+            sc.addView(TextView(this).apply {
+                text = getString(R.string.ifc_palette_loading)
+                setTextColor(getColor(R.color.panelTextSecondary))
+            })
+            val lang = AppLanguage.current
+            worker.execute {
+                val got = PaletteModel.load(lang)
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    got.onSuccess {
+                        palette = it
+                        if (panelKind == PanelKind.PALETTE && binding.sidePanel.visibility == View.VISIBLE) renderPalettePanel()
+                    }.onFailure { showBanner(DrawingEditor.message(it)) }
+                }
+            }
+            return
+        }
+        val st = storeys.getOrNull(storeyIndex)
+        val many = storeys.size > 1 && st != null
+        palettePanel.render(
+            sc, palette,
+            if (many) getString(R.string.ifc_storey_pick, storeyText(st!!)) else null,
+            if (many) ({ askStoreyChoice() }) else null,
+        )
+    }
+
+    private fun askStoreyChoice() {
+        if (storeys.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.ifc_assign_storey)
+            .setItems(storeys.map { storeyText(it) }.toTypedArray()) { _, which ->
+                storeyIndex = which
+                renderPalettePanel()
+            }
+            .setNegativeButton(R.string.s0134, null)
+            .show()
+    }
+
+    /** The form of a ready element; then a tap places it, taps draw its route, or the form's points make it. */
+    private fun askPaletteItem(item: PaletteItem) {
+        val fields = PaletteModel.formFields(item).toMutableList()
+        val from = selectedGuid()
+        if (item.isRun && from != null) {
+            fields.add(FormField("from_selected", getString(R.string.ifc_route_from), FormField.Kind.FLAG, "true"))
+        }
+        val byTap = item.isPoint || item.isRun
+        askIfc(item.label, fields, getString(if (byTap) R.string.ifc_place else R.string.ed_add)) { form ->
+            val fromSelected = form.optBoolean("from_selected", false)
+            form.remove("from_selected")
+            val p = PaletteModel.params(item, form)
+            storeyGuid()?.let { p.put("storey", it) }
+            when {
+                item.isPoint -> startPlacing(item.label, "add_preset", p, p.optDouble("elevation", item.elevation))
+                item.isRun -> startRoute(item, p, if (fromSelected) from else null)
+                else -> runEdit(item.label) { it.edit(null, "add_preset", p) }
+            }
+        }
+    }
+
+    private fun showTapBar(buttons: List<TapBar.Button>) {
+        val bar = tapBar ?: TapBar(this, binding.root as android.widget.FrameLayout).also { tapBar = it }
+        bar.show(buttons, binding.bottomArea.height + dp(12))
+    }
+
+    private fun stopTaps() {
+        binding.glView.stopPoints()
+        tapBar?.hide()
+        routePoints.clear()
+        binding.bannerText.visibility = View.GONE
+    }
+
+    /**
+     * Place an element with a tap: [action] (`add_preset` or `add_element`) with [p] and the tapped point as `at`. The
+     * taps land on the plane at [elevation] above the floor of the storey, where the element will stand.
+     */
+    private fun startPlacing(label: String, action: String, p: JSONObject, elevation: Double) {
+        val l = loaded ?: return
+        hideEditPanel()
+        showBanner(getString(R.string.ifc_place_tap, label))
+        val c = l.mesh.centre
+        binding.glView.startPoints(floorZ() + elevation - c[2]) { x, y ->
+            val at = JSONArray().put(x + c[0]).put(y + c[1])
+            stopTaps()
+            runEdit(label) { it.edit(null, action, JSONObject(p.toString()).put("at", at)) }
+        }
+        showTapBar(
+            listOf(
+                TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() },
+                TapBar.Button(R.string.ed_move_numbers, CadUi.Look.PRIMARY) {
+                    stopTaps()
+                    askIfc(label, listOf(pt("at", R.string.ifc_f_at, "0, 0")), getString(R.string.ed_add)) { q ->
+                        runEdit(label) { it.edit(null, action, JSONObject(p.toString()).put("at", q.getJSONArray("at"))) }
+                    }
+                },
+            )
+        )
+    }
+
+    private fun routeLength(): Double =
+        routePoints.zipWithNext { a, b -> Math.hypot(b[0] - a[0], b[1] - a[1]) }.sum()
+
+    /**
+     * Draw a route with taps: every tap is a corner at the height of the run; "Done" lays the run out in the core
+     * (bends at the corners, ports, connections). It starts at a free port of [fromGuid] when given, and an end that
+     * comes within 0.3 m of a free port of the same kind is joined to it.
+     */
+    private fun startRoute(item: PaletteItem, p: JSONObject, fromGuid: String?) {
+        val l = loaded ?: return
+        routePoints.clear()
+        hideEditPanel()
+        val c = l.mesh.centre
+        val say = { showBanner(getString(R.string.ifc_route_tap, item.label, routePoints.size, ScaleBar.format(routeLength()))) }
+        say()
+        binding.glView.startPoints(floorZ() + p.optDouble("elevation", item.elevation) - c[2]) { x, y ->
+            routePoints.add(doubleArrayOf(x + c[0], y + c[1]))
+            say()
+        }
+        showTapBar(
+            listOf(
+                TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() },
+                TapBar.Button(R.string.ifc_route_undo, CadUi.Look.NORMAL) {
+                    if (routePoints.isNotEmpty()) routePoints.removeAt(routePoints.size - 1)
+                    say()
+                },
+                TapBar.Button(R.string.ifc_route_done, CadUi.Look.PRIMARY) {
+                    if (routePoints.size < (if (fromGuid != null) 1 else 2)) {
+                        showBanner(getString(R.string.ifc_points_needed))
+                    } else {
+                        val path = JSONArray()
+                        routePoints.forEach { path.put(JSONArray().put(it[0]).put(it[1])) }
+                        val q = JSONObject(p.toString()).put("path", path).put("snap", 0.3)
+                        fromGuid?.let { q.put("from_element", it) }
+                        stopTaps()
+                        runEdit(item.label) { it.edit(null, "add_run", q) }
+                    }
+                },
+            )
+        )
+    }
+
+    /** Any element class of IFC: the list of the core (`classes`), then a box of it placed with a tap. */
+    private fun askAnyClass() {
+        worker.execute {
+            val got = runCatching { ApiReply.data(CadBridge.api(JSONObject().put("op", "classes").toString(), false)) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { showClassPicker(it) }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    private fun showClassPicker(data: JSONObject) {
+        val arr = data.optJSONArray("classes") ?: JSONArray()
+        val types = LinkedHashMap<String, List<String>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val pts = o.optJSONArray("predefined_types") ?: JSONArray()
+            types[o.optString("class")] = List(pts.length()) { pts.optString(it) }
+        }
+        val names = types.keys.toList()
+        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList(names))
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(16), dp(8), dp(16), 0)
+        val search = EditText(this)
+        search.hint = getString(R.string.ifc_classes_search)
+        search.isSingleLine = true
+        box.addView(search)
+        val list = ListView(this)
+        list.adapter = adapter
+        box.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(360)))
+        search.addTextChangedListener { text ->
+            val q = text?.toString()?.trim().orEmpty()
+            adapter.clear()
+            adapter.addAll(names.filter { q.isEmpty() || it.contains(q, ignoreCase = true) })
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.ifc_all_classes)
+            .setView(box)
+            .setNegativeButton(R.string.s0134, null)
+            .create()
+        list.setOnItemClickListener { _, _, pos, _ ->
+            val cls = adapter.getItem(pos) ?: return@setOnItemClickListener
+            dialog.dismiss()
+            askClassForm(cls, types[cls].orEmpty())
+        }
+        dialog.show()
+    }
+
+    private fun askClassForm(cls: String, predefined: List<String>) {
+        val fields = ArrayList<FormField>()
+        if (predefined.isNotEmpty()) {
+            fields.add(FormField("predefined_type", getString(R.string.ifc_f_predefined), FormField.Kind.CHOICE, "", listOf("") + predefined))
+            fields.add(txt("object_type", R.string.ifc_f_object_type, ""))
+        }
+        fields.add(FormField("size", getString(R.string.ifc_f_size), FormField.Kind.POINT3, "1, 1, 1"))
+        fields.add(num("elevation", R.string.ifc_f_above_floor, "0"))
+        fields.add(num("rotation", R.string.ed_deg, "0"))
+        fields.add(txt("name", R.string.ed_f_name, cls.removePrefix("Ifc")))
+        askIfc(cls, fields, getString(R.string.ifc_place)) { form ->
+            val p = JSONObject().put("class", cls)
+            form.optString("predefined_type").takeIf { it.isNotEmpty() }?.let { p.put("predefined_type", it) }
+            form.optString("object_type").takeIf { it.isNotBlank() }?.let { p.put("object_type", it) }
+            form.optString("name").takeIf { it.isNotBlank() }?.let { p.put("name", it) }
+            if (form.has("rotation")) p.put("rotation", form.getDouble("rotation"))
+            val elevation = form.optDouble("elevation", 0.0)
+            p.put("elevation", elevation)
+            p.put("shape", JSONObject().put("box", JSONObject().put("size", form.optJSONArray("size") ?: JSONArray().put(1).put(1).put(1))))
+            storeyGuid()?.let { p.put("storey", it) }
+            startPlacing(cls, "add_element", p, elevation)
+        }
+    }
+
+    // ------------------------------------------------------------------ stage C10: systems, networks, the check
+
+    /** The elements named by [guids] light up (the rest stays); "whole model" takes it off. */
+    private fun lightUp(guids: List<String>, message: String) {
+        if (guids.isEmpty()) {
+            showBanner(message)
+            return
+        }
+        viewFilter = ViewFilter(highlight = guids)
+        binding.btnShowAll.visibility = View.VISIBLE
+        setControlsEnabled(false)
+        worker.execute {
+            val fresh = Viewer3dLoader.load(session, viewFilter)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                fresh.onSuccess {
+                    applyEdited(it)
+                    showBanner(message)
+                }.onFailure {
+                    setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                    showBanner(DrawingEditor.message(it))
+                }
+            }
+        }
+    }
+
+    private fun guidsOf(arr: JSONArray?, key: String? = null): List<String> {
+        if (arr == null) return emptyList()
+        return List(arr.length()) { i -> if (key == null) arr.optString(i) else arr.optJSONObject(i)?.optString(key).orEmpty() }
+            .filter { it.isNotEmpty() }
+    }
+
+    /** Everything connected to the element, lit up; the banner says how much and how many ends are open. */
+    private fun showNetwork(guid: String) {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = ed.read("trace") { put("guid", guid) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { t ->
+                    val members = guidsOf(t.optJSONArray("elements"), "guid")
+                    val open = t.optJSONArray("open_ports")?.length() ?: 0
+                    lightUp(members, getString(R.string.ifc_network_shown, members.size, open))
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /** `mep_check`: the numbers in the banner, the elements with a gap or an open end lit up. */
+    private fun runMepCheck() {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = ed.read("mep_check")
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { c ->
+                    val counts = c.optJSONObject("counts") ?: JSONObject()
+                    val gaps = counts.optInt("gap")
+                    val open = counts.optInt("open_port")
+                    val sizes = counts.optInt("size_mismatch")
+                    val loose = counts.optInt("no_system")
+                    val findings = c.optJSONArray("findings") ?: JSONArray()
+                    val bad = LinkedHashSet<String>()
+                    for (i in 0 until findings.length()) {
+                        val f = findings.getJSONObject(i)
+                        f.optString("element").takeIf { it.isNotEmpty() }?.let { bad.add(it) }
+                        bad.addAll(guidsOf(f.optJSONArray("elements")))
+                    }
+                    val message = if (gaps + open + sizes + loose == 0) getString(R.string.ifc_check_clean)
+                    else getString(R.string.ifc_check_result, gaps, open, sizes, loose)
+                    lightUp(bad.toList(), message)
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    private fun showSystems() {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = ed.read("systems") { put("members", true) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { systemsDialog(it) }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /** The systems of the model: a tap lights one up, or (an element selected) puts the element into it. */
+    private fun systemsDialog(data: JSONObject) {
+        val arr = data.optJSONArray("systems") ?: JSONArray()
+        val rows = List(arr.length()) { arr.getJSONObject(it) }
+        val guid = selectedGuid()
+        val b = AlertDialog.Builder(this).setTitle(R.string.ifc_systems)
+        if (rows.isEmpty()) {
+            b.setMessage(R.string.ifc_systems_none)
+        } else {
+            val labels = rows.map { getString(R.string.ifc_system_row, it.optString("name"), it.optString("predefined_type"), it.optInt("elements")) }
+            b.setItems(labels.toTypedArray()) { _, which ->
+                val sys = rows[which]
+                if (guid != null) {
+                    AlertDialog.Builder(this)
+                        .setMessage(getString(R.string.ifc_add_to_system, sys.optString("name")))
+                        .setPositiveButton(android.R.string.ok) { _, _ ->
+                            runEdit(getString(R.string.ifc_systems)) {
+                                it.edit(sys.optString("guid"), "assign_system", JSONObject().put("elements", JSONArray().put(guid)))
+                            }
+                        }
+                        .setNegativeButton(R.string.s0134, null)
+                        .show()
+                } else {
+                    lightUp(guidsOf(sys.optJSONArray("members")), sys.optString("name"))
+                }
+            }
+        }
+        b.setPositiveButton(R.string.ifc_new_system) { _, _ -> askNewSystem() }
+        b.setNegativeButton(R.string.s0134, null)
+        b.show()
+    }
+
+    private fun askNewSystem() = askIfc(
+        getString(R.string.ifc_new_system),
+        listOf(
+            txt("name", R.string.ed_f_name, "VRF-1"),
+            FormField("predefined_type", getString(R.string.ifc_f_system_type), FormField.Kind.CHOICE, "REFRIGERATION", SYSTEM_TYPES),
+            txt("long_name", R.string.ifc_f_long_name, ""),
+        ),
+        getString(R.string.ed_add)
+    ) { p ->
+        if (p.optString("long_name").isBlank()) p.remove("long_name")
+        runEdit(getString(R.string.ifc_new_system)) { it.edit(null, "add_system", p) }
+    }
+
+    /** A new empty IFC4 model with its storeys, in the app's Drawings folder, opened here. */
+    private fun askNewModel() = askIfc(
+        getString(R.string.ifc_new_model),
+        listOf(
+            txt("name", R.string.ed_f_name, getString(R.string.ifc_new_name_default)),
+            FormField("storeys", getString(R.string.ifc_f_storeys), FormField.Kind.INT, "1"),
+            num("height", R.string.ifc_f_storey_height, "3"),
+        ),
+        getString(R.string.ed_add)
+    ) { p ->
+        val name = p.optString("name").trim().ifBlank { getString(R.string.ifc_new_name_default) }
+        val levels = p.optInt("storeys", 1).coerceIn(1, 60)
+        val height = p.optDouble("height", 3.0)
+        guardLeave {
+            worker.execute {
+                val made = NewModel.create(this, name, levels, height) { getString(R.string.ifc_storey_n, it) }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    made.onSuccess { file -> openOther(Uri.fromFile(file), stored = true, name = file.name) }
+                        .onFailure { showBanner(DrawingEditor.message(it)) }
+                }
+            }
         }
     }
 
@@ -1411,6 +1844,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     companion object {
+        /** The kinds of system a new one may be (`IfcDistributionSystemEnum`), the usual ones of a house first. */
+        private val SYSTEM_TYPES = listOf(
+            "REFRIGERATION", "DOMESTICCOLDWATER", "DOMESTICHOTWATER", "SEWAGE", "DRAINAGE", "VENTILATION", "EXHAUST",
+            "AIRCONDITIONING", "HEATING", "ELECTRICAL", "LIGHTING", "FIREPROTECTION", "GAS", "RAINWATER", "DATA",
+        )
+
         const val EXTRA_TITLE = "com.sikkatu.sikkatucad.viewer3d.TITLE"
         private const val STATE_POSE = "viewer3d.pose"
         private const val STATE_SELECTED = "viewer3d.selected"

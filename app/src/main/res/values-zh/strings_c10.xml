@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stage C10: the palette of ready elements, routes, systems and the check of the networks. -->
+<resources>
+    <string name="ifc_palette">构件</string>
+    <string name="tip_ifc_palette">按专业分类的现成构件：设备、管道与风管、卫浴、家具</string>
+    <string name="ifc_palette_title">添加构件</string>
+    <string name="ifc_palette_loading">正在加载构件</string>
+    <string name="ifc_all_classes">任意IFC类</string>
+    <string name="tip_ifc_all_classes">选择任意IFC构件类并以方块放置</string>
+    <string name="ifc_systems">系统</string>
+    <string name="tip_ifc_systems">模型中的系统：高亮、新建、将所选构件加入系统</string>
+    <string name="ifc_network">显示管网</string>
+    <string name="tip_ifc_network">高亮与所选构件相连的全部构件</string>
+    <string name="ifc_mep_check">检查管网</string>
+    <string name="tip_ifc_mep_check">查找开口端、已连接端口之间的间隙和管径变化</string>
+    <string name="ifc_new_model">新建三维模型（IFC）</string>
+    <string name="tip_ifc_new_model">带楼层的空白IFC4模型，可添加墙、设备和管道</string>
+    <string name="ifc_new_name_default">住宅</string>
+    <string name="ifc_storey_n">%1$d层</string>
+    <string name="ifc_f_storeys">楼层数</string>
+    <string name="ifc_f_storey_height">层高（米）</string>
+    <string name="ifc_storey_pick">楼层：%1$s</string>
+    <string name="ifc_place">放置</string>
+    <string name="ifc_place_tap">点击放置位置：%1$s</string>
+    <string name="ifc_route_tap">%1$s：依次点击路线拐点（%2$d个点，%3$s米）</string>
+    <string name="ifc_route_done">完成</string>
+    <string name="tip_ifc_route_done">生成路线：管段、弯头、端口和连接</string>
+    <string name="ifc_route_undo">撤销点</string>
+    <string name="tip_ifc_route_undo">撤销最后一个点</string>
+    <string name="ifc_route_from">从所选构件开始</string>
+    <string name="ifc_points_needed">至少点击两个点（从构件开始时一个即可）</string>
+    <string name="ifc_classes_search">查找类</string>
+    <string name="ifc_f_predefined">预定义类型</string>
+    <string name="ifc_f_object_type">名称（USERDEFINED时填写）</string>
+    <string name="ifc_f_size">尺寸 x, y, z（米）</string>
+    <string name="ifc_f_above_floor">离地高度（米）</string>
+    <string name="ifc_new_system">新建系统</string>
+    <string name="ifc_f_system_type">系统类型</string>
+    <string name="ifc_f_long_name">全称</string>
+    <string name="ifc_systems_none">模型中还没有系统</string>
+    <string name="ifc_system_row">%1$s · %2$s · %3$d个构件</string>
+    <string name="ifc_add_to_system">将所选构件加入“%1$s”？</string>
+    <string name="ifc_network_shown">管网：%1$d个构件，%2$d个开口端</string>
+    <string name="ifc_check_result">管网：间隙%1$d，开口端%2$d，管径变化%3$d，未入系统%4$d</string>
+    <string name="ifc_check_clean">管网：无间隙，所有端口均已连接</string>
+</resources>

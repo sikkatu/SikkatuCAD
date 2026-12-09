@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stage C10: the palette of ready elements, routes, systems and the check of the networks. -->
+<resources>
+    <string name="ifc_palette">Elements</string>
+    <string name="tip_ifc_palette">Ready elements by section: equipment, pipes and ducts, sanitary ware, furniture</string>
+    <string name="ifc_palette_title">Add an element</string>
+    <string name="ifc_palette_loading">Loading the elements</string>
+    <string name="ifc_all_classes">Any IFC class</string>
+    <string name="tip_ifc_all_classes">Pick any element class of IFC and place it as a box</string>
+    <string name="ifc_systems">Systems</string>
+    <string name="tip_ifc_systems">The systems of the model: light one up, make one, put the selected element into one</string>
+    <string name="ifc_network">Show network</string>
+    <string name="tip_ifc_network">Light up everything connected to the selected element</string>
+    <string name="ifc_mep_check">Check networks</string>
+    <string name="tip_ifc_mep_check">Find open ends, gaps between connected ports and changes of size</string>
+    <string name="ifc_new_model">New 3D model (IFC)</string>
+    <string name="tip_ifc_new_model">An empty IFC4 model with its storeys, ready for walls, equipment and pipes</string>
+    <string name="ifc_new_name_default">House</string>
+    <string name="ifc_storey_n">Level %1$d</string>
+    <string name="ifc_f_storeys">Storeys</string>
+    <string name="ifc_f_storey_height">Storey height (m)</string>
+    <string name="ifc_storey_pick">Storey: %1$s</string>
+    <string name="ifc_place">Place</string>
+    <string name="ifc_place_tap">Tap the place: %1$s</string>
+    <string name="ifc_route_tap">%1$s: tap the corners of the route (points %2$d, %3$s m)</string>
+    <string name="ifc_route_done">Done</string>
+    <string name="tip_ifc_route_done">Lay the route out: segments, bends, ports, connections</string>
+    <string name="ifc_route_undo">Remove point</string>
+    <string name="tip_ifc_route_undo">Take the last tapped point back</string>
+    <string name="ifc_route_from">Start at the selected element</string>
+    <string name="ifc_points_needed">Tap two points at least (one when the route starts at an element)</string>
+    <string name="ifc_classes_search">Find a class</string>
+    <string name="ifc_f_predefined">Predefined type</string>
+    <string name="ifc_f_object_type">What it is (for USERDEFINED)</string>
+    <string name="ifc_f_size">Size x, y, z (m)</string>
+    <string name="ifc_f_above_floor">Height above the floor (m)</string>
+    <string name="ifc_new_system">New system</string>
+    <string name="ifc_f_system_type">Kind of system</string>
+    <string name="ifc_f_long_name">Long name</string>
+    <string name="ifc_systems_none">The model has no systems yet</string>
+    <string name="ifc_system_row">%1$s · %2$s · %3$d elements</string>
+    <string name="ifc_add_to_system">Put the selected element into %1$s?</string>
+    <string name="ifc_network_shown">Network: %1$d elements, %2$d open ends</string>
+    <string name="ifc_check_result">Networks: gaps %1$d, open ends %2$d, size changes %3$d, outside a system %4$d</string>
+    <string name="ifc_check_clean">Networks: no gaps, every end connected</string>
+</resources>

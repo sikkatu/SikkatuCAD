@@ -28,16 +28,16 @@ use super::ifc_edit::{
 use super::*;
 
 /// What an element needs to be made: where it goes, in which frame, and in which representation context.
-struct Site {
-    container: EntityId,
-    placement: Option<EntityId>,
+pub(super) struct Site {
+    pub(super) container: EntityId,
+    pub(super) placement: Option<EntityId>,
     /// World -> the container's frame, in metres.
-    inv: Transform,
+    pub(super) inv: Transform,
     /// Metres in one model length unit.
-    to_m: f64,
-    context: EntityId,
-    owner: Option<EntityId>,
-    container_z: f64,
+    pub(super) to_m: f64,
+    pub(super) context: EntityId,
+    pub(super) owner: Option<EntityId>,
+    pub(super) container_z: f64,
 }
 
 pub(crate) fn is_author_action(a: &str) -> bool {
@@ -60,7 +60,7 @@ pub(crate) fn needs_no_target(a: &str) -> bool {
     matches!(a, "add_storey" | "add_wall" | "add_slab" | "add_column" | "add_beam")
 }
 
-fn pos_num(p: &J, key: &str) -> Result<f64, ApiErr> {
+pub(super) fn pos_num(p: &J, key: &str) -> Result<f64, ApiErr> {
     match num(p, key)? {
         Some(x) if x > 0.0 => Ok(x),
         Some(_) => Err(bad(format!("\"{key}\" must be greater than zero"))),
@@ -68,7 +68,7 @@ fn pos_num(p: &J, key: &str) -> Result<f64, ApiErr> {
     }
 }
 
-fn xy(v: &J, what: &str) -> Result<[f64; 2], ApiErr> {
+pub(super) fn xy(v: &J, what: &str) -> Result<[f64; 2], ApiErr> {
     let a = v
         .as_array()
         .filter(|a| a.len() == 2 || a.len() == 3)
@@ -77,7 +77,7 @@ fn xy(v: &J, what: &str) -> Result<[f64; 2], ApiErr> {
     a.ok_or_else(|| bad(format!("{what} is [x, y] in metres")))
 }
 
-fn xyz(v: &J, what: &str) -> Result<[f64; 3], ApiErr> {
+pub(super) fn xyz(v: &J, what: &str) -> Result<[f64; 3], ApiErr> {
     let a = v
         .as_array()
         .filter(|a| a.len() == 3)
@@ -86,19 +86,19 @@ fn xyz(v: &J, what: &str) -> Result<[f64; 3], ApiErr> {
     a.ok_or_else(|| bad(format!("{what} is [x, y, z] in metres")))
 }
 
-fn real(x: f64) -> IV {
+pub(super) fn real(x: f64) -> IV {
     IV::Real(if x.abs() < 1e-12 { 0.0 } else { x })
 }
 
-fn reals(v: &[f64]) -> IV {
+pub(super) fn reals(v: &[f64]) -> IV {
     IV::List(v.iter().map(|x| real(*x)).collect())
 }
 
-fn r(i: usize) -> IV {
+pub(super) fn r(i: usize) -> IV {
     IV::Ref(authoring_handle(i))
 }
 
-fn unit3(a: V3) -> Option<V3> {
+pub(super) fn unit3(a: V3) -> Option<V3> {
     let n = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
     (n > 1e-12).then(|| [a[0] / n, a[1] / n, a[2] / n])
 }
@@ -107,12 +107,12 @@ fn spatial_ok(m: &Model, schema: &Schema, id: EntityId) -> bool {
     is_a(m, schema, id, "IfcSpatialElement") || is_a(m, schema, id, "IfcSpatialStructureElement")
 }
 
-fn first_of(m: &Model, ty: &str) -> Option<EntityId> {
+pub(super) fn first_of(m: &Model, ty: &str) -> Option<EntityId> {
     m.ids_of_type(ty).first().copied()
 }
 
 /// The "Body" sub-context of the model, else its main model context (IFC2X3 has no sub-contexts).
-fn body_context(m: &Model) -> Option<EntityId> {
+pub(super) fn body_context(m: &Model) -> Option<EntityId> {
     let text_at = |id: EntityId, i: usize| -> String {
         m.get(id)
             .and_then(|e| e.attributes.get(i))
@@ -132,7 +132,7 @@ fn body_context(m: &Model) -> Option<EntityId> {
         })
 }
 
-fn site(m: &Model, schema: &'static Schema, p: &J, key: &str, prefer_building: bool) -> Result<Site, ApiErr> {
+pub(super) fn site(m: &Model, schema: &'static Schema, p: &J, key: &str, prefer_building: bool) -> Result<Site, ApiErr> {
     let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
     let container = match p.get(key).and_then(|x| x.as_str()) {
         Some(g) => {
@@ -198,26 +198,26 @@ fn site(m: &Model, schema: &'static Schema, p: &J, key: &str, prefer_building: b
 
 impl Site {
     /// A world point (metres) in the container's frame, in model units.
-    fn pt(&self, w: V3) -> V3 {
+    pub(super) fn pt(&self, w: V3) -> V3 {
         let l = apply_pt(&self.inv, w);
         [l[0] / self.to_m, l[1] / self.to_m, l[2] / self.to_m]
     }
 
-    fn dir(&self, w: V3) -> V3 {
+    pub(super) fn dir(&self, w: V3) -> V3 {
         lin(&self.inv, w)
     }
 
-    fn len(&self, metres: f64) -> f64 {
+    pub(super) fn len(&self, metres: f64) -> f64 {
         metres / self.to_m
     }
 }
 
-fn named(attrs: &[(&str, IV)]) -> Vec<(String, IV)> {
+pub(super) fn named(attrs: &[(&str, IV)]) -> Vec<(String, IV)> {
     attrs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
 }
 
 /// `IfcCartesianPoint` + `IfcAxis2Placement3D` at the origin: the position of an extrusion in its element's frame.
-fn origin_axes(ops: &mut Vec<AuthorOp>) -> usize {
+pub(super) fn origin_axes(ops: &mut Vec<AuthorOp>) -> usize {
     ops.push(AuthorOp::Create {
         type_name: "IfcCartesianPoint".into(),
         attributes: named(&[("Coordinates", reals(&[0.0, 0.0, 0.0]))]),
@@ -230,7 +230,7 @@ fn origin_axes(ops: &mut Vec<AuthorOp>) -> usize {
     ops.len() - 1
 }
 
-fn point2(ops: &mut Vec<AuthorOp>, x: f64, y: f64) -> usize {
+pub(super) fn point2(ops: &mut Vec<AuthorOp>, x: f64, y: f64) -> usize {
     ops.push(AuthorOp::Create {
         type_name: "IfcCartesianPoint".into(),
         attributes: named(&[("Coordinates", reals(&[x, y]))]),
@@ -239,7 +239,7 @@ fn point2(ops: &mut Vec<AuthorOp>, x: f64, y: f64) -> usize {
 }
 
 /// `IfcRectangleProfileDef` of `xd` by `yd` (model units), centred on `(cx, cy)`.
-fn rect_profile(ops: &mut Vec<AuthorOp>, xd: f64, yd: f64, cx: f64, cy: f64) -> usize {
+pub(super) fn rect_profile(ops: &mut Vec<AuthorOp>, xd: f64, yd: f64, cx: f64, cy: f64) -> usize {
     let c = point2(ops, cx, cy);
     ops.push(AuthorOp::Create {
         type_name: "IfcAxis2Placement2D".into(),
@@ -259,7 +259,7 @@ fn rect_profile(ops: &mut Vec<AuthorOp>, xd: f64, yd: f64, cx: f64, cy: f64) -> 
 }
 
 /// `IfcExtrudedAreaSolid` of a profile, `depth` along the element's local Z. Returns its op index.
-fn extrude(ops: &mut Vec<AuthorOp>, profile: usize, depth: f64) -> usize {
+pub(super) fn extrude(ops: &mut Vec<AuthorOp>, profile: usize, depth: f64) -> usize {
     let axes = origin_axes(ops);
     ops.push(AuthorOp::Create {
         type_name: "IfcDirection".into(),
@@ -294,7 +294,7 @@ fn body(ops: &mut Vec<AuthorOp>, s: &Site, solid: usize, product: usize) {
 }
 
 /// A local placement in the container's frame; `xdir` and `zdir` are world directions.
-fn placement(
+pub(super) fn placement(
     ops: &mut Vec<AuthorOp>,
     s: &Site,
     at: V3,
@@ -312,11 +312,11 @@ fn placement(
     Ok(ops.len() - 1)
 }
 
-struct Made {
-    product: EntityId,
+pub(super) struct Made {
+    pub(super) product: EntityId,
 }
 
-fn run_batch(m: &mut Model, schema: &'static Schema, ops: &[AuthorOp], product_op: usize) -> Result<Made, ApiErr> {
+pub(super) fn run_batch(m: &mut Model, schema: &'static Schema, ops: &[AuthorOp], product_op: usize) -> Result<Made, ApiErr> {
     let seed = ifc::fresh_seed().map_err(|e| err("internal", format!("no random source for the GlobalId: {e}")))?;
     let out = ifc::apply_authoring(m, schema, ops, seed).map_err(|e| err("edit_failed", e.to_string()))?;
     let product = out
@@ -328,7 +328,7 @@ fn run_batch(m: &mut Model, schema: &'static Schema, ops: &[AuthorOp], product_o
     Ok(Made { product })
 }
 
-fn report(m: &Model, schema: &Schema, made: &Made, t: &mut Touched, class: &str) {
+pub(super) fn report(m: &Model, schema: &Schema, made: &Made, t: &mut Touched, class: &str) {
     if let Some(g) = guid(m, schema, made.product) {
         t.info.insert("guid".into(), json!(g));
         t.info.insert("class".into(), json!(class));
@@ -336,7 +336,7 @@ fn report(m: &Model, schema: &Schema, made: &Made, t: &mut Touched, class: &str)
     }
 }
 
-fn label(p: &J, default: &str) -> String {
+pub(super) fn label(p: &J, default: &str) -> String {
     p.get("name")
         .and_then(|x| x.as_str())
         .filter(|s| !s.is_empty())
@@ -344,7 +344,7 @@ fn label(p: &J, default: &str) -> String {
         .to_string()
 }
 
-fn product_op(ops: &mut Vec<AuthorOp>, s: &Site, class: &str, name: &str, place_op: usize) -> usize {
+pub(super) fn product_op(ops: &mut Vec<AuthorOp>, s: &Site, class: &str, name: &str, place_op: usize) -> usize {
     ops.push(AuthorOp::Product {
         type_name: class.into(),
         container: Some(s.container),
