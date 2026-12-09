@@ -1018,68 +1018,125 @@ fn prim_xy(p: &[f64]) -> Vec<(f64, f64)> {
     p.chunks_exact(3).map(|c| (c[0], c[1])).collect()
 }
 
-/// `(distance, [minx, miny, maxx, maxy])` of one primitive seen from `(x, y)`.
-fn prim_hit(prim: &Prim, x: f64, y: f64) -> (f64, [f64; 4]) {
-    let bb = |pts: &[(f64, f64)]| -> [f64; 4] {
-        let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
-        for (px, py) in pts {
-            b = [b[0].min(*px), b[1].min(*py), b[2].max(*px), b[3].max(*py)];
+/// Distance to a flat x, y, z outline. A segment whose box, grown by `tol`, does not hold the point is skipped: such a
+/// segment is farther than `tol`, so a result above `tol` says "too far" and nothing more, and one up to `tol` is exact.
+/// `chunks` are the boxes of [`crate::snap::CHUNK`] segments each (empty for a short outline): a whole chunk is skipped by
+/// the same rule.
+fn flat_dist(x: f64, y: f64, p: &[f64], closed: bool, tol: f64, chunks: &[[f64; 4]]) -> f64 {
+    let n = p.len() / 3;
+    match n {
+        0 => return f64::INFINITY,
+        1 => return (x - p[0]).hypot(y - p[1]),
+        _ => {}
+    }
+    let pt = |i: usize| (p[i * 3], p[i * 3 + 1]);
+    let nseg = if closed && n > 2 { n } else { n - 1 };
+    let mut best = f64::INFINITY;
+    let take = |a: (f64, f64), b: (f64, f64), best: &mut f64| {
+        let reach = tol.min(*best);
+        if x < a.0.min(b.0) - reach || x > a.0.max(b.0) + reach || y < a.1.min(b.1) - reach || y > a.1.max(b.1) + reach {
+            return;
         }
-        b
+        *best = best.min(seg_dist(x, y, a, b));
     };
+    let seg = |s: usize| (pt(s), pt(if s + 1 < n { s + 1 } else { 0 }));
+    if chunks.is_empty() {
+        for s in 0..nseg {
+            let (a, b) = seg(s);
+            take(a, b, &mut best);
+        }
+    } else {
+        for (k, c) in chunks.iter().enumerate() {
+            let reach = tol.min(best);
+            if x < c[0] - reach || x > c[2] + reach || y < c[1] - reach || y > c[3] + reach {
+                continue;
+            }
+            for s in k * crate::snap::CHUNK..((k + 1) * crate::snap::CHUNK).min(nseg) {
+                let (a, b) = seg(s);
+                take(a, b, &mut best);
+            }
+        }
+    }
+    best
+}
+
+/// The four corners of a text's box: the width is estimated (0.6 of the height per character).
+fn text_corners(p: &[f64; 3], s: &str, h: f64, rot: f64) -> [(f64, f64); 4] {
+    let w = (s.chars().count().max(1) as f64) * h * 0.6;
+    let (sn, cs) = rot.to_radians().sin_cos();
+    let local = |u: f64, v: f64| (p[0] + u * cs - v * sn, p[1] + u * sn + v * cs);
+    [local(0.0, 0.0), local(w, 0.0), local(w, h), local(0.0, h)]
+}
+
+fn grow(b: &mut [f64; 4], x: f64, y: f64) {
+    *b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+}
+
+const EMPTY_BOX: [f64; 4] = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+
+/// `[minx, miny, maxx, maxy]` of one primitive.
+pub(crate) fn prim_bbox(prim: &Prim) -> [f64; 4] {
+    let mut b = EMPTY_BOX;
     match prim {
         Prim::Line { p, .. } => {
-            let pts = [(p[0], p[1]), (p[3], p[4])];
-            (seg_dist(x, y, pts[0], pts[1]), bb(&pts))
+            grow(&mut b, p[0], p[1]);
+            grow(&mut b, p[3], p[4]);
         }
-        Prim::Poly { p, closed, .. } => {
-            let pts = prim_xy(p);
-            (path_dist(x, y, &pts, *closed), bb(&pts))
-        }
-        Prim::Circle { c, r, .. } => {
-            let d = (((x - c[0]).powi(2) + (y - c[1]).powi(2)).sqrt() - r).abs();
-            (d, [c[0] - r, c[1] - r, c[0] + r, c[1] + r])
-        }
+        Prim::Poly { p, .. } | Prim::Face { p, .. } => p.chunks_exact(3).for_each(|c| grow(&mut b, c[0], c[1])),
+        Prim::Circle { c, r, .. } | Prim::Arc { c, r, .. } => b = [c[0] - r, c[1] - r, c[0] + r, c[1] + r],
+        Prim::Text { p, s, h, rot, .. } => text_corners(p, s, *h, *rot).iter().for_each(|q| grow(&mut b, q.0, q.1)),
+        Prim::Point { p, .. } => b = [p[0], p[1], p[0], p[1]],
+        Prim::Fill { loops, .. } => loops.iter().flat_map(|l| l.chunks_exact(3)).for_each(|c| grow(&mut b, c[0], c[1])),
+    }
+    b
+}
+
+/// Distance from `(x, y)` to one primitive; see [`flat_dist`] for what a value above `tol` means.
+fn prim_dist(prim: &Prim, x: f64, y: f64, tol: f64, chunks: &[[f64; 4]]) -> f64 {
+    match prim {
+        Prim::Line { p, .. } => seg_dist(x, y, (p[0], p[1]), (p[3], p[4])),
+        Prim::Poly { p, closed, .. } => flat_dist(x, y, p, *closed, tol, chunks),
+        Prim::Circle { c, r, .. } => (((x - c[0]).powi(2) + (y - c[1]).powi(2)).sqrt() - r).abs(),
         Prim::Arc { c, r, a0, a1, .. } => {
             let ang = (y - c[1]).atan2(x - c[0]).to_degrees();
             let rad = ((x - c[0]).powi(2) + (y - c[1]).powi(2)).sqrt();
-            let d = if in_sweep(ang, *a0, *a1) {
+            if in_sweep(ang, *a0, *a1) {
                 (rad - r).abs()
             } else {
                 let end = |a: f64| (c[0] + r * a.to_radians().cos(), c[1] + r * a.to_radians().sin());
                 let (e0, e1) = (end(*a0), end(*a1));
                 ((x - e0.0).hypot(y - e0.1)).min((x - e1.0).hypot(y - e1.1))
-            };
-            (d, [c[0] - r, c[1] - r, c[0] + r, c[1] + r])
+            }
         }
         Prim::Text { p, s, h, rot, .. } => {
-            // the box of the text: width is estimated (0.6 of the height per character)
-            let w = (s.chars().count().max(1) as f64) * h * 0.6;
-            let (sn, cs) = rot.to_radians().sin_cos();
-            let local = |u: f64, v: f64| (p[0] + u * cs - v * sn, p[1] + u * sn + v * cs);
-            let corners = [local(0.0, 0.0), local(w, 0.0), local(w, *h), local(0.0, *h)];
-            let d = if inside(x, y, &corners) { 0.0 } else { path_dist(x, y, &corners, true) };
-            (d, bb(&corners))
+            let corners = text_corners(p, s, *h, *rot);
+            if inside(x, y, &corners) {
+                0.0
+            } else {
+                path_dist(x, y, &corners, true)
+            }
         }
-        Prim::Point { p, .. } => (((x - p[0]).powi(2) + (y - p[1]).powi(2)).sqrt(), [p[0], p[1], p[0], p[1]]),
+        Prim::Point { p, .. } => ((x - p[0]).powi(2) + (y - p[1]).powi(2)).sqrt(),
         Prim::Face { p, fill, .. } => {
-            let pts = prim_xy(p);
-            let edge = path_dist(x, y, &pts, true);
-            let d = if *fill && inside(x, y, &pts) { 0.0 } else { edge };
-            (d, bb(&pts))
+            if *fill && inside(x, y, &prim_xy(p)) {
+                0.0
+            } else {
+                flat_dist(x, y, p, true, tol, chunks)
+            }
         }
         Prim::Fill { loops, .. } => {
             let rings: Vec<Vec<(f64, f64)>> = loops.iter().map(|l| prim_xy(l)).collect();
-            let all: Vec<(f64, f64)> = rings.iter().flatten().copied().collect();
             let region: Vec<crate::fill::Loop> = rings.iter().map(|r| r.iter().map(|q| [q.0, q.1]).collect()).collect();
-            let edge = rings.iter().map(|r| path_dist(x, y, r, true)).fold(f64::MAX, f64::min);
-            let d = if crate::fill::point_in_region([x, y], &region) { 0.0 } else { edge };
-            (d, bb(&all))
+            if crate::fill::point_in_region([x, y], &region) {
+                0.0
+            } else {
+                rings.iter().map(|r| path_dist(x, y, r, true)).fold(f64::MAX, f64::min)
+            }
         }
     }
 }
 
-fn meta_of(p: &Prim) -> &Meta {
+pub(crate) fn meta_of(p: &Prim) -> &Meta {
     match p {
         Prim::Line { meta, .. }
         | Prim::Poly { meta, .. }
@@ -1092,9 +1149,75 @@ fn meta_of(p: &Prim) -> &Meta {
     }
 }
 
-/// `pick_at {x, y, tol, skip_layers?}`: the entities within `tol` drawing units of the point, nearest first,
-/// at most 10. A block's content answers as its INSERT (the part of the handle before the first `/`).
+/// The shapes to outline for a hit: lines, outlines, circles, arcs and dots, in drawing units (`pick_at` with
+/// `"geom": true`). A hatch answers with its boundary only (its pattern lines would bury it). `budget` counts the
+/// points that may still be sent; when it runs out the list stops and `false` is returned.
+fn push_shapes(prim: &Prim, out: &mut Vec<Value>, budget: &mut usize) -> bool {
+    let flat = |p: &[f64]| -> Vec<f64> { p.chunks_exact(3).flat_map(|c| [c[0], c[1]]).collect() };
+    let mut poly = |pts: Vec<f64>, closed: bool, out: &mut Vec<Value>| -> bool {
+        let n = pts.len() / 2;
+        if n > *budget {
+            return false;
+        }
+        *budget -= n;
+        out.push(json!({"k": "poly", "p": pts, "closed": closed}));
+        true
+    };
+    match prim {
+        Prim::Line { p, .. } => {
+            if *budget < 2 {
+                return false;
+            }
+            *budget -= 2;
+            out.push(json!({"k": "line", "p": [p[0], p[1], p[3], p[4]]}));
+            true
+        }
+        Prim::Poly { p, closed, .. } => poly(flat(p), *closed, out),
+        Prim::Face { p, .. } => poly(flat(p), true, out),
+        Prim::Text { p, s, h, rot, .. } => {
+            poly(text_corners(p, s, *h, *rot).iter().flat_map(|q| [q.0, q.1]).collect(), true, out)
+        }
+        Prim::Circle { c, r, .. } => {
+            if *budget < 1 {
+                return false;
+            }
+            *budget -= 1;
+            out.push(json!({"k": "circle", "c": [c[0], c[1]], "r": r}));
+            true
+        }
+        Prim::Arc { c, r, a0, a1, .. } => {
+            if *budget < 1 {
+                return false;
+            }
+            *budget -= 1;
+            out.push(json!({"k": "arc", "c": [c[0], c[1]], "r": r, "a0": a0, "a1": a1}));
+            true
+        }
+        Prim::Point { p, .. } => {
+            if *budget < 1 {
+                return false;
+            }
+            *budget -= 1;
+            out.push(json!({"k": "point", "p": [p[0], p[1]]}));
+            true
+        }
+        Prim::Fill { loops, .. } => loops.iter().all(|l| poly(flat(l), true, out)),
+    }
+}
+
+/// `pick_at {x, y, tol, skip_layers?, geom?}`: the entities within `tol` drawing units of the point, nearest first,
+/// at most 10. A block's content answers as its INSERT (the part of the handle before the first `/`). With
+/// `"geom": true` each hit also carries `geom`, the shapes to outline (`{k: line|poly|circle|arc|point, ...}`), and
+/// `geom_truncated` when a very big entity was cut short (the caller then outlines the `bbox`).
 pub(crate) fn pick_at(doc: &CadDocument, v: &Value) -> Result<Value, ApiErr> {
+    pick_in(doc, &crate::snap::PickIndex::build(crate::scene_emit::build_scene(doc)), v)
+}
+
+/// The most points of outlines that one `pick_at` reply carries with `geom`.
+const GEOM_BUDGET: usize = 4000;
+
+/// [`pick_at`] over an index that was built before (a session keeps it between touches).
+pub(crate) fn pick_in(doc: &CadDocument, idx: &crate::snap::PickIndex, v: &Value) -> Result<Value, ApiErr> {
     let x = need_num(v, "x")?;
     let y = need_num(v, "y")?;
     let tol = positive(v, "tol")?;
@@ -1103,18 +1226,52 @@ pub(crate) fn pick_at(doc: &CadDocument, v: &Value) -> Result<Value, ApiErr> {
         .and_then(|a| a.as_array())
         .map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
         .unwrap_or_default();
-    let sc = crate::scene_emit::build_scene(doc);
+    let want_geom = v.get("geom").and_then(|g| g.as_bool()).unwrap_or(false);
+    let sc = &idx.scene;
     let hidden: Vec<&str> = sc.layers.iter().filter(|l| l.off || l.frozen).map(|l| l.name.as_str()).collect();
-    // (handle, nearest distance, union bbox, type, layer, guid)
-    let mut hits: Vec<(String, f64, [f64; 4], String, String, Option<String>)> = Vec::new();
-    for prim in &sc.prims {
-        let m = meta_of(prim);
-        if hidden.contains(&m.l.as_str()) || skip.contains(&m.l) {
-            continue;
+    let blocked = |m: &Meta| hidden.contains(&m.l.as_str()) || skip.contains(&m.l);
+
+    // the entities that have something within `tol`: (run of primitives, nearest distance)
+    let mut near: Vec<(usize, f64)> = Vec::new();
+    for (ri, run) in idx.runs.iter().enumerate() {
+        let mut best = f64::INFINITY;
+        for i in run.start..run.end {
+            let prim = &sc.prims[i];
+            if blocked(meta_of(prim)) {
+                continue;
+            }
+            let b = idx.bbox[i];
+            if x < b[0] - tol || x > b[2] + tol || y < b[1] - tol || y > b[3] + tol {
+                continue;
+            }
+            let d = prim_dist(prim, x, y, tol, &idx.chunks[i]);
+            // the inside of a hatch answers, but a line under the finger comes first
+            let d = if matches!(prim, Prim::Fill { .. }) && d == 0.0 { tol * 0.5 } else { d };
+            best = best.min(d);
         }
-        let (d, b) = prim_hit(prim, x, y);
-        // the inside of a hatch answers, but a line under the finger comes first
-        let d = if matches!(prim, Prim::Fill { .. }) && d == 0.0 { tol * 0.5 } else { d };
+        if best <= tol {
+            near.push((ri, best));
+        }
+    }
+
+    // (handle, nearest distance, union bbox, type, layer, guid, the runs that make it)
+    type Hit = (String, f64, [f64; 4], String, String, Option<String>, Vec<usize>);
+    let mut hits: Vec<Hit> = Vec::new();
+    for (ri, d) in near {
+        let run = &idx.runs[ri];
+        let mut b = EMPTY_BOX;
+        let mut first: Option<&Prim> = None;
+        for i in run.start..run.end {
+            let prim = &sc.prims[i];
+            if blocked(meta_of(prim)) {
+                continue;
+            }
+            first.get_or_insert(prim);
+            let pb = idx.bbox[i];
+            b = [b[0].min(pb[0]), b[1].min(pb[1]), b[2].max(pb[2]), b[3].max(pb[3])];
+        }
+        let Some(first) = first else { continue };
+        let m = meta_of(first);
         // an INSERT answers as the insert, whatever part of it was hit
         let (base, is_insert) = match m.h.split_once('/') {
             Some((a, _)) => (a.to_string(), true),
@@ -1124,6 +1281,7 @@ pub(crate) fn pick_at(doc: &CadDocument, v: &Value) -> Result<Value, ApiErr> {
             Some(h) => {
                 h.1 = h.1.min(d);
                 h.2 = [h.2[0].min(b[0]), h.2[1].min(b[1]), h.2[2].max(b[2]), h.2[3].max(b[3])];
+                h.6.push(ri);
             }
             None => {
                 let (ty, layer, guid) = if is_insert {
@@ -1136,18 +1294,42 @@ pub(crate) fn pick_at(doc: &CadDocument, v: &Value) -> Result<Value, ApiErr> {
                 } else {
                     (m.ty.clone(), m.l.clone(), m.g.clone())
                 };
-                hits.push((base, d, b, ty, layer, guid));
+                hits.push((base, d, b, ty, layer, guid, vec![ri]));
             }
         }
     }
-    hits.retain(|h| h.1 <= tol);
     hits.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.0.cmp(&b.0)));
     hits.truncate(10);
-    Ok(json!({
-        "hits": hits.iter().map(|h| json!({
-            "h": h.0, "g": h.5, "ty": h.3, "layer": h.4, "dist": h.1, "bbox": h.2,
-        })).collect::<Vec<_>>(),
-    }))
+
+    let mut budget = GEOM_BUDGET;
+    let mut rows: Vec<Value> = Vec::with_capacity(hits.len());
+    for h in &hits {
+        let mut row = json!({"h": h.0, "g": h.5, "ty": h.3, "layer": h.4, "dist": h.1, "bbox": h.2});
+        if want_geom {
+            let mut shapes: Vec<Value> = Vec::new();
+            let mut whole = true;
+            let runs: Vec<&crate::snap::Run> = h.6.iter().map(|ri| &idx.runs[*ri]).collect();
+            let has_fill = runs.iter().any(|r| (r.start..r.end).any(|i| matches!(sc.prims[i], Prim::Fill { .. })));
+            'runs: for run in runs {
+                for i in run.start..run.end {
+                    let prim = &sc.prims[i];
+                    if blocked(meta_of(prim)) || (has_fill && !matches!(prim, Prim::Fill { .. })) {
+                        continue;
+                    }
+                    if !push_shapes(prim, &mut shapes, &mut budget) {
+                        whole = false;
+                        break 'runs;
+                    }
+                }
+            }
+            row["geom"] = Value::Array(shapes);
+            if !whole {
+                row["geom_truncated"] = json!(true);
+            }
+        }
+        rows.push(row);
+    }
+    Ok(json!({ "hits": rows }))
 }
 
 /// A new, empty drawing (`new_dxf`): the document and its units name (`$INSUNITS`).

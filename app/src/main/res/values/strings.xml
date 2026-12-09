@@ -56,4 +56,5 @@
     <string name="prop_no_value">-</string>
     <string name="prop_rows">rows</string>
     <string name="prop_load_failed">Could not read the properties: %1$s</string>
+    <string name="viewer_show_all">Whole</string>
 </resources>

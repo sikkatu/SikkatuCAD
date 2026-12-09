@@ -56,4 +56,5 @@
     <string name="prop_no_value">-</string>
     <string name="prop_rows">строк</string>
     <string name="prop_load_failed">Не удалось прочитать свойства: %1$s</string>
+    <string name="viewer_show_all">Вся</string>
 </resources>

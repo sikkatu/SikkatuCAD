@@ -37,3 +37,32 @@ data class ShowRequest(
         const val EXTRA_ISOLATE = "com.sikkatu.sikkatucad.exchange.ISOLATE"
     }
 }
+
+/**
+ * What a `show` asks of the 3D view besides selecting one element (ТЗ 2, С4.4): [highlight] elements are drawn in colour
+ * and the others pale, [isolate] elements are the only ones kept. Lists of GlobalIds; both empty is the whole model.
+ */
+data class ViewFilter(val highlight: List<String> = emptyList(), val isolate: List<String> = emptyList()) {
+    val isEmpty: Boolean get() = highlight.isEmpty() && isolate.isEmpty()
+
+    /** The `filter` and `highlight` fields of a `mesh_buffers` request ([request] itself is returned). */
+    fun applyTo(request: JSONObject): JSONObject {
+        if (isolate.isNotEmpty()) {
+            val ids = JSONArray()
+            isolate.forEach { ids.put(it) }
+            request.put("filter", JSONObject().put("isolate_guids", ids))
+        }
+        if (highlight.isNotEmpty()) {
+            val ids = JSONArray()
+            highlight.forEach { ids.put(it) }
+            request.put("highlight", JSONObject().put("guids", ids))
+        }
+        return request
+    }
+
+    companion object {
+        val NONE = ViewFilter()
+
+        fun of(request: ShowRequest) = ViewFilter(request.highlight, request.isolate)
+    }
+}

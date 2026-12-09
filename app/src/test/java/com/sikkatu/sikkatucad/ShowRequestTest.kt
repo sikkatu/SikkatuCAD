@@ -23,4 +23,27 @@ class ShowRequestTest {
         assertEquals(listOf("A"), r[1].isolate)
         assertEquals(emptyList<ShowRequest>(), ShowRequest.list(org.json.JSONObject("{}"), "requests"))
     }
+
+    @Test
+    fun aViewFilterIsPartOfTheMeshRequest() {
+        val none = ViewFilter.NONE.applyTo(org.json.JSONObject().put("op", "mesh_buffers"))
+        assertEquals(true, ViewFilter.NONE.isEmpty)
+        assertEquals(false, none.has("filter"))
+        assertEquals(false, none.has("highlight"))
+
+        val f = ViewFilter.of(ShowRequest("h/m.ifc", "G1", listOf("G1", "G2"), listOf("G1", "G2", "G3")))
+        assertEquals(false, f.isEmpty)
+        val req = f.applyTo(org.json.JSONObject().put("op", "mesh_buffers"))
+        assertEquals("mesh_buffers", req.getString("op"))
+        val isolate = req.getJSONObject("filter").getJSONArray("isolate_guids")
+        assertEquals(3, isolate.length())
+        assertEquals("G3", isolate.optString(2))
+        val hl = req.getJSONObject("highlight").getJSONArray("guids")
+        assertEquals(2, hl.length())
+
+        // only a highlight: nothing is hidden
+        val only = ViewFilter(highlight = listOf("A")).applyTo(org.json.JSONObject())
+        assertEquals(false, only.has("filter"))
+        assertEquals(true, only.has("highlight"))
+    }
 }

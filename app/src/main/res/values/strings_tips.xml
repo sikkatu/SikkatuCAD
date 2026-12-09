@@ -88,4 +88,8 @@
     <string name="tip_nav_texts">Extract and translate the texts of the drawing</string>
     <string name="tip_nav_settings">Language, API for agents, README and links</string>
     <string name="tip_make_block">Turn this object into a block and put a reference of the block in its place</string>
+    <string name="tip_show_in_model">Open the 3D model that holds this element and select it there</string>
+    <string name="tip_ext_open_new">Read the file again; your unsaved changes are dropped</string>
+    <string name="tip_ext_keep_mine">Keep working on your version; a saved passport still names the file you started from</string>
+    <string name="tip_bar_show_all">Show the whole model again: the highlight and the isolation are taken off</string>
 </resources>

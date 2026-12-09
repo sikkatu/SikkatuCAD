@@ -163,4 +163,10 @@
     <string name="ed_m_area_closed">闭合后的面积</string>
     <string name="ed_m_sector">扇形面积</string>
     <string name="ifc_locked_warning">该构件已在项目中锁定：管理该项目的程序不会接受对它的修改。仍要修改吗？</string>
+    <string name="ed_show_in_model">在模型中显示</string>
+    <string name="ext_changed">文件已被其他程序更新</string>
+    <string name="ext_open_new">打开新版本</string>
+    <string name="ext_keep_mine">保留我的</string>
+    <string name="ext_reread">文件已被其他程序更新并重新读取</string>
+    <string name="ext_unreadable">无法读取更新后的文件；保留你的版本</string>
 </resources>

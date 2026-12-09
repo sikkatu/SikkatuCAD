@@ -3,19 +3,6 @@
 
 package com.sikkatu.sikkatucad
 
-data class GeometrySelection(
-    val entityIndex: Int,
-    val segmentIndex: Int,
-    val start: Point2,
-    val end: Point2,
-    val layer: String?,
-    val kind: String,
-    val handle: String? = null,
-    val guid: String? = null,
-    /** What the core found by `pick_at` (a text, a block, a dimension ...): [start] and [end] are the corners of its box. */
-    val box: Boolean = false
-)
-
 data class Point2(
     val x: Double,
     val y: Double

@@ -163,4 +163,10 @@
     <string name="ed_m_area_closed">Area if closed</string>
     <string name="ed_m_sector">Sector area</string>
     <string name="ifc_locked_warning">This element is pinned in the project: the program that owns the project will not take a change of it back. Change it anyway?</string>
+    <string name="ed_show_in_model">Show in model</string>
+    <string name="ext_changed">File updated by another program</string>
+    <string name="ext_open_new">Open new version</string>
+    <string name="ext_keep_mine">Keep mine</string>
+    <string name="ext_reread">The file was updated by another program and read again</string>
+    <string name="ext_unreadable">The updated file cannot be read; your version stays open</string>
 </resources>

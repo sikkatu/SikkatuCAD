@@ -16,7 +16,16 @@ import org.json.JSONObject
 class DrawingEditor(val session: Long) {
 
     /** `status`: the cheap poll. [rev] grows with every applied edit, undo and redo. */
-    data class Status(val rev: Long, val unsaved: Boolean, val canUndo: Boolean, val canRedo: Boolean)
+    data class Status(
+        val rev: Long,
+        val unsaved: Boolean,
+        val canUndo: Boolean,
+        val canRedo: Boolean,
+        /** SHA-256 of the file as the session read it; null for a drawing made from nothing. */
+        val sourceSha256: String? = null,
+        /** The length or the time of the file under the session is not what it was: compare [sourceSha256] with its hash (С4.5). */
+        val diskChanged: Boolean = false,
+    )
 
     private fun request(op: String, build: JSONObject.() -> Unit = {}): Result<JSONObject> =
         CadBridge.call(session, JSONObject().put("op", op).put("session", session).apply(build))
@@ -26,11 +35,34 @@ class DrawingEditor(val session: Long) {
     /** The properties and geometry of one entity: `{h, ty, layer, color, linetype, lineweight, geom, geom_editable, bbox}`. */
     fun get(handle: String): Result<JSONObject> = request("get") { put("handle", handle) }
 
-    /** What is under a touch (`pick_at`): `{hits:[{h, ty, dist, bbox:[x0,y0,x1,y1]}]}`, nearest first; [tolerance] is in drawing units. */
-    fun pickAt(x: Double, y: Double, tolerance: Double): Result<JSONObject> = request("pick_at") {
+    /**
+     * What is under a touch (`pick_at`): `{hits:[{h, g, ty, layer, dist, bbox:[x0,y0,x1,y1], geom}]}`, nearest first;
+     * [tolerance] is in drawing units. With [geom] each hit carries the shapes to outline (see [Picked]).
+     */
+    fun pickAt(x: Double, y: Double, tolerance: Double, geom: Boolean = false): Result<JSONObject> = request("pick_at") {
         put("x", x)
         put("y", y)
         put("tol", tolerance)
+        if (geom) put("geom", true)
+    }
+
+    /**
+     * Where a point near `(x, y)` is drawn to (`snap_at`): `{snap: {x, y, kind, h, dist}}`, or `{snap: null}` when nothing
+     * is within [tolerance] (drawing units). [kind] is one of `end`, `intersection`, `mid`, `center`, `node`, `nearest`.
+     */
+    fun snapAt(x: Double, y: Double, tolerance: Double): Result<JSONObject> = request("snap_at") {
+        put("x", x)
+        put("y", y)
+        put("tol", tolerance)
+    }
+
+    /**
+     * The numbers of a measurement (`measure_points`): `distance` takes two points (`{distance, dx, dy, angle}`), `angle`
+     * three, the vertex second (`{degrees}`), `area` three or more (`{area, perimeter, points}`).
+     */
+    fun measurePoints(kind: String, points: List<Point2>): Result<JSONObject> = request("measure_points") {
+        put("kind", kind)
+        put("points", JSONArray().apply { points.forEach { put(JSONArray().put(it.x).put(it.y)) } })
     }
 
     /** `target` is a handle; for something inside a block it is the handle of the INSERT. */
@@ -96,7 +128,9 @@ class DrawingEditor(val session: Long) {
             rev = optLong("rev", 0L),
             unsaved = optBoolean("unsaved", false),
             canUndo = optBoolean("can_undo", false),
-            canRedo = optBoolean("can_redo", false)
+            canRedo = optBoolean("can_redo", false),
+            sourceSha256 = if (isNull("source_sha256")) null else optString("source_sha256").takeIf { it.isNotEmpty() },
+            diskChanged = optBoolean("disk_changed", false),
         )
 
         /** A drawing from nothing (`new_dxf`); returns the session. The caller owns it and closes it. */

@@ -88,4 +88,8 @@
     <string name="tip_nav_texts">提取并翻译图纸中的文字</string>
     <string name="tip_nav_settings">语言、智能体 API、README 和链接</string>
     <string name="tip_make_block">将此对象制作成块，并在原位置放置该块的引用</string>
+    <string name="tip_show_in_model">打开包含此元素的三维模型并在其中选中它</string>
+    <string name="tip_ext_open_new">重新读取文件；未保存的修改将丢失</string>
+    <string name="tip_ext_keep_mine">继续使用你的版本；修改护照仍指向你开始时的文件</string>
+    <string name="tip_bar_show_all">重新显示整个模型：取消高亮和隔离</string>
 </resources>

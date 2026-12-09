@@ -88,4 +88,8 @@
     <string name="tip_nav_texts">Извлечь и перевести тексты чертежа</string>
     <string name="tip_nav_settings">Язык, API для агентов, README и ссылки</string>
     <string name="tip_make_block">Сделать из этого объекта блок и поставить на его место вставку блока</string>
+    <string name="tip_show_in_model">Открыть 3D-модель с этим элементом и выделить его там</string>
+    <string name="tip_ext_open_new">Прочитать файл заново; несохранённые правки пропадут</string>
+    <string name="tip_ext_keep_mine">Продолжить с вашей версией; паспорт правки по-прежнему назовёт файл, с которого вы начали</string>
+    <string name="tip_bar_show_all">Снова показать всю модель: подсветка и изоляция снимаются</string>
 </resources>

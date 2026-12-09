@@ -56,4 +56,5 @@
     <string name="prop_no_value">-</string>
     <string name="prop_rows">行</string>
     <string name="prop_load_failed">无法读取属性：%1$s</string>
+    <string name="viewer_show_all">整体</string>
 </resources>

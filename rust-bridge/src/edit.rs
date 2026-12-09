@@ -218,6 +218,8 @@ fn now_ms() -> u128 {
 
 /// `edit`, `edit_batch`, `undo`, `redo`, `history`.
 pub(crate) fn run(s: &mut Session, op: &str, v: &Value) -> Result<Value, ApiErr> {
+    // whatever happens next, what `pick_at` and `snap_at` kept of the drawing is no longer to be trusted
+    s.pick = None;
     match op {
         "edit" => edit(s, v, false),
         "edit_batch" => edit(s, v, true),

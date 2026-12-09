@@ -62,6 +62,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private var currentUri: Uri? = null
     /** The element a program asked to show (`show`): selected once the file is on the screen. */
     private var pendingSelect: String? = null
+    /** What a `show` asked the 3D view to highlight or isolate; used when the file opens in the 3D viewer. */
+    private var pendingFilter = ViewFilter.NONE
     private val inboxBadge by lazy { InboxBadge(this) }
     private var currentFileName: String? = null
     private var currentPanelTab = FilePanelTab.IMPORT
@@ -70,7 +72,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private var areaAutoClose = true
     private var measureBar: MeasureBar? = null
     private var currentPreviewDocument: DxfDocument? = null
-    private var currentSelection: GeometrySelection? = null
+    private var currentSelection: Picked? = null
     private var pendingExportBytes: ByteArray? = null
     private var expandedHistoryContent: View? = null
     private val selectionHiddenLayers = linkedSetOf<String>()
@@ -335,6 +337,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
         ExchangeInbox.markSeen(dir, req.file, ApiRuntime.seen(this))
         pendingSelect = req.select
+        pendingFilter = ViewFilter.of(req)
         openUri(Uri.fromFile(file), persistPermission = false)
     }
 
@@ -470,7 +473,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     private fun openUriNow(uri: Uri, persistPermission: Boolean) {
         ViewerMemory.closedByUser() // another file: the old viewer must not come back
-        if (apiNameOf(uri) == null) pendingSelect = null // a `show` that was never carried out must not select in this file
+        if (apiNameOf(uri) == null) {
+            pendingSelect = null // a `show` that was never carried out must not select in this file
+            pendingFilter = ViewFilter.NONE
+        }
         if (persistPermission && uri.scheme == "content") {
             runCatching {
                 contentResolver.takePersistableUriPermission(
@@ -486,6 +492,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             start3dViewer(uri, fileName)
             return
         }
+        pendingFilter = ViewFilter.NONE // highlight and isolation are for the 3D view
         currentUri = uri
         currentFileName = fileName
         if (apiNameOf(uri) == null) libraryStore.addRecentFile(uri, fileName)
@@ -514,14 +521,31 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun start3dViewer(uri: Uri, fileName: String) {
         ViewerMemory.opened(uri.toString(), fileName)
         val select = pendingSelect
+        val filter = pendingFilter
         pendingSelect = null
+        pendingFilter = ViewFilter.NONE
         startActivity(
             Intent(this, Viewer3dActivity::class.java)
                 .setData(uri)
                 .putExtra(Viewer3dActivity.EXTRA_TITLE, fileName)
                 .putExtra(ShowRequest.EXTRA_SELECT, select)
+                .putStringArrayListExtra(ShowRequest.EXTRA_HIGHLIGHT, ArrayList(filter.highlight))
+                .putStringArrayListExtra(ShowRequest.EXTRA_ISOLATE, ArrayList(filter.isolate))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         )
+    }
+
+    /** The 3D viewer on [model] (`FOLDER/NAME` of an exchange folder) with the element [guid] selected; this drawing stays open. */
+    private fun showInModel(model: String, guid: String) {
+        val dir = ApiRuntime.apiDir(this)
+        val file = ExchangeInbox.fileOf(dir, model)
+        if (file == null) {
+            binding.statusText.text = getString(R.string.inbox_missing)
+            return
+        }
+        ExchangeInbox.markSeen(dir, model, ApiRuntime.seen(this))
+        pendingSelect = guid
+        start3dViewer(Uri.fromFile(file), file.name)
     }
 
     private fun reloadCurrentFile() {
@@ -1639,6 +1663,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             val ed = editor ?: return
             worker.execute {
                 val st = ed.status().getOrNull()
+                if (st != null && editor === ed) checkSourceFile(ed, st)
                 if (st != null && editor === ed && st.rev != lastRev) {
                     val doc = ed.scene(currentFileName ?: "drawing").getOrNull()
                     if (doc != null) {
@@ -1658,6 +1683,120 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
     }
 
+    // ---- the file under the session changed (stage С4.5)
+
+    /** The hash of a version of the file that the person chose to keep working beside ("keep mine"): not asked about again. */
+    @Volatile private var ignoredSha: String? = null
+    @Volatile private var rereading = false
+    private var fileChangedBar: View? = null
+
+    /**
+     * The poll's look at the file that this session was read from (a file of an exchange folder only). [st] says that
+     * its length or time changed; the hash says whether it is another file. Worker thread.
+     */
+    private fun checkSourceFile(ed: DrawingEditor, st: DrawingEditor.Status) {
+        if (!st.diskChanged || rereading || fileChangedBar != null) return
+        val uri = currentUri ?: return
+        val file = SceneLoader.apiFileOf(this, uri) ?: return
+        if (System.currentTimeMillis() - file.lastModified() < 700L) return // still being written: look again next second
+        val sha = runCatching { ApiRouter.sha256(file) }.getOrNull() ?: return
+        if (sha == st.sourceSha256 || sha == ignoredSha) return
+        runOnUiThread {
+            if (editor !== ed || rereading || fileChangedBar != null || drawing != null) return@runOnUiThread
+            if (st.unsaved) showFileChangedBar(uri, sha) else rereadSource(uri, sha)
+        }
+    }
+
+    /**
+     * The file is read again into a new session that takes the place of the old one: the zoom, the move of the sheet and
+     * the selected element stay. With unsaved edits this is "open the new version": they are dropped. A file that cannot
+     * be read leaves the old session as it is, and is not tried again until it changes once more.
+     */
+    private fun rereadSource(uri: Uri, sha: String) {
+        hideFileChangedBar()
+        rereading = true
+        val keep = selectedHandle
+        val name = currentFileName ?: getString(R.string.s0033)
+        worker.execute {
+            val read = runCatching { parser.parse(uri, name) }
+            runOnUiThread {
+                rereading = false
+                val parsed = read.getOrNull()
+                val doc = when (parsed) {
+                    is ParsedCadFile.Dxf -> parsed.document
+                    is ParsedCadFile.Dwg -> parsed.document
+                    null -> null
+                }
+                val session = when (parsed) {
+                    is ParsedCadFile.Dxf -> parsed.sessionId
+                    is ParsedCadFile.Dwg -> parsed.sessionId
+                    null -> null
+                }
+                if (parsed == null || doc == null || session == null || currentUri != uri) {
+                    // unreadable, or another file is on the screen by now: nothing is replaced
+                    session?.let { CadBridge.close(it) }
+                    if (currentUri == uri) {
+                        ignoredSha = sha
+                        binding.statusText.text = getString(R.string.ext_unreadable)
+                    }
+                    return@runOnUiThread
+                }
+                adoptSession(session)
+                currentParsed = parsed
+                applyScene(doc)
+                binding.statusText.text = getString(R.string.ext_reread)
+                if (keep != null) {
+                    pendingSelect = keep
+                    applyPendingSelect()
+                }
+            }
+        }
+    }
+
+    /** The strip: the file changed under a session that has edits. Nothing happens until the person chooses. */
+    private fun showFileChangedBar(uri: Uri, sha: String) {
+        hideFileChangedBar()
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_warning)
+            setPadding(14.dp, 8.dp, 10.dp, 8.dp)
+            addView(TextView(context).apply {
+                text = getString(R.string.ext_changed)
+                textSize = 13f
+                setTextColor(context.getColor(R.color.textPrimary))
+            })
+            val gap = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            addView(
+                CadUi.pill(context, getString(R.string.ext_open_new), CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.ext_open_new)) {
+                    rereadSource(uri, sha)
+                },
+                LinearLayout.LayoutParams(gap).apply { marginStart = 12.dp }
+            )
+            addView(
+                CadUi.pill(context, getString(R.string.ext_keep_mine), CadUi.Look.NORMAL, ButtonGlyphs.of(R.string.ext_keep_mine)) {
+                    ignoredSha = sha
+                    hideFileChangedBar()
+                },
+                LinearLayout.LayoutParams(gap).apply { marginStart = 8.dp }
+            )
+        }
+        binding.viewerHost.addView(
+            bar,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply { topMargin = 12.dp }
+        )
+        fileChangedBar = bar
+    }
+
+    private fun hideFileChangedBar() {
+        fileChangedBar?.let { binding.viewerHost.removeView(it) }
+        fileChangedBar = null
+    }
+
     /** A new session is on the screen: build its editor, show it to agents, start watching for their edits. */
     private fun attachEditor(session: Long?) {
         uiHandler.removeCallbacks(pollAgent)
@@ -1665,6 +1804,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         dirty = false
         lastRev = 0L
         editor = session?.let { DrawingEditor(it) }
+        binding.dxfCanvasView.core = editor
+        ignoredSha = null
+        hideFileChangedBar()
         val ed = editor ?: return
         worker.execute { ed.share() }
         uiHandler.postDelayed(pollAgent, 1000)
@@ -1832,7 +1974,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     // ---- the selected object
 
-    override fun onSelectionChanged(selection: GeometrySelection?) {
+    override fun onSelectionChanged(selection: Picked?) {
         currentSelection = selection
         if (selection == null) {
             selectedHandle = null
@@ -1854,12 +1996,17 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun showObject(handle: String) {
         val ed = editor ?: return
         selectedHandle = handle
+        val apiName = apiNameOf(currentUri) // a drawing of an exchange folder may have its 3D model beside it
         worker.execute {
             val info = ed.get(handle)
             // what can be measured (a line, a circle, a closed polyline ...) shows its length / perimeter / area
             val measured = if (info.isSuccess) ed.measure(handle).getOrNull() else null
+            // the `.ifc` of the same folder that holds this element's GlobalId (stage С4.6)
+            val model = info.getOrNull()?.let { ObjectText.guid(it) }?.let { g ->
+                apiName?.let { ExchangeInbox.ifcWithGuid(ApiRuntime.apiDir(this), it, g) }
+            }
             runOnUiThread {
-                info.onSuccess { renderObjectPanel(handle, it, measured) }
+                info.onSuccess { renderObjectPanel(handle, it, measured, model) }
                     .onFailure {
                         selectedHandle = null
                         binding.statusText.text = DrawingEditor.message(it)
@@ -1868,7 +2015,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
     }
 
-    private fun renderObjectPanel(h: String, info: JSONObject, measured: JSONObject? = null) {
+    private fun renderObjectPanel(h: String, info: JSONObject, measured: JSONObject? = null, model: String? = null) {
         showSidePanel(null, getString(R.string.ed_selected))
         val sc = binding.sideContent
         sc.removeAllViews()
@@ -1877,8 +2024,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.addView(infoLine(getString(R.string.ed_prop_color), ObjectText.color(info.opt("color"))))
         sc.addView(infoLine(getString(R.string.ed_prop_linetype), info.optString("linetype")))
         sc.addView(infoLine(getString(R.string.ed_prop_lineweight), ObjectText.lineweight(info.optInt("lineweight", -1))))
-        ObjectText.guid(info)?.let { sc.addView(infoLine(getString(R.string.ui_guid), it)) }
+        val guid = ObjectText.guid(info)
+        guid?.let { sc.addView(infoLine(getString(R.string.ui_guid), it)) }
         sc.addView(infoLine(getString(R.string.ui_handle), h))
+        if (guid != null && model != null) {
+            sc.newGroup()
+            sc.addView(actionRow(R.string.ed_show_in_model) { showInModel(model, guid) })
+        }
         measured?.let { m ->
             ObjectText.measureRows(m).forEach { (key, text) ->
                 val label = when (key) {
@@ -2872,19 +3024,21 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         }
     }
 
+    /** A tap on the canvas: the core says what is under it (stage С7), the canvas outlines it and the panel shows it. */
     override fun onCanvasTap(x: Double, y: Double, tolerance: Double) {
         binding.statusText.text = getString(R.string.ui_pick_point) + "  X=%.1f  Y=%.1f".format(x, y)
         val ed = editor ?: return
-        // The canvas picks lines, arcs, circles and polylines itself; the core picks the rest (a text, a block, a dimension, a hatch).
         worker.execute {
-            val hit = ed.pickAt(x, y, tolerance).getOrNull()?.optJSONArray("hits")?.optJSONObject(0)
-            val handle = DrawingEditor.targetOf(hit?.optString("h"))
-            val box = hit?.optJSONArray("bbox")
+            val hit = ed.pickAt(x, y, tolerance, geom = true).getOrNull()?.optJSONArray("hits")?.optJSONObject(0)
+            val picked = Picked.fromHit(hit)
             runOnUiThread {
-                if (hit == null || handle == null || box == null || box.length() < 4 || editor !== ed) return@runOnUiThread
-                binding.dxfCanvasView.selectBox(handle, hit.optString("ty"), null, box.optDouble(0), box.optDouble(1), box.optDouble(2), box.optDouble(3))
-                currentSelection = null
-                showObject(handle)
+                if (editor !== ed) return@runOnUiThread
+                if (picked == null) {
+                    binding.dxfCanvasView.clearSelection()
+                } else {
+                    binding.dxfCanvasView.setSelection(picked)
+                    onSelectionChanged(picked)
+                }
             }
         }
     }

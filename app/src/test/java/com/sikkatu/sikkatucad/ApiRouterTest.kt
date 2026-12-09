@@ -254,15 +254,16 @@ class ApiRouterTest {
 
     @Test
     fun theHashIsComputedOnceUntilTheFileChanges() {
+        ApiRouter.hashRuns.set(0) // the counter is shared by all tests now
         put("h/m.ifc", "first")
         router.handle(request("GET", "/files"))
         router.handle(request("GET", "/files"))
         router.handle(request("GET", "/files", query = mapOf("folder" to "h")))
-        assertEquals("one file, one computation", 1, router.hashRuns.get())
+        assertEquals("one file, one computation", 1, ApiRouter.hashRuns.get())
         // another body of another size: a new hash
         put("h/m.ifc", "second body")
         val list = json(router.handle(request("GET", "/files")))
-        assertEquals(2, router.hashRuns.get())
+        assertEquals(2, ApiRouter.hashRuns.get())
         val want = java.security.MessageDigest.getInstance("SHA-256").digest("second body".toByteArray()).joinToString("") { "%02x".format(it) }
         assertTrue(list.contains(want))
         // the same size but another time: the pair (size, mtime) tells it changed
@@ -270,7 +271,7 @@ class ApiRouterTest {
         f.writeText("SECOND BODY")
         f.setLastModified(f.lastModified() + 5_000)
         val after = json(router.handle(request("GET", "/files")))
-        assertEquals(3, router.hashRuns.get())
+        assertEquals(3, ApiRouter.hashRuns.get())
         assertFalse(after.contains(want))
     }
 

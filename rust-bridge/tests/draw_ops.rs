@@ -1248,3 +1248,56 @@ fn blocks_and_measuring_are_for_drawings() {
     fail(json!({"op":"measure","session":s,"handle":"1"}), 422, "not_supported_for_format");
     close(s);
 }
+
+// ------------------------------------------------------------------------------------------- the source file under a session
+
+#[test]
+fn status_tells_when_the_file_under_the_session_changed() {
+    let (_g, d) = setup();
+    let sha = |p: &Path| cadbridge::sha256::hex_of_file(p.to_str().unwrap()).unwrap();
+    let watched = d.join("watched.dxf");
+    std::fs::copy(d.join("ex2000.dxf"), &watched).unwrap();
+    let before = sha(&watched);
+
+    let s = open("watched.dxf");
+    let st = ok(json!({"op":"status","session":s}));
+    assert_eq!(st["source_sha256"], json!(before), "{st}");
+    assert_eq!(st["disk_changed"], json!(false), "{st}");
+
+    // another program writes the file: the session still holds the hash of what it read
+    std::fs::copy(d.join("blocks.dxf"), &watched).unwrap();
+    let after = sha(&watched);
+    assert_ne!(before, after);
+    let st = ok(json!({"op":"status","session":s}));
+    assert_eq!(st["source_sha256"], json!(before), "{st}");
+    assert_eq!(st["disk_changed"], json!(true), "{st}");
+    close(s);
+
+    // the same bytes with a newer time: the flag is up (the time differs), the hash tells it is the same file
+    std::fs::copy(d.join("ex2000.dxf"), &watched).unwrap();
+    let s = open("watched.dxf");
+    let f = std::fs::OpenOptions::new().write(true).open(&watched).unwrap();
+    f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(120)).unwrap();
+    drop(f);
+    let st = ok(json!({"op":"status","session":s}));
+    assert_eq!(st["disk_changed"], json!(true), "{st}");
+    assert_eq!(st["source_sha256"], json!(sha(&watched)), "{st}");
+
+    // a save over the source by the session itself is not a change under it, and the source hash stays the first one
+    std::fs::copy(d.join("ex2000.dxf"), &watched).unwrap();
+    close(s);
+    let s = open("watched.dxf");
+    let first = ok(json!({"op":"status","session":s}))["source_sha256"].clone();
+    add(s, "LINE", "0", json!({"start":[0,0],"end":[10,10]}));
+    ok(json!({"op":"save","session":s,"overwrite":true}));
+    let st = ok(json!({"op":"status","session":s}));
+    assert_eq!(st["disk_changed"], json!(false), "{st}");
+    assert_eq!(st["source_sha256"], first, "{st}");
+    close(s);
+
+    // a drawing made from nothing has no file
+    let n = new_doc();
+    let st = ok(json!({"op":"status","session":n}));
+    assert_eq!((st["disk_changed"].as_bool(), st["source_sha256"].is_null()), (Some(false), true), "{st}");
+    close(n);
+}
