@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_lineweights">Lineweights</string>
+    <string name="tip_lineweights">Draw lines with the weight the file gives them</string>
+    <string name="ifc_extract_texts">Extract texts of the model</string>
+    <string name="tip_ifc_extract">Read the names, descriptions and text properties of the elements of the model</string>
+    <string name="ifc_save_lang">Save IFC (%1$s)</string>
+    <string name="tip_save_translated_ifc">Save a copy of the model with the translated texts</string>
+    <string name="ifc_texts_found">Texts: %1$d, rows shown: %2$d</string>
+    <string name="ifc_texts_applied">Translation %1$s: %2$d texts changed</string>
+    <string name="ifc_texts_failed_some">%1$d texts could not be changed</string>
+    <string name="tip_bar_texts">Extract and translate the names and text properties of the model</string>
+    <string name="link_open_failed">Cannot open the link: %1$s</string>
+</resources>

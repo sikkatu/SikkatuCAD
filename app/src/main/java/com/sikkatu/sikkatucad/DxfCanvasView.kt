@@ -341,11 +341,11 @@ class DxfCanvasView @JvmOverloads constructor(
                 is DxfLine -> {
                     val a = mapPoint(entity.start, viewBounds, baseScale)
                     val b = mapPoint(entity.end, viewBounds, baseScale)
-                        canvas.drawLine(a.first, a.second, b.first, b.second, paintForLayer(entity.layer))
+                        canvas.drawLine(a.first, a.second, b.first, b.second, paintFor(entity.layer, entity.lineWeight))
                 }
 
                 is DxfPolyline -> {
-                    val paint = paintForLayer(entity.layer)
+                    val paint = paintFor(entity.layer, entity.lineWeight, entity.geomWidth, baseScale * zoom)
                     for (index in 0 until entity.points.lastIndex) {
                         val a = mapPoint(entity.points[index], viewBounds, baseScale)
                         val b = mapPoint(entity.points[index + 1], viewBounds, baseScale)
@@ -360,7 +360,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
                 is DxfCircle -> {
                     val center = mapPoint(entity.center, viewBounds, baseScale)
-                    canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintForLayer(entity.layer))
+                    canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintFor(entity.layer, entity.lineWeight))
                 }
 
                 is DxfArc -> {
@@ -375,7 +375,7 @@ class DxfCanvasView @JvmOverloads constructor(
                     )
                     val screenStart = cadAngleToCanvasAngle(entity.startAngle)
                     val screenSweep = cadSweepToCanvasSweep(sweep)
-                    canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintForLayer(entity.layer))
+                    canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity.layer, entity.lineWeight))
                 }
 
                 is DxfText -> {
@@ -837,10 +837,10 @@ class DxfCanvasView @JvmOverloads constructor(
             is DxfLine -> {
                 val a = mapPoint(entity.start, bounds, baseScale)
                 val b = mapPoint(entity.end, bounds, baseScale)
-                canvas.drawLine(a.first, a.second, b.first, b.second, paintForLayer(entity.layer))
+                canvas.drawLine(a.first, a.second, b.first, b.second, paintFor(entity.layer, entity.lineWeight))
             }
             is DxfPolyline -> {
-                val paint = paintForLayer(entity.layer)
+                val paint = paintFor(entity.layer, entity.lineWeight, entity.geomWidth, baseScale * zoom)
                 for (index in 0 until entity.points.lastIndex) {
                     val a = mapPoint(entity.points[index], bounds, baseScale)
                     val b = mapPoint(entity.points[index + 1], bounds, baseScale)
@@ -854,7 +854,7 @@ class DxfCanvasView @JvmOverloads constructor(
             }
             is DxfCircle -> {
                 val center = mapPoint(entity.center, bounds, baseScale)
-                canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintForLayer(entity.layer))
+                canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintFor(entity.layer, entity.lineWeight))
             }
             is DxfArc -> {
                 val center = mapPoint(entity.center, bounds, baseScale)
@@ -867,7 +867,7 @@ class DxfCanvasView @JvmOverloads constructor(
                 )
                 val screenStart = cadAngleToCanvasAngle(entity.startAngle)
                 val screenSweep = cadSweepToCanvasSweep(normalizeSweep(entity.startAngle, entity.endAngle))
-                canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintForLayer(entity.layer))
+                canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity.layer, entity.lineWeight))
             }
             is DxfText -> {
                 val p = mapPoint(entity.position, bounds, baseScale)
@@ -910,6 +910,30 @@ class DxfCanvasView @JvmOverloads constructor(
 
     private fun cadSweepToCanvasSweep(sweep: Double): Double {
         return -sweep
+    }
+
+    /** Draw the lines with the weights of the file (the View panel switches it); off = every line is the plain stroke. */
+    var lineWeightsOn: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    private val weightedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    /**
+     * The paint of a line, circle, arc or polyline: the shared one of its layer, or one with the stroke of its
+     * weight (and of its geometric width at [pxPerUnit]). One reusable paint is enough: every caller draws with it
+     * before the next call.
+     */
+    private fun paintFor(layer: String?, weight: Int, geomWidth: Double = 0.0, pxPerUnit: Double = 0.0): Paint {
+        val base = paintForLayer(layer)
+        if (!lineWeightsOn || LineWeights.isPlain(weight, geomWidth)) return base
+        weightedPaint.set(base)
+        weightedPaint.strokeWidth = LineWeights.polylinePx(weight, geomWidth, pxPerUnit)
+        return weightedPaint
     }
 
     private fun paintForLayer(layer: String?): Paint {

@@ -231,6 +231,9 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
     if matches!(op, "edit" | "edit_batch" | "undo" | "redo" | "history") {
         return crate::edit::run(session, op, &v);
     }
+    if op == "apply_texts" && matches!(session.doc, Doc::Ifc(_)) {
+        return crate::ifc_doc::ifc_text::apply_texts(session, &v);
+    }
     if matches!(op, "add" | "pick_at" | "snap_at") && matches!(session.doc, Doc::Ifc(_)) {
         return Err(err(
             "not_supported_for_format",

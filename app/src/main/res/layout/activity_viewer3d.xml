@@ -266,6 +266,19 @@
                 android:text="@string/ifc_tools"
                 android:visibility="gone"
                 app:icon="@android:drawable/ic_menu_edit" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnTexts"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/action_texts"
+                android:visibility="gone"
+                app:icon="@drawable/ic_globe" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSettings"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/action_settings"
+                app:icon="@android:drawable/ic_menu_manage" />
         </LinearLayout>
     </LinearLayout>
 

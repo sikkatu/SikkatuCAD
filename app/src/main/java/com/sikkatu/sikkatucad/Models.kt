@@ -29,21 +29,27 @@ data class DxfLine(
     val end: Point2,
     override val layer: String?,
     override val handle: String? = null,
-    override val guid: String? = null
+    override val guid: String? = null,
+    /** Weight in 1/100 mm that the file gives the line (`lw` of the scene; the default 0.25 mm when absent). */
+    val lineWeight: Int = LineWeights.DEFAULT
 ) : DxfEntity
 data class DxfPolyline(
     val points: List<Point2>,
     val closed: Boolean,
     override val layer: String?,
     override val handle: String? = null,
-    override val guid: String? = null
+    override val guid: String? = null,
+    val lineWeight: Int = LineWeights.DEFAULT,
+    /** Width of the polyline itself in drawing units (`gw` of the scene; 0 = none). */
+    val geomWidth: Double = 0.0
 ) : DxfEntity
 data class DxfCircle(
     val center: Point2,
     val radius: Double,
     override val layer: String?,
     override val handle: String? = null,
-    override val guid: String? = null
+    override val guid: String? = null,
+    val lineWeight: Int = LineWeights.DEFAULT
 ) : DxfEntity
 data class DxfArc(
     val center: Point2,
@@ -52,7 +58,8 @@ data class DxfArc(
     val endAngle: Double,
     override val layer: String?,
     override val handle: String? = null,
-    override val guid: String? = null
+    override val guid: String? = null,
+    val lineWeight: Int = LineWeights.DEFAULT
 ) : DxfEntity
 data class DxfText(
     val position: Point2,

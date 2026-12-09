@@ -147,30 +147,16 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     companion object {
         private const val PREFS_NAME = "cad_prefs"
-        private const val KEY_LANGUAGE = "app_language"
+        private const val KEY_LINE_WEIGHTS = "line_weights_on"
         /** "" = system default, "ru", "en", "zh" */
-        fun savedLanguage(context: Context): String {
-            return prefs(context).getString(KEY_LANGUAGE, "").orEmpty()
-        }
+        fun savedLanguage(context: Context): String = AppLanguageContext.saved(context)
         /** File URI to reopen after language change (recreate). */
         @Volatile private var pendingReopenUri: Uri? = null
         private fun prefs(context: Context): SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        private fun wrapLocale(context: Context, lang: String): Context {
-            val locale = when (lang) {
-                "ru" -> Locale("ru")
-                "zh" -> Locale("zh")
-                "en" -> Locale("en")
-                else -> Locale.getDefault()
-            }
-            Locale.setDefault(locale)
-            val config = android.content.res.Configuration(context.resources.configuration)
-            config.setLocale(locale)
-            return context.createConfigurationContext(config)
-        }
     }
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(wrapLocale(newBase, savedLanguage(newBase)))
+        super.attachBaseContext(AppLanguageContext.wrap(newBase))
     }
     /** Interface language picker. */
     private fun showLanguageDialog() {
@@ -183,7 +169,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 val code = codes[which]
                 if (code != current) {
-                    prefs(this).edit().putString(KEY_LANGUAGE, code).apply()
+                    AppLanguageContext.save(this, code)
                     pendingReopenUri = currentUri
                     dialog.dismiss()
                     recreate()
@@ -201,6 +187,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         setContentView(binding.root)
         libraryStore.pruneMissingManagedFiles()
         binding.dxfCanvasView.listener = this
+        binding.dxfCanvasView.lineWeightsOn = prefs(this).getBoolean(KEY_LINE_WEIGHTS, true)
 
         binding.panelClose.setOnClickListener { hideSidePanel() }
         binding.sidePanel.setOnClickListener { /* consume panel clicks: browsing files should never close it */ }
@@ -1073,7 +1060,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             val row = actionRow(label, if (selected) Glyph(R.drawable.ic_check, R.string.tip_language) else null) {
                 val code = langCodes[index]
                 if (code != current) {
-                    prefs(this).edit().putString(KEY_LANGUAGE, code).apply()
+                    AppLanguageContext.save(this, code)
                     pendingReopenUri = currentUri
                     recreate()
                 }
@@ -1091,80 +1078,15 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         })
         binding.sideContent.newGroup()
         binding.sideContent.addView(actionRow(R.string.ui_view_readme) { showReadmeDialog() })
-        binding.sideContent.addView(actionRow(R.string.ui_link_github) { openWebLink("https://github.com/sikkatu/SikkatuCAD") })
-        binding.sideContent.addView(actionRow(R.string.ui_link_tg_channel) { openWebLink("https://t.me/sikkatu") })
-        binding.sideContent.addView(actionRow(R.string.ui_link_tg_chat) { openWebLink("https://t.me/sikkatuCAD") })
+        binding.sideContent.addView(actionRow(R.string.ui_link_github) { openWebLink(AppInfoUi.GITHUB) })
+        binding.sideContent.addView(actionRow(R.string.ui_link_tg_channel) { openWebLink(AppInfoUi.TG_CHANNEL) })
+        binding.sideContent.addView(actionRow(R.string.ui_link_tg_chat) { openWebLink(AppInfoUi.TG_CHAT) })
     }
     /** Show the full README + license text in a scrollable dialog: headings, bullets, bold, links. */
-    private fun showReadmeDialog() {
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22.dp, 10.dp, 22.dp, 6.dp)
-        }
-        MiniMarkdown.parse(getString(R.string.ui_readme_full)).forEachIndexed { index, block ->
-            when (block) {
-                is MiniMarkdown.Block.Heading -> column.addView(TextView(this).apply {
-                    text = styled(block.text)
-                    textSize = when (block.level) { 1 -> 20f; 2 -> 18f; else -> 15f }
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(getColor(R.color.btnPrimaryPressed))
-                    setPadding(0, if (index == 0) 0 else 18.dp, 0, 6.dp)
-                })
-                is MiniMarkdown.Block.Bullet -> column.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(2.dp, 3.dp, 0, 3.dp)
-                    addView(TextView(context).apply {
-                        text = "\u2022"
-                        textSize = 14f
-                        setTextColor(getColor(R.color.btnPrimaryPressed))
-                    }, LinearLayout.LayoutParams(16.dp, LinearLayout.LayoutParams.WRAP_CONTENT))
-                    addView(TextView(context).apply {
-                        text = styled(block.text)
-                        textSize = 14f
-                        setTextColor(getColor(R.color.textPrimary))
-                        movementMethod = LinkMovementMethod.getInstance()
-                        setLineSpacing(0f, 1.1f)
-                    }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                })
-                is MiniMarkdown.Block.Para -> column.addView(TextView(this).apply {
-                    text = styled(block.text)
-                    textSize = 14f
-                    setTextColor(getColor(R.color.textPrimary))
-                    movementMethod = LinkMovementMethod.getInstance()
-                    setLineSpacing(0f, 1.1f)
-                    setPadding(0, 2.dp, 0, 4.dp)
-                })
-            }
-        }
-        val scroll = android.widget.ScrollView(this)
-        scroll.addView(column)
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.ui_view_readme))
-            .setView(scroll)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-    }
+    private fun showReadmeDialog() = AppInfoUi.showReadme(this)
 
-    /** `**bold**` and `code` of a text of the app as spans; web addresses become links. */
-    private fun styled(text: String): CharSequence {
-        val out = SpannableStringBuilder()
-        for (run in MiniMarkdown.runs(text)) {
-            val start = out.length
-            out.append(run.text)
-            if (run.bold) out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (run.code) out.setSpan(TypefaceSpan("monospace"), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        // only what starts with http(s)://: a name such as API.md or an address such as 127.0.0.1 is not a link
-        Linkify.addLinks(out, Regex("""https?://[^\s)\]]+""").toPattern(), null)
-        return out
-    }
-    /** Open a web link in the browser. */
     private fun openWebLink(url: String) {
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-        }.onFailure {
-            binding.statusText.text = "Cannot open link: " + url
-        }
+        if (!AppInfoUi.openLink(this, url)) binding.statusText.text = "Cannot open link: " + url
     }
     /** Dialog to add a target translation language code (any language). */
     private fun showAddLanguageDialog() {
@@ -1522,6 +1444,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 hideSidePanel()
             })
         }
+        // Line weights: the lines are drawn with the weight the file gives them (on by default, remembered).
+        binding.sideContent.addView(modeRow(R.string.ui_lineweights, binding.dxfCanvasView.lineWeightsOn) {
+            val on = !binding.dxfCanvasView.lineWeightsOn
+            binding.dxfCanvasView.lineWeightsOn = on
+            prefs(this).edit().putBoolean(KEY_LINE_WEIGHTS, on).apply()
+            showLayerPanel()
+        })
         binding.sideContent.addView(actionRow(R.string.s0172) {
             hiddenLayers.clear()
             binding.dxfCanvasView.setHiddenLayers(hiddenLayers)

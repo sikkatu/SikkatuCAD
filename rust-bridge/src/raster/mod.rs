@@ -41,6 +41,9 @@ pub struct RenderOpt {
     pub section: Option<Section>,
     pub cap_rgb: [u8; 3],
     pub outlines: bool,
+    /// Lines of a drawing are drawn as thick as their weight says (`Draw::lw`, in steps of the default 0.25 mm: a
+    /// line of 0.5 mm is two pixels wide). Off: every line is one pixel, as it always was.
+    pub lineweights: bool,
 }
 
 impl RenderOpt {
@@ -52,6 +55,7 @@ impl RenderOpt {
             section: None,
             cap_rgb: [0x2B, 0x2F, 0x38],
             outlines: true,
+            lineweights: false,
         }
     }
 }
@@ -131,6 +135,23 @@ impl Target<'_> {
         }
     }
 
+    /// A line `width` pixels wide: parallel one-pixel lines side by side across the direction of the line.
+    fn thick_line(&mut self, a: (f64, f64, f64), b: (f64, f64, f64), width: usize, p: &Paint) {
+        if width <= 1 {
+            return self.line(a, b, p);
+        }
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-9 || !len.is_finite() {
+            return self.line(a, b, p);
+        }
+        let (nx, ny) = (-dy / len, dx / len);
+        for i in 0..width {
+            let off = i as f64 - (width as f64 - 1.0) / 2.0;
+            self.line((a.0 + nx * off, a.1 + ny * off, a.2), (b.0 + nx * off, b.1 + ny * off, b.2), p);
+        }
+    }
+
     /// One-pixel line; wins depth ties against surfaces (drawings put lines
     /// on top of filled faces in the same plane).
     fn line(&mut self, a: (f64, f64, f64), b: (f64, f64, f64), p: &Paint) {
@@ -153,6 +174,12 @@ impl Target<'_> {
             }
         }
     }
+}
+
+/// Pixels a line of weight `lw` (1/100 mm) is drawn with: the default 0.25 mm and anything lighter is one pixel, every
+/// further 0.25 mm adds one, up to eight.
+pub fn line_width_px(lw: u16) -> usize {
+    ((lw as f64 / 25.0).round() as usize).clamp(1, 8)
 }
 
 fn shade(rgb: [u8; 3], k: f64) -> [u8; 3] {
@@ -279,7 +306,8 @@ pub fn render(scene: &RenderScene, styles: &[Style], cam: &Camera, opt: &RenderO
                     }
                     let (ca, cb) = (proj.to_cam(a), proj.to_cam(b));
                     let Some((ca, cb)) = clip_segment(ca, cb, |q| q[2] - near) else { continue };
-                    t.line(proj.to_screen(ca), proj.to_screen(cb), &paint);
+                    let width = if opt.lineweights { line_width_px(d.lw) } else { 1 };
+                    t.thick_line(proj.to_screen(ca), proj.to_screen(cb), width, &paint);
                 }
             }
         }
@@ -532,6 +560,29 @@ mod tests {
         let cam2 = Camera { eye: [0.0, 0.0, 0.5], target: [10.0, 0.0, 0.5], up: [0.0, 0.0, 1.0], fov_deg: 60.0, ortho_height: None, near: 0.1, far: 100.0 };
         let f2 = render(&s, &styles(1, [10, 10, 10]), &cam2, &RenderOpt::new(100, 50));
         assert_eq!(f2.visible, 1);
+    }
+
+    #[test]
+    fn line_weights_make_drawing_lines_thicker_only_when_asked() {
+        assert_eq!(line_width_px(0), 1);
+        assert_eq!(line_width_px(25), 1);
+        assert_eq!(line_width_px(50), 2);
+        assert_eq!(line_width_px(100), 4);
+        assert_eq!(line_width_px(211), 8);
+        assert_eq!(line_width_px(u16::MAX), 8);
+
+        let mut seg = Draw::new(None, false, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [0.0; 3], vec![], vec![],
+            vec![-5.0, 0.0, 0.0, 5.0, 0.0, 0.0]);
+        seg.lw = 100;
+        let s = scene_of(vec![seg]);
+        let cam = Camera::preset("top", &s.bbox, 2.0).unwrap();
+        let st = styles(1, [10, 10, 10]);
+        let thin = render(&s, &st, &cam, &RenderOpt::new(100, 50));
+        let mut opt = RenderOpt::new(100, 50);
+        opt.lineweights = true;
+        let thick = render(&s, &st, &cam, &opt);
+        let n = |f: &Frame| f.ids.iter().filter(|i| **i == 1).count();
+        assert!(n(&thick) >= 3 * n(&thin), "a 1 mm line is several pixels wide: {} vs {}", n(&thick), n(&thin));
     }
 
     #[test]

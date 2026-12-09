@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_lineweights">Вес линий</string>
+    <string name="tip_lineweights">Рисовать линии с тем весом, который задан в файле</string>
+    <string name="ifc_extract_texts">Достать тексты модели</string>
+    <string name="tip_ifc_extract">Прочитать имена, описания и текстовые свойства элементов модели</string>
+    <string name="ifc_save_lang">Сохранить IFC (%1$s)</string>
+    <string name="tip_save_translated_ifc">Сохранить копию модели с переведёнными текстами</string>
+    <string name="ifc_texts_found">Текстов: %1$d, строк показано: %2$d</string>
+    <string name="ifc_texts_applied">Перевод %1$s: изменено текстов — %2$d</string>
+    <string name="ifc_texts_failed_some">Не удалось изменить текстов: %1$d</string>
+    <string name="tip_bar_texts">Достать и перевести имена и текстовые свойства модели</string>
+    <string name="link_open_failed">Не удалось открыть ссылку: %1$s</string>
+</resources>

@@ -90,7 +90,8 @@ object SceneLoader {
                         end = Point2(v.getDouble(3), v.getDouble(4)),
                         layer = layer,
                         handle = handle,
-                        guid = guid
+                        guid = guid,
+                        lineWeight = p.optInt("lw", LineWeights.DEFAULT)
                     )
                 }
                 "POLY" -> {
@@ -104,7 +105,9 @@ object SceneLoader {
                         closed = p.optBoolean("closed", false),
                         layer = layer,
                         handle = handle,
-                        guid = guid
+                        guid = guid,
+                        lineWeight = p.optInt("lw", LineWeights.DEFAULT),
+                        geomWidth = p.optDouble("gw", 0.0)
                     )
                 }
                 "CIRCLE" -> {
@@ -114,7 +117,8 @@ object SceneLoader {
                         radius = p.getDouble("r"),
                         layer = layer,
                         handle = handle,
-                        guid = guid
+                        guid = guid,
+                        lineWeight = p.optInt("lw", LineWeights.DEFAULT)
                     )
                 }
                 "ARC" -> {
@@ -126,7 +130,8 @@ object SceneLoader {
                         endAngle = p.getDouble("a1"),
                         layer = layer,
                         handle = handle,
-                        guid = guid
+                        guid = guid,
+                        lineWeight = p.optInt("lw", LineWeights.DEFAULT)
                     )
                 }
                 "TEXT" -> {

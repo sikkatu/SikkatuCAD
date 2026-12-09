@@ -143,7 +143,7 @@ class DrawingEditor(val session: Long) {
          * The text of an error for the status line: `code=bad_args msg=...` becomes `...`, in the language of the app
          * (see [CoreMessages]).
          */
-        fun message(t: Throwable): String = CoreMessages.text(t.message ?: "?", java.util.Locale.getDefault().language)
+        fun message(t: Throwable): String = CoreMessages.text(t.message ?: "?", AppLanguage.current)
 
         /** Is the error `lossy_save` (the writer would drop solid bodies)? */
         fun isLossy(t: Throwable): Boolean = (t.message ?: "").contains("code=lossy_save")

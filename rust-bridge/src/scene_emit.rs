@@ -9,7 +9,7 @@ use acadrust::document::CadDocument;
 use acadrust::entities::{AcisData, EntityType, Face3D, Solid, Wire};
 use acadrust::types::Vector3;
 
-use super::scene::{LayerInfo, Meta, Prim, Scene};
+use super::scene::{LayerInfo, Meta, Prim, Scene, DEFAULT_LINE_WEIGHT};
 use super::scene::{cross, normalize};
 use super::scene_build::plain_text;
 use super::scene_src::{EmitCtx, SrcMeta};
@@ -98,6 +98,8 @@ fn make_meta(
         col,
         g: src.g.clone(),
         ty: src.ty.clone(),
+        lw: e.common().line_weight.value(),
+        gw: 0.0,
     }
 }
 
@@ -433,12 +435,32 @@ fn face_prim(corners: &[Vector3], fill: bool, inv: u32, meta: Meta) -> Vec<Prim>
     }]
 }
 
+/// The width of a polyline in drawing units: the constant width, else the mean of the widths of its vertices (a
+/// tapered polyline is drawn as one even stroke); 0 when it has none.
+fn polyline_width(pl: &acadrust::entities::LwPolyline) -> f64 {
+    if pl.constant_width > 0.0 {
+        return pl.constant_width;
+    }
+    let widths: Vec<f64> = pl
+        .vertices
+        .iter()
+        .flat_map(|v| [v.start_width, v.end_width])
+        .filter(|w| *w > 0.0 && w.is_finite())
+        .collect();
+    if widths.is_empty() {
+        0.0
+    } else {
+        widths.iter().sum::<f64>() / widths.len() as f64
+    }
+}
+
 /// Expand one LwPolyline into a prim: straight segments join a single POLY ;
 /// each bulged segment is approximated by arc points with angular step <= 5°
 /// per spec 5.1 ("включая bulge"; точный шаг по углу для кривых указан для
 /// Hatch — для булавки поли-линии придерживаемся того же 5°).
 fn lw_polyline_prim(pl: &acadrust::entities::LwPolyline, insert_parent: &str, src: &SrcMeta, layer_colors: &std::collections::HashMap<String, u32>) -> Option<Prim> {
-    let meta = make_meta(&EntityType::LwPolyline(pl.clone()), src, insert_parent, layer_colors);
+    let mut meta = make_meta(&EntityType::LwPolyline(pl.clone()), src, insert_parent, layer_colors);
+    meta.gw = polyline_width(pl);
     let mut pts: Vec<f64> = Vec::new();
     let verts = &pl.vertices;
     if verts.is_empty() {
@@ -1075,6 +1097,53 @@ fn prim_meta(p: &Prim) -> &Meta {
     }
 }
 
+fn prim_meta_mut(p: &mut Prim) -> &mut Meta {
+    match p {
+        Prim::Line { meta, .. }
+        | Prim::Poly { meta, .. }
+        | Prim::Circle { meta, .. }
+        | Prim::Arc { meta, .. }
+        | Prim::Text { meta, .. }
+        | Prim::Point { meta, .. }
+        | Prim::Face { meta, .. }
+        | Prim::Fill { meta, .. } => meta,
+    }
+}
+
+/// The weight (1/100 mm) a line is drawn with, from what it says (`raw`), its layer and the INSERT it sits in:
+/// a number stands; by layer takes the layer's weight; by block takes the insert's; the default is 0.25 mm.
+fn effective_line_weight(raw: i16, layer: &str, layer_lw: &std::collections::HashMap<String, i16>, block: Option<i16>) -> i16 {
+    let of_layer = || match layer_lw.get(layer) {
+        Some(w) if *w >= 0 => *w,
+        _ => DEFAULT_LINE_WEIGHT,
+    };
+    match raw {
+        w if w >= 0 => w,
+        -1 => of_layer(),
+        -2 => block.unwrap_or(DEFAULT_LINE_WEIGHT),
+        _ => DEFAULT_LINE_WEIGHT,
+    }
+}
+
+/// Replaces the line weight every primitive got from its entity by the effective one (see
+/// [`effective_line_weight`]); an INSERT's own weight is what "by block" means for the primitives inside it.
+fn resolve_line_weights(doc: &CadDocument, prims: &mut [Prim]) {
+    let layer_lw: std::collections::HashMap<String, i16> =
+        doc.layers.iter().map(|l| (l.name.clone(), l.line_weight.value())).collect();
+    let mut insert_lw: std::collections::HashMap<String, i16> = std::collections::HashMap::new();
+    for e in doc.model_space_entities() {
+        if let EntityType::Insert(_) = e {
+            let raw = e.common().line_weight.value();
+            insert_lw.insert(entity_handle(e), effective_line_weight(raw, &e.common().layer, &layer_lw, None));
+        }
+    }
+    for p in prims.iter_mut() {
+        let meta = prim_meta_mut(p);
+        let block = meta.h.split('/').next().filter(|_| meta.h.contains('/')).and_then(|h| insert_lw.get(h)).copied();
+        meta.lw = effective_line_weight(meta.lw, &meta.l, &layer_lw, block);
+    }
+}
+
 /// Table of layers for `Scene::layers` (name, resolved color, linetype, off,
 /// frozen) straight from the DXF LAYER table.
 pub fn scene_layers(doc: &CadDocument) -> Vec<LayerInfo> {
@@ -1140,6 +1209,7 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
         }
     }
     let truncated = ctx.truncated;
+    resolve_line_weights(doc, &mut prims);
 
     // Bounds from the produced primitives (spec 5.1: computed across prims).
     let mut bounds = [0.0f64; 6]; // minx,miny,minz,maxx,maxy,maxz

@@ -18,7 +18,15 @@ pub struct Meta {
     pub col: u32,
     pub g: Option<String>,
     pub ty: String,
+    /// Line weight in 1/100 mm. While the scene is built it is what the entity says (-1 by layer, -2 by block,
+    /// -3 default); `scene_emit::resolve_line_weights` turns it into the weight the line is really drawn with.
+    pub lw: i16,
+    /// Geometric width in drawing units (a polyline with a width), 0 = a plain line.
+    pub gw: f64,
 }
+
+/// The weight of a line that says nothing (0.25 mm). A primitive with this weight carries no `lw` key.
+pub const DEFAULT_LINE_WEIGHT: i16 = 25;
 
 #[derive(Debug, Clone)]
 pub enum Prim {
@@ -34,7 +42,15 @@ pub enum Prim {
 }
 
 fn meta_json(m: &Meta) -> Value {
-    json!({"h": m.h, "l": m.l, "col": m.col, "g": m.g, "ty": m.ty})
+    let mut v = json!({"h": m.h, "l": m.l, "col": m.col, "g": m.g, "ty": m.ty});
+    // Only what differs from the default is written, so scenes of drawings without weights stay as they were.
+    if m.lw >= 0 && m.lw != DEFAULT_LINE_WEIGHT {
+        v["lw"] = json!(m.lw);
+    }
+    if m.gw > 0.0 {
+        v["gw"] = json!(m.gw);
+    }
+    v
 }
 
 fn merge(mut v: Value, m: &Meta) -> Value {

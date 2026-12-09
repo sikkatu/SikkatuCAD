@@ -45,6 +45,8 @@ object ButtonGlyphs {
         R.string.agent_view_iso to g(R.drawable.ic_fit_all, R.string.tip_agent_iso),
         R.string.ui_fit_drawing to g(R.drawable.ic_fit, R.string.tip_fit_drawing),
         R.string.ui_fit_all to g(R.drawable.ic_fit_all, R.string.tip_fit_all),
+        R.string.ui_lineweights to g(R.drawable.ic_lineweight, R.string.tip_lineweights),
+        R.string.ifc_extract_texts to g(R.drawable.ic_text, R.string.tip_ifc_extract),
         R.string.s0172 to g(R.drawable.ic_eye, R.string.tip_show_all),
         R.string.s0173 to g(R.drawable.ic_eye_off, R.string.tip_hide_all),
         // settings
@@ -124,6 +126,9 @@ object ButtonGlyphs {
 
     /** The "save a translated copy" buttons: their labels carry the language, so they cannot be keyed by a resource. */
     val saveTranslated = g(R.drawable.ic_download, R.string.tip_save_translated)
+
+    /** The same for a model: its label carries the language too. */
+    val saveTranslatedIfc = g(R.drawable.ic_download, R.string.tip_save_translated_ifc)
 
     /** The drawing that stands for an object type on the "add" buttons. */
     fun forObjectType(type: String): Int = when (type) {

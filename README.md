@@ -25,6 +25,7 @@ Interface: English / Russian / Chinese.
 - **Start a new drawing** — it is a real `.dxf` file in `Drawings/` (shows up in Files → Recent, auto-saved as you draw);
 - **Layers**: create, show / hide, freeze, change colour, delete an empty layer; the layer for new objects is chosen in the draw panel;
 - **Hatches** (fill and pattern lines), **tables** and dimensions with arrows and numbers are drawn;
+- **Line weights**: lines are drawn with the weight the file gives them (the View panel switches it);
 - **Translate text labels** (TEXT / MTEXT / ATTRIB) between **any languages** (add any target languages in the panel):
   export texts to JSON → translate → import back into the drawing;
 - **Measurements**: distance, angle, area, with snapping to end points, midpoints, centres, nodes, intersections and the
@@ -36,6 +37,7 @@ Interface: English / Russian / Chinese.
 ### IFC models
 
 - **Open and view in 3D** (OpenGL ES 3.0): orbit, pan and zoom, fit view ("All"), section by height, tap an element to see its properties;
+- **Translate texts**: the names, descriptions and text properties of the elements go to a translation file and back (the same flow as for drawings), and a copy of the model is saved per language; **Settings** are in the bar of this screen too;
 - **Edit**: change attributes and properties, move, rotate, copy, delete, change the type (for example IfcWall → IfcWallStandardCase), assign to a storey;
 - **Doors, windows and openings**: slide along the wall, change the size of an opening, shift a wall across its axis together with its openings and fillings;
 - **Add**: storeys, walls, slabs, columns, beams, openings, doors and windows;

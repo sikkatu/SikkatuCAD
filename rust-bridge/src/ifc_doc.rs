@@ -29,6 +29,7 @@ use crate::view::{self, Health, Storey, ViewSource};
 pub(crate) mod ifc_edit;
 pub(crate) mod ifc_author;
 pub(crate) mod ifc_opening;
+pub(crate) mod ifc_text;
 
 /// `(code, message)` as in `api.rs`; codes are the fixed set of spec 8.4.
 pub type ApiErr = (String, String);
@@ -213,10 +214,9 @@ impl IfcDoc {
                 Ok(json!({"binary": true, "bytes": out.bytes.len(), "nodes": out.nodes,
                           "skipped": out.skipped, "fetch_with": "cb_call_bytes"}))
             }
-            "extract_texts" | "apply_texts" => Err(err(
-                "not_supported_for_format",
-                "not a drawing: an IFC model has no text entities to translate",
-            )),
+            "extract_texts" => Ok(self.op_extract_texts()),
+            // an edit: the session runs it (`api_global::run_op`), so that it is one step of the history
+            "apply_texts" => Err(err("bad_args", "apply_texts changes the model: call it on a session")),
             "blocks" | "measure" => Err(err(
                 "not_supported_for_format",
                 "not a drawing: an IFC model has no blocks, and its elements are measured by their properties (get)",
