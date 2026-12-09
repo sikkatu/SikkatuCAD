@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_lineweights">线宽</string>
+    <string name="tip_lineweights">按文件中设定的线宽绘制线条</string>
+    <string name="ifc_extract_texts">提取模型文本</string>
+    <string name="tip_ifc_extract">读取模型构件的名称、描述和文本属性</string>
+    <string name="ifc_save_lang">保存 IFC（%1$s）</string>
+    <string name="tip_save_translated_ifc">保存带有翻译文本的模型副本</string>
+    <string name="ifc_texts_found">文本：%1$d，显示行数：%2$d</string>
+    <string name="ifc_texts_applied">翻译 %1$s：已更改 %2$d 条文本</string>
+    <string name="ifc_texts_failed_some">%1$d 条文本无法更改</string>
+    <string name="tip_bar_texts">提取并翻译模型的名称和文本属性</string>
+    <string name="link_open_failed">无法打开链接：%1$s</string>
+</resources>

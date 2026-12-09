@@ -324,7 +324,10 @@ fn check_shape(e: &J) -> Result<(), ApiErr> {
             ACTIONS.join(", ")
         )));
     }
-    if e.get("target").and_then(|x| x.as_str()).is_none() && !super::ifc_author::needs_no_target(action) {
+    if e.get("target").and_then(|x| x.as_str()).is_none()
+        && !super::ifc_author::needs_no_target(action)
+        && action != "set_prop_batch"
+    {
         return Err(bad("an edit needs \"target\" (the GlobalId of the element)"));
     }
     Ok(())
@@ -334,6 +337,7 @@ fn check_shape(e: &J) -> Result<(), ApiErr> {
 pub(crate) const ACTIONS: &[&str] = &[
     "set_attr",
     "set_prop",
+    "set_prop_batch",
     "move",
     "rotate",
     "delete",
@@ -405,6 +409,11 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     if super::ifc_author::needs_no_target(action) {
         let mut t = Touched::default();
         super::ifc_author::run(m, schema, action, None, &params(e), &mut t)?;
+        return Ok(t);
+    }
+    if action == "set_prop_batch" {
+        let mut t = Touched::default();
+        set_prop_batch(m, schema, &params(e), &mut t)?;
         return Ok(t);
     }
     let target = find_guid(m, e["target"].as_str().unwrap_or_default())?;
@@ -574,6 +583,65 @@ fn set_prop(m: &mut Model, _schema: &'static Schema, id: ifc::EntityId, p: &J, t
             t.created.push(g);
         }
     }
+    Ok(())
+}
+
+/// `set_prop_batch`: many property values in one go, `params: {"items": [{target, pset, name, value, type?}, ...]}`.
+/// The library reads the whole model once for a call, so a thousand values cost one reading and not a thousand
+/// (`set_prop` alone costs one reading each). The library takes a batch whole or not at all: an item that it refuses
+/// is left out and the rest are tried again; the left-out ones are reported in `failed` as `{index, msg}`. Values are
+/// set, never removed.
+fn set_prop_batch(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
+    let items = p
+        .get("items")
+        .and_then(|x| x.as_array())
+        .ok_or_else(|| bad("params need \"items\": [ {target, pset, name, value}, ... ]"))?;
+    let mut todo: Vec<(usize, ifc::PropertyEdit, String)> = Vec::new();
+    let mut failed: Vec<J> = Vec::new();
+    for (i, it) in items.iter().enumerate() {
+        let read = || -> Result<(ifc::PropertyEdit, String), ApiErr> {
+            let guid_text = text(it, "target")?;
+            let target = find_guid(m, guid_text)?;
+            let value = it.get("value").filter(|v| !v.is_null()).ok_or_else(|| bad("an item needs a \"value\""))?;
+            let value = prop_value(value, it.get("type").and_then(|x| x.as_str()))?;
+            Ok((ifc::PropertyEdit::set(target, text(it, "pset")?, text(it, "name")?, value), guid_text.to_string()))
+        };
+        match read() {
+            Ok((edit, g)) => todo.push((i, edit, g)),
+            Err(e) => failed.push(json!({"index": i, "msg": e.1})),
+        }
+    }
+    let seed = ifc::fresh_seed().map_err(|e| err("internal", format!("no random source for a GlobalId: {e}")))?;
+    let mut created: Vec<ifc::EntityId> = Vec::new();
+    while !todo.is_empty() {
+        let edits: Vec<ifc::PropertyEdit> = todo.iter().map(|x| x.1.clone()).collect();
+        match ifc::apply_property_edits(m, &edits, seed) {
+            Ok(outcome) => {
+                created = outcome.created;
+                break;
+            }
+            Err(e) => match e.edit {
+                // nothing was written: leave the refused one out and go on with the others
+                Some(k) if k < todo.len() && failed.len() < 500 => {
+                    let (i, _, _) = todo.remove(k);
+                    failed.push(json!({"index": i, "msg": e.to_string()}));
+                }
+                _ => return Err(err("edit_failed", format!("set_prop_batch: {e}"))),
+            },
+        }
+    }
+    for (_, _, g) in &todo {
+        if !t.changed.contains(g) {
+            t.changed.push(g.clone());
+        }
+    }
+    for c in created {
+        if let Some(g) = guid(m, schema, c) {
+            t.created.push(g);
+        }
+    }
+    t.info.insert("applied".into(), json!(todo.len()));
+    t.info.insert("failed".into(), J::Array(failed));
     Ok(())
 }
 

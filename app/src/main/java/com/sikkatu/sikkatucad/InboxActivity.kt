@@ -3,6 +3,7 @@
 
 package com.sikkatu.sikkatucad
 
+import android.content.Context
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
@@ -44,6 +45,11 @@ class InboxActivity : AppCompatActivity() {
             scan()
             main.postDelayed(this, RESCAN_MS)
         }
+    }
+
+    /** The language chosen in Settings applies to this screen too (see [AppLanguageContext]). */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageContext.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

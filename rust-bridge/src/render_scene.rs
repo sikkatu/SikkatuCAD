@@ -33,6 +33,8 @@ pub struct Draw {
     pub segs: Vec<f32>,
     /// World-space box of everything above.
     pub bbox: BBox,
+    /// Weight of the lines of a drawing in 1/100 mm; 0 = not given (models).
+    pub lw: u16,
 }
 
 /// Names and attributes the view needs to filter / colour / label a draw.
@@ -121,6 +123,7 @@ impl Draw {
             idx,
             segs,
             bbox: BBox::EMPTY,
+            lw: 0,
         };
         let mut bb = BBox::EMPTY;
         let used: Vec<bool> = {
@@ -349,7 +352,9 @@ fn push_cad_draw(draws: &mut Vec<Draw>, infos: &mut Vec<Info>, basis: [V3; 3], o
     let (r, g, b) = (((meta.col >> 16) & 255) as f32, ((meta.col >> 8) & 255) as f32, (meta.col & 255) as f32);
     let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     let (r, g, b) = if lum > 215.0 { (40.0, 40.0, 40.0) } else { (r, g, b) };
-    draws.push(Draw::new(Some([r / 255.0, g / 255.0, b / 255.0, 1.0]), false, basis, origin, pos, idx, segs));
+    let mut draw = Draw::new(Some([r / 255.0, g / 255.0, b / 255.0, 1.0]), false, basis, origin, pos, idx, segs);
+    draw.lw = meta.lw.max(0) as u16;
+    draws.push(draw);
     infos.push(Info {
         guid: meta.g.clone().unwrap_or_else(|| meta.h.clone()),
         class: meta.ty.clone(),

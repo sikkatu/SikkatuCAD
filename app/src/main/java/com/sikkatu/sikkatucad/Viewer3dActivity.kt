@@ -3,6 +3,7 @@
 
 package com.sikkatu.sikkatucad
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.os.Looper
 import android.os.Handler
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -20,6 +22,7 @@ import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.addTextChangedListener
 import com.sikkatu.sikkatucad.databinding.ActivityViewer3dBinding
 import java.io.File
 import java.text.NumberFormat
@@ -77,6 +80,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         )
     }
 
+    /** The language chosen in Settings applies to this screen too (see [AppLanguageContext]). */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageContext.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityViewer3dBinding.inflate(layoutInflater)
@@ -107,9 +115,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         CadUi.tip(binding.btnAgentView, getString(R.string.tip_bar_agent))
         CadUi.tip(binding.btnFps, getString(R.string.tip_bar_fps))
         CadUi.tip(binding.actionIfcEdit, getString(R.string.tip_bar_edit))
-        binding.actionIfcEdit.setOnClickListener {
-            if (binding.sidePanel.visibility == View.VISIBLE) hideEditPanel() else showEditPanel()
-        }
+        binding.actionIfcEdit.setOnClickListener { togglePanel(PanelKind.EDIT) }
+        CadUi.tip(binding.btnTexts, getString(R.string.tip_bar_texts))
+        binding.btnTexts.setOnClickListener { togglePanel(PanelKind.TEXTS) }
+        CadUi.tip(binding.btnSettings, getString(R.string.tip_nav_settings))
+        binding.btnSettings.setOnClickListener { togglePanel(PanelKind.SETTINGS) }
         binding.panelClose.setOnClickListener { hideEditPanel() }
         binding.bottomArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (binding.sidePanel.visibility == View.VISIBLE) layoutEditPanel()
@@ -256,6 +266,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.btnAgentView.isEnabled = enabled
         binding.btnFps.isEnabled = enabled
         binding.actionIfcEdit.isEnabled = enabled
+        binding.btnTexts.isEnabled = enabled
     }
 
     override fun onGlError(message: String) {
@@ -388,6 +399,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                         runOnUiThread {
                             if (!isDestroyed) {
                                 dirty = true
+                                textsOutOfDate()
                                 applyEdited(fresh)
                                 showBanner(getString(R.string.ed_agent_changed))
                             }
@@ -432,6 +444,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         ifcEditor = ed
         lastRev = 0L
         binding.actionIfcEdit.visibility = View.VISIBLE
+        binding.btnTexts.visibility = View.VISIBLE
         worker.execute { ed.share() }
         pollHandler.postDelayed(pollAgent, 1000)
     }
@@ -463,6 +476,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 if (isDestroyed) return@runOnUiThread
                 outcome.onSuccess { (model, notes) ->
                     dirty = true
+                    textsOutOfDate()
                     applyEdited(model)
                     showBanner(
                         when {
@@ -533,9 +547,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     // The edit panel is the same kind of side panel as the one of the drawings: a button in the bottom bar opens it,
     // the buttons are small ovals in framed groups (see SideColumn), the forms are dialogs.
 
-    private fun showEditPanel() {
-        if (ifcEditor == null) return
-        renderEditPanel()
+    private fun showEditPanel(kind: PanelKind = PanelKind.EDIT) {
+        if (kind != PanelKind.SETTINGS && ifcEditor == null) return
+        panelKind = kind
+        renderSidePanel()
         layoutEditPanel()
         val p = binding.sidePanel
         p.animate().cancel()
@@ -579,7 +594,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     /** The selection changed (or the model was rebuilt): what the panel offers for the element changes with it. */
     private fun refreshEditPanel() {
-        if (ifcEditor != null && binding.sidePanel.visibility == View.VISIBLE) renderEditPanel()
+        if (ifcEditor != null && binding.sidePanel.visibility == View.VISIBLE && panelKind == PanelKind.EDIT) renderEditPanel()
     }
 
     /** A button of the panel; it does nothing while an edit is running (the bottom button is off then). */
@@ -626,6 +641,271 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         sc.newGroup()
         if (apiFile != null) sc.addView(tool(R.string.save_next, CadUi.Look.PRIMARY) { saveIfcNext(ed) })
         sc.addView(tool(R.string.ifc_save, if (apiFile != null) CadUi.Look.NORMAL else CadUi.Look.PRIMARY) { saveIfc(ed) })
+    }
+
+    // ------------------------------------------------------------------ side panels: edit, texts, settings
+
+    private enum class PanelKind { EDIT, TEXTS, SETTINGS }
+
+    private var panelKind = PanelKind.EDIT
+
+    /** The texts of the model and the translations typed or loaded for them (see [TextTranslations]). */
+    private val texts = TextTranslations()
+
+    private fun togglePanel(kind: PanelKind) {
+        if (binding.sidePanel.visibility == View.VISIBLE && panelKind == kind) hideEditPanel() else showEditPanel(kind)
+    }
+
+    private fun renderSidePanel() {
+        when (panelKind) {
+            PanelKind.EDIT -> {
+                binding.sideTitle.setText(R.string.ifc_tools_title)
+                renderEditPanel()
+            }
+            PanelKind.TEXTS -> {
+                binding.sideTitle.setText(R.string.ui_translation_panel)
+                renderTextsPanel()
+            }
+            PanelKind.SETTINGS -> {
+                binding.sideTitle.setText(R.string.action_settings)
+                renderSettingsPanel()
+            }
+        }
+    }
+
+    /** The same Settings as the drawing screen: the language, the inbox, the API for agents, the README and the links. */
+    private fun renderSettingsPanel() {
+        val sc = binding.sideContent
+        sc.removeAllViews()
+        sc.newGroup()
+        val codes = arrayOf("en", "ru", "zh", "")
+        val names = arrayOf("English", "Русский", "中文", "System")
+        val current = AppLanguageContext.saved(this)
+        val currentIndex = codes.indexOf(current).coerceAtLeast(0)
+        names.forEachIndexed { index, label ->
+            val selected = index == currentIndex
+            val glyph = if (selected) Glyph(R.drawable.ic_check, R.string.tip_language) else null
+            val row = CadUi.pill(this, label, CadUi.Look.NORMAL, glyph) {
+                if (codes[index] != current) {
+                    // the screen is made again in the new language and reads the model again: unsaved changes would go
+                    guardLeave {
+                        AppLanguageContext.save(this, codes[index])
+                        recreate()
+                    }
+                }
+            }
+            row.isSelected = selected
+            sc.addView(row)
+        }
+        sc.newGroup()
+        sc.addView(settingsRow(R.string.inbox_title) { startActivity(android.content.Intent(this, InboxActivity::class.java)) })
+        sc.addView(settingsRow(R.string.api_menu_row) { startActivity(android.content.Intent(this, ApiActivity::class.java)) })
+        sc.newGroup()
+        sc.addView(settingsRow(R.string.ui_view_readme) { AppInfoUi.showReadme(this) })
+        sc.addView(settingsRow(R.string.ui_link_github) { link(AppInfoUi.GITHUB) })
+        sc.addView(settingsRow(R.string.ui_link_tg_channel) { link(AppInfoUi.TG_CHANNEL) })
+        sc.addView(settingsRow(R.string.ui_link_tg_chat) { link(AppInfoUi.TG_CHAT) })
+    }
+
+    private fun settingsRow(@StringRes label: Int, block: () -> Unit) =
+        CadUi.pill(this, getString(label), CadUi.Look.NORMAL, ButtonGlyphs.of(label), block)
+
+    private fun link(url: String) {
+        if (!AppInfoUi.openLink(this, url)) showBanner(getString(R.string.link_open_failed, url))
+    }
+
+    // The texts: the same flow as for a drawing (extract, translation file in and out, languages, a copy per language),
+    // for the names, descriptions and text properties of a model.
+
+    private fun renderTextsPanel() {
+        val sc = binding.sideContent
+        sc.removeAllViews()
+        sc.newGroup()
+        sc.addView(tool(R.string.ifc_extract_texts, CadUi.Look.PRIMARY) { extractTexts() })
+        sc.addView(tool(R.string.ui_load_json) { loadTranslations.launch(arrayOf("application/json", "text/plain", "*/*")) })
+        sc.addView(tool(R.string.ui_export_json) { exportTranslationJson() })
+        sc.addView(tool(R.string.ui_add_lang) { askLanguage() })
+        sc.newGroup()
+        texts.languages.toList().forEachIndexed { index, lang ->
+            val look = if (index == 0) CadUi.Look.PRIMARY else CadUi.Look.NORMAL
+            sc.addView(
+                CadUi.pill(this, getString(R.string.ifc_save_lang, lang.uppercase()), look, ButtonGlyphs.saveTranslatedIfc) {
+                    if (binding.actionIfcEdit.isEnabled) saveTranslatedIfc(lang)
+                }
+            )
+        }
+        texts.entries.take(MAX_TEXT_ROWS).forEach { sc.addView(textRow(it)) }
+    }
+
+    private fun textRow(item: TextTranslations.Entry): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = getDrawable(R.drawable.bg_info_card)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        row.addView(TextView(this).apply {
+            text = "${item.type} · ${item.layer.ifBlank { "-" }}"
+            textSize = 10f
+            setTextColor(getColor(R.color.panelTextSecondary))
+        })
+        row.addView(TextView(this).apply {
+            text = item.text
+            textSize = 13f
+            setTextColor(getColor(R.color.panelTextPrimary))
+            setPadding(0, dp(2), 0, dp(6))
+        })
+        val store = texts.of(item.id)
+        texts.languages.forEach { lang ->
+            row.addView(TextView(this).apply {
+                text = lang.uppercase()
+                textSize = 10f
+                setTextColor(getColor(R.color.panelTextSecondary))
+                setPadding(0, dp(4), 0, dp(1))
+            })
+            row.addView(EditText(this).apply {
+                setText(store[lang].orEmpty())
+                hint = getString(R.string.ui_no_translation)
+                textSize = 13f
+                setTextColor(getColor(R.color.textPrimary))
+                setHintTextColor(getColor(R.color.textSecondary))
+                background = getDrawable(R.drawable.bg_panel)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addTextChangedListener { store[lang] = it?.toString().orEmpty() }
+            })
+        }
+        return row
+    }
+
+    /** What the panel shows is out of date (the model changed): the list is read again when the person asks. */
+    private fun textsOutOfDate() {
+        if (texts.entries.isEmpty()) return
+        texts.setEntries(emptyList())
+        if (panelKind == PanelKind.TEXTS && binding.sidePanel.visibility == View.VISIBLE) renderTextsPanel()
+    }
+
+    private fun extractTexts() {
+        val ed = ifcEditor ?: return
+        showBanner(getString(R.string.ui_extracting))
+        setControlsEnabled(false)
+        worker.execute {
+            val read = ed.extractTexts()
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                read.onSuccess { list ->
+                    texts.setEntries(list)
+                    if (panelKind == PanelKind.TEXTS && binding.sidePanel.visibility == View.VISIBLE) renderTextsPanel()
+                    showBanner(getString(R.string.ifc_texts_found, list.size, minOf(list.size, MAX_TEXT_ROWS)))
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    private val loadTranslations = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@registerForActivityResult
+        worker.execute {
+            val read = runCatching {
+                val body = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error(getString(R.string.ui_cannot_read))
+                CadBridge.parseTranslationJson(String(body, Charsets.UTF_8))
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                read.onSuccess { rows ->
+                    val count = texts.merge(rows)
+                    if (panelKind == PanelKind.TEXTS && binding.sidePanel.visibility == View.VISIBLE) renderTextsPanel()
+                    showBanner(getString(R.string.ui_translation_loaded, count))
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    private fun exportTranslationJson() {
+        if (texts.entries.isEmpty()) {
+            showBanner(getString(R.string.ui_extract_first))
+            return
+        }
+        val rows = texts.entries.map {
+            CadBridge.TranslationRowJson(id = it.id, type = it.type, text = it.text, layer = it.layer, tr = texts.translationsOf(it.id))
+        }
+        pendingModelBytes = CadBridge.buildTranslationJson(rows).toByteArray(Charsets.UTF_8)
+        savingModel = false // a translation file is not the model: saving it does not clear the changes
+        saveModel.launch("translations.json")
+    }
+
+    private fun askLanguage() {
+        val input = EditText(this).apply {
+            hint = getString(R.string.ui_lang_code_hint)
+            textSize = 14f
+            setTextColor(getColor(R.color.textPrimary))
+            setHintTextColor(getColor(R.color.textSecondary))
+            background = getDrawable(R.drawable.bg_panel)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ui_add_lang))
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val code = input.text.toString()
+                when (texts.addLanguage(code)) {
+                    TextTranslations.Added.EMPTY -> showBanner(getString(R.string.ui_lang_code_empty))
+                    TextTranslations.Added.DUPLICATE -> showBanner(getString(R.string.ui_lang_already, code.trim().uppercase()))
+                    TextTranslations.Added.ADDED -> {
+                        renderTextsPanel()
+                        showBanner(getString(R.string.ui_lang_added, code.trim().uppercase()))
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * A copy of the model with the texts in [lang]. The texts are put into the model of the session, the model is
+     * written to a file in the cache and the change is taken back, so the model on the screen keeps its own words;
+     * then the person chooses where the copy goes. An empty translation keeps the original words.
+     */
+    private fun saveTranslatedIfc(lang: String) {
+        val ed = ifcEditor ?: return
+        if (texts.entries.isEmpty()) {
+            showBanner(getString(R.string.ui_extract_first))
+            return
+        }
+        val edits = texts.edits(lang)
+        val out = File(cacheDir, "viewer3d_translated.ifc")
+        setControlsEnabled(false)
+        worker.execute {
+            val done = runCatching {
+                val reply = ed.applyTexts(edits).getOrThrow()
+                val steps = reply.optInt("steps", 0)
+                try {
+                    ed.save(out.absolutePath).getOrThrow()
+                } finally {
+                    repeat(steps) { ed.undo() }
+                    // the poll must not take our own steps for an agent's edit
+                    ed.status().getOrNull()?.let { lastRev = it.rev }
+                }
+                Triple(reply.optInt("applied"), reply.optJSONArray("failed")?.length() ?: 0, out.readBytes())
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                done.onSuccess { (applied, failed, bytes) ->
+                    pendingModelBytes = bytes
+                    savingModel = false // a translated copy is not the model on the screen: saving it does not clear the changes
+                    showBanner(
+                        if (failed > 0) getString(R.string.ifc_texts_failed_some, failed)
+                        else getString(R.string.ifc_texts_applied, lang.uppercase(), applied)
+                    )
+                    saveModel.launch(((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) + "_" + lang + ".ifc")
+                }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
+            }
+        }
     }
 
     private fun askStorey() = askIfc(
@@ -876,5 +1156,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     companion object {
         const val EXTRA_TITLE = "com.sikkatu.sikkatucad.viewer3d.TITLE"
         private const val BENCH_MS = 5000L
+
+        /** Rows of texts drawn in the panel; the translation file and the copies hold all of them. */
+        private const val MAX_TEXT_ROWS = 300
     }
 }

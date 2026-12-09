@@ -40,6 +40,11 @@ class ApiActivity : AppCompatActivity() {
         setHttp(true)
     }
 
+    /** The language chosen in Settings applies to this screen too (see [AppLanguageContext]). */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageContext.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = getString(R.string.api_title)

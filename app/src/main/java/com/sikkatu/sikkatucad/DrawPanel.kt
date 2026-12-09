@@ -405,7 +405,9 @@ class DrawPanel(
             lp.marginEnd = dp(4)
             buttons.addView(pill, lp)
         }
-        column.addView(buttons)
+        // WRAP_CONTENT on purpose: the default of a vertical LinearLayout is MATCH_PARENT, which squeezed this row into
+        // the width of the hint line above it (the last button was cut to "O..."). Same cause as in MeasureBar.
+        column.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         add = addPill
         undo = undoPill
 

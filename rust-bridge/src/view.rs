@@ -303,6 +303,8 @@ struct Plan {
     isolated: bool,
     /// How the frame was chosen (`apply_fit`).
     fit: FitInfo,
+    /// `lineweights: true`: the lines of a drawing are drawn with their weights (see `RenderOpt::lineweights`).
+    lineweights: bool,
 }
 
 /// The box the camera frames. `bbox` of the plan is the full box of the shown
@@ -584,7 +586,8 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
     unknown.sort();
     unknown.dedup();
     let fit = FitInfo { mode: "all", full: bbox, hidden: 0 };
-    Ok(Plan { styles, legend, filtered_out, unknown_guids: unknown, highlighted, bbox, storey_elevation, isolated, fit })
+    let lineweights = req.get("lineweights").and_then(|v| v.as_bool()).unwrap_or(false);
+    Ok(Plan { styles, legend, filtered_out, unknown_guids: unknown, highlighted, bbox, storey_elevation, isolated, fit, lineweights })
 }
 
 /// Choose the frame of a picture: the box of the bulk of the shown draws when
@@ -868,6 +871,7 @@ fn banner_for(health: &Option<Health>, scene: &RenderScene, shown: usize) -> Opt
 fn render_one(scene: &RenderScene, plan: &Plan, cam: &Camera, section: &Option<Section>, w: usize, h: usize) -> Frame {
     let mut opt = RenderOpt::new(w, h);
     opt.section = *section;
+    opt.lineweights = plan.lineweights;
     render(scene, &plan.styles, cam, &opt)
 }
 
