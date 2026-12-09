@@ -53,4 +53,7 @@
     <string name="dr_p_THIRD">Коснитесь третьей точки</string>
     <string name="dr_p_ARROW">Коснитесь того, на что указывает стрелка</string>
     <string name="dr_p_STROKE">Нарисуйте фигуру пальцем</string>
+    <string name="snap_center">центр</string>
+    <string name="snap_node">узел</string>
+    <string name="snap_cross">пересечение</string>
 </resources>

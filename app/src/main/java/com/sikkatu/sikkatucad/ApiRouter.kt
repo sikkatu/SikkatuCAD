@@ -115,7 +115,6 @@ class ApiRouter(
             val parts = name.split('/')
             return parts.size in 1..2 && parts.all { isSafePart(it) }
         }
-    }
 
     /** How many times a SHA-256 was really computed (the cache keeps it from being computed again): for the tests. */
     val hashRuns = AtomicInteger(0)
@@ -140,6 +139,7 @@ class ApiRouter(
         val hex = md.digest().joinToString("") { "%02x".format(it) }
         shaCache[key] = Triple(size, mtime, hex)
         return hex
+        }
     }
 
     init {

@@ -53,4 +53,7 @@
     <string name="dr_p_THIRD">Touch the third point</string>
     <string name="dr_p_ARROW">Touch what the arrow points at</string>
     <string name="dr_p_STROKE">Draw the shape with a finger</string>
+    <string name="snap_center">center</string>
+    <string name="snap_node">node</string>
+    <string name="snap_cross">intersection</string>
 </resources>

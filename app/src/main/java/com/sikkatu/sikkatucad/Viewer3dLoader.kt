@@ -28,9 +28,10 @@ object Viewer3dLoader {
 
     class AgentView(val png: ByteArray, val width: Int, val height: Int, val ms: Long)
 
-    fun load(session: Long): Result<Loaded> = runCatching {
+    /** [filter]: what a `show` asked to highlight or isolate; it is part of the mesh, so every reload passes it again. */
+    fun load(session: Long, filter: ViewFilter = ViewFilter.NONE): Result<Loaded> = runCatching {
         val t0 = SystemClock.elapsedRealtime()
-        val request = JSONObject().put("op", "mesh_buffers")
+        val request = filter.applyTo(JSONObject().put("op", "mesh_buffers"))
         val bytes = CadBridge.callBytes(session, request).getOrThrow()
         // `callBytes` gives an empty array when the operation failed; the same request through `call`
         // fails with the reason.

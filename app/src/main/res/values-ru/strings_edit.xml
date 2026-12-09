@@ -163,4 +163,10 @@
     <string name="ed_m_area_closed">Площадь, если замкнуть</string>
     <string name="ed_m_sector">Площадь сектора</string>
     <string name="ifc_locked_warning">Элемент закреплён в проекте: внешняя программа эту правку не примет. Править всё равно?</string>
+    <string name="ed_show_in_model">Показать в модели</string>
+    <string name="ext_changed">Файл обновлён внешней программой</string>
+    <string name="ext_open_new">Открыть новую версию</string>
+    <string name="ext_keep_mine">Оставить мою</string>
+    <string name="ext_reread">Файл обновлён внешней программой и прочитан заново</string>
+    <string name="ext_unreadable">Обновлённый файл не читается; остаётся ваша версия</string>
 </resources>

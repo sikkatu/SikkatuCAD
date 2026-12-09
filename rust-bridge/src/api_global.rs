@@ -231,7 +231,7 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
     if matches!(op, "edit" | "edit_batch" | "undo" | "redo" | "history") {
         return crate::edit::run(session, op, &v);
     }
-    if matches!(op, "add" | "pick_at") && matches!(session.doc, Doc::Ifc(_)) {
+    if matches!(op, "add" | "pick_at" | "snap_at") && matches!(session.doc, Doc::Ifc(_)) {
         return Err(err(
             "not_supported_for_format",
             format!("op {op} is for drawings: an IFC model is picked in the 3D view and gets elements through edit (add_*)"),
@@ -254,6 +254,12 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
             }
             return Ok(out);
         }
+        // Where a touch lands (С7): over the scene that the session keeps, so a touch is a scan and not a rebuild.
+        "pick_at" | "snap_at" => {
+            let sc = session.pick_scene().map_err(|m| err("internal", m))?;
+            let Doc::Cad(doc) = &session.doc else { return Err(err("internal", "not a drawing")) };
+            return if op == "pick_at" { crate::draw_ops::pick_in(doc, &sc, &v) } else { crate::snap::snap_at(&sc, &v) };
+        }
         // The cheap question an app asks every second: has the document changed under me?
         "status" => {
             return Ok(json!({
@@ -263,6 +269,9 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
                 "unsaved": session.edit.unsaved(),
                 "can_undo": session.edit.can_undo(),
                 "can_redo": session.edit.can_redo(),
+                // С4.5: what the session read, and whether the file under it is another one now
+                "source_sha256": session.source.as_ref().map(|x| x.0.clone()),
+                "disk_changed": disk_changed(session),
             }));
         }
         // Make a session of the app's screen visible to the agent (`sessions`, `session` in requests).
@@ -279,6 +288,18 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
     }
 }
 
+/// С4.5: the file that the session was read from is not as it was when it was read (another program wrote it).
+/// Only the length and the time are compared, so this says "look at it", not "it differs": the caller compares
+/// `source_sha256` with the hash of the file. A save over the source brings `stamp` along and never counts; a drawing
+/// made from nothing has no file to watch.
+fn disk_changed(s: &Session) -> bool {
+    if s.path.is_empty() {
+        return false;
+    }
+    let now = file_stamp(&s.path);
+    now != (0, 0) && now != s.stamp
+}
+
 // ---------------------------------------------------------------- the global entry
 
 /// Every op that a session answers (drawings and IFC models together). Ops that apply to one kind of file only
@@ -293,6 +314,8 @@ pub const API_OPS: &[&str] = &[
     "add", "pick_at", "status", "share",
     // Blocks and measuring
     "blocks", "measure",
+    // Stage С7: where a touch lands, and the numbers of a measurement
+    "snap_at", "measure_points",
 ];
 
 fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
@@ -323,6 +346,8 @@ fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
                 _ => crate::exchange::set_foreground(&v),
             }
         }
+        // Numbers of a measurement (С7): arithmetic on the points, no file and no session needed.
+        "measure_points" => crate::snap::measure_points(&v),
         "health" => Ok(json!({
             "api": API_LEVEL,
             "version": env!("CARGO_PKG_VERSION"),

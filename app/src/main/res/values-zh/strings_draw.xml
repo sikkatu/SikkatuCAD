@@ -53,4 +53,7 @@
     <string name="dr_p_THIRD">点击第三个点</string>
     <string name="dr_p_ARROW">点击箭头指向的位置</string>
     <string name="dr_p_STROKE">用手指画出形状</string>
+    <string name="snap_center">圆心</string>
+    <string name="snap_node">节点</string>
+    <string name="snap_cross">交点</string>
 </resources>

@@ -24,6 +24,7 @@ pub mod view;
 pub mod api_global;
 mod edit;
 mod draw_ops;
+mod snap;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -59,6 +60,9 @@ struct Session {
     /// SHA-256 and size of the bytes the session was read from: the base of every edit made here (the passport of
     /// a saved file names it). `None` for a drawing made from nothing.
     source: Option<(String, u64)>,
+    /// The scene of the drawing as `pick_at` and `snap_at` read it, kept between touches and dropped when the
+    /// drawing changes (`cad_mut`, every `edit`, `undo` and `redo`).
+    pick: Option<std::sync::Arc<snap::PickIndex>>,
 }
 
 /// A session over a drawing that has no file yet (`new_dxf`). Its `saved_rev` is `None`: it holds nothing a file has.
@@ -73,7 +77,7 @@ pub(crate) fn new_cad_session(doc: CadDocument) -> u64 {
     let mut edit = edit::EditState::default();
     edit.mark_unsaved();
     with_sessions(|m| {
-        m.insert(id, Session { doc: Doc::Cad(doc), source_format: "dxf", path: String::new(), stamp: (0, 0), api: false, auto: false, used, edit, source: None });
+        m.insert(id, Session { doc: Doc::Cad(doc), source_format: "dxf", path: String::new(), stamp: (0, 0), api: false, auto: false, used, edit, source: None, pick: None });
     });
     id
 }
@@ -104,7 +108,23 @@ fn tick() -> u64 {
 
 const NOT_A_DRAWING: &str = "not a drawing";
 
+/// The most primitives of a drawing whose scene a session keeps for `pick_at` and `snap_at`.
+const PICK_CACHE_MAX_PRIMS: usize = 300_000;
+
 impl Session {
+    /// The scene that `pick_at` and `snap_at` read: built on the first touch, then reused until the drawing changes.
+    fn pick_scene(&mut self) -> Result<std::sync::Arc<snap::PickIndex>, String> {
+        if let Some(sc) = &self.pick {
+            return Ok(sc.clone());
+        }
+        let sc = std::sync::Arc::new(snap::PickIndex::build(scene_emit::build_scene(self.cad()?)));
+        // a scene of millions of primitives would sit in memory for as long as the session: that one is built per touch
+        if sc.scene.prims.len() <= PICK_CACHE_MAX_PRIMS {
+            self.pick = Some(sc.clone());
+        }
+        Ok(sc)
+    }
+
     /// The drawing, or `Err("not a drawing")` on an IFC session.
     fn cad(&self) -> Result<&CadDocument, String> {
         match &self.doc {
@@ -113,6 +133,7 @@ impl Session {
         }
     }
     fn cad_mut(&mut self) -> Result<&mut CadDocument, String> {
+        self.pick = None;
         match &mut self.doc {
             Doc::Cad(d) => Ok(d),
             Doc::Ifc(_) => Err(NOT_A_DRAWING.to_string()),
@@ -265,7 +286,7 @@ pub(crate) fn open_path(path: &str) -> Result<u64, String> {
             edit.prior = edit::read_prior(&path, hash);
         }
         with_sessions(|m| {
-            m.insert(id, Session { doc, source_format, path, stamp, api: false, auto: false, used, edit, source });
+            m.insert(id, Session { doc, source_format, path, stamp, api: false, auto: false, used, edit, source, pick: None });
         });
         Ok(id)
     }

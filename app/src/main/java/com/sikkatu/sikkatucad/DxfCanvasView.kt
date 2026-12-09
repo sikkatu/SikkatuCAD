@@ -40,7 +40,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     interface Listener {
         fun onMeasureUpdated(text: String?)
-        fun onSelectionChanged(selection: GeometrySelection?)
+        fun onSelectionChanged(selection: Picked?)
         /** A tap that [onSelectionChanged] did not take: model coordinates and the touch tolerance in drawing units. */
         fun onCanvasTap(x: Double, y: Double, tolerance: Double) {}
         /** Live drawing: the shape changed (a finger placed or moved a point); the numbers and buttons follow it. */
@@ -150,7 +150,11 @@ class DxfCanvasView @JvmOverloads constructor(
     private var anglePoints = mutableListOf<Point2>()
     private var areaPoints = mutableListOf<Point2>()
     private var areaAutoClose = true
-    private var selectedGeometry: GeometrySelection? = null
+    /** What is outlined: the object that the core found under a touch (stage С7: the canvas does not pick). */
+    private var selected: Picked? = null
+
+    /** The core of the drawing: where a touch lands and the numbers of a measurement come from it. */
+    var core: DrawingEditor? = null
     private var snapPreview: SnapPreview? = null
     private var measurePanActive = false
     private var touchDownX = 0f
@@ -174,7 +178,7 @@ class DxfCanvasView @JvmOverloads constructor(
         val kept = if (keepView) this.document?.let { frame ?: activeBounds(it) } else null
         this.document = document
         hiddenLayers = emptySet()
-        selectedGeometry = null
+        selected = null
         clearMeasurement()
         if (kept != null) {
             frame = kept
@@ -192,21 +196,21 @@ class DxfCanvasView @JvmOverloads constructor(
 
 
     fun clearSelection(notify: Boolean = true) {
-        selectedGeometry = null
+        selected = null
         if (notify) {
             listener?.onSelectionChanged(null)
         }
         invalidate()
     }
 
-    fun setSelection(selection: GeometrySelection?) {
-        selectedGeometry = selection
+    fun setSelection(selection: Picked?) {
+        selected = selection
         invalidate()
     }
 
-    /** Mark something the core found (a text, a block, a dimension): its box is outlined. */
+    /** Mark an element that is known by its box only (a program asked to show it): the box is outlined. */
     fun selectBox(handle: String, kind: String, layer: String?, minX: Double, minY: Double, maxX: Double, maxY: Double) {
-        selectedGeometry = GeometrySelection(-1, 0, Point2(minX, minY), Point2(maxX, maxY), layer, kind, handle, null, box = true)
+        selected = Picked.ofBox(handle, kind, layer, minX, minY, maxX, maxY)
         invalidate()
     }
 
@@ -539,7 +543,7 @@ class DxfCanvasView @JvmOverloads constructor(
     fun startDraw(tool: DrawTool) {
         drawTool = tool
         drawMultiTouch = false
-        selectedGeometry = null
+        selected = null
         setMeasureMode(MeasureMode.NONE)
         invalidate()
     }
@@ -928,7 +932,6 @@ class DxfCanvasView @JvmOverloads constructor(
             drawOverallBoundsDimension(canvas, bounds, baseScale)
             drawDetailedAutoDimensions(canvas, bounds, baseScale)
         }
-        drawSelectedGeometryDimension(canvas, bounds, baseScale)
     }
 
     private fun drawOverallBoundsDimension(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
@@ -1021,39 +1024,6 @@ class DxfCanvasView @JvmOverloads constructor(
         }
     }
 
-    private fun drawSelectedGeometryDimension(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
-        val selection = selectedGeometry ?: return
-        val entity = document?.entities?.getOrNull(selection.entityIndex) ?: return
-        when (entity) {
-            is DxfLine -> drawLineDimension(canvas, bounds, baseScale, entity.start, entity.end, context.getString(R.string.s0014, formatDimensionValue(distance(entity.start, entity.end))), 42f)
-            is DxfPolyline -> drawLineDimension(canvas, bounds, baseScale, selection.start, selection.end, context.getString(R.string.s0015, formatDimensionValue(distance(selection.start, selection.end))), 42f)
-            is DxfArc -> {
-                val sweep = normalizeSweep(entity.startAngle, entity.endAngle)
-                val arcLength = entity.radius * Math.toRadians(sweep)
-                drawRadialDimension(
-                    canvas,
-                    bounds,
-                    baseScale,
-                    entity.center,
-                    entity.radius,
-                    entity.startAngle + sweep / 2.0,
-                    context.getString(R.string.s0016, formatDimensionValue(entity.radius), formatDimensionValue(arcLength)),
-                    46f
-                )
-            }
-            is DxfCircle -> drawRadialDimension(
-                canvas,
-                bounds,
-                baseScale,
-                entity.center,
-                entity.radius,
-                45.0,
-                "Φ ${formatDimensionValue(entity.radius * 2.0)}  R ${formatDimensionValue(entity.radius)}",
-                46f
-            )
-            else -> Unit
-        }
-    }
 
     private fun drawLineDimension(
         canvas: Canvas,
@@ -1213,122 +1183,80 @@ class DxfCanvasView @JvmOverloads constructor(
         canvas.drawText(preview.label, mapped.first + 16f, mapped.second - 12f, textPaint)
     }
 
+    /** Where the core draws a point to (`snap_at`); a point that nothing is near stays where it is. */
     private fun snapMeasurementPoint(rawPoint: Point2): SnapPreview {
-        val doc = document ?: return SnapPreview(rawPoint, context.getString(R.string.s0017))
-        val tolerance = selectionTolerance() * 1.25
-        var bestVertex: Point2? = null
-        var bestVertexDistance = Double.MAX_VALUE
-        var bestMidpoint: Point2? = null
-        var bestMidpointDistance = Double.MAX_VALUE
-        var bestPointOnSegment: Point2? = null
-        var bestSegmentDistance = Double.MAX_VALUE
-        doc.entities.forEach { entity ->
-            if (entity.layer != null && hiddenLayers.contains(entity.layer)) return@forEach
-            when (entity) {
-                is DxfLine -> {
-                    listOf(entity.start, entity.end).forEach { vertex ->
-                        val distance = distance(rawPoint, vertex)
-                        if (distance < bestVertexDistance) {
-                            bestVertexDistance = distance
-                            bestVertex = vertex
-                        }
-                    }
-                    val midpoint = Point2((entity.start.x + entity.end.x) / 2.0, (entity.start.y + entity.end.y) / 2.0)
-                    val midpointDistance = distance(rawPoint, midpoint)
-                    if (midpointDistance < bestMidpointDistance) {
-                        bestMidpointDistance = midpointDistance
-                        bestMidpoint = midpoint
-                    }
-                    val projection = projectPointToSegment(rawPoint, entity.start, entity.end)
-                    val projectionDistance = distance(rawPoint, projection)
-                    if (projectionDistance < bestSegmentDistance) {
-                        bestSegmentDistance = projectionDistance
-                        bestPointOnSegment = projection
-                    }
-                }
-                is DxfPolyline -> {
-                    entity.points.forEach { vertex ->
-                        val distance = distance(rawPoint, vertex)
-                        if (distance < bestVertexDistance) {
-                            bestVertexDistance = distance
-                            bestVertex = vertex
-                        }
-                    }
-                    for (index in 0 until entity.points.lastIndex) {
-                        val midpoint = Point2(
-                            (entity.points[index].x + entity.points[index + 1].x) / 2.0,
-                            (entity.points[index].y + entity.points[index + 1].y) / 2.0
-                        )
-                        val midpointDistance = distance(rawPoint, midpoint)
-                        if (midpointDistance < bestMidpointDistance) {
-                            bestMidpointDistance = midpointDistance
-                            bestMidpoint = midpoint
-                        }
-                        val projection = projectPointToSegment(rawPoint, entity.points[index], entity.points[index + 1])
-                        val projectionDistance = distance(rawPoint, projection)
-                        if (projectionDistance < bestSegmentDistance) {
-                            bestSegmentDistance = projectionDistance
-                            bestPointOnSegment = projection
-                        }
-                    }
-                    if (entity.closed && entity.points.size > 2) {
-                        val midpoint = Point2(
-                            (entity.points.last().x + entity.points.first().x) / 2.0,
-                            (entity.points.last().y + entity.points.first().y) / 2.0
-                        )
-                        val midpointDistance = distance(rawPoint, midpoint)
-                        if (midpointDistance < bestMidpointDistance) {
-                            bestMidpointDistance = midpointDistance
-                            bestMidpoint = midpoint
-                        }
-                        val projection = projectPointToSegment(rawPoint, entity.points.last(), entity.points.first())
-                        val projectionDistance = distance(rawPoint, projection)
-                        if (projectionDistance < bestSegmentDistance) {
-                            bestSegmentDistance = projectionDistance
-                            bestPointOnSegment = projection
-                        }
-                    }
-                }
-                else -> Unit
-            }
+        val free = SnapPreview(rawPoint, context.getString(R.string.s0017))
+        val ed = core ?: return free
+        val hit = ed.snapAt(rawPoint.x, rawPoint.y, selectionTolerance() * 1.25).getOrNull()?.optJSONObject("snap") ?: return free
+        val x = hit.optDouble("x")
+        val y = hit.optDouble("y")
+        if (!x.isFinite() || !y.isFinite()) return free
+        val label = when (hit.optString("kind")) {
+            "end" -> R.string.s0018
+            "mid" -> R.string.s0019
+            "center" -> R.string.snap_center
+            "node" -> R.string.snap_node
+            "intersection" -> R.string.snap_cross
+            else -> R.string.s0020
         }
-        return when {
-            bestVertex != null && bestVertexDistance <= tolerance -> SnapPreview(bestVertex!!, context.getString(R.string.s0018))
-            bestMidpoint != null && bestMidpointDistance <= tolerance -> SnapPreview(bestMidpoint!!, context.getString(R.string.s0019))
-            bestPointOnSegment != null && bestSegmentDistance <= tolerance -> SnapPreview(bestPointOnSegment!!, context.getString(R.string.s0020))
-            else -> SnapPreview(rawPoint, context.getString(R.string.s0017))
-        }
+        return SnapPreview(Point2(x, y), context.getString(label))
     }
 
+    /** The outline of the picked object: a pale wide stroke under a narrow accent one, from the shapes the core sent. */
     private fun drawSelectionOverlay(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
-        val selection = selectedGeometry ?: return
-        val a = mapPoint(selection.start, bounds, baseScale)
-        val b = mapPoint(selection.end, bounds, baseScale)
-        if (selection.box) {
-            val pad = 6f
-            val left = minOf(a.first, b.first) - pad
-            val right = maxOf(a.first, b.first) + pad
-            val top = minOf(a.second, b.second) - pad
-            val bottom = maxOf(a.second, b.second) + pad
-            accentPaint.strokeWidth = 9f
-            accentPaint.color = Color.parseColor("#8be9fd")
-            canvas.drawRect(left, top, right, bottom, accentPaint)
-            accentPaint.strokeWidth = 4f
-            accentPaint.color = context.getColor(R.color.entityAccent)
-            canvas.drawRect(left, top, right, bottom, accentPaint)
-            accentPaint.strokeWidth = 2f
-            return
+        val picked = selected ?: return
+        for ((width, color) in listOf(9f to Color.parseColor("#8be9fd"), 4f to context.getColor(R.color.entityAccent))) {
+            accentPaint.strokeWidth = width
+            accentPaint.color = color
+            picked.shapes.forEach { strokePickShape(canvas, it, bounds, baseScale) }
+            val box = picked.box
+            if (picked.outlineBox && box != null) {
+                val a = mapPoint(Point2(box[0], box[1]), bounds, baseScale)
+                val b = mapPoint(Point2(box[2], box[3]), bounds, baseScale)
+                val pad = 6f
+                canvas.drawRect(
+                    minOf(a.first, b.first) - pad, minOf(a.second, b.second) - pad,
+                    maxOf(a.first, b.first) + pad, maxOf(a.second, b.second) + pad, accentPaint
+                )
+            }
         }
-        accentPaint.strokeWidth = 9f
-        accentPaint.color = Color.parseColor("#8be9fd")
-        canvas.drawLine(a.first, a.second, b.first, b.second, accentPaint)
-        accentPaint.strokeWidth = 4f
-        accentPaint.color = context.getColor(R.color.entityAccent)
-        canvas.drawLine(a.first, a.second, b.first, b.second, accentPaint)
-        canvas.drawCircle(a.first, a.second, 7f, selectionEndPaint)
-        canvas.drawCircle(b.first, b.second, 7f, selectionEndPaint)
         accentPaint.strokeWidth = 2f
         accentPaint.color = context.getColor(R.color.entityAccent)
+    }
+
+    private fun strokePickShape(canvas: Canvas, shape: PickShape, bounds: RectBounds, baseScale: Double) {
+        when (shape) {
+            is PickShape.Line -> {
+                val a = mapPoint(Point2(shape.x0, shape.y0), bounds, baseScale)
+                val b = mapPoint(Point2(shape.x1, shape.y1), bounds, baseScale)
+                canvas.drawLine(a.first, a.second, b.first, b.second, accentPaint)
+            }
+            is PickShape.Poly -> {
+                val path = Path()
+                for (i in 0 until shape.xy.size / 2) {
+                    val m = mapPoint(Point2(shape.xy[i * 2], shape.xy[i * 2 + 1]), bounds, baseScale)
+                    if (i == 0) path.moveTo(m.first, m.second) else path.lineTo(m.first, m.second)
+                }
+                if (shape.closed) path.close()
+                canvas.drawPath(path, accentPaint)
+            }
+            is PickShape.Circle -> {
+                val c = mapPoint(Point2(shape.x, shape.y), bounds, baseScale)
+                canvas.drawCircle(c.first, c.second, (shape.r * baseScale * zoom).toFloat(), accentPaint)
+            }
+            is PickShape.Arc -> {
+                val c = mapPoint(Point2(shape.x, shape.y), bounds, baseScale)
+                val radius = (shape.r * baseScale * zoom).toFloat()
+                val rect = RectF(c.first - radius, c.second - radius, c.first + radius, c.second + radius)
+                val start = cadAngleToCanvasAngle(shape.a0)
+                val sweep = cadSweepToCanvasSweep(normalizeSweep(shape.a0, shape.a1))
+                canvas.drawArc(rect, start.toFloat(), sweep.toFloat(), false, accentPaint)
+            }
+            is PickShape.Dot -> {
+                val c = mapPoint(Point2(shape.x, shape.y), bounds, baseScale)
+                canvas.drawCircle(c.first, c.second, 7f, selectionEndPaint)
+            }
+        }
     }
 
     private fun screenToModel(x: Float, y: Float): Point2 {
@@ -1344,13 +1272,15 @@ class DxfCanvasView @JvmOverloads constructor(
         return Point2(modelX, modelY)
     }
 
+    /** The numbers of a measurement come from the core (`measure_points`); null when there is no core or it refuses. */
+    private fun measured(kind: String, points: List<Point2>): org.json.JSONObject? =
+        core?.measurePoints(kind, points)?.getOrNull()
+
     private fun formatDistance(): String? {
         val start = measureStart ?: return null
         val end = measureEnd ?: return null
-        val dx = end.x - start.x
-        val dy = end.y - start.y
-        val dist = sqrt(dx * dx + dy * dy)
-        return context.getString(R.string.s0021).format(dist)
+        val d = measured("distance", listOf(start, end))?.optDouble("distance") ?: return null
+        return context.getString(R.string.s0021).format(d)
     }
 
     private fun formatAngleState(): String {
@@ -1358,7 +1288,7 @@ class DxfCanvasView @JvmOverloads constructor(
             0 -> measureHint(MeasureMode.ANGLE)
             1 -> context.getString(R.string.s0022).format(anglePoints[0].x, anglePoints[0].y)
             2 -> context.getString(R.string.s0023)
-            else -> context.getString(R.string.s0024).format(computeAngle(anglePoints[0], anglePoints[1], anglePoints[2]))
+            else -> context.getString(R.string.s0024).format(measured("angle", anglePoints)?.optDouble("degrees") ?: 0.0)
         }
     }
 
@@ -1369,8 +1299,9 @@ class DxfCanvasView @JvmOverloads constructor(
         if (!closed) {
             return context.getString(R.string.s0026, areaPoints.size)
         }
-        val area = polygonArea(areaPoints)
-        val perimeter = polygonPerimeter(areaPoints, closed = true)
+        val numbers = measured("area", areaPoints)
+        val area = numbers?.optDouble("area") ?: 0.0
+        val perimeter = numbers?.optDouble("perimeter") ?: 0.0
         return context.getString(R.string.s0027).format(area, perimeter)
     }
 
@@ -1383,41 +1314,8 @@ class DxfCanvasView @JvmOverloads constructor(
         }
     }
 
-    private fun computeAngle(a: Point2, b: Point2, c: Point2): Double {
-        val abX = a.x - b.x
-        val abY = a.y - b.y
-        val cbX = c.x - b.x
-        val cbY = c.y - b.y
-        val dot = abX * cbX + abY * cbY
-        val magA = sqrt(abX * abX + abY * abY)
-        val magC = sqrt(cbX * cbX + cbY * cbY)
-        if (magA == 0.0 || magC == 0.0) return 0.0
-        val cosValue = (dot / (magA * magC)).coerceIn(-1.0, 1.0)
-        return Math.toDegrees(kotlin.math.acos(cosValue))
-    }
 
-    private fun polygonArea(points: List<Point2>): Double {
-        if (points.size < 3) return 0.0
-        var sum = 0.0
-        points.indices.forEach { index ->
-            val next = (index + 1) % points.size
-            sum += points[index].x * points[next].y
-            sum -= points[next].x * points[index].y
-        }
-        return kotlin.math.abs(sum) / 2.0
-    }
 
-    private fun polygonPerimeter(points: List<Point2>, closed: Boolean): Double {
-        if (points.size < 2) return 0.0
-        var total = 0.0
-        for (index in 0 until points.lastIndex) {
-            total += distance(points[index], points[index + 1])
-        }
-        if (closed && points.size > 2) {
-            total += distance(points.last(), points.first())
-        }
-        return total
-    }
 
     private fun distance(a: Point2, b: Point2): Double {
         val dx = b.x - a.x
@@ -1425,143 +1323,8 @@ class DxfCanvasView @JvmOverloads constructor(
         return sqrt(dx * dx + dy * dy)
     }
 
-    private fun findNearestSelection(point: Point2): GeometrySelection? {
-        val doc = document ?: return null
-        var best: GeometrySelection? = null
-        var bestDistance = Double.MAX_VALUE
-        doc.entities.forEachIndexed { entityIndex, entity ->
-            if (entity.layer != null && hiddenLayers.contains(entity.layer)) return@forEachIndexed
-            if (!isSelectableLayer(entity.layer)) return@forEachIndexed
-            when (entity) {
-                is DxfLine -> {
-                    val distance = pointToSegmentDistance(point, entity.start, entity.end)
-                    if (distance < bestDistance) {
-                        bestDistance = distance
-                        best = GeometrySelection(entityIndex, 0, entity.start, entity.end, entity.layer, "LINE", entity.handle, entity.guid)
-                    }
-                }
-                is DxfPolyline -> {
-                    for (index in 0 until entity.points.lastIndex) {
-                        val start = entity.points[index]
-                        val end = entity.points[index + 1]
-                        val distance = pointToSegmentDistance(point, start, end)
-                        if (distance < bestDistance) {
-                            bestDistance = distance
-                            best = GeometrySelection(entityIndex, index, start, end, entity.layer, "POLYLINE", entity.handle, entity.guid)
-                        }
-                    }
-                    if (entity.closed && entity.points.size > 2) {
-                        val start = entity.points.last()
-                        val end = entity.points.first()
-                        val distance = pointToSegmentDistance(point, start, end)
-                        if (distance < bestDistance) {
-                            bestDistance = distance
-                            best = GeometrySelection(entityIndex, entity.points.lastIndex, start, end, entity.layer, "POLYLINE", entity.handle, entity.guid)
-                        }
-                    }
-                }
-                is DxfArc -> {
-                    val radialDistance = distance(point, entity.center)
-                    val distanceToArc = abs(radialDistance - entity.radius)
-                    val pointAngle = ((Math.toDegrees(kotlin.math.atan2(point.y - entity.center.y, point.x - entity.center.x)) % 360.0) + 360.0) % 360.0
-                    val onSweep = isAngleInsideDxfArc(pointAngle, entity.startAngle, entity.endAngle)
-                    val effectiveDistance = if (onSweep) {
-                        distanceToArc
-                    } else {
-                        minOf(
-                            distance(point, dxfArcPoint(entity.center, entity.radius, entity.startAngle)),
-                            distance(point, dxfArcPoint(entity.center, entity.radius, entity.endAngle))
-                        )
-                    }
-                    if (effectiveDistance < bestDistance) {
-                        bestDistance = effectiveDistance
-                        best = GeometrySelection(
-                            entityIndex,
-                            0,
-                            dxfArcPoint(entity.center, entity.radius, entity.startAngle),
-                            dxfArcPoint(entity.center, entity.radius, entity.endAngle),
-                            entity.layer,
-                            "ARC",
-                            entity.handle,
-                            entity.guid
-                        )
-                    }
-                }
-                is DxfCircle -> {
-                    val radialDistance = distance(point, entity.center)
-                    val distanceToCircle = abs(radialDistance - entity.radius)
-                    if (distanceToCircle < bestDistance) {
-                        bestDistance = distanceToCircle
-                        best = GeometrySelection(
-                            entityIndex,
-                            0,
-                            Point2(entity.center.x - entity.radius, entity.center.y),
-                            Point2(entity.center.x + entity.radius, entity.center.y),
-                            entity.layer,
-                            "CIRCLE",
-                            entity.handle,
-                            entity.guid
-                        )
-                    }
-                }
-                is DxfPoint -> {
-                    val p = Point2(entity.position.x, entity.position.y)
-                    val d = distance(point, p)
-                    if (d < bestDistance) {
-                        bestDistance = d
-                        best = GeometrySelection(entityIndex, 0, p, p, entity.layer, "POINT", entity.handle, entity.guid)
-                    }
-                }
-                is DxfFace -> {
-                    val pts = entity.points.map { Point2(it.x, it.y) }
-                    var d = Double.MAX_VALUE
-                    for (i in pts.indices) {
-                        d = minOf(d, pointToSegmentDistance(point, pts[i], pts[(i + 1) % pts.size]))
-                    }
-                    if (entity.filled && pointInPolygon(point, pts)) d = 0.0
-                    if (d < bestDistance) {
-                        bestDistance = d
-                        best = GeometrySelection(entityIndex, 0, pts.first(), pts.last(), entity.layer, "FACE", entity.handle, entity.guid)
-                    }
-                }
-                is DxfFill -> {
-                    // Boundary distance; inside the region counts as half the tolerance, so lines drawn over it win.
-                    var d = Double.MAX_VALUE
-                    var inside = false
-                    var firstPoint: Point2? = null
-                    var lastPoint: Point2? = null
-                    for (loop in entity.loops) {
-                        for (i in loop.indices) {
-                            d = minOf(d, pointToSegmentDistance(point, loop[i], loop[(i + 1) % loop.size]))
-                        }
-                        if (pointInPolygon(point, loop)) inside = !inside
-                        if (firstPoint == null) firstPoint = loop.first()
-                        lastPoint = loop.last()
-                    }
-                    if (inside) d = minOf(d, selectionTolerance() * 0.5)
-                    if (d < bestDistance && firstPoint != null && lastPoint != null) {
-                        bestDistance = d
-                        best = GeometrySelection(entityIndex, 0, firstPoint, lastPoint, entity.layer, "FILL", entity.handle, entity.guid)
-                    }
-                }
-                else -> Unit
-            }
-        }
-        return best?.takeIf { bestDistance <= selectionTolerance() }
-    }
 
-    private fun dxfArcPoint(center: Point2, radius: Double, angleDegrees: Double): Point2 {
-        val angle = Math.toRadians(angleDegrees)
-        return Point2(center.x + radius * cos(angle), center.y + radius * sin(angle))
-    }
 
-    private fun isAngleInsideDxfArc(angle: Double, start: Double, end: Double): Boolean {
-        val normalizedAngle = ((angle % 360.0) + 360.0) % 360.0
-        val normalizedStart = ((start % 360.0) + 360.0) % 360.0
-        val sweep = normalizeSweep(start, end)
-        val delta = ((normalizedAngle - normalizedStart) % 360.0 + 360.0) % 360.0
-        return delta <= sweep + 0.0001
-    }
 
     private fun selectionTolerance(): Double {
         val doc = document ?: return 24.0
@@ -1573,55 +1336,8 @@ class DxfCanvasView @JvmOverloads constructor(
         return true
     }
 
-    /** Even-odd point-in-polygon test for filled FACE hit-testing (B6). */
-    private fun pointInPolygon(p: Point2, poly: List<Point2>): Boolean {
-        var inside = false
-        var j = poly.lastIndex
-        for (i in poly.indices) {
-            val a = poly[i]
-            val b = poly[j]
-            if ((a.y > p.y) != (b.y > p.y) &&
-                p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x
-            ) inside = !inside
-            j = i
-        }
-        return inside
-    }
-    private fun pointToSegmentDistance(point: Point2, start: Point2, end: Point2): Double {
-        return distance(point, projectPointToSegment(point, start, end))
-    }
 
-    private fun projectPointToSegment(point: Point2, start: Point2, end: Point2): Point2 {
-        val dx = end.x - start.x
-        val dy = end.y - start.y
-        if (dx == 0.0 && dy == 0.0) return start
-        val t = (((point.x - start.x) * dx) + ((point.y - start.y) * dy)) / (dx * dx + dy * dy)
-        val clamped = t.coerceIn(0.0, 1.0)
-        return Point2(start.x + dx * clamped, start.y + dy * clamped)
-    }
 
-    private fun approximateArcSamples(
-        start: Point2,
-        end: Point2,
-        origin: Point2,
-        sweepRadians: Double,
-        radius: Double
-    ): List<Point2> {
-        val startAngle = kotlin.math.atan2(start.y - origin.y, start.x - origin.x)
-        val steps = maxOf(8, (abs(sweepRadians) / (Math.PI / 18.0)).toInt())
-        val points = mutableListOf<Point2>()
-        points += start
-        for (index in 1 until steps) {
-            val t = index.toDouble() / steps.toDouble()
-            val angle = startAngle + sweepRadians * t
-            points += Point2(
-                origin.x + radius * kotlin.math.cos(angle),
-                origin.y + radius * kotlin.math.sin(angle)
-            )
-        }
-        points += end
-        return points
-    }
 
     private inner class ScaleListener : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -1654,14 +1370,9 @@ class DxfCanvasView @JvmOverloads constructor(
                 commitMeasurementPoint(snapped.point)
                 return true
             }
+            // what is under the finger is the core's to say: the screen hears of it through `onCanvasTap`
             val model = screenToModel(e.x, e.y)
-            val selection = findNearestSelection(model)
-            selectedGeometry = selection
-            listener?.onSelectionChanged(selection)
-            if (selection == null) {
-                listener?.onCanvasTap(model.x, model.y, selectionTolerance())
-            }
-            invalidate()
+            listener?.onCanvasTap(model.x, model.y, selectionTolerance())
             return true
         }
 

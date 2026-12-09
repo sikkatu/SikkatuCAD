@@ -48,6 +48,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private var apiFile: File? = null
     private var loaded: Viewer3dLoader.Loaded? = null
 
+    /** What a `show` asked to highlight or isolate; part of the mesh, so every reload passes it (until "whole model"). */
+    @Volatile private var viewFilter = ViewFilter.NONE
+
     private var selectedId = 0
     /** The selected element is pinned in the SIKKATU project (`SKT_Element.locked`): the editor warns before a change. */
     private var selectedLocked = false
@@ -90,11 +93,17 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.btnBack.setOnClickListener { leave() }
         binding.btnFit.setOnClickListener { binding.glView.fitView() }
         binding.btnFitAll.setOnClickListener { binding.glView.fitAll() }
+        binding.btnShowAll.setOnClickListener { showWholeModel() }
+        viewFilter = ViewFilter(
+            intent.getStringArrayListExtra(ShowRequest.EXTRA_HIGHLIGHT).orEmpty(),
+            intent.getStringArrayListExtra(ShowRequest.EXTRA_ISOLATE).orEmpty(),
+        )
         binding.btnAgentView.setOnClickListener { showAgentView() }
         binding.btnFps.setOnClickListener { runFpsTest() }
         CadUi.tooltipsIn(binding.root)
         CadUi.tip(binding.btnFit, getString(R.string.tip_bar_fit))
         CadUi.tip(binding.btnFitAll, getString(R.string.tip_bar_fit_all))
+        CadUi.tip(binding.btnShowAll, getString(R.string.tip_bar_show_all))
         CadUi.tip(binding.btnAgentView, getString(R.string.tip_bar_agent))
         CadUi.tip(binding.btnFps, getString(R.string.tip_bar_fps))
         CadUi.tip(binding.actionIfcEdit, getString(R.string.tip_bar_edit))
@@ -132,7 +141,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         worker.execute {
             val result = runCatching {
                 val sid = openSession(uri, title)
-                Viewer3dLoader.load(sid).getOrThrow()
+                Viewer3dLoader.load(sid, viewFilter).getOrThrow()
             }
             runOnUiThread { if (!isDestroyed) onLoaded(result) }
         }
@@ -191,8 +200,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (l.kind == "ifc") attachEditor()
         binding.glView.setModel(l.mesh)
         binding.btnFitAll.visibility = if (l.mesh.hasOutliers) View.VISIBLE else View.GONE
+        binding.btnShowAll.visibility = if (viewFilter.isEmpty) View.GONE else View.VISIBLE
         updateStats()
         when {
+            l.mesh.isEmpty && !viewFilter.isEmpty -> showBanner(getString(R.string.inbox_missing))
             l.mesh.isEmpty -> showBanner(getString(R.string.no_geometry))
             l.verdict == "model_broken" -> showBanner(getString(R.string.model_broken, l.failedProducts, l.totalProducts))
             l.verdict == "suspect_units" -> showBanner(getString(R.string.suspect_units))
@@ -241,6 +252,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun setControlsEnabled(enabled: Boolean) {
         binding.btnFit.isEnabled = enabled
         binding.btnFitAll.isEnabled = enabled
+        binding.btnShowAll.isEnabled = enabled || !viewFilter.isEmpty
         binding.btnAgentView.isEnabled = enabled
         binding.btnFps.isEnabled = enabled
         binding.actionIfcEdit.isEnabled = enabled
@@ -371,7 +383,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 val st = ed.status().getOrNull()
                 if (st != null && ifcEditor === ed && st.rev != lastRev) {
                     lastRev = st.rev
-                    val fresh = Viewer3dLoader.load(session).getOrNull()
+                    val fresh = Viewer3dLoader.load(session, viewFilter).getOrNull()
                     if (fresh != null) {
                         runOnUiThread {
                             if (!isDestroyed) {
@@ -442,7 +454,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         worker.execute {
             val outcome = block(ed).mapCatching { reply ->
                 lastRev = reply.optLong("rev", lastRev)
-                Viewer3dLoader.load(session).getOrThrow() to (reply.optJSONArray("warnings")?.length() ?: 0)
+                Viewer3dLoader.load(session, viewFilter).getOrThrow() to (reply.optJSONArray("warnings")?.length() ?: 0)
             }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
@@ -459,6 +471,28 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     private fun selectedGuid(): String? = loaded?.mesh?.guidOf(selectedId)
+
+    /** The highlight and the isolation of a `show` are taken off: the whole model again, the selected element kept. */
+    private fun showWholeModel() {
+        val keep = selectedGuid()
+        viewFilter = ViewFilter.NONE
+        binding.btnShowAll.visibility = View.GONE
+        binding.bannerText.visibility = View.GONE
+        setControlsEnabled(false)
+        worker.execute {
+            val fresh = Viewer3dLoader.load(session, ViewFilter.NONE)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                fresh.onSuccess { model ->
+                    applyEdited(model)
+                    keep?.let { g -> model.mesh.idOf(g)?.let { select(it) } }
+                }.onFailure {
+                    setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                    showBanner(DrawingEditor.message(it))
+                }
+            }
+        }
+    }
 
     /** A pinned element gets a warning first; the change is not forbidden. */
     private fun guarded(block: () -> Unit) {

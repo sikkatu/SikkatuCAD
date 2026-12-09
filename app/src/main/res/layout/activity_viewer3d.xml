@@ -242,6 +242,13 @@
                 app:icon="@android:drawable/ic_menu_crop" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnShowAll"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/viewer_show_all"
+                android:visibility="gone"
+                app:icon="@drawable/ic_eye" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAgentView"
                 style="@style/Cad.BottomNavButton"
                 android:text="@string/viewer_agent_view"
