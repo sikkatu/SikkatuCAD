@@ -1,0 +1,8 @@
+• Smart pen, circle by 2 or 3 points, arc by 3 points, leader, blocks
+• Hatches, tables, dimensions with arrows and numbers
+• Snapping when measuring: ends, midpoints, centres, intersections
+• IFC: slide a door or window along its wall, resize openings, shift walls
+• Inbox for files other programs leave; Save writes NAME.edited.EXT with an edit passport
+• A file changed outside is re-read; jump from a drawing element to the 3D model
+• Highlight and isolate in 3D
+• More local API operations

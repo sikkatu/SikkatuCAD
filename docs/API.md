@@ -116,7 +116,7 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
 {"format": "sikkatucad-edit", "version": 1,
  "source": {"name": "model.ifc", "sha256": "…", "bytes": 1234567},
  "saved":  {"name": "model.edited.ifc", "sha256": "…", "bytes": 1240000, "at": "2026-12-08T12:34:56Z"},
- "app":    {"name": "SikkatuCAD", "version": "1.2.0"},
+ "app":    {"name": "SikkatuCAD", "version": "1.3.0"},
  "sessions": 1,
  "journal": [{"rev": 1, "session": 1, "action": "move", "target": "<GlobalId or handle>", "params": {"dx": 0, "dy": 0.6}, "at": "…"}]}
 ```
