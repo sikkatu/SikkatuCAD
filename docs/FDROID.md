@@ -50,10 +50,13 @@ build whose `versionCode` is `N`, so add `changelogs/<versionCode>.txt` **before
 
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
 2. Add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (<= 500 characters; ru-RU and
-   zh-CN are optional).
-3. Merge to `main`, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
-4. Check the green "F-Droid build check" run for the tag.
-5. F-Droid's `checkupdates` runs daily, finds the new tag by itself (`UpdateCheckMode: Tags`,
+   zh-CN are optional) and a section for the version in `CHANGELOG.md` (the full list).
+3. Update `docs/fdroid/com.sikkatu.sikkatucad.yml` (`versionName`, `versionCode`, `commit`, `CurrentVersion`,
+   `CurrentVersionCode`).
+4. Merge to `main`, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+5. Check the green "F-Droid build check" run for the tag.
+6. Create the GitHub Release `vX.Y.Z` with the section of `CHANGELOG.md` as its text.
+7. F-Droid's `checkupdates` runs daily, finds the new tag by itself (`UpdateCheckMode: Tags`,
    `AutoUpdateMode: Version`), updates the metadata and opens a merge request in the data repository.
    Watch that merge request (and its build log) if the new version does not appear.
 
