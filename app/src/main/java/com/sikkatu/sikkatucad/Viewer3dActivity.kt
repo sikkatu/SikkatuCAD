@@ -418,7 +418,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     }
                     pendingModelBytes = null
                     showBanner(getString(R.string.s0039))
-                }.onFailure { showBanner(getString(R.string.ed_save_failed, it.message ?: "")) }
+                }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
             }
         }
     }
@@ -452,8 +452,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val ed = ifcEditor ?: return
         setControlsEnabled(false)
         worker.execute {
+            // The windows and doors that a deleted wall leaves without a wall (`orphaned_fillings`).
+            var orphans = 0
             val outcome = block(ed).mapCatching { reply ->
                 lastRev = reply.optLong("rev", lastRev)
+                orphans = reply.optJSONArray("orphaned_fillings")?.length() ?: 0
                 Viewer3dLoader.load(session, viewFilter).getOrThrow() to (reply.optJSONArray("warnings")?.length() ?: 0)
             }
             runOnUiThread {
@@ -461,7 +464,13 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 outcome.onSuccess { (model, notes) ->
                     dirty = true
                     applyEdited(model)
-                    showBanner(getString(if (notes > 0) R.string.ifc_done_notes else R.string.ed_done, label))
+                    showBanner(
+                        when {
+                            orphans > 0 -> getString(R.string.ifc_done_orphans, label, orphans)
+                            notes > 0 -> getString(R.string.ifc_done_notes, label)
+                            else -> getString(R.string.ed_done, label)
+                        }
+                    )
                 }.onFailure {
                     setControlsEnabled(loaded?.mesh?.isEmpty == false)
                     showBanner(DrawingEditor.message(it))
@@ -785,26 +794,30 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     // ------------------------------------------------------------------ agent view and frame rate
 
-    private fun showAgentView() {
+    /** [asScreen]: render from the camera on the screen; otherwise the agent's usual isometric view. */
+    private fun showAgentView(asScreen: Boolean = false) {
         val l = loaded ?: return
         val sid = session
         val zWorld = if (sectionEnabled) l.mesh.centre[2] + sectionZRel else null
         val guid = if (l.kind == "ifc") l.mesh.guidOf(selectedId) else null
         setControlsEnabled(false)
         binding.statsText.text = getString(R.string.viewer_agent_busy)
-        worker.execute {
-            val r = Viewer3dLoader.agentView(sid, zWorld, guid)
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                setControlsEnabled(true)
-                updateStats()
-                r.onSuccess { showAgentDialog(it) }
-                    .onFailure { showBanner(getString(R.string.agent_view_failed, it.message ?: "")) }
+        fun render(camera: CameraView?) {
+            worker.execute {
+                val r = Viewer3dLoader.agentView(sid, zWorld, guid, camera)
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    setControlsEnabled(true)
+                    updateStats()
+                    r.onSuccess { showAgentDialog(it, asScreen) }
+                        .onFailure { showBanner(getString(R.string.agent_view_failed, DrawingEditor.message(it))) }
+                }
             }
         }
+        if (asScreen) binding.glView.cameraWorld(l.mesh.centre) { render(it) } else render(null)
     }
 
-    private fun showAgentDialog(v: Viewer3dLoader.AgentView) {
+    private fun showAgentDialog(v: Viewer3dLoader.AgentView, asScreen: Boolean) {
         val bitmap = BitmapFactory.decodeByteArray(v.png, 0, v.png.size)
         if (bitmap == null) {
             showBanner(getString(R.string.agent_view_failed, "PNG"))
@@ -815,17 +828,26 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
+        val kind = getString(if (asScreen) R.string.agent_view_kind_screen else R.string.agent_view_kind_iso)
         val info = TextView(this).apply {
-            text = getString(R.string.agent_view_info, "${v.width} x ${v.height}", v.ms)
+            text = getString(R.string.agent_view_info, "${v.width} x ${v.height}", v.ms) + " · " + kind
             setPadding(0, dp(8), 0, 0)
+        }
+        var dialog: AlertDialog? = null
+        // The other view: the agent's own (isometric) or the one the person is looking at.
+        val otherLabel = if (asScreen) R.string.agent_view_iso else R.string.agent_view_screen
+        val other = CadUi.pill(this, getString(otherLabel), CadUi.Look.NORMAL, ButtonGlyphs.of(otherLabel)) {
+            dialog?.dismiss()
+            showAgentView(!asScreen)
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), 0)
             addView(image, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(info)
+            addView(other, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(8) })
         }
-        AlertDialog.Builder(this)
+        dialog = AlertDialog.Builder(this)
             .setTitle(R.string.agent_view_title)
             .setView(box)
             .setPositiveButton(android.R.string.ok, null)

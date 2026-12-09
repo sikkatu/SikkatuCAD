@@ -139,8 +139,11 @@ class DrawingEditor(val session: Long) {
             ApiReply.session(CadBridge.api(JSONObject().put("op", "new_dxf").put("units", units).toString(), false))
         }
 
-        /** The text of an error for the status line: `code=bad_args msg=...` becomes `...`. */
-        fun message(t: Throwable): String = (t.message ?: "?").substringAfter("msg=")
+        /**
+         * The text of an error for the status line: `code=bad_args msg=...` becomes `...`, in the language of the app
+         * (see [CoreMessages]).
+         */
+        fun message(t: Throwable): String = CoreMessages.text(t.message ?: "?", java.util.Locale.getDefault().language)
 
         /** Is the error `lossy_save` (the writer would drop solid bodies)? */
         fun isLossy(t: Throwable): Boolean = (t.message ?: "").contains("code=lossy_save")

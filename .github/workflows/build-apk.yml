@@ -20,6 +20,8 @@ jobs:
           fi
       - name: Fastlane metadata for the release (a changelog for every versionCode)
         run: python3 tools/check_fdroid_metadata.py --release
+      - name: The README shown in the app is made from README.md, README.ru.md and README.zh.md
+        run: python3 tools/sync_readme.py --check
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

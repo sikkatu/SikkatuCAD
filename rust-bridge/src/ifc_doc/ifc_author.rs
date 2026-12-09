@@ -583,7 +583,8 @@ fn add_opening(
     t: &mut Touched,
 ) -> Result<(), ApiErr> {
     if !is_a(m, schema, wall, "IfcWall") {
-        return Err(bad("the target of an opening is a wall (IfcWall)"));
+        let got = m.get(wall).map(|e| e.type_name.to_string()).unwrap_or_default();
+        return Err(bad(format!("the target of an opening must be a wall (IfcWall), not {got}")));
     }
     let at = num(p, "at")?
         .ok_or_else(|| bad("params need \"at\" (metres from the start of the wall to the centre of the opening)"))?;

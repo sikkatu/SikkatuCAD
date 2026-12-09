@@ -83,6 +83,7 @@
     <string name="ed_redo">重做</string>
     <string name="ed_done">完成：%1$s</string>
     <string name="ifc_done_notes">完成：%1$s。注意：门窗形状不变，相连的墙不会移动。</string>
+    <string name="ifc_done_orphans">完成：%1$s。该墙的 %2$d 个门窗失去了墙：如不需要，请另行删除。</string>
     <string name="ed_save_dxf">另存为 DXF</string>
     <string name="ed_save_dwg">另存为 DWG（实验性）</string>
     <string name="ed_save_failed">未保存：%1$s</string>

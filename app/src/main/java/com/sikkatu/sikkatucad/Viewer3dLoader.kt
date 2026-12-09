@@ -65,17 +65,28 @@ object Viewer3dLoader {
         CadBridge.call(session, JSONObject().put("op", "get").put("guid", guid))
 
     /**
-     * What the agent would see: the CPU renderer of the Rust core, 1024 x 768, isometric (north-east), with
-     * the section and the selected element of the viewer. The time is what the owner reads on the tablet.
+     * What the agent would see: the CPU renderer of the Rust core, 1024 x 768, with the section and the selected element
+     * of the viewer. The camera is isometric (north-east) unless [camera] (the one on the screen) is given. The time is
+     * what the owner reads on the tablet.
      */
-    fun agentView(session: Long, sectionWorldZ: Double?, selectedGuid: String?): Result<AgentView> = runCatching {
+    fun agentView(session: Long, sectionWorldZ: Double?, selectedGuid: String?, camera: CameraView? = null): Result<AgentView> = runCatching {
         val width = 1024
         val height = 768
         val req = JSONObject()
             .put("op", "view")
             .put("size", JSONArray().put(width).put(height))
             .put("want", JSONArray().put("png"))
-            .put("camera", JSONObject().put("preset", "iso_ne"))
+            .put(
+                "camera",
+                if (camera == null) {
+                    JSONObject().put("preset", "iso_ne")
+                } else {
+                    JSONObject()
+                        .put("eye", JSONArray().put(camera.eye[0]).put(camera.eye[1]).put(camera.eye[2]))
+                        .put("target", JSONArray().put(camera.target[0]).put(camera.target[1]).put(camera.target[2]))
+                        .put("fov", camera.fovDeg)
+                }
+            )
         if (sectionWorldZ != null) {
             req.put("section", JSONObject().put("axis", "z").put("at", sectionWorldZ).put("keep", "below"))
         }

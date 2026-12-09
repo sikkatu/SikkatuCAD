@@ -50,7 +50,8 @@ build whose `versionCode` is `N`, so add `changelogs/<versionCode>.txt` **before
 
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
 2. Add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (<= 500 characters; ru-RU and
-   zh-CN are optional) and a section for the version in `CHANGELOG.md` (the full list).
+   zh-CN are optional) and a section for the version in `CHANGELOG.md` (the full list). If a `README*.md`
+   changed, run `python3 tools/sync_readme.py`: the README shown in the app is made from them (CI checks it).
 3. Update `docs/fdroid/com.sikkatu.sikkatucad.yml` (`versionName`, `versionCode`, `commit`, `CurrentVersion`,
    `CurrentVersionCode`).
 4. Merge to `main`, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.

@@ -6,6 +6,7 @@ package com.sikkatu.sikkatucad
 import com.sikkatu.sikkatucad.MiniMarkdown.Block
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,15 +72,23 @@ class ResourceStringsTest {
 
     @Test
     fun theReadmeIsHeadingsBulletsAndParagraphsInEveryLanguage() {
+        val shapes = HashMap<String, List<Int>>()
         for (folder in listOf("values", "values-ru", "values-zh")) {
-            val blocks = MiniMarkdown.parse(compiled(rawStrings(folder).getValue("ui_readme_full")))
+            val text = compiled(rawStrings(folder).getValue("ui_readme_full"))
+            val blocks = MiniMarkdown.parse(text)
             val headings = blocks.filterIsInstance<Block.Heading>()
             val bullets = blocks.filterIsInstance<Block.Bullet>()
-            assertEquals("$folder headings: $headings", 5, headings.size)
-            assertTrue("$folder bullets: ${bullets.size}", bullets.size >= 5)
+            assertTrue("$folder headings: ${headings.size}", headings.size >= 6)
+            assertTrue("$folder bullets: ${bullets.size}", bullets.size >= 20)
             assertTrue("$folder: no heading may swallow the text", headings.all { it.text.length < 40 })
             assertTrue("$folder: it starts with a paragraph", blocks.first() is Block.Para)
+            assertTrue("$folder: Markdown that the app does not draw is left in the text", listOf("](", "```", "![").none { text.contains(it) })
+            assertFalse("$folder: a stray asterisk", text.replace("**", "").contains('*'))
+            shapes[folder] = headings.map { it.level }
         }
+        // the three READMEs are the same document: the same headings of the same levels in the same order
+        assertEquals(shapes["values"], shapes["values-ru"])
+        assertEquals(shapes["values"], shapes["values-zh"])
     }
 
     private fun sourceDir(): File =

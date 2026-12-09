@@ -472,7 +472,7 @@ fn build(ty: &str, g: &Value) -> Result<EntityType, ApiErr> {
                     }
                     Dimension::Linear(d)
                 }
-                other => return Err(bad(format!("DIMENSION kind is aligned, horizontal or vertical, not {other}"))),
+                other => return Err(bad(format!("DIMENSION kind must be aligned, horizontal or vertical, not {other}"))),
             };
             // the measurement is shown by the dimension's own text when no override is given
             let _ = &mut dim;

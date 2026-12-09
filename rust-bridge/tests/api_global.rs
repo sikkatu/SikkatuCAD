@@ -436,3 +436,29 @@ fn every_listed_op_is_known_to_a_session() {
         }
     }
 }
+
+/// The app does not use the global entry: it asks through the session of the open file (`cb_call`, what
+/// `CadBridge.call` runs). The same listed ops must be known there. (`measure_points` was missing on this path
+/// and the screen showed zeros for a long time, while the test above, which asks the global entry, passed.)
+#[test]
+fn every_listed_op_is_known_through_the_session_entry_too() {
+    let _g = setup();
+    for (file, drawing) in [("FZK-Haus.ifc", false), ("plain.dxf", true)] {
+        let session = data_of(json!({"op": "open", "file": file}))["session"].as_u64().unwrap();
+        for op in API_OPS {
+            if matches!(*op, "save" | "save_as_dxf" | "save_as_dwg") {
+                continue;
+            }
+            let req = CString::new(json!({"op": op, "session": session}).to_string()).unwrap();
+            let p = cadbridge::cb_call(session, req.as_ptr());
+            let body = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+            cb_free_string(p);
+            let v: Value = serde_json::from_str(&body).unwrap_or_else(|e| panic!("reply is not JSON ({e}): {body}"));
+            let msg = v["error"]["msg"].as_str().unwrap_or("");
+            let unknown = v["error"]["code"] == "bad_args" && msg.starts_with("unknown op");
+            let allowed = drawing && matches!(*op, "extract_texts" | "apply_texts");
+            assert!(!unknown || allowed, "{op} on {file} is unknown through cb_call: {v}");
+        }
+        data_of(json!({"op": "close", "session": session}));
+    }
+}

@@ -1272,14 +1272,26 @@ class DxfCanvasView @JvmOverloads constructor(
         return Point2(modelX, modelY)
     }
 
+    /** Why the last call of [measured] failed (the core refused); null when it worked or there is no core. */
+    private var measureError: Throwable? = null
+
     /** The numbers of a measurement come from the core (`measure_points`); null when there is no core or it refuses. */
-    private fun measured(kind: String, points: List<Point2>): org.json.JSONObject? =
-        core?.measurePoints(kind, points)?.getOrNull()
+    private fun measured(kind: String, points: List<Point2>): org.json.JSONObject? {
+        measureError = null
+        val result = core?.measurePoints(kind, points) ?: return null
+        return result.onFailure { measureError = it }.getOrNull()
+    }
+
+    /** What the readout says when the numbers could not be had: the reason, never a zero that looks like a result. */
+    private fun measureFailed(): String {
+        val why = measureError?.let { DrawingEditor.message(it) }?.takeIf { it.isNotBlank() }
+        return if (why != null) context.getString(R.string.measure_failed_why, why) else context.getString(R.string.measure_failed)
+    }
 
     private fun formatDistance(): String? {
         val start = measureStart ?: return null
         val end = measureEnd ?: return null
-        val d = measured("distance", listOf(start, end))?.optDouble("distance") ?: return null
+        val d = measured("distance", listOf(start, end))?.optDouble("distance") ?: return measureFailed()
         return context.getString(R.string.s0021).format(d)
     }
 
@@ -1288,7 +1300,10 @@ class DxfCanvasView @JvmOverloads constructor(
             0 -> measureHint(MeasureMode.ANGLE)
             1 -> context.getString(R.string.s0022).format(anglePoints[0].x, anglePoints[0].y)
             2 -> context.getString(R.string.s0023)
-            else -> context.getString(R.string.s0024).format(measured("angle", anglePoints)?.optDouble("degrees") ?: 0.0)
+            else -> {
+                val degrees = measured("angle", anglePoints)?.optDouble("degrees") ?: return measureFailed()
+                context.getString(R.string.s0024).format(degrees)
+            }
         }
     }
 
@@ -1299,10 +1314,8 @@ class DxfCanvasView @JvmOverloads constructor(
         if (!closed) {
             return context.getString(R.string.s0026, areaPoints.size)
         }
-        val numbers = measured("area", areaPoints)
-        val area = numbers?.optDouble("area") ?: 0.0
-        val perimeter = numbers?.optDouble("perimeter") ?: 0.0
-        return context.getString(R.string.s0027).format(area, perimeter)
+        val numbers = measured("area", areaPoints) ?: return measureFailed()
+        return context.getString(R.string.s0027).format(numbers.optDouble("area"), numbers.optDouble("perimeter"))
     }
 
     private fun measureHint(mode: MeasureMode): String {

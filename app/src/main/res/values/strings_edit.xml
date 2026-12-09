@@ -83,6 +83,7 @@
     <string name="ed_redo">Redo</string>
     <string name="ed_done">Done: %1$s</string>
     <string name="ifc_done_notes">Done: %1$s. Note: a door or window keeps its shape, and joined walls stay where they were.</string>
+    <string name="ifc_done_orphans">Done: %1$s. %2$d doors or windows of the wall are left without a wall: delete them too if you do not need them.</string>
     <string name="ed_save_dxf">Save as DXF</string>
     <string name="ed_save_dwg">Save as DWG (experimental)</string>
     <string name="ed_save_failed">Not saved: %1$s</string>

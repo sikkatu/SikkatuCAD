@@ -1105,7 +1105,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             when (block) {
                 is MiniMarkdown.Block.Heading -> column.addView(TextView(this).apply {
                     text = styled(block.text)
-                    textSize = if (block.level <= 1) 20f else 16f
+                    textSize = when (block.level) { 1 -> 20f; 2 -> 18f; else -> 15f }
                     setTypeface(typeface, Typeface.BOLD)
                     setTextColor(getColor(R.color.btnPrimaryPressed))
                     setPadding(0, if (index == 0) 0 else 18.dp, 0, 6.dp)
@@ -1154,7 +1154,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             if (run.bold) out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             if (run.code) out.setSpan(TypefaceSpan("monospace"), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        Linkify.addLinks(out, Linkify.WEB_URLS)
+        // only what starts with http(s)://: a name such as API.md or an address such as 127.0.0.1 is not a link
+        Linkify.addLinks(out, Regex("""https?://[^\s)\]]+""").toPattern(), null)
         return out
     }
     /** Open a web link in the browser. */

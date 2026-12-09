@@ -3,11 +3,14 @@
 
 package com.sikkatu.sikkatucad
 
+import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -20,10 +23,12 @@ import java.util.concurrent.Executors
 /**
  * "Inbox" (ТЗ 2, С4.2): the folders that other programs left in the API directory, newest first, with the marks
  * "new", "updated" and "asked to show"; a folder opens into its files, a file opens in the main screen. The list is
- * looked at again every two seconds and redrawn only when something changed. Built in code like [ApiActivity].
+ * looked at again every two seconds and redrawn only when something changed. Built in code like [ApiActivity]; the
+ * theme has no action bar, so the screen draws its own header: a "Back" button and the title (the folder's name inside a folder).
  */
 class InboxActivity : AppCompatActivity() {
     private lateinit var content: LinearLayout
+    private lateinit var heading: TextView
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "sikkatu-inbox").apply { isDaemon = true } }
 
@@ -49,10 +54,35 @@ class InboxActivity : AppCompatActivity() {
             setPadding(CadUi.dp(this@InboxActivity, 12), CadUi.dp(this@InboxActivity, 12), CadUi.dp(this@InboxActivity, 12), CadUi.dp(this@InboxActivity, 24))
         }
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(getColor(R.color.panelDark))
             addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        setContentView(scroll)
+        heading = TextView(this).apply {
+            text = getString(R.string.inbox_title)
+            textSize = 18f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(getColor(R.color.panelTextPrimary))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val back = CadUi.pill(this, getString(R.string.viewer_back), glyph = Glyph(R.drawable.ic_back, R.string.viewer_back)) {
+            onBackPressedDispatcher.onBackPressed()
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(CadUi.dp(this@InboxActivity, 12), CadUi.dp(this@InboxActivity, 10), CadUi.dp(this@InboxActivity, 12), CadUi.dp(this@InboxActivity, 6))
+            addView(back, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = CadUi.dp(this@InboxActivity, 12)
+            })
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.panelDark))
+            addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        setContentView(root)
         openFolder = savedInstanceState?.getString(STATE_FOLDER)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -113,10 +143,12 @@ class InboxActivity : AppCompatActivity() {
         shownFolder = openFolder
         if (folder != null) {
             title = folder.title
+            heading.text = folder.title
             for (f in folder.files) content.addView(fileRow(f))
             return
         }
         title = getString(R.string.inbox_title)
+        heading.text = title
         if (folders.isEmpty()) {
             content.addView(TextView(this).apply {
                 text = getString(R.string.inbox_none)
