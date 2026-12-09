@@ -24,6 +24,7 @@ pub mod view;
 pub mod api_global;
 mod edit;
 mod draw_ops;
+mod linetypes;
 mod snap;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};

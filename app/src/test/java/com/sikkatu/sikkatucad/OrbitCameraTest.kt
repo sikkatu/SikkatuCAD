@@ -171,4 +171,35 @@ class OrbitCameraTest {
         assertTrue(c.distance > 0.0 && c.near() > 0.0)
         assertNotNull(c.project(0.0, 0.0, 0.0, 100, 100))
     }
+
+    @Test
+    fun aPoseSurvivesAModelWithAnotherCentre() {
+        val c = fzk()
+        c.setAngles(120.0, 12.0)
+        c.zoomBy(2f)
+        c.panByPixels(30f, -20f, 800)
+        val before = worldEye(c)
+        val pose = c.pose(centre)
+
+        // the model was edited: its centre moved by half a metre and the box grew a little
+        val centre2 = doubleArrayOf(6.5, 5.0, 2.7)
+        val lo = FloatArray(3) { (bboxLo[it] - centre2[it]).toFloat() }
+        val hi = FloatArray(3) { (bboxHi[it] + 0.2 - centre2[it]).toFloat() }
+        val c2 = OrbitCamera().also { it.fitBox(lo, hi); it.restore(pose, centre2) }
+        val after = c2.eye().let { doubleArrayOf(it[0] + centre2[0], it[1] + centre2[1], it[2] + centre2[2]) }
+        assertArrayEquals(before, after, 1e-6)
+        assertEquals(120.0, c2.azimuthDeg, 1e-9)
+        assertEquals(12.0, c2.elevationDeg, 1e-9)
+    }
+
+    @Test
+    fun aPoseIsHeldInsideTheLimitsOfTheNewModel() {
+        val far = CameraPose(1e6, -1e6, 5e5, 400.0, 120.0, 1e9)
+        val c = fzk()
+        c.restore(far, centre)
+        assertTrue(c.distance <= c.sceneRadius * OrbitCamera.MAX_DISTANCE_RATIO + 1e-9)
+        assertTrue(Math.abs(c.targetX) <= 1.5 * c.sceneRadius + 20.0)
+        assertEquals(40.0, c.azimuthDeg, 1e-9) // 400 degrees wrap
+        assertEquals(OrbitCamera.MAX_ELEVATION, c.elevationDeg, 1e-9)
+    }
 }

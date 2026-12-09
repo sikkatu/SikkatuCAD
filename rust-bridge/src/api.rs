@@ -88,6 +88,8 @@ pub fn dispatch(
         "units_report" => Ok(units_report(doc)),
         // The blocks that can be inserted, and the length / perimeter / area of one entity.
         "blocks" => Ok(crate::draw_ops::blocks(doc)),
+        // The linetypes a picker offers: the ones the drawing has and the standard ones it can get.
+        "linetypes" => Ok(crate::linetypes::linetypes_op(doc)),
         "measure" => crate::draw_ops::measure(doc, &v),
         // Phase 3 operations that exist for IFC models only (spec 8.4: the
         // fixed code for "this op does not apply to this file kind").

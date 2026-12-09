@@ -75,6 +75,7 @@ object SceneLoader {
     fun fromSceneJson(fileName: String, scene: JSONObject): DxfDocument {
         val prims = scene.optJSONArray("prims") ?: org.json.JSONArray()
         val entities = ArrayList<DxfEntity>(prims.length())
+        val patterns = LinePattern.Interner()
         for (i in 0 until prims.length()) {
             val p = prims.getJSONObject(i)
             // B4: org.json's optString renders JSON null as the literal
@@ -82,6 +83,10 @@ object SceneLoader {
             val handle = p.str("h")
             val guid = p.str("g")
             val layer = p.str("l")
+            val color = p.optInt("col", -1).takeIf { it >= 0 }
+            val dash = p.optJSONArray("lt")?.let { a ->
+                patterns.of(List(a.length()) { k -> a.optDouble(k, 0.0) })
+            }
             when (p.optString("k")) {
                 "LINE" -> {
                     val v = p.getJSONArray("p")
@@ -91,7 +96,9 @@ object SceneLoader {
                         layer = layer,
                         handle = handle,
                         guid = guid,
-                        lineWeight = p.optInt("lw", LineWeights.DEFAULT)
+                        lineWeight = p.optInt("lw", LineWeights.DEFAULT),
+                        color = color,
+                        dash = dash
                     )
                 }
                 "POLY" -> {
@@ -107,7 +114,9 @@ object SceneLoader {
                         handle = handle,
                         guid = guid,
                         lineWeight = p.optInt("lw", LineWeights.DEFAULT),
-                        geomWidth = p.optDouble("gw", 0.0)
+                        geomWidth = p.optDouble("gw", 0.0),
+                        color = color,
+                        dash = dash
                     )
                 }
                 "CIRCLE" -> {
@@ -118,7 +127,9 @@ object SceneLoader {
                         layer = layer,
                         handle = handle,
                         guid = guid,
-                        lineWeight = p.optInt("lw", LineWeights.DEFAULT)
+                        lineWeight = p.optInt("lw", LineWeights.DEFAULT),
+                        color = color,
+                        dash = dash
                     )
                 }
                 "ARC" -> {
@@ -131,7 +142,9 @@ object SceneLoader {
                         layer = layer,
                         handle = handle,
                         guid = guid,
-                        lineWeight = p.optInt("lw", LineWeights.DEFAULT)
+                        lineWeight = p.optInt("lw", LineWeights.DEFAULT),
+                        color = color,
+                        dash = dash
                     )
                 }
                 "TEXT" -> {
@@ -147,7 +160,8 @@ object SceneLoader {
                         // (TEXT/MTEXT/ATTRIB/DIMENSION) lives in ty.
                         dxfType = p.str("ty") ?: "TEXT",
                         handle = handle,
-                        guid = guid
+                        guid = guid,
+                        color = color
                     )
                 }
                 "POINT" -> {

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pick_by_layer">随层</string>
+    <string name="pick_by_block">随块</string>
+    <string name="color_custom">自定义颜色</string>
+    <string name="color_aci_line">索引 %1$d，%2$s</string>
+    <string name="color_rgb_line">RGB %1$s</string>
+    <string name="tip_color_by_layer">使用图层的颜色</string>
+    <string name="tip_color_by_block">使用块的颜色</string>
+    <string name="tip_color_custom">用红、绿、蓝调出任意颜色</string>
+    <string name="lt_solid">实线</string>
+    <string name="lt_in_drawing">图中已有</string>
+    <string name="lt_standard">标准</string>
+    <string name="ed_layer_color">图层颜色</string>
+    <string name="ed_layer_ltype">图层线型</string>
+    <string name="tip_layer_color">更改图层的颜色</string>
+    <string name="tip_layer_ltype">更改图层的线型</string>
+    <string name="ed_move_numbers">输入数值</string>
+    <string name="tip_move_numbers">用数字输入位移</string>
+    <string name="tip_cancel_action">取消，不作任何更改</string>
+    <string name="scale_unit_mm">毫米</string>
+    <string name="scale_unit_cm">厘米</string>
+    <string name="scale_unit_m">米</string>
+    <string name="scale_unit_km">千米</string>
+    <string name="scale_unit_units">单位</string>
+    <string name="ui_scale_corner">比例</string>
+    <string name="tip_scale_corner">显示或隐藏比例角标：一格和两格网格相当于多少毫米、厘米或米</string>
+    <string name="ifc_open_file">打开文件</string>
+    <string name="tip_ifc_open_file">在设备上选择 IFC、DXF 或 DWG 文件并打开</string>
+    <string name="tip_bar_files">打开文件或最近的文件</string>
+    <string name="ifc_move_progress">位移：X %1$s 米，Y %2$s 米</string>
+    <string name="viewer_edits_lost">系统已将应用从内存中卸载：未保存的更改已丢失</string>
+</resources>

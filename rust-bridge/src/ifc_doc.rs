@@ -221,6 +221,7 @@ impl IfcDoc {
                 "not_supported_for_format",
                 "not a drawing: an IFC model has no blocks, and its elements are measured by their properties (get)",
             )),
+            "linetypes" => Err(err("not_supported_for_format", "not a drawing: an IFC model has no linetypes")),
             _ => Err(err("bad_args", format!("unknown op: {op}"))),
         }
     }

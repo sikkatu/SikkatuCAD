@@ -94,6 +94,9 @@ class DrawingEditor(val session: Long) {
         (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotBlank() } }
     }
 
+    /** The linetypes for a picker (`linetypes`): the ones the drawing has, then the standard ones it can get. */
+    fun linetypes(): Result<List<LinetypeEntry>> = request("linetypes").map { LinetypeEntry.listFrom(it) }
+
     /** Length, perimeter and area of one entity (`measure`); fails for what is not measured (a text, a dimension). */
     fun measure(handle: String): Result<JSONObject> = request("measure") { put("handle", handle) }
 

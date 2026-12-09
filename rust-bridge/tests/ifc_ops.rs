@@ -543,6 +543,7 @@ fn glb_options_subset_of_guids_and_z_up() {
 fn drawing_operations_on_an_ifc_session_are_refused_cleanly() {
     let id = open(&fzk());
     assert_eq!(code(id, r#"{"op":"blocks"}"#), "not_supported_for_format");
+    assert_eq!(code(id, r#"{"op":"linetypes"}"#), "not_supported_for_format");
     let raw = take(cb_extract_texts(id));
     assert_eq!(raw, "ERR:not a drawing");
     let out = scratch("never_written.dxf");

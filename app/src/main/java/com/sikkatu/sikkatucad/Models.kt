@@ -23,6 +23,10 @@ sealed interface DxfEntity {
     val handle: String? get() = null
     /** GUID from SKT XDATA or null. */
     val guid: String? get() = null
+    /** The colour `0xRRGGBB` the entity is drawn with (by layer already resolved by the core), null when the scene gives none. */
+    val color: Int? get() = null
+    /** The linetype pattern in drawing units (positive dash, negative gap, zero dot), null for a solid line. */
+    val dash: List<Double>? get() = null
 }
 data class DxfLine(
     val start: Point2,
@@ -31,7 +35,9 @@ data class DxfLine(
     override val handle: String? = null,
     override val guid: String? = null,
     /** Weight in 1/100 mm that the file gives the line (`lw` of the scene; the default 0.25 mm when absent). */
-    val lineWeight: Int = LineWeights.DEFAULT
+    val lineWeight: Int = LineWeights.DEFAULT,
+    override val color: Int? = null,
+    override val dash: List<Double>? = null
 ) : DxfEntity
 data class DxfPolyline(
     val points: List<Point2>,
@@ -41,7 +47,9 @@ data class DxfPolyline(
     override val guid: String? = null,
     val lineWeight: Int = LineWeights.DEFAULT,
     /** Width of the polyline itself in drawing units (`gw` of the scene; 0 = none). */
-    val geomWidth: Double = 0.0
+    val geomWidth: Double = 0.0,
+    override val color: Int? = null,
+    override val dash: List<Double>? = null
 ) : DxfEntity
 data class DxfCircle(
     val center: Point2,
@@ -49,7 +57,9 @@ data class DxfCircle(
     override val layer: String?,
     override val handle: String? = null,
     override val guid: String? = null,
-    val lineWeight: Int = LineWeights.DEFAULT
+    val lineWeight: Int = LineWeights.DEFAULT,
+    override val color: Int? = null,
+    override val dash: List<Double>? = null
 ) : DxfEntity
 data class DxfArc(
     val center: Point2,
@@ -59,7 +69,9 @@ data class DxfArc(
     override val layer: String?,
     override val handle: String? = null,
     override val guid: String? = null,
-    val lineWeight: Int = LineWeights.DEFAULT
+    val lineWeight: Int = LineWeights.DEFAULT,
+    override val color: Int? = null,
+    override val dash: List<Double>? = null
 ) : DxfEntity
 data class DxfText(
     val position: Point2,
@@ -69,7 +81,8 @@ data class DxfText(
     val rotationDegrees: Double = 0.0,
     val dxfType: String = "TEXT",
     override val handle: String? = null,
-    override val guid: String? = null
+    override val guid: String? = null,
+    override val color: Int? = null
 ) : DxfEntity
 /** 3D point (scene coordinate, WCS, spec 5.3). */
 data class Point3(val x: Double, val y: Double, val z: Double)

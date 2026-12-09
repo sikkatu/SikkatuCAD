@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pick_by_layer">По слою</string>
+    <string name="pick_by_block">По блоку</string>
+    <string name="color_custom">Свой цвет</string>
+    <string name="color_aci_line">Индекс %1$d, %2$s</string>
+    <string name="color_rgb_line">RGB %1$s</string>
+    <string name="tip_color_by_layer">Брать цвет слоя</string>
+    <string name="tip_color_by_block">Брать цвет блока</string>
+    <string name="tip_color_custom">Составить любой цвет из красного, зелёного и синего</string>
+    <string name="lt_solid">Сплошная</string>
+    <string name="lt_in_drawing">В чертеже</string>
+    <string name="lt_standard">Стандартные</string>
+    <string name="ed_layer_color">Цвет слоя</string>
+    <string name="ed_layer_ltype">Тип линии слоя</string>
+    <string name="tip_layer_color">Изменить цвет слоя</string>
+    <string name="tip_layer_ltype">Изменить тип линии слоя</string>
+    <string name="ed_move_numbers">Цифрами</string>
+    <string name="tip_move_numbers">Ввести сдвиг числами</string>
+    <string name="tip_cancel_action">Отменить и ничего не менять</string>
+    <string name="scale_unit_mm">мм</string>
+    <string name="scale_unit_cm">см</string>
+    <string name="scale_unit_m">м</string>
+    <string name="scale_unit_km">км</string>
+    <string name="scale_unit_units">ед.</string>
+    <string name="ui_scale_corner">Масштаб</string>
+    <string name="tip_scale_corner">Показать или скрыть масштабный уголок: сколько в мм, см или м одна и две клетки сетки</string>
+    <string name="ifc_open_file">Открыть файл</string>
+    <string name="tip_ifc_open_file">Выбрать на устройстве файл IFC, DXF или DWG и открыть его</string>
+    <string name="tip_bar_files">Открыть файл или один из недавних</string>
+    <string name="ifc_move_progress">Сдвиг: X %1$s м, Y %2$s м</string>
+    <string name="viewer_edits_lost">Система выгрузила приложение из памяти: несохранённые правки потеряны</string>
+</resources>

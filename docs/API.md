@@ -116,7 +116,7 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
 {"format": "sikkatucad-edit", "version": 1,
  "source": {"name": "model.ifc", "sha256": "…", "bytes": 1234567},
  "saved":  {"name": "model.edited.ifc", "sha256": "…", "bytes": 1240000, "at": "2026-12-08T12:34:56Z"},
- "app":    {"name": "SikkatuCAD", "version": "1.3.0"},
+ "app":    {"name": "SikkatuCAD", "version": "1.3.1"},
  "sessions": 1,
  "journal": [{"rev": 1, "session": 1, "action": "move", "target": "<GlobalId or handle>", "params": {"dx": 0, "dy": 0.6}, "at": "…"}]}
 ```
@@ -148,6 +148,7 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
 | `get` | `guid` (IFC) or `handle` (drawing) | IFC: all attributes, properties and quantities of one element. Drawing: `{h, g, ty, layer, color, linetype, lineweight, geom, geom_editable, bbox}`; `geom` has the keys that `set_geom` takes | yes | yes |
 | `pick_at` | `x`, `y`, `tol` (drawing units, greater than 0), `skip_layers?`, `geom?` | `{hits:[{h, g, ty, layer, dist, bbox}]}`: the entities within `tol` of the point, nearest first, at most 10; a block's content answers as its INSERT. With `"geom": true` each hit also has `geom`, the shapes to outline (`{k: line\|poly\|circle\|arc\|point, ...}` in drawing units; a hatch gives its boundary), and `geom_truncated` when a very big entity was cut short (outline its `bbox` then). (`pick` is the pixel pick of a view; `pick_at` works in drawing units) | no | yes |
 | `snap_at` | `x`, `y`, `tol` (drawing units, greater than 0), `kinds?` (any of `end`, `intersection`, `mid`, `center`, `node`, `nearest`; all by default), `skip_layers?` | `{snap: {x, y, kind, h, dist} \| null}`: the one point of the drawing that a point near `(x, y)` is drawn to. The kinds win in the order given here when several are within `tol`; within one kind the nearest point wins. `intersection` is of two different entities (lines, circles and arcs) | no | yes |
+| `linetypes` | | `{drawing:[...], standard:[...]}`; every entry is `{name, description, pattern, in_drawing}`. `drawing` are the linetypes the drawing has (`ByLayer` and `ByBlock` left out; a solid line has an empty `pattern`), `standard` the ones of the standard set (DASHED, HIDDEN, CENTER, PHANTOM, DOT, DASHDOT, DIVIDE, BORDER, each also in the `2` and `X2` size) that it does not have yet. A `pattern` is lengths in drawing units: positive a dash, negative a gap, zero a dot. For a picker: a `name` from either list can be given to `set_linetype` | `not_supported_for_format` | yes |
 | `blocks` | | `{blocks:[{name, entities}]}`: the blocks of the drawing that can be inserted (not layouts and not the anonymous ones that dimensions and hatches make) | `not_supported_for_format` | yes |
 | `measure` | `handle` | `{handle, type, units, length?, perimeter?, area?, area_if_closed?, sector_area?, closed?}` in drawing units and square units: LINE, ARC, CIRCLE, a full ELLIPSE, LWPOLYLINE (bulges count as arcs; an open one gives the area its closing chord would enclose as `area_if_closed`); another type is `not_supported_for_format` | `not_supported_for_format` | yes |
 | `measure_points` | `points` (`[[x, y], ...]`), `kind` (`distance`: two points; `angle`: three, the vertex is the second; `area`: three or more) | `distance`: `{kind, distance, dx, dy, angle}`; `angle`: `{kind, degrees, degenerate}`; `area`: `{kind, area, perimeter, points}`, in drawing units, square units and degrees. It reads no document: it needs no `session` (a request that names one is answered the same) and works on points only | `not_supported_for_format` | yes |
@@ -271,10 +272,10 @@ and the saved file is the same as before it.
 | `clone` | `dx`, `dy`, `dz`?, `count`? (1..500) | `count` copies, each one offset further; `created` lists the new handles. A copy never carries the `SKT` identity of the original |
 | `mirror` | `p1:[x,y]`, `p2:[x,y]`, `keep`? (default `false`) | mirrors about the line through `p1` and `p2`; with `keep` the original stays and the mirror image is a new entity |
 | `explode` | | replaces the entity by the simpler parts the library splits it into (a polyline into lines and arcs); `created` lists them. An entity that cannot be split is `not_supported_for_format` |
-| `set_linetype` | `name` (`ByLayer` for the layer's own) | sets the linetype |
+| `set_linetype` | `name` (`ByLayer` for the layer's own) | sets the linetype. A name of the standard set (see `linetypes`) that the drawing does not have yet is added to it first, with the lengths converted to the units of the drawing; a name that is neither in the drawing nor standard is `bad_args` |
 | `set_lineweight` | `value` in 1/100 mm (`-1` by layer) | sets the lineweight |
-| `add_layer` | `name`, `aci` or `rgb`?, `linetype`?, `lineweight`? | makes a layer (no `target`) |
-| `set_layer_props` | `name`, `visible`?, `frozen`?, `locked`?, `aci`/`rgb`?, `linetype`?, `lineweight`? | changes a layer (no `target`) |
+| `add_layer` | `name`, `aci` or `rgb`?, `linetype`?, `lineweight`? | makes a layer (no `target`); `linetype` follows the rule of `set_linetype` |
+| `set_layer_props` | `name`, `visible`?, `frozen`?, `locked`?, `aci`/`rgb`?, `linetype`?, `lineweight`? | changes a layer (no `target`); `linetype` follows the rule of `set_linetype` |
 | `delete_layer` | `name` | removes an **empty** layer (no `target`); layer `0` and a layer that still holds entities are refused |
 | `make_block` | `name`, `handles:[...]`, `base`? `[x,y]`, `insert`? (default `true`) | turns entities into the block `name` (no `target`): they leave the drawing, `base` (default the lower left corner of their box) becomes the origin of the block, and one `INSERT` stands where they were (`insert: false` only defines the block). `created` lists the `INSERT`, `deleted` the entities. An existing name is `already_exists`; a name with `*` first or with one of `<>/\":;?*|=` and the comma is `bad_args` |
 

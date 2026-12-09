@@ -13,12 +13,16 @@ import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.ViewConfiguration
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.tan
 
 /** Where the camera stands: [eye] and [target] in world coordinates, [fovDeg] the vertical field of view. */
 class CameraView(val eye: DoubleArray, val target: DoubleArray, val fovDeg: Double)
@@ -51,6 +55,45 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     var listener: Listener? = null
 
+    /** Told on the UI thread when the scale at the orbit target changes: pixels per metre (the scale corner shows it). */
+    var onScale: ((Double) -> Unit)? = null
+
+    /** What the view asks while an element is carried with a finger (see [startMove]); all calls come on the UI thread. */
+    interface MoveListener {
+        /** Height of the horizontal plane the finger slides the element on (centre-relative, like the model). */
+        fun planeZ(): Double
+
+        /** The middle of the element on that plane (centre-relative x, y): a tap puts the middle of the element there. */
+        fun centreXY(): DoubleArray
+
+        /** The finger is down and the element is carried by ([dx], [dy]) metres so far. */
+        fun onMoveProgress(dx: Double, dy: Double)
+
+        /** Carry the element by ([dx], [dy]) metres: the finger was lifted, or the place was tapped. */
+        fun onMoveBy(dx: Double, dy: Double)
+    }
+
+    private var mover: MoveListener? = null
+    private var carryDownX = 0f
+    private var carryDownY = 0f
+    private var carryDragging = false
+    private var carryMulti = false
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+
+    val isMoving: Boolean get() = mover != null
+
+    /** One finger carries the element (the camera keeps pinch and two-finger pan); a tap puts it down. */
+    fun startMove(l: MoveListener) {
+        mover = l
+        carryDragging = false
+        carryMulti = false
+    }
+
+    fun stopMove() {
+        mover = null
+        carryDragging = false
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val renderer = SceneRenderer()
 
@@ -64,9 +107,26 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     // ---------------------------------------------------------------- UI-thread API
 
-    /** Shows [model] (null clears the view) and frames it. */
-    fun setModel(model: MeshModel?) {
-        queueEvent { renderer.setModel(model) }
+    /**
+     * Shows [model] (null clears the view) and frames it. [keepView]: the model is the same one rebuilt after an edit,
+     * so the camera stays where it is (it is taken over in world coordinates, the centre of the model may have moved).
+     */
+    fun setModel(model: MeshModel?, keepView: Boolean = false) {
+        queueEvent { renderer.setModel(model, keepView) }
+        requestRender()
+    }
+
+    /** The camera as it is now, for a viewer that is closed by the system and comes back; [done] runs on the UI thread. */
+    fun cameraPose(centre: DoubleArray, done: (CameraPose) -> Unit) {
+        queueEvent {
+            val pose = renderer.camera.pose(centre)
+            post { done(pose) }
+        }
+    }
+
+    /** Puts the camera back after [setModel] of the model whose centre is [centre]. */
+    fun restoreCamera(pose: CameraPose, centre: DoubleArray) {
+        queueEvent { renderer.camera.restore(pose, centre) }
         requestRender()
     }
 
@@ -143,7 +203,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val h = height
             if (e2.pointerCount >= 2) {
                 queueEvent { renderer.camera.panByPixels(dx, dy, h) }
-            } else if (!scale.isInProgress) {
+            } else if (!scale.isInProgress && mover == null) {
                 queueEvent { renderer.camera.orbitByPixels(dx, dy) }
             }
             requestRender()
@@ -151,7 +211,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
-            pick(e.x, e.y)
+            val l = mover
+            if (l != null) {
+                placeAt(l, e.x, e.y)
+            } else {
+                pick(e.x, e.y)
+            }
             return true
         }
 
@@ -164,7 +229,83 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scale.onTouchEvent(event)
         gestures.onTouchEvent(event)
+        mover?.let { carry(it, event) }
         return true
+    }
+
+    /** The shift on the plane between the pixel ([x0], [y0]) and the pixel ([x], [y]), found on the GL thread (the camera is there). */
+    private fun shiftBetween(x0: Float, y0: Float, x: Float, y: Float, z: Double, done: (Double, Double) -> Unit) {
+        val w = width
+        val h = height
+        queueEvent {
+            val cam = renderer.camera
+            val a = cam.hitHorizontalPlane(x0, y0, w, h, z)
+            val b = cam.hitHorizontalPlane(x, y, w, h, z)
+            if (a != null && b != null) {
+                val dx = b[0] - a[0]
+                val dy = b[1] - a[1]
+                main.post { done(dx, dy) }
+            }
+        }
+    }
+
+    private fun carry(l: MoveListener, e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                carryDownX = e.x
+                carryDownY = e.y
+                carryDragging = false
+                carryMulti = false
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                carryMulti = true
+                if (carryDragging) {
+                    carryDragging = false
+                    l.onMoveProgress(0.0, 0.0)
+                }
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (carryMulti || e.pointerCount > 1) return
+                if (!carryDragging && hypot(e.x - carryDownX, e.y - carryDownY) > touchSlop) carryDragging = true
+                if (carryDragging) {
+                    shiftBetween(carryDownX, carryDownY, e.x, e.y, l.planeZ()) { dx, dy ->
+                        if (mover === l && carryDragging) l.onMoveProgress(dx, dy)
+                    }
+                }
+            }
+
+            MotionEvent.ACTION_UP -> {
+                if (carryDragging && !carryMulti) {
+                    carryDragging = false
+                    shiftBetween(carryDownX, carryDownY, e.x, e.y, l.planeZ()) { dx, dy ->
+                        if (mover === l) l.onMoveBy(dx, dy)
+                    }
+                }
+                carryMulti = false
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                carryDragging = false
+                carryMulti = false
+                l.onMoveProgress(0.0, 0.0)
+            }
+        }
+    }
+
+    /** A tap while an element is carried: its middle goes to the tapped point of the plane. */
+    private fun placeAt(l: MoveListener, x: Float, y: Float) {
+        val z = l.planeZ()
+        val c = l.centreXY()
+        val w = width
+        val h = height
+        queueEvent {
+            val hit = renderer.camera.hitHorizontalPlane(x, y, w, h, z)
+            if (hit != null) {
+                main.post { if (mover === l) l.onMoveBy(hit[0] - c[0], hit[1] - c[1]) }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- GL thread
@@ -210,10 +351,13 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val saveEl = camera.elevationDeg
         }
 
-        fun setModel(m: MeshModel?) {
+        fun setModel(m: MeshModel?, keepView: Boolean = false) {
+            val old = model
+            val pose = if (keepView && old != null && m != null && !old.isEmpty && !m.isEmpty) camera.pose(old.centre) else null
             model = m
             needsUpload = true
             if (m != null && !m.isEmpty) camera.fitBox(m.fitLo, m.fitHi) else camera.fitBox(floatArrayOf(-1f, -1f, -1f), floatArrayOf(1f, 1f, 1f))
+            if (pose != null && m != null) camera.restore(pose, m.centre)
             selectedId = 0
         }
 
@@ -274,6 +418,19 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glClearColor(BG[0], BG[1], BG[2], 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             drawScene(0)
+            reportScale()
+        }
+
+        private var lastScalePx = -1.0
+
+        /** Pixels per metre at the orbit target, told to the UI when it changes. */
+        private fun reportScale() {
+            val c = camera
+            val px = height / (2.0 * c.distance * tan(Math.toRadians(c.fovDeg) * 0.5))
+            if (px.isFinite() && px > 0.0 && abs(px - lastScalePx) > px * 1e-4) {
+                lastScalePx = px
+                main.post { onScale?.invoke(px) }
+            }
         }
 
         // ---- upload

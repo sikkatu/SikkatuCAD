@@ -194,10 +194,7 @@ fn set_layer_fields(doc: &mut CadDocument, name: &str, p: &Value, info: &mut Map
         None | Some(Value::Null) => None,
         Some(v) => {
             let s = v.as_str().filter(|s| !s.is_empty()).ok_or_else(|| bad("\"linetype\" is a name"))?;
-            if !doc.line_types.contains(s) {
-                return Err(bad(format!("no linetype {s} in this drawing (see info)")));
-            }
-            Some(s.to_string())
+            Some(crate::linetypes::ensure_linetype(doc, s)?)
         }
     };
     let flag = |k: &str| -> Result<Option<bool>, ApiErr> {
@@ -949,11 +946,9 @@ pub(crate) fn explode(doc: &mut CadDocument, h: Handle) -> Result<Vec<String>, A
 pub(crate) fn set_linetype(doc: &mut CadDocument, h: Handle, p: &Value) -> Result<(), ApiErr> {
     let name = p.get("name").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).ok_or_else(|| bad("params need \"name\""))?;
     let by_layer = name.eq_ignore_ascii_case("bylayer");
-    if !by_layer && !doc.line_types.contains(name) {
-        return Err(bad(format!("no linetype {name} in this drawing (see info)")));
-    }
-    doc.get_entity_mut(h).expect("checked by the caller").common_mut().linetype =
-        if by_layer { String::new() } else { name.to_string() };
+    // A standard linetype that the drawing does not have yet is added; any other missing name is refused.
+    let stored = if by_layer { String::new() } else { crate::linetypes::ensure_linetype(doc, name)? };
+    doc.get_entity_mut(h).expect("checked by the caller").common_mut().linetype = stored;
     Ok(())
 }
 

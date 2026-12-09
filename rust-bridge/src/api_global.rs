@@ -319,7 +319,7 @@ pub const API_OPS: &[&str] = &[
     // Phase 6A
     "add", "pick_at", "status", "share",
     // Blocks and measuring
-    "blocks", "measure",
+    "blocks", "measure", "linetypes",
     // Stage С7: where a touch lands, and the numbers of a measurement
     "snap_at", "measure_points",
 ];
