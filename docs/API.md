@@ -487,11 +487,25 @@ that it is on); they are `forbidden` on HTTP, and `cadtool` and the Intent trans
 
 **What the app does with it.** While one of its screens is on, the app polls the queue (about every 0.8 s) and opens the
 file of the newest request in the main screen or the 3D viewer, with `select` selected (a GlobalId in a model, a handle
-in a drawing). `highlight` and `isolate` are accepted and queued; this version of the screen does not act on them. The
-screen "Inbox" (Settings, and a small button with the number of marked files in the header while there are any) lists the folders, newest first, and marks what is new, what changed since it was opened, and
+in a drawing). In the 3D viewer `isolate` keeps only those elements and `highlight` paints them (red by default) and
+dims the rest; both go into `mesh_buffers` as `filter.isolate_guids` and `highlight`, and the button "Whole" removes
+them and returns the whole model. In a drawing `highlight` and `isolate` are accepted and ignored: only `select` acts.
+The screen "Inbox" (Settings, and a small button with the number of marked files in the header while there are any)
+lists the folders, newest first, and marks what is new, what changed since it was opened, and
 what a program asked to show while the screen was off. A file of a folder is opened where it lies, not copied, so the
 passport of an edit names the real file. The button "Save" writes `NAME.edited.EXT` and its passport `NAME.edited.json` into
 the same folder (the source stays as it was).
+
+**A file replaced while it is open.** A program may `PUT` a new version over a file that the person has open in the
+main screen. The app watches that file (`status`: `source_sha256`, `disk_changed`): when the hash differs and the
+person has no unsaved edits, it reads the file again quietly (zoom, pan, layers and the selected element stay); when
+there are edits, a bar asks "Open new version" (the edits are lost) or "Keep mine" (the passport of the later save
+keeps the `source.sha256` of what the session read at the start). A file younger than 0.7 s is left alone (it may still
+be written), and an unreadable file leaves the old session open. The 3D viewer works on a copy and does not watch the
+file.
+
+**Show in model.** For an element of a drawing from an exchange folder that carries a GlobalId, the panel offers "Show in
+model" when an `.ifc` of the same folder contains that GlobalId; it opens the 3D viewer on that element.
 
 ---
 

@@ -13,26 +13,47 @@ Interface: English / Russian / Chinese.
 ### Drawings (DXF / DWG)
 
 - **Open and view** construction drawings (facades, plans, sections), 2D and 3D;
-- **Select** an object by tap and see its properties (layer, colour, linetype, lineweight, geometry);
+- **Select** an object by tap and see its properties (layer, colour, linetype, lineweight, geometry, and length,
+  perimeter or area); any object, text, block, dimension and hatch included, is outlined;
 - **Edit**: move, rotate, scale, copy (also as a row of copies), mirror, explode, delete;
   change layer, colour, linetype and lineweight; edit text; edit coordinates, radius, angles and polyline vertices;
 - **Draw** (live: the shape is previewed under your finger before it is added): line, polyline, rectangle,
-  polygon, circle, arc, ellipse, text, multiline text, point, dimension; exact coordinates and sizes are typed
-  in the **Numbers** panel;
+  polygon, circle (also by 2 or 3 points), arc (also by 3 points), ellipse, text, multiline text, point, dimension,
+  leader with a note; exact coordinates and sizes are typed in the **Numbers** panel;
+- **Smart pen**: a freehand stroke turns into a line, circle, rectangle or polyline;
+- **Blocks**: insert a block, or make one from the selected object;
 - **Start a new drawing** — it is a real `.dxf` file in `Drawings/` (shows up in Files → Recent, auto-saved as you draw);
-- **Layers**: create, show / hide, freeze, change colour, delete an empty layer;
+- **Layers**: create, show / hide, freeze, change colour, delete an empty layer; the layer for new objects is chosen in the draw panel;
+- **Hatches** (fill and pattern lines), **tables** and dimensions with arrows and numbers are drawn;
 - **Translate text labels** (TEXT / MTEXT / ATTRIB) between **any languages** (add any target languages in the panel):
   export texts to JSON → translate → import back into the drawing;
-- Measurements: distance, angle, area; auto-dimensioning; PNG view export;
+- **Measurements**: distance, angle, area, with snapping to end points, midpoints, centres, nodes, intersections and the
+  nearest point (the kind is named on the screen); auto-dimensioning; PNG view export;
 - **Undo / redo** and **save** as DXF (reliable) or DWG (experimental).
 - **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
   the full README is readable in the app (EN / RU / ZH).
+
 ### IFC models
 
 - **Open and view in 3D** (OpenGL ES 3.0): orbit, pan and zoom, fit view ("All"), section by height, tap an element to see its properties;
 - **Edit**: change attributes and properties, move, rotate, copy, delete, change the type (for example IfcWall → IfcWallStandardCase), assign to a storey;
+- **Doors, windows and openings**: slide along the wall, change the size of an opening, shift a wall across its axis together with its openings and fillings;
 - **Add**: storeys, walls, slabs, columns, beams, openings, doors and windows;
+- **Highlight and isolate**: elements that another program asked to show are painted and the rest dimmed, or only they are kept; the button "Whole" returns the whole model;
 - **Undo / redo** and **save** as IFC.
+
+### Exchange with other programs
+
+- **Inbox** (Settings; a small button with a number appears in the header while something is new): the folders that
+  programs and agents leave in the exchange directory of the app, newest first, marked *new*, *updated* or *asked to show*;
+  a file opens where it lies, not as a copy; the app removes a folder 30 days after its newest file, loose files after a day;
+- **Save** a file of a folder: the result is written next to it as `NAME.edited.EXT` with an **edit passport**
+  `NAME.edited.json` (what was changed, step by step; the journal continues when you open the saved file again);
+  the source is not touched;
+- **File changed by another program while it is open**: without your edits it is read again quietly;
+  with edits a bar asks "Open new version" or "Keep mine";
+- **Show in model**: from a drawing element with a GlobalId to the same element in the IFC model of the same folder;
+- a program can ask the app to show an element: the app opens the file and selects it.
 
 ### For AI agents
 
@@ -40,6 +61,8 @@ Interface: English / Russian / Chinese.
   IFC models and drawings, both files and the document you have open in the app. The API is JSON over the `cadtool` command line,
   an Intent or HTTP on `127.0.0.1`, with a token. There is no built-in MCP server: the API is plain JSON and
   is described in [docs/API.md](docs/API.md).
+- The same API covers exchange folders (`FOLDER/NAME`) with file hashes, the edit passport, `show` (open, select,
+  highlight, isolate) and operations that find and snap to points of a drawing (`pick_at`, `snap_at`, `measure_points`).
 
 ```bash
 cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
