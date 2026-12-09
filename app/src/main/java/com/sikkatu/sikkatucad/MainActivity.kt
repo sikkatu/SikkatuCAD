@@ -709,6 +709,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun renderImportPanel() {
         // Opening a file is the "Open" button of the header; this panel is for what the header does not do.
         binding.sideContent.addView(primaryActionRow(R.string.ed_new_title) { showNewDrawingDialog() })
+        binding.sideContent.addView(actionRow(R.string.ifc_new_model) { showNewModelDialog() })
         if (editor != null) {
             if (apiNameOf(currentUri) != null) binding.sideContent.addView(actionRow(R.string.save_next) { saveNext() })
             binding.sideContent.addView(actionRow(R.string.ed_save_dxf) { saveDrawing("dxf") })
@@ -2377,6 +2378,32 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         ) { p ->
             val name = p.optString("name").trim().ifBlank { getString(R.string.ed_new_default) }
             guardUnsaved { createDrawing(name) }
+        }
+    }
+
+    /** Stage C10: a new 3D model (IFC4 with its storeys), written into the Drawings folder and opened in the 3D viewer. */
+    private fun showNewModelDialog() {
+        askForm(
+            getString(R.string.ifc_new_model),
+            listOf(
+                textField("name", R.string.ed_new_name, getString(R.string.ifc_new_name_default)),
+                intField("storeys", R.string.ifc_f_storeys, "1"),
+                numField("height", R.string.ifc_f_storey_height, "3"),
+            ),
+            getString(R.string.ed_new_create)
+        ) { p ->
+            val name = p.optString("name").trim().ifBlank { getString(R.string.ifc_new_name_default) }
+            val levels = p.optInt("storeys", 1).coerceIn(1, 60)
+            val height = p.optDouble("height", 3.0)
+            guardUnsaved {
+                worker.execute {
+                    val made = NewModel.create(this, name, levels, height) { getString(R.string.ifc_storey_n, it) }
+                    runOnUiThread {
+                        made.onSuccess { file -> start3dViewer(Uri.fromFile(file), file.name) }
+                            .onFailure { showFailure(getString(R.string.ifc_new_model), it) }
+                    }
+                }
+            }
         }
     }
 

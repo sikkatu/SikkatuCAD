@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stage C10: the palette of ready elements, routes, systems and the check of the networks. -->
+<resources>
+    <string name="ifc_palette">Элементы</string>
+    <string name="tip_ifc_palette">Готовые элементы по разделам: оборудование, трубы и воздуховоды, сантехника, мебель</string>
+    <string name="ifc_palette_title">Добавить элемент</string>
+    <string name="ifc_palette_loading">Загружаю элементы</string>
+    <string name="ifc_all_classes">Любой класс IFC</string>
+    <string name="tip_ifc_all_classes">Выбрать любой класс элементов IFC и поставить его коробкой</string>
+    <string name="ifc_systems">Системы</string>
+    <string name="tip_ifc_systems">Системы модели: подсветить, создать, добавить в систему выбранный элемент</string>
+    <string name="ifc_network">Показать сеть</string>
+    <string name="tip_ifc_network">Подсветить всё, что соединено с выбранным элементом</string>
+    <string name="ifc_mep_check">Проверить сети</string>
+    <string name="tip_ifc_mep_check">Найти открытые концы, разрывы между соединёнными портами и смены диаметра</string>
+    <string name="ifc_new_model">Новая 3D-модель (IFC)</string>
+    <string name="tip_ifc_new_model">Пустая модель IFC4 с этажами, готовая для стен, оборудования и труб</string>
+    <string name="ifc_new_name_default">Дом</string>
+    <string name="ifc_storey_n">Этаж %1$d</string>
+    <string name="ifc_f_storeys">Этажей</string>
+    <string name="ifc_f_storey_height">Высота этажа (м)</string>
+    <string name="ifc_storey_pick">Этаж: %1$s</string>
+    <string name="ifc_place">Поставить</string>
+    <string name="ifc_place_tap">Коснитесь места: %1$s</string>
+    <string name="ifc_route_tap">%1$s: касайтесь углов трассы (точек %2$d, %3$s м)</string>
+    <string name="ifc_route_done">Готово</string>
+    <string name="tip_ifc_route_done">Построить трассу: участки, отводы, порты, соединения</string>
+    <string name="ifc_route_undo">Убрать точку</string>
+    <string name="tip_ifc_route_undo">Убрать последнюю точку</string>
+    <string name="ifc_route_from">Начать от выбранного элемента</string>
+    <string name="ifc_points_needed">Коснитесь хотя бы двух точек (одной, если трасса начинается от элемента)</string>
+    <string name="ifc_classes_search">Найти класс</string>
+    <string name="ifc_f_predefined">Подтип (PredefinedType)</string>
+    <string name="ifc_f_object_type">Что это (для USERDEFINED)</string>
+    <string name="ifc_f_size">Размеры x, y, z (м)</string>
+    <string name="ifc_f_above_floor">Высота над полом (м)</string>
+    <string name="ifc_new_system">Новая система</string>
+    <string name="ifc_f_system_type">Вид системы</string>
+    <string name="ifc_f_long_name">Полное название</string>
+    <string name="ifc_systems_none">В модели пока нет систем</string>
+    <string name="ifc_system_row">%1$s · %2$s · элементов: %3$d</string>
+    <string name="ifc_add_to_system">Добавить выбранный элемент в систему «%1$s»?</string>
+    <string name="ifc_network_shown">Сеть: элементов %1$d, открытых концов %2$d</string>
+    <string name="ifc_check_result">Сети: разрывов %1$d, открытых концов %2$d, смен диаметра %3$d, вне системы %4$d</string>
+    <string name="ifc_check_clean">Сети: разрывов нет, все концы соединены</string>
+</resources>

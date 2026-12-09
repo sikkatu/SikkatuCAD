@@ -80,6 +80,9 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
 | `open` | `file` | `{session, format, file, auto, reused}` | yes | yes |
 | `sessions` | | `{sessions: [{session, format, file, auto, rev, unsaved}]}` | yes | yes |
 | `new_dxf` | `units` (`mm` by default; `cm`, `m`, `in`, `ft`, `unitless` ...) | `{session, format: "dxf", rev: 0, unsaved: true}`: a drawing from nothing, save it with `save_as_dxf` or `save_as_dwg` | no | yes |
+| `new_ifc` | `name?`, `units?` (`m` by default, or `mm`), `storeys?` (`[{name, elevation}]`, metres; one storey at 0 by default) | `{session, format: "ifc", schema: "IFC4", storeys: [GlobalIds], rev: 0, unsaved: true}`: an IFC4 model from nothing (project, units, the Body and Axis contexts, site, building, storeys); save it with `save` and a `path` or a `file` | yes | no |
+| `palette` | `lang?` (`en`, `ru`, `zh`) | the ready elements by section, with their forms: see *Elements of any class* below; needs no file | yes | yes |
+| `classes` | `schema?` (`IFC4` by default, `IFC4X3`, `IFC2X3`), `root?` (`IfcElement`), `q?` (part of the name) | `{schema, root, total, classes: [{class, group, predefined_types, type_class}]}`: the classes `add_element` can make; needs no file | yes | yes |
 | `status` | `session` | `{session, format, rev, unsaved, can_undo, can_redo, source_sha256, disk_changed}`: the cheap poll (does not read the document). `source_sha256` is the hash of the file as the session read it (null for a drawing made from nothing); `disk_changed` says that the length or the time of that file is not what it was when it was read, so it may be another file: compare `source_sha256` with the hash of the file. A save over the source is not a change | yes | yes |
 | `share` | `session` | `{session, shared: true, rev}`: makes a session that the app opened for its own screen visible to the API (`sessions`) | yes | yes |
 | `close` | `session` | `{closed}` | yes | yes |
@@ -303,6 +306,46 @@ together, so moving the leader later does not move the note. Angles of the API a
 A `DIMENSION` made by this API or the app gets a dimension style named `SKT_` and the text height (for example `SKT_2_5e0`), whose text height and arrow size are about a thirtieth of the length being measured, so the figure is readable at any scale; one that names a style the drawing already has keeps that style. The scene of a dimension without a block of its own is drawn from `dim_build`: two extension lines, the dimension line with two arrow heads and the number (`dimdec`, `dimzin` and `dimtxt` of the style; the text of the dimension overrides it). Angular, ordinate and arc dimensions are drawn as before.
 
 The target of `edit` must be an element the `scene` or `find` shows; another handle is `not_found`.
+
+### Elements of any class, ports, systems, runs (stage C10)
+
+Every IFC element class can be made, not only walls and slabs: `classes` lists them with their `PredefinedType`
+values, `palette` lists about 60 ready elements (VRF units, tanks, pumps, valves, sanitary ware, fans, grilles,
+sockets, furniture, footings, piles, stairs; pipe, duct and cable tray runs) with their geometry, type and ports.
+These actions need an IFC4 (or IFC4X3) model: an IFC2X3 one answers `not_supported_for_format`; the read operations
+work on every release (IFC2X3 ties ports with `IfcRelConnectsPortToElement`, IFC4 nests them).
+
+Lengths are metres, world coordinates; `at` is `[x, y]` (the floor of the storey plus `elevation`) or `[x, y, z]`;
+`rotation` is degrees counter-clockwise seen from above; `storey` is a GlobalId (the first storey by default, see
+`storeys`).
+
+| `action` | `params` | What it does |
+|---|---|---|
+| `add_element` | `class`, `predefined_type?`, `object_type?` (needed by `USERDEFINED`), `name?`, `storey?`, `at?`, `elevation?`, `rotation?`, `shape`, `ports?`, `system?`, `props?` | any element (`IfcElement` and below; openings: `add_opening`). `shape` has one key: `box: {size: [x, y, z], at?}` (standing on its middle), `boxes: [{box: [x, y, z], at}, {cyl: [d, len], at, axis: "x"\|"y"\|"z"}, ...]`, `cylinder: {diameter, height, axis?}`, `extrude: {profile: {rect: [w, d]}\|{circle: d}\|{points: [[x, y], ...]}, height}`, `mesh: {vertices, faces}` (triangles, indices from 0), `segment: {start, end, profile: {circle: d}\|{rect: [w, h]}}` (world points), `sweep: {path, diameter, inner?}` (a disk along a polyline: a bar, a hose), `outline: {points, thickness}` (a slab of any class), `linear: {start, end, width, height, base?}` (standing on the floor along a line), `stair: {start, end, width, height, steps?}`, `type: "<GlobalId of a type>"` (the type's geometry, mapped). `ports`: `[{name?, at, dir?, flow?, kind?, system_type?, diameter?}]` in the element's frame. `props`: `{"SetName": {"Prop": value}}`. Reply: `guid`, `class`, `ports` (GlobalIds), `systems`, `type` |
+| `add_type` | `class` (the element class or its type class), `predefined_type?`, `object_type?`, `name`, `shape` (`box`, `boxes`, `cylinder`, `extrude`, `mesh`) | a type with one representation map; place it with `add_element` and `shape: {type: GlobalId}` |
+| `add_preset` | `preset` (an id of `palette`) and its fields: `at`, `size?` ([x, y, z]: the preset scaled), `elevation?`, `rotation?`, `name?`, `storey?`, `system?`; a run: as `add_run`; `linear`, `stair`: `start`, `end`, `width?`, `height?`; `outline`: `points`, `thickness?` | a ready element with its type (one per preset and size, shared by every element placed from it), its ports and its systems |
+| `add_run` | `path` (`[x, y]` at `elevation` above the floor, or `[x, y, z]`), `profile` (`{circle: d}` or `{rect: [w, h]}`), `kind?` (`pipe`, `duct`, `cable_tray`, `conduit`, `auto`), `class?`, `fitting_class?`, `preset?`, `from?` / `to?` (a free port), `from_element?` / `to_element?` (its nearest free port of the run's kind), `snap?` (metres: an end that close to a free port of the same kind joins it), `slope?` (fall per metre of the flat run: 0.02), `bend_radius?` (of the middle line; 1.5 diameters, or one width), `system?`, `system_type?`, `name?`, `storey?` | straight segments with a bend at every corner (a bend is a triangulated `…Fitting` of PredefinedType BEND), two ports on each, every joint connected, the ends joined to `from` and `to` (up or down first, then along). Reply: `segments`, `fittings`, `length` (metres, the middle line), `elements`, `path`, `start` / `end` (`connected_to` a port, or the `free` port of the run), `run` (the id in `SKT_Mep.Run`) |
+| `add_port` | target = element: `at`, `dir?` (world), `flow?` (`SOURCE`, `SINK`, `SOURCEANDSINK`), `kind?` (`PIPE`, `DUCT`, `CABLE`, `CABLECARRIER` ...), `system_type?`, `diameter?`, `name?` | one more port, nested in the element |
+| `connect` | target = port: `to` (a port of another element), `replace?` | `IfcRelConnectsPorts`; the reply has `gap` (metres between the two) and a `warning` when it is over 5 mm |
+| `disconnect` | target = port | takes its connection away |
+| `add_system` | `name`, `predefined_type?` (`IfcDistributionSystemEnum`: `REFRIGERATION`, `DOMESTICCOLDWATER`, `SEWAGE` ...), `long_name?` | an `IfcDistributionSystem` serving the building |
+| `assign_system`, `unassign_system` | target = system: `elements` (GlobalIds) | in or out of the system |
+
+The systems of a new element: `system` names one (a GlobalId), `false` none; without it the element joins, for each
+system type its ports carry, the one system of that type the model has, a new one when it has none, and none when it
+has several (the reply says which in `system_ambiguous`). A port's local Z points out of its element; a run flows along
+its path (the start port of a segment is a `SINK`, the end port a `SOURCE`). Deleting an element deletes its ports and
+their connections; the ports they met stay, free. Nominal sizes are in the property set `SKT_Mep` (`NominalDiameter`,
+`NominalWidth`, `NominalHeight`, `Run`, `Section`): the standard sets (`Pset_DistributionPortTypePipe` ...) are checked
+against the PSD catalogue, which this build does not carry; `ports` reads both.
+
+| `op` | Parameters | Reply |
+|---|---|---|
+| `storeys` | | `{storeys: [{guid, name, z}]}`, lowest first; `z` is the world height of the floor in metres |
+| `ports` | `guid` (an element or a port) | `{element, total, free, ports: [{guid, name, element, at, dir, flow, kind, system_type, diameter, connected_to, connected_element}], systems}` |
+| `trace` | `guid`, `limit?` (5000) | `{start, total, elements: [{guid, class, name, depth}], open_ports, length_by_class, systems, truncated}`: what is reached through connected ports, nearest first |
+| `systems` | `members?` | `{systems: [{guid, class, name, predefined_type, elements, members?}]}` |
+| `mep_check` | `tol?` (0.005 m) | `{errors, warnings, counts: {gap, open_port, size_mismatch, no_system}, findings: [{kind, severity, ...}]}`: connected ports more than `tol` apart (errors), open ports, connected ports of different sizes, elements with ports in no system |
 
 ### View
 

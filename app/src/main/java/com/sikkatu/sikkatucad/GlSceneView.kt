@@ -74,6 +74,27 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     private var mover: MoveListener? = null
+
+    /** Stage C10: taps give points of a horizontal plane (placing a ready element, the points of a route). */
+    fun interface PointListener {
+        /** The tapped point of the plane, centre-relative like the model. */
+        fun onPoint(x: Double, y: Double)
+    }
+
+    private var pointer: PointListener? = null
+    private var pointerZ = 0.0
+
+    /** Taps give points of the horizontal plane at [zRel] (centre-relative) instead of picking; the camera keeps its gestures. */
+    fun startPoints(zRel: Double, l: PointListener) {
+        pointer = l
+        pointerZ = zRel
+    }
+
+    fun stopPoints() {
+        pointer = null
+    }
+
+    val pointsActive: Boolean get() = pointer != null
     private var carryDownX = 0f
     private var carryDownY = 0f
     private var carryDragging = false
@@ -212,7 +233,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             val l = mover
-            if (l != null) {
+            val pl = pointer
+            if (pl != null) {
+                pointAt(pl, e.x, e.y)
+            } else if (l != null) {
                 placeAt(l, e.x, e.y)
             } else {
                 pick(e.x, e.y)
@@ -290,6 +314,19 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 carryDragging = false
                 carryMulti = false
                 l.onMoveProgress(0.0, 0.0)
+            }
+        }
+    }
+
+    /** A tap while points are asked for: the tapped point of the plane goes to the listener. */
+    private fun pointAt(l: PointListener, x: Float, y: Float) {
+        val z = pointerZ
+        val w = width
+        val h = height
+        queueEvent {
+            val hit = renderer.camera.hitHorizontalPlane(x, y, w, h, z)
+            if (hit != null) {
+                main.post { if (pointer === l) l.onPoint(hit[0], hit[1]) }
             }
         }
     }

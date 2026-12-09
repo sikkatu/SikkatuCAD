@@ -120,6 +120,15 @@ object ButtonGlyphs {
         R.string.ifc_retype to g(R.drawable.ic_swap, R.string.tip_ifc_retype),
         R.string.ifc_assign_storey to g(R.drawable.ic_i_storey, R.string.tip_ifc_storey_of),
         R.string.ifc_save to g(R.drawable.ic_download, R.string.tip_ifc_save),
+        // stage C10: the palette, routes, systems and networks
+        R.string.ifc_palette to g(R.drawable.ic_i_palette, R.string.tip_ifc_palette),
+        R.string.ifc_all_classes to g(R.drawable.ic_i_classes, R.string.tip_ifc_all_classes),
+        R.string.ifc_systems to g(R.drawable.ic_i_systems, R.string.tip_ifc_systems),
+        R.string.ifc_network to g(R.drawable.ic_i_network, R.string.tip_ifc_network),
+        R.string.ifc_mep_check to g(R.drawable.ic_i_mep_check, R.string.tip_ifc_mep_check),
+        R.string.ifc_new_model to g(R.drawable.ic_i_new_model, R.string.tip_ifc_new_model),
+        R.string.ifc_route_done to g(R.drawable.ic_check, R.string.tip_ifc_route_done),
+        R.string.ifc_route_undo to g(R.drawable.ic_undo, R.string.tip_ifc_route_undo),
         R.string.save_next to g(R.drawable.ic_download, R.string.tip_save_next)
     )
 

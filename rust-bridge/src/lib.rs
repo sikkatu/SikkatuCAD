@@ -83,6 +83,23 @@ pub(crate) fn new_cad_session(doc: CadDocument) -> u64 {
     id
 }
 
+/// A session over a model that has no file yet (`new_ifc`, stage C10): unsaved until a `save` with a target.
+pub(crate) fn new_ifc_session(doc: ifc_doc::IfcDoc) -> u64 {
+    let id = {
+        let mut next = NEXT_ID.lock().unwrap_or_else(|e| e.into_inner());
+        let id = *next;
+        *next += 1;
+        id
+    };
+    let used = tick();
+    let mut edit = edit::EditState::default();
+    edit.mark_unsaved();
+    with_sessions(|m| {
+        m.insert(id, Session { doc: Doc::Ifc(Box::new(doc)), source_format: "ifc", path: String::new(), stamp: (0, 0), api: false, auto: false, used, edit, source: None, pick: None });
+    });
+    id
+}
+
 /// (length, mtime in ms) of a file; `(0, 0)` when it cannot be read.
 fn file_stamp(path: &str) -> (u64, u128) {
     match std::fs::metadata(path) {

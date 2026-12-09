@@ -49,6 +49,22 @@ class IfcEditor(val session: Long) {
         put("texts", JSONArray().apply { texts.forEach { (id, text) -> put(JSONObject().put("id", id).put("text", text)) } })
     }
 
+    // ---- stage C10: what the model has for networks, and the storeys to place on
+
+    /** Any read operation of the session (`ports`, `trace`, `systems`, `mep_check`, `storeys` ...). */
+    fun read(op: String, build: JSONObject.() -> Unit = {}): Result<JSONObject> = request(op, build)
+
+    /** The storeys of the model: GlobalId, name and the height of the floor in the world (metres). */
+    fun storeys(): Result<List<Storey>> = request("storeys").map { reply ->
+        val arr = reply.optJSONArray("storeys") ?: JSONArray()
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            Storey(o.optString("guid"), o.optString("name"), o.optDouble("z", 0.0))
+        }
+    }
+
+    data class Storey(val guid: String, val name: String, val z: Double)
+
     /** Make the session visible to an agent (`sessions`). */
     fun share(): Result<JSONObject> = request("share")
 
@@ -64,6 +80,10 @@ class IfcEditor(val session: Long) {
 
     companion object {
         /** Actions that start a new element and name no target. */
-        val CREATE = listOf("add_storey", "add_wall", "add_slab", "add_column", "add_beam")
+        val CREATE = listOf(
+            "add_storey", "add_wall", "add_slab", "add_column", "add_beam",
+            // stage C10
+            "add_element", "add_type", "add_preset", "add_run", "add_system",
+        )
     }
 }
