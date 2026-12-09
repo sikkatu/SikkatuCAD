@@ -5,11 +5,13 @@ The app sends nothing anywhere and opens no network connections: every operation
 Features
 • Open DXF / DWG construction drawings and IFC models (2D view, 3D view with OpenGL ES 3.0)
 • Select an object by tap; move, rotate, scale, copy, mirror, array, explode, delete; change layer, colour, linetype and lineweight; edit text and coordinates
-• Draw line, polyline, rectangle, polygon, circle, arc, ellipse, text, point and dimension; start a new empty drawing; manage layers
-• Edit IFC models: change attributes and properties; move, rotate, copy, delete; change the type; assign to a storey; add storeys, walls, slabs, columns, beams, openings, doors and windows
+• Draw line, polyline, rectangle, polygon, circle (also by 2 or 3 points), arc (also by 3 points), ellipse, text, point, dimension and leader; smart pen turns a freehand stroke into a shape; insert blocks or make them from objects; start a new empty drawing; manage layers
+• Hatches, tables and dimensions with arrows and numbers are drawn
+• Edit IFC models: change attributes and properties; move, rotate, copy, delete; change the type; assign to a storey; add storeys, walls, slabs, columns, beams, openings, doors and windows; slide a door or window along its wall, resize an opening, shift a wall with its openings
 • Undo and redo; save as DXF (reliable), DWG (experimental) or IFC
 • Translate text labels (TEXT / MTEXT / ATTRIB) between any languages: export the texts to JSON, translate them, import them back
-• Measurements: distance, angle, area; auto-dimensioning; PNG export of the current view
+• Measurements: distance, angle, area, with snapping to end points, midpoints, centres, nodes, intersections and the nearest point; auto-dimensioning; PNG export of the current view
+• Inbox for files that other programs leave for the app: new and updated files are marked, a file opens where it lies, Save writes the result next to the source with an edit passport; a file changed by another program while open is read again or you choose between versions; jump from a drawing element to the IFC model of the same folder; highlight and isolate elements in 3D
 • Optional API for AI agents (off by default): an agent on the same device can read and edit files through a local HTTP API
 
 Requirements
