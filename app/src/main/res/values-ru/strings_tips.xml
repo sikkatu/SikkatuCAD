@@ -25,6 +25,8 @@
     <string name="tip_show_all">Показать все слои</string>
     <string name="tip_hide_all">Скрыть все слои</string>
     <string name="tip_png">Сохранить то, что на экране, как PNG-картинку</string>
+    <string name="tip_agent_screen">Построить картинку из камеры, которую вы видите на экране</string>
+    <string name="tip_agent_iso">Построить обычный вид агента: изометрия, с северо-востока</string>
     <string name="tip_api">Как агенты и скрипты подключаются к приложению</string>
     <string name="tip_readme">Прочитать README и лицензию</string>
     <string name="tip_github">Открыть исходный код на GitHub</string>

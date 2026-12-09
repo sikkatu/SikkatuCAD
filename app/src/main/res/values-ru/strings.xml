@@ -43,6 +43,12 @@
     <string name="agent_view_title">Что видит агент</string>
     <string name="agent_view_info">%1$s px · построено за %2$d мс</string>
     <string name="agent_view_failed">Не удалось построить вид агента: %1$s</string>
+    <string name="measure_failed">Не удалось измерить</string>
+    <string name="measure_failed_why">Не удалось измерить: %1$s</string>
+    <string name="agent_view_screen">Как на экране</string>
+    <string name="agent_view_iso">Изометрия</string>
+    <string name="agent_view_kind_screen">ваша камера</string>
+    <string name="agent_view_kind_iso">изометрия, с северо-востока</string>
     <string name="fps_result">В среднем %1$.1f кадр/с\n95%% кадров быстрее %2$.1f мс\nсамый медленный кадр %3$.1f мс\nкадров: %4$d</string>
     <string name="prop_identity">Идентификация</string>
     <string name="prop_attributes">Атрибуты</string>

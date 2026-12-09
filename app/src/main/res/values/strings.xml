@@ -43,6 +43,12 @@
     <string name="agent_view_title">What the agent sees</string>
     <string name="agent_view_info">%1$s px · rendered in %2$d ms</string>
     <string name="agent_view_failed">Agent view failed: %1$s</string>
+    <string name="measure_failed">Measurement failed</string>
+    <string name="measure_failed_why">Measurement failed: %1$s</string>
+    <string name="agent_view_screen">As on screen</string>
+    <string name="agent_view_iso">Isometric</string>
+    <string name="agent_view_kind_screen">your camera</string>
+    <string name="agent_view_kind_iso">isometric, north-east</string>
     <string name="fps_result">%1$.1f fps on average\n95%% of the frames took under %2$.1f ms\nslowest frame %3$.1f ms\n%4$d frames</string>
     <string name="prop_identity">Identity</string>
     <string name="prop_attributes">Attributes</string>

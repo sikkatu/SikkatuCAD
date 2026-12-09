@@ -83,6 +83,7 @@
     <string name="ed_redo">Повторить</string>
     <string name="ed_done">Готово: %1$s</string>
     <string name="ifc_done_notes">Готово: %1$s. Учтите: дверь или окно сохраняют форму, а соединённые стены остаются на месте.</string>
+    <string name="ifc_done_orphans">Готово: %1$s. Без стены остались двери и окна: %2$d. Удалите их отдельно, если они не нужны.</string>
     <string name="ed_save_dxf">Сохранить как DXF</string>
     <string name="ed_save_dwg">Сохранить как DWG (экспериментально)</string>
     <string name="ed_save_failed">Не сохранено: %1$s</string>

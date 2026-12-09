@@ -13,7 +13,10 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -47,7 +50,32 @@ class ApiActivity : AppCompatActivity() {
             setPadding(16.dp, 16.dp, 16.dp, 24.dp)
         }
         scroll.addView(root)
-        setContentView(scroll)
+        // The theme has no action bar, so the screen draws its own header: a "Back" button and the title.
+        val heading = TextView(this).apply {
+            text = getString(R.string.api_title)
+            textSize = 18f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(getColor(R.color.panelTextPrimary))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val back = CadUi.pill(this, getString(R.string.viewer_back), glyph = Glyph(R.drawable.ic_back, R.string.viewer_back)) {
+            onBackPressedDispatcher.onBackPressed()
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(getColor(R.color.panelDark))
+            setPadding(12.dp, 10.dp, 12.dp, 10.dp)
+            addView(back, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 12.dp })
+        }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        setContentView(page)
         render()
     }
 

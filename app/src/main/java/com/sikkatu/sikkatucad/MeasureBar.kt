@@ -56,7 +56,9 @@ class MeasureBar(
             gap.bottomMargin = CadUi.dp(context, 6)
             column.addView(area, gap)
         }
-        column.addView(main)
+        // WRAP_CONTENT on purpose: the default of a vertical LinearLayout is MATCH_PARENT, which squeezed this row into
+        // the width of the area row above it (the labels were cut with an ellipsis and the last button was lost).
+        column.addView(main, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         lp.bottomMargin = CadUi.dp(context, 12)
         host.addView(column, lp)

@@ -356,6 +356,25 @@ fn edit_new(s: u64, action: &str, params: Value) -> String {
 }
 
 #[test]
+fn deleting_a_wall_leaves_its_window_and_names_it() {
+    let (_g, _dir) = setup();
+    let s = open();
+    let wall = named(s, "IfcWallStandardCase", WALL);
+    let win = named(s, "IfcWindow", WINDOW);
+    let windows = ok(json!({"op":"find","session":s,"selector":"IfcWindow","limit":1}))["total"].as_u64().unwrap();
+    let d = edit(s, "delete", &wall, json!({}));
+    let orphans: Vec<&str> = d["orphaned_fillings"].as_array().expect("orphaned_fillings").iter().filter_map(|g| g.as_str()).collect();
+    assert!(orphans.contains(&win.as_str()), "{d}");
+    assert!(!d["deleted"].as_array().unwrap().iter().any(|g| g == win.as_str()), "the window is not deleted: {d}");
+    let after = ok(json!({"op":"find","session":s,"selector":"IfcWindow","limit":1}))["total"].as_u64().unwrap();
+    assert_eq!(after, windows, "every window is still there");
+    // a window deleted on its own names nothing
+    let d = edit(s, "delete", &win, json!({}));
+    assert!(d.get("orphaned_fillings").is_none(), "{d}");
+    close(s);
+}
+
+#[test]
 fn the_actions_are_listed() {
     let (_g, _dir) = setup();
     let s = open();

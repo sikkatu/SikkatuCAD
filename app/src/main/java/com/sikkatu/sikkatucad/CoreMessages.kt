@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+package com.sikkatu.sikkatucad
+
+/**
+ * The words of the core's errors for the person at the screen. An agent reads the English text of the API and gets it
+ * unchanged; the screen shows Russian or Chinese when that is the language of the app.
+ *
+ * How: the error of a call reaches the app as `code=<code> msg=<English text>`. A rule below names the English text as
+ * the core writes it (`rust`; each `{...}` is a placeholder that stands for the value the core puts there) and says it
+ * in Russian and in Chinese (`{1}`, `{2}` ... are those values in order). What no rule knows still gets its code said in
+ * the language of the app, with the English text after it, so that nothing is shown in one language only.
+ *
+ * The rules are tied to the core by a test on the Rust side (`tests/messages_sync.rs`): when the text of a message in
+ * Rust changes, the test fails until the rule here is changed with it. Add a rule here for every message a person can
+ * reach from the screens of the app. The file is plain Kotlin (no Android classes), so a JVM test runs it.
+ */
+object CoreMessages {
+    class Rule(val rust: String, val ru: String, val zh: String) {
+        private val holes = Regex("""\{[^{}]*\}""")
+
+        /** Number of placeholders in [rust]. */
+        val groups: Int = holes.findAll(rust).count()
+
+        /** Matches the whole English text and captures the placeholders. */
+        val regex: Regex by lazy {
+            val parts = rust.split(holes)
+            Regex(parts.joinToString("(.+?)") { Regex.escape(it) }, RegexOption.DOT_MATCHES_ALL)
+        }
+    }
+
+    private val envelope = Regex("""^code=(\S*) msg=(.*)$""", RegexOption.DOT_MATCHES_ALL)
+
+    /** The text of an error for the screen. [lang] is a language code: `ru` or `zh` translate, anything else keeps English. */
+    fun text(raw: String, lang: String): String {
+        val m = envelope.find(raw) ?: return raw.substringAfter("msg=")
+        val code = m.groupValues[1]
+        val msg = m.groupValues[2]
+        if (lang != "ru" && lang != "zh") return msg
+        for (r in RULES) {
+            val hit = r.regex.matchEntire(msg) ?: continue
+            return fill(if (lang == "ru") r.ru else r.zh, hit.groupValues.drop(1))
+        }
+        val lead = LEADS[code]?.let { if (lang == "ru") it.first else it.second } ?: return msg
+        return if (lang == "ru") "$lead: $msg" else "$lead：$msg"
+    }
+
+    private fun fill(template: String, values: List<String>): String =
+        Regex("""\{(\d+)\}""").replace(template) { values.getOrElse(it.groupValues[1].toInt() - 1) { "" } }
+
+    /** What each code of the API says, in Russian and in Chinese. */
+    val LEADS: Map<String, Pair<String, String>> = mapOf(
+        "bad_args" to ("Запрос не принят" to "请求未被接受"),
+        "not_supported_for_format" to ("Не подходит для этого файла или элемента" to "不适用于此文件或构件"),
+        "edit_failed" to ("Правка не выполнена" to "编辑未执行"),
+        "not_found" to ("Не найдено" to "未找到"),
+        "io" to ("Ошибка чтения или записи" to "读写出错"),
+        "model_broken" to ("Модель повреждена или не читается" to "模型已损坏或无法读取"),
+        "no_session" to ("Файл не открыт в движке, откройте его заново" to "文件未在引擎中打开，请重新打开"),
+        "internal" to ("Внутренняя ошибка" to "内部错误"),
+        "already_exists" to ("Уже существует" to "已存在"),
+        "save_mismatch" to ("Файл записан, но читается иначе" to "文件已写入，但读回结果不一致"),
+        "lossy_save" to ("Сохранение исказило бы файл" to "保存会损坏文件"),
+    )
+
+    val RULES: List<Rule> = listOf(
+        Rule("the target of an opening must be a wall (IfcWall), not {got}",
+            "Дверь, окно или проём можно добавить только в стену (IfcWall), а выбрано: {1}",
+            "门、窗或洞口只能加在墙（IfcWall）上，当前选中的是：{1}"),
+        Rule("delete works on elements (products), not on {got}",
+            "Удалять можно только элементы модели (изделия), а выбрано: {1}",
+            "只能删除模型构件（产品），当前选中的是：{1}"),
+        Rule("delete is for elements: spatial structure (site, building, storey, space) and the project are not deleted",
+            "Участок, здание, этаж, помещение и проект удалять нельзя: удаляются только элементы",
+            "不能删除场地、建筑、楼层、空间和项目，只能删除构件"),
+        Rule("delete would remove more than 200000 entities: refused",
+            "Удаление затронуло бы слишком много объектов, оно отклонено",
+            "删除会影响过多对象，已拒绝"),
+        Rule("the element is already on this storey",
+            "Элемент уже находится на этом этаже",
+            "该构件已在此楼层"),
+        Rule("the element already has this type",
+            "У элемента уже этот тип",
+            "该构件已是此类型"),
+        Rule("only building elements can be moved to another storey",
+            "На другой этаж можно перенести только строительные элементы",
+            "只能把建筑构件移到其他楼层"),
+        Rule("only objects (elements) have a type",
+            "Тип есть только у элементов",
+            "只有构件才有类型"),
+        Rule("storey_guid must name an IfcBuildingStorey",
+            "Нужно указать этаж (IfcBuildingStorey)",
+            "需要指定楼层（IfcBuildingStorey）"),
+        Rule("type_guid must name an IfcTypeObject (a wall type, a door type ...)",
+            "Нужно указать тип (IfcTypeObject), например тип стены или двери",
+            "需要指定类型（IfcTypeObject），例如墙或门的类型"),
+        Rule("move needs a non-zero dx, dy or dz (metres)",
+            "Для сдвига нужно число, не равное нулю, хотя бы по одной оси",
+            "平移需要至少一个轴上的非零数值"),
+        Rule("move needs a non-zero dx, dy or dz (drawing units)",
+            "Для сдвига нужно число, не равное нулю, хотя бы по одной оси",
+            "平移需要至少一个轴上的非零数值"),
+        Rule("rotate needs \"deg\" (counter-clockwise seen from above)",
+            "Для поворота нужен угол в градусах",
+            "旋转需要输入角度（度）"),
+        Rule("rotate needs \"deg\" (counter-clockwise)",
+            "Для поворота нужен угол в градусах",
+            "旋转需要输入角度（度）"),
+        Rule("scale factors must be positive (\"factor\", or \"sx\", \"sy\", \"sz\")",
+            "Коэффициент масштаба должен быть больше нуля",
+            "缩放系数必须大于零"),
+        Rule("only products (walls, doors ...) have a placement to move",
+            "Двигать можно только изделия: стены, двери и тому подобное",
+            "只能移动产品，例如墙、门等"),
+        Rule("slide needs a non-zero \"along\"",
+            "Для сдвига вдоль стены нужно число, не равное нулю",
+            "沿墙滑动需要非零数值"),
+        Rule("slide needs \"along\" (metres along the axis of the wall)",
+            "Укажите, на сколько сдвинуть вдоль стены, в метрах",
+            "请填写沿墙滑动的距离（米）"),
+        Rule("move_normal needs a non-zero \"by\"",
+            "Для сдвига стены поперёк нужно число, не равное нулю",
+            "垂直移动墙体需要非零数值"),
+        Rule("move_normal needs \"by\" (metres across the axis; positive = to the left)",
+            "Укажите, на сколько сдвинуть стену поперёк, в метрах (плюс — влево)",
+            "请填写墙体垂直移动的距离（米，正数为向左）"),
+        Rule("resize_opening needs \"width\", \"height\" or \"sill\" (metres)",
+            "Укажите ширину, высоту или высоту подоконника проёма, в метрах",
+            "请至少填写洞口的宽度、高度或窗台高度（米）"),
+        Rule("the opening already has this width, height and sill",
+            "У проёма уже такие ширина, высота и подоконник",
+            "洞口已是此宽度、高度和窗台高度"),
+        Rule("the opening would overlap the opening {who} of the same wall",
+            "Проём перекрыл бы проём {1} той же стены",
+            "洞口将与同一面墙上的洞口 {1} 重叠"),
+        Rule("\"sill\" must not be negative",
+            "Высота подоконника не может быть отрицательной",
+            "窗台高度不能为负"),
+        Rule("\"height\" and \"width\" must be greater than zero",
+            "Высота и ширина должны быть больше нуля",
+            "高度和宽度必须大于零"),
+        Rule("\"{key}\" must be greater than zero",
+            "Значение «{1}» должно быть больше нуля",
+            "“{1}”必须大于零"),
+        Rule("a wall needs a start and an end that differ",
+            "У стены начало и конец не должны совпадать",
+            "墙的起点和终点不能重合"),
+        Rule("a beam needs a start and an end that differ",
+            "У балки начало и конец не должны совпадать",
+            "梁的起点和终点不能重合"),
+        Rule("the corners enclose no area",
+            "Углы не ограничивают площадь",
+            "这些角点围不成面积"),
+        Rule("a direction is zero",
+            "Направление нулевое",
+            "方向为零"),
+        Rule("no entity with handle {target_text}",
+            "Объект {1} не найден в чертеже",
+            "图纸中找不到对象 {1}"),
+        Rule("no entity with guid {text}",
+            "Элемент {1} не найден в модели",
+            "模型中找不到构件 {1}"),
+        Rule("GlobalId cannot be changed (it is the identity of the element)",
+            "GlobalId изменить нельзя: это идентификатор элемента",
+            "GlobalId 不能修改：它是构件的标识"),
+        Rule("{name} is required: it cannot be null",
+            "«{1}» обязательно, пустым оно быть не может",
+            "“{1}”为必填项，不能为空"),
+        Rule("{name} is a list: set_attr writes single values only",
+            "«{1}» — список: здесь можно записать только одно значение",
+            "“{1}”是列表：这里只能写入单个值"),
+        Rule("{name} takes text",
+            "«{1}» принимает текст",
+            "“{1}”应填文本"),
+        Rule("{name} takes a whole number",
+            "«{1}» принимает целое число",
+            "“{1}”应填整数"),
+        Rule("{name} takes a number",
+            "«{1}» принимает число",
+            "“{1}”应填数字"),
+        Rule("{name} takes true or false",
+            "«{1}» принимает true или false",
+            "“{1}”应填 true 或 false"),
+        Rule("{name} takes one of: {}",
+            "«{1}» принимает одно из значений: {2}",
+            "“{1}”可选值：{2}"),
+        Rule("{s} is not a value of {name}: {}",
+            "«{1}» не является значением «{2}»; допустимо: {3}",
+            "“{1}”不是“{2}”的有效值；可选：{3}"),
+        Rule("value must be true or false for IfcBoolean",
+            "Значение должно быть true или false",
+            "值必须为 true 或 false"),
+        Rule("value must be true or false for IfcLogical",
+            "Значение должно быть true или false",
+            "值必须为 true 或 false"),
+        Rule("value must be a whole number for IfcInteger",
+            "Значение должно быть целым числом",
+            "值必须为整数"),
+        Rule("value must be a number for {t}",
+            "Значение должно быть числом ({1})",
+            "值必须为数字（{1}）"),
+        Rule("value must be text for {ty}",
+            "Значение должно быть текстом ({1})",
+            "值必须为文本（{1}）"),
+    )
+}

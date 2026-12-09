@@ -20,6 +20,9 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.max
 import kotlin.math.min
 
+/** Where the camera stands: [eye] and [target] in world coordinates, [fovDeg] the vertical field of view. */
+class CameraView(val eye: DoubleArray, val target: DoubleArray, val fovDeg: Double)
+
 /**
  * OpenGL ES 3.0 view of a [MeshModel] (phase 4B): orbit / pan / zoom with the fingers, a horizontal
  * section, tap-to-select through an id pass, a frame-rate benchmark.
@@ -68,6 +71,23 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     /** Back to the start view: the bulk of the model (see [MeshModel.fitLo]). */
+    /**
+     * The camera as it is now, in world coordinates (`centre` of the model added back), the way the Rust `view` takes it.
+     * The camera belongs to the GL thread, so it is read there; [done] runs on the UI thread.
+     */
+    fun cameraWorld(centre: DoubleArray, done: (CameraView) -> Unit) {
+        queueEvent {
+            val c = renderer.camera
+            val eye = c.eye()
+            val view = CameraView(
+                eye = DoubleArray(3) { eye[it] + centre[it] },
+                target = doubleArrayOf(c.targetX + centre[0], c.targetY + centre[1], c.targetZ + centre[2]),
+                fovDeg = c.fovDeg
+            )
+            post { done(view) }
+        }
+    }
+
     fun fitView() {
         queueEvent { renderer.fitTo(false) }
         requestRender()

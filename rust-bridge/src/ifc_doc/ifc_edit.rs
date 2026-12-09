@@ -312,7 +312,7 @@ impl IfcDoc {
 /// The checks that need no model: `action` is known and the arguments have the right shape.
 fn check_shape(e: &J) -> Result<(), ApiErr> {
     if !e.is_object() {
-        return Err(bad("an edit is a JSON object {target, action, params}"));
+        return Err(bad("an edit must be a JSON object {target, action, params}"));
     }
     let action = e
         .get("action")
@@ -1067,7 +1067,7 @@ fn assign_storey(
             .and_then(|v| v.as_ref_id())
             == Some(storey)
         {
-            return Err(bad("the element is on this storey already"));
+            return Err(bad("the element is already on this storey"));
         }
     }
     let from = old
@@ -1136,14 +1136,23 @@ fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, t: &mut Tou
         ));
     }
     if !is_a(m, schema, id, "IfcProduct") {
-        return Err(bad("delete is for products (elements)"));
+        let got = m.get(id).map(|e| e.type_name.to_string()).unwrap_or_default();
+        return Err(bad(format!("delete works on elements (products), not on {got}")));
     }
     // What goes together with the element (spec 9.2): the openings it hosts, and the opening a window or
     // door filled when nothing else fills it.
     let mut victims: Vec<ifc::EntityId> = vec![id];
     let mut openings_to_check: Vec<ifc::EntityId> = Vec::new();
+    // The windows and doors that stood in the openings of this element stay (deleting a wall deletes a wall); they are
+    // named in the reply so that nobody finds them hanging in the air by chance.
+    let mut left_without_host: Vec<ifc::EntityId> = Vec::new();
     for opening in ifc::openings_of(m, schema, id).unwrap_or_default() {
         victims.push(opening);
+        for filler in ifc::fillings_of(m, schema, opening).unwrap_or_default() {
+            if !left_without_host.contains(&filler) {
+                left_without_host.push(filler);
+            }
+        }
     }
     let fills = relations_of(m, schema, id, "IfcRelFillsElement", "RelatedBuildingElement")?;
     let opening_slot = slot_of(schema, "IfcRelFillsElement", "RelatingOpeningElement")?;
@@ -1186,6 +1195,14 @@ fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, t: &mut Tou
     t.info.insert("removed_entities".into(), json!(count));
     t.info
         .insert("dangling_references".into(), json!(m.dangling_references().len()));
+    let orphans: Vec<String> = left_without_host
+        .into_iter()
+        .filter(|f| m.contains(*f))
+        .filter_map(|f| guid(m, schema, f))
+        .collect();
+    if !orphans.is_empty() {
+        t.info.insert("orphaned_fillings".into(), json!(orphans));
+    }
     Ok(())
 }
 

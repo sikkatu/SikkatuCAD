@@ -41,6 +41,8 @@ object ButtonGlyphs {
         R.string.s0084 to g(R.drawable.ic_star, R.string.tip_fav_add),
         R.string.s0384 to g(R.drawable.ic_upload, R.string.tip_pick_again),
         // view
+        R.string.agent_view_screen to g(R.drawable.ic_eye, R.string.tip_agent_screen),
+        R.string.agent_view_iso to g(R.drawable.ic_fit_all, R.string.tip_agent_iso),
         R.string.ui_fit_drawing to g(R.drawable.ic_fit, R.string.tip_fit_drawing),
         R.string.ui_fit_all to g(R.drawable.ic_fit_all, R.string.tip_fit_all),
         R.string.s0172 to g(R.drawable.ic_eye, R.string.tip_show_all),

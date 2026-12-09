@@ -25,6 +25,8 @@
     <string name="tip_show_all">Show all layers</string>
     <string name="tip_hide_all">Hide all layers</string>
     <string name="tip_png">Save what is on the screen as a PNG picture</string>
+    <string name="tip_agent_screen">Render the picture from the camera you see on the screen</string>
+    <string name="tip_agent_iso">Render the usual view of an agent: isometric, from the north-east</string>
     <string name="tip_api">How agents and scripts connect to the app</string>
     <string name="tip_readme">Read the README and the licence</string>
     <string name="tip_github">Open the source code on GitHub</string>

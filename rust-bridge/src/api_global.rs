@@ -260,6 +260,9 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
             let Doc::Cad(doc) = &session.doc else { return Err(err("internal", "not a drawing")) };
             return if op == "pick_at" { crate::draw_ops::pick_in(doc, &sc, &v) } else { crate::snap::snap_at(&sc, &v) };
         }
+        // Numbers of a measurement (С7): arithmetic on the points. The app asks through the session of the open file
+        // (`cb_call`), the global entry answers the same without one.
+        "measure_points" => return crate::snap::measure_points(&v),
         // The cheap question an app asks every second: has the document changed under me?
         "status" => {
             return Ok(json!({
