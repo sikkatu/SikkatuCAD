@@ -43,4 +43,5 @@
     <string name="ifc_network_shown">Сеть: элементов %1$d, открытых концов %2$d</string>
     <string name="ifc_check_result">Сети: разрывов %1$d, открытых концов %2$d, смен диаметра %3$d, вне системы %4$d</string>
     <string name="ifc_check_clean">Сети: разрывов нет, все концы соединены</string>
+    <string name="ifc_empty_model">Модель пока пустая. Добавьте первый элемент: «Правка», затем «Элементы» или «Добавить стену»</string>
 </resources>

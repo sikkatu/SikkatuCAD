@@ -310,6 +310,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         updateStats()
         when {
             l.mesh.isEmpty && !viewFilter.isEmpty -> showBanner(getString(R.string.inbox_missing))
+            // A new model (`new_ifc`) has only its storeys: it is edited all the same, the first element comes from "Edit".
+            l.mesh.isEmpty && ifcEditor != null && l.failedProducts == 0 -> showBanner(getString(R.string.ifc_empty_model))
             l.mesh.isEmpty -> showBanner(getString(R.string.no_geometry))
             l.verdict == "model_broken" -> showBanner(getString(R.string.model_broken, l.failedProducts, l.totalProducts))
             l.verdict == "suspect_units" -> showBanner(getString(R.string.suspect_units))
@@ -322,7 +324,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             binding.sectionSeek.progress = binding.sectionSeek.max
             applySection(binding.sectionSeek.max)
         }
-        setControlsEnabled(!l.mesh.isEmpty)
+        setControlsEnabled(true)
         // the element a program asked to show (`show`)
         intent.getStringExtra(ShowRequest.EXTRA_SELECT)?.let { guid ->
             val id = l.mesh.idOf(guid)
@@ -365,14 +367,23 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.bannerText.visibility = View.VISIBLE
     }
 
+    /**
+     * [enabled] is false while something runs (a load, an edit, a picture for the agent). Which buttons then work is
+     * [ViewerControls]: the view buttons need something on the screen, the edit of an IFC model does not.
+     */
     private fun setControlsEnabled(enabled: Boolean) {
-        binding.btnFit.isEnabled = enabled
-        binding.btnFitAll.isEnabled = enabled
-        binding.btnShowAll.isEnabled = enabled || !viewFilter.isEmpty
-        binding.btnAgentView.isEnabled = enabled
-        binding.btnFps.isEnabled = enabled
-        binding.actionIfcEdit.isEnabled = enabled
-        binding.btnTexts.isEnabled = enabled
+        val c = ViewerControls.of(
+            idle = enabled,
+            hasGeometry = loaded?.mesh?.isEmpty == false,
+            editable = loaded != null && ifcEditor != null,
+        )
+        binding.btnFit.isEnabled = c.view
+        binding.btnFitAll.isEnabled = c.view
+        binding.btnShowAll.isEnabled = c.view || !viewFilter.isEmpty
+        binding.btnAgentView.isEnabled = c.view
+        binding.btnFps.isEnabled = c.view
+        binding.actionIfcEdit.isEnabled = c.edit
+        binding.btnTexts.isEnabled = c.texts
     }
 
     override fun onGlError(message: String) {
@@ -565,8 +576,13 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         updateStats()
         sectionLoWorld = l.mesh.centre[2] + l.mesh.lo[2]
         sectionHiWorld = l.mesh.centre[2] + l.mesh.hi[2]
+        // The first element of a model that was empty: the section slider (off for an empty model) appears now.
+        if (binding.sectionBar.visibility != View.VISIBLE && !l.mesh.isEmpty && sectionHiWorld - sectionLoWorld > 1e-6) {
+            binding.sectionBar.visibility = View.VISIBLE
+            binding.sectionSeek.progress = binding.sectionSeek.max
+        }
         applySection(binding.sectionSeek.progress)
-        setControlsEnabled(!l.mesh.isEmpty)
+        setControlsEnabled(true)
         // the same element stays selected (with its new properties) unless the edit removed it
         keep?.let { g -> l.mesh.idOf(g)?.let { select(it) } }
     }
@@ -600,7 +616,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                         }
                     )
                 }.onFailure {
-                    setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                    setControlsEnabled(true)
                     showBanner(DrawingEditor.message(it))
                 }
             }
@@ -624,7 +640,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     applyEdited(model, keepView = false)
                     keep?.let { g -> model.mesh.idOf(g)?.let { select(it) } }
                 }.onFailure {
-                    setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                    setControlsEnabled(true)
                     showBanner(DrawingEditor.message(it))
                 }
             }
@@ -1172,7 +1188,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     applyEdited(it)
                     showBanner(message)
                 }.onFailure {
-                    setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                    setControlsEnabled(true)
                     showBanner(DrawingEditor.message(it))
                 }
             }
@@ -1485,7 +1501,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val read = ed.extractTexts()
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                setControlsEnabled(true)
                 read.onSuccess { list ->
                     texts.setEntries(list)
                     if (panelKind == PanelKind.TEXTS && binding.sidePanel.visibility == View.VISIBLE) renderTextsPanel()
@@ -1584,7 +1600,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                setControlsEnabled(true)
                 done.onSuccess { (applied, failed, bytes) ->
                     pendingModelBytes = bytes
                     savingModel = false // a translated copy is not the model on the screen: saving it does not clear the changes
@@ -1714,7 +1730,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val saved = ed.save(out.absolutePath).mapCatching { it to out.readBytes() }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                setControlsEnabled(true)
                 saved.onSuccess { (reply, bytes) ->
                     pendingModelBytes = bytes
                     savingModel = true
@@ -1739,7 +1755,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val saved = ed.save(File(dir, name).absolutePath, passport = true, appVersion = version)
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                setControlsEnabled(loaded?.mesh?.isEmpty == false)
+                setControlsEnabled(true)
                 saved.onSuccess {
                     dirty = false
                     ExchangeInbox.markSeen(dir, name, ApiRuntime.seen(this)) // the person's own file is not "new"

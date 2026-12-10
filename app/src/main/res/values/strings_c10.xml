@@ -43,4 +43,5 @@
     <string name="ifc_network_shown">Network: %1$d elements, %2$d open ends</string>
     <string name="ifc_check_result">Networks: gaps %1$d, open ends %2$d, size changes %3$d, outside a system %4$d</string>
     <string name="ifc_check_clean">Networks: no gaps, every end connected</string>
+    <string name="ifc_empty_model">The model is empty so far. Add the first element: Edit, then Elements or Add wall</string>
 </resources>
