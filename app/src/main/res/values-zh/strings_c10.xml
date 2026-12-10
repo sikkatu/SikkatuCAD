@@ -43,4 +43,5 @@
     <string name="ifc_network_shown">管网：%1$d个构件，%2$d个开口端</string>
     <string name="ifc_check_result">管网：间隙%1$d，开口端%2$d，管径变化%3$d，未入系统%4$d</string>
     <string name="ifc_check_clean">管网：无间隙，所有端口均已连接</string>
+    <string name="ifc_empty_model">模型目前为空。添加第一个构件：点“编辑”，再点“构件”或“添加墙”</string>
 </resources>

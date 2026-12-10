@@ -390,10 +390,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         fun setModel(m: MeshModel?, keepView: Boolean = false) {
             val old = model
-            val pose = if (keepView && old != null && m != null && !old.isEmpty && !m.isEmpty) camera.pose(old.centre) else null
+            // An empty model on the screen keeps its camera as well: the first element stays where the tap put it,
+            // instead of the view jumping onto that one small element.
+            val pose = if (keepView && old != null && m != null && !m.isEmpty) camera.pose(old.centre) else null
             model = m
             needsUpload = true
-            if (m != null && !m.isEmpty) camera.fitBox(m.fitLo, m.fitHi) else camera.fitBox(floatArrayOf(-1f, -1f, -1f), floatArrayOf(1f, 1f, 1f))
+            if (m != null && !m.isEmpty) camera.fitBox(m.fitLo, m.fitHi) else camera.fitBox(EMPTY_LO, EMPTY_HI)
             if (pose != null && m != null) camera.restore(pose, m.centre)
             selectedId = 0
         }
@@ -702,5 +704,13 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private val SEL = floatArrayOf(1f, 0.23f, 0.19f, 0.55f)
 
         private const val PICK_RADIUS = 6
+
+        /**
+         * What the camera frames when there is nothing to show (a new model has only its storeys): a plot of 16 x 16 m
+         * from the ground up to 6 m, so the first taps land on a house-sized area. The core puts the centre of an empty
+         * model at 0, 0, 0, so this box is in world metres.
+         */
+        private val EMPTY_LO = floatArrayOf(-8f, -8f, 0f)
+        private val EMPTY_HI = floatArrayOf(8f, 8f, 6f)
     }
 }
