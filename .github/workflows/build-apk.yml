@@ -3,7 +3,8 @@ name: Build APK
 on:
   workflow_dispatch:
   push:
-    branches: ["**"]
+    # ci-evidence holds only CI results (.github/ci-evidence.sh), there is nothing to build on it.
+    branches: ["**", "!ci-evidence"]
 
 jobs:
   build:
@@ -46,10 +47,10 @@ jobs:
       - name: Fetch test fixtures (SHA-256 hard-fail)
         run: python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
       - name: Rust host tests
-        run: cd rust-bridge && cargo test --release --features cli
+        run: cd rust-bridge && cargo test --release --locked --features cli
 
       - name: Build Rust bridge for Android
-        run: cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
+        run: cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release --locked
 
       - name: JNI symbols of the library are the ones the app binds to
         run: |
@@ -63,7 +64,7 @@ jobs:
       - name: Link the IFC probe for Android and report native sizes
         run: |
           cd rust-bridge
-          cargo ndk -t arm64-v8a build --release --example ifc_probe
+          cargo ndk -t arm64-v8a build --release --locked --example ifc_probe
           so=../app/src/main/jniLibs/arm64-v8a/libcadbridge.so
           probe=target/aarch64-linux-android/release/examples/ifc_probe
           echo "- libcadbridge.so: $(stat -c %s "$so") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -80,3 +81,23 @@ jobs:
         with:
           name: SikkatuCAD-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+  # Results of this run on the branch ci-evidence, readable with git without a GitHub login
+  # (git fetch origin ci-evidence && git show FETCH_HEAD:INDEX.md). Pull requests from forks have
+  # no write token and are left out.
+  evidence:
+    needs: [build]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Results on the branch ci-evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci-evidence.sh

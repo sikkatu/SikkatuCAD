@@ -91,3 +91,23 @@ jobs:
         with:
           name: SikkatuCAD-release-unsigned-apk
           path: app/build/outputs/apk/release/app-release-unsigned.apk
+
+  # Results of this run on the branch ci-evidence, readable with git without a GitHub login
+  # (git fetch origin ci-evidence && git show FETCH_HEAD:INDEX.md). Pull requests from forks have
+  # no write token and are left out.
+  evidence:
+    needs: [fdroid-check]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Results on the branch ci-evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci-evidence.sh
