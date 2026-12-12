@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The 3D viewer: the live card of a move, copy or turn (with the ghost), the tools of Edit as a strip on the right. -->
+<resources>
+    <string name="ed_dock">Strip on the right</string>
+    <string name="tip_ed_dock">The tools of Edit stand on the right as a narrow strip of icons; a long press on one says what it does, Edit shows and hides the strip</string>
+    <string name="ed_undock">Panel with labels</string>
+    <string name="tip_ed_undock">The tools of Edit go back into the side panel, with their labels</string>
+    <string name="live_move_hint">Drag with one finger or tap the place; X, Y, Z can be typed. Nothing changes before Apply.</string>
+    <string name="live_x">X, m</string>
+    <string name="live_y">Y, m</string>
+    <string name="live_z">Z, m</string>
+    <string name="live_shift">Shift %1$s, %2$s, %3$s m</string>
+    <string name="live_copy_hint">Drag or tap where the first copy goes; the shift and the number of copies can be typed. Nothing changes before Apply.</string>
+    <string name="live_count">Copies</string>
+    <string name="live_copy_info">%1$d copies, %2$s m apart</string>
+    <string name="live_turn_hint">Type the angle (counter-clockwise) or use the steps; a tap on the model puts the axis of the turn there. Nothing changes before Apply.</string>
+    <string name="live_deg">Angle, °</string>
+    <string name="live_axis_x">Axis X, m</string>
+    <string name="live_axis_y">Axis Y, m</string>
+    <string name="live_turn_info">Turn %1$s°: the element will stand at %2$s°</string>
+    <string name="ifc_save_here">Save</string>
+    <string name="tip_ifc_save_here">Write the changes into this model (it is the app\'s own, in its Drawings folder); they are also written when the viewer closes or goes to the background</string>
+    <string name="ifc_saved_here">Saved into %1$s</string>
+    <string name="live_place_hint">The box is where the element will stand: drag it with one finger or tap the place; X, Y, Z and the turn can be typed. Nothing is added before Place.</string>
+    <string name="live_place_info">Size %1$s × %2$s × %3$s m</string>
+    <string name="live_route_hint">A tap is a corner of the run; one finger moves the next corner, the ghost of the next piece follows it; X, Y can be typed and added. Nothing is added before Done.</string>
+    <string name="live_route_add">Add point</string>
+    <string name="live_route_info">Points: %1$d, next piece %2$s m, in all %3$s m</string>
+    <string name="live_2d_hint">Drag the object with one finger, or tap where from and where to; the shift can be typed. Nothing changes before Apply.</string>
+    <string name="live_2d_info">Distance %1$s (drawing units)</string>
+</resources>

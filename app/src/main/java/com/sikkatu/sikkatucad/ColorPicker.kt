@@ -173,7 +173,7 @@ object ColorPicker {
 
         // what is chosen now: a swatch and its name
         val swatch = View(context)
-        val name = TextView(context).apply { textSize = 15f }
+        val name = TextView(context).apply { textSize = 15f; CadUi.darkText(this) }
         val head = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -218,8 +218,8 @@ object ColorPicker {
 
         for (letter in listOf("R", "G", "B")) {
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-            row.addView(TextView(context).apply { text = letter; textSize = 14f }, LinearLayout.LayoutParams(CadUi.dp(context, 22), ViewGroup.LayoutParams.WRAP_CONTENT))
-            val bar = SeekBar(context).apply { max = 255 }
+            row.addView(TextView(context).apply { text = letter; textSize = 14f; CadUi.darkText(this, secondary = true) }, LinearLayout.LayoutParams(CadUi.dp(context, 22), ViewGroup.LayoutParams.WRAP_CONTENT))
+            val bar = SeekBar(context).apply { max = 255; CadUi.darkSlider(this) }
             bars += bar
             row.addView(bar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             sliders.addView(row)

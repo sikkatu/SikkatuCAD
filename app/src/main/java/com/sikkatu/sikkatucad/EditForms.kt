@@ -7,7 +7,6 @@ import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -83,10 +82,10 @@ class EditForm(base: Context, private val fields: List<FormField>, private val o
                 FormField.Kind.FLAG -> listOf(CheckBox(context).apply {
                     text = f.label
                     isChecked = f.initial == "true"
-                    setTextColor(ContextCompat.getColor(context, R.color.panelTextPrimary))
+                    CadUi.darkCheck(this)
                 })
                 FormField.Kind.CHOICE -> listOf(Spinner(context).apply {
-                    adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, f.options)
+                    CadUi.choiceBox(this, f.options)
                     val at = f.options.indexOf(f.initial)
                     if (at >= 0) setSelection(at)
                 })

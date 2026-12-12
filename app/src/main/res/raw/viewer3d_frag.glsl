@@ -10,11 +10,12 @@ in vec3 vWorld;
 in vec4 vColor;
 flat in uint vId;
 
-uniform int uMode;          // 0 = shaded surface, 1 = line, 2 = id pass (picking)
+uniform int uMode;          // 0 = shaded surface, 1 = line, 2 = id pass (picking), 3 = ghost surface, 4 = ghost line
 uniform int uSection;       // 1 = cut away everything above uSecZ
 uniform float uSecZ;        // section height, relative to the model centre
 uniform uint uSelected;     // image id of the selected element, 0 = none
 uniform vec4 uSelColor;     // rgb = tint, a = how much of it
+uniform vec4 uGhostColor;   // the ghost: rgb, a = its opacity in this pass
 
 out vec4 outColor;
 
@@ -27,6 +28,10 @@ void main() {
         discard;
     }
     uint id = vId & 0x7FFFFFFFu;
+    if (uMode == 4) {
+        outColor = vec4(uGhostColor.rgb, min(1.0, uGhostColor.a * 2.0));
+        return;
+    }
     if (uMode == 1) {
         vec3 c = vColor.rgb;
         if (id == uSelected) c = mix(c, uSelColor.rgb, uSelColor.a);
@@ -49,6 +54,10 @@ void main() {
     }
     if (uMode == 2) {
         outColor = vec4(float(id & 255u), float((id >> 8) & 255u), float((id >> 16) & 255u), 255.0) / 255.0;
+        return;
+    }
+    if (uMode == 3) {
+        outColor = vec4(mix(rgb, uGhostColor.rgb, 0.6), uGhostColor.a);
         return;
     }
     if (id == uSelected) rgb = mix(rgb, uSelColor.rgb, uSelColor.a);

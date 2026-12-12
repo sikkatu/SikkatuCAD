@@ -3,12 +3,19 @@
 package com.sikkatu.sikkatucad
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.ColorDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.CheckBox
+import android.widget.CheckedTextView
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.content.ContextCompat
@@ -110,6 +117,111 @@ object CadUi {
         e.setPadding(dp(c, 10), dp(c, 8), dp(c, 10), dp(c, 8))
     }
 
+    /**
+     * A list on a dark window (a dialog, the drop-down of a choice box, a side panel): every row sets its own light text
+     * and the accent mark of a choice, so nothing depends on which colour the theme gives a list (it gave dark text on
+     * the dark drop-down). [layout] is the row; [dropLayout] the row of the drop-down of a [Spinner].
+     */
+    class DarkList(context: Context, items: List<CharSequence>, layout: Int, dropLayout: Int? = null) :
+        ArrayAdapter<CharSequence>(context, layout, ArrayList(items)) {
+
+        init {
+            if (dropLayout != null) setDropDownViewResource(dropLayout)
+        }
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+            light(super.getView(position, convertView, parent))
+
+        override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+            light(super.getDropDownView(position, convertView, parent))
+
+        private fun light(v: View): View {
+            if (v is TextView) v.setTextColor(ContextCompat.getColor(v.context, R.color.panelTextPrimary))
+            if (v is CheckedTextView) v.checkMarkTintList = ColorStateList.valueOf(ContextCompat.getColor(v.context, R.color.accent))
+            return v
+        }
+    }
+
+    /** The rows of a dialog that are commands (AlertDialog.Builder.setAdapter in place of setItems). */
+    fun dialogItems(context: Context, items: List<CharSequence>): DarkList =
+        DarkList(dialogContext(context), items, android.R.layout.select_dialog_item)
+
+    /** The rows of a dialog where one is chosen, with its mark (setSingleChoiceItems with an adapter). */
+    fun dialogChoices(context: Context, items: List<CharSequence>): DarkList =
+        DarkList(dialogContext(context), items, android.R.layout.select_dialog_singlechoice)
+
+    /** A choice box on a dark window: the chosen value and the rows of its drop-down light, the drop-down dark. */
+    fun choiceBox(spinner: Spinner, items: List<CharSequence>) {
+        val c = spinner.context
+        spinner.adapter = DarkList(c, items, android.R.layout.simple_spinner_item, android.R.layout.simple_spinner_dropdown_item)
+        spinner.setPopupBackgroundDrawable(ColorDrawable(ContextCompat.getColor(c, R.color.panelDark)))
+        spinner.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(c, R.color.panelTextSecondary))
+    }
+
+    /** A check box on a dark window: light text, the box in the accent colour when ticked. */
+    fun darkCheck(box: CheckBox) {
+        val c = box.context
+        box.setTextColor(ContextCompat.getColor(c, R.color.panelTextPrimary))
+        box.buttonTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(ContextCompat.getColor(c, R.color.accent), ContextCompat.getColor(c, R.color.panelTextSecondary)),
+        )
+    }
+
+    /** A slider on a dark window, in the accent colour. */
+    fun darkSlider(bar: SeekBar) {
+        val accent = ColorStateList.valueOf(ContextCompat.getColor(bar.context, R.color.accent))
+        bar.progressTintList = accent
+        bar.thumbTintList = accent
+        bar.progressBackgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(bar.context, R.color.panelTextSecondary))
+    }
+
+    /**
+     * A square button with only its drawing (a strip of tools): the colours of [pill] of the same [look], the label as
+     * what a screen reader says and, with the tip of its [glyph], as the tooltip (hover, or a long press on a touch
+     * screen). Without a drawing it shows the first letters of the label.
+     */
+    fun iconButton(context: Context, label: String, look: Look = Look.NORMAL, glyph: Glyph? = null, onClick: () -> Unit): View {
+        val background = when (look) {
+            Look.NORMAL -> R.drawable.bg_btn
+            Look.PRIMARY -> R.drawable.bg_btn_primary
+            Look.DANGER -> R.drawable.bg_btn_danger
+        }
+        val text = when (look) {
+            Look.NORMAL -> R.color.btn_text
+            Look.PRIMARY -> R.color.btn_text_primary
+            Look.DANGER -> R.color.btn_text_danger
+        }
+        val view: View = if (glyph != null) {
+            android.widget.ImageView(context).apply {
+                setImageResource(glyph.icon)
+                imageTintList = ContextCompat.getColorStateList(context, text)
+                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                val p = dp(context, 10)
+                setPadding(p, p, p, p)
+            }
+        } else {
+            TextView(context).apply {
+                this.text = label.filter { it.isLetterOrDigit() }.take(2)
+                gravity = Gravity.CENTER
+                textSize = 13f
+                setTextColor(ContextCompat.getColorStateList(context, text))
+            }
+        }
+        view.background = ContextCompat.getDrawable(context, background)
+        view.contentDescription = label
+        view.isClickable = true
+        view.isFocusable = true
+        tip(view, if (glyph != null) label + " \u2014 " + context.getString(glyph.tip) else label)
+        view.setOnClickListener { onClick() }
+        return view
+    }
+
+    /** A text on a dark window: light ([secondary]: the lighter grey of captions). */
+    fun darkText(view: TextView, secondary: Boolean = false) {
+        view.setTextColor(ContextCompat.getColor(view.context, if (secondary) R.color.panelTextSecondary else R.color.panelTextPrimary))
+    }
+
     /** A framed block (the same frame as a group of buttons) around a form and its button. */
     fun frame(context: Context, vararg views: View): LinearLayout {
         val box = LinearLayout(context)
@@ -121,5 +233,18 @@ object CadUi {
         box.layoutParams = lp
         for (v in views) box.addView(v)
         return box
+    }
+}
+
+/** Where the person keeps the tools of "Edit" of the 3D viewer: in the side panel (the default) or as a strip on the right. */
+object EditDockPrefs {
+    private const val FILE = "view_options"
+    private const val KEY = "edit_tools_docked"
+
+    fun isOn(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY, false)
+
+    fun set(context: Context, on: Boolean) {
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
     }
 }

@@ -28,6 +28,5 @@
     <string name="ifc_open_file">Открыть файл</string>
     <string name="tip_ifc_open_file">Выбрать на устройстве файл IFC, DXF или DWG и открыть его</string>
     <string name="tip_bar_files">Открыть файл или один из недавних</string>
-    <string name="ifc_move_progress">Сдвиг: X %1$s м, Y %2$s м</string>
     <string name="viewer_edits_lost">Система выгрузила приложение из памяти: несохранённые правки потеряны</string>
 </resources>

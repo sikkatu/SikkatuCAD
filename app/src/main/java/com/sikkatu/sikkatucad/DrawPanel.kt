@@ -313,7 +313,7 @@ class DrawPanel(
         val names = callbacks.drawLayers()
         AlertDialog.Builder(context)
             .setTitle(R.string.dr_f_layer)
-            .setSingleChoiceItems(names.toTypedArray(), names.indexOf(t.layer)) { dialog, i ->
+            .setSingleChoiceItems(CadUi.dialogChoices(context, names), names.indexOf(t.layer)) { dialog, i ->
                 t.set("layer", names[i])
                 callbacks.onDrawLayerPicked(names[i])
                 dialog.dismiss()

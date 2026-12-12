@@ -10,6 +10,10 @@ import android.provider.OpenableColumns
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToLong
+import kotlin.math.sqrt
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.annotation.StringRes
@@ -18,7 +22,6 @@ import android.os.Looper
 import android.os.Handler
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.ListView
 import android.widget.ImageView
@@ -80,6 +83,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private var selectedLocked = false
     /** The IFC class of the selected element (from `get`): the panel offers a tee only on a segment of a run. */
     private var selectedClass: String? = null
+    /** Where the selected element stands (from `get`): the origin of its placement in the world, metres; and its turn. */
+    private var selectedOrigin: DoubleArray? = null
+    private var selectedAngle: Double? = null
     private var propertySeq = 0
 
     private var sectionEnabled = false
@@ -177,7 +183,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         })
         onBackPressedDispatcher.addCallback(this) {
             when {
-                binding.glView.isMoving -> endFingerMove()
+                live != null -> endLive()
+                laying != null -> endLaying()
                 binding.glView.pointsActive -> stopTaps()
                 binding.sidePanel.visibility == View.VISIBLE -> hideEditPanel()
                 binding.propertyPanel.visibility == View.VISIBLE -> clearSelection()
@@ -214,6 +221,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     override fun onResume() {
         super.onResume()
         binding.glView.onResume()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // a model of the app's own (made with "New 3D model") keeps its edits when the viewer goes to the background
+        if (!isChangingConfigurations) saveOwn(quiet = true)
     }
 
     override fun onPause() {
@@ -428,6 +441,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         selectedId = id
         selectedLocked = false
         selectedClass = null
+        selectedOrigin = null
+        selectedAngle = null
         binding.glView.setSelected(id)
         refreshEditPanel()
         val seq = ++propertySeq
@@ -444,6 +459,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 reply.onSuccess {
                     selectedLocked = PropertyText.isLocked(it)
                     selectedClass = if (it.isNull("class")) null else it.optString("class").ifEmpty { null }
+                    it.optJSONObject("placement")?.let { pl ->
+                        val o = pl.optJSONArray("origin")
+                        if (o != null && o.length() == 3) selectedOrigin = DoubleArray(3) { k -> o.optDouble(k) }.takeIf { v -> v.all { x -> x.isFinite() } }
+                        selectedAngle = pl.optDouble("angle").takeIf { a -> a.isFinite() }
+                    }
                     showPanel(PropertyText.fromIfc(it, labels))
                     refreshEditPanel() // the buttons that depend on the class (a tee on a segment)
                 }
@@ -456,6 +476,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         selectedId = 0
         selectedLocked = false
         selectedClass = null
+        selectedOrigin = null
+        selectedAngle = null
         propertySeq++
         binding.glView.setSelected(0)
         binding.propertyPanel.visibility = View.GONE
@@ -712,10 +734,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         worker.execute { ed.share() }
         refreshStoreys(ed)
         pollHandler.postDelayed(pollAgent, 1000)
+        // the person keeps the tools of "Edit" on the right: they are there as soon as the model is
+        if (EditDockPrefs.isOn(this)) binding.root.post { showDock() }
     }
 
     /** A model (rebuilt after an edit) replaces the one on the screen. */
     private fun applyEdited(l: Viewer3dLoader.Loaded, keepView: Boolean = true) {
+        endLive() // a move, copy or turn being set belongs to the model that goes
+        endLaying()
         val keep = selectedGuid() // asked of the model on the screen, before it is replaced
         loaded = l
         clearSelection()
@@ -753,6 +779,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 if (isDestroyed) return@runOnUiThread
                 outcome.onSuccess { (model, notes) ->
                     dirty = true
+                    saveOwn(quiet = true) // a model of the app's own is written back after every change, as a new drawing is
                     textsOutOfDate()
                     applyEdited(model)
                     ifcEditor?.let { refreshStoreys(it) } // a storey may have been added
@@ -863,11 +890,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val p = binding.sidePanel
         val lp = p.layoutParams as android.widget.FrameLayout.LayoutParams
         val screen = resources.displayMetrics.widthPixels
-        val width = maxOf((screen * 0.54f).toInt(), dp(300)).coerceAtMost(screen - dp(16))
+        val end = if (dockShown) dp(DOCK_WIDTH_DP + 16) else dp(8)
+        val width = maxOf((screen * 0.54f).toInt(), dp(300)).coerceAtMost(screen - end - dp(8))
         val bottom = binding.bottomArea.height + dp(8)
-        if (lp.width != width || lp.bottomMargin != bottom) {
+        if (lp.width != width || lp.bottomMargin != bottom || lp.rightMargin != end) {
             lp.width = width
             lp.bottomMargin = bottom
+            lp.rightMargin = end
+            lp.marginEnd = end
             p.layoutParams = lp
         }
     }
@@ -875,61 +905,175 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** The selection changed (or the model was rebuilt): what the panel offers for the element changes with it. */
     private fun refreshEditPanel() {
         if (ifcEditor != null && binding.sidePanel.visibility == View.VISIBLE && panelKind == PanelKind.EDIT) renderEditPanel()
+        if (ifcEditor != null && dockShown) renderDock()
     }
 
     /** A button of the panel; it does nothing while an edit is running (the bottom button is off then). */
     private fun tool(@StringRes label: Int, look: CadUi.Look = CadUi.Look.NORMAL, block: () -> Unit) =
         CadUi.pill(this, getString(label), look, ButtonGlyphs.of(label)) { if (binding.actionIfcEdit.isEnabled) block() }
 
-    private fun renderEditPanel() {
-        val ed = ifcEditor ?: return
+    /** One tool of "Edit": its label (and so its drawing and tooltip, see [ButtonGlyphs]), its look, what it does. */
+    private class EditTool(@StringRes val label: Int, val look: CadUi.Look = CadUi.Look.NORMAL, val action: () -> Unit)
+
+    /** The tools of "Edit" in their groups; the ones for one element only when an element is selected. */
+    private fun editTools(): List<List<EditTool>> {
+        val ed = ifcEditor ?: return emptyList()
         val guid = selectedGuid()
+        val groups = ArrayList<List<EditTool>>()
+        groups += listOf(
+            EditTool(R.string.ifc_add_storey) { askStorey() },
+            EditTool(R.string.ifc_add_wall) { askWall() },
+            EditTool(R.string.ifc_add_slab) { askSlab() },
+            EditTool(R.string.ifc_add_column) { askColumn() },
+            EditTool(R.string.ifc_add_beam) { askBeam() },
+        )
+        // stage C10: ready elements of every section, systems and the check of the networks
+        groups += listOfNotNull(
+            EditTool(R.string.ifc_palette, CadUi.Look.PRIMARY) { togglePanel(PanelKind.PALETTE) },
+            EditTool(R.string.ifc_systems) { showSystems() },
+            EditTool(R.string.ifc_mep_check) { runMepCheck() },
+            guid?.let { g -> EditTool(R.string.ifc_network) { showNetwork(g) } },
+            // C12.2: a tee into the selected segment of a pipe, duct or cable carrier
+            if (guid != null && selectedClass in RUN_SEGMENTS) EditTool(R.string.ifc_split_run) { guarded { startTee(guid) } } else null,
+        )
+        if (guid != null) {
+            groups += listOf(
+                EditTool(R.string.ifc_add_opening) { guarded { askOpening(guid, "add_opening", R.string.ifc_add_opening) } },
+                EditTool(R.string.ifc_add_door) { guarded { askOpening(guid, "add_door", R.string.ifc_add_door) } },
+                EditTool(R.string.ifc_add_window) { guarded { askOpening(guid, "add_window", R.string.ifc_add_window) } },
+            )
+            groups += listOf(
+                EditTool(R.string.ifc_slide) { guarded { askSlide(guid) } },
+                EditTool(R.string.ifc_resize_opening) { guarded { askResize(guid) } },
+                EditTool(R.string.ifc_move_normal) { guarded { askAcross(guid) } },
+            )
+            groups += listOf(
+                EditTool(R.string.ed_move) { guarded { startFingerMove(guid) } },
+                EditTool(R.string.ed_rotate) { guarded { startTurn(guid) } },
+                EditTool(R.string.ifc_clone) { guarded { startCopy(guid) } },
+                EditTool(R.string.ifc_set_name) { guarded { askRename(guid) } },
+                EditTool(R.string.ifc_set_prop) { guarded { askProp(guid) } },
+                EditTool(R.string.ifc_retype) { guarded { askRetype(guid) } },
+                EditTool(R.string.ifc_assign_storey) { guarded { askStoreyOf(guid) } },
+                EditTool(R.string.ed_delete, CadUi.Look.DANGER) {
+                    guarded { runEdit(getString(R.string.ed_delete)) { it.edit(guid, "delete") } }
+                },
+            )
+        }
+        groups += listOf(
+            EditTool(R.string.ed_undo) { runEdit(getString(R.string.ed_undo)) { it.undo() } },
+            EditTool(R.string.ed_redo) { runEdit(getString(R.string.ed_redo)) { it.redo() } },
+        )
+        val own = ownModel() != null
+        groups += listOfNotNull(
+            if (apiFile != null) EditTool(R.string.save_next, CadUi.Look.PRIMARY) { saveIfcNext(ed) } else null,
+            if (own) EditTool(R.string.ifc_save_here, CadUi.Look.PRIMARY) { saveOwn(quiet = false) } else null,
+            EditTool(R.string.ifc_save, if (apiFile != null || own) CadUi.Look.NORMAL else CadUi.Look.PRIMARY) { saveIfc(ed) },
+        )
+        return groups
+    }
+
+    private fun renderEditPanel() {
         val sc = binding.sideContent
         sc.removeAllViews()
+        // the choice of the person: the tools here with their labels, or as a strip of icons on the right
         sc.newGroup()
-        sc.addView(tool(R.string.ifc_add_storey) { askStorey() })
-        sc.addView(tool(R.string.ifc_add_wall) { askWall() })
-        sc.addView(tool(R.string.ifc_add_slab) { askSlab() })
-        sc.addView(tool(R.string.ifc_add_column) { askColumn() })
-        sc.addView(tool(R.string.ifc_add_beam) { askBeam() })
-        // stage C10: ready elements of every section, systems and the check of the networks
-        sc.newGroup()
-        sc.addView(tool(R.string.ifc_palette, CadUi.Look.PRIMARY) { togglePanel(PanelKind.PALETTE) })
-        sc.addView(tool(R.string.ifc_systems) { showSystems() })
-        sc.addView(tool(R.string.ifc_mep_check) { runMepCheck() })
-        if (guid != null) sc.addView(tool(R.string.ifc_network) { showNetwork(guid) })
-        // C12.2: a tee into the selected segment of a pipe, duct or cable carrier
-        if (guid != null && selectedClass in RUN_SEGMENTS) sc.addView(tool(R.string.ifc_split_run) { guarded { startTee(guid) } })
-        if (guid != null) {
+        sc.addView(tool(R.string.ed_dock) { dockTools(true) })
+        for (group in editTools()) {
             sc.newGroup()
-            sc.addView(tool(R.string.ifc_add_opening) { guarded { askOpening(guid, "add_opening", R.string.ifc_add_opening) } })
-            sc.addView(tool(R.string.ifc_add_door) { guarded { askOpening(guid, "add_door", R.string.ifc_add_door) } })
-            sc.addView(tool(R.string.ifc_add_window) { guarded { askOpening(guid, "add_window", R.string.ifc_add_window) } })
-
-            sc.newGroup()
-            sc.addView(tool(R.string.ifc_slide) { guarded { askSlide(guid) } })
-            sc.addView(tool(R.string.ifc_resize_opening) { guarded { askResize(guid) } })
-            sc.addView(tool(R.string.ifc_move_normal) { guarded { askAcross(guid) } })
-
-            sc.newGroup()
-            sc.addView(tool(R.string.ed_move) { guarded { startFingerMove(guid) } })
-            sc.addView(tool(R.string.ed_rotate) { guarded { askRotate(guid) } })
-            sc.addView(tool(R.string.ifc_clone) { guarded { askClone(guid) } })
-            sc.addView(tool(R.string.ifc_set_name) { guarded { askRename(guid) } })
-            sc.addView(tool(R.string.ifc_set_prop) { guarded { askProp(guid) } })
-            sc.addView(tool(R.string.ifc_retype) { guarded { askRetype(guid) } })
-            sc.addView(tool(R.string.ifc_assign_storey) { guarded { askStoreyOf(guid) } })
-            sc.addView(tool(R.string.ed_delete, CadUi.Look.DANGER) {
-                guarded { runEdit(getString(R.string.ed_delete)) { it.edit(guid, "delete") } }
-            })
+            for (t in group) sc.addView(tool(t.label, t.look, t.action))
         }
-        sc.newGroup()
-        sc.addView(tool(R.string.ed_undo) { runEdit(getString(R.string.ed_undo)) { it.undo() } })
-        sc.addView(tool(R.string.ed_redo) { runEdit(getString(R.string.ed_redo)) { it.redo() } })
-        sc.newGroup()
-        if (apiFile != null) sc.addView(tool(R.string.save_next, CadUi.Look.PRIMARY) { saveIfcNext(ed) })
-        sc.addView(tool(R.string.ifc_save, if (apiFile != null) CadUi.Look.NORMAL else CadUi.Look.PRIMARY) { saveIfc(ed) })
     }
+
+    // ------------------------------------------------------------------ the tools of "Edit" as a strip on the right
+
+    /** The strip (a column of icons in a scroll view on the right edge); made at the first use. */
+    private var dock: android.widget.ScrollView? = null
+    private var dockColumn: LinearLayout? = null
+
+    private val dockShown: Boolean get() = dock?.visibility == View.VISIBLE
+
+    /**
+     * The person's choice ([docked]): the tools of "Edit" as a strip of icons on the right (a long press shows what a
+     * button does; "Edit" shows and hides the strip) or in the side panel with their labels. It is kept for next time.
+     */
+    private fun dockTools(docked: Boolean) {
+        EditDockPrefs.set(this, docked)
+        if (docked) {
+            if (binding.sidePanel.visibility == View.VISIBLE && panelKind == PanelKind.EDIT) hideEditPanel()
+            showDock()
+        } else {
+            hideDock()
+            showEditPanel(PanelKind.EDIT)
+        }
+    }
+
+    private fun showDock() {
+        if (ifcEditor == null) return
+        val strip = dock ?: makeDock()
+        renderDock()
+        strip.visibility = View.VISIBLE
+        layoutDock()
+        if (binding.sidePanel.visibility == View.VISIBLE) layoutEditPanel()
+    }
+
+    private fun hideDock() {
+        dock?.visibility = View.GONE
+        if (binding.sidePanel.visibility == View.VISIBLE) layoutEditPanel()
+    }
+
+    private fun makeDock(): android.widget.ScrollView {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+        }
+        val strip = android.widget.ScrollView(this).apply {
+            setBackgroundResource(R.drawable.bg_side_panel)
+            elevation = dp(12).toFloat()
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            visibility = View.GONE
+            addView(column)
+        }
+        val lp = android.widget.FrameLayout.LayoutParams(dp(DOCK_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.END or android.view.Gravity.TOP)
+        lp.topMargin = dp(58)
+        lp.rightMargin = dp(8)
+        (binding.root as android.widget.FrameLayout).addView(strip, lp)
+        // the strip ends above the bottom bars and the property panel, whatever their height is now
+        binding.bottomArea.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) binding.root.post { layoutDock() }
+        }
+        dock = strip
+        dockColumn = column
+        return strip
+    }
+
+    private fun layoutDock() {
+        val strip = dock ?: return
+        val lp = strip.layoutParams as android.widget.FrameLayout.LayoutParams
+        val bottom = binding.bottomArea.height + dp(8)
+        if (lp.bottomMargin != bottom) {
+            lp.bottomMargin = bottom
+            strip.layoutParams = lp
+        }
+    }
+
+    /** The icons of the strip: the same tools as the panel, in the same groups, and the way back to the panel. */
+    private fun renderDock() {
+        val column = dockColumn ?: return
+        column.removeAllViews()
+        column.addView(dockButton(EditTool(R.string.ed_undock) { dockTools(false) }))
+        for (group in editTools()) {
+            column.addView(View(this).apply { setBackgroundColor(getColor(R.color.panelTextSecondary)); alpha = 0.35f },
+                LinearLayout.LayoutParams(dp(28), dp(1)).apply { topMargin = dp(6); bottomMargin = dp(6) })
+            for (t in group) column.addView(dockButton(t))
+        }
+    }
+
+    private fun dockButton(t: EditTool): View =
+        CadUi.iconButton(this, getString(t.label), t.look, ButtonGlyphs.of(t.label)) { if (binding.actionIfcEdit.isEnabled) t.action() }
+            .also { it.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { topMargin = dp(3); bottomMargin = dp(3) } }
 
     // ------------------------------------------------------------------ side panels: edit, texts, settings
 
@@ -941,6 +1085,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private val texts = TextTranslations()
 
     private fun togglePanel(kind: PanelKind) {
+        if (kind == PanelKind.EDIT && EditDockPrefs.isOn(this) && ifcEditor != null) {
+            if (dockShown) hideDock() else showDock()
+            return
+        }
         if (binding.sidePanel.visibility == View.VISIBLE && panelKind == kind) hideEditPanel() else showEditPanel(kind)
     }
 
@@ -1082,9 +1230,6 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private var tapBar: TapBar? = null
 
-    /** The points of the route being drawn, world x and y in metres. */
-    private val routePoints = ArrayList<DoubleArray>()
-
     private fun refreshStoreys(ed: IfcEditor) {
         worker.execute {
             val st = ed.storeys().getOrNull() ?: return@execute
@@ -1138,7 +1283,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (storeys.isEmpty()) return
         AlertDialog.Builder(this)
             .setTitle(R.string.ifc_assign_storey)
-            .setItems(storeys.map { storeyText(it) }.toTypedArray()) { _, which ->
+            .setAdapter(CadUi.dialogItems(this, storeys.map { storeyText(it) })) { _, which ->
                 storeyIndex = which
                 renderPalettePanel()
             }
@@ -1160,7 +1305,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val p = PaletteModel.params(item, form)
             storeyGuid()?.let { p.put("storey", it) }
             when {
-                item.isPoint -> startPlacing(item.label, "add_preset", p, p.optDouble("elevation", item.elevation))
+                item.isPoint -> startPlacing(item.label, "add_preset", p, p.optDouble("elevation", item.elevation), item)
                 item.isRun -> startRoute(item, p, if (fromSelected) from else null)
                 else -> runEdit(item.label) { it.edit(null, "add_preset", p) }
             }
@@ -1175,77 +1320,251 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun stopTaps() {
         binding.glView.stopPoints()
         tapBar?.hide()
-        routePoints.clear()
         binding.bannerText.visibility = View.GONE
     }
 
+    // ------------------------------------------------------------------ placing an element, drawing a run: the ghost
+
     /**
-     * Place an element with a tap: [action] (`add_preset` or `add_element`) with [p] and the tapped point as `at`. The
-     * taps land on the plane at [elevation] above the floor of the storey, where the element will stand.
+     * An element being placed or a run being drawn, before anything is in the model. [z] is the height of the plane the
+     * finger works on (world metres: the floor of the storey and the height above it), [cursor] the point the ghost
+     * stands at (world x, y), [drag] the shift of the finger that is down. A run has its [points] (world x, y).
      */
-    private fun startPlacing(label: String, action: String, p: JSONObject, elevation: Double) {
-        val l = loaded ?: return
-        hideEditPanel()
-        showBanner(getString(R.string.ifc_place_tap, label))
-        val c = l.mesh.centre
-        binding.glView.startPoints(floorZ() + elevation - c[2]) { x, y ->
-            val at = JSONArray().put(x + c[0]).put(y + c[1])
-            stopTaps()
-            runEdit(label) { it.edit(null, action, JSONObject(p.toString()).put("at", at)) }
-        }
-        showTapBar(
-            listOf(
-                TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() },
-                TapBar.Button(R.string.ed_move_numbers, CadUi.Look.PRIMARY) {
-                    stopTaps()
-                    askIfc(label, listOf(pt("at", R.string.ifc_f_at, "0, 0")), getString(R.string.ed_add)) { q ->
-                        runEdit(label) { it.edit(null, action, JSONObject(p.toString()).put("at", q.getJSONArray("at"))) }
-                    }
-                },
-            )
-        )
+    private class Laying(
+        val label: String,
+        val action: String,
+        val params: JSONObject,
+        var z: Double,
+        val size: DoubleArray,
+        val run: PaletteItem?,
+        val fromGuid: String?,
+    ) {
+        val cursor = DoubleArray(2)
+        val drag = DoubleArray(2)
+        var deg = params.optDouble("rotation", 0.0).takeIf { it.isFinite() } ?: 0.0
+        val points = ArrayList<DoubleArray>()
+        /** Where a run from an element starts (the middle of that element, world x, y), drawn up to the first corner. */
+        var start: DoubleArray? = null
     }
 
-    private fun routeLength(): Double =
-        routePoints.zipWithNext { a, b -> Math.hypot(b[0] - a[0], b[1] - a[1]) }.sum()
+    private var laying: Laying? = null
+
+    /** The size of an element being placed: the size typed into its form, the size of its preset, or a box of 0.4 m. */
+    private fun sizeOf(p: JSONObject, item: PaletteItem?): DoubleArray {
+        fun three(a: JSONArray?): DoubleArray? =
+            a?.takeIf { it.length() == 3 }?.let { DoubleArray(3) { i -> it.optDouble(i) } }?.takeIf { v -> v.all { it.isFinite() && it > 0.0 } }
+        three(p.optJSONArray("size"))?.let { return it }
+        three(p.optJSONObject("shape")?.optJSONObject("box")?.optJSONArray("size"))?.let { return it }
+        item?.fields?.firstOrNull { it.key == "size" }?.default
+            ?.split(',')?.mapNotNull { it.trim().toDoubleOrNull() }?.takeIf { it.size == 3 && it.all { v -> v > 0.0 } }
+            ?.let { return it.toDoubleArray() }
+        return doubleArrayOf(0.4, 0.4, 0.4)
+    }
 
     /**
-     * Draw a route with taps: every tap is a corner at the height of the run; "Done" lays the run out in the core
-     * (bends at the corners, ports, connections). It starts at a free port of [fromGuid] when given, and an end that
-     * comes within 0.3 m of a free port of the same kind is joined to it.
+     * Place an element: [action] (`add_preset` or `add_element`) with [p]. A box of the element's size (the ghost)
+     * stands on the plane at [elevation] above the floor of the storey; one finger carries it, a tap puts it at the
+     * tapped point, X, Y, Z and the turn can be typed. "Place" puts the element there.
+     */
+    private fun startPlacing(label: String, action: String, p: JSONObject, elevation: Double, item: PaletteItem? = null) {
+        val l = loaded ?: return
+        endLive()
+        endLaying()
+        hideEditPanel()
+        val s = Laying(label, action, JSONObject(p.toString()), floorZ() + elevation, sizeOf(p, item), null, null)
+        laying = s
+        val c = l.mesh.centre
+        val selected = l.mesh.element(selectedId)
+        if (selected != null) {
+            // next to what is selected, so the ghost is in sight at once
+            s.cursor[0] = 0.5 * (selected.lo[0] + selected.hi[0]) + c[0] + s.size[0] + 0.3
+            s.cursor[1] = 0.5 * (selected.lo[1] + selected.hi[1]) + c[1]
+        } else {
+            binding.glView.cameraWorld(c) { v -> if (laying === s) { s.cursor[0] = v.target[0]; s.cursor[1] = v.target[1]; showLaying(s) } }
+        }
+        val turn = { d: Double ->
+            s.deg = ((s.deg + d) % 360.0 * 10.0).roundToLong() / 10.0
+            livePanel?.setValue("deg", s.deg)
+            showLaying(s)
+        }
+        livePanel().show(
+            label, getString(R.string.live_place_hint),
+            listOf(
+                LivePanel.Field("x", getString(R.string.live_x), s.cursor[0]),
+                LivePanel.Field("y", getString(R.string.live_y), s.cursor[1]),
+                LivePanel.Field("z", getString(R.string.live_z), s.z),
+                LivePanel.Field("deg", getString(R.string.live_deg), s.deg, decimals = 1),
+            ),
+            listOf(LivePanel.Step("\u221290\u00b0") { turn(-90.0) }, LivePanel.Step("+90\u00b0") { turn(90.0) }),
+            getString(R.string.ifc_place), getString(R.string.s0134), liveBottom(), liveEnd(),
+            onTyped = { key, v ->
+                if (v != null) {
+                    when (key) {
+                        "x" -> s.cursor[0] = v
+                        "y" -> s.cursor[1] = v
+                        "z" -> s.z = v
+                        "deg" -> s.deg = v
+                    }
+                    showLaying(s)
+                }
+            },
+            onApply = {
+                val q = JSONObject(s.params.toString())
+                    .put("at", JSONArray().put(s.cursor[0]).put(s.cursor[1]))
+                    .put("elevation", s.z - floorZ())
+                    .put("rotation", s.deg)
+                endLaying()
+                runEdit(label) { it.edit(null, action, q) }
+            },
+            onCancel = { endLaying() },
+        )
+        carryLaying(s)
+        showLaying(s)
+    }
+
+    /**
+     * Draw a run: a tap is a corner at the height of the run, one finger moves the next corner (the ghost of the next
+     * piece follows it), X, Y of it can be typed and added; "Done" lays the run out in the core (bends at the corners,
+     * ports, connections). It starts at a free port of [fromGuid] when given, and an end that comes within 0.3 m of a
+     * free port of the same kind is joined to it.
      */
     private fun startRoute(item: PaletteItem, p: JSONObject, fromGuid: String?) {
         val l = loaded ?: return
-        routePoints.clear()
+        endLive()
+        endLaying()
         hideEditPanel()
         val c = l.mesh.centre
-        val say = { showBanner(getString(R.string.ifc_route_tap, item.label, routePoints.size, ScaleBar.format(routeLength()))) }
-        say()
-        binding.glView.startPoints(floorZ() + p.optDouble("elevation", item.elevation) - c[2]) { x, y ->
-            routePoints.add(doubleArrayOf(x + c[0], y + c[1]))
-            say()
+        val s = Laying(item.label, "add_run", JSONObject(p.toString()), floorZ() + p.optDouble("elevation", item.elevation), DoubleArray(3), item, fromGuid)
+        laying = s
+        val from = fromGuid?.let { g -> l.mesh.idOf(g) }?.let { l.mesh.element(it) }
+        if (from != null) {
+            s.start = doubleArrayOf(0.5 * (from.lo[0] + from.hi[0]) + c[0], 0.5 * (from.lo[1] + from.hi[1]) + c[1])
+            s.cursor[0] = s.start!![0] + 1.0
+            s.cursor[1] = s.start!![1]
+        } else {
+            binding.glView.cameraWorld(c) { v -> if (laying === s) { s.cursor[0] = v.target[0]; s.cursor[1] = v.target[1]; showLaying(s) } }
         }
-        showTapBar(
+        val addCursor = {
+            s.points.add(doubleArrayOf(s.cursor[0], s.cursor[1]))
+            showLaying(s)
+        }
+        livePanel().show(
+            item.label, getString(R.string.live_route_hint),
             listOf(
-                TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() },
-                TapBar.Button(R.string.ifc_route_undo, CadUi.Look.NORMAL) {
-                    if (routePoints.isNotEmpty()) routePoints.removeAt(routePoints.size - 1)
-                    say()
+                LivePanel.Field("x", getString(R.string.live_x), s.cursor[0]),
+                LivePanel.Field("y", getString(R.string.live_y), s.cursor[1]),
+            ),
+            listOf(
+                LivePanel.Step(getString(R.string.live_route_add)) { addCursor() },
+                LivePanel.Step(getString(R.string.ifc_route_undo)) {
+                    if (s.points.isNotEmpty()) s.points.removeAt(s.points.size - 1)
+                    showLaying(s)
                 },
-                TapBar.Button(R.string.ifc_route_done, CadUi.Look.PRIMARY) {
-                    if (routePoints.size < (if (fromGuid != null) 1 else 2)) {
-                        showBanner(getString(R.string.ifc_points_needed))
-                    } else {
-                        val path = JSONArray()
-                        routePoints.forEach { path.put(JSONArray().put(it[0]).put(it[1])) }
-                        val q = JSONObject(p.toString()).put("path", path).put("snap", 0.3)
-                        fromGuid?.let { q.put("from_element", it) }
-                        stopTaps()
-                        runEdit(item.label) { it.edit(null, "add_run", q) }
-                    }
-                },
-            )
+            ),
+            getString(R.string.ifc_route_done), getString(R.string.s0134), liveBottom(), liveEnd(),
+            onTyped = { key, v ->
+                if (v != null) {
+                    if (key == "x") s.cursor[0] = v else s.cursor[1] = v
+                    showLaying(s)
+                }
+            },
+            onApply = {
+                if (s.points.size < (if (fromGuid != null) 1 else 2)) {
+                    showBanner(getString(R.string.ifc_points_needed))
+                } else {
+                    val path = JSONArray()
+                    s.points.forEach { path.put(JSONArray().put(it[0]).put(it[1])) }
+                    val q = JSONObject(s.params.toString()).put("path", path).put("snap", 0.3)
+                    fromGuid?.let { q.put("from_element", it) }
+                    endLaying()
+                    runEdit(item.label) { it.edit(null, "add_run", q) }
+                }
+            },
+            onCancel = { endLaying() },
         )
+        carryLaying(s)
+        showLaying(s)
+    }
+
+    /** One finger moves the ghost (or the next corner of a run); a tap puts it there, and for a run adds the corner. */
+    private fun carryLaying(s: Laying) {
+        val c = loaded?.mesh?.centre ?: return
+        binding.glView.startMove(object : GlSceneView.MoveListener {
+            override fun planeZ(): Double = s.z - c[2]
+
+            override fun centreXY(): DoubleArray = doubleArrayOf(s.cursor[0] - c[0], s.cursor[1] - c[1])
+
+            override fun onMoveProgress(dx: Double, dy: Double) {
+                if (laying !== s) return
+                livePanel?.stopTyping()
+                s.drag[0] = dx
+                s.drag[1] = dy
+                showLaying(s)
+            }
+
+            override fun onMoveBy(dx: Double, dy: Double) {
+                if (laying !== s) return
+                livePanel?.stopTyping()
+                s.drag[0] = 0.0
+                s.drag[1] = 0.0
+                s.cursor[0] += dx
+                s.cursor[1] += dy
+                showLaying(s)
+            }
+
+            override fun onPlaneTap(x: Double, y: Double): Boolean {
+                if (laying !== s || s.run == null) return false
+                livePanel?.stopTyping()
+                s.cursor[0] = x + c[0]
+                s.cursor[1] = y + c[1]
+                s.points.add(doubleArrayOf(s.cursor[0], s.cursor[1]))
+                showLaying(s)
+                return true
+            }
+        })
+    }
+
+    /** The ghost (the box, or the pieces of the run and the next one) and the numbers of the card. */
+    private fun showLaying(s: Laying) {
+        val l = loaded ?: return
+        val p = livePanel ?: return
+        val c = l.mesh.centre
+        val x = s.cursor[0] + s.drag[0]
+        val y = s.cursor[1] + s.drag[1]
+        p.setValue("x", x)
+        p.setValue("y", y)
+        val shapes = PreviewShapes()
+        val zr = s.z - c[2]
+        if (s.run == null) {
+            p.setValue("z", s.z)
+            shapes.box(x - c[0], y - c[1], zr, s.size[0], s.size[1], s.size[2], s.deg)
+            p.setInfo(getString(R.string.live_place_info, LivePanel.format(s.size[0], 2), LivePanel.format(s.size[1], 2), LivePanel.format(s.size[2], 2)))
+        } else {
+            val w = s.params.optDouble("width", s.params.optDouble("diameter", 0.05)).takeIf { it.isFinite() } ?: 0.05
+            val h = s.params.optDouble("height", s.params.optDouble("diameter", 0.05)).takeIf { it.isFinite() } ?: 0.05
+            val corners = ArrayList<DoubleArray>()
+            s.start?.let { corners.add(it) }
+            corners.addAll(s.points)
+            fun rel(q: DoubleArray) = doubleArrayOf(q[0] - c[0], q[1] - c[1], zr)
+            for ((a, b) in corners.zipWithNext()) shapes.piece(rel(a), rel(b), w, h)
+            val next = doubleArrayOf(x, y)
+            corners.lastOrNull()?.let { last -> shapes.piece(rel(last), rel(next), w * 0.6, h * 0.6) }
+            shapes.mark(x - c[0], y - c[1], zr, 0.25)
+            val total = (corners + listOf(next)).zipWithNext { a, b -> hypot(b[0] - a[0], b[1] - a[1]) }.sum()
+            val piece = corners.lastOrNull()?.let { hypot(x - it[0], y - it[1]) } ?: 0.0
+            p.setInfo(getString(R.string.live_route_info, s.points.size, LivePanel.format(piece, 2), LivePanel.format(total, 2)))
+        }
+        binding.glView.setPreview(shapes)
+    }
+
+    /** Ends a placing or a run being drawn, writing nothing: the ghost and the card go. */
+    private fun endLaying() {
+        if (laying == null) return
+        laying = null
+        binding.glView.stopMove()
+        binding.glView.setPreview(null)
+        livePanel?.hide()
+        binding.bannerText.visibility = View.GONE
     }
 
     /**
@@ -1257,6 +1576,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val l = loaded ?: return
         val element = l.mesh.element(selectedId) ?: return
         val label = getString(R.string.ifc_split_run)
+        endLive()
+        endLaying()
         hideEditPanel()
         showBanner(getString(R.string.ifc_tee_tap))
         val c = l.mesh.centre
@@ -1300,7 +1621,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         val names = types.keys.toList()
         val dc = CadUi.dialogContext(this)
-        val adapter = ArrayAdapter(dc, android.R.layout.simple_list_item_1, ArrayList(names))
+        val adapter = CadUi.DarkList(dc, names, android.R.layout.simple_list_item_1)
         val box = LinearLayout(dc)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(16), dp(8), dp(16), 0)
@@ -1323,7 +1644,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             .setNegativeButton(R.string.s0134, null)
             .create()
         list.setOnItemClickListener { _, _, pos, _ ->
-            val cls = adapter.getItem(pos) ?: return@setOnItemClickListener
+            val cls = adapter.getItem(pos)?.toString() ?: return@setOnItemClickListener
             dialog.dismiss()
             askClassForm(cls, types[cls].orEmpty())
         }
@@ -1451,7 +1772,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             b.setMessage(R.string.ifc_systems_none)
         } else {
             val labels = rows.map { getString(R.string.ifc_system_row, it.optString("name"), it.optString("predefined_type"), it.optInt("elements")) }
-            b.setItems(labels.toTypedArray()) { _, which ->
+            b.setAdapter(CadUi.dialogItems(this, labels)) { _, which ->
                 val sys = rows[which]
                 if (guid != null) {
                     AlertDialog.Builder(this)
@@ -1511,56 +1832,249 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
     }
 
-    // ------------------------------------------------------------------ move with a finger
+    // ------------------------------------------------------------------ move, copy, turn: the ghost and live numbers
 
-    private var moveBar: MoveBar? = null
+    private enum class LiveKind { MOVE, COPY, TURN }
 
     /**
-     * "Move" of the selected element: one finger carries it on the horizontal plane through its middle, or a tap puts
-     * its middle at the tapped point; the camera keeps two fingers. The shift shows while the finger is down and the
-     * model is changed when it is lifted. Up and down stays with the numbers form (the bar's button).
+     * A move, a copy or a turn of the element [id] that is being set: nothing is written before "Apply". [origin] is
+     * where the element stands (world metres, the origin of its placement, or the middle of its box), [middle] the
+     * middle of its box (centre-relative, the plane a finger carries it on). [shift] is the shift so far (lifted
+     * fingers, typed numbers), [drag] the one of the finger that is down; [deg] and [pivot] (world) the turn.
+     */
+    private class Live(val kind: LiveKind, val guid: String, val id: Int, val origin: DoubleArray, val middle: DoubleArray) {
+        val shift = DoubleArray(3)
+        val drag = DoubleArray(2)
+        var deg = 0.0
+        val pivot = doubleArrayOf(origin[0], origin[1])
+        var count = 1
+    }
+
+    private var live: Live? = null
+    private var livePanel: LivePanel? = null
+
+    private fun livePanel(): LivePanel =
+        livePanel ?: LivePanel(this, binding.root as android.widget.FrameLayout).also { livePanel = it }
+
+    /** The card stands above the bottom bars and leaves room for the tool strip. */
+    private fun liveBottom(): Int = binding.bottomArea.height + dp(12)
+
+    private fun liveEnd(): Int = if (dockShown) dp(DOCK_WIDTH_DP + 16) else 0
+
+    /** A new live move, copy or turn of the selected element; null when it has no geometry on the screen. */
+    private fun newLive(kind: LiveKind, guid: String): Live? {
+        val l = loaded ?: return null
+        val e = l.mesh.element(selectedId) ?: return null
+        val middle = DoubleArray(3) { 0.5 * (e.lo[it] + e.hi[it]) }
+        val origin = selectedOrigin ?: DoubleArray(3) { middle[it] + l.mesh.centre[it] }
+        endLive()
+        endLaying()
+        hideEditPanel()
+        return Live(kind, guid, selectedId, origin, middle).also { live = it }
+    }
+
+    /**
+     * "Move": one finger carries the ghost on the horizontal plane through the middle of the element, a tap puts it
+     * at the tapped point, the camera keeps two fingers; X, Y, Z of where the element will stand show as it goes and
+     * can be typed. "Apply" moves the element (the pipes and ducts connected to it follow).
      */
     private fun startFingerMove(guid: String) {
-        val element = loaded?.mesh?.element(selectedId)
-        if (element == null) {
-            askMove(guid)
-            return
-        }
-        val cx = 0.5 * (element.lo[0] + element.hi[0])
-        val cy = 0.5 * (element.lo[1] + element.hi[1])
-        val cz = 0.5 * (element.lo[2] + element.hi[2])
-        hideEditPanel()
-        val bar = moveBar ?: MoveBar(
-            this, binding.root as android.widget.FrameLayout,
-            onCancel = { endFingerMove() },
-            onNumbers = { endFingerMove(); askMove(guid) },
-        ).also { moveBar = it }
-        binding.glView.startMove(object : GlSceneView.MoveListener {
-            override fun planeZ(): Double = cz.toDouble()
+        val s = newLive(LiveKind.MOVE, guid) ?: return askMove(guid)
+        livePanel().show(
+            getString(R.string.ed_move), getString(R.string.live_move_hint),
+            listOf(
+                LivePanel.Field("x", getString(R.string.live_x), s.origin[0]),
+                LivePanel.Field("y", getString(R.string.live_y), s.origin[1]),
+                LivePanel.Field("z", getString(R.string.live_z), s.origin[2]),
+            ),
+            emptyList(), getString(R.string.ed_apply), getString(R.string.s0134), liveBottom(), liveEnd(),
+            onTyped = { key, v ->
+                val k = "xyz".indexOf(key)
+                if (v != null && k >= 0) {
+                    s.shift[k] = v - s.origin[k]
+                    showLive(s)
+                }
+            },
+            onApply = { applyLive(s) },
+            onCancel = { endLive() },
+        )
+        carryLive(s)
+        showLive(s)
+    }
 
-            override fun centreXY(): DoubleArray = doubleArrayOf(cx.toDouble(), cy.toDouble())
+    /** "Copy": the same ghost as a move, one per copy; the shift and the number of copies can be typed. */
+    private fun startCopy(guid: String) {
+        val s = newLive(LiveKind.COPY, guid) ?: return askClone(guid)
+        s.shift[0] = 1.0
+        livePanel().show(
+            getString(R.string.ifc_clone), getString(R.string.live_copy_hint),
+            listOf(
+                LivePanel.Field("dx", getString(R.string.ifc_f_dx), s.shift[0]),
+                LivePanel.Field("dy", getString(R.string.ifc_f_dy), 0.0),
+                LivePanel.Field("dz", getString(R.string.ifc_f_dz), 0.0),
+                LivePanel.Field("count", getString(R.string.live_count), 1.0, decimals = 0),
+            ),
+            emptyList(), getString(R.string.ed_apply), getString(R.string.s0134), liveBottom(), liveEnd(),
+            onTyped = { key, v ->
+                when (key) {
+                    "count" -> v?.let { s.count = it.toInt().coerceIn(1, 500) }
+                    else -> if (v != null) s.shift[listOf("dx", "dy", "dz").indexOf(key)] = v
+                }
+                showLive(s)
+            },
+            onApply = { applyLive(s) },
+            onCancel = { endLive() },
+        )
+        carryLive(s)
+        showLive(s)
+    }
+
+    /**
+     * "Rotate": the ghost turns as the angle is typed or stepped (counter-clockwise seen from above) about the vertical
+     * line through the axis point, which starts at the origin of the element; a tap on the model puts it there.
+     */
+    private fun startTurn(guid: String) {
+        val s = newLive(LiveKind.TURN, guid) ?: return askRotate(guid)
+        val step = { d: Double ->
+            s.deg = ((s.deg + d) * 10.0).roundToLong() / 10.0
+            livePanel?.setValue("deg", s.deg)
+            showLive(s)
+        }
+        livePanel().show(
+            getString(R.string.ed_rotate), getString(R.string.live_turn_hint),
+            listOf(
+                LivePanel.Field("deg", getString(R.string.live_deg), 0.0, decimals = 1),
+                LivePanel.Field("px", getString(R.string.live_axis_x), s.pivot[0]),
+                LivePanel.Field("py", getString(R.string.live_axis_y), s.pivot[1]),
+            ),
+            listOf(
+                LivePanel.Step("\u221290\u00b0") { step(-90.0) },
+                LivePanel.Step("\u221215\u00b0") { step(-15.0) },
+                LivePanel.Step("+15\u00b0") { step(15.0) },
+                LivePanel.Step("+90\u00b0") { step(90.0) },
+            ),
+            getString(R.string.ed_apply), getString(R.string.s0134), liveBottom(), liveEnd(),
+            onTyped = { key, v ->
+                if (v != null) {
+                    when (key) {
+                        "deg" -> s.deg = v
+                        "px" -> s.pivot[0] = v
+                        "py" -> s.pivot[1] = v
+                    }
+                    showLive(s)
+                }
+            },
+            onApply = { applyLive(s) },
+            onCancel = { endLive() },
+        )
+        carryLive(s)
+        showLive(s)
+    }
+
+    /**
+     * A finger on the model while a move, copy or turn is set: for a move and a copy it carries the ghost (a tap puts
+     * it at the tapped point); for a turn it carries the axis point (a tap puts the axis there).
+     */
+    private fun carryLive(s: Live) {
+        val c = loaded?.mesh?.centre ?: return
+        binding.glView.startMove(object : GlSceneView.MoveListener {
+            override fun planeZ(): Double = s.middle[2] + if (s.kind == LiveKind.TURN) 0.0 else s.shift[2]
+
+            override fun centreXY(): DoubleArray = if (s.kind == LiveKind.TURN) {
+                doubleArrayOf(s.pivot[0] - c[0], s.pivot[1] - c[1])
+            } else {
+                doubleArrayOf(s.middle[0] + s.shift[0], s.middle[1] + s.shift[1])
+            }
 
             override fun onMoveProgress(dx: Double, dy: Double) {
-                if (dx == 0.0 && dy == 0.0) {
-                    binding.bannerText.visibility = View.GONE
-                } else {
-                    showBanner(getString(R.string.ifc_move_progress, ScaleBar.format(dx), ScaleBar.format(dy)))
-                }
+                if (live !== s) return
+                livePanel?.stopTyping()
+                s.drag[0] = dx
+                s.drag[1] = dy
+                showLive(s)
             }
 
             override fun onMoveBy(dx: Double, dy: Double) {
-                endFingerMove()
-                if (dx == 0.0 && dy == 0.0) return
-                val p = JSONObject().put("dx", dx).put("dy", dy).put("dz", 0.0)
-                runEdit(getString(R.string.ed_move)) { it.edit(guid, "move", p) }
+                if (live !== s) return
+                livePanel?.stopTyping()
+                s.drag[0] = 0.0
+                s.drag[1] = 0.0
+                if (s.kind == LiveKind.TURN) {
+                    s.pivot[0] += dx
+                    s.pivot[1] += dy
+                    livePanel?.setValue("px", s.pivot[0])
+                    livePanel?.setValue("py", s.pivot[1])
+                } else {
+                    s.shift[0] += dx
+                    s.shift[1] += dy
+                }
+                showLive(s)
             }
         })
-        bar.show(binding.bottomArea.height + dp(12))
     }
 
-    private fun endFingerMove() {
+    /** The ghost and the numbers of the card as they are now. */
+    private fun showLive(s: Live) {
+        val l = loaded ?: return
+        val p = livePanel ?: return
+        val c = l.mesh.centre
+        val tx = s.shift[0] + s.drag[0]
+        val ty = s.shift[1] + s.drag[1]
+        val tz = s.shift[2]
+        fun m(v: Double) = LivePanel.format(v, 3)
+        when (s.kind) {
+            LiveKind.MOVE -> {
+                p.setValue("x", s.origin[0] + tx)
+                p.setValue("y", s.origin[1] + ty)
+                p.setValue("z", s.origin[2] + tz)
+                p.setInfo(getString(R.string.live_shift, m(tx), m(ty), m(tz)))
+                binding.glView.setGhost(Ghost(s.id, tx, ty, tz))
+            }
+            LiveKind.COPY -> {
+                p.setValue("dx", tx)
+                p.setValue("dy", ty)
+                p.setValue("dz", tz)
+                p.setInfo(getString(R.string.live_copy_info, s.count, m(sqrt(tx * tx + ty * ty + tz * tz))))
+                binding.glView.setGhost(Ghost(s.id, tx, ty, tz, count = s.count))
+            }
+            LiveKind.TURN -> {
+                val px = s.pivot[0] + s.drag[0]
+                val py = s.pivot[1] + s.drag[1]
+                p.setValue("px", px)
+                p.setValue("py", py)
+                val now = selectedAngle?.let { a -> LivePanel.format(((a + s.deg) % 360.0 + 360.0) % 360.0, 1) } ?: "?"
+                p.setInfo(getString(R.string.live_turn_info, LivePanel.format(s.deg, 1), now))
+                binding.glView.setGhost(Ghost(s.id, 0.0, 0.0, 0.0, deg = s.deg, pivotX = px - c[0], pivotY = py - c[1]))
+            }
+        }
+    }
+
+    /** "Apply": the move, the copies or the turn reach the model (one step back undoes it). */
+    private fun applyLive(s: Live) {
+        endLive()
+        val zero = abs(s.shift[0]) < 1e-9 && abs(s.shift[1]) < 1e-9 && abs(s.shift[2]) < 1e-9
+        when (s.kind) {
+            LiveKind.MOVE -> if (!zero) {
+                val p = JSONObject().put("dx", s.shift[0]).put("dy", s.shift[1]).put("dz", s.shift[2])
+                runEdit(getString(R.string.ed_move)) { it.edit(s.guid, "move", p) }
+            }
+            LiveKind.COPY -> if (!zero) {
+                val p = JSONObject().put("dx", s.shift[0]).put("dy", s.shift[1]).put("dz", s.shift[2]).put("count", s.count)
+                runEdit(getString(R.string.ifc_clone)) { it.edit(s.guid, "clone", p) }
+            }
+            LiveKind.TURN -> if (abs(s.deg) > 1e-9) {
+                val p = JSONObject().put("deg", s.deg).put("about", JSONArray().put(s.pivot[0]).put(s.pivot[1]))
+                runEdit(getString(R.string.ed_rotate)) { it.edit(s.guid, "rotate", p) }
+            }
+        }
+    }
+
+    /** Ends a move, copy or turn that is being set, writing nothing: the ghost and the card go. */
+    private fun endLive() {
+        live = null
         binding.glView.stopMove()
-        moveBar?.hide()
+        binding.glView.setGhost(null)
+        livePanel?.hide()
         binding.bannerText.visibility = View.GONE
     }
 
@@ -1948,6 +2462,52 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     /**
+     * The file of a model of the app's own: one that "New 3D model" made in the app's Drawings folder (opened from the
+     * recent list as a file). Its edits are written back into it ("Save", leaving the viewer, the viewer going to the
+     * background); any other file is only written where the person chooses ("Save as IFC").
+     */
+    private fun ownModel(): File? {
+        val u = uriText?.let { android.net.Uri.parse(it) } ?: return null
+        if (u.scheme != "file" || apiFile != null) return null
+        val f = u.path?.let { File(it) } ?: return null
+        if (!f.name.endsWith(".ifc", ignoreCase = true) || !f.isFile) return null
+        return runCatching {
+            val dir = FileLibraryStore(this).drawingsDirectory().canonicalPath + File.separator
+            f.canonicalFile.takeIf { it.path.startsWith(dir) }
+        }.getOrNull()
+    }
+
+    /** The number of the last write asked of [saveOwn]: only the last one may say the model is saved. */
+    private var ownSaveSeq = 0
+
+    /**
+     * Writes the edits into the model's own file (see [ownModel]); [done] gets whether it worked (or had nothing to do).
+     * Every call is a write on the worker, after the edits before it (the worker runs one task after the other, and
+     * finishes them when the viewer closes); only the last one asked clears [dirty].
+     */
+    private fun saveOwn(quiet: Boolean, done: ((Boolean) -> Unit)? = null) {
+        val ed = ifcEditor
+        val file = ownModel()
+        if (ed == null || file == null || !dirty || worker.isShutdown) {
+            done?.invoke(!dirty)
+            return
+        }
+        val seq = ++ownSaveSeq
+        worker.execute {
+            val saved = ed.save(file.absolutePath)
+            runOnUiThread {
+                saved.onSuccess {
+                    if (seq == ownSaveSeq) dirty = false
+                    if (!quiet && !isDestroyed) showBanner(getString(R.string.ifc_saved_here, file.name))
+                }.onFailure {
+                    if (!isDestroyed) showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it)))
+                }
+                done?.invoke(saved.isSuccess)
+            }
+        }
+    }
+
+    /**
      * "Save" for a model that came from an exchange folder: next to the source as `NAME.edited.ifc`, with the passport
      * `NAME.edited.json`. The source stays as it was.
      */
@@ -1976,6 +2536,15 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             proceed()
             return
         }
+        // a model of the app's own is saved where it lies, then the viewer goes; if that fails the question comes
+        if (ownModel() != null && ifcEditor != null) {
+            saveOwn(quiet = false) { ok -> if (ok) proceed() else askLeave(proceed) }
+            return
+        }
+        askLeave(proceed)
+    }
+
+    private fun askLeave(proceed: () -> Unit) {
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.ed_unsaved_title))
             .setMessage(getString(R.string.ed_unsaved_text))
@@ -2067,6 +2636,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     companion object {
+        /** The width of the strip of the tools of "Edit" on the right, dp. */
+        private const val DOCK_WIDTH_DP = 58
+
         /** The types a new property may have (the first is the default); the value is typed in as text and converted. */
         private val NEW_PROP_TYPES = listOf(
             "IfcLabel", "IfcText", "IfcIdentifier", "IfcReal", "IfcInteger", "IfcBoolean",

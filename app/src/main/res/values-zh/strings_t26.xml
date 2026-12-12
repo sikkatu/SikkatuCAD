@@ -28,6 +28,5 @@
     <string name="ifc_open_file">打开文件</string>
     <string name="tip_ifc_open_file">在设备上选择 IFC、DXF 或 DWG 文件并打开</string>
     <string name="tip_bar_files">打开文件或最近的文件</string>
-    <string name="ifc_move_progress">位移：X %1$s 米，Y %2$s 米</string>
     <string name="viewer_edits_lost">系统已将应用从内存中卸载：未保存的更改已丢失</string>
 </resources>

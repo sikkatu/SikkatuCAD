@@ -168,7 +168,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         val checked = codes.indexOf(current).coerceAtLeast(0)
         AlertDialog.Builder(this)
             .setTitle("Interface language")
-            .setSingleChoiceItems(labels, checked) { dialog, which ->
+            .setSingleChoiceItems(CadUi.dialogChoices(this, labels.toList()), checked) { dialog, which ->
                 val code = codes[which]
                 if (code != current) {
                     AppLanguageContext.save(this, code)
@@ -255,6 +255,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         updateBottomNavState(binding.actionFile)
         onBackPressedDispatcher.addCallback(this) {
             when {
+                binding.dxfCanvasView.isMoving -> endFingerMove()
                 drawing != null -> {
                     stopDrawing()
                     showCadEditPanel()
@@ -2071,39 +2072,78 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             runEdit(getString(R.string.ed_set_text)) { it.edit(h, "set_text", p) }
         }
 
-    private var moveBar: MoveBar? = null
+    private var livePanel: LivePanel? = null
+    /** The shift of the object being moved so far (drawing units), and the one of the finger that is down. */
+    private val moveShift = DoubleArray(2)
+    private val moveDrag = DoubleArray(2)
 
     /**
-     * "Move" of the picked object: a finger carries it (the object follows, points snap to the drawing), or two taps say
-     * from where to where. The numbers form stays one button away. Nothing reaches the drawing until the finger is lifted.
+     * "Move" of the picked object: a finger carries its ghost (points snap to the drawing), or two taps say from where
+     * to where; the shift shows live in a card at the bottom and can be typed. Nothing reaches the drawing before
+     * "Apply"; Cancel and Back leave it as it was.
      */
     private fun startFingerMove(h: String) {
         val canvas = binding.dxfCanvasView
         hideSidePanel()
-        val bar = moveBar ?: MoveBar(
-            this, binding.viewerHost,
-            onCancel = { endFingerMove() },
-            onNumbers = { endFingerMove(); askMove(h) },
-        ).also { moveBar = it }
-        canvas.startMove(object : DxfCanvasView.MoveListener {
-            override fun onMoveBy(dx: Double, dy: Double) {
+        moveShift.fill(0.0)
+        moveDrag.fill(0.0)
+        val panel = livePanel ?: LivePanel(this, binding.viewerHost).also { livePanel = it }
+        fun show() {
+            val x = moveShift[0] + moveDrag[0]
+            val y = moveShift[1] + moveDrag[1]
+            panel.setValue("dx", x)
+            panel.setValue("dy", y)
+            panel.setInfo(getString(R.string.live_2d_info, LivePanel.format(Math.hypot(x, y), 3)))
+            canvas.setMoveShift(moveShift[0], moveShift[1])
+        }
+        panel.show(
+            getString(R.string.ed_move), getString(R.string.live_2d_hint),
+            listOf(
+                LivePanel.Field("dx", getString(R.string.ed_dx), 0.0),
+                LivePanel.Field("dy", getString(R.string.ed_dy), 0.0),
+            ),
+            emptyList(), getString(R.string.ed_apply), getString(R.string.s0134), CadUi.dp(this, 12), 0,
+            onTyped = { key, v ->
+                if (v != null) {
+                    moveShift[if (key == "dx") 0 else 1] = v
+                    show()
+                }
+            },
+            onApply = {
+                val dx = moveShift[0]
+                val dy = moveShift[1]
                 endFingerMove()
-                val p = JSONObject().put("dx", dx).put("dy", dy)
-                runEdit(getString(R.string.ed_move)) { it.edit(h, "move", p) }
+                if (Math.hypot(dx, dy) > 1e-9) {
+                    val p = JSONObject().put("dx", dx).put("dy", dy)
+                    runEdit(getString(R.string.ed_move)) { it.edit(h, "move", p) }
+                }
+            },
+            onCancel = { endFingerMove() },
+        )
+        canvas.startMove(object : DxfCanvasView.MoveListener {
+            override fun onMoveProgress(dx: Double, dy: Double) {
+                panel.stopTyping()
+                moveDrag[0] = dx
+                moveDrag[1] = dy
+                show()
+            }
+
+            override fun onMoveBy(dx: Double, dy: Double) {
+                panel.stopTyping()
+                moveDrag.fill(0.0)
+                moveShift[0] += dx
+                moveShift[1] += dy
+                show()
             }
         })
-        bar.show()
+        show()
     }
 
     private fun endFingerMove() {
         binding.dxfCanvasView.stopMove()
-        moveBar?.hide()
+        livePanel?.hide()
+        moveDrag.fill(0.0)
     }
-
-    private fun askMove(h: String) = askForm(
-        getString(R.string.ed_move),
-        listOf(numField("dx", R.string.ed_dx, "0"), numField("dy", R.string.ed_dy, "0"))
-    ) { p -> runEdit(getString(R.string.ed_move)) { it.edit(h, "move", p) } }
 
     private fun askRotate(h: String) = askForm(
         getString(R.string.ed_rotate),
@@ -2172,7 +2212,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         val names = if (mine != null && mine in all) listOf(mine) + all.filter { it != mine } else all
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.ed_f_layer))
-            .setItems(names.toTypedArray()) { _, i -> then(names[i]) }
+            .setAdapter(CadUi.dialogItems(this, names)) { _, i -> then(names[i]) }
             .setNegativeButton(getString(R.string.s0134), null)
             .show()
     }
@@ -2275,7 +2315,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                         } else {
                             AlertDialog.Builder(this)
                                 .setTitle(getString(R.string.ed_blocks_title))
-                                .setItems(list.toTypedArray()) { _, i -> beginDrawing(kind, list[i]) }
+                                .setAdapter(CadUi.dialogItems(this, list)) { _, i -> beginDrawing(kind, list[i]) }
                                 .setNegativeButton(getString(R.string.s0134), null)
                                 .show()
                         }
