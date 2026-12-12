@@ -45,6 +45,9 @@ object CoreMessages {
         return if (lang == "ru") "$lead: $msg" else "$lead：$msg"
     }
 
+    /** The text of a finding of `model_check` (C16) for the screen. */
+    fun finding(msg: String, lang: String): String = text("code=finding msg=$msg", lang)
+
     private fun fill(template: String, values: List<String>): String =
         Regex("""\{(\d+)\}""").replace(template) { values.getOrElse(it.groupValues[1].toInt() - 1) { "" } }
 
@@ -64,6 +67,44 @@ object CoreMessages {
     )
 
     val RULES: List<Rule> = listOf(
+        // C16: the findings of model_check
+        Rule("two walls cross each other in their middles",
+            "Две стены пересекаются серединами",
+            "两面墙在中部相交"),
+        Rule("a wall goes on from another with a kink of {kink:.1}°, its far end {:.0} mm off the line",
+            "Стена продолжает соседнюю с изломом {1}°, её дальний конец в {2} мм от линии",
+            "墙体延续相邻墙时有 {1}° 的折角，其远端偏离直线 {2} 毫米"),
+        Rule("the end of a wall stops {:.0} mm short of another wall",
+            "Конец стены не доходит до соседней стены на {1} мм",
+            "墙端距相邻墙还差 {1} 毫米"),
+        Rule("two openings of one wall or slab overlap",
+            "Два проёма одной стены или плиты перекрываются",
+            "同一墙或楼板上的两个洞口重叠"),
+        Rule("{} and {} overlap by {:.0} mm",
+            "{1} и {2} пересекаются на {3} мм",
+            "{1} 与 {2} 重叠 {3} 毫米"),
+        Rule("two {} with the same body at the same place",
+            "Два элемента {1} с одинаковым телом на одном месте",
+            "同一位置有两个形体相同的 {1}"),
+        Rule("the storey {} contains no element",
+            "На этаже {1} нет ни одного элемента",
+            "楼层 {1} 中没有任何构件"),
+        Rule("a derived element names {} that the model does not have",
+            "Производный элемент ссылается на {1}, которого нет в модели",
+            "派生构件引用了模型中不存在的 {1}"),
+        Rule("a run passes {} without an opening",
+            "Трасса проходит {1} без отверстия",
+            "管线穿过 {1} 但没有洞口"),
+        // C13.3, C15.2
+        Rule("the palette file has {} problems: {first}",
+            "В файле палитры ошибок: {1}. {2}",
+            "构件库文件有 {1} 处问题：{2}"),
+        Rule("the palette file is not JSON: {e}",
+            "Файл палитры не является JSON: {1}",
+            "构件库文件不是 JSON：{1}"),
+        Rule("this model is IFC2X3: the way a door opens lives in its style (IfcDoorStyle), which SikkatuCAD does not write; add the door without \"kind\"",
+            "Модель в IFC2X3: открывание двери там хранится в её стиле (IfcDoorStyle), его SikkatuCAD не пишет; добавьте дверь без вида открывания",
+            "此模型为 IFC2X3：门的开启方式保存在门样式（IfcDoorStyle）中，SikkatuCAD 不写入该样式；请不选开启方式添加门"),
         Rule("the target of an opening must be a wall (IfcWall), not {got}",
             "Дверь, окно или проём можно добавить только в стену (IfcWall), а выбрано: {1}",
             "门、窗或洞口只能加在墙（IfcWall）上，当前选中的是：{1}"),

@@ -8,8 +8,9 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 2. A model: `{"op":"open","file":"NAME.ifc"}` for a file of the API directory, or
    `{"op":"new_ifc","name":"House","units":"m","storeys":[{"name":"Level 1","elevation":0}]}` for a new one. Keep the
    `session` of the reply and send it with every request.
-3. What is there: `info` (schema, classes, storeys, unit), `storeys`, `systems`, `palette` (the ready elements),
-   `classes` (every element class of the schema).
+3. What is there: `summary` first (storeys with their elements by class, systems, the findings of the checks by
+   code, the file), then `find` and `get`. Also `palette` (the ready elements), `classes` (every element class).
+4. A long reply comes in pages: `truncated: true` and `next` (send it as it is for the rest); `bytes` is the size.
 
 ## 2. Edit with the actions that know the meaning
 
@@ -17,18 +18,21 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   ports), `add_run` (a pipe or duct with its bends, between ports), `connect`, `add_system`, `assign_system`.
 * Do not build these by hand with `set_attr`, `set_prop` or `add_element`: the actions write placements, types,
   ports, connections and systems the way other programs read them.
-* Lengths are metres, angles degrees.
+* Lengths are metres (or a text with its unit: `"1800 мм"`, `"1,8 m"`), angles degrees.
+* Openings for pipes and ducts through walls and slabs: `add_penetrations {clearance}`; they follow the run when it
+  moves. `penetration_table` (`format: "csv"`) is the list for the factory.
 
 ## 3. Before and after an edit
 
 * Find the targets first: `find` with a selector (`IfcWall`, `IfcDoor`, ...), then `get` with the GlobalId.
 * Try a change without making it: `"dry_run": true` on `edit` or `edit_batch` answers in full and changes nothing;
-  `"check": ["mep_check"]` adds the network findings the change would add.
+  `"check": ["mep_check", "model_check"]` adds the findings the change would add.
 * A refusal has `reason`, `param`, `details` and up to three `fix` requests that work: read `reason`, not the words,
   and prefer a `fix` to a guess.
 * Give every edit a `request_id` and repeat the same request with it after a lost connection: it is not done twice.
 * An edit that would leave no element or no storey is refused (`model_wipe`); start again with `new_ifc` instead.
-* After the edits: `validate` (structure), `mep_check` (networks), then
+* After the edits: `validate` (structure), `mep_check` (networks), `model_check` (walls, openings, overlaps, runs
+  through walls without an opening), then
   `{"op":"save","session":N,"file":"NAME.edited.ifc","passport":true}`.
 
 ## 4. The answer to the person

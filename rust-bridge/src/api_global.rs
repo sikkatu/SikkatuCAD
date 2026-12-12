@@ -26,6 +26,10 @@ use crate::{cstr_to_string, file_stamp, open_path, tick, with_sessions, ByteBuf,
 pub const API_LEVEL: u32 = 1;
 /// Sessions the API keeps at once (a phone has little memory; an IFC model can take hundreds of MB).
 pub const MAX_API_SESSIONS: usize = 4;
+/// C18.5: a reply to an outside transport (HTTP, Intent) larger than this is cut into pages unless the request says
+/// `max_reply_bytes` (0 = no limit). Measured `scene`: FZK-Haus 39 KB, Duplex MEP 392 KB, Clinic HVAC 1.6 MB (as
+/// cadtool prints them): a small house comes whole, a large model in pages.
+pub const DEFAULT_MAX_REPLY_BYTES: u64 = 256 * 1024;
 
 static API_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
@@ -219,7 +223,15 @@ fn session_json(id: u64, s: &Session) -> Value {
 /// One op against one open session (what `cb_call` and the global entry both run). `allow_path` tells whether
 /// an absolute `path` is accepted by the save ops (JNI and cadtool: yes; HTTP and Intent: no).
 pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allow_path: bool) -> Result<Value, ApiErr> {
-    let v: Value = serde_json::from_str(request).map_err(|e| err("bad_args", e.to_string()))?;
+    let mut v: Value = serde_json::from_str(request).map_err(|e| err("bad_args", e.to_string()))?;
+    // C18.6: lengths of an IFC model may be given as text with a unit ("1800 мм"); the ops read metres
+    let normalized;
+    let request: &str = if matches!(session.doc, Doc::Ifc(_)) && crate::lengths::normalize(&mut v)? {
+        normalized = v.to_string();
+        &normalized
+    } else {
+        request
+    };
     let op = v
         .get("op")
         .and_then(|x| x.as_str())
@@ -291,10 +303,17 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
         }
         _ => {}
     }
-    match &session.doc {
+    let mut out = match &session.doc {
         Doc::Cad(doc) => crate::api::dispatch(request, session_id, doc),
         Doc::Ifc(doc) => doc.dispatch(request, session_id),
+    }?;
+    if op == "summary" {
+        // C18.5: the file under the model, which the document itself does not know
+        let name = std::path::Path::new(&session.path).file_name().map(|n| n.to_string_lossy().into_owned());
+        let bytes = std::fs::metadata(&session.path).ok().map(|m| m.len());
+        out["file"] = json!({"name": name, "bytes": bytes, "rev": session.edit.rev, "unsaved": session.edit.unsaved()});
     }
+    Ok(out)
 }
 
 /// С4.5: the file that the session was read from is not as it was when it was read (another program wrote it).
@@ -331,7 +350,40 @@ pub const API_OPS: &[&str] = &[
     "guide",
     // Stage C12: the port nearest to a touch
     "port_at",
+    // Stage C18.5: the model in short; stage C16: the check of the model; stage C17: where runs pass walls and slabs
+    "summary", "model_check", "penetrations", "penetration_table",
 ];
+
+/// C18.7: the ops that change a model, a file or the set of models; every other op only reads. A read-only token
+/// may call `edit` and `edit_batch` with `dry_run: true` (nothing is kept). Keep in step with [`API_OPS`] and the
+/// global ops of `call_inner` (the test `every_op_is_read_or_write` checks it).
+pub const WRITE_OPS: &[&str] = &[
+    "edit", "edit_batch", "undo", "redo", "apply_texts", "save", "save_as_dxf", "save_as_dwg", "add", "share",
+    "new_ifc", "new_dxf", "palette_add",
+];
+
+/// The ops of the global entry that need no session (besides [`API_OPS`]).
+pub const GLOBAL_OPS: &[&str] = &[
+    "show", "show_pending", "show_take", "ui_state", "measure_points", "palette", "classes", "guide", "new_ifc",
+    "health", "sessions", "new_dxf", "open", "close", "close_all", "palette_add",
+];
+
+/// `read` or `write` (C18.7).
+pub fn op_access(op: &str) -> &'static str {
+    if WRITE_OPS.contains(&op) {
+        "write"
+    } else {
+        "read"
+    }
+}
+
+/// Whether a request changes something: a write op, except an edit that only tries (`dry_run`).
+fn changes_something(op: &str, v: &Value) -> bool {
+    if matches!(op, "edit" | "edit_batch") && v.get("dry_run").and_then(|x| x.as_bool()) == Some(true) {
+        return false;
+    }
+    op_access(op) == "write"
+}
 
 /// The memo for an agent (`docs/AGENT.md`), as the operation `guide` returns it.
 pub const AGENT_GUIDE: &str = include_str!("../../docs/AGENT.md");
@@ -340,7 +392,7 @@ fn guide() -> Value {
     json!({"format": "markdown", "text": AGENT_GUIDE, "reference": "docs/API.md"})
 }
 
-fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
+fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value, ApiErr> {
     let v: Value = serde_json::from_str(request).map_err(|e| err("bad_args", format!("the request is not JSON: {e}")))?;
     if !v.is_object() {
         return Err(err("bad_args", "the request must be a JSON object"));
@@ -349,6 +401,14 @@ fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
         .get("op")
         .and_then(|x| x.as_str())
         .ok_or_else(|| err("bad_args", "missing \"op\" field"))?;
+    if read_only && changes_something(op, &v) {
+        return Err(crate::refusal::Refusal::new(
+            "forbidden",
+            "read_only_token",
+            format!("op {op} changes the model or its file, and this token only reads (Settings, API for agents: the full token)"),
+        )
+        .into());
+    }
     match op {
         // Exchange with an outside program (С4.4). `show` is for the outside program; the three others are the app's own.
         "show" => {
@@ -373,6 +433,11 @@ fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
         // What can be made (C10): the ready elements and the IFC classes; no file and no session needed.
         "palette" => crate::ifc_doc::ifc_palette::op_palette(&v),
         "classes" => crate::ifc_doc::ifc_palette::op_classes(&v),
+        // C13.3: the ready elements of the person's own file join the palette (`palette.user.json`)
+        "palette_add" => {
+            let path = resolve_input(&v, allow_path)?;
+            crate::ifc_doc::ifc_palette::op_palette_add(&path)
+        }
         // How an agent works with the API (C18.9): docs/AGENT.md; no file and no session needed.
         "guide" => Ok(guide()),
         // A model from nothing (C10), like new_dxf: {"op":"new_ifc","name":"House","units":"m","storeys":[...]}
@@ -455,15 +520,94 @@ fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
     }
 }
 
-/// One JSON request in, `(HTTP status, JSON envelope)` out: `{"ok":true,"data":...}` or
+/// One JSON request in, `(HTTP status, JSON envelope)` out: `{"ok":true,"data":...,"bytes":N}` or
 /// `{"ok":false,"error":{"code","msg"}}` (spec 5.2). Never panics.
 pub fn call(request: &str, allow_path: bool) -> (u16, String) {
-    let res = catch_unwind(AssertUnwindSafe(|| call_inner(request, allow_path)))
+    call_access(request, allow_path, false)
+}
+
+/// [`call`] for a token that only reads (C18.7): an op that changes something answers `forbidden`.
+pub fn call_access(request: &str, allow_path: bool, read_only: bool) -> (u16, String) {
+    let res = catch_unwind(AssertUnwindSafe(|| call_inner(request, allow_path, read_only)))
         .unwrap_or_else(|_| Err(err("internal", "panic in the API core")));
     match res {
-        Ok(data) => (200, json!({"ok": true, "data": data}).to_string()),
+        Ok(data) => {
+            let v: Value = serde_json::from_str(request).unwrap_or(Value::Null);
+            let data = page(data, &v, allow_path);
+            let text = data.to_string();
+            let bytes = text.len();
+            (200, format!("{{\"bytes\":{bytes},\"data\":{text},\"ok\":true}}"))
+        }
         Err((code, msg)) => (status_of(&code), json!({"ok": false, "error": error_object(&code, &msg)}).to_string()),
     }
+}
+
+/// C18.5: a reply cut into pages. The request may say `max_reply_bytes` (0 = no limit); an outside transport has
+/// [`DEFAULT_MAX_REPLY_BYTES`], cadtool and the app none. The largest list of the reply (`elements` of `scene`,
+/// `items` of `find`, ...) keeps as many entries as fit, `truncated: true` says so and `next` is the request for the
+/// rest: the same request with `page_field` and `page_offset`. A reply without a list to cut comes whole, with
+/// `over_limit: true`.
+fn page(mut data: Value, req: &Value, allow_path: bool) -> Value {
+    let field = req.get("page_field").and_then(|x| x.as_str()).map(str::to_string);
+    let offset = req.get("page_offset").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+    if let Some(f) = &field {
+        if let Some(a) = data.get_mut(f.as_str()).and_then(|x| x.as_array_mut()) {
+            let n = offset.min(a.len());
+            a.drain(..n);
+        }
+        data["page_offset"] = json!(offset);
+    }
+    let limit = match req.get("max_reply_bytes").and_then(|x| x.as_u64()) {
+        Some(x) => x,
+        None if !allow_path => DEFAULT_MAX_REPLY_BYTES,
+        None => 0,
+    } as usize;
+    if limit == 0 || !data.is_object() {
+        return data;
+    }
+    let total = data.to_string().len();
+    if total <= limit {
+        return data;
+    }
+    // the list to cut: the one asked for, or the largest one of the reply
+    let name = field.or_else(|| {
+        data.as_object()?
+            .iter()
+            .filter(|(_, x)| x.as_array().is_some_and(|a| a.len() > 1))
+            .max_by_key(|(_, x)| x.to_string().len())
+            .map(|(k, _)| k.clone())
+    });
+    let Some(name) = name else {
+        data["over_limit"] = json!(true);
+        return data;
+    };
+    let Some(items) = data.get(name.as_str()).and_then(|x| x.as_array()).cloned() else {
+        data["over_limit"] = json!(true);
+        return data;
+    };
+    let rest = total - Value::Array(items.clone()).to_string().len();
+    let mut kept = Vec::new();
+    let mut size = rest + 2 + 200; // brackets, and room for `truncated` and `next`
+    for it in items.iter() {
+        let n = it.to_string().len() + 1;
+        if !kept.is_empty() && size + n > limit {
+            break;
+        }
+        size += n;
+        kept.push(it.clone());
+    }
+    let shown = kept.len();
+    if shown == items.len() {
+        return data;
+    }
+    data[name.as_str()] = Value::Array(kept);
+    let mut next = req.clone();
+    next["page_field"] = json!(name);
+    next["page_offset"] = json!(offset + shown);
+    data["truncated"] = json!(true);
+    data["shown"] = json!(shown);
+    data["next"] = next;
+    data
 }
 
 /// The `error` of a reply envelope (every transport, the app's `cb_call` too): `{code, msg}`, the `reason`, `param`,
@@ -521,6 +665,16 @@ pub extern "C" fn cb_api_set_dir(path: *const c_char) -> *mut c_char {
 pub extern "C" fn cb_api_call(request: *const c_char, allow_path: i32) -> *mut c_char {
     let (status, body) = match cstr_to_string(request) {
         Ok(r) => call(&r, allow_path != 0),
+        Err(m) => (400, json!({"ok": false, "error": {"code": "bad_args", "msg": m}}).to_string()),
+    };
+    raw(format!("{status} {body}"))
+}
+
+/// [`cb_api_call`] for a token that only reads (C18.7): an op that changes something answers `403 forbidden`.
+#[no_mangle]
+pub extern "C" fn cb_api_call_read(request: *const c_char, allow_path: i32) -> *mut c_char {
+    let (status, body) = match cstr_to_string(request) {
+        Ok(r) => call_access(&r, allow_path != 0, true),
         Err(m) => (400, json!({"ok": false, "error": {"code": "bad_args", "msg": m}}).to_string()),
     };
     raw(format!("{status} {body}"))

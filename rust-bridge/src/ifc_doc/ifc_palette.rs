@@ -9,7 +9,7 @@
 //!   with `add_preset`.
 //! - `classes {schema?, root?, q?}`: every class of a release that `add_element` can make, with its
 //!   `PredefinedType` values and its type class.
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 
 use serde_json::{json, Value as J};
 
@@ -176,8 +176,108 @@ pub(super) fn palette() -> &'static Palette {
     })
 }
 
+/// C13.3: the person's own ready elements (`palette.user.json`, the same format), added by `palette_add`. A new file
+/// replaces the one added before. Kept for the life of the process, as the built-in palette is.
+static USER: RwLock<Option<&'static Palette>> = RwLock::new(None);
+
+pub(super) fn user() -> Option<&'static Palette> {
+    *USER.read().unwrap_or_else(|e| e.into_inner())
+}
+
 pub(super) fn item(id: &str) -> Option<&'static Item> {
-    palette().items.iter().find(|i| i.id == id)
+    palette().items.iter().find(|i| i.id == id).or_else(|| user().and_then(|u| u.items.iter().find(|i| i.id == id)))
+}
+
+/// What is wrong with an item of a palette: the rules every built-in item keeps (the test `the_palette_speaks_ifc4`
+/// runs the same function), so that a file of the person's own is held to them too.
+pub(super) fn problems(it: &Item, raw: &J) -> Vec<String> {
+    let schema = ifc::schema::ifc4();
+    let mut out = Vec::new();
+    let mut need = |ok: bool, what: String| {
+        if !ok {
+            out.push(format!("{}: {what}", if it.id.is_empty() { "?" } else { &it.id }));
+        }
+    };
+    need(!it.id.is_empty(), "no id".into());
+    need(!it.icon.is_empty() && it.label.iter().all(|l| !l.is_empty()), "no icon or no label".into());
+    let systems = enum_values(schema, "IfcDistributionSystem", "PredefinedType");
+    match schema.entity(&it.class) {
+        None => need(false, format!("no class {}", it.class)),
+        Some(e) => need(!e.abstract_ && schema.is_a(&e.name, "IfcElement"), format!("{} is not an element class that can be made", it.class)),
+    }
+    if let Some(pt) = &it.predefined_type {
+        let ok = enum_values(schema, &it.class, "PredefinedType");
+        need(ok.contains(pt), format!("{pt} is not a predefined type of {}", it.class));
+        need(pt != "USERDEFINED" || it.object_type.is_some(), "USERDEFINED needs object_type".into());
+    }
+    if let Some(f) = &it.fitting {
+        need(enum_values(schema, f, "PredefinedType").contains(&"BEND".to_string()), format!("{f} has no BEND"));
+    }
+    if let Some(sy) = &it.system {
+        need(systems.contains(sy), format!("{sy} is not a system type"));
+    }
+    match it.kind {
+        Kind::Point => need(!it.parts.is_empty(), "no parts".into()),
+        Kind::Run => need(it.profile.is_some() && it.fitting.is_some() && it.port_kind.is_some(), "a run needs profile, fitting and port_kind".into()),
+        Kind::Linear | Kind::Stair => need(it.width > 0.0 && it.height > 0.0, "width and height must be greater than zero".into()),
+        Kind::Outline => need(it.thickness > 0.0, "thickness must be greater than zero".into()),
+    }
+    for p in &it.ports {
+        need(["PIPE", "DUCT", "CABLE", "CABLECARRIER"].contains(&p.kind.as_str()), format!("port {}: kind {}", p.name, p.kind));
+        need(["SOURCE", "SINK", "SOURCEANDSINK"].contains(&p.flow.as_str()), format!("port {}: flow {}", p.name, p.flow));
+        need(p.system.as_ref().is_some_and(|s| systems.contains(s)), format!("port {}: system {:?}", p.name, p.system));
+        need(
+            crate::ifc_doc::ifc_edit::unit(p.dir).is_some() && p.diameter.is_some_and(|d| d > 0.0),
+            format!("port {}: a direction and a diameter greater than zero", p.name),
+        );
+    }
+    // every part reads (a broken part is left out by `parse`)
+    let written = raw["categories"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|c| c["items"].as_array().into_iter().flatten())
+        .find(|i| i["id"].as_str() == Some(&it.id))
+        .and_then(|i| i["parts"].as_array().map(|a| a.len()))
+        .unwrap_or(0);
+    need(it.parts.len() == written, format!("{} of {written} parts read", it.parts.len()));
+    out
+}
+
+/// `palette_add {file}`: the person's own palette joins the built-in one (C13.3).
+pub(crate) fn op_palette_add(path: &str) -> Result<J, ApiErr> {
+    let text = std::fs::read_to_string(path).map_err(|e| err("io", format!("cannot read the palette file: {e}")))?;
+    let raw: J = serde_json::from_str(&text).map_err(|e| {
+        ApiErr::from(crate::refusal::Refusal::bad("palette_bad_file", format!("the palette file is not JSON: {e}")).param("file"))
+    })?;
+    let written: usize = raw["categories"].as_array().map(|c| c.iter().map(|x| x["items"].as_array().map_or(0, |a| a.len())).sum()).unwrap_or(0);
+    let pal = parse(raw);
+    let mut bad_items: Vec<String> = Vec::new();
+    if pal.items.is_empty() || pal.items.len() != written {
+        bad_items.push(format!("{} items read of {written} (the format is that of assets/palette.json: categories with items)", pal.items.len()));
+    }
+    let mut ids = std::collections::HashSet::new();
+    for it in &pal.items {
+        if palette().items.iter().any(|b| b.id == it.id) {
+            bad_items.push(format!("{}: the built-in palette has this id", it.id));
+        }
+        if !ids.insert(it.id.clone()) {
+            bad_items.push(format!("{}: two items with this id", it.id));
+        }
+        bad_items.extend(problems(it, &pal.raw));
+    }
+    if !bad_items.is_empty() {
+        let first = bad_items.iter().take(5).cloned().collect::<Vec<_>>().join("; ");
+        return Err(crate::refusal::Refusal::bad("palette_bad_file", format!("the palette file has {} problems: {first}", bad_items.len()))
+            .param("file")
+            .details(json!({"problems": bad_items.iter().take(100).collect::<Vec<_>>()}))
+            .into());
+    }
+    let n = pal.items.len();
+    let cats: Vec<String> = pal.raw["categories"].as_array().into_iter().flatten().filter_map(|c| c["id"].as_str().map(str::to_string)).collect();
+    let leaked: &'static Palette = Box::leak(Box::new(pal));
+    *USER.write().unwrap_or_else(|e| e.into_inner()) = Some(leaked);
+    Ok(json!({"added": n, "categories": cats}))
 }
 
 // ------------------------------------------------------------------------------------------------ the op `palette`
@@ -310,14 +410,26 @@ pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
     let lang = v.get("lang").and_then(|x| x.as_str()).unwrap_or("en");
     let l = lang_index(lang);
     let pal = palette();
+    let mine = user();
     let mut cats = Vec::new();
-    for cat in pal.raw["categories"].as_array().into_iter().flatten() {
+    // the built-in categories, then the person's own that the built-in palette does not have
+    let mut cat_list: Vec<&J> = pal.raw["categories"].as_array().into_iter().flatten().collect();
+    if let Some(u) = mine {
+        for c in u.raw["categories"].as_array().into_iter().flatten() {
+            if !cat_list.iter().any(|b| b["id"] == c["id"]) {
+                cat_list.push(c);
+            }
+        }
+    }
+    let every: Vec<(&Item, bool)> =
+        pal.items.iter().map(|i| (i, false)).chain(mine.into_iter().flat_map(|u| u.items.iter().map(|i| (i, true)))).collect();
+    for cat in cat_list {
         let id = cat["id"].as_str().unwrap_or("");
-        let items: Vec<J> = pal
-            .items
+        let items: Vec<J> = every
             .iter()
-            .filter(|i| i.category == id)
-            .map(|i| {
+            .filter(|(i, _)| i.category == id)
+            .map(|(i, own)| {
+                let i = *i;
                 let mut o = json!({
                     "id": i.id, "icon": i.icon, "label": i.label[l], "kind": kind_name(i.kind),
                     "class": i.class, "predefined_type": i.predefined_type, "object_type": i.object_type,
@@ -337,6 +449,9 @@ pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
                     }
                     _ => {}
                 }
+                if *own {
+                    o["user"] = json!(true);
+                }
                 o
             })
             .collect();
@@ -345,8 +460,11 @@ pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
     Ok(json!({
         "version": pal.raw["version"],
         "lang": LANGS[l],
-        "total": pal.items.len(),
+        "total": every.len(),
+        "user_items": mine.map_or(0, |u| u.items.len()),
         "categories": cats,
+        // C15.2: the kinds of door add_door takes
+        "door_kinds": super::ifc_door::kinds_json(),
     }))
 }
 
@@ -407,6 +525,9 @@ mod tests {
         let mut ids = std::collections::HashSet::new();
         for it in &pal.items {
             assert!(ids.insert(it.id.clone()), "two items {}", it.id);
+            // the rules a file of the person's own is held to (palette_add)
+            let wrong = problems(it, &raw);
+            assert!(wrong.is_empty(), "{wrong:?}");
             assert!(
                 !it.icon.is_empty() && it.label.iter().all(|l| !l.is_empty()),
                 "{}",

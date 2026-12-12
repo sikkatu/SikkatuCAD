@@ -177,9 +177,16 @@ fn an_unknown_target_a_missing_size_and_a_taken_port_say_which_parameter() {
     );
     assert_eq!(e["param"], "height");
     let e = refused(
-        json!({"op":"edit","session":s,"action":"add_wall","params":{"start":[0,0],"end":[4,0],"thickness":0.2,"height":"3m"}}),
+        json!({"op":"edit","session":s,"action":"add_wall","params":{"start":[0,0],"end":[4,0],"thickness":0.2,"height":"high"}}),
         "bad_args",
         "param_not_number",
+    );
+    assert_eq!(e["param"], "height");
+    // C18.6: a length with its unit is a length; a number with a unit that is not one is said so
+    let e = refused(
+        json!({"op":"edit","session":s,"action":"add_wall","params":{"start":[0,0],"end":[4,0],"thickness":0.2,"height":"3 parrots"}}),
+        "bad_args",
+        "param_not_length",
     );
     assert_eq!(e["param"], "height");
     // a port that is connected already

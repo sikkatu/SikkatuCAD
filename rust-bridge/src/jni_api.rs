@@ -174,6 +174,18 @@ pub extern "system" fn Java_com_sikkatu_sikkatucad_CadBridge_cbApi<'local>(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_sikkatu_sikkatucad_CadBridge_cbApiRead<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    request: JString<'local>,
+    allow_path: jni::sys::jboolean,
+) -> jstring {
+    let c = jstr_to_c(&mut env, &request);
+    let ptr = crate::api_global::cb_api_call_read(c.as_ptr(), allow_path as i32);
+    ret(&mut env, ptr)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_sikkatu_sikkatucad_CadBridge_cbApiBytes<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,

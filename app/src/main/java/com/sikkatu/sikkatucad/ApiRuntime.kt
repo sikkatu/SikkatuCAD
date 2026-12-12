@@ -28,6 +28,7 @@ class PrefsApiStore(private val prefs: SharedPreferences) : ApiStore {
 object NativeApiBackend : ApiBackend {
     override fun call(request: String, allowPath: Boolean): String = CadBridge.api(request, allowPath)
     override fun callBytes(request: String, allowPath: Boolean): ByteArray = CadBridge.apiBytes(request, allowPath)
+    override fun callRead(request: String, allowPath: Boolean): String = CadBridge.apiRead(request, allowPath)
 }
 
 /** What the service, the receiver and the settings screen share: settings, the API directory and the router. */
@@ -61,7 +62,7 @@ object ApiRuntime {
         val app = ctx.applicationContext
         val dir = apiDir(app)
         CadBridge.apiSetDir(dir.absolutePath)
-        val r = ApiRouter(NativeApiBackend, dir, appVersion(app)) { settings(app).token }
+        val r = ApiRouter(NativeApiBackend, dir, appVersion(app), readToken = { settings(app).readToken }) { settings(app).token }
         r.sweep()
         router = r
         return r

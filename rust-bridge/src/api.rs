@@ -79,7 +79,7 @@ pub fn dispatch(
         "view_set" => view::view_set(&CadView::of(doc), &v).map(|o| o.reply()),
         "mesh_buffers" => view::mesh_buffers(&CadView::of(doc), &v).map(|(meta, _)| meta),
         // Phase 5: reading ops that work on both kinds of file.
-        "info" => Ok(drawing_info(doc)),
+        "info" | "summary" => Ok(drawing_info(doc)),
         "bbox" => view::bbox_op(&CadView::of(doc), &v),
         "pick" => view::pick_op(&CadView::of(doc), &v),
         // Phase 6A: the properties of one entity, and the entities near a point in drawing units.
@@ -94,7 +94,7 @@ pub fn dispatch(
         // Phase 3 operations that exist for IFC models only (spec 8.4: the
         // fixed code for "this op does not apply to this file kind").
         "tree" | "find" | "validate" | "mesh_report" | "glb" | "ports" | "trace" | "systems" | "mep_check" | "storeys"
-        | "port_at" => Err((
+        | "port_at" | "model_check" | "penetrations" | "penetration_table" => Err((
             "not_supported_for_format".to_string(),
             format!("op {op} is available for IFC models, not for drawings"),
         )),

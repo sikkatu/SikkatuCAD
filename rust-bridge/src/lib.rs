@@ -10,6 +10,7 @@ pub mod font;
 pub mod hatch_build;
 pub mod glb;
 pub mod ifc_doc;
+pub mod lengths;
 #[cfg(feature = "android")]
 mod jni_api;
 pub mod raster;

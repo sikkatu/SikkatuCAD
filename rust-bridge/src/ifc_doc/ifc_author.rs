@@ -280,7 +280,7 @@ pub(super) fn extrude(ops: &mut Vec<AuthorOp>, profile: usize, depth: f64) -> us
 }
 
 /// The body of a product: the solid in a "Body" representation, assigned to the product at op `product`.
-fn body(ops: &mut Vec<AuthorOp>, s: &Site, solid: usize, product: usize) {
+pub(super) fn body(ops: &mut Vec<AuthorOp>, s: &Site, solid: usize, product: usize) {
     ops.push(AuthorOp::ShapeRepresentation {
         context: s.context,
         items: vec![authoring_handle(solid)],
@@ -599,6 +599,8 @@ fn add_opening(
         return Err(bad("\"depth\" must be greater than zero"));
     }
     super::ifc_opening::check_new_opening(m, schema, wall, action, p, at, w, sill, h)?;
+    // C15.2: how the door opens (nothing without "kind")
+    let door_attrs = if action == "add_door" { super::ifc_door::operation_attrs(schema, p)? } else { Vec::new() };
     let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
     let to_m = units.length_to_metres;
     let container = m
@@ -693,6 +695,7 @@ fn add_opening(
         let mut fa = named(&[("Name", IV::Text(label(p, name_default).into()))]);
         fa.push(("OverallHeight".into(), real(s.len(h))));
         fa.push(("OverallWidth".into(), real(s.len(w))));
+        fa.extend(door_attrs);
         ops.push(AuthorOp::Product {
             type_name: class.into(),
             container: s.container.ne(&wall).then_some(s.container),
