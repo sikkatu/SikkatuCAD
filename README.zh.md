@@ -66,6 +66,10 @@ cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
 cadtool call plan.dxf '{"op":"bbox"}'
 ```
 
+## 示例文件
+
+用于试用本应用的真实建筑模型（IFC）和图纸（DWG、DXF）位于仓库 [samples_dxf_dwg_ifc](https://github.com/sikkatu/samples_dxf_dwg_ifc)：包含建筑、结构和机电系统的双拼住宅和诊所、FZK 住宅，以及含数十种对象类型的图纸。仓库中只有发布者允许传播的文件，每个文件夹都注明了来源和许可证。下载文件后即可在应用中打开。
+
 ## 缺少某个功能？
 
 如果您在闭源竞品中看到收费功能，请告诉我们：我们会以开源且免费的方式把它做出来。请提交 [issue](https://github.com/sikkatu/SikkatuCAD/issues)，或在 [Telegram 群聊](https://t.me/sikkatuCAD)中留言。
