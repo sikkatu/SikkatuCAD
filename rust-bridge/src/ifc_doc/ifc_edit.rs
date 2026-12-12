@@ -447,6 +447,8 @@ pub(crate) const ACTIONS: &[&str] = &[
     "add_system",
     "assign_system",
     "unassign_system",
+    // Stage C12 (ifc_network.rs)
+    "split_run",
 ];
 
 pub(super) fn guid(model: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
@@ -524,8 +526,23 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     match action {
         "set_attr" => set_attr(m, schema, target, &p, &mut t)?,
         "set_prop" => set_prop(m, schema, target, &p, &mut t)?,
-        "move" | "rotate" => place(m, schema, target, action, &p, &mut t)?,
-        "delete" => delete(m, schema, target, &mut t)?,
+        "move" | "rotate" => {
+            // C12.1: with `drag_runs` the pipes and ducts connected to the element follow it
+            let drag = p.get("drag_runs").and_then(|x| x.as_bool()).unwrap_or(false);
+            let before = if drag { super::ifc_network::port_positions(m, schema, target) } else { Vec::new() };
+            place(m, schema, target, action, &p, &mut t)?;
+            if !before.is_empty() {
+                super::ifc_network::drag(m, schema, target, &before, &mut t)?;
+            }
+        }
+        "delete" => {
+            // C12.3: with `heal`, a piece taken out of a run leaves no gap when its neighbours face each other
+            let plan = super::ifc_network::heal_plan(m, schema, target, &p);
+            delete(m, schema, target, &mut t)?;
+            if let Some(plan) = plan {
+                super::ifc_network::heal(m, schema, plan, &mut t)?;
+            }
+        }
         "retype" => retype(m, schema, target, &p, &mut t)?,
         "assign_storey" => assign_storey(m, schema, target, &p, &mut t)?,
         a if super::ifc_author::is_author_action(a) => {
@@ -533,6 +550,7 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
         }
         a if super::ifc_opening::is_opening_action(a) => super::ifc_opening::run(m, schema, a, target, &p, &mut t)?,
         a if super::ifc_mep::is_mep_action(a) => super::ifc_mep::run(m, schema, a, Some(target), &p, &mut t)?,
+        a if super::ifc_network::is_network_action(a) => super::ifc_network::run(m, schema, a, target, &p, &mut t)?,
         _ => return Err(bad(format!("unknown action: {action}"))),
     }
     if action != "delete" && action != "clone" && !t.changed.contains(&tg) && !tg.is_empty() {
@@ -854,13 +872,9 @@ pub(super) fn read_axis3(model: &Model, ax: ifc::EntityId, to_m: f64) -> Result<
         }
     };
     let z = dir(1).and_then(unit).unwrap_or([0.0, 0.0, 1.0]);
-    let mut xr = dir(2)
-        .and_then(unit)
-        .unwrap_or(if (z[2].abs() - 1.0).abs() < 1e-9 || z[2].abs() > 0.999_999 {
-            [1.0, 0.0, 0.0]
-        } else {
-            [0.0, 0.0, 1.0]
-        });
+    // without RefDirection: (1, 0, 0), or (0, 0, 1) when Axis runs along X, as the geometry library reads it (and as
+    // `place` writes it: it leaves RefDirection out when X is (1, 0, 0))
+    let mut xr = dir(2).and_then(unit).unwrap_or(if z[0].abs() > 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] });
     // X = the reference direction made orthogonal to Z; Y = Z x X.
     let k = dot(xr, z);
     xr = [xr[0] - k * z[0], xr[1] - k * z[1], xr[2] - k * z[2]];
@@ -1295,7 +1309,7 @@ fn is_rel(ty: &str) -> bool {
     ty.starts_with("IFCREL")
 }
 
-fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, t: &mut Touched) -> Result<(), ApiErr> {
+pub(super) fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, t: &mut Touched) -> Result<(), ApiErr> {
     if is_a(m, schema, id, "IfcSpatialStructureElement") || is_a(m, schema, id, "IfcProject") {
         return Err(err(
             "not_supported_for_format",

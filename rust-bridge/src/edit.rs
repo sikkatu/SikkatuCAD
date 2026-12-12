@@ -155,6 +155,10 @@ pub struct EditState {
     pub prior: Option<Prior>,
     /// The last replies by `request_id` (C18.4): the id, the request it answered (without the session), the reply.
     replays: std::collections::VecDeque<(String, String, Value)>,
+    /// C12.6: the file lies in a folder that SIKKATU published (`folder.json` with `"source": "sikkatu"`; read once),
+    /// and whether the notice about new elements was given in this session.
+    sikkatu_folder: Option<bool>,
+    sikkatu_noted: bool,
 }
 
 impl Default for EditState {
@@ -171,6 +175,8 @@ impl Default for EditState {
             journal_dropped: 0,
             prior: None,
             replays: std::collections::VecDeque::new(),
+            sikkatu_folder: None,
+            sikkatu_noted: false,
         }
     }
 }
@@ -438,6 +444,9 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
     if check_mep {
         out["checks"] = json!({"mep_check": mep_after(s, mep_before.as_ref())});
     }
+    if sikkatu_notice(s, &edits, true) {
+        out["sikkatu_notice"] = sikkatu_notice_json();
+    }
     if let Some((id, req)) = replay_key {
         s.edit.replays.push_back((id, req, out.clone()));
         while s.edit.replays.len() > MAX_REPLAYS {
@@ -489,6 +498,42 @@ fn cad_batch(
         }
     }
     Ok((touched, results, applied))
+}
+
+/// C12.6: the first edit of a session that makes a new element in a model from SIKKATU (its folder has a
+/// `folder.json` with `"source": "sikkatu"`) says that the element will not go back into the SIKKATU project. The edit
+/// is not refused. `mark` = this edit counts as the one that said it (a dry run says it and does not count).
+fn sikkatu_notice(s: &mut Session, edits: &[Value], mark: bool) -> bool {
+    if s.edit.sikkatu_noted || !matches!(s.doc, Doc::Ifc(_)) {
+        return false;
+    }
+    let makes = edits.iter().any(|e| {
+        e.get("action").and_then(|x| x.as_str()).is_some_and(|a| a.starts_with("add_") || a == "clone" || a == "split_run")
+    });
+    if !makes {
+        return false;
+    }
+    let path = s.path.clone();
+    let from_sikkatu = *s.edit.sikkatu_folder.get_or_insert_with(|| {
+        let Some(dir) = std::path::Path::new(&path).parent().filter(|_| !path.is_empty()) else { return false };
+        std::fs::read(dir.join("folder.json"))
+            .ok()
+            .filter(|b| b.len() < 1 << 20)
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v.get("source").and_then(|x| x.as_str()).map(|x| x.eq_ignore_ascii_case("sikkatu")))
+            .unwrap_or(false)
+    });
+    if from_sikkatu && mark {
+        s.edit.sikkatu_noted = true;
+    }
+    from_sikkatu
+}
+
+fn sikkatu_notice_json() -> Value {
+    json!({
+        "reason": "sikkatu_roundtrip",
+        "msg": "a new element does not go back into the SIKKATU project: SIKKATU reads it as added or unmapped",
+    })
 }
 
 /// `check` of an edit names `name`: `true` (every check), the name, or a list holding it.
@@ -578,6 +623,9 @@ fn dry_run(
         out["checks"] = json!({"mep_check": diff_mep(&after.unwrap_or(Value::Null), mep_before.as_ref())});
     } else if check_mep && matches!(s.doc, Doc::Cad(_)) {
         out["checks"] = json!({"mep_check": {"skipped": "mep_check is for IFC models"}});
+    }
+    if sikkatu_notice(s, edits, false) {
+        out["sikkatu_notice"] = sikkatu_notice_json();
     }
     Ok(out)
 }

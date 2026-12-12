@@ -22,7 +22,13 @@ class IfcEditor(val session: Long) {
         request("edit") {
             if (target != null) put("target", target)
             put("action", action)
-            put("params", params)
+            // C12.1: on the screen the pipes and ducts connected to a moved element follow it
+            val p = if ((action == "move" || action == "rotate") && !params.has("drag_runs")) {
+                JSONObject(params.toString()).put("drag_runs", true)
+            } else {
+                params
+            }
+            put("params", p)
             put("validate", false)
             // the guard against an emptied model (C18.3) is for agents: the person here deletes on purpose and has undo
             put("allow_empty", true)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stage C12: editing networks. -->
+<resources>
+    <!-- stage C12.6: the first new element of a session in a model from SIKKATU -->
+    <string name="ifc_done_sikkatu">Готово: %1$s. Новый элемент не вернётся в проект SIKKATU: SIKKATU прочитает его как добавленный или неизвестный.</string>
+</resources>

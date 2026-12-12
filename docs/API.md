@@ -100,6 +100,14 @@ Many refusals carry more than `code` and `msg`; the codes and HTTP statuses abov
 | `format_read_only` | `not_supported_for_format` | creating ports, systems or the new shapes in an IFC2X3 model | — | — | `new_ifc` |
 | `model_wipe` | `edit_failed` | the edit would leave the model without elements or without storeys (C18.3) | `allow_empty` | `elements_before`, `storeys_before`, `elements_after`, `storeys_after` | — |
 | `bad_request_id` | `bad_args` | `request_id` is not a text of 1..200 characters | `request_id` | — | — |
+| `system_mismatch` | `bad_args` | `connect` or an end of `add_run` joins ports of two different systems | `to`, `from` | `ports`, `kinds`, `flows`, `systems` | — |
+| `port_kind_mismatch` | `bad_args` | a pipe port to a duct port, or two ports that both give (`SOURCE`) or both take (`SINK`) | `to`, `from` | as above | — |
+| `run_follow_failed` | `edit_failed` | a move with `drag_runs` would leave a joint more than 5 mm open | — | `ports`, `gap` | — |
+| `run_too_short` | `edit_failed` | a move with `drag_runs` would turn a segment inside out | — | `segment`, `length` | — |
+| `tee_too_close_to_end` | `edit_failed` | `split_run` nearer to an end of the segment than the leg of the tee | `along` | `along`, `segment_length`, `leg`, `end_port`, `end_port_free` | — |
+| `not_a_segment` | `not_supported_for_format` | `split_run` on something that is not a straight segment with two ports | `target` | — | — |
+| `size_unknown` | `not_supported_for_format` | the size of a segment cannot be read (no sizes in `SKT_Mep` or on its ports) | — | — | — |
+| `branch_along_run` | `bad_args` | `branch_dir` of `split_run` runs along the segment | `branch_dir` | — | — |
 | `request_id_reused` | `bad_args` | the `request_id` was used in this session for another request (C18.4) | `request_id` | — | — |
 
 A refusal inside `edit_batch` keeps its `reason`, `param`, `details` and `fix`, and has `index`, the number of the
@@ -387,15 +395,17 @@ Lengths are metres, world coordinates; `at` is `[x, y]` (the floor of the storey
 | `add_preset` | `preset` (an id of `palette`) and its fields: `at`, `size?` ([x, y, z]: the preset scaled), `elevation?`, `rotation?`, `name?`, `storey?`, `system?`; a run: as `add_run`; `linear`, `stair`: `start`, `end`, `width?`, `height?`; `outline`: `points`, `thickness?` | a ready element with its type (one per preset and size, shared by every element placed from it), its ports and its systems |
 | `add_run` | `path` (`[x, y]` at `elevation` above the floor, or `[x, y, z]`), `profile` (`{circle: d}` or `{rect: [w, h]}`), `kind?` (`pipe`, `duct`, `cable_tray`, `conduit`, `auto`), `class?`, `fitting_class?`, `preset?`, `from?` / `to?` (a free port), `from_element?` / `to_element?` (its nearest free port of the run's kind), `snap?` (metres: an end that close to a free port of the same kind joins it), `slope?` (fall per metre of the flat run: 0.02), `bend_radius?` (of the middle line; 1.5 diameters, or one width), `system?`, `system_type?`, `name?`, `storey?` | straight segments with a bend at every corner (a bend is a triangulated `…Fitting` of PredefinedType BEND), two ports on each, every joint connected, the ends joined to `from` and `to` (up or down first, then along). Reply: `segments`, `fittings`, `length` (metres, the middle line), `elements`, `path`, `start` / `end` (`connected_to` a port, or the `free` port of the run), `run` (the id in `SKT_Mep.Run`) |
 | `add_port` | target = element: `at`, `dir?` (world), `flow?` (`SOURCE`, `SINK`, `SOURCEANDSINK`), `kind?` (`PIPE`, `DUCT`, `CABLE`, `CABLECARRIER` ...), `system_type?`, `diameter?`, `name?` | one more port, nested in the element |
-| `connect` | target = port: `to` (a port of another element), `replace?` | `IfcRelConnectsPorts`; the reply has `gap` (metres between the two) and a `warning` when it is over 5 mm |
+| `connect` | target = port: `to` (a port of another element), `replace?` | `IfcRelConnectsPorts`; the reply has `gap` (metres between the two), a `warning` when it is over 5 mm, `fit` (`match`, `adapter`, `unknown`, see *How two ports go together*) and `adapter_needed` when the sizes differ. A pair that must not be joined is refused (`system_mismatch`, `port_kind_mismatch`) |
 | `disconnect` | target = port | takes its connection away |
 | `add_system` | `name`, `predefined_type?` (`IfcDistributionSystemEnum`: `REFRIGERATION`, `DOMESTICCOLDWATER`, `SEWAGE` ...), `long_name?` | an `IfcDistributionSystem` serving the building |
 | `assign_system`, `unassign_system` | target = system: `elements` (GlobalIds) | in or out of the system |
+| `split_run` | target = a straight segment (`IfcFlowSegment` with two ports): `along` (metres from its start) or `at` (a point, `[x, y]` measured in plan or `[x, y, z]`), `branch_dir?` (world; made square to the segment; default: to the left of it, horizontal), `branch_diameter?` or `branch_profile?` (default: the size of the segment) | stage C12.2: the segment is cut in two and a tee (`JUNCTION`, three ports: `Run in`, `Run out`, `Branch`) goes between the halves; the halves keep the connections, the storey, the systems and the `Run` of the segment. The reply has `tee`, `segments`, `branch_port` (free) and `branch` (the port as `ports` shows it). A tee nearer to an end than its leg is refused (`tee_too_close_to_end`, with the end port in `details`) |
 
 The systems of a new element: `system` names one (a GlobalId), `false` none; without it the element joins, for each
 system type its ports carry, the one system of that type the model has, a new one when it has none, and none when it
 has several (the reply says which in `system_ambiguous`). A port's local Z points out of its element; a run flows along
-its path (the start port of a segment is a `SINK`, the end port a `SOURCE`). Deleting an element deletes its ports and
+its path (the start port of a segment is a `SINK`, the end port a `SOURCE`; turned round when the run starts at a port that
+takes, stage C12.10). Deleting an element deletes its ports and
 their connections; the ports they met stay, free. Nominal sizes are in the property set `SKT_Mep` (`NominalDiameter`,
 `NominalWidth`, `NominalHeight`, `Run`, `Section`): the standard sets (`Pset_DistributionPortTypePipe` ...) are checked
 against the PSD catalogue, which this build does not carry; `ports` reads both.
@@ -406,7 +416,36 @@ against the PSD catalogue, which this build does not carry; `ports` reads both.
 | `ports` | `guid` (an element or a port) | `{element, total, free, ports: [{guid, name, element, at, dir, flow, kind, system_type, diameter, connected_to, connected_element}], systems}` |
 | `trace` | `guid`, `limit?` (5000) | `{start, total, elements: [{guid, class, name, depth}], open_ports, length_by_class, systems, truncated}`: what is reached through connected ports, nearest first |
 | `systems` | `members?` | `{systems: [{guid, class, name, predefined_type, elements, members?}]}` |
+| `port_at` | `x`, `y`, `z` (metres), `tol?` (0.05), `free?` (true) | `{port: {...as in ports...} \| null, distance, tol}`: the port nearest to the point within `tol`, free ports only unless `free: false` (stage C12.4: where a touch starts or ends a run) |
 | `mep_check` | `tol?` (0.005 m) | `{errors, warnings, counts: {gap, open_port, size_mismatch, no_system}, findings: [{kind, severity, ...}]}`: connected ports more than `tol` apart (errors), open ports, connected ports of different sizes, elements with ports in no system |
+
+**Editing a network (stage C12).**
+
+* **The network follows a move** (`move` and `rotate` with `"drag_runs": true`; off by default in the API, on from the
+  app's screen). The connections are read from `IfcRelConnectsPorts`. The shift goes from the moved element through its
+  ports to all of the network connected to it: equipment, bends, tees and transitions are rigid (they take the shift
+  and pass it on through all their ports); a straight segment takes the part of the shift along its axis at the end that
+  got it (it gets longer or shorter) and passes on only the part across it. Where a shift reaches an element by two
+  ways (a ring) the element takes the position that fits both (the parts along the segments are free), at most 8 times
+  per port. A segment that would be shorter than 1 mm is deleted and its neighbours are connected; one that would turn
+  inside out refuses the move (`run_too_short`); a joint left more than 5 mm open refuses it (`run_follow_failed`, the
+  ports in `details`). A refused move changes nothing. The reply has `dragged: {moved, stretched, removed}` and lists the
+  elements that followed in `changed`; one `undo` takes it all back. Slopes stay as they were: a segment only moves
+  across itself or changes length. A segment that is not one extrusion along its own Z (a file of another program)
+  moves as a whole.
+* **`delete` with `"heal": true`** on a piece of a run: when the two ends it leaves face each other on one line and have
+  one size, a straight segment joins them (`heal: {done: true, segment, length}`); otherwise `heal: {done: false, why}`.
+* **How two ports go together** (`connect`, the ends of `add_run`, `mep_check`): `match` (kind, system and size within
+  1 mm), `adapter` (another round size), `incompatible` (a pipe and a duct, two different systems, both `SOURCE` or both
+  `SINK`: `port_kind_mismatch`, `system_mismatch`), `unknown` (a port says no system or no size). `add_run` with
+  `"auto_adapter": true` puts a transition (`IfcPipeFitting` or `IfcDuctFitting` `TRANSITION`, a cone of about 15° a side,
+  at least 50 mm long) between a round end port and a round run of another size (`transitions` in the reply); without it
+  the run is made and `adapter_needed` lists the ends. The run flows away from a port that gives (`SOURCE`) and into one
+  that takes (`SINK`): its ports are turned round when it starts at a `SINK`. `mep_check` adds `system_mismatch` and
+  `port_kind_mismatch` (errors) and `port_size_unknown` (information) for connected ports.
+* **A model from SIKKATU**: the first edit of a session that makes a new element (`add_*`, `clone`, `split_run`) in a
+  file whose folder has a `folder.json` with `"source": "sikkatu"` has `sikkatu_notice: {reason: "sikkatu_roundtrip",
+  msg}`: SIKKATU reads such an element as added or unmapped. The edit is made.
 
 ### View
 

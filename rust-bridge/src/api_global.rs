@@ -329,6 +329,8 @@ pub const API_OPS: &[&str] = &[
     "ports", "trace", "systems", "mep_check", "storeys", "palette", "classes",
     // Stage C18: how an agent works with the API (needs no file)
     "guide",
+    // Stage C12: the port nearest to a touch
+    "port_at",
 ];
 
 /// The memo for an agent (`docs/AGENT.md`), as the operation `guide` returns it.
