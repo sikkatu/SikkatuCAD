@@ -35,9 +35,11 @@ use super::ifc_edit::{
 };
 use super::ifc_palette::{self, Item, Kind, PortSpec};
 use super::ifc_shape::{
-    add, bend_mesh, horizontal_across, lay_out, mul, norm, stair_outline, sub, with_slope, Frame, Ops, Section, UP,
+    add, bend_mesh, frustum_mesh, horizontal_across, lay_out, mul, norm, stair_outline, sub, with_slope, Frame, Ops,
+    Section, UP,
 };
 use super::*;
+use crate::refusal::Refusal;
 
 pub(crate) fn is_mep_action(a: &str) -> bool {
     matches!(
@@ -102,14 +104,33 @@ pub(crate) fn run(
 }
 
 /// Ports, distribution systems and triangulated geometry came with IFC4: an IFC2X3 model is read, not given them.
-fn ifc4_only(schema: &Schema) -> Result<(), ApiErr> {
+pub(super) fn ifc4_only(schema: &Schema) -> Result<(), ApiErr> {
     if schema.name().to_ascii_uppercase().starts_with("IFC2X3") {
-        return Err(err(
+        return Err(Refusal::new(
             "not_supported_for_format",
+            "format_read_only",
             "this action needs an IFC4 model (ports, systems and the new shapes came with IFC4); the file is IFC2X3",
-        ));
+        )
+        .fix(json!({"op": "new_ifc", "name": "Model", "units": "m", "storeys": [{"name": "Level 1", "elevation": 0}]}))
+        .into());
     }
     Ok(())
+}
+
+/// A run that `lay_out` refuses, with the reason and the numbers of the corner (C18.1).
+fn run_refusal(path: &[V3], msg: String) -> ApiErr {
+    let corner = msg.strip_prefix("the run turns back on itself at point ").and_then(|j| j.parse::<usize>().ok());
+    match corner {
+        Some(j) if j >= 1 && j + 1 < path.len() => {
+            let (u, w) = (sub(path[j], path[j - 1]), sub(path[j + 1], path[j]));
+            let c = (super::ifc_edit::dot(u, w) / (norm(u) * norm(w)).max(1e-12)).clamp(-1.0, 1.0);
+            Refusal::bad("run_u_turn", msg)
+                .param("path")
+                .details(json!({"point": j, "at": path[j], "turn_degrees": (c.acos().to_degrees() * 10.0).round() / 10.0, "max_turn_degrees": 175}))
+                .into()
+        }
+        _ => Refusal::bad("run_points", msg).param("path").into(),
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ reading the model
@@ -119,31 +140,31 @@ fn entity_type(m: &Model, id: EntityId) -> String {
 }
 
 /// The value of attribute `name` of `id`, as the release declares it.
-fn attr<'a>(m: &'a Model, schema: &Schema, id: EntityId, name: &str) -> Option<&'a IV> {
+pub(super) fn attr<'a>(m: &'a Model, schema: &Schema, id: EntityId, name: &str) -> Option<&'a IV> {
     let e = m.get(id)?;
     let slot = ifc::attribute_slot(schema, &e.type_name, name).ok()?.index;
     e.attributes.get(slot)
 }
 
-fn attr_enum(m: &Model, schema: &Schema, id: EntityId, name: &str) -> Option<String> {
+pub(super) fn attr_enum(m: &Model, schema: &Schema, id: EntityId, name: &str) -> Option<String> {
     match attr(m, schema, id, name)? {
         IV::Enum(s) => Some(s.to_string()),
         _ => None,
     }
 }
 
-fn attr_ref(m: &Model, schema: &Schema, id: EntityId, name: &str) -> Option<EntityId> {
+pub(super) fn attr_ref(m: &Model, schema: &Schema, id: EntityId, name: &str) -> Option<EntityId> {
     attr(m, schema, id, name).and_then(|v| v.as_ref_id())
 }
 
-fn attr_refs(m: &Model, schema: &Schema, id: EntityId, name: &str) -> Vec<EntityId> {
+pub(super) fn attr_refs(m: &Model, schema: &Schema, id: EntityId, name: &str) -> Vec<EntityId> {
     attr(m, schema, id, name)
         .and_then(|v| v.as_list())
         .map(|l| l.iter().filter_map(|x| x.as_ref_id()).collect())
         .unwrap_or_default()
 }
 
-fn name_of(m: &Model, schema: &Schema, id: EntityId) -> Option<String> {
+pub(super) fn name_of(m: &Model, schema: &Schema, id: EntityId) -> Option<String> {
     ifc::root_identity(m, schema, id)
         .and_then(|w| w.name)
         .map(str::to_string)
@@ -205,8 +226,109 @@ pub(super) fn mate_of(m: &Model, schema: &Schema, port: EntityId) -> Option<(Ent
     None
 }
 
+/// What decides whether two ports go together: kind, flow, system and nominal diameter.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct PortKey<'a> {
+    pub kind: Option<&'a str>,
+    pub flow: Option<&'a str>,
+    pub system: Option<&'a str>,
+    pub diameter: Option<f64>,
+}
+
+impl PortInfo {
+    pub(super) fn key(&self) -> PortKey<'_> {
+        PortKey {
+            kind: self.kind.as_deref(),
+            flow: self.flow.as_deref(),
+            system: self.system_type.as_deref(),
+            diameter: self.diameter,
+        }
+    }
+}
+
+/// How two ports go together (stage C12.10). One judgement for `connect`, the ends of `add_run` and `mep_check`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PortFit {
+    /// Same kind and system, the same size within 1 mm.
+    Match,
+    /// Same kind and system, another size: a transition goes between them.
+    Adapter,
+    /// They must not be joined: the reason (`port_kind_mismatch`, `system_mismatch`).
+    Incompatible(&'static str),
+    /// A port does not say its system or its size: joined, and `mep_check` says `port_size_unknown`.
+    Unknown,
+}
+
+impl PortFit {
+    pub(super) fn word(self) -> &'static str {
+        match self {
+            PortFit::Match => "match",
+            PortFit::Adapter => "adapter",
+            PortFit::Incompatible(_) => "incompatible",
+            PortFit::Unknown => "unknown",
+        }
+    }
+}
+
+/// Sizes within this are the same size (1 mm).
+pub(super) const SIZE_TOL: f64 = 0.001;
+
+/// A value of an enumeration that says something (not `NOTDEFINED`, `USERDEFINED` or empty).
+fn said(v: Option<&str>) -> Option<&str> {
+    v.filter(|x| !matches!(*x, "NOTDEFINED" | "USERDEFINED" | ""))
+}
+
+pub(super) fn port_fit(a: PortKey, b: PortKey) -> PortFit {
+    if let (Some(x), Some(y)) = (said(a.kind), said(b.kind)) {
+        if x != y {
+            return PortFit::Incompatible("port_kind_mismatch"); // a pipe to a duct
+        }
+    }
+    if matches!(a.flow, Some("SOURCE") | Some("SINK")) && a.flow == b.flow {
+        return PortFit::Incompatible("port_kind_mismatch"); // both give or both take
+    }
+    match (said(a.system), said(b.system)) {
+        (Some(x), Some(y)) if x != y => return PortFit::Incompatible("system_mismatch"),
+        (Some(_), Some(_)) => {}
+        _ => return PortFit::Unknown,
+    }
+    match (a.diameter, b.diameter) {
+        (Some(x), Some(y)) if (x - y).abs() <= SIZE_TOL + 1e-9 => PortFit::Match,
+        (Some(_), Some(_)) => PortFit::Adapter,
+        _ => PortFit::Unknown,
+    }
+}
+
+/// The refusal for an incompatible pair, with what each port says.
+fn incompatible(reason: &'static str, param: &str, a: PortKey, b: PortKey, ga: Option<String>, gb: Option<String>) -> ApiErr {
+    let msg = if reason == "system_mismatch" {
+        format!(
+            "the ports belong to different systems ({} and {}): they are not connected",
+            a.system.unwrap_or("?"),
+            b.system.unwrap_or("?")
+        )
+    } else if a.kind.is_some() && b.kind.is_some() && a.kind != b.kind {
+        format!(
+            "a {} port does not connect to a {} port",
+            a.kind.unwrap_or("?").to_ascii_lowercase(),
+            b.kind.unwrap_or("?").to_ascii_lowercase()
+        )
+    } else {
+        format!("both ports are {} (flow): one must give and the other take", a.flow.unwrap_or("?"))
+    };
+    Refusal::bad(reason, msg)
+        .param(param)
+        .details(json!({"ports": [ga, gb], "kinds": [a.kind, b.kind], "flows": [a.flow, b.flow], "systems": [a.system, b.system]}))
+        .into()
+}
+
+/// The length of a transition between two diameters: a cone of about 15° per side, at least 50 mm.
+fn transition_length(d0: f64, d1: f64) -> f64 {
+    (((d0 - d1).abs() / 2.0) / 15f64.to_radians().tan()).max(0.05)
+}
+
 /// A number of a property set of `id`, read straight from the relationships (no cache to keep in step).
-fn prop_real(m: &Model, schema: &Schema, id: EntityId, pset: &str, prop: &str) -> Option<f64> {
+pub(super) fn prop_real(m: &Model, schema: &Schema, id: EntityId, pset: &str, prop: &str) -> Option<f64> {
     for rel in relations_of(m, schema, id, "IfcRelDefinesByProperties", "RelatedObjects").unwrap_or_default() {
         let Some(set) = attr_ref(m, schema, rel, "RelatingPropertyDefinition") else {
             continue;
@@ -280,7 +402,7 @@ pub(super) fn port_info(
     }
 }
 
-fn port_json(m: &Model, schema: &Schema, p: &PortInfo) -> J {
+pub(super) fn port_json(m: &Model, schema: &Schema, p: &PortInfo) -> J {
     let r6 = |x: f64| (x * 1e6).round() / 1e6;
     json!({
         "guid": guid(m, schema, p.id),
@@ -298,7 +420,7 @@ fn port_json(m: &Model, schema: &Schema, p: &PortInfo) -> J {
 }
 
 /// The systems an element is assigned to.
-fn systems_of(m: &Model, schema: &Schema, element: EntityId) -> Vec<EntityId> {
+pub(super) fn systems_of(m: &Model, schema: &Schema, element: EntityId) -> Vec<EntityId> {
     relations_of(m, schema, element, "IfcRelAssignsToGroup", "RelatedObjects")
         .unwrap_or_default()
         .into_iter()
@@ -324,7 +446,7 @@ fn all_systems(m: &Model, schema: &Schema) -> Vec<EntityId> {
 // ------------------------------------------------------------------------------------------------ checking arguments
 
 /// The class as the release spells it, refused unless it is an element that can be made here.
-fn element_class(schema: &Schema, class: &str) -> Result<String, ApiErr> {
+pub(super) fn element_class(schema: &Schema, class: &str) -> Result<String, ApiErr> {
     let e = schema
         .entity(class)
         .ok_or_else(|| bad(format!("{class} is not a class of {}", schema.name())))?;
@@ -358,7 +480,7 @@ pub(super) fn enum_values(schema: &Schema, class: &str, attr: &str) -> Vec<Strin
 }
 
 /// `PredefinedType` checked against the class's enumeration; `USERDEFINED` needs an `object_type`.
-fn predefined(
+pub(super) fn predefined(
     schema: &Schema,
     class: &str,
     value: Option<&str>,
@@ -848,13 +970,13 @@ fn shape_items(o: &mut Ops, shape: &Shape, z0: f64, p: &J) -> Result<(Frame, Opt
 
 // ------------------------------------------------------------------------------------------------ batches
 
-fn batch(m: &mut Model, schema: &'static Schema, ops: &[AuthorOp]) -> Result<Vec<Option<EntityId>>, ApiErr> {
+pub(super) fn batch(m: &mut Model, schema: &'static Schema, ops: &[AuthorOp]) -> Result<Vec<Option<EntityId>>, ApiErr> {
     let seed = ifc::fresh_seed().map_err(|e| err("internal", format!("no random source for the GlobalId: {e}")))?;
     let out = ifc::apply_authoring(m, schema, ops, seed).map_err(|e| err("edit_failed", e.to_string()))?;
     Ok(out.ids)
 }
 
-fn made(ids: &[Option<EntityId>], op: usize) -> Result<EntityId, ApiErr> {
+pub(super) fn made(ids: &[Option<EntityId>], op: usize) -> Result<EntityId, ApiErr> {
     ids.get(op)
         .copied()
         .flatten()
@@ -885,7 +1007,7 @@ fn fill_required_enums(schema: &Schema, class: &str, attrs: &mut Vec<(String, IV
 
 /// A product of `class` in the container of `s`, placed by the op `place_op`.
 #[allow(clippy::too_many_arguments)]
-fn product(
+pub(super) fn product(
     ops: &mut Vec<AuthorOp>,
     schema: &Schema,
     s: &Site,
@@ -916,7 +1038,7 @@ fn product(
 
 /// The ports of `specs` on the product of op `prod` placed by op `place_op`, nested in it with one `IfcRelNests`.
 /// Returns the op of each port.
-fn port_ops(ops: &mut Vec<AuthorOp>, s: &Site, prod: usize, place_op: usize, specs: &[PortSpec]) -> Vec<usize> {
+pub(super) fn port_ops(ops: &mut Vec<AuthorOp>, s: &Site, prod: usize, place_op: usize, specs: &[PortSpec]) -> Vec<usize> {
     let mut out = Vec::new();
     for sp in specs {
         let z = super::ifc_edit::unit(sp.dir).unwrap_or(UP);
@@ -956,7 +1078,7 @@ fn port_ops(ops: &mut Vec<AuthorOp>, s: &Site, prod: usize, place_op: usize, spe
 }
 
 /// Property values for `id`: `(set, name, json, type)`; written in one call.
-fn write_props(
+pub(super) fn write_props(
     m: &mut Model,
     schema: &Schema,
     items: Vec<(EntityId, String, String, J, Option<&str>)>,
@@ -986,7 +1108,7 @@ fn write_props(
 pub(super) const MEP_SET: &str = "SKT_Mep";
 
 /// The nominal size of each new port (model length units).
-fn port_size_props(
+pub(super) fn port_size_props(
     ids: &[EntityId],
     specs: &[PortSpec],
     to_m: f64,
@@ -1517,7 +1639,7 @@ fn add_port(m: &mut Model, schema: &'static Schema, element: EntityId, p: &J, t:
     Ok(())
 }
 
-fn check_port(m: &Model, schema: &Schema, id: EntityId, what: &str) -> Result<(), ApiErr> {
+pub(super) fn check_port(m: &Model, schema: &Schema, id: EntityId, what: &str) -> Result<(), ApiErr> {
     if is_a(m, schema, id, "IfcPort") {
         Ok(())
     } else {
@@ -1529,7 +1651,7 @@ fn check_port(m: &Model, schema: &Schema, id: EntityId, what: &str) -> Result<()
 }
 
 /// `IfcRelConnectsPorts` from `a` to `b`, written into `ops` (the ports may be ops of the same batch).
-fn connect_op(ops: &mut Vec<AuthorOp>, a: IV, b: IV) {
+pub(super) fn connect_op(ops: &mut Vec<AuthorOp>, a: IV, b: IV) {
     ops.push(AuthorOp::Create {
         type_name: "IfcRelConnectsPorts".into(),
         attributes: named(&[("RelatingPort", a), ("RelatedPort", b)]),
@@ -1548,14 +1670,30 @@ fn connect(m: &mut Model, schema: &'static Schema, a: EntityId, p: &J, t: &mut T
         return Err(bad("a port is connected to a port of another element"));
     }
     let replace = p.get("replace").and_then(|x| x.as_bool()).unwrap_or(false);
+    let fit = {
+        let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
+        let (ia, ib) = (port_info(m, schema, &units, a), port_info(m, schema, &units, b));
+        let fit = port_fit(ia.key(), ib.key());
+        if let PortFit::Incompatible(reason) = fit {
+            return Err(incompatible(reason, "to", ia.key(), ib.key(), guid(m, schema, a), guid(m, schema, b)));
+        }
+        fit
+    };
     for x in [a, b] {
         if let Some((mate, rel)) = mate_of(m, schema, x) {
             if !replace {
-                return Err(bad(format!(
-                    "port {} is connected to {} already (pass \"replace\": true, or disconnect it first)",
-                    guid(m, schema, x).unwrap_or_default(),
-                    guid(m, schema, mate).unwrap_or_default()
-                )));
+                let (gx, gm) = (guid(m, schema, x).unwrap_or_default(), guid(m, schema, mate).unwrap_or_default());
+                let mut again = p.clone();
+                again["replace"] = json!(true);
+                return Err(Refusal::bad(
+                    "port_taken",
+                    format!("port {gx} is connected to {gm} already (pass \"replace\": true, or disconnect it first)"),
+                )
+                .param("to")
+                .details(json!({"port": gx, "connected_to": gm}))
+                .fix(json!({"op": "edit", "action": "connect", "target": guid(m, schema, a), "params": again}))
+                .fix(json!({"op": "edit", "action": "disconnect", "target": gx}))
+                .into());
             }
             let mut gone = Vec::new();
             cascade_remove(m, schema, rel, &mut gone)?;
@@ -1572,6 +1710,13 @@ fn connect(m: &mut Model, schema: &'static Schema, a: EntityId, p: &J, t: &mut T
     let (pa, pb) = (port_info(m, schema, &units, a), port_info(m, schema, &units, b));
     let gap = norm(sub(pa.at, pb.at));
     t.info.insert("gap".into(), json!((gap * 1e6).round() / 1e6));
+    t.info.insert("fit".into(), json!(fit.word()));
+    if fit == PortFit::Adapter {
+        t.info.insert(
+            "adapter_needed".into(),
+            json!({"diameters": [pa.diameter, pb.diameter], "hint": "a transition between the two sizes: add_run with auto_adapter"}),
+        );
+    }
     if gap > GAP_TOL {
         t.info.insert(
             "warning".into(),
@@ -1666,7 +1811,7 @@ fn make_system(
 }
 
 /// Put `elements` into (or out of) the system `sys`.
-fn set_membership(
+pub(super) fn set_membership(
     m: &mut Model,
     schema: &'static Schema,
     sys: EntityId,
@@ -2012,7 +2157,10 @@ fn add_run(
                 check_port(m, schema, id, &format!("\"{key}\""))?;
                 let info = port_info(m, schema, &units, id);
                 if info.mate.is_some() {
-                    return Err(bad(format!("\"{key}\": that port is connected already")));
+                    return Err(Refusal::bad("port_taken", format!("\"{key}\": that port is connected already"))
+                        .param(key)
+                        .fix(json!({"op": "edit", "action": "disconnect", "target": g}))
+                        .into());
                 }
                 Ok(Some(info))
             }
@@ -2087,6 +2235,52 @@ fn add_run(
             .filter(|x| from.as_ref().is_none_or(|f| f.id != x.id));
         }
     }
+    // C12.10: the run flows away from a port that gives (SOURCE) and into one that takes (SINK); each end is judged
+    // against the port it joins, and a different round size gets a transition (auto_adapter) or a warning
+    let reversed = from.as_ref().is_some_and(|f| f.flow.as_deref() == Some("SINK"))
+        || (from.as_ref().is_none_or(|f| f.flow.as_deref() != Some("SOURCE"))
+            && to.as_ref().is_some_and(|e| e.flow.as_deref() == Some("SOURCE")));
+    let (start_flow, end_flow) = if reversed { ("SOURCE", "SINK") } else { ("SINK", "SOURCE") };
+    let run_d = match section {
+        Section::Circle(d) => Some(d),
+        Section::Rect(..) => None,
+    };
+    let auto_adapter = p.get("auto_adapter").and_then(|x| x.as_bool()).unwrap_or(false);
+    let own = |flow: &'static str| PortKey {
+        kind: Some(port_kind.as_str()),
+        flow: Some(flow),
+        system: sys_type.as_deref(),
+        diameter: run_d,
+    };
+    // per end: (port diameter, transition length) of a transition to put in
+    let mut adapters: [Option<(f64, f64)>; 2] = [None, None];
+    let mut adapter_needed: Vec<J> = Vec::new();
+    for (i, (end, flow, key)) in [(&from, start_flow, "from"), (&to, end_flow, "to")].into_iter().enumerate() {
+        let Some(e) = end else { continue };
+        match port_fit(e.key(), own(flow)) {
+            PortFit::Incompatible(reason) => {
+                return Err(incompatible(reason, key, e.key(), own(flow), guid(m, schema, e.id), None));
+            }
+            PortFit::Adapter => {
+                let (pd, rd) = (e.diameter.unwrap_or(0.0), run_d.unwrap_or(0.0));
+                if auto_adapter {
+                    adapters[i] = Some((pd, transition_length(pd, rd)));
+                } else {
+                    adapter_needed.push(json!({"end": key, "port": guid(m, schema, e.id), "diameters": [pd, rd]}));
+                }
+            }
+            PortFit::Match | PortFit::Unknown => {}
+        }
+    }
+    // with a transition the run itself starts (ends) where the transition meets it, out along the port
+    let start_at = from.as_ref().map(|f| match adapters[0] {
+        Some((_, lt)) => add(f.at, mul(f.dir, lt)),
+        None => f.at,
+    });
+    let end_at = to.as_ref().map(|e| match adapters[1] {
+        Some((_, lt)) => add(e.at, mul(e.dir, lt)),
+        None => e.at,
+    });
     // a snapped end replaces the point it was found at; a named one goes before (after) the points
     if let Some(f) = &from {
         if snap > 0.0
@@ -2097,12 +2291,13 @@ fn add_run(
             path.remove(0);
         }
         // up or down to the height of the next point first, then along: pipes leave a port straight
+        let a0 = start_at.unwrap_or(f.at);
         if let Some(next) = path.first() {
-            if (next[2] - f.at[2]).abs() > 1e-4 && (next[0] - f.at[0]).hypot(next[1] - f.at[1]) > 1e-4 {
-                path.insert(0, [f.at[0], f.at[1], next[2]]);
+            if (next[2] - a0[2]).abs() > 1e-4 && (next[0] - a0[0]).hypot(next[1] - a0[1]) > 1e-4 {
+                path.insert(0, [a0[0], a0[1], next[2]]);
             }
         }
-        path.insert(0, f.at);
+        path.insert(0, a0);
     }
     if let Some(e) = &to {
         if snap > 0.0
@@ -2112,12 +2307,13 @@ fn add_run(
         {
             path.pop();
         }
+        let b0 = end_at.unwrap_or(e.at);
         if let Some(prev) = path.last() {
-            if (prev[2] - e.at[2]).abs() > 1e-4 && (prev[0] - e.at[0]).hypot(prev[1] - e.at[1]) > 1e-4 {
-                path.push([e.at[0], e.at[1], prev[2]]);
+            if (prev[2] - b0[2]).abs() > 1e-4 && (prev[0] - b0[0]).hypot(prev[1] - b0[1]) > 1e-4 {
+                path.push([b0[0], b0[1], prev[2]]);
             }
         }
-        path.push(e.at);
+        path.push(b0);
     }
     if path.len() < 2 {
         return Err(bad(
@@ -2125,7 +2321,7 @@ fn add_run(
         ));
     }
     let path = with_slope(&path, slope);
-    let layout = lay_out(&path, section, bend_radius).map_err(bad)?;
+    let layout = lay_out(&path, section, bend_radius).map_err(|msg| run_refusal(&path, msg))?;
     if layout.pieces.len() + layout.bends.len() > 2_000 {
         return Err(bad("the run would have more than 2000 pieces"));
     }
@@ -2185,8 +2381,8 @@ fn add_run(
             }
             .body(s.context, &items, prod);
             let specs = [
-                spec("Start", [0.0; 3], [0.0, 0.0, -1.0], "SINK"),
-                spec("End", [0.0, 0.0, len], UP, "SOURCE"),
+                spec("Start", [0.0; 3], [0.0, 0.0, -1.0], start_flow),
+                spec("End", [0.0, 0.0, len], UP, end_flow),
             ];
             let ports = port_ops(&mut ops, &s, prod, pl, &specs);
             port_specs.extend(specs);
@@ -2219,12 +2415,42 @@ fn add_run(
             .body(s.context, &items, prod);
             let end = f.to_local(b.t2);
             let specs = [
-                spec("Start", [0.0; 3], [0.0, 0.0, -1.0], "SINK"),
-                spec("End", end, f.dir_to_local(b.u_out), "SOURCE"),
+                spec("Start", [0.0; 3], [0.0, 0.0, -1.0], start_flow),
+                spec("End", end, f.dir_to_local(b.u_out), end_flow),
             ];
             let ports = port_ops(&mut ops, &s, prod, pl, &specs);
             port_specs.extend(specs);
             parts.push((prod, true, [ports[0], ports[1]]));
+        }
+    }
+    // the transitions (C12.10): a cone from the size of the port to the size of the run, between them
+    let trans_pt = predefined(schema, &fit_class, Some("TRANSITION"), None).ok().flatten();
+    for (i, end) in [(0usize, &from), (1usize, &to)] {
+        let (Some(e), Some((pd, lt))) = (end, adapters[i]) else { continue };
+        let rd = run_d.unwrap_or(pd);
+        // from the port outwards: at the start of the run the port end is the start of the transition
+        let (o, z, d0, d1) = if i == 0 { (e.at, e.dir, pd, rd) } else { (add(e.at, mul(e.dir, lt)), mul(e.dir, -1.0), rd, pd) };
+        let f = Frame::new(o, z, horizontal_across(z));
+        let pl = placement(&mut ops, &s, f.o, f.x, f.z, s.placement)?;
+        let label = format!("{base_name} transition {:.0}/{:.0}", d0 * 1000.0, d1 * 1000.0);
+        let prod = product(&mut ops, schema, &s, &fit_class, &label, trans_pt.as_deref(), None, pl);
+        let (v, tri) = frustum_mesh(d0, d1, lt);
+        let items = vec![Ops { ops: &mut ops, to_m: s.to_m }.mesh(&v, &tri, true)];
+        Ops { ops: &mut ops, to_m: s.to_m }.body(s.context, &items, prod);
+        let mut specs = [
+            spec("Start", [0.0; 3], [0.0, 0.0, -1.0], start_flow),
+            spec("End", [0.0, 0.0, lt], UP, end_flow),
+        ];
+        specs[0].diameter = Some(d0);
+        specs[1].diameter = Some(d1);
+        let ports = port_ops(&mut ops, &s, prod, pl, &specs);
+        let part = (prod, true, [ports[0], ports[1]]);
+        if i == 0 {
+            parts.insert(0, part);
+            port_specs.splice(0..0, specs);
+        } else {
+            parts.push(part);
+            port_specs.extend(specs);
         }
     }
     for w in parts.windows(2) {
@@ -2304,6 +2530,13 @@ fn add_run(
     t.info
         .insert("length".into(), json!((layout.length() * 1000.0).round() / 1000.0));
     t.info.insert("run".into(), json!(run_id));
+    let transitions = adapters.iter().filter(|a| a.is_some()).count();
+    if transitions > 0 {
+        t.info.insert("transitions".into(), json!(transitions));
+    }
+    if !adapter_needed.is_empty() {
+        t.info.insert("adapter_needed".into(), json!(adapter_needed));
+    }
     let r6 = |x: f64| (x * 1e6).round() / 1e6;
     t.info.insert(
         "path".into(),
@@ -2530,6 +2763,24 @@ pub(super) fn op_mep_check(m: &Model, schema: &Schema, tol: f64) -> Result<J, Ap
                         &mut findings,
                     );
                 }
+                // C12.10: the same judgement as connect and add_run
+                match port_fit(a.key(), b.key()) {
+                    PortFit::Incompatible(reason) => note(
+                        reason,
+                        "error",
+                        json!({"ports": [guid(m, schema, port), guid(m, schema, mate)], "kinds": [a.kind, b.kind],
+                            "flows": [a.flow, b.flow], "systems": [a.system_type, b.system_type]}),
+                        &mut findings,
+                    ),
+                    PortFit::Unknown => note(
+                        "port_size_unknown",
+                        "info",
+                        json!({"ports": [guid(m, schema, port), guid(m, schema, mate)], "diameters": [a.diameter, b.diameter],
+                            "systems": [a.system_type, b.system_type]}),
+                        &mut findings,
+                    ),
+                    PortFit::Match | PortFit::Adapter => {}
+                }
                 if let (Some(da), Some(db)) = (a.diameter, b.diameter) {
                     if (da - db).abs() > 1e-4 {
                         note(
@@ -2560,10 +2811,12 @@ pub(super) fn op_mep_check(m: &Model, schema: &Schema, tol: f64) -> Result<J, Ap
         }
     }
     let errors = findings.iter().filter(|f| f["severity"] == "error").count();
+    let error_count: usize =
+        ["gap", "system_mismatch", "port_kind_mismatch"].iter().map(|k| counts.get(k).copied().unwrap_or(0)).sum();
     Ok(json!({
         "tol": tol,
         "counts": counts,
-        "errors": counts.get("gap").copied().unwrap_or(0),
+        "errors": error_count,
         "warnings": counts.get("open_port").copied().unwrap_or(0) + counts.get("size_mismatch").copied().unwrap_or(0),
         "findings": findings,
         "findings_shown": findings.len(),

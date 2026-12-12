@@ -26,6 +26,7 @@ use super::ifc_edit::{
     apply_pt, bad, find_guid, guid, invert, is_a, leave_list, lin, num, place, relations_of, slot_of, text, Touched, IV, V3,
 };
 use super::*;
+use crate::refusal::Refusal;
 
 /// What an element needs to be made: where it goes, in which frame, and in which representation context.
 pub(super) struct Site {
@@ -63,8 +64,8 @@ pub(crate) fn needs_no_target(a: &str) -> bool {
 pub(super) fn pos_num(p: &J, key: &str) -> Result<f64, ApiErr> {
     match num(p, key)? {
         Some(x) if x > 0.0 => Ok(x),
-        Some(_) => Err(bad(format!("\"{key}\" must be greater than zero"))),
-        None => Err(bad(format!("params need \"{key}\" (metres)"))),
+        Some(_) => Err(Refusal::bad("param_not_positive", format!("\"{key}\" must be greater than zero")).param(key).into()),
+        None => Err(Refusal::bad("param_missing", format!("params need \"{key}\" (metres)")).param(key).into()),
     }
 }
 
@@ -597,6 +598,7 @@ fn add_opening(
     if thick <= 0.0 {
         return Err(bad("\"depth\" must be greater than zero"));
     }
+    super::ifc_opening::check_new_opening(m, schema, wall, action, p, at, w, sill, h)?;
     let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
     let to_m = units.length_to_metres;
     let container = m

@@ -594,9 +594,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             // The windows and doors that a deleted wall leaves without a wall (`orphaned_fillings`).
             var orphans = 0
             var newGuid: String? = null // the element an edit made (a copy, a wall ...): it is selected, so the person sees it
+            var sikkatuNotice = false // C12.6: the first new element in a model from SIKKATU does not go back into it
             val outcome = block(ed).mapCatching { reply ->
                 lastRev = reply.optLong("rev", lastRev)
                 orphans = reply.optJSONArray("orphaned_fillings")?.length() ?: 0
+                sikkatuNotice = reply.has("sikkatu_notice")
                 newGuid = reply.optString("new_guid").ifEmpty { null }
                 Viewer3dLoader.load(session, viewFilter).getOrThrow() to (reply.optJSONArray("warnings")?.length() ?: 0)
             }
@@ -610,6 +612,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     newGuid?.let { g -> model.mesh.idOf(g)?.let { select(it) } }
                     showBanner(
                         when {
+                            sikkatuNotice -> getString(R.string.ifc_done_sikkatu, label)
                             orphans > 0 -> getString(R.string.ifc_done_orphans, label, orphans)
                             notes > 0 -> getString(R.string.ifc_done_notes, label)
                             else -> getString(R.string.ed_done, label)

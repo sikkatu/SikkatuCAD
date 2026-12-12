@@ -32,6 +32,7 @@ pub(crate) mod ifc_opening;
 pub(crate) mod ifc_text;
 // Stage C10: elements of any class, types, ports, systems, runs; the palette; a model from nothing
 pub(crate) mod ifc_mep;
+pub(crate) mod ifc_network;
 pub(crate) mod ifc_new;
 pub(crate) mod ifc_palette;
 pub(crate) mod ifc_shape;
@@ -239,6 +240,7 @@ impl IfcDoc {
             }
             "systems" => Ok(ifc_mep::op_systems(&self.model, self.schema, v.get("members").and_then(|x| x.as_bool()).unwrap_or(false))),
             "storeys" => ifc_mep::op_storeys(&self.model, self.schema),
+            "port_at" => ifc_network::op_port_at(&self.model, self.schema, &v),
             "mep_check" => {
                 let tol = v.get("tol").and_then(|x| x.as_f64()).filter(|x| x.is_finite() && *x >= 0.0).unwrap_or(ifc_mep::GAP_TOL);
                 ifc_mep::op_mep_check(&self.model, self.schema, tol)

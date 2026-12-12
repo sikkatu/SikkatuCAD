@@ -18,6 +18,7 @@ use ifc::{DeclaredType, Entity, Guid, Inverse, SimpleType};
 use serde_json::{json, Map, Value as J};
 
 use super::*;
+use crate::refusal::Refusal;
 
 pub(super) type IV = ifc::Value;
 
@@ -48,6 +49,7 @@ impl Touched {
 }
 
 /// The findings of one validation run, to tell the new ones from the old ones after an edit.
+#[derive(Clone)]
 pub(crate) struct Findings {
     pub errors: usize,
     pub warnings: usize,
@@ -91,7 +93,59 @@ pub(crate) fn edit_failed(index: usize, cause: &ApiErr) -> ApiErr {
 
 // ------------------------------------------------------------------------------------------------ running
 
+/// What a dry run (C18.2) puts back: the model as it was, with its revision (so the undo history still describes it),
+/// and the caches built for it.
+pub(crate) struct Kept {
+    model: Model,
+    props: OnceLock<ResolvedProperties>,
+    quants: OnceLock<ResolvedQuantities>,
+    meshes: OnceLock<(MeshRun, u128)>,
+    render: OnceLock<RenderScene>,
+    render_net: OnceLock<(RenderScene, usize, usize, u128)>,
+}
+
+/// Elements (`IfcElement` but not openings and other feature elements) and storeys of a model: what an edit must not
+/// take down to none (C18.3).
+fn elements_and_storeys(m: &Model, schema: &Schema) -> (usize, usize) {
+    let mut elements = 0;
+    for class in schema.subtypes("IfcElement") {
+        if schema.entity(class).is_some_and(|e| !e.abstract_) && !schema.is_a(class, "IfcFeatureElement") {
+            elements += m.ids_of_type(&class.to_ascii_uppercase()).len();
+        }
+    }
+    (elements, m.ids_of_type("IFCBUILDINGSTOREY").len())
+}
+
 impl IfcDoc {
+    /// Before a dry run: a copy of the model and the caches of the model as it is.
+    pub(crate) fn keep(&mut self) -> Kept {
+        Kept {
+            model: self.model.clone(),
+            props: std::mem::take(&mut self.props),
+            quants: std::mem::take(&mut self.quants),
+            meshes: std::mem::take(&mut self.meshes),
+            render: std::mem::take(&mut self.render),
+            render_net: std::mem::take(&mut self.render_net),
+        }
+    }
+
+    /// After a dry run: the model and its caches as they were before it.
+    pub(crate) fn put_back(&mut self, k: Kept) {
+        self.model = k.model;
+        self.guid_index = GlobalIdIndex::build(&self.model, self.schema);
+        self.tree = SpatialTree::build(&self.model);
+        self.props = k.props;
+        self.quants = k.quants;
+        self.meshes = k.meshes;
+        self.render = k.render;
+        self.render_net = k.render_net;
+    }
+
+    /// `mep_check` of the model as it is (for `check` of an edit).
+    pub(crate) fn mep_check_now(&self) -> Option<J> {
+        super::ifc_mep::op_mep_check(&self.model, self.schema, super::ifc_mep::GAP_TOL).ok()
+    }
+
     /// Rebuild what depends on the model after it changed (GlobalId index, spatial tree, every cache).
     pub(crate) fn refresh(&mut self) {
         self.guid_index = GlobalIdIndex::build(&self.model, self.schema);
@@ -159,6 +213,7 @@ impl IfcDoc {
         batch: bool,
         atomic: bool,
         validate: bool,
+        allow_empty: bool,
         baseline: &mut Option<Findings>,
         history: &mut ifc::History,
     ) -> Result<IfcDone, ApiErr> {
@@ -178,6 +233,7 @@ impl IfcDoc {
             *baseline = None;
         }
         let schema = self.schema;
+        let counts_before = elements_and_storeys(&self.model, schema);
         let mut touched = Touched::default();
         let mut results: Vec<J> = Vec::new();
         let mut applied = 0usize;
@@ -210,7 +266,7 @@ impl IfcDoc {
                         }
                         results.push(json!({
                             "ok": false, "action": e["action"], "target": e["target"],
-                            "error": {"code": cause.0, "msg": cause.1},
+                            "error": crate::refusal::error_json(&cause.0, &cause.1),
                         }));
                     }
                 }
@@ -230,6 +286,27 @@ impl IfcDoc {
         if let Some((i, cause)) = failure {
             drop_step(self, history);
             return Err(if batch { edit_failed(i, &cause) } else { cause });
+        }
+        // C18.3: an edit that leaves the model without elements or without storeys is refused unless asked for
+        let counts_after = elements_and_storeys(&self.model, schema);
+        let wiped = (counts_before.0 > 0 && counts_after.0 == 0) || (counts_before.1 > 0 && counts_after.1 == 0);
+        if pushed && wiped && !allow_empty {
+            drop_step(self, history);
+            let (what, before) = if counts_after.0 == 0 && counts_before.0 > 0 {
+                ("elements", counts_before.0)
+            } else {
+                ("storeys", counts_before.1)
+            };
+            let msg = if what == "elements" {
+                format!("the edit would leave the model without elements ({before} before it): pass \"allow_empty\": true to do it, or start a new model with new_ifc")
+            } else {
+                format!("the edit would leave the model without storeys ({before} before it): pass \"allow_empty\": true to do it, or start a new model with new_ifc")
+            };
+            return Err(crate::refusal::Refusal::new("edit_failed", "model_wipe", msg)
+                .param("allow_empty")
+                .details(json!({"elements_before": counts_before.0, "storeys_before": counts_before.1,
+                    "elements_after": counts_after.0, "storeys_after": counts_after.1}))
+                .into());
         }
         self.refresh();
         if !pushed {
@@ -370,6 +447,8 @@ pub(crate) const ACTIONS: &[&str] = &[
     "add_system",
     "assign_system",
     "unassign_system",
+    // Stage C12 (ifc_network.rs)
+    "split_run",
 ];
 
 pub(super) fn guid(model: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
@@ -390,23 +469,26 @@ pub(super) fn num(p: &J, key: &str) -> Result<Option<f64>, ApiErr> {
         None | Some(J::Null) => Ok(None),
         Some(v) => match v.as_f64() {
             Some(x) if x.is_finite() => Ok(Some(x)),
-            _ => Err(bad(format!("\"{key}\" must be a finite number"))),
+            _ => Err(Refusal::bad("param_not_number", format!("\"{key}\" must be a finite number")).param(key).into()),
         },
     }
 }
 
 pub(super) fn text<'a>(p: &'a J, key: &str) -> Result<&'a str, ApiErr> {
-    p.get(key)
-        .and_then(|x| x.as_str())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| bad(format!("params need \"{key}\" (non-empty text)")))
+    p.get(key).and_then(|x| x.as_str()).filter(|s| !s.is_empty()).ok_or_else(|| {
+        Refusal::bad("param_missing", format!("params need \"{key}\" (non-empty text)")).param(key).into()
+    })
 }
 
 /// The entity a GlobalId names (one only).
 pub(super) fn find_guid(model: &Model, text: &str) -> Result<ifc::EntityId, ApiErr> {
-    let g = Guid::parse(text).ok_or_else(|| bad(format!("{text} is not a GlobalId")))?;
+    let g = Guid::parse(text)
+        .ok_or_else(|| ApiErr::from(Refusal::bad("not_a_guid", format!("{text} is not a GlobalId"))))?;
     match model.global_id_candidates(&g) {
-        [] => Err(err("not_found", format!("no entity with guid {text}"))),
+        [] => Err(Refusal::new("not_found", "target_not_found", format!("no entity with guid {text}"))
+            .details(json!({"guid": text}))
+            .fix(json!({"op": "find", "selector": "IfcElement", "limit": 50}))
+            .into()),
         [one] => Ok(*one),
         many => Err(bad(format!("guid {text} is not unique ({} entities)", many.len()))),
     }
@@ -444,8 +526,23 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     match action {
         "set_attr" => set_attr(m, schema, target, &p, &mut t)?,
         "set_prop" => set_prop(m, schema, target, &p, &mut t)?,
-        "move" | "rotate" => place(m, schema, target, action, &p, &mut t)?,
-        "delete" => delete(m, schema, target, &mut t)?,
+        "move" | "rotate" => {
+            // C12.1: with `drag_runs` the pipes and ducts connected to the element follow it
+            let drag = p.get("drag_runs").and_then(|x| x.as_bool()).unwrap_or(false);
+            let before = if drag { super::ifc_network::port_positions(m, schema, target) } else { Vec::new() };
+            place(m, schema, target, action, &p, &mut t)?;
+            if !before.is_empty() {
+                super::ifc_network::drag(m, schema, target, &before, &mut t)?;
+            }
+        }
+        "delete" => {
+            // C12.3: with `heal`, a piece taken out of a run leaves no gap when its neighbours face each other
+            let plan = super::ifc_network::heal_plan(m, schema, target, &p);
+            delete(m, schema, target, &mut t)?;
+            if let Some(plan) = plan {
+                super::ifc_network::heal(m, schema, plan, &mut t)?;
+            }
+        }
         "retype" => retype(m, schema, target, &p, &mut t)?,
         "assign_storey" => assign_storey(m, schema, target, &p, &mut t)?,
         a if super::ifc_author::is_author_action(a) => {
@@ -453,6 +550,7 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
         }
         a if super::ifc_opening::is_opening_action(a) => super::ifc_opening::run(m, schema, a, target, &p, &mut t)?,
         a if super::ifc_mep::is_mep_action(a) => super::ifc_mep::run(m, schema, a, Some(target), &p, &mut t)?,
+        a if super::ifc_network::is_network_action(a) => super::ifc_network::run(m, schema, a, target, &p, &mut t)?,
         _ => return Err(bad(format!("unknown action: {action}"))),
     }
     if action != "delete" && action != "clone" && !t.changed.contains(&tg) && !tg.is_empty() {
@@ -627,7 +725,7 @@ fn set_prop_batch(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched
         };
         match read() {
             Ok((edit, g)) => todo.push((i, edit, g)),
-            Err(e) => failed.push(json!({"index": i, "msg": e.1})),
+            Err(e) => failed.push(json!({"index": i, "msg": crate::refusal::text(&e.1)})),
         }
     }
     let seed = ifc::fresh_seed().map_err(|e| err("internal", format!("no random source for a GlobalId: {e}")))?;
@@ -774,13 +872,9 @@ pub(super) fn read_axis3(model: &Model, ax: ifc::EntityId, to_m: f64) -> Result<
         }
     };
     let z = dir(1).and_then(unit).unwrap_or([0.0, 0.0, 1.0]);
-    let mut xr = dir(2)
-        .and_then(unit)
-        .unwrap_or(if (z[2].abs() - 1.0).abs() < 1e-9 || z[2].abs() > 0.999_999 {
-            [1.0, 0.0, 0.0]
-        } else {
-            [0.0, 0.0, 1.0]
-        });
+    // without RefDirection: (1, 0, 0), or (0, 0, 1) when Axis runs along X, as the geometry library reads it (and as
+    // `place` writes it: it leaves RefDirection out when X is (1, 0, 0))
+    let mut xr = dir(2).and_then(unit).unwrap_or(if z[0].abs() > 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] });
     // X = the reference direction made orthogonal to Z; Y = Z x X.
     let k = dot(xr, z);
     xr = [xr[0] - k * z[0], xr[1] - k * z[1], xr[2] - k * z[2]];
@@ -1215,7 +1309,7 @@ fn is_rel(ty: &str) -> bool {
     ty.starts_with("IFCREL")
 }
 
-fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, t: &mut Touched) -> Result<(), ApiErr> {
+pub(super) fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, t: &mut Touched) -> Result<(), ApiErr> {
     if is_a(m, schema, id, "IfcSpatialStructureElement") || is_a(m, schema, id, "IfcProject") {
         return Err(err(
             "not_supported_for_format",

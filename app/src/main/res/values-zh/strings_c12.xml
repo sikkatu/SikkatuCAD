@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stage C12: editing networks. -->
+<resources>
+    <!-- stage C12.6: the first new element of a session in a model from SIKKATU -->
+    <string name="ifc_done_sikkatu">完成：%1$s。新构件不会回到 SIKKATU 项目中：SIKKATU 会把它读作新增或未映射的构件。</string>
+</resources>

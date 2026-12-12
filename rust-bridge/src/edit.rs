@@ -32,6 +32,10 @@ pub const MAX_BATCH: usize = 1000;
 pub const MAX_JOURNAL: usize = 10_000;
 /// The largest passport read back when a file is opened (a journal of `MAX_JOURNAL` records is a few megabytes).
 const MAX_PASSPORT_BYTES: u64 = 32 << 20;
+/// Replies of `edit` and `edit_batch` kept per session for a repeated `request_id` (C18.4).
+pub const MAX_REPLAYS: usize = 100;
+/// The longest `request_id`.
+const MAX_REQUEST_ID: usize = 200;
 
 fn err(code: &str, msg: impl Into<String>) -> ApiErr {
     (code.to_string(), msg.into())
@@ -149,6 +153,12 @@ pub struct EditState {
     pub journal_dropped: usize,
     /// The chain of edits behind the file this session opened (the passport next to it), if there is one.
     pub prior: Option<Prior>,
+    /// The last replies by `request_id` (C18.4): the id, the request it answered (without the session), the reply.
+    replays: std::collections::VecDeque<(String, String, Value)>,
+    /// C12.6: the file lies in a folder that SIKKATU published (`folder.json` with `"source": "sikkatu"`; read once),
+    /// and whether the notice about new elements was given in this session.
+    sikkatu_folder: Option<bool>,
+    sikkatu_noted: bool,
 }
 
 impl Default for EditState {
@@ -164,6 +174,9 @@ impl Default for EditState {
             journal_undone: Vec::new(),
             journal_dropped: 0,
             prior: None,
+            replays: std::collections::VecDeque::new(),
+            sikkatu_folder: None,
+            sikkatu_noted: false,
         }
     }
 }
@@ -266,6 +279,49 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
     }
     let atomic = v.get("atomic").and_then(|x| x.as_bool()).unwrap_or(batch);
     let validate = v.get("validate").and_then(|x| x.as_bool()).unwrap_or(true);
+    let flag = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
+    let (dry, allow_empty) = (flag("dry_run"), flag("allow_empty"));
+    let check_mep = wants_check(v, "mep_check");
+    // C18.4: the same request_id in the same session answers what it answered, and does not edit again
+    let replay_key = match v.get("request_id") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(id)) if !id.is_empty() && id.len() <= MAX_REQUEST_ID => {
+            let mut req = v.clone();
+            if let Some(o) = req.as_object_mut() {
+                for k in ["session", "file", "path", "request_id"] {
+                    o.remove(k);
+                }
+            }
+            Some((id.clone(), req.to_string()))
+        }
+        Some(_) => {
+            return Err(crate::refusal::Refusal::bad(
+                "bad_request_id",
+                format!("\"request_id\" is a text of 1..{MAX_REQUEST_ID} characters"),
+            )
+            .param("request_id")
+            .into())
+        }
+    };
+    if let (Some((id, req)), false) = (&replay_key, dry) {
+        if let Some((_, was, reply)) = s.edit.replays.iter().find(|r| &r.0 == id) {
+            if was != req {
+                return Err(crate::refusal::Refusal::bad(
+                    "request_id_reused",
+                    format!("request_id {id} was used for another request in this session"),
+                )
+                .param("request_id")
+                .into());
+            }
+            let mut reply = reply.clone();
+            reply["replayed"] = json!(true);
+            return Ok(reply);
+        }
+    }
+    if dry {
+        return dry_run(s, &edits, batch, atomic, validate, allow_empty, check_mep);
+    }
+    let mep_before = if check_mep { mep_now(s) } else { None };
     let rev_before = s.edit.rev;
     let label = if edits.len() == 1 {
         (
@@ -286,7 +342,8 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
     let est = (s.stamp.0.max(1 << 20)).saturating_mul(4);
     let (snap, touched, validate_json, warning_level, results, applied) = match &mut s.doc {
         Doc::Ifc(doc) => {
-            let done = doc.edit_batch(&edits, batch, atomic, validate, &mut s.edit.baseline, &mut s.edit.ifc)?;
+            let done =
+                doc.edit_batch(&edits, batch, atomic, validate, allow_empty, &mut s.edit.baseline, &mut s.edit.ifc)?;
             // edits that changed nothing are not a step: no revision, nothing to undo
             let applied = if done.pushed { done.applied } else { 0 };
             (
@@ -300,43 +357,8 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
         }
         Doc::Cad(doc) => {
             let before = Box::new(doc.clone());
-            let mut touched = Touched::default();
-            let mut results = Vec::new();
-            let mut applied = 0usize;
-            for (i, e) in edits.iter().enumerate() {
-                match cad_edit(doc, e) {
-                    Ok(t) => {
-                        let mut line = json!({"ok": true, "action": e["action"], "target": e["target"]});
-                        line["changed"] = json!(t.changed);
-                        for (k, val) in &t.info {
-                            line[k.as_str()] = val.clone();
-                        }
-                        results.push(line);
-                        touched.changed.extend(t.changed.clone());
-                        touched.created.extend(t.created.clone());
-                        touched.deleted.extend(t.deleted.clone());
-                        if !batch {
-                            touched.info = t.info.clone(); // a single edit reports its facts at the top of the reply
-                        }
-                        applied += 1;
-                    }
-                    Err(cause) => {
-                        if atomic || !batch {
-                            *doc = *before;
-                            return Err(if batch { edit_failed(i, &cause) } else { cause });
-                        }
-                        results.push(json!({
-                            "ok": false, "action": e["action"], "target": e["target"],
-                            "error": {"code": cause.0, "msg": cause.1},
-                        }));
-                    }
-                }
-            }
-            if applied == 0 {
-                (Snap::Cad(before), touched, None, None, results, 0)
-            } else {
-                (Snap::Cad(before), touched, None, None, results, applied)
-            }
+            let (touched, results, applied) = cad_batch(doc, &before, &edits, batch, atomic)?;
+            (Snap::Cad(before), touched, None, None, results, applied)
         }
     };
     if applied == 0 {
@@ -419,7 +441,217 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
     if let Some(w) = warning_level {
         out["warning_level"] = json!(w);
     }
+    if check_mep {
+        out["checks"] = json!({"mep_check": mep_after(s, mep_before.as_ref())});
+    }
+    if sikkatu_notice(s, &edits, true) {
+        out["sikkatu_notice"] = sikkatu_notice_json();
+    }
+    if let Some((id, req)) = replay_key {
+        s.edit.replays.push_back((id, req, out.clone()));
+        while s.edit.replays.len() > MAX_REPLAYS {
+            s.edit.replays.pop_front();
+        }
+    }
     Ok(out)
+}
+
+/// The edits of a drawing, one after the other on `doc`. A failing edit of an atomic batch (or a single edit) puts the
+/// document back as `before` and refuses; in a non-atomic batch it is reported and the rest goes on.
+fn cad_batch(
+    doc: &mut CadDocument,
+    before: &CadDocument,
+    edits: &[Value],
+    batch: bool,
+    atomic: bool,
+) -> Result<(Touched, Vec<Value>, usize), ApiErr> {
+    let mut touched = Touched::default();
+    let mut results = Vec::new();
+    let mut applied = 0usize;
+    for (i, e) in edits.iter().enumerate() {
+        match cad_edit(doc, e) {
+            Ok(t) => {
+                let mut line = json!({"ok": true, "action": e["action"], "target": e["target"]});
+                line["changed"] = json!(t.changed);
+                for (k, val) in &t.info {
+                    line[k.as_str()] = val.clone();
+                }
+                results.push(line);
+                touched.changed.extend(t.changed.clone());
+                touched.created.extend(t.created.clone());
+                touched.deleted.extend(t.deleted.clone());
+                if !batch {
+                    touched.info = t.info.clone(); // a single edit reports its facts at the top of the reply
+                }
+                applied += 1;
+            }
+            Err(cause) => {
+                if atomic || !batch {
+                    *doc = before.clone();
+                    return Err(if batch { edit_failed(i, &cause) } else { cause });
+                }
+                results.push(json!({
+                    "ok": false, "action": e["action"], "target": e["target"],
+                    "error": crate::refusal::error_json(&cause.0, &cause.1),
+                }));
+            }
+        }
+    }
+    Ok((touched, results, applied))
+}
+
+/// C12.6: the first edit of a session that makes a new element in a model from SIKKATU (its folder has a
+/// `folder.json` with `"source": "sikkatu"`) says that the element will not go back into the SIKKATU project. The edit
+/// is not refused. `mark` = this edit counts as the one that said it (a dry run says it and does not count).
+fn sikkatu_notice(s: &mut Session, edits: &[Value], mark: bool) -> bool {
+    if s.edit.sikkatu_noted || !matches!(s.doc, Doc::Ifc(_)) {
+        return false;
+    }
+    let makes = edits.iter().any(|e| {
+        e.get("action").and_then(|x| x.as_str()).is_some_and(|a| a.starts_with("add_") || a == "clone" || a == "split_run")
+    });
+    if !makes {
+        return false;
+    }
+    let path = s.path.clone();
+    let from_sikkatu = *s.edit.sikkatu_folder.get_or_insert_with(|| {
+        let Some(dir) = std::path::Path::new(&path).parent().filter(|_| !path.is_empty()) else { return false };
+        std::fs::read(dir.join("folder.json"))
+            .ok()
+            .filter(|b| b.len() < 1 << 20)
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v.get("source").and_then(|x| x.as_str()).map(|x| x.eq_ignore_ascii_case("sikkatu")))
+            .unwrap_or(false)
+    });
+    if from_sikkatu && mark {
+        s.edit.sikkatu_noted = true;
+    }
+    from_sikkatu
+}
+
+fn sikkatu_notice_json() -> Value {
+    json!({
+        "reason": "sikkatu_roundtrip",
+        "msg": "a new element does not go back into the SIKKATU project: SIKKATU reads it as added or unmapped",
+    })
+}
+
+/// `check` of an edit names `name`: `true` (every check), the name, or a list holding it.
+fn wants_check(v: &Value, name: &str) -> bool {
+    match v.get("check") {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(x)) => x == name,
+        Some(Value::Array(a)) => a.iter().any(|x| x.as_str() == Some(name)),
+        _ => false,
+    }
+}
+
+fn mep_now(s: &Session) -> Option<Value> {
+    match &s.doc {
+        Doc::Ifc(doc) => doc.mep_check_now(),
+        Doc::Cad(_) => None,
+    }
+}
+
+/// `mep_check` after an edit: the counts of the model as it is now and the findings that were not there before.
+fn mep_after(s: &Session, before: Option<&Value>) -> Value {
+    match mep_now(s) {
+        Some(now) => diff_mep(&now, before),
+        None => json!({"skipped": "mep_check is for IFC models"}),
+    }
+}
+
+/// C18.2: the edit is made and checked as usual, its reply built, then everything goes back: the model (with the
+/// revision its undo history describes), the history, the journal, `rev` and the passport stay as they were.
+fn dry_run(
+    s: &mut Session,
+    edits: &[Value],
+    batch: bool,
+    atomic: bool,
+    validate: bool,
+    allow_empty: bool,
+    check_mep: bool,
+) -> Result<Value, ApiErr> {
+    let mep_before = if check_mep { mep_now(s) } else { None };
+    let (touched, results, applied, validate_json, warning_level, checks) = match &mut s.doc {
+        Doc::Ifc(doc) => {
+            let kept = doc.keep();
+            let mut history = s.edit.ifc.clone();
+            let mut baseline = s.edit.baseline.clone();
+            let done = doc.edit_batch(edits, batch, atomic, validate, allow_empty, &mut baseline, &mut history);
+            let checks = match (&done, check_mep) {
+                (Ok(_), true) => Some(doc.mep_check_now()),
+                _ => None,
+            };
+            doc.put_back(kept);
+            let done = done?;
+            let applied = if done.pushed { done.applied } else { 0 };
+            (done.touched, done.results, applied, done.validate, done.warning_level, checks)
+        }
+        Doc::Cad(doc) => {
+            let before = doc.clone();
+            let out = cad_batch(doc, &before, edits, batch, atomic);
+            *doc = before;
+            let (touched, results, applied) = out?;
+            (touched, results, applied, None, None, None)
+        }
+    };
+    let mut out = json!({
+        "dry_run": true,
+        "changed": touched.changed,
+        "created": touched.created,
+        "deleted": touched.deleted,
+        "rev": s.edit.rev,
+        "applied": applied,
+        "unsaved": s.edit.unsaved(),
+    });
+    if !batch {
+        for (k, val) in &touched.info {
+            out[k.as_str()] = val.clone();
+        }
+    } else {
+        out["results"] = json!(results);
+    }
+    if let Some(vj) = validate_json {
+        out["validate"] = vj;
+    }
+    if let Some(w) = warning_level {
+        out["warning_level"] = json!(w);
+    }
+    if let Some(after) = checks {
+        // the findings of the model as the edit would leave it, against the model as it is
+        out["checks"] = json!({"mep_check": diff_mep(&after.unwrap_or(Value::Null), mep_before.as_ref())});
+    } else if check_mep && matches!(s.doc, Doc::Cad(_)) {
+        out["checks"] = json!({"mep_check": {"skipped": "mep_check is for IFC models"}});
+    }
+    if sikkatu_notice(s, edits, false) {
+        out["sikkatu_notice"] = sikkatu_notice_json();
+    }
+    Ok(out)
+}
+
+/// The counts of `now` and its findings that `before` does not have (a gap that only changed its width is the same).
+fn diff_mep(now: &Value, before: Option<&Value>) -> Value {
+    if now.is_null() {
+        return json!({"skipped": "mep_check failed on the model"});
+    }
+    let key = |f: &Value| {
+        let mut f = f.clone();
+        if let Some(o) = f.as_object_mut() {
+            o.remove("gap");
+        }
+        f.to_string()
+    };
+    let old: std::collections::HashSet<String> = before
+        .and_then(|b| b["findings"].as_array())
+        .map(|a| a.iter().map(key).collect())
+        .unwrap_or_default();
+    let new: Vec<Value> = now["findings"].as_array().map(|a| a.iter().filter(|f| !old.contains(&key(f))).cloned().collect()).unwrap_or_default();
+    json!({
+        "errors": now["errors"], "warnings": now["warnings"], "counts": now["counts"],
+        "new_errors": new.iter().filter(|f| f["severity"] == "error").count(),
+        "new": new,
+    })
 }
 
 /// Drop the oldest steps beyond the limits.

@@ -139,7 +139,11 @@ pub(crate) fn apply_texts(s: &mut Session, v: &Value) -> Result<Value, ApiErr> {
             ids.push(id.to_string());
         }
     }
+    let dry = v.get("dry_run").and_then(|x| x.as_bool()).unwrap_or(false);
     let mut reply = json!({"applied": 0, "steps": 0, "unchanged": same, "unknown": unknown, "failed": []});
+    if dry {
+        reply["dry_run"] = json!(true);
+    }
     if edits.is_empty() && items.is_empty() {
         return Ok(reply);
     }
@@ -155,7 +159,8 @@ pub(crate) fn apply_texts(s: &mut Session, v: &Value) -> Result<Value, ApiErr> {
     let (mut failed, mut applied, mut steps) = (Vec::new(), 0usize, 0usize);
     let mut rev = Value::Null;
     for (chunk, chunk_ids) in &batches {
-        let req = json!({"op": "edit_batch", "edits": chunk, "atomic": false, "validate": false});
+        // C18.2: a dry run tries every step against the model as it is (the steps touch different texts)
+        let req = json!({"op": "edit_batch", "edits": chunk, "atomic": false, "validate": false, "dry_run": dry});
         let done = crate::edit::run(s, "edit_batch", &req)?;
         let results = done.get("results").and_then(|x| x.as_array()).cloned().unwrap_or_default();
         let before = applied;

@@ -523,6 +523,30 @@ pub(super) fn bend_mesh(b: &Bend, s: Section) -> (Vec<V3>, Vec<[usize; 3]>) {
     (v, t)
 }
 
+/// A transition between two round sizes: a cone along local Z from diameter `d0` at 0 to `d1` at `len`, 16 sides,
+/// closed at both ends (the same rings and winding as `bend_mesh`).
+pub(super) fn frustum_mesh(d0: f64, d1: f64, len: f64) -> (Vec<V3>, Vec<[usize; 3]>) {
+    let m = 16;
+    let mut v = Vec::with_capacity(2 * m);
+    for (d, z) in [(d0, 0.0), (d1, len)] {
+        for j in 0..m {
+            let a = std::f64::consts::TAU * j as f64 / m as f64;
+            v.push([d / 2.0 * a.cos(), d / 2.0 * a.sin(), z]);
+        }
+    }
+    let mut t = Vec::new();
+    for j in 0..m {
+        let (a, b, c, d) = (j, (j + 1) % m, m + (j + 1) % m, m + j);
+        t.push([a, b, c]);
+        t.push([a, c, d]);
+    }
+    for j in 1..m - 1 {
+        t.push([0, j + 1, j]);
+        t.push([m, m + j, m + j + 1]);
+    }
+    (v, t)
+}
+
 /// The steps of a straight stair seen from its side: an outline in the plane of the run (x along it, y up), from the
 /// foot of the first step to the top of the last one, with a waist of `waist` metres under the steps.
 pub(super) fn stair_outline(length: f64, height: f64, steps: usize, waist: f64) -> Vec<[f64; 2]> {

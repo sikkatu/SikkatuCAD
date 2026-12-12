@@ -66,6 +66,54 @@ A reply is one JSON object:
 
 Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself and carry the same JSON error.
 
+### Refusals that say what would work (stage C18.1)
+
+Many refusals carry more than `code` and `msg`; the codes and HTTP statuses above do not change:
+
+```json
+{"ok": false, "error": {"code": "edit_failed", "reason": "opening_out_of_wall", "param": "at",
+  "msg": "the opening at 4.80 m would span 4.35..5.25 m along the wall, the wall is 5.00 m long; the nearest place is at 4.55 m",
+  "details": {"wall_length": 5.0, "span": [4.35, 5.25], "nearest_at": 4.55},
+  "fix": [{"op": "edit", "action": "add_door", "target": "2O2Fr$t4X7Zf8NOew3FLKI", "params": {"at": 4.55, "width": 0.9, "height": 2.1}}]}}
+```
+
+* `reason`: the exact cause, one of the table below. Take decisions on `reason`, not on the words of `msg`.
+* `param`: the parameter of the request at fault (a key of `params`, or `target`, `path`, `allow_empty` ...).
+* `fix`: at most three requests that work as they are (add `session`); the first is the nearest to what was asked.
+* `details`: the numbers behind the refusal, in metres.
+* `msg` says it with numbers. The app shows it in its own language (`CoreMessages.kt` has a rule for every message a
+  person can reach from a screen).
+
+| `reason` | `code` | When | `param` | `details` | `fix` |
+|---|---|---|---|---|---|
+| `opening_out_of_wall` | `edit_failed` | a new door, window or opening (`add_door`, `add_window`, `add_opening`) would stick out of the wall along its axis, or `slide` / `resize_opening` would move it out | `at` or `width` | `wall_length`, `span` (from the start of the wall), `nearest_at` | the same edit at `nearest_at`; for a too wide one a narrower one |
+| `wall_too_low` | `edit_failed` | the top of the new opening (`sill` + `height`) is above the top of the wall somewhere over its width (the top of the wall is the upper outline of its body, so a gable wall counts at every point); `resize_opening` above the wall | `height` | `short_by`, `max_height`, `wall_height_here`, `nearest_at` (`null` when no place along the wall is high enough) | the same edit at `nearest_at`, and with `height` = `max_height` |
+| `opening_overlap` | `edit_failed` | the new opening (or a moved one) overlaps another opening of the same wall | `at` | `other`, `other_span`, `nearest_at` | the same edit at `nearest_at` |
+| `target_not_found` | `not_found` | no element has the GlobalId | — | `guid` | `find` of the elements |
+| `not_a_guid` | `bad_args` | the text is not a GlobalId | — | — | — |
+| `param_missing` | `bad_args` | a required parameter is missing | its name | — | — |
+| `param_not_number` | `bad_args` | a parameter that takes a number got something else | its name | — | — |
+| `param_not_positive` | `bad_args` | a size is zero or negative | its name | — | — |
+| `port_taken` | `bad_args` | `connect` or an end of `add_run` names a port that is connected already | `to`, `from` or `to` of the run | `port`, `connected_to` | `connect` with `replace: true`; `disconnect` of the port |
+| `run_u_turn` | `bad_args` | the path of `add_run` turns back on itself (more than 175°) | `path` | `point` (index), `at`, `turn_degrees`, `max_turn_degrees` | — |
+| `run_points` | `bad_args` | the path of `add_run` has fewer than two points apart, or a negative `bend_radius` | `path` | — | — |
+| `format_read_only` | `not_supported_for_format` | creating ports, systems or the new shapes in an IFC2X3 model | — | — | `new_ifc` |
+| `model_wipe` | `edit_failed` | the edit would leave the model without elements or without storeys (C18.3) | `allow_empty` | `elements_before`, `storeys_before`, `elements_after`, `storeys_after` | — |
+| `bad_request_id` | `bad_args` | `request_id` is not a text of 1..200 characters | `request_id` | — | — |
+| `system_mismatch` | `bad_args` | `connect` or an end of `add_run` joins ports of two different systems | `to`, `from` | `ports`, `kinds`, `flows`, `systems` | — |
+| `port_kind_mismatch` | `bad_args` | a pipe port to a duct port, or two ports that both give (`SOURCE`) or both take (`SINK`) | `to`, `from` | as above | — |
+| `run_follow_failed` | `edit_failed` | a move with `drag_runs` would leave a joint more than 5 mm open | — | `ports`, `gap` | — |
+| `run_too_short` | `edit_failed` | a move with `drag_runs` would turn a segment inside out | — | `segment`, `length` | — |
+| `tee_too_close_to_end` | `edit_failed` | `split_run` nearer to an end of the segment than the leg of the tee | `along` | `along`, `segment_length`, `leg`, `end_port`, `end_port_free` | — |
+| `not_a_segment` | `not_supported_for_format` | `split_run` on something that is not a straight segment with two ports | `target` | — | — |
+| `size_unknown` | `not_supported_for_format` | the size of a segment cannot be read (no sizes in `SKT_Mep` or on its ports) | — | — | — |
+| `branch_along_run` | `bad_args` | `branch_dir` of `split_run` runs along the segment | `branch_dir` | — | — |
+| `request_id_reused` | `bad_args` | the `request_id` was used in this session for another request (C18.4) | `request_id` | — | — |
+
+A refusal inside `edit_batch` keeps its `reason`, `param`, `details` and `fix`, and has `index`, the number of the
+edit in the list; its `msg` starts with the code of the inner refusal (`"not_found: no entity with guid ..."`). In a
+batch with `atomic: false` each failed entry of `results` has the same `error` object.
+
 ---
 
 ## 2. Operations
@@ -77,6 +125,7 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
 | `op` | Parameters | Reply (`data`) | IFC | DWG |
 |---|---|---|---|---|
 | `health` | | `{api, version, sessions, max_sessions}` | yes | yes |
+| `guide` | | `{format: "markdown", text, reference}`: how an agent works with this API, the text of [AGENT.md](AGENT.md); needs no file and no session | yes | yes |
 | `open` | `file` | `{session, format, file, auto, reused}` | yes | yes |
 | `sessions` | | `{sessions: [{session, format, file, auto, rev, unsaved}]}` | yes | yes |
 | `new_dxf` | `units` (`mm` by default; `cm`, `m`, `in`, `ft`, `unitless` ...) | `{session, format: "dxf", rev: 0, unsaved: true}`: a drawing from nothing, save it with `save_as_dxf` or `save_as_dwg` | no | yes |
@@ -208,9 +257,9 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 
 | `op` | Parameters | Reply |
 |---|---|---|
-| `edit` | `target`, `action`, `params`, `validate` (default `true`) | `{applied, changed, created, deleted, rev, unsaved, validate?, warning_level?}` and what the action reports |
+| `edit` | `target`, `action`, `params`, `validate` (default `true`), `dry_run`?, `check`?, `allow_empty`?, `request_id`? | `{applied, changed, created, deleted, rev, unsaved, validate?, warning_level?, checks?}` and what the action reports |
 | `add` | `type`, `layer?`, `params` | a new entity (drawing): `{h, created, layer, type, rev, unsaved}`; see *Drawing actions* below. The same as `edit` with `action: "add"` and `params: {type, layer?, geom}` | no | yes |
-| `edit_batch` | `edits: [{target, action, params}, ...]` (at most 1000), `atomic` (default `true`), `validate` | the same, plus `results: [{ok, ...}]`, one per edit |
+| `edit_batch` | `edits: [{target, action, params}, ...]` (at most 1000), `atomic` (default `true`), `validate`, `dry_run`?, `check`?, `allow_empty`?, `request_id`? | the same, plus `results: [{ok, ...}]`, one per edit |
 | `undo` | | `{rev, undone, changed, created, deleted, unsaved, can_undo, can_redo}` |
 | `redo` | | the same with `redone` |
 | `history` | | `{rev, unsaved, can_undo, can_redo, entries:[{rev, action, target, params, at, ts}], redo:[...], limits:{steps, bytes}}` |
@@ -232,6 +281,26 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
   large model takes seconds (measured in a debug build on a PC: one check takes about 1 s for the FZK house and 10 s for the 18 MB Duplex MEP model; the first edit of a session makes two checks, later ones one): pass `"validate": false`
   for a series of edits and call `validate` once at the end.
 
+**For agents (stage C18).**
+
+* **Dry run** (`"dry_run": true` on `edit`, `edit_batch`, and `apply_texts` of an IFC model): the edit is made, checked
+  and answered in full, then everything goes back. `rev`, the undo and redo history, the journal of the passport and
+  the model stay as they were (a save after it writes the same bytes); the reply has `"dry_run": true` and lists the
+  GlobalIds the edit would make (they do not exist afterwards). A refusal is the same refusal as without `dry_run`.
+  This is how a screen draws a preview with the same code that writes the model. An IFC dry run copies the model in
+  memory for its duration.
+* **`check`** (`true`, `"mep_check"` or `["mep_check"]`): the reply has `checks.mep_check` with the counts of the model
+  after the edit and `new`, the findings that the edit added (`new_errors` counts the errors among them). With
+  `dry_run` it tells whether a change would break a network before it is made.
+* **`allow_empty`**: an edit or a batch that would leave an IFC model with no element (`IfcElement`, openings not
+  counted) or no storey, where there were some, is refused with `model_wipe` and nothing changes; `"allow_empty":
+  true` lets it through. To start again, `new_ifc` makes an empty model. (The app's own screen passes it: the person
+  there deletes on purpose and has undo.)
+* **`request_id`** (a text of 1..200 characters, unique per request of the agent): the same `request_id` again in the
+  same session does not edit again; the reply is the one of the first time, with `"replayed": true`. The last 100
+  replies of a session are kept; refused requests and dry runs are not kept (they run again). The same `request_id`
+  with another request is `request_id_reused`. Repeat a request with its `request_id` after a lost connection.
+
 **IFC actions** (lengths in metres, angles in degrees):
 
 | `action` | `params` | What it does |
@@ -249,7 +318,7 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `add_slab` | `points:[[x,y],...]`, `thickness`, `z`?, `name`?, `storey`? | a slab over the outline (no `target`) |
 | `add_column` | `at:[x,y]`, `width`, `depth`, `height`, `z`?, `round`?, `name`?, `storey`? | a column; `round: true` makes a circle of diameter `width` (no `target`) |
 | `add_beam` | `start:[x,y,z]`, `end:[x,y,z]`, `width`, `depth`, `name`?, `storey`? | a beam between two points (no `target`) |
-| `add_opening`, `add_door`, `add_window` | `at`, `width`, `height`, `sill`? | `target` is a wall: a void in it (and the door or window that fills it); `at` is the distance along the wall from its start to the centre; the default `sill` is 0 (a window: 0.9) |
+| `add_opening`, `add_door`, `add_window` | `at`, `width`, `height`, `sill`? | `target` is a wall: a void in it (and the door or window that fills it); `at` is the distance along the wall from its start to the centre; the default `sill` is 0 (a window: 0.9). The opening must stay inside the wall, under its top over its whole width and clear of the other openings of the wall (`opening_out_of_wall`, `wall_too_low`, `opening_overlap`, with the nearest place that works) |
 | `slide` | `along` | `target` is a door, a window or an opening: shifts it along the axis of its wall (metres, positive towards the end of the axis) with what fills it. Refused when the result would leave the wall or overlap another opening of the wall. The reply carries `host`, `opening`, `fillers`, `along_m`, `axis`, `axis_from` (`Axis` or `local X`), `span_along_before_m`, `span_along_after_m`, `warnings` |
 | `resize_opening` | `width`?, `height`?, `sill`? | `target` is a door, a window or an opening: the extruded rectangles of the opening get the new size, the centre along the wall stays; `sill` is the height of the bottom above the origin of the wall (without it the bottom stays). The filling gets the new `OverallWidth` and `OverallHeight`; **the body of the filling is not rebuilt** (a `warnings` entry says so). An opening whose profile is not a rectangle (for example `IFCARBITRARYCLOSEDPROFILEDEF`) is `not_supported_for_format`. The reply carries `width_m_before/after`, `height_m_before/after`, `sill_m_before/after`, `host`, `opening`, `fillers`, `axis_from`, `warnings` |
 | `move_normal` | `by` | `target` is a wall: shifts it across its axis (metres, positive to the left of the axis direction seen from above) with its openings and what fills them. Walls joined to it (`IfcRelConnectsPathElements`) are **not** moved: a `warnings` entry names them. The reply carries `by_m`, `axis`, `normal`, `axis_from`, `followed`, `warnings` |
@@ -326,15 +395,17 @@ Lengths are metres, world coordinates; `at` is `[x, y]` (the floor of the storey
 | `add_preset` | `preset` (an id of `palette`) and its fields: `at`, `size?` ([x, y, z]: the preset scaled), `elevation?`, `rotation?`, `name?`, `storey?`, `system?`; a run: as `add_run`; `linear`, `stair`: `start`, `end`, `width?`, `height?`; `outline`: `points`, `thickness?` | a ready element with its type (one per preset and size, shared by every element placed from it), its ports and its systems |
 | `add_run` | `path` (`[x, y]` at `elevation` above the floor, or `[x, y, z]`), `profile` (`{circle: d}` or `{rect: [w, h]}`), `kind?` (`pipe`, `duct`, `cable_tray`, `conduit`, `auto`), `class?`, `fitting_class?`, `preset?`, `from?` / `to?` (a free port), `from_element?` / `to_element?` (its nearest free port of the run's kind), `snap?` (metres: an end that close to a free port of the same kind joins it), `slope?` (fall per metre of the flat run: 0.02), `bend_radius?` (of the middle line; 1.5 diameters, or one width), `system?`, `system_type?`, `name?`, `storey?` | straight segments with a bend at every corner (a bend is a triangulated `…Fitting` of PredefinedType BEND), two ports on each, every joint connected, the ends joined to `from` and `to` (up or down first, then along). Reply: `segments`, `fittings`, `length` (metres, the middle line), `elements`, `path`, `start` / `end` (`connected_to` a port, or the `free` port of the run), `run` (the id in `SKT_Mep.Run`) |
 | `add_port` | target = element: `at`, `dir?` (world), `flow?` (`SOURCE`, `SINK`, `SOURCEANDSINK`), `kind?` (`PIPE`, `DUCT`, `CABLE`, `CABLECARRIER` ...), `system_type?`, `diameter?`, `name?` | one more port, nested in the element |
-| `connect` | target = port: `to` (a port of another element), `replace?` | `IfcRelConnectsPorts`; the reply has `gap` (metres between the two) and a `warning` when it is over 5 mm |
+| `connect` | target = port: `to` (a port of another element), `replace?` | `IfcRelConnectsPorts`; the reply has `gap` (metres between the two), a `warning` when it is over 5 mm, `fit` (`match`, `adapter`, `unknown`, see *How two ports go together*) and `adapter_needed` when the sizes differ. A pair that must not be joined is refused (`system_mismatch`, `port_kind_mismatch`) |
 | `disconnect` | target = port | takes its connection away |
 | `add_system` | `name`, `predefined_type?` (`IfcDistributionSystemEnum`: `REFRIGERATION`, `DOMESTICCOLDWATER`, `SEWAGE` ...), `long_name?` | an `IfcDistributionSystem` serving the building |
 | `assign_system`, `unassign_system` | target = system: `elements` (GlobalIds) | in or out of the system |
+| `split_run` | target = a straight segment (`IfcFlowSegment` with two ports): `along` (metres from its start) or `at` (a point, `[x, y]` measured in plan or `[x, y, z]`), `branch_dir?` (world; made square to the segment; default: to the left of it, horizontal), `branch_diameter?` or `branch_profile?` (default: the size of the segment) | stage C12.2: the segment is cut in two and a tee (`JUNCTION`, three ports: `Run in`, `Run out`, `Branch`) goes between the halves; the halves keep the connections, the storey, the systems and the `Run` of the segment. The reply has `tee`, `segments`, `branch_port` (free) and `branch` (the port as `ports` shows it). A tee nearer to an end than its leg is refused (`tee_too_close_to_end`, with the end port in `details`) |
 
 The systems of a new element: `system` names one (a GlobalId), `false` none; without it the element joins, for each
 system type its ports carry, the one system of that type the model has, a new one when it has none, and none when it
 has several (the reply says which in `system_ambiguous`). A port's local Z points out of its element; a run flows along
-its path (the start port of a segment is a `SINK`, the end port a `SOURCE`). Deleting an element deletes its ports and
+its path (the start port of a segment is a `SINK`, the end port a `SOURCE`; turned round when the run starts at a port that
+takes, stage C12.10). Deleting an element deletes its ports and
 their connections; the ports they met stay, free. Nominal sizes are in the property set `SKT_Mep` (`NominalDiameter`,
 `NominalWidth`, `NominalHeight`, `Run`, `Section`): the standard sets (`Pset_DistributionPortTypePipe` ...) are checked
 against the PSD catalogue, which this build does not carry; `ports` reads both.
@@ -345,7 +416,36 @@ against the PSD catalogue, which this build does not carry; `ports` reads both.
 | `ports` | `guid` (an element or a port) | `{element, total, free, ports: [{guid, name, element, at, dir, flow, kind, system_type, diameter, connected_to, connected_element}], systems}` |
 | `trace` | `guid`, `limit?` (5000) | `{start, total, elements: [{guid, class, name, depth}], open_ports, length_by_class, systems, truncated}`: what is reached through connected ports, nearest first |
 | `systems` | `members?` | `{systems: [{guid, class, name, predefined_type, elements, members?}]}` |
+| `port_at` | `x`, `y`, `z` (metres), `tol?` (0.05), `free?` (true) | `{port: {...as in ports...} \| null, distance, tol}`: the port nearest to the point within `tol`, free ports only unless `free: false` (stage C12.4: where a touch starts or ends a run) |
 | `mep_check` | `tol?` (0.005 m) | `{errors, warnings, counts: {gap, open_port, size_mismatch, no_system}, findings: [{kind, severity, ...}]}`: connected ports more than `tol` apart (errors), open ports, connected ports of different sizes, elements with ports in no system |
+
+**Editing a network (stage C12).**
+
+* **The network follows a move** (`move` and `rotate` with `"drag_runs": true`; off by default in the API, on from the
+  app's screen). The connections are read from `IfcRelConnectsPorts`. The shift goes from the moved element through its
+  ports to all of the network connected to it: equipment, bends, tees and transitions are rigid (they take the shift
+  and pass it on through all their ports); a straight segment takes the part of the shift along its axis at the end that
+  got it (it gets longer or shorter) and passes on only the part across it. Where a shift reaches an element by two
+  ways (a ring) the element takes the position that fits both (the parts along the segments are free), at most 8 times
+  per port. A segment that would be shorter than 1 mm is deleted and its neighbours are connected; one that would turn
+  inside out refuses the move (`run_too_short`); a joint left more than 5 mm open refuses it (`run_follow_failed`, the
+  ports in `details`). A refused move changes nothing. The reply has `dragged: {moved, stretched, removed}` and lists the
+  elements that followed in `changed`; one `undo` takes it all back. Slopes stay as they were: a segment only moves
+  across itself or changes length. A segment that is not one extrusion along its own Z (a file of another program)
+  moves as a whole.
+* **`delete` with `"heal": true`** on a piece of a run: when the two ends it leaves face each other on one line and have
+  one size, a straight segment joins them (`heal: {done: true, segment, length}`); otherwise `heal: {done: false, why}`.
+* **How two ports go together** (`connect`, the ends of `add_run`, `mep_check`): `match` (kind, system and size within
+  1 mm), `adapter` (another round size), `incompatible` (a pipe and a duct, two different systems, both `SOURCE` or both
+  `SINK`: `port_kind_mismatch`, `system_mismatch`), `unknown` (a port says no system or no size). `add_run` with
+  `"auto_adapter": true` puts a transition (`IfcPipeFitting` or `IfcDuctFitting` `TRANSITION`, a cone of about 15° a side,
+  at least 50 mm long) between a round end port and a round run of another size (`transitions` in the reply); without it
+  the run is made and `adapter_needed` lists the ends. The run flows away from a port that gives (`SOURCE`) and into one
+  that takes (`SINK`): its ports are turned round when it starts at a `SINK`. `mep_check` adds `system_mismatch` and
+  `port_kind_mismatch` (errors) and `port_size_unknown` (information) for connected ports.
+* **A model from SIKKATU**: the first edit of a session that makes a new element (`add_*`, `clone`, `split_run`) in a
+  file whose folder has a `folder.json` with `"source": "sikkatu"` has `sikkatu_notice: {reason: "sikkatu_roundtrip",
+  msg}`: SIKKATU reads such an element as added or unmapped. The edit is made.
 
 ### View
 
