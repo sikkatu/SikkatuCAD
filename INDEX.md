@@ -3,7 +3,7 @@
 | Folder | Workflow | Result | Commit | Written |
 | --- | --- | --- | --- | --- |
 | [build-apk/c18-c12](build-apk/c18-c12/SUMMARY.md) | Build APK | success | `aadd979` | 2026-12-12T11:19:30Z |
-| [build-apk/main](build-apk/main/SUMMARY.md) | Build APK | success | `9dc2cfd` | 2026-12-12T10:43:24Z |
+| [build-apk/main](build-apk/main/SUMMARY.md) | Build APK | success | `1f8b833` | 2026-12-12T11:49:52Z |
 | [build-apk/tz4-ci-evidence-pins](build-apk/tz4-ci-evidence-pins/SUMMARY.md) | Build APK | success | `e0f5a7c` | 2026-12-12T09:39:55Z |
 | [cadtool/main](cadtool/main/SUMMARY.md) | cadtool | success | `1f8b833` | 2026-12-12T11:28:23Z |
 | [cadtool/pr-35](cadtool/pr-35/SUMMARY.md) | cadtool | success | `e0f5a7c` | 2026-12-12T09:13:00Z |
