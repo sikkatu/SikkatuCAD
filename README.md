@@ -71,6 +71,10 @@ cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
 cadtool call plan.dxf '{"op":"bbox"}'
 ```
 
+## Sample files
+
+Real building models (IFC) and drawings (DWG, DXF) to try the app with are in the repository [samples_dxf_dwg_ifc](https://github.com/sikkatu/samples_dxf_dwg_ifc): a duplex house and a clinic with architecture, structure and building services, the FZK house, drawings with dozens of entity types. Only files that their publishers allow to be passed on are there, each folder with its source and license. Download a file and open it in the app.
+
 ## Missing a feature?
 
 If you see a paid option in a closed-source competitor, tell us: we will build it as open source and keep it free. Open an [issue](https://github.com/sikkatu/SikkatuCAD/issues) or write in the [Telegram chat](https://t.me/sikkatuCAD).
