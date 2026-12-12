@@ -24,6 +24,12 @@ Everything listed under a version is new since the version below it. The short t
 
 ### Local API and library
 
+- **Values of the standard property sets** (`Pset_*`, `Qto_*` in any case, so also Revit's `PSet_Revit_*`) are
+  changed and removed by the core itself: the library refuses every change of such a set without its template
+  catalog, which the app does not contain. A value is written in place, or as a copy for this set when the exporter
+  wrote one property entity for several sets (Revit does); the type of the value stays the file's. A new property in
+  a standard set, a set shared by several elements and the last property of a set are refused with the reason.
+  `set_prop_batch`, and with it the translation of the texts of a model, takes the same way.
 - `set_prop` writes `IfcPositiveInteger` and `IfcTimeStamp` as whole numbers and `IfcDescriptiveMeasure` as text,
   and refuses `IfcCompoundPlaneAngleMeasure`, `IfcComplexNumber` and `IfcBinary` with a clear message (they were
   written as text or refused as "not a number" before).

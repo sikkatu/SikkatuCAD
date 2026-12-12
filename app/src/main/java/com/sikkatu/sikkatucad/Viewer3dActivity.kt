@@ -1892,8 +1892,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         listOf(txt("value", R.string.ed_f_name, ""))
     ) { p -> runEdit(getString(R.string.ifc_set_name)) { it.edit(guid, "set_attr", p.put("name", "Name")) } }
 
-    /** A new property (or a new value of one, by its set and name): the type of the value is chosen in the form. */
-    private fun askProp(guid: String, pset: String = "Pset_Custom") = askIfc(
+    /**
+     * A new property (or a new value of one, by its set and name): the type of the value is chosen in the form. The
+     * default set has no standard name (Pset_*), so a new property can go into it (see [PropertyText.standardSet]).
+     */
+    private fun askProp(guid: String, pset: String = "Custom_Properties") = askIfc(
         getString(R.string.ifc_set_prop),
         listOf(
             txt("pset", R.string.ifc_f_pset, pset),

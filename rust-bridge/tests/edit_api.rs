@@ -314,6 +314,96 @@ fn set_prop_keeps_the_type_of_the_value() {
     close(s);
 }
 
+/// Two walls with standard sets (Pset_*), as exporters write them: each wall its own Pset_WallCommon, both holding the
+/// same property entities, and one Pset_ConcreteElementGeneral related to both walls.
+const SHARED_IFC: &str = "ISO-10303-21;
+HEADER;FILE_DESCRIPTION((''),'2;1');FILE_NAME('shared.ifc','',(''),(''),'','','');FILE_SCHEMA(('IFC4'));ENDSEC;
+DATA;
+#1=IFCPROJECT('0YvctVUKr0kugbFTf53O9L',$,'P',$,$,$,$,(#4),#2);
+#2=IFCUNITASSIGNMENT((#3));
+#3=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#4=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#5,$);
+#5=IFCAXIS2PLACEMENT3D(#6,$,$);
+#6=IFCCARTESIANPOINT((0.,0.,0.));
+#10=IFCWALL('1hOSvn6df7F8_7GcBWlR01',$,'W1',$,$,$,$,$,$);
+#11=IFCWALL('1hOSvn6df7F8_7GcBWlR02',$,'W2',$,$,$,$,$,$);
+#20=IFCPROPERTYSINGLEVALUE('IsExternal',$,IFCBOOLEAN(.T.),$);
+#21=IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('EI30'),$);
+#22=IFCPROPERTYSET('2hOSvn6df7F8_7GcBWlR03',$,'Pset_WallCommon',$,(#20,#21));
+#23=IFCPROPERTYSET('2hOSvn6df7F8_7GcBWlR04',$,'Pset_WallCommon',$,(#20,#21));
+#24=IFCRELDEFINESBYPROPERTIES('3hOSvn6df7F8_7GcBWlR05',$,$,$,(#10),#22);
+#25=IFCRELDEFINESBYPROPERTIES('3hOSvn6df7F8_7GcBWlR06',$,$,$,(#11),#23);
+#28=IFCPROPERTYSET('2hOSvn6df7F8_7GcBWlR09',$,'Pset_ConcreteElementGeneral',$,(#29));
+#29=IFCPROPERTYSINGLEVALUE('StrengthClass',$,IFCLABEL('C25/30'),$);
+#27=IFCRELDEFINESBYPROPERTIES('3hOSvn6df7F8_7GcBWlR08',$,$,$,(#10,#11),#28);
+ENDSEC;
+END-ISO-10303-21;
+";
+
+/// The library refuses every change of a standard set without its template catalog (which the app leaves out), so
+/// the core writes a value the element already has in a standard set of its own: in place, or as a copy when other
+/// sets hold the same property entity; a removal takes it out of this set only. What is not the element's own value
+/// (a new property, a set shared with other elements, the last property of a set) is refused with a reason.
+#[test]
+fn a_value_of_a_standard_set_is_written_without_the_catalog() {
+    let (_g, dir) = setup();
+    std::fs::write(dir.join("shared.ifc"), SHARED_IFC).unwrap();
+    let s = open("shared.ifc");
+    let (w1, w2) = ("1hOSvn6df7F8_7GcBWlR01", "1hOSvn6df7F8_7GcBWlR02");
+    let value = |wall: &str, set: &str, name: &str| -> Value {
+        let g = ok(json!({"op":"get","session":s,"guid":wall}));
+        g["property_sets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["name"] == set)
+            .flat_map(|p| p["properties"].as_array().unwrap().clone())
+            .find(|p| p["name"] == name)
+            .map(|p| p["value"].clone())
+            .unwrap_or(Value::Null)
+    };
+    let set = |params: Value| ask(json!({"op":"edit","session":s,"target":w1,"action":"set_prop","params":params}));
+
+    // the property entity is shared with the other wall's set: W1 gets a copy, W2 keeps its value
+    let (code, e) = set(json!({"pset":"Pset_WallCommon","name":"IsExternal","value":false}));
+    assert_eq!(code, 200, "{e}");
+    assert_eq!(value(w1, "Pset_WallCommon", "IsExternal"), json!({"measure":"IFCBOOLEAN","value":false}));
+    assert_eq!(value(w2, "Pset_WallCommon", "IsExternal"), json!({"measure":"IFCBOOLEAN","value":true}));
+    // the type of the value stays the file's when the request names none
+    assert_eq!(set(json!({"pset":"Pset_WallCommon","name":"FireRating","value":"REI 60"})).0, 200);
+    assert_eq!(value(w1, "Pset_WallCommon", "FireRating"), json!({"measure":"IFCLABEL","value":"REI 60"}));
+    assert_eq!(value(w2, "Pset_WallCommon", "FireRating"), json!({"measure":"IFCLABEL","value":"EI30"}));
+    // a removal takes the property out of W1's set only
+    assert_eq!(set(json!({"pset":"Pset_WallCommon","name":"IsExternal","value":null})).0, 200);
+    assert_eq!(value(w1, "Pset_WallCommon", "IsExternal"), Value::Null);
+    assert_eq!(value(w2, "Pset_WallCommon", "IsExternal"), json!({"measure":"IFCBOOLEAN","value":true}));
+    // undo puts the property back where it was
+    ok(json!({"op":"undo","session":s}));
+    assert_eq!(value(w1, "Pset_WallCommon", "IsExternal"), json!({"measure":"IFCBOOLEAN","value":false}));
+
+    // what is refused, and why
+    let reason = |params: Value| -> String {
+        let (code, v) = set(params);
+        assert_ne!(code, 200, "{v}");
+        v["error"]["reason"].as_str().unwrap_or_default().to_string()
+    };
+    assert_eq!(reason(json!({"pset":"Pset_WallCommon","name":"AcousticRating","value":"x"})), "standard_set_new_property");
+    assert_eq!(set(json!({"pset":"Pset_WallCommon","name":"IsExternal","value":null})).0, 200);
+    assert_eq!(reason(json!({"pset":"Pset_WallCommon","name":"FireRating","value":null})), "standard_set_last_property");
+    assert_eq!(reason(json!({"pset":"Pset_ConcreteElementGeneral","name":"StrengthClass","value":"C30/37"})), "standard_set_shared");
+    assert_eq!(value(w2, "Pset_ConcreteElementGeneral", "StrengthClass"), json!({"measure":"IFCLABEL","value":"C25/30"}));
+
+    // the batch of the translations takes the same way
+    let b = ok(json!({"op":"edit","session":s,"action":"set_prop_batch","params":{"items":[
+        {"target":w2,"pset":"Pset_WallCommon","name":"FireRating","value":"EI 90"},
+        {"target":w2,"pset":"Pset_WallCommon","name":"Missing","value":"x"}]}}));
+    assert_eq!(b["applied"], 1, "{b}");
+    assert_eq!(b["failed"].as_array().map(Vec::len), Some(1), "{b}");
+    assert_eq!(value(w2, "Pset_WallCommon", "FireRating"), json!({"measure":"IFCLABEL","value":"EI 90"}));
+    assert_eq!(value(w1, "Pset_WallCommon", "FireRating"), json!({"measure":"IFCLABEL","value":"REI 60"}));
+    close(s);
+}
+
 #[test]
 fn delete_a_window_removes_its_opening() {
     let (_g, _d) = setup();

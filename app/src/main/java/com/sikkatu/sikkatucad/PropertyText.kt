@@ -81,6 +81,14 @@ object PropertyText {
         }
     }
 
+    /**
+     * A set of the standard (`Pset_*`, `Qto_*`, any case). The core changes or removes a value an element has in such a
+     * set of its own, but adds no new property to it and writes no value of the type's set into it (both need the
+     * template catalog, which the app does not have): those rows and sets get no pencil and no "+".
+     */
+    fun standardSet(name: String?): Boolean =
+        name != null && (name.startsWith("Pset_", ignoreCase = true) || name.startsWith("Qto_", ignoreCase = true))
+
     /** The measure a quantity of [kind] (`get`: length, area, volume, count, weight, time, number) holds. */
     fun quantityMeasure(kind: String?): String? = when (kind) {
         "length" -> "IFCLENGTHMEASURE"
@@ -206,7 +214,7 @@ object PropertyText {
                 else -> "$title · ${l.type}"
             }
             // a property can be added to a set of the element's own; quantities come with their kind, not typed in
-            rows.add(Row.Section(shown, if (!quantities && !fromType && name != null) name else null))
+            rows.add(Row.Section(shown, if (!quantities && !fromType && name != null && !standardSet(name)) name else null))
             val set = SetOf(name, fromType, quantities)
             val items = ArrayList<Row>()
             val list = s.optJSONArray("properties") ?: s.optJSONArray("quantities")
@@ -228,7 +236,8 @@ object PropertyText {
                 val v = measure(p.opt("value"))
                 val m = (p.opt("value") as? JSONObject)?.let { text(it, "measure") }
                 // a value inside a complex property has no name of its own in a set: it is only read
-                val edit = if (prefix.isEmpty() && own != null && set.name != null && inputOf(m) != null) {
+                val writable = !(set.fromType && standardSet(set.name))
+                val edit = if (prefix.isEmpty() && own != null && set.name != null && inputOf(m) != null && writable) {
                     Edit.Prop(set.name, own, m, forEdit((p.opt("value") as? JSONObject)?.opt("value")) ?: "", set.fromType, quantity = false)
                 } else {
                     null
@@ -277,7 +286,8 @@ object PropertyText {
                 val v = scalar(q.opt("value"))
                 val m = quantityMeasure(kind)
                 // a quantity the reader could not resolve is left as it is
-                val edit = if (prefix.isEmpty() && own != null && set.name != null && m != null && !q.has("unresolved")) {
+                val writable = !(set.fromType && standardSet(set.name))
+                val edit = if (prefix.isEmpty() && own != null && set.name != null && m != null && !q.has("unresolved") && writable) {
                     Edit.Prop(set.name, own, m, forEdit(q.opt("value")) ?: "", set.fromType, quantity = true)
                 } else {
                     null

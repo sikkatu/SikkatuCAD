@@ -158,7 +158,7 @@ class PropertyTextTest {
           {"kind":"single","name":"A","value":{"value":[1,2,3],"measure":"IFCCOMPOUNDPLANEANGLEMEASURE"}},
           {"kind":"enumerated","name":"E","values":[{"value":"A","measure":"IFCLABEL"}]},
           {"kind":"complex","name":"C","usage":null,"properties":[{"kind":"single","name":"In","value":{"value":"x","measure":"IFCLABEL"}}]}
-        ]},{"name":"Pset_T","source":{"type_id":7},"properties":[
+        ]},{"name":"Type_T","source":{"type_id":7},"properties":[
           {"kind":"single","name":"W","value":{"value":0.123456789012345,"measure":"IFCPOSITIVELENGTHMEASURE"}}
         ]}],"quantity_sets":[{"name":"Q","source":"occurrence","quantities":[
           {"kind":"area","name":"Gone","value":null,"unresolved":"X"},
@@ -176,11 +176,35 @@ class PropertyTextTest {
         assertNull(item(p, "Gone").edit)
         assertNull(item(p, "CQ / V").edit)
         // a set of the type: the title says so, a value goes to the element, no "+" on the set
-        assertTrue(p.rows.contains(Row.Section("Pset_T \u00b7 Type", null)))
+        assertTrue(p.rows.contains(Row.Section("Type_T \u00b7 Type", null)))
         val w = item(p, "W")
         assertEquals("0.123457", w.value)
-        assertEquals(PropertyText.Edit.Prop("Pset_T", "W", "IFCPOSITIVELENGTHMEASURE", "0.123456789012", fromType = true, quantity = false), w.edit)
-        assertEquals(Row.Section("Pset_X", "Pset_X"), p.rows.filterIsInstance<Row.Section>().first { it.title == "Pset_X" })
+        assertEquals(PropertyText.Edit.Prop("Type_T", "W", "IFCPOSITIVELENGTHMEASURE", "0.123456789012", fromType = true, quantity = false), w.edit)
+        // "Pset_X" is a standard name: its values are written, but no new property is added to it
+        assertEquals(Row.Section("Pset_X", null), p.rows.filterIsInstance<Row.Section>().first { it.title == "Pset_X" })
+    }
+
+    @Test
+    fun aStandardSetTakesNoNewPropertyAndNoValueOfItsType() {
+        val json = """{"class":"IfcWall","guid":"g","name":"W","property_sets":[
+          {"name":"Pset_WallCommon","source":"occurrence","properties":[{"kind":"single","name":"IsExternal","value":{"value":true,"measure":"IFCBOOLEAN"}}]},
+          {"name":"PSet_Revit_Other","source":"occurrence","properties":[{"kind":"single","name":"Mark","value":{"value":"A1","measure":"IFCLABEL"}}]},
+          {"name":"Pset_ConcreteElementGeneral","source":{"type_id":5},"properties":[{"kind":"single","name":"StrengthClass","value":{"value":"C25","measure":"IFCLABEL"}}]},
+          {"name":"Custom","source":{"type_id":5},"properties":[{"kind":"single","name":"Note","value":{"value":"n","measure":"IFCLABEL"}}]}
+        ],"quantity_sets":[{"name":"Qto_WallBaseQuantities","source":"occurrence","quantities":[{"kind":"length","name":"Length","value":5.0}]}]}"""
+        val p = PropertyText.fromIfc(JSONObject(json), labels)
+        // a value the element has in a standard set of its own: changed (and removed) from the panel
+        assertNotNull(item(p, "IsExternal").edit)
+        assertNotNull(item(p, "Mark").edit)
+        assertEquals(PropertyText.Edit.Prop("Qto_WallBaseQuantities", "Length", "IFCLENGTHMEASURE", "5", fromType = false, quantity = true), item(p, "Length").edit)
+        // a value of the type's standard set would need a new set of the element: no pencil; a set of another name keeps it
+        assertNull(item(p, "StrengthClass").edit)
+        assertNotNull(item(p, "Note").edit)
+        // no "+" on a standard set
+        val sets = p.rows.filterIsInstance<Row.Section>().associate { it.title to it.pset }
+        assertNull(sets["Pset_WallCommon"])
+        assertNull(sets["PSet_Revit_Other"])
+        assertTrue(PropertyText.standardSet("qto_x") && !PropertyText.standardSet("ArchiCADProperties") && !PropertyText.standardSet(null))
     }
 
     @Test
