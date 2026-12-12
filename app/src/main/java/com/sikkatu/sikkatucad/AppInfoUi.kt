@@ -33,7 +33,7 @@ object AppInfoUi {
                     text = styled(block.text)
                     textSize = when (block.level) { 1 -> 20f; 2 -> 18f; else -> 15f }
                     setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(activity.getColor(R.color.btnPrimaryPressed))
+                    setTextColor(activity.getColor(R.color.accent))
                     setPadding(0, if (index == 0) 0 else dp(18), 0, dp(6))
                 })
                 is MiniMarkdown.Block.Bullet -> column.addView(LinearLayout(activity).apply {
@@ -42,12 +42,13 @@ object AppInfoUi {
                     addView(TextView(context).apply {
                         text = "•"
                         textSize = 14f
-                        setTextColor(activity.getColor(R.color.btnPrimaryPressed))
+                        setTextColor(activity.getColor(R.color.accent))
                     }, LinearLayout.LayoutParams(dp(16), LinearLayout.LayoutParams.WRAP_CONTENT))
                     addView(TextView(context).apply {
                         text = styled(block.text)
                         textSize = 14f
-                        setTextColor(activity.getColor(R.color.textPrimary))
+                        setTextColor(activity.getColor(R.color.panelTextPrimary))
+                        setLinkTextColor(activity.getColor(R.color.accent))
                         movementMethod = LinkMovementMethod.getInstance()
                         setLineSpacing(0f, 1.1f)
                     }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -55,7 +56,8 @@ object AppInfoUi {
                 is MiniMarkdown.Block.Para -> column.addView(TextView(activity).apply {
                     text = styled(block.text)
                     textSize = 14f
-                    setTextColor(activity.getColor(R.color.textPrimary))
+                    setTextColor(activity.getColor(R.color.panelTextPrimary))
+                    setLinkTextColor(activity.getColor(R.color.accent))
                     movementMethod = LinkMovementMethod.getInstance()
                     setLineSpacing(0f, 1.1f)
                     setPadding(0, dp(2), 0, dp(4))

@@ -72,7 +72,8 @@ object LinetypePicker {
      * Shows the list. [current] is marked; [onPick] gets the name (`ByLayer`, `Continuous` or a name from the list: a standard
      * one that the drawing lacks is added by the core when it is set).
      */
-    fun show(context: Context, title: String, current: String, entries: List<LinetypeEntry>, byLayer: Boolean = true, onPick: (String) -> Unit) {
+    fun show(base: Context, title: String, current: String, entries: List<LinetypeEntry>, byLayer: Boolean = true, onPick: (String) -> Unit) {
+        val context = CadUi.dialogContext(base)
         val pad = CadUi.dp(context, 12)
         val list = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL

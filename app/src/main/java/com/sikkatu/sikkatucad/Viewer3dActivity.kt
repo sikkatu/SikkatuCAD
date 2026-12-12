@@ -78,6 +78,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private var selectedId = 0
     /** The selected element is pinned in the SIKKATU project (`SKT_Element.locked`): the editor warns before a change. */
     private var selectedLocked = false
+    /** The IFC class of the selected element (from `get`): the panel offers a tee only on a segment of a run. */
+    private var selectedClass: String? = null
     private var propertySeq = 0
 
     private var sectionEnabled = false
@@ -425,6 +427,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         selectedId = id
         selectedLocked = false
+        selectedClass = null
         binding.glView.setSelected(id)
         refreshEditPanel()
         val seq = ++propertySeq
@@ -440,7 +443,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 if (isDestroyed || seq != propertySeq) return@runOnUiThread
                 reply.onSuccess {
                     selectedLocked = PropertyText.isLocked(it)
+                    selectedClass = if (it.isNull("class")) null else it.optString("class").ifEmpty { null }
                     showPanel(PropertyText.fromIfc(it, labels))
+                    refreshEditPanel() // the buttons that depend on the class (a tee on a segment)
                 }
                     .onFailure { showPanel(PropertyText.Panel(guid, getString(R.string.prop_load_failed, it.message ?: ""), emptyList())) }
             }
@@ -450,43 +455,185 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun clearSelection() {
         selectedId = 0
         selectedLocked = false
+        selectedClass = null
         propertySeq++
         binding.glView.setSelected(0)
         binding.propertyPanel.visibility = View.GONE
         refreshEditPanel()
     }
 
+    /**
+     * The properties of the selected element. In an IFC model that can be edited a row with a pencil is changed by a tap
+     * (its name, an attribute, a property or a quantity), a set of the element's own has a "+" for a new property, and
+     * "Add property" at the top makes a property in any set. The other rows are only read (their text can be copied).
+     */
     private fun showPanel(panel: PropertyText.Panel) {
         binding.propTitle.text = panel.title
         binding.propSubtitle.text = panel.subtitle
         binding.propSubtitle.visibility = if (panel.subtitle.isEmpty()) View.GONE else View.VISIBLE
         val rows = binding.propRows
         rows.removeAllViews()
+        val guid = if (ifcEditor != null && loaded?.kind == "ifc") selectedGuid() else null
+        if (guid != null && panel.rows.any { it is PropertyText.Row.Item && it.edit != null }) {
+            rows.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, dp(4), 0, dp(2))
+                addView(TextView(context).apply {
+                    text = getString(R.string.prop_tap_hint)
+                    textSize = 12f
+                    setTextColor(getColor(R.color.panelTextSecondary))
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(CadUi.pill(context, getString(R.string.prop_add), CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.prop_add)) {
+                    guarded { askProp(guid) }
+                })
+            })
+        }
         for (r in panel.rows) {
             when (r) {
-                is PropertyText.Row.Section -> rows.addView(TextView(this).apply {
-                    text = r.title
-                    textSize = 12f
-                    setTextColor(getColor(R.color.accent))
-                    setPadding(0, dp(10), 0, dp(2))
-                })
-                is PropertyText.Row.Item -> rows.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    addView(TextView(context).apply {
-                        text = r.name
-                        textSize = 13f
-                        setTextColor(getColor(R.color.panelTextSecondary))
-                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(TextView(context).apply {
-                        text = r.value
-                        textSize = 13f
-                        setTextColor(getColor(R.color.panelTextPrimary))
-                        setTextIsSelectable(true)
-                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                })
+                is PropertyText.Row.Section -> {
+                    val title = TextView(this).apply {
+                        text = r.title
+                        textSize = 12f
+                        setTextColor(getColor(R.color.accent))
+                        setPadding(0, dp(10), 0, dp(2))
+                    }
+                    val set = r.pset
+                    if (guid == null || set == null) {
+                        rows.addView(title)
+                    } else {
+                        rows.addView(LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = android.view.Gravity.BOTTOM
+                            addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                            addView(ImageView(context).apply {
+                                setImageResource(R.drawable.ic_plus)
+                                setColorFilter(getColor(R.color.accent))
+                                contentDescription = getString(R.string.prop_add_to, set)
+                                CadUi.tip(this, getString(R.string.prop_add_to, set))
+                                setPadding(dp(8), dp(6), dp(4), dp(2))
+                                background = rowRipple()
+                                setOnClickListener { guarded { askProp(guid, set) } }
+                            }, LinearLayout.LayoutParams(dp(32), dp(28)))
+                        })
+                    }
+                }
+                is PropertyText.Row.Item -> {
+                    val edit = r.edit
+                    val g = guid
+                    val canEdit = g != null && edit != null
+                    rows.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        addView(TextView(context).apply {
+                            text = r.name
+                            textSize = 13f
+                            setTextColor(getColor(R.color.panelTextSecondary))
+                        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        addView(TextView(context).apply {
+                            text = r.value
+                            textSize = 13f
+                            setTextColor(getColor(R.color.panelTextPrimary))
+                            // a row that a tap changes is not selectable text: the tap goes to the row
+                            if (!canEdit) setTextIsSelectable(true)
+                        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        if (g != null && edit != null) {
+                            addView(ImageView(context).apply {
+                                setImageResource(R.drawable.ic_pencil)
+                                setColorFilter(getColor(R.color.accent))
+                                setPadding(dp(6), 0, 0, 0)
+                            }, LinearLayout.LayoutParams(dp(22), dp(16)))
+                            setPadding(0, dp(3), 0, dp(3))
+                            background = rowRipple()
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { guarded { askRowEdit(g, edit) } }
+                        }
+                    })
+                }
             }
         }
         binding.propertyPanel.visibility = View.VISIBLE
+    }
+
+    /** The touch feedback of the theme for a row that a tap changes. */
+    private fun rowRipple(): android.graphics.drawable.Drawable? {
+        val tv = android.util.TypedValue()
+        if (!theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true) || tv.resourceId == 0) return null
+        return getDrawable(tv.resourceId)
+    }
+
+    /**
+     * A tap on a row of the panel: the value in a box of its kind (text, number, whole number, yes / no), written back
+     * with the same type (`set_attr`, or `set_prop` with the measure the file gave). Nothing is written when the value
+     * is left as it was. A property of the element's own set can be removed from here.
+     */
+    private fun askRowEdit(guid: String, e: PropertyText.Edit) {
+        val type = when (e) {
+            is PropertyText.Edit.Attr -> e.type
+            is PropertyText.Edit.Prop -> e.measure
+        }
+        val input = PropertyText.inputOf(type)
+        if (input == null) {
+            showBanner(getString(R.string.prop_not_editable, type ?: "?"))
+            return
+        }
+        val title = when (e) {
+            is PropertyText.Edit.Attr -> e.attribute
+            is PropertyText.Edit.Prop -> e.name
+        }
+        val kind = when (input) {
+            PropertyText.Input.TEXT -> FormField.Kind.TEXT
+            PropertyText.Input.NUMBER -> FormField.Kind.NUMBER
+            PropertyText.Input.INTEGER -> FormField.Kind.INT
+            PropertyText.Input.FLAG -> FormField.Kind.FLAG
+        }
+        val initial = if (input == PropertyText.Input.FLAG) {
+            (PropertyText.valueOf(input, e.current) == true).toString()
+        } else {
+            e.current
+        }
+        val label = if (input == PropertyText.Input.FLAG) title else getString(R.string.ifc_f_value)
+        val form = EditForm(this, listOf(FormField("value", label, kind, initial)))
+        val where = when (e) {
+            is PropertyText.Edit.Attr -> getString(R.string.prop_attribute_of, type ?: "?")
+            is PropertyText.Edit.Prop -> listOfNotNull(
+                "${e.set} · ${type ?: "IfcLabel"}",
+                if (e.fromType) getString(R.string.prop_from_type) else null,
+            ).joinToString("\n")
+        }
+        val remove = e is PropertyText.Edit.Prop && !e.fromType
+        FormDialog.show(
+            this, title, form, getString(R.string.ed_apply), getString(R.string.s0134),
+            message = where,
+            neutralLabel = if (remove) getString(R.string.prop_delete) else null,
+            onNeutral = if (remove && e is PropertyText.Edit.Prop) {
+                {
+                    val p = JSONObject().put("pset", e.set).put("name", e.name).put("value", JSONObject.NULL)
+                    runEdit(getString(R.string.prop_delete)) { it.edit(guid, "set_prop", p) }
+                }
+            } else {
+                null
+            },
+        ) {
+            form.collect(onlyChanged = true)
+                .onSuccess { out ->
+                    if (!out.has("value")) return@onSuccess // left as it was: nothing to write
+                    val v = out.get("value")
+                    when (e) {
+                        is PropertyText.Edit.Attr -> {
+                            val p = JSONObject().put("name", e.attribute).put("value", v)
+                            runEdit(getString(R.string.prop_change_of, e.attribute)) { it.edit(guid, "set_attr", p) }
+                        }
+                        is PropertyText.Edit.Prop -> {
+                            val p = JSONObject().put("pset", e.set).put("name", e.name).put("value", v)
+                            e.measure?.let { p.put("type", it) }
+                            runEdit(getString(R.string.prop_change_of, e.name)) { it.edit(guid, "set_prop", p) }
+                        }
+                    }
+                }
+                .onFailure { showBanner(getString(R.string.ed_bad_number, it.message ?: "")) }
+        }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
@@ -751,6 +898,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         sc.addView(tool(R.string.ifc_systems) { showSystems() })
         sc.addView(tool(R.string.ifc_mep_check) { runMepCheck() })
         if (guid != null) sc.addView(tool(R.string.ifc_network) { showNetwork(guid) })
+        // C12.2: a tee into the selected segment of a pipe, duct or cable carrier
+        if (guid != null && selectedClass in RUN_SEGMENTS) sc.addView(tool(R.string.ifc_split_run) { guarded { startTee(guid) } })
         if (guid != null) {
             sc.newGroup()
             sc.addView(tool(R.string.ifc_add_opening) { guarded { askOpening(guid, "add_opening", R.string.ifc_add_opening) } })
@@ -1099,6 +1248,37 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         )
     }
 
+    /**
+     * A tee into the selected segment (`split_run`): a tap on the segment says where; "Numbers" takes the distance from
+     * the start of the segment. The segment is cut in two and the tee gets a free port for the branch, which a new run
+     * can start from ("Start from the selected element" with the tee selected).
+     */
+    private fun startTee(guid: String) {
+        val l = loaded ?: return
+        val element = l.mesh.element(selectedId) ?: return
+        val label = getString(R.string.ifc_split_run)
+        hideEditPanel()
+        showBanner(getString(R.string.ifc_tee_tap))
+        val c = l.mesh.centre
+        val z = 0.5 * (element.lo[2] + element.hi[2])
+        binding.glView.startPoints(z) { x, y ->
+            val at = JSONArray().put(x + c[0]).put(y + c[1]).put(z + c[2])
+            stopTaps()
+            runEdit(label) { it.edit(guid, "split_run", JSONObject().put("at", at)) }
+        }
+        showTapBar(
+            listOf(
+                TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() },
+                TapBar.Button(R.string.ed_move_numbers, CadUi.Look.PRIMARY) {
+                    stopTaps()
+                    askIfc(label, listOf(num("along", R.string.ifc_f_along_run, "0.5"))) { q ->
+                        runEdit(label) { it.edit(guid, "split_run", q) }
+                    }
+                },
+            )
+        )
+    }
+
     /** Any element class of IFC: the list of the core (`classes`), then a box of it placed with a tap. */
     private fun askAnyClass() {
         worker.execute {
@@ -1119,15 +1299,17 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             types[o.optString("class")] = List(pts.length()) { pts.optString(it) }
         }
         val names = types.keys.toList()
-        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList(names))
-        val box = LinearLayout(this)
+        val dc = CadUi.dialogContext(this)
+        val adapter = ArrayAdapter(dc, android.R.layout.simple_list_item_1, ArrayList(names))
+        val box = LinearLayout(dc)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(16), dp(8), dp(16), 0)
-        val search = EditText(this)
+        val search = EditText(dc)
         search.hint = getString(R.string.ifc_classes_search)
         search.isSingleLine = true
+        CadUi.styleInput(search)
         box.addView(search)
-        val list = ListView(this)
+        val list = ListView(dc)
         list.adapter = adapter
         box.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(360)))
         search.addTextChangedListener { text ->
@@ -1710,10 +1892,31 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         listOf(txt("value", R.string.ed_f_name, ""))
     ) { p -> runEdit(getString(R.string.ifc_set_name)) { it.edit(guid, "set_attr", p.put("name", "Name")) } }
 
-    private fun askProp(guid: String) = askIfc(
+    /**
+     * A new property (or a new value of one, by its set and name): the type of the value is chosen in the form. The
+     * default set has no standard name (Pset_*), so a new property can go into it (see [PropertyText.standardSet]).
+     */
+    private fun askProp(guid: String, pset: String = "Custom_Properties") = askIfc(
         getString(R.string.ifc_set_prop),
-        listOf(txt("pset", R.string.ifc_f_pset, "Pset_Custom"), txt("name", R.string.ifc_f_prop, ""), txt("value", R.string.ifc_f_value, ""))
-    ) { p -> runEdit(getString(R.string.ifc_set_prop)) { it.edit(guid, "set_prop", p) } }
+        listOf(
+            txt("pset", R.string.ifc_f_pset, pset),
+            txt("name", R.string.ifc_f_prop, ""),
+            FormField("type", getString(R.string.ifc_f_value_type), FormField.Kind.CHOICE, NEW_PROP_TYPES[0], NEW_PROP_TYPES),
+            txt("value", R.string.ifc_f_value, ""),
+        )
+    ) { p ->
+        val type = p.optString("type", NEW_PROP_TYPES[0]).uppercase(Locale.ROOT)
+        val input = PropertyText.inputOf(type) ?: PropertyText.Input.TEXT
+        val value = PropertyText.valueOf(input, p.optString("value"))
+        when {
+            p.optString("name").isBlank() || p.optString("pset").isBlank() -> showBanner(getString(R.string.prop_name_needed))
+            value == null -> showBanner(getString(R.string.prop_value_not_of, p.optString("value"), p.optString("type")))
+            else -> {
+                p.put("type", type).put("value", value)
+                runEdit(getString(R.string.ifc_set_prop)) { it.edit(guid, "set_prop", p) }
+            }
+        }
+    }
 
     private fun askRetype(guid: String) = askIfc(
         getString(R.string.ifc_retype),
@@ -1820,6 +2023,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val kind = getString(if (asScreen) R.string.agent_view_kind_screen else R.string.agent_view_kind_iso)
         val info = TextView(this).apply {
             text = getString(R.string.agent_view_info, "${v.width} x ${v.height}", v.ms) + " · " + kind
+            setTextColor(getColor(R.color.panelTextSecondary))
             setPadding(0, dp(8), 0, 0)
         }
         var dialog: AlertDialog? = null
@@ -1863,6 +2067,17 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     companion object {
+        /** The types a new property may have (the first is the default); the value is typed in as text and converted. */
+        private val NEW_PROP_TYPES = listOf(
+            "IfcLabel", "IfcText", "IfcIdentifier", "IfcReal", "IfcInteger", "IfcBoolean",
+            "IfcLengthMeasure", "IfcAreaMeasure", "IfcVolumeMeasure", "IfcMassMeasure",
+        )
+
+        /** The classes of a straight piece of a run, which `split_run` cuts for a tee. */
+        private val RUN_SEGMENTS = setOf(
+            "IfcPipeSegment", "IfcDuctSegment", "IfcCableCarrierSegment", "IfcCableSegment", "IfcFlowSegment",
+        )
+
         /** The kinds of system a new one may be (`IfcDistributionSystemEnum`), the usual ones of a house first. */
         private val SYSTEM_TYPES = listOf(
             "REFRIGERATION", "DOMESTICCOLDWATER", "DOMESTICHOTWATER", "SEWAGE", "DRAINAGE", "VENTILATION", "EXHAUST",

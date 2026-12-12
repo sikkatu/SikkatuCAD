@@ -34,11 +34,13 @@ data class FormField(
 }
 
 /**
- * A form that is built from [FormField]s and answers with the JSON the API takes.
- * [onPanel]: the form sits in a dark side panel (light text boxes with dark text, light captions);
- * otherwise it is in a dialog and keeps the colours of the dialog.
+ * A form that is built from [FormField]s and answers with the JSON the API takes. On a dark side panel ([onPanel]) and
+ * in a dialog (dark too, see `ThemeOverlay.SikkatuCAD.Dialog`) it looks the same: light text boxes with dark text,
+ * light captions. In a dialog its views take the dialog's colours (a choice list, a check box).
  */
-class EditForm(private val context: Context, private val fields: List<FormField>, private val onPanel: Boolean = false) {
+class EditForm(base: Context, private val fields: List<FormField>, private val onPanel: Boolean = false) {
+
+    private val context: Context = if (onPanel) base else CadUi.dialogContext(base)
 
     val view = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -81,7 +83,7 @@ class EditForm(private val context: Context, private val fields: List<FormField>
                 FormField.Kind.FLAG -> listOf(CheckBox(context).apply {
                     text = f.label
                     isChecked = f.initial == "true"
-                    if (onPanel) setTextColor(ContextCompat.getColor(context, R.color.panelTextPrimary))
+                    setTextColor(ContextCompat.getColor(context, R.color.panelTextPrimary))
                 })
                 FormField.Kind.CHOICE -> listOf(Spinner(context).apply {
                     adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, f.options)
@@ -103,7 +105,7 @@ class EditForm(private val context: Context, private val fields: List<FormField>
         this.text = text
         textSize = 12f
         setPadding(0, dp(8), 0, dp(2))
-        if (onPanel) setTextColor(ContextCompat.getColor(context, R.color.panelTextSecondary))
+        setTextColor(ContextCompat.getColor(context, R.color.panelTextSecondary))
     }
 
     private fun edit(value: String, decimal: Boolean = false, multiline: Boolean = false) = EditText(context).apply {
@@ -111,12 +113,7 @@ class EditForm(private val context: Context, private val fields: List<FormField>
         // What is shown is a default or the old value: typing replaces it (a tap, the first focus of a dialog, the keyboard).
         setSelectAllOnFocus(true)
         setOnFocusChangeListener { v, hasFocus -> if (hasFocus) v.post { (v as EditText).selectAll() } }
-        if (onPanel) {
-            setTextColor(ContextCompat.getColor(context, R.color.textPrimary))
-            setHintTextColor(ContextCompat.getColor(context, R.color.textSecondary))
-            background = ContextCompat.getDrawable(context, R.drawable.bg_input)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-        }
+        CadUi.styleInput(this)
         inputType = when {
             multiline && decimal -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             multiline -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -238,17 +235,32 @@ class EditForm(private val context: Context, private val fields: List<FormField>
     }
 }
 
-/** A dialog around an [EditForm]: the first box has the focus and the keyboard, its default text is selected. */
+/**
+ * A dialog around an [EditForm]: the first box has the focus and the keyboard, its default text is selected.
+ * [message]: a line above the form (where the value lives); [neutralLabel] with [onNeutral]: a third button (remove).
+ */
 object FormDialog {
-    fun show(context: Context, title: String, form: EditForm, okLabel: String, cancelLabel: String, onOk: () -> Unit) {
+    fun show(
+        context: Context,
+        title: String,
+        form: EditForm,
+        okLabel: String,
+        cancelLabel: String,
+        message: String? = null,
+        neutralLabel: String? = null,
+        onNeutral: (() -> Unit)? = null,
+        onOk: () -> Unit,
+    ) {
         val scroll = ScrollView(context)
         scroll.addView(form.view)
-        val dialog = AlertDialog.Builder(context)
+        val builder = AlertDialog.Builder(context)
             .setTitle(title)
             .setView(scroll)
             .setPositiveButton(okLabel) { _, _ -> onOk() }
             .setNegativeButton(cancelLabel, null)
-            .create()
+        if (!message.isNullOrEmpty()) builder.setMessage(message)
+        if (neutralLabel != null && onNeutral != null) builder.setNeutralButton(neutralLabel) { _, _ -> onNeutral() }
+        val dialog = builder.create()
         dialog.setOnShowListener { form.focusFirst() }
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         dialog.show()

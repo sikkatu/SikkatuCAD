@@ -3,6 +3,37 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## Unreleased
+
+### IFC models
+
+- **Properties are changed where they are shown**: in the property panel of the 3D viewer a row with a pencil (the
+  name, an attribute, a value of a property set or a quantity) opens a box of its kind (text, number, whole number,
+  yes / no) with the value in it; the value is written back with the type the file gave it. A property of the
+  element's own set can be removed there, "+" on a set adds a property to it, "Add property" makes one in any set
+  with a chosen type. A value that comes from the element's type is written to the element and overrides it.
+- **A tee into a pipe or duct** from the screen: with a straight segment selected, "Tee here" and a tap on the
+  segment cut it in two and put a tee there (or "Numbers": the distance from the start of the segment). A new run
+  starts from the tee's free port ("Start from the selected element" with the tee selected).
+
+### Look
+
+- **Dialogs in the colours of the panels**: every dialog (the forms of Edit and of the palette, the lists, the
+  questions, the README, the colour and line type pickers) is dark and a little transparent like the side panels,
+  with light text, light text boxes and buttons in the accent colour, instead of a white window.
+
+### Local API and library
+
+- **Values of the standard property sets** (`Pset_*`, `Qto_*` in any case, so also Revit's `PSet_Revit_*`) are
+  changed and removed by the core itself: the library refuses every change of such a set without its template
+  catalog, which the app does not contain. A value is written in place, or as a copy for this set when the exporter
+  wrote one property entity for several sets (Revit does); the type of the value stays the file's. A new property in
+  a standard set, a set shared by several elements and the last property of a set are refused with the reason.
+  `set_prop_batch`, and with it the translation of the texts of a model, takes the same way.
+- `set_prop` writes `IfcPositiveInteger` and `IfcTimeStamp` as whole numbers and `IfcDescriptiveMeasure` as text,
+  and refuses `IfcCompoundPlaneAngleMeasure`, `IfcComplexNumber` and `IfcBinary` with a clear message (they were
+  written as text or refused as "not a number" before).
+
 ## 1.3.2
 
 ### IFC models

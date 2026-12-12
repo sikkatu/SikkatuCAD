@@ -4,7 +4,6 @@
 package com.sikkatu.sikkatucad
 
 import android.Manifest
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -25,6 +24,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
 /**
@@ -187,6 +187,7 @@ class ApiActivity : AppCompatActivity() {
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(settings.port.toString())
+            CadUi.styleInput(this)
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.api_port_change)

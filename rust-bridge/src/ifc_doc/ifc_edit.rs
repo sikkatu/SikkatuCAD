@@ -642,6 +642,22 @@ pub(super) fn prop_value(v: &J, type_name: Option<&str>) -> Result<IV, ApiErr> {
         },
     };
     let inner = match ty.as_str() {
+        // a list of numbers, a pair of numbers, raw bits: there is no single value to type in
+        "IFCCOMPOUNDPLANEANGLEMEASURE" | "IFCCOMPLEXNUMBER" | "IFCBINARY" => {
+            return Err(bad(format!("set_prop cannot write a value of {ty}: it is not a single number or text")));
+        }
+        // text, though the name ends in MEASURE
+        "IFCDESCRIPTIVEMEASURE" => IV::Text(
+            v.as_str()
+                .ok_or_else(|| bad("value must be text for IfcDescriptiveMeasure"))?
+                .into(),
+        ),
+        // whole numbers under other names
+        "IFCPOSITIVEINTEGER" | "IFCTIMESTAMP" => IV::Integer(
+            v.as_i64()
+                .filter(|x| ty != "IFCPOSITIVEINTEGER" || *x > 0)
+                .ok_or_else(|| bad(format!("value must be a whole number for {ty} (above zero for IfcPositiveInteger)")))?,
+        ),
         "IFCBOOLEAN" => IV::Bool(
             v.as_bool()
                 .ok_or_else(|| bad("value must be true or false for IfcBoolean"))?,
@@ -677,6 +693,9 @@ fn set_prop(m: &mut Model, _schema: &'static Schema, id: ifc::EntityId, p: &J, t
     let value = p
         .get("value")
         .ok_or_else(|| bad("params need \"value\" (null removes the property)"))?;
+    if standard_set(pset) {
+        return set_prop_standard(m, _schema, id, pset, name, value, p.get("type").and_then(|x| x.as_str()), t);
+    }
     let edit = if value.is_null() {
         ifc::PropertyEdit::remove(id, pset, name)
     } else {
@@ -703,6 +722,198 @@ fn set_prop(m: &mut Model, _schema: &'static Schema, id: ifc::EntityId, p: &J, t
     Ok(())
 }
 
+// ---------------------------------------------------------------------------------- standard property sets
+
+/// A set of the standard (`Pset_*`, `Qto_*`, any case), as the library tells them apart. The library checks a change of
+/// such a set against its template catalog, which this build does not have (the catalog data is CC-BY-ND-4.0, see
+/// NOTICE.md), and refuses every change of it. So a value the element already has in a standard set of its own is
+/// written here, on the entity itself: changed, or removed from the set.
+pub(super) fn standard_set(set: &str) -> bool {
+    let starts = |p: &str| set.get(..p.len()).is_some_and(|s| s.eq_ignore_ascii_case(p));
+    starts("Pset_") || starts("Qto_")
+}
+
+/// The entities a reference attribute names: one, a list of them, or none.
+fn refs_of(v: Option<&IV>) -> Vec<ifc::EntityId> {
+    match v {
+        Some(IV::Ref(r)) => vec![*r],
+        Some(IV::List(l)) => l.iter().filter_map(|x| if let IV::Ref(r) = x { Some(*r) } else { None }).collect(),
+        // IFC4: a set of sets wrapped in its type (IfcPropertySetDefinitionSet)
+        Some(IV::Typed { value, .. }) => refs_of(Some(value)),
+        _ => Vec::new(),
+    }
+}
+
+fn attr_of<'m>(m: &'m Model, schema: &Schema, id: ifc::EntityId, name: &str) -> Option<&'m IV> {
+    ifc::attribute_by_name(m, schema, id, name).ok().flatten()
+}
+
+fn name_of(m: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
+    match attr_of(m, schema, id, "Name") {
+        Some(IV::Text(t)) => Some(t.to_string()),
+        _ => None,
+    }
+}
+
+/// The attribute that holds the number of a quantity, and the measure it is.
+fn quantity_slot(type_name: &str) -> Option<(&'static str, &'static str)> {
+    Some(match type_name.to_ascii_uppercase().as_str() {
+        "IFCQUANTITYLENGTH" => ("LengthValue", "IFCLENGTHMEASURE"),
+        "IFCQUANTITYAREA" => ("AreaValue", "IFCAREAMEASURE"),
+        "IFCQUANTITYVOLUME" => ("VolumeValue", "IFCVOLUMEMEASURE"),
+        "IFCQUANTITYCOUNT" => ("CountValue", "IFCCOUNTMEASURE"),
+        "IFCQUANTITYWEIGHT" => ("WeightValue", "IFCMASSMEASURE"),
+        "IFCQUANTITYTIME" => ("TimeValue", "IFCTIMEMEASURE"),
+        "IFCQUANTITYNUMBER" => ("NumberValue", "IFCNUMERICMEASURE"),
+        _ => return None,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn set_prop_standard(
+    m: &mut Model,
+    schema: &'static Schema,
+    id: ifc::EntityId,
+    set: &str,
+    name: &str,
+    value: &J,
+    ty: Option<&str>,
+    t: &mut Touched,
+) -> Result<(), ApiErr> {
+    let not_held = || -> ApiErr {
+        Refusal::new(
+            "edit_failed",
+            "standard_set_new_property",
+            format!("{set}.{name}: in a standard set (Pset_*, Qto_*) only a value that the element already has in a set of its own can be changed or removed; a new one needs the template catalog, which the app does not have"),
+        )
+        .param("name")
+        .into()
+    };
+    // the element's own sets of that name: the relationships that name the element and the set
+    let mut found: Option<ifc::EntityId> = None;
+    for r in m.reverse_index().referrers(id).iter().map(|r| r.from).collect::<Vec<_>>() {
+        if !m.get(r).is_some_and(|e| e.type_name.eq_ignore_ascii_case("IFCRELDEFINESBYPROPERTIES")) {
+            continue;
+        }
+        for s in refs_of(attr_of(m, schema, r, "RelatingPropertyDefinition")) {
+            if name_of(m, schema, s).as_deref() == Some(set) {
+                found = Some(s);
+            }
+        }
+    }
+    let Some(s) = found else { return Err(not_held()) };
+    // the set must be this element's alone: one relationship, which names this element only, and nothing else
+    let users = m.reverse_index().referrers(s).iter().map(|r| r.from).collect::<Vec<_>>();
+    let mut objects = 0usize;
+    for u in &users {
+        objects += match m.get(*u) {
+            Some(e) if e.type_name.eq_ignore_ascii_case("IFCRELDEFINESBYPROPERTIES") => refs_of(attr_of(m, schema, *u, "RelatedObjects")).len(),
+            _ => 2, // a type object or anything else that holds the set: not this element's alone
+        };
+    }
+    if objects != 1 {
+        return Err(Refusal::new(
+            "edit_failed",
+            "standard_set_shared",
+            format!("{set} is shared with other elements ({objects} uses): a change of it here would change them too"),
+        )
+        .param("pset")
+        .into());
+    }
+    let is_quantities = m.get(s).is_some_and(|e| e.type_name.eq_ignore_ascii_case("IFCELEMENTQUANTITY"));
+    let list_slot = if is_quantities { "Quantities" } else { "HasProperties" };
+    let members = refs_of(attr_of(m, schema, s, list_slot));
+    let Some(prop) = members.iter().copied().find(|x| name_of(m, schema, *x).as_deref() == Some(name)) else {
+        return Err(not_held());
+    };
+    t.info.insert("pset".into(), json!(set));
+    t.info.insert("property".into(), json!(name));
+    t.info.insert("value".into(), value.clone());
+    t.info.insert("written".into(), json!("in place"));
+    if value.is_null() {
+        if members.len() == 1 {
+            return Err(Refusal::new(
+                "edit_failed",
+                "standard_set_last_property",
+                format!("{name} is the only property of {set}: a set cannot be left empty"),
+            )
+            .param("value")
+            .into());
+        }
+        let rest: Vec<IV> = members.iter().filter(|x| **x != prop).map(|x| IV::Ref(*x)).collect();
+        ifc::set_attribute_by_name(m, schema, s, list_slot, IV::List(rest)).map_err(|e| bad(e.to_string()))?;
+        return Ok(());
+    }
+    let type_name = m.get(prop).map(|e| e.type_name.to_string()).unwrap_or_default();
+    if let Some((slot, measure)) = quantity_slot(&type_name) {
+        if let Some(asked) = ty.filter(|x| !x.eq_ignore_ascii_case(measure)) {
+            return Err(Refusal::bad(
+                "measure_mismatch",
+                format!("{set}.{name} holds an {measure}, not an {asked}"),
+            )
+            .param("type")
+            .into());
+        }
+        let number = match prop_value(value, Some(measure))? {
+            IV::Typed { value, .. } => *value,
+            other => other,
+        };
+        return write_member(m, schema, s, list_slot, prop, slot, number, t);
+    }
+    if !type_name.eq_ignore_ascii_case("IFCPROPERTYSINGLEVALUE") {
+        return Err(Refusal::new(
+            "edit_failed",
+            "not_a_single_value",
+            format!("{set}.{name} is not a single value ({type_name}): only single values and quantities are written here"),
+        )
+        .param("name")
+        .into());
+    }
+    // the type of the value stays the file's when the request names none
+    let kept = match attr_of(m, schema, prop, "NominalValue") {
+        Some(IV::Typed { type_name, .. }) => Some(type_name.to_string()),
+        _ => None,
+    };
+    let new = prop_value(value, ty.or(kept.as_deref()))?;
+    write_member(m, schema, s, list_slot, prop, "NominalValue", new, t)
+}
+
+/// Write `slot` of the property (or quantity) `prop` of the set `s`. A property that other sets hold too (an exporter
+/// writes one entity for equal values) is not changed for them: this set gets a copy with the new value in its place.
+#[allow(clippy::too_many_arguments)]
+fn write_member(
+    m: &mut Model,
+    schema: &'static Schema,
+    s: ifc::EntityId,
+    list_slot: &str,
+    prop: ifc::EntityId,
+    slot: &str,
+    new: IV,
+    t: &mut Touched,
+) -> Result<(), ApiErr> {
+    let shared = m.reverse_index().referrers(prop).iter().any(|r| r.from != s);
+    if !shared {
+        let old = ifc::set_attribute_by_name(m, schema, prop, slot, new).map_err(|e| bad(e.to_string()))?;
+        t.info.insert("old".into(), IfcDoc::value_json(&old));
+        return Ok(());
+    }
+    let mut copy = m.get(prop).cloned().ok_or_else(|| err("internal", format!("no entity {prop}")))?;
+    let at = ifc::attribute_slot(schema, &copy.type_name, slot).map_err(|e| bad(e.to_string()))?.index;
+    if copy.attributes.len() <= at {
+        copy.attributes.resize(at + 1, IV::Null);
+    }
+    let old = std::mem::replace(&mut copy.attributes[at], new);
+    t.info.insert("old".into(), IfcDoc::value_json(&old));
+    let fresh = m.push(copy);
+    let list: Vec<IV> = refs_of(attr_of(m, schema, s, list_slot))
+        .into_iter()
+        .map(|x| IV::Ref(if x == prop { fresh } else { x }))
+        .collect();
+    ifc::set_attribute_by_name(m, schema, s, list_slot, IV::List(list)).map_err(|e| bad(e.to_string()))?;
+    t.info.insert("copied".into(), json!(true));
+    Ok(())
+}
+
 /// `set_prop_batch`: many property values in one go, `params: {"items": [{target, pset, name, value, type?}, ...]}`.
 /// The library reads the whole model once for a call, so a thousand values cost one reading and not a thousand
 /// (`set_prop` alone costs one reading each). The library takes a batch whole or not at all: an item that it refuses
@@ -715,7 +926,24 @@ fn set_prop_batch(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched
         .ok_or_else(|| bad("params need \"items\": [ {target, pset, name, value}, ... ]"))?;
     let mut todo: Vec<(usize, ifc::PropertyEdit, String)> = Vec::new();
     let mut failed: Vec<J> = Vec::new();
+    // values of standard sets are written here one by one (see `set_prop_standard`), the rest by the library together
+    let mut direct: Vec<String> = Vec::new();
     for (i, it) in items.iter().enumerate() {
+        if it.get("pset").and_then(|x| x.as_str()).is_some_and(standard_set) {
+            let mut one = || -> Result<String, ApiErr> {
+                let guid_text = text(it, "target")?;
+                let target = find_guid(m, guid_text)?;
+                let value = it.get("value").filter(|v| !v.is_null()).ok_or_else(|| bad("an item needs a \"value\""))?;
+                let ty = it.get("type").and_then(|x| x.as_str());
+                set_prop_standard(m, schema, target, text(it, "pset")?, text(it, "name")?, value, ty, &mut Touched::default())?;
+                Ok(guid_text.to_string())
+            };
+            match one() {
+                Ok(g) => direct.push(g),
+                Err(e) => failed.push(json!({"index": i, "msg": crate::refusal::text(&e.1)})),
+            }
+            continue;
+        }
         let read = || -> Result<(ifc::PropertyEdit, String), ApiErr> {
             let guid_text = text(it, "target")?;
             let target = find_guid(m, guid_text)?;
@@ -747,7 +975,7 @@ fn set_prop_batch(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched
             },
         }
     }
-    for (_, _, g) in &todo {
+    for g in todo.iter().map(|x| &x.2).chain(direct.iter()) {
         if !t.changed.contains(g) {
             t.changed.push(g.clone());
         }
@@ -757,7 +985,7 @@ fn set_prop_batch(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched
             t.created.push(g);
         }
     }
-    t.info.insert("applied".into(), json!(todo.len()));
+    t.info.insert("applied".into(), json!(todo.len() + direct.len()));
     t.info.insert("failed".into(), J::Array(failed));
     Ok(())
 }

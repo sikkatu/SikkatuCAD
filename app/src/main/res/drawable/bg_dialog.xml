@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window of a dialog: the glass of the side panels (bg_side_panel), rounded on every corner -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="16dp"
+    android:insetTop="16dp"
+    android:insetRight="16dp"
+    android:insetBottom="16dp">
+    <shape>
+        <gradient
+            android:angle="90"
+            android:startColor="#EB152236"
+            android:centerColor="#E61A2943"
+            android:endColor="#E01E3357" />
+        <corners android:radius="20dp" />
+        <stroke android:width="1dp" android:color="#88DDE8F6" />
+        <padding android:left="0dp" android:top="4dp" android:right="0dp" android:bottom="4dp" />
+    </shape>
+</inset>
