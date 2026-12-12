@@ -16,6 +16,12 @@ Everything listed under a version is new since the version below it. The short t
   segment cut it in two and put a tee there (or "Numbers": the distance from the start of the segment). A new run
   starts from the tee's free port ("Start from the selected element" with the tee selected).
 
+### Look
+
+- **Dialogs in the colours of the panels**: every dialog (the forms of Edit and of the palette, the lists, the
+  questions, the README, the colour and line type pickers) is dark and a little transparent like the side panels,
+  with light text, light text boxes and buttons in the accent colour, instead of a white window.
+
 ### Local API and library
 
 - `set_prop` writes `IfcPositiveInteger` and `IfcTimeStamp` as whole numbers and `IfcDescriptiveMeasure` as text,

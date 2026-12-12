@@ -6,6 +6,35 @@
         <item name="colorPrimary">@color/accent</item>
         <item name="colorSecondary">@color/accent</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
+        <!-- every dialog is dark and a little transparent, like the side panels -->
+        <item name="alertDialogTheme">@style/ThemeOverlay.SikkatuCAD.Dialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.SikkatuCAD.Dialog</item>
+    </style>
+
+    <!--
+    The dialogs (forms, lists, questions): the window is the glass of the side panels (bg_dialog), the text light,
+    the buttons and the marks of a choice in the accent colour. The content of a dialog that is built in code takes
+    these colours through CadUi.dialogContext; its text boxes stay light boxes with dark text (CadUi.styleInput).
+    -->
+    <style name="ThemeOverlay.SikkatuCAD.Dialog" parent="ThemeOverlay.Material3.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:backgroundDimAmount">0.3</item>
+        <item name="colorSurface">@color/panelDark</item>
+        <item name="colorOnSurface">@color/panelTextPrimary</item>
+        <item name="colorOnSurfaceVariant">@color/panelTextSecondary</item>
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="colorControlNormal">@color/panelTextSecondary</item>
+        <item name="colorControlActivated">@color/accent</item>
+        <item name="colorControlHighlight">@color/accentGlow</item>
+        <item name="android:colorBackground">@color/panelDark</item>
+        <item name="android:colorBackgroundFloating">@color/panelDark</item>
+        <item name="android:textColorPrimary">@color/panelTextPrimary</item>
+        <item name="android:textColorSecondary">@color/panelTextSecondary</item>
+        <item name="android:textColorTertiary">@color/textMutedOnDark</item>
+        <item name="android:textColorAlertDialogListItem">@color/panelTextPrimary</item>
+        <item name="android:textColorHint">@color/textMutedOnDark</item>
+        <item name="android:textColorLink">@color/accent</item>
     </style>
 
     <style name="Theme.SikkatuCAD.Starting" parent="Theme.SplashScreen">

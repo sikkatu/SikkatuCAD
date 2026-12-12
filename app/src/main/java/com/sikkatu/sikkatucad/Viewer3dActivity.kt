@@ -1299,15 +1299,17 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             types[o.optString("class")] = List(pts.length()) { pts.optString(it) }
         }
         val names = types.keys.toList()
-        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList(names))
-        val box = LinearLayout(this)
+        val dc = CadUi.dialogContext(this)
+        val adapter = ArrayAdapter(dc, android.R.layout.simple_list_item_1, ArrayList(names))
+        val box = LinearLayout(dc)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(16), dp(8), dp(16), 0)
-        val search = EditText(this)
+        val search = EditText(dc)
         search.hint = getString(R.string.ifc_classes_search)
         search.isSingleLine = true
+        CadUi.styleInput(search)
         box.addView(search)
-        val list = ListView(this)
+        val list = ListView(dc)
         list.adapter = adapter
         box.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(360)))
         search.addTextChangedListener { text ->
@@ -2018,6 +2020,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val kind = getString(if (asScreen) R.string.agent_view_kind_screen else R.string.agent_view_kind_iso)
         val info = TextView(this).apply {
             text = getString(R.string.agent_view_info, "${v.width} x ${v.height}", v.ms) + " · " + kind
+            setTextColor(getColor(R.color.panelTextSecondary))
             setPadding(0, dp(8), 0, 0)
         }
         var dialog: AlertDialog? = null

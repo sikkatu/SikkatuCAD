@@ -95,6 +95,21 @@ object CadUi {
         return view
     }
 
+    /**
+     * The context to build the content of a dialog with: the dialog's own colours (dark and a little transparent, like
+     * the side panels), so that a text, a list or a box made without colours of its own is light on the dark window.
+     */
+    fun dialogContext(context: Context): Context = android.view.ContextThemeWrapper(context, R.style.ThemeOverlay_SikkatuCAD_Dialog)
+
+    /** A text box as on the side panels: a light box with dark text (nobody takes it for a button). */
+    fun styleInput(e: EditText) {
+        val c = e.context
+        e.setTextColor(ContextCompat.getColor(c, R.color.textPrimary))
+        e.setHintTextColor(ContextCompat.getColor(c, R.color.textSecondary))
+        e.background = ContextCompat.getDrawable(c, R.drawable.bg_input)
+        e.setPadding(dp(c, 10), dp(c, 8), dp(c, 10), dp(c, 8))
+    }
+
     /** A framed block (the same frame as a group of buttons) around a form and its button. */
     fun frame(context: Context, vararg views: View): LinearLayout {
         val box = LinearLayout(context)

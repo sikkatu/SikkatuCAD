@@ -160,7 +160,8 @@ private class PaletteView(context: Context, private val onChosen: (Int) -> Unit)
 object ColorPicker {
 
     /** Shows the dialog; [onPick] gets the choice when the person confirms. [current] starts the dialog on that colour. */
-    fun show(context: Context, title: String, current: ColorChoice?, special: Boolean = true, onPick: (ColorChoice) -> Unit) {
+    fun show(base: Context, title: String, current: ColorChoice?, special: Boolean = true, onPick: (ColorChoice) -> Unit) {
+        val context = CadUi.dialogContext(base)
         // a layer has a colour of its own: no "by layer" and no "by block" for it ([special] false)
         var choice = current ?: if (special) ColorChoice.BY_LAYER else ColorChoice(7, null)
         val pad = CadUi.dp(context, 16)
