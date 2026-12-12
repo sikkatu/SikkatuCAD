@@ -51,6 +51,9 @@ jobs:
           cargo build --release --locked --lib --no-default-features
           if cargo tree --locked --no-default-features -e normal | grep -q ' jni v'; then
             echo "jni is still in the no-default-features tree"; exit 1; fi
+          # Sikkatu uses this crate as a library; an exact pin here forces the version on all of Sikkatu.
+          if grep -nE '"=[0-9]' Cargo.toml | grep -vE '^[0-9]+:(acadrust|openbim-ifc|jni) '; then
+            echo "only acadrust, openbim-ifc and jni are pinned exactly"; exit 1; fi
 
       - name: Build cadtool
         run: |

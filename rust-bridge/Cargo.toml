@@ -23,16 +23,23 @@ name = "cadtool"
 path = "src/bin/cadtool.rs"
 required-features = ["cli"]
 
+# Exact pins (`=`) only where the version must be the same everywhere. Sikkatu takes this crate as a library and
+# Cargo keeps one 1.x version of a crate for the whole graph, so every `=` here would force that version on Sikkatu.
+# - acadrust, openbim-ifc: Sikkatu uses the same versions; two copies in one binary would write a file with one and
+#   check it with the other.
+# - jni: Android only; the JNI symbol check (tests/golden/jni_symbols.txt) relies on it.
+# The rest are lower bounds; Cargo.lock (built with --locked) keeps the app build exact. CI (cadtool.yml) refuses a
+# new exact pin.
 [dependencies]
 acadrust = { version = "=0.5.5", features = ["serde"] }
-serde_json = "=1.0.151"
+serde_json = "1.0.151"
 jni = { version = "=0.21.1", optional = true }
 # Deflate for the PNG writer (phase 4); the PNG container itself is hand-written.
 # Already in the lock file through acadrust -> flate2, so no new crate arrives.
-miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
+miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
 # Triangulation of hatch regions (with holes) and of glyph outlines, and the reader of the embedded font.
-earcutr = "=0.5.0"
-ttf-parser = { version = "=0.25.1", default-features = false, features = ["std"] }
+earcutr = "0.5.0"
+ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
 openbim-ifc = { version = "=0.42.0", default-features = false, features = [
     "step", "schema", "properties", "selector", "author", "spatial",
     "validate", "mesh", "colour",
