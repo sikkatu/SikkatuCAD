@@ -3,5 +3,6 @@
 | Folder | Workflow | Result | Commit | Written |
 | --- | --- | --- | --- | --- |
 | [build-apk/tz4-ci-evidence-pins](build-apk/tz4-ci-evidence-pins/SUMMARY.md) | Build APK | success | `e0f5a7c` | 2026-12-12T09:39:55Z |
+| [cadtool/main](cadtool/main/SUMMARY.md) | cadtool | success | `9dc2cfd` | 2026-12-12T10:07:43Z |
 | [cadtool/pr-35](cadtool/pr-35/SUMMARY.md) | cadtool | success | `e0f5a7c` | 2026-12-12T09:13:00Z |
 | [cadtool/v1.3.2](cadtool/v1.3.2/SUMMARY.md) | cadtool | success | `9dc2cfd` | 2026-12-12T10:07:36Z |
