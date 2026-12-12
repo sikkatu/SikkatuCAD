@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The property panel of the 3D viewer: values changed where they are shown. -->
+<!-- The property panel of the 3D viewer: values changed where they are shown; the tee into a segment (C12.2). -->
 <resources>
     <string name="prop_tap_hint">Коснитесь значения с карандашом, чтобы изменить</string>
     <string name="prop_add">Добавить свойство</string>
@@ -13,4 +13,8 @@
     <string name="prop_name_needed">Нужны набор и имя свойства</string>
     <string name="prop_value_not_of">«%1$s» не подходит для типа %2$s</string>
     <string name="ifc_f_value_type">Тип значения</string>
+    <string name="ifc_split_run">Врезать тройник</string>
+    <string name="tip_ifc_split_run">Разрезать выбранную трубу, воздуховод или лоток и поставить тройник в месте касания</string>
+    <string name="ifc_tee_tap">Коснитесь участка там, где нужен тройник</string>
+    <string name="ifc_f_along_run">От начала участка, м</string>
 </resources>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The property panel of the 3D viewer: values changed where they are shown. -->
+<!-- The property panel of the 3D viewer: values changed where they are shown; the tee into a segment (C12.2). -->
 <resources>
     <string name="prop_tap_hint">点击带铅笔的数值即可修改</string>
     <string name="prop_add">添加属性</string>
@@ -13,4 +13,8 @@
     <string name="prop_name_needed">需要填写属性集和属性名</string>
     <string name="prop_value_not_of">“%1$s”不是 %2$s 类型的值</string>
     <string name="ifc_f_value_type">值类型</string>
+    <string name="ifc_split_run">插入三通</string>
+    <string name="tip_ifc_split_run">在点击处切断所选管道、风管或桥架并插入三通</string>
+    <string name="ifc_tee_tap">点击管段上要放三通的位置</string>
+    <string name="ifc_f_along_run">距管段起点，米</string>
 </resources>

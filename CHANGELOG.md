@@ -12,6 +12,9 @@ Everything listed under a version is new since the version below it. The short t
   yes / no) with the value in it; the value is written back with the type the file gave it. A property of the
   element's own set can be removed there, "+" on a set adds a property to it, "Add property" makes one in any set
   with a chosen type. A value that comes from the element's type is written to the element and overrides it.
+- **A tee into a pipe or duct** from the screen: with a straight segment selected, "Tee here" and a tap on the
+  segment cut it in two and put a tee there (or "Numbers": the distance from the start of the segment). A new run
+  starts from the tee's free port ("Start from the selected element" with the tee selected).
 
 ### Local API and library
 

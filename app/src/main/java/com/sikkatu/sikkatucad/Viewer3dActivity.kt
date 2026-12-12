@@ -78,6 +78,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private var selectedId = 0
     /** The selected element is pinned in the SIKKATU project (`SKT_Element.locked`): the editor warns before a change. */
     private var selectedLocked = false
+    /** The IFC class of the selected element (from `get`): the panel offers a tee only on a segment of a run. */
+    private var selectedClass: String? = null
     private var propertySeq = 0
 
     private var sectionEnabled = false
@@ -425,6 +427,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         selectedId = id
         selectedLocked = false
+        selectedClass = null
         binding.glView.setSelected(id)
         refreshEditPanel()
         val seq = ++propertySeq
@@ -440,7 +443,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 if (isDestroyed || seq != propertySeq) return@runOnUiThread
                 reply.onSuccess {
                     selectedLocked = PropertyText.isLocked(it)
+                    selectedClass = if (it.isNull("class")) null else it.optString("class").ifEmpty { null }
                     showPanel(PropertyText.fromIfc(it, labels))
+                    refreshEditPanel() // the buttons that depend on the class (a tee on a segment)
                 }
                     .onFailure { showPanel(PropertyText.Panel(guid, getString(R.string.prop_load_failed, it.message ?: ""), emptyList())) }
             }
@@ -450,6 +455,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun clearSelection() {
         selectedId = 0
         selectedLocked = false
+        selectedClass = null
         propertySeq++
         binding.glView.setSelected(0)
         binding.propertyPanel.visibility = View.GONE
@@ -892,6 +898,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         sc.addView(tool(R.string.ifc_systems) { showSystems() })
         sc.addView(tool(R.string.ifc_mep_check) { runMepCheck() })
         if (guid != null) sc.addView(tool(R.string.ifc_network) { showNetwork(guid) })
+        // C12.2: a tee into the selected segment of a pipe, duct or cable carrier
+        if (guid != null && selectedClass in RUN_SEGMENTS) sc.addView(tool(R.string.ifc_split_run) { guarded { startTee(guid) } })
         if (guid != null) {
             sc.newGroup()
             sc.addView(tool(R.string.ifc_add_opening) { guarded { askOpening(guid, "add_opening", R.string.ifc_add_opening) } })
@@ -1234,6 +1242,37 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                         fromGuid?.let { q.put("from_element", it) }
                         stopTaps()
                         runEdit(item.label) { it.edit(null, "add_run", q) }
+                    }
+                },
+            )
+        )
+    }
+
+    /**
+     * A tee into the selected segment (`split_run`): a tap on the segment says where; "Numbers" takes the distance from
+     * the start of the segment. The segment is cut in two and the tee gets a free port for the branch, which a new run
+     * can start from ("Start from the selected element" with the tee selected).
+     */
+    private fun startTee(guid: String) {
+        val l = loaded ?: return
+        val element = l.mesh.element(selectedId) ?: return
+        val label = getString(R.string.ifc_split_run)
+        hideEditPanel()
+        showBanner(getString(R.string.ifc_tee_tap))
+        val c = l.mesh.centre
+        val z = 0.5 * (element.lo[2] + element.hi[2])
+        binding.glView.startPoints(z) { x, y ->
+            val at = JSONArray().put(x + c[0]).put(y + c[1]).put(z + c[2])
+            stopTaps()
+            runEdit(label) { it.edit(guid, "split_run", JSONObject().put("at", at)) }
+        }
+        showTapBar(
+            listOf(
+                TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() },
+                TapBar.Button(R.string.ed_move_numbers, CadUi.Look.PRIMARY) {
+                    stopTaps()
+                    askIfc(label, listOf(num("along", R.string.ifc_f_along_run, "0.5"))) { q ->
+                        runEdit(label) { it.edit(guid, "split_run", q) }
                     }
                 },
             )
@@ -2026,6 +2065,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         private val NEW_PROP_TYPES = listOf(
             "IfcLabel", "IfcText", "IfcIdentifier", "IfcReal", "IfcInteger", "IfcBoolean",
             "IfcLengthMeasure", "IfcAreaMeasure", "IfcVolumeMeasure", "IfcMassMeasure",
+        )
+
+        /** The classes of a straight piece of a run, which `split_run` cuts for a tee. */
+        private val RUN_SEGMENTS = setOf(
+            "IfcPipeSegment", "IfcDuctSegment", "IfcCableCarrierSegment", "IfcCableSegment", "IfcFlowSegment",
         )
 
         /** The kinds of system a new one may be (`IfcDistributionSystemEnum`), the usual ones of a house first. */

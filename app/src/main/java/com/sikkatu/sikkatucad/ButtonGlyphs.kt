@@ -129,8 +129,9 @@ object ButtonGlyphs {
         R.string.ifc_new_model to g(R.drawable.ic_i_new_model, R.string.tip_ifc_new_model),
         R.string.ifc_route_done to g(R.drawable.ic_check, R.string.tip_ifc_route_done),
         R.string.ifc_route_undo to g(R.drawable.ic_undo, R.string.tip_ifc_route_undo),
-        // the property panel
+        // the property panel and the tee into a segment
         R.string.prop_add to g(R.drawable.ic_plus, R.string.tip_prop_add),
+        R.string.ifc_split_run to g(R.drawable.ic_p_refnet, R.string.tip_ifc_split_run),
         R.string.save_next to g(R.drawable.ic_download, R.string.tip_save_next)
     )
 
