@@ -21,8 +21,6 @@
     <string name="ifc_f_storey_height">层高（米）</string>
     <string name="ifc_storey_pick">楼层：%1$s</string>
     <string name="ifc_place">放置</string>
-    <string name="ifc_place_tap">点击放置位置：%1$s</string>
-    <string name="ifc_route_tap">%1$s：依次点击路线拐点（%2$d个点，%3$s米）</string>
     <string name="ifc_route_done">完成</string>
     <string name="tip_ifc_route_done">生成路线：管段、弯头、端口和连接</string>
     <string name="ifc_route_undo">撤销点</string>

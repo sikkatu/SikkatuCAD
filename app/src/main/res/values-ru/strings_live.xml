@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The 3D viewer: the live card of a move, copy or turn (with the ghost), the tools of Edit as a strip on the right. -->
+<resources>
+    <string name="ed_dock">Панель справа</string>
+    <string name="tip_ed_dock">Инструменты «Правки» встают справа узкой полосой значков; долгое нажатие на значок говорит, что он делает, «Правка» показывает и прячет полосу</string>
+    <string name="ed_undock">Панель с подписями</string>
+    <string name="tip_ed_undock">Инструменты «Правки» возвращаются в боковую панель с подписями</string>
+    <string name="live_move_hint">Ведите одним пальцем или коснитесь места; X, Y, Z можно ввести. До «Применить» ничего не меняется.</string>
+    <string name="live_x">X, м</string>
+    <string name="live_y">Y, м</string>
+    <string name="live_z">Z, м</string>
+    <string name="live_shift">Сдвиг %1$s, %2$s, %3$s м</string>
+    <string name="live_copy_hint">Ведите пальцем или коснитесь места первой копии; сдвиг и число копий можно ввести. До «Применить» ничего не меняется.</string>
+    <string name="live_count">Копий</string>
+    <string name="live_copy_info">Копий: %1$d, через %2$s м</string>
+    <string name="live_turn_hint">Введите угол (против часовой) или нажмите шаги; касание модели переносит туда ось поворота. До «Применить» ничего не меняется.</string>
+    <string name="live_deg">Угол, °</string>
+    <string name="live_axis_x">Ось X, м</string>
+    <string name="live_axis_y">Ось Y, м</string>
+    <string name="live_turn_info">Поворот %1$s°: элемент встанет под %2$s°</string>
+    <string name="ifc_save_here">Сохранить</string>
+    <string name="tip_ifc_save_here">Записать изменения в эту модель (она своя, в папке чертежей приложения); они записываются и при закрытии просмотра или уходе в фон</string>
+    <string name="ifc_saved_here">Сохранено в %1$s</string>
+    <string name="live_place_hint">Рамка — место, где встанет элемент: ведите её пальцем или коснитесь места; X, Y, Z и поворот можно ввести. До «Поставить» ничего не добавляется.</string>
+    <string name="live_place_info">Размер %1$s × %2$s × %3$s м</string>
+    <string name="live_route_hint">Касание — угол трассы; ведите пальцем — следующий угол, призрак следующего участка идёт за ним; X, Y можно ввести и добавить. До «Готово» ничего не добавляется.</string>
+    <string name="live_route_add">Добавить точку</string>
+    <string name="live_route_info">Точек: %1$d, следующий участок %2$s м, всего %3$s м</string>
+    <string name="live_2d_hint">Ведите объект одним пальцем или коснитесь, откуда и куда; сдвиг можно ввести. До «Применить» ничего не меняется.</string>
+    <string name="live_2d_info">Расстояние %1$s (в единицах чертежа)</string>
+</resources>

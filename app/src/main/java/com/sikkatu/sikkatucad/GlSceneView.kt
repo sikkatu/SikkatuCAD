@@ -19,13 +19,32 @@ import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.math.tan
 
 /** Where the camera stands: [eye] and [target] in world coordinates, [fovDeg] the vertical field of view. */
 class CameraView(val eye: DoubleArray, val target: DoubleArray, val fovDeg: Double)
+
+/**
+ * The ghost of the element with image id [id]: where a move, a turn or a copy will put it, drawn translucent over the
+ * model before anything is written. The element is turned by [deg] (counter-clockwise seen from above) about the
+ * vertical line through ([pivotX], [pivotY]) and shifted by ([dx], [dy], [dz]), all centre-relative metres like the
+ * model; [count] copies stand one shift apart (a copy with a count).
+ */
+class Ghost(
+    val id: Int,
+    val dx: Double,
+    val dy: Double,
+    val dz: Double,
+    val deg: Double = 0.0,
+    val pivotX: Double = 0.0,
+    val pivotY: Double = 0.0,
+    val count: Int = 1,
+)
 
 /**
  * OpenGL ES 3.0 view of a [MeshModel] (phase 4B): orbit / pan / zoom with the fingers, a horizontal
@@ -71,6 +90,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         /** Carry the element by ([dx], [dy]) metres: the finger was lifted, or the place was tapped. */
         fun onMoveBy(dx: Double, dy: Double)
+
+        /**
+         * A tap on the plane at ([x], [y]) (centre-relative). True: the listener took it as a tap of its own (a corner
+         * of a run); false: it is a carry to that point, told through [onMoveBy].
+         */
+        fun onPlaneTap(x: Double, y: Double): Boolean = false
     }
 
     private var mover: MoveListener? = null
@@ -183,6 +208,23 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** [zRel]: section height relative to the model centre. Everything above it is cut away. */
     fun setSection(enabled: Boolean, zRel: Float) {
         queueEvent { renderer.sectionOn = enabled; renderer.sectionZ = zRel }
+        requestRender()
+    }
+
+    /**
+     * The ghost of what is not in the model yet ([shapes]: the box of an element being placed, the pieces of a run being
+     * drawn), in the same colour as [setGhost]; null hides it.
+     */
+    fun setPreview(shapes: PreviewShapes?) {
+        val tri = shapes?.triangles
+        val lin = shapes?.edges
+        queueEvent { renderer.setPreview(tri, lin) }
+        requestRender()
+    }
+
+    /** Shows [ghost] over the model (null hides it). */
+    fun setGhost(ghost: Ghost?) {
+        queueEvent { renderer.ghost = ghost }
         requestRender()
     }
 
@@ -340,7 +382,9 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         queueEvent {
             val hit = renderer.camera.hitHorizontalPlane(x, y, w, h, z)
             if (hit != null) {
-                main.post { if (mover === l) l.onMoveBy(hit[0] - c[0], hit[1] - c[1]) }
+                main.post {
+                    if (mover === l && !l.onPlaneTap(hit[0], hit[1])) l.onMoveBy(hit[0] - c[0], hit[1] - c[1])
+                }
             }
         }
     }
@@ -353,6 +397,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         var sectionZ = 0f
         var selectedId = 0
         var pendingPick: FloatArray? = null
+        var ghost: Ghost? = null
 
         private var model: MeshModel? = null
         private var needsUpload = false
@@ -367,9 +412,19 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private var uSecZ = -1
         private var uSelected = -1
         private var uSelColor = -1
+        private var uGhost = -1
+        private var uOffset = -1
+        private var uRot = -1
+        private var uPivot = -1
+        private var uGhostColor = -1
 
-        private val vaos = IntArray(2) // 0 = triangles, 1 = lines
-        private val buffers = IntArray(3) // vertex, index, line vertex
+        private val vaos = IntArray(4) // 0 = triangles, 1 = lines, 2 = preview triangles, 3 = preview lines
+        private val buffers = IntArray(5) // vertex, index, line vertex, preview triangle vertex, preview line vertex
+        private var previewTris: FloatArray? = null
+        private var previewLines: FloatArray? = null
+        private var previewDirty = false
+        private var previewTriCount = 0
+        private var previewLineCount = 0
         private var uploadedIndexCount = 0
         private var uploadedLineCount = 0
         private var uploadedOpaque = 0
@@ -394,6 +449,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             // instead of the view jumping onto that one small element.
             val pose = if (keepView && old != null && m != null && !m.isEmpty) camera.pose(old.centre) else null
             model = m
+            ghost = null
             needsUpload = true
             if (m != null && !m.isEmpty) camera.fitBox(m.fitLo, m.fitHi) else camera.fitBox(EMPTY_LO, EMPTY_HI)
             if (pose != null && m != null) camera.restore(pose, m.centre)
@@ -425,9 +481,15 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             uSecZ = GLES20.glGetUniformLocation(program, "uSecZ")
             uSelected = GLES20.glGetUniformLocation(program, "uSelected")
             uSelColor = GLES20.glGetUniformLocation(program, "uSelColor")
-            GLES30.glGenVertexArrays(2, vaos, 0)
-            GLES20.glGenBuffers(3, buffers, 0)
+            uGhost = GLES20.glGetUniformLocation(program, "uGhost")
+            uOffset = GLES20.glGetUniformLocation(program, "uOffset")
+            uRot = GLES20.glGetUniformLocation(program, "uRot")
+            uPivot = GLES20.glGetUniformLocation(program, "uPivot")
+            uGhostColor = GLES20.glGetUniformLocation(program, "uGhostColor")
+            GLES30.glGenVertexArrays(4, vaos, 0)
+            GLES20.glGenBuffers(5, buffers, 0)
             needsUpload = true // a new context: everything has to be uploaded again
+            previewDirty = true
         }
 
         override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
@@ -443,6 +505,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 return
             }
             if (needsUpload) upload()
+            if (previewDirty) uploadPreview()
             stepBenchmark()
             camera.viewMatrix(view)
             camera.projectionMatrix(width.toFloat() / height, proj)
@@ -508,6 +571,67 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             }
         }
 
+        fun setPreview(tri: FloatArray?, lin: FloatArray?) {
+            previewTris = tri
+            previewLines = lin
+            previewDirty = true
+        }
+
+        /** The preview in the vertex layout of the model ([MeshModel.STRIDE]), with the id of the preview. */
+        private fun uploadPreview() {
+            previewDirty = false
+            previewTriCount = uploadXyz(previewTris, vaos[2], buffers[3])
+            previewLineCount = uploadXyz(previewLines, vaos[3], buffers[4])
+        }
+
+        private fun uploadXyz(xyz: FloatArray?, vao: Int, buffer: Int): Int {
+            val n = (xyz?.size ?: 0) / 3
+            if (xyz == null || n == 0) return 0
+            val b = ByteBuffer.allocateDirect(n * MeshModel.STRIDE).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until n) {
+                b.putFloat(xyz[i * 3]).putFloat(xyz[i * 3 + 1]).putFloat(xyz[i * 3 + 2])
+                b.putInt(PREVIEW_ID)
+                b.put(0x38.toByte()).put(0xBD.toByte()).put(0xF8.toByte()).put(0xFF.toByte())
+            }
+            b.position(0)
+            GLES30.glBindVertexArray(vao)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, n * MeshModel.STRIDE, b, GLES20.GL_DYNAMIC_DRAW)
+            setAttributes()
+            GLES30.glBindVertexArray(0)
+            return n
+        }
+
+        /** The preview: the same two passes as the ghost of an element, nothing turned or shifted. */
+        private fun drawPreview() {
+            if (previewTriCount == 0 && previewLineCount == 0) return
+            GLES30.glUniform1ui(uGhost, PREVIEW_ID)
+            GLES20.glUniform2f(uRot, 1f, 0f)
+            GLES20.glUniform2f(uPivot, 0f, 0f)
+            GLES20.glUniform3f(uOffset, 0f, 0f, 0f)
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            for ((depth, alpha) in GHOST_PASSES) {
+                if (depth) GLES20.glEnable(GLES20.GL_DEPTH_TEST) else GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+                GLES20.glUniform4f(uGhostColor, GHOST[0], GHOST[1], GHOST[2], alpha)
+                if (previewTriCount > 0) {
+                    GLES20.glUniform1i(uMode, 3)
+                    GLES30.glBindVertexArray(vaos[2])
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, previewTriCount)
+                }
+                if (previewLineCount > 0) {
+                    GLES20.glUniform1i(uMode, 4)
+                    GLES30.glBindVertexArray(vaos[3])
+                    GLES20.glDrawArrays(GLES20.GL_LINES, 0, previewLineCount)
+                }
+            }
+            GLES20.glDepthMask(true)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glUniform1i(uMode, 0)
+        }
+
         private fun setAttributes() {
             GLES20.glEnableVertexAttribArray(0)
             GLES20.glVertexAttribPointer(0, 3, GLES20.GL_FLOAT, false, MeshModel.STRIDE, 0)
@@ -566,7 +690,45 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 GLES20.glDepthMask(true)
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
+            val g = ghost
+            if (mode == 0 && g != null && m.element(g.id) != null) drawGhost(g)
+            if (mode == 0) drawPreview()
             GLES30.glBindVertexArray(0)
+        }
+
+        /**
+         * The ghost: the element drawn again, turned and shifted, translucent in the accent colour. A faint pass with no
+         * depth test shows it through walls and slabs, a stronger one with the depth test where it is in front.
+         */
+        private fun drawGhost(g: Ghost) {
+            GLES30.glUniform1ui(uGhost, g.id)
+            val rad = Math.toRadians(g.deg)
+            GLES20.glUniform2f(uRot, cos(rad).toFloat(), sin(rad).toFloat())
+            GLES20.glUniform2f(uPivot, g.pivotX.toFloat(), g.pivotY.toFloat())
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            for (k in 1..g.count.coerceIn(1, MAX_GHOSTS)) {
+                GLES20.glUniform3f(uOffset, (g.dx * k).toFloat(), (g.dy * k).toFloat(), (g.dz * k).toFloat())
+                for ((depth, alpha) in GHOST_PASSES) {
+                    if (depth) GLES20.glEnable(GLES20.GL_DEPTH_TEST) else GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+                    GLES20.glUniform4f(uGhostColor, GHOST[0], GHOST[1], GHOST[2], alpha)
+                    if (uploadedIndexCount > 0) {
+                        GLES20.glUniform1i(uMode, 3)
+                        GLES30.glBindVertexArray(vaos[0])
+                        GLES20.glDrawElements(GLES20.GL_TRIANGLES, uploadedIndexCount, GLES20.GL_UNSIGNED_INT, 0)
+                    }
+                    if (uploadedLineCount > 0) {
+                        GLES20.glUniform1i(uMode, 4)
+                        GLES30.glBindVertexArray(vaos[1])
+                        GLES20.glDrawArrays(GLES20.GL_LINES, 0, uploadedLineCount)
+                    }
+                }
+            }
+            GLES20.glDepthMask(true)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glUniform1i(uMode, 0)
         }
 
         private fun sortedFarToNear(m: MeshModel): List<TransparentRange> {
@@ -704,6 +866,18 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private val SEL = floatArrayOf(1f, 0.23f, 0.19f, 0.55f)
 
         private const val PICK_RADIUS = 6
+
+        /** #38BDF8, the accent colour of the panels: the ghost of a move, a turn or a copy. */
+        private val GHOST = floatArrayOf(0x38 / 255f, 0xBD / 255f, 0xF8 / 255f)
+
+        /** The passes of the ghost: (depth test, opacity). */
+        private val GHOST_PASSES = listOf(false to 0.16f, true to 0.42f)
+
+        /** The image id of the preview's vertices (no element has it: ids count up from 1). */
+        private const val PREVIEW_ID = 0x7FFFFFF0
+
+        /** At most this many ghosts of a copy with a count are drawn. */
+        private const val MAX_GHOSTS = 50
 
         /**
          * What the camera frames when there is nothing to show (a new model has only its storeys): a plot of 16 x 16 m

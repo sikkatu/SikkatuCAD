@@ -21,8 +21,6 @@
     <string name="ifc_f_storey_height">Высота этажа (м)</string>
     <string name="ifc_storey_pick">Этаж: %1$s</string>
     <string name="ifc_place">Поставить</string>
-    <string name="ifc_place_tap">Коснитесь места: %1$s</string>
-    <string name="ifc_route_tap">%1$s: касайтесь углов трассы (точек %2$d, %3$s м)</string>
     <string name="ifc_route_done">Готово</string>
     <string name="tip_ifc_route_done">Построить трассу: участки, отводы, порты, соединения</string>
     <string name="ifc_route_undo">Убрать точку</string>

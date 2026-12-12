@@ -16,14 +16,48 @@ Everything listed under a version is new since the version below it. The short t
   segment cut it in two and put a tee there (or "Numbers": the distance from the start of the segment). A new run
   starts from the tee's free port ("Start from the selected element" with the tee selected).
 
+- **Move, copy and turn with a ghost and live numbers**: while an element is moved, copied or turned, a translucent
+  ghost in the accent colour shows where it goes (through walls too), before anything is written. A card at the
+  bottom shows the numbers live and takes them typed: for a move X, Y, Z of where the element will stand and the
+  shift; for a copy the shift and the number of copies (a ghost per copy); for a turn the angle (with steps of
+  ±15° and ±90°) and the axis point, which a tap on the model moves. One finger carries the ghost (or the axis), a tap
+  puts it at the tapped point, two fingers keep the camera. "Apply" writes it as one step, "Cancel" and Back write
+  nothing.
+- **Placing an element and drawing a run with a ghost too**: an element of the palette or a class stands as a box of
+  its size on the plane where it will be, before it is added; one finger carries it, a tap puts it at the tapped
+  point, and the card shows X, Y, Z (the height of its base) and the turn live, with steps of ±90°; "Place" adds it.
+  A pipe, duct or cable tray being drawn shows its pieces between the corners and, thinner, the next piece up to the
+  point under the finger; a tap adds a point, the card shows X, Y of the next point, the number of points, the
+  length of the next piece and of the whole run, and "Add point" / "Remove point" work on it; "Done" lays the run out
+  as before.
+- **A model of the app's own keeps its edits**: a model made with "New 3D model" is written back into its file in
+  the app's Drawings folder after every change, as a new drawing is, and when the viewer is left or goes to the
+  background; it has a "Save" button of its own. Other files are only written with "Save as IFC", and leaving them
+  with unsaved edits still asks.
+- **The tools of Edit as a strip on the right**, if the person wants them at hand: "Strip on the right" in the Edit
+  panel puts them in a narrow column of icons without labels (a long press shows what a button does); the Edit
+  button shows and hides it, "Panel with labels" at its top brings the panel back. The choice is kept.
+
+### Drawings
+
+- **Move in a drawing with live numbers**: the object being moved stays as a ghost where it will go, also after the
+  finger is lifted, and the card at the bottom shows the shift X, Y and the distance live (in drawing units) and takes
+  them typed; more drags add to the shift. "Apply" moves it as one step, "Cancel" and Back leave the drawing as it was
+  (before, every drag was written at once).
+
 ### Look
 
 - **Dialogs in the colours of the panels**: every dialog (the forms of Edit and of the palette, the lists, the
   questions, the README, the colour and line type pickers) is dark and a little transparent like the side panels,
   with light text, light text boxes and buttons in the accent colour, instead of a white window.
+- **Lists on the dark windows are light**: the drop-down of a choice box (the type of a new property, the forms of
+  the palette), the chosen value in the box, the lists of dialogs (systems, storeys, layers, language, drawings), the
+  list of IFC classes and the texts of the colour and line type pickers draw their text light themselves. They took
+  it from the light theme of the app and came out dark on dark.
 
 ### Local API and library
 
+- `get` of a product says where it stands: `placement: {origin, angle}`.
 - **Values of the standard property sets** (`Pset_*`, `Qto_*` in any case, so also Revit's `PSet_Revit_*`) are
   changed and removed by the core itself: the library refuses every change of such a set without its template
   catalog, which the app does not contain. A value is written in place, or as a copy for this set when the exporter

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The 3D viewer: the live card of a move, copy or turn (with the ghost), the tools of Edit as a strip on the right. -->
+<resources>
+    <string name="ed_dock">右侧工具栏</string>
+    <string name="tip_ed_dock">“编辑”的工具以图标窄条显示在右侧；长按图标可查看其作用，“编辑”按钮显示或隐藏工具栏</string>
+    <string name="ed_undock">带文字的面板</string>
+    <string name="tip_ed_undock">“编辑”的工具回到带文字的侧面板</string>
+    <string name="live_move_hint">单指拖动或点击目标位置；也可输入 X、Y、Z。点击“应用”之前不会有任何更改。</string>
+    <string name="live_x">X，米</string>
+    <string name="live_y">Y，米</string>
+    <string name="live_z">Z，米</string>
+    <string name="live_shift">位移 %1$s, %2$s, %3$s 米</string>
+    <string name="live_copy_hint">拖动或点击第一个副本的位置；也可输入位移和副本数量。点击“应用”之前不会有任何更改。</string>
+    <string name="live_count">副本数</string>
+    <string name="live_copy_info">%1$d 个副本，间距 %2$s 米</string>
+    <string name="live_turn_hint">输入角度（逆时针）或使用步进按钮；点击模型可将旋转轴移到该处。点击“应用”之前不会有任何更改。</string>
+    <string name="live_deg">角度，°</string>
+    <string name="live_axis_x">轴 X，米</string>
+    <string name="live_axis_y">轴 Y，米</string>
+    <string name="live_turn_info">旋转 %1$s°：构件将朝向 %2$s°</string>
+    <string name="ifc_save_here">保存</string>
+    <string name="tip_ifc_save_here">将更改写入此模型（它属于本应用，在应用的图纸文件夹中）；关闭查看器或转入后台时也会写入</string>
+    <string name="ifc_saved_here">已保存到 %1$s</string>
+    <string name="live_place_hint">方框即构件将放置的位置：单指拖动或点击目标位置；也可输入 X、Y、Z 和旋转角度。点击“放置”之前不会添加任何内容。</string>
+    <string name="live_place_info">尺寸 %1$s × %2$s × %3$s 米</string>
+    <string name="live_route_hint">点击即添加一个管线拐点；单指拖动可移动下一个拐点，下一段的预览随之移动；也可输入 X、Y 后添加。点击“完成”之前不会添加任何内容。</string>
+    <string name="live_route_add">添加点</string>
+    <string name="live_route_info">点数：%1$d，下一段 %2$s 米，共 %3$s 米</string>
+    <string name="live_2d_hint">单指拖动对象，或点击起点和终点；也可输入位移。点击“应用”之前不会有任何更改。</string>
+    <string name="live_2d_info">距离 %1$s（图纸单位）</string>
+</resources>

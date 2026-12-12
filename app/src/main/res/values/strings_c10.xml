@@ -21,8 +21,6 @@
     <string name="ifc_f_storey_height">Storey height (m)</string>
     <string name="ifc_storey_pick">Storey: %1$s</string>
     <string name="ifc_place">Place</string>
-    <string name="ifc_place_tap">Tap the place: %1$s</string>
-    <string name="ifc_route_tap">%1$s: tap the corners of the route (points %2$d, %3$s m)</string>
     <string name="ifc_route_done">Done</string>
     <string name="tip_ifc_route_done">Lay the route out: segments, bends, ports, connections</string>
     <string name="ifc_route_undo">Remove point</string>

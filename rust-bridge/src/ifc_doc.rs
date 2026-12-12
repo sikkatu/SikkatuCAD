@@ -618,6 +618,19 @@ impl IfcDoc {
             .storey_of(id)
             .map(|s| self.ident(s))
             .unwrap_or(Value::Null);
+        // Where the element stands, as move and rotate take it: the origin of its placement in the world (metres) and
+        // the turn of its x axis about the vertical, counter-clockwise from the world x axis (degrees); rotate turns
+        // about this origin when it is given no other point. Null for what has no placement.
+        out["placement"] = (|| {
+            if !ifc_edit::is_a(&self.model, self.schema, id, "IfcProduct") {
+                return None;
+            }
+            let units = ifc::geometry::units::resolve(&self.model).ok()?;
+            let w = ifc::product_world_transform(&self.model, &units, id).ok()?;
+            let x = w.basis[0];
+            Some(json!({"origin": w.origin, "angle": x[1].atan2(x[0]).to_degrees()}))
+        })()
+        .unwrap_or(Value::Null);
         out["openings"] = Value::Array(
             ifc::openings_of(&self.model, self.schema, id)
                 .unwrap_or_default()

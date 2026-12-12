@@ -28,6 +28,5 @@
     <string name="ifc_open_file">Open file</string>
     <string name="tip_ifc_open_file">Pick an IFC, DXF or DWG file on the device and open it</string>
     <string name="tip_bar_files">Open a file or a recent one</string>
-    <string name="ifc_move_progress">Shift: X %1$s m, Y %2$s m</string>
     <string name="viewer_edits_lost">The system unloaded the app from memory: changes that were not saved are lost</string>
 </resources>

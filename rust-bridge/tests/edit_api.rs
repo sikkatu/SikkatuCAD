@@ -314,6 +314,37 @@ fn set_prop_keeps_the_type_of_the_value() {
     close(s);
 }
 
+/// `get` says where a product stands (the origin of its placement and the turn of its x axis): the viewer shows it
+/// while an element is moved or turned and draws the ghost about it. A move shifts the origin, a turn turns the axis.
+#[test]
+fn get_says_where_the_element_stands() {
+    let (_g, _d) = setup();
+    let s = open("fzk.ifc");
+    let (wall, _) = first(s, "IfcWall");
+    let at = |s: u64| -> ([f64; 3], f64) {
+        let g = ok(json!({"op":"get","session":s,"guid":wall}));
+        let p = &g["placement"];
+        let o: Vec<f64> = p["origin"].as_array().expect("origin").iter().map(|x| x.as_f64().unwrap()).collect();
+        ([o[0], o[1], o[2]], p["angle"].as_f64().expect("angle"))
+    };
+    let (o0, a0) = at(s);
+    ok(json!({"op":"edit","session":s,"target":wall,"action":"move","params":{"dx":1.5,"dy":-0.5,"dz":0.25}}));
+    let (o1, a1) = at(s);
+    for (k, d) in [1.5, -0.5, 0.25].iter().enumerate() {
+        assert!((o1[k] - o0[k] - d).abs() < 1e-6, "{o0:?} -> {o1:?}");
+    }
+    assert!((a1 - a0).abs() < 1e-6);
+    ok(json!({"op":"edit","session":s,"target":wall,"action":"rotate","params":{"deg":30}}));
+    let (o2, a2) = at(s);
+    assert!((o2[0] - o1[0]).abs() < 1e-6 && (o2[1] - o1[1]).abs() < 1e-6, "turned about its own origin: {o1:?} -> {o2:?}");
+    let turn = (a2 - a1).rem_euclid(360.0);
+    assert!((turn - 30.0).abs() < 1e-6, "{a1} -> {a2}");
+    // a storey has a placement too; the project has none
+    let (project, _) = first(s, "IfcProject");
+    assert!(ok(json!({"op":"get","session":s,"guid":project}))["placement"].is_null());
+    close(s);
+}
+
 /// Two walls with standard sets (Pset_*), as exporters write them: each wall its own Pset_WallCommon, both holding the
 /// same property entities, and one Pset_ConcreteElementGeneral related to both walls.
 const SHARED_IFC: &str = "ISO-10303-21;

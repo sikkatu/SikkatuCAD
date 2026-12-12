@@ -11,8 +11,7 @@ import android.widget.LinearLayout
 import androidx.annotation.StringRes
 
 /**
- * The buttons that stay on the 3D view while taps give points (stage C10): placing a ready element (cancel, numbers)
- * and drawing a route (cancel, remove the last point, done). The same kind of bar as [MoveBar], with any buttons.
+ * The buttons that stay on the 3D view while a tap gives a point: where a tee goes into a run (cancel, numbers).
  */
 class TapBar(private val context: Context, private val host: FrameLayout) {
 

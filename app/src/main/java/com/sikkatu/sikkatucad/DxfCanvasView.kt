@@ -953,6 +953,9 @@ class DxfCanvasView @JvmOverloads constructor(
     interface MoveListener {
         /** The picked object was carried by ([dx], [dy]) drawing units, by a drag or by two taps (from, to). */
         fun onMoveBy(dx: Double, dy: Double)
+
+        /** The finger is down and carries the object by ([dx], [dy]) drawing units so far (from where it was grabbed). */
+        fun onMoveProgress(dx: Double, dy: Double) {}
     }
 
     private var moveListener: MoveListener? = null
@@ -967,13 +970,25 @@ class DxfCanvasView @JvmOverloads constructor(
     private var moveDownY = 0f
     private var moveDragging = false
     private var moveMulti = false
+    /** The shift the object has so far (drawing units): its ghost stays there until the move is applied or cancelled. */
+    private var moveShiftX = 0.0
+    private var moveShiftY = 0.0
 
     val isMoving: Boolean get() = moveListener != null
+
+    /** Where the ghost of the picked object stands, as a shift from the object (drawing units). */
+    fun setMoveShift(dx: Double, dy: Double) {
+        moveShiftX = dx
+        moveShiftY = dy
+        invalidate()
+    }
 
     /** Turns the move mode on: one finger carries the picked object, or two taps say from where to where. */
     fun startMove(listener: MoveListener) {
         moveListener = listener
         moveTapBase = null
+        moveShiftX = 0.0
+        moveShiftY = 0.0
         clearMove()
         invalidate()
     }
@@ -981,6 +996,8 @@ class DxfCanvasView @JvmOverloads constructor(
     fun stopMove() {
         moveListener = null
         moveTapBase = null
+        moveShiftX = 0.0
+        moveShiftY = 0.0
         clearMove()
         invalidate()
     }
@@ -1050,6 +1067,7 @@ class DxfCanvasView @JvmOverloads constructor(
                         val snap = snapMeasurementPoint(screenToModel(event.x, event.y))
                         snapPreview = snap
                         moveTo = snap.point
+                        moveFrom?.let { f -> listener.onMoveProgress(snap.point.x - f.x, snap.point.y - f.y) }
                     }
                 }
             }
@@ -1089,20 +1107,32 @@ class DxfCanvasView @JvmOverloads constructor(
         return true
     }
 
-    /** The picked object where the finger would put it, with a line from where it was grabbed. */
+    /**
+     * The picked object where it will go: at the shift so far ([setMoveShift]) and, while a finger carries it, that
+     * shift and the finger's, with a line from where it was grabbed.
+     */
     private fun drawMoveGhost(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
         if (moveListener == null) return
         val picked = selected ?: return
-        val from = moveFrom ?: return
-        val to = moveTo ?: return
+        val from = moveFrom
+        val to = moveTo
+        var dx = moveShiftX
+        var dy = moveShiftY
+        if (from != null && to != null) {
+            dx += to.x - from.x
+            dy += to.y - from.y
+        }
+        if (dx == 0.0 && dy == 0.0) return
         val s = baseScale * zoom
-        val a = mapPoint(from, bounds, baseScale)
-        val b = mapPoint(to, bounds, baseScale)
         accentPaint.strokeWidth = 3f
         accentPaint.color = Color.argb(230, 0xff, 0xd1, 0x66)
-        canvas.drawLine(a.first, a.second, b.first, b.second, accentPaint)
+        if (from != null && to != null) {
+            val a = mapPoint(from, bounds, baseScale)
+            val b = mapPoint(to, bounds, baseScale)
+            canvas.drawLine(a.first, a.second, b.first, b.second, accentPaint)
+        }
         canvas.save()
-        canvas.translate(((to.x - from.x) * s).toFloat(), (-(to.y - from.y) * s).toFloat())
+        canvas.translate((dx * s).toFloat(), (-dy * s).toFloat())
         picked.shapes.forEach { strokePickShape(canvas, it, bounds, baseScale) }
         canvas.restore()
         accentPaint.strokeWidth = 2f

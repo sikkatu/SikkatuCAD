@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+package com.sikkatu.sikkatucad
+
+import android.content.Context
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.util.Locale
+
+/**
+ * The card that stays on the 3D view while an element is moved, turned or copied: the numbers of where it goes, live
+ * (a finger that carries the element changes them as it goes, and a number typed in moves the ghost at once), a line
+ * of what changes, buttons for steps of a turn, cancel and apply. Nothing is written before "Apply".
+ * The same glass as the side panels; its boxes are light boxes with dark text, as on the panels.
+ */
+class LivePanel(private val context: Context, private val host: FrameLayout) {
+
+    /** A number of the card: [key] for the callbacks, its caption, the value it starts with, how it is written. */
+    class Field(val key: String, val label: String, val initial: Double, val decimals: Int = 3)
+
+    /** A small button under the numbers (a step of a turn). */
+    class Step(val label: String, val onClick: () -> Unit)
+
+    private var card: LinearLayout? = null
+    private val boxes = LinkedHashMap<String, EditText>()
+    private val formats = HashMap<String, Int>()
+    private var info: TextView? = null
+    /** True while the card writes a number itself: a box changed by a finger is no typing. */
+    private var writing = false
+
+    val isShown: Boolean get() = card != null
+
+    /**
+     * Shows the card [bottomMarginPx] above the bottom of the host, [endMarginPx] from its right edge (a tool strip
+     * may stand there). [onTyped] gets the key and the number of a box the person typed into (null while it is no
+     * number yet).
+     */
+    fun show(
+        title: String,
+        hint: String,
+        fields: List<Field>,
+        steps: List<Step>,
+        applyLabel: String,
+        cancelLabel: String,
+        bottomMarginPx: Int,
+        endMarginPx: Int,
+        onTyped: (String, Double?) -> Unit,
+        onApply: () -> Unit,
+        onCancel: () -> Unit,
+    ) {
+        hide()
+        val c = CadUi.dialogContext(context)
+        val pad = CadUi.dp(c, 14)
+        val root = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_side_panel)
+            elevation = CadUi.dp(c, 12).toFloat()
+            setPadding(pad, CadUi.dp(c, 10), pad, CadUi.dp(c, 10))
+            isClickable = true // touches on the card do not reach the model under it
+        }
+        root.addView(TextView(c).apply {
+            text = title
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            CadUi.darkText(this)
+        })
+        root.addView(TextView(c).apply {
+            text = hint
+            textSize = 12f
+            CadUi.darkText(this, secondary = true)
+            setPadding(0, CadUi.dp(c, 2), 0, CadUi.dp(c, 6))
+        })
+        val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        boxes.clear()
+        formats.clear()
+        fields.forEachIndexed { i, f ->
+            val cell = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+            cell.addView(TextView(c).apply {
+                text = f.label
+                textSize = 11f
+                CadUi.darkText(this, secondary = true)
+            })
+            val box = EditText(c).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+                isSingleLine = true
+                imeOptions = EditorInfo.IME_ACTION_DONE
+                textSize = 15f
+                CadUi.styleInput(this)
+                setText(format(f.initial, f.decimals))
+                setOnEditorActionListener { v, action, _ ->
+                    if (action == EditorInfo.IME_ACTION_DONE) {
+                        v.clearFocus()
+                        (c.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(v.windowToken, 0)
+                    }
+                    false
+                }
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        if (!writing) onTyped(f.key, parse(s?.toString()))
+                    }
+                })
+            }
+            boxes[f.key] = box
+            formats[f.key] = f.decimals
+            cell.addView(box)
+            val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            if (i > 0) lp.marginStart = CadUi.dp(c, 8)
+            row.addView(cell, lp)
+        }
+        root.addView(row)
+        info = TextView(c).apply {
+            textSize = 13f
+            CadUi.darkText(this)
+            setPadding(0, CadUi.dp(c, 6), 0, 0)
+        }
+        root.addView(info)
+        val buttons = FlowLayout(c)
+        for (s in steps) buttons.addView(CadUi.pill(c, s.label, CadUi.Look.NORMAL, null, s.onClick))
+        buttons.addView(CadUi.pill(c, cancelLabel, CadUi.Look.DANGER, ButtonGlyphs.of(R.string.s0134)) { onCancel() })
+        buttons.addView(CadUi.pill(c, applyLabel, CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.ed_apply)) { onApply() })
+        root.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = CadUi.dp(c, 8)
+        })
+        val screen = c.resources.displayMetrics.widthPixels
+        val width = (screen - endMarginPx - CadUi.dp(c, 24)).coerceAtMost(CadUi.dp(c, 620))
+        val lp = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        lp.bottomMargin = bottomMarginPx
+        lp.rightMargin = endMarginPx / 2 // centred in the room the strip leaves
+        host.addView(root, lp)
+        card = root
+    }
+
+    /** Writes [value] into the box [key] without counting it as typing (a finger carries the element). */
+    fun setValue(key: String, value: Double) {
+        val box = boxes[key] ?: return
+        if (box.hasFocus()) return // the person is typing there: the finger does not overwrite it
+        writing = true
+        try {
+            box.setText(format(value, formats[key] ?: 3))
+        } finally {
+            writing = false
+        }
+    }
+
+    /** A finger takes over: the box being typed in lets go (and the keyboard goes), so every box follows the finger. */
+    fun stopTyping() {
+        val v = card ?: return
+        val f = v.findFocus() ?: return
+        f.clearFocus()
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(f.windowToken, 0)
+    }
+
+    /** The number in the box [key], null when it is none. */
+    fun value(key: String): Double? = parse(boxes[key]?.text?.toString())
+
+    fun setInfo(text: String) {
+        info?.text = text
+    }
+
+    fun hide() {
+        card?.let { v ->
+            v.findFocus()?.let { f ->
+                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(f.windowToken, 0)
+            }
+            host.removeView(v)
+        }
+        card = null
+        boxes.clear()
+        info = null
+    }
+
+    companion object {
+        /** A number as the boxes write it: [decimals] places, a point, no exponent, no "-0". */
+        fun format(value: Double, decimals: Int): String {
+            val s = String.format(Locale.ROOT, "%.${decimals}f", value)
+            return if (s.trimStart('-').all { it == '0' || it == '.' }) s.trimStart('-') else s
+        }
+
+        /** A typed number: a comma is a point too; null for no number. */
+        fun parse(text: String?): Double? = text?.trim()?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it.isFinite() }
+    }
+}

@@ -129,6 +129,10 @@ object ButtonGlyphs {
         R.string.ifc_new_model to g(R.drawable.ic_i_new_model, R.string.tip_ifc_new_model),
         R.string.ifc_route_done to g(R.drawable.ic_check, R.string.tip_ifc_route_done),
         R.string.ifc_route_undo to g(R.drawable.ic_undo, R.string.tip_ifc_route_undo),
+        // the tools of Edit of the 3D viewer: as a strip on the right, or back in the panel
+        R.string.ed_dock to g(R.drawable.ic_pin, R.string.tip_ed_dock),
+        R.string.ed_undock to g(R.drawable.ic_pin_off, R.string.tip_ed_undock),
+        R.string.ifc_save_here to g(R.drawable.ic_download, R.string.tip_ifc_save_here),
         // the property panel and the tee into a segment
         R.string.prop_add to g(R.drawable.ic_plus, R.string.tip_prop_add),
         R.string.ifc_split_run to g(R.drawable.ic_p_refnet, R.string.tip_ifc_split_run),

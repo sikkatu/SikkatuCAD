@@ -98,6 +98,7 @@ object LinetypePicker {
             val text = TextView(context).apply {
                 text = label
                 textSize = 14f
+                CadUi.darkText(this)
                 if (isCurrent) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
             line.addView(LineSampleView(context, pattern, text.currentTextColor), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -112,7 +113,7 @@ object LinetypePicker {
                 TextView(context).apply {
                     text = caption
                     textSize = 12f
-                    alpha = 0.7f
+                    CadUi.darkText(this, secondary = true)
                     setPadding(pad, pad, pad, 0)
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
