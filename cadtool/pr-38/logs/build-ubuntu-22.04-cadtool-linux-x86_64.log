@@ -1,0 +1,557 @@
+Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261207.648
+Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+Build Date: 2026-12-07T12:11:09Z
+Worker ID: {dde0d664-5d28-4771-9340-13c145c125b7}
+Region: westus
+Cloud: Azure
+##[endgroup]
+##[group]Operating System
+Ubuntu
+22.04.5
+LTS
+##[endgroup]
+##[group]Runner Image
+Image: ubuntu-22.04
+Version: 20261207.385.1
+Included Software: https://github.com/actions/runner-images/blob/ubuntu22/20261207.385/images/ubuntu/Ubuntu2204-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu22%2F20261207.385
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+Packages: read
+##[endgroup]
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'dtolnay/rust-toolchain@master' (SHA:d915a31d3cb64096b97269d1c7dd6373c82e7d31)
+Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+Complete job name: build (ubuntu-22.04, cadtool-linux-x86_64)
+##[group]Run actions/checkout@v4
+with:
+  repository: sikkatu/SikkatuCAD
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  persist-credentials: true
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-depth: 1
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+##[endgroup]
+Syncing repository: sikkatu/SikkatuCAD
+##[group]Getting Git version info
+Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/db22d24a-5a77-4a8c-a99e-bec59a76010d' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
+Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/SikkatuCAD/SikkatuCAD
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git/
+[command]/usr/bin/git remote add origin https://github.com/sikkatu/SikkatuCAD
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +b491b5c479ab0b32b267694a7bea9e2d29f55681:refs/remotes/pull/38/merge
+From https://github.com/sikkatu/SikkatuCAD
+ * [new ref]         b491b5c479ab0b32b267694a7bea9e2d29f55681 -> pull/38/merge
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force refs/remotes/pull/38/merge
+Note: switching to 'refs/remotes/pull/38/merge'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at b491b5c Merge f218d2eef4730799a1ae8d3aabbcad3ee714c653 into 70f8ead51aa4641ca4b795d57ba995a299f308a9
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+b491b5c479ab0b32b267694a7bea9e2d29f55681
+##[group]Run dtolnay/rust-toolchain@master
+with:
+  toolchain: 1.99.0
+##[endgroup]
+##[start-action display=Parse toolchain version;id=__dtolnay_rust-toolchain.parse]
+##[group]Run if [[ -z $toolchain ]]; then
+if [[ -z $toolchain ]]; then
+  # GitHub does not enforce `required: true` inputs itself. https://github.com/actions/runner/issues/1070
+  echo "'toolchain' is a required input" >&2
+  exit 1
+elif [[ $toolchain =~ ^stable' '[0-9]+' '(year|month|week|day)s?' 'ago$ ]]; then
+  if [[ Linux == macOS ]]; then
+    echo "toolchain=1.$((($(date -v-$(sed 's/stable \([0-9]*\) \(.\).*/\1\2/' <<< $toolchain) +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT
+  else
+    echo "toolchain=1.$((($(date --date "${toolchain#stable }" +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT
+  fi
+elif [[ $toolchain =~ ^stable' 'minus' '[0-9]+' 'releases?$ ]]; then
+  echo "toolchain=1.$((($(date +%s)/60/60/24-16569)/7/6-${toolchain//[^0-9]/}))" >> $GITHUB_OUTPUT
+elif [[ $toolchain =~ ^1\.[0-9]+$ ]]; then
+  echo "toolchain=1.$((i=${toolchain#1.}, c=($(date +%s)/60/60/24-16569)/7/6, i+9*i*(10*i<=c)+90*i*(100*i<=c)))" >> $GITHUB_OUTPUT
+else
+  delimiter=EOF
+  while [[ $toolchain == *$delimiter* ]]; do delimiter+=_; done
+  printf 'toolchain<<%s\n%s\n%s\n' "$delimiter" "$toolchain" "$delimiter" >> $GITHUB_OUTPUT
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  toolchain: 1.99.0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=51]
+##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
+##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=23]
+##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
+##[group]Run if ! command -v rustup &>/dev/null; then
+if ! command -v rustup &>/dev/null; then
+  curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused --location --silent --show-error --fail https://sh.rustup.rs | sh -s -- --default-toolchain none -y
+  echo "$CARGO_HOME/bin" >> $GITHUB_PATH
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=24]
+##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
+##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
+##[start-action display=rustup toolchain install 1.99.0;id=__dtolnay_rust-toolchain.__run_4]
+##[group]Run set -f  # split targets and components on commas and whitespace, without glob expansion
+set -f  # split targets and components on commas and whitespace, without glob expansion
+flags=()
+for t in ${targets//,/ }; do flags+=(--target "$t"); done
+for c in ${components//,/ }; do flags+=(--component "$c"); done
+if [[ $toolchain == nightly && -n $components ]]; then flags+=(--allow-downgrade); fi
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+for attempt in 1 2 3 4 5; do
+  if rustup toolchain install "$toolchain" "${flags[@]}" --profile minimal --no-self-update --force-non-host 2>&1 | tee "$log"; then
+    break
+  else
+    status=$?
+  fi
+  if [[ $attempt == 5 ]] || ! grep -Fq 'checksum failed for ' "$log" \
+      || ! grep -Fq 'this is likely due to an ongoing update of the official release server' "$log"; then
+    exit "$status"
+  fi
+  echo "Retrying rustup toolchain install in 30 seconds (retry $attempt of 4)" >&2
+  sleep 30
+done
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  toolchain: 1.99.0
+  targets: 
+  components: 
+  RUSTUP_PERMIT_COPY_RENAME: 1
+##[endgroup]
+info: syncing channel updates for 1.99.0-x86_64-unknown-linux-gnu
+info: latest update on 2026-10-01 for version 1.99.0 (b940084d7 2026-09-28)
+info: downloading 3 components
+
+  1.99.0-x86_64-unknown-linux-gnu installed - rustc 1.99.0 (b940084d7 2026-09-28)
+
+##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=8374]
+##[start-action display=rustup default 1.99.0;id=__dtolnay_rust-toolchain.__run_5]
+##[group]Run rustup default "$toolchain" --force-non-host
+rustup default "$toolchain" --force-non-host
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  toolchain: 1.99.0
+##[endgroup]
+info: using existing install for 1.99.0-x86_64-unknown-linux-gnu
+info: default toolchain set to 1.99.0-x86_64-unknown-linux-gnu
+
+  1.99.0-x86_64-unknown-linux-gnu unchanged - rustc 1.99.0 (b940084d7 2026-09-28)
+
+##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=32]
+##[start-action display=Create cachekey;id=__dtolnay_rust-toolchain.rustc-version]
+##[group]Run DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+HASH=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-hash: //p')
+echo "cachekey=$(echo $DATE$HASH | head -c12)" >> $GITHUB_OUTPUT
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  toolchain: 1.99.0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=47]
+##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
+##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+  echo CARGO_INCREMENTAL=0 >> $GITHUB_ENV
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=17]
+##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
+##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+  echo CARGO_TERM_COLOR=always >> $GITHUB_ENV
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=16]
+##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
+##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
+# implemented in 1.66, stabilized in 1.68, made default in 1.70
+if [ -z "${CARGO_REGISTRIES_CRATES_IO_PROTOCOL+set}" -o -f "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol ]; then
+  if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[89]\.'; then
+    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true
+    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse >> $GITHUB_ENV
+  elif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[67]\.'; then
+    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true
+    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git >> $GITHUB_ENV
+  fi
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: 1.99.0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=45]
+##[start-action display=Work around spurious network errors in curl 8.0;id=__dtolnay_rust-toolchain.__run_9]
+##[group]Run # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+# https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.7[01]\.'; then
+  echo CARGO_HTTP_MULTIPLEXING=false >> $GITHUB_ENV
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: 1.99.0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=31]
+##[start-action display=rustc +1.99.0 --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
+##[group]Run rustc +"$toolchain" --version --verbose
+rustc +"$toolchain" --version --verbose
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: 1.99.0
+##[endgroup]
+rustc 1.99.0 (b940084d7 2026-09-28)
+binary: rustc
+commit-hash: b940084d7eb6a299eb4bfeb8e34901bc051e7ac4
+commit-date: 2026-09-28
+host: x86_64-unknown-linux-gnu
+release: 1.99.0
+LLVM version: 23.1.1
+##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=31]
+##[group]Run Swatinem/rust-cache@v2
+with:
+  workspaces: rust-bridge
+  key: cadtool-linux-x86_64
+  prefix-key: v0-rust
+  add-job-id-key: true
+  add-rust-environment-hash-key: true
+  cache-targets: true
+  cache-all-crates: false
+  cache-workspace-crates: false
+  save-if: true
+  cache-provider: github
+  cache-bin: true
+  lookup-only: false
+  cmd-format: {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+##[group]Cache Configuration
+Cache Provider:
+    github
+Workspaces:
+    /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge
+Cache Paths:
+    /home/runner/.cargo/bin
+    /home/runner/.cargo/.crates.toml
+    /home/runner/.cargo/.crates2.json
+    /home/runner/.cargo/registry
+    /home/runner/.cargo/git
+    /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/target
+Restore Key:
+    v0-rust-cadtool-linux-x86_64-build-Linux-x64-047e4e37
+Cache Key:
+    v0-rust-cadtool-linux-x86_64-build-Linux-x64-047e4e37-9fd6025b
+.. Prefix:
+  - v0-rust-cadtool-linux-x86_64-build-Linux-x64
+.. Environment considered:
+  - Rust Versions:
+    - 1.100.1 x86_64-unknown-linux-gnu 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+    - 1.99.0 x86_64-unknown-linux-gnu b940084d7eb6a299eb4bfeb8e34901bc051e7ac4
+  - CARGO_HOME
+  - CARGO_INCREMENTAL
+  - CARGO_TERM_COLOR
+.. Lockfiles considered:
+  - /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/Cargo.lock
+  - /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/Cargo.toml
+  - /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/rust-toolchain.toml
+##[endgroup]
+
+... Restoring cache ...
+Cache hit for: v0-rust-cadtool-linux-x86_64-build-Linux-x64-047e4e37-9fd6025b
+Received 4194304 of 301166733 (1.4%), 4.0 MBs/sec
+Received 134217728 of 301166733 (44.6%), 63.3 MBs/sec
+Received 268435456 of 301166733 (89.1%), 84.7 MBs/sec
+Received 301166733 of 301166733 (100.0%), 87.0 MBs/sec
+Cache Size: ~287 MB (301166733 B)
+[command]/usr/bin/tar -xf /home/runner/work/_temp/449352ad-e263-4653-a89d-4db6cbff60fa/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+Cache restored successfully
+Restored from cache key "v0-rust-cadtool-linux-x86_64-build-Linux-x64-047e4e37-9fd6025b" full match: true.
+##[group]Run cd rust-bridge
+cd rust-bridge
+cargo build --release --locked --lib --no-default-features
+if cargo tree --locked --no-default-features -e normal | grep -q ' jni v'; then
+  echo "jni is still in the no-default-features tree"; exit 1; fi
+# Sikkatu uses this crate as a library; an exact pin here forces the version on all of Sikkatu.
+if grep -nE '"=[0-9]' Cargo.toml | grep -vE '^[0-9]+:(acadrust|openbim-ifc|jni) '; then
+  echo "only acadrust, openbim-ifc and jni are pinned exactly"; exit 1; fi
+shell: /usr/bin/bash -e {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+##[endgroup]
+    Updating crates.io index
+   Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
+    Finished `release` profile [optimized] target(s) in 21.43s
+##[group]Run cd rust-bridge
+cd rust-bridge
+cargo build --release --locked --features cli --bin cadtool
+cp target/release/cadtool "../cadtool-linux-x86_64"
+strip "../cadtool-linux-x86_64"
+ls -l "../cadtool-linux-x86_64"
+file "../cadtool-linux-x86_64"
+objdump -T "../cadtool-linux-x86_64" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1 | tee /tmp/glibc.txt
+shell: /usr/bin/bash -e {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+##[endgroup]
+   Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
+    Finished `release` profile [optimized] target(s) in 1m 59s
+-rwxr-xr-x 1 runner runner 14706520 Dec 12 15:22 ../cadtool-linux-x86_64
+../cadtool-linux-x86_64: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=680407328877e33fd0d6524e7f974dffaa6d16e8, stripped
+GLIBC_2.35
+##[group]Run v=$(sed 's/GLIBC_//' /tmp/glibc.txt)
+v=$(sed 's/GLIBC_//' /tmp/glibc.txt)
+echo "highest glibc symbol version: $v"
+test "$(printf '%s\n2.35\n' "$v" | sort -V | tail -1)" = "2.35"
+shell: /usr/bin/bash -e {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+##[endgroup]
+highest glibc symbol version: 2.35
+##[group]Run python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
+python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
+shell: /usr/bin/bash -e {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+##[endgroup]
+got  mep_dwg/SONSBEEK-BG Water+Gas+CV.dwg 414002
+got  mep_dwg/SONSBEEK-V1 Water+Gas+CV.dwg 426049
+got  mep_dwg/SONSBEEK-BG Rio+MV+Hwa.dwg 348788
+got  mep_dwg/SONSBEEK-V1 Sparingen.dwg 192988
+got  mep_ifc/Clinic_HVAC.ifc 26914597
+got  mep_ifc/Duplex_MEP_20110907.ifc 17871432
+got  mep_ifc/Duplex_Plumbing_20121113.ifc 31556138
+got  mep_ifc/Building-Hvac.ifc 111375
+got  mep_ifc/Building-Architecture.ifc 142325
+got  mep_ifc/Infra-Plumbing.ifc 350757
+got  mep_ifc/Infra-Electrical.ifc 120095
+got  mep_ifc/building_service_element_air-terminal.ifc 14548
+got  mep_ifc/1269--Project_IfcDuctFitting.ifc 16318
+got  mep_ifc/5473--pipeSegment--wrong-geometry.ifc 1893
+got  dxf_features/3dsolids.dxf 161075
+got  dxf_features/3dface.dxf 133398
+got  dxf_features/dimension_in_block.dxf 88082
+got  dxf_features/dimension_in_nested_blocks.dxf 91234
+got  dxf_features/multi_insert_with_attribs.dxf 17346
+got  dxf_features/solid.dxf 14143
+got  dxf_features/points.dxf 14260
+got  dxf_features/mesh-3dface.dxf 14649
+got  dxf_features/dimension-linear.dxf 14048
+got  dxf_features/dimension-aligned.dxf 14077
+got  dxf_features/ocs-faces.dxf 14367
+got  dxf_features/block-instanced.dxf 17245
+got  roundtrip/example_2000.dwg 582572
+got  roundtrip/example_2000.dxf 1387952
+got  roundtrip/example_2018.dwg 149218
+got  roundtrip/example_2018.dxf 845818
+got  roundtrip/Point.dwg 27658
+got  ref_ifc/AC20-FZK-Haus.ifc 2570803
+##[group]Run set -e
+set -e
+bin="$PWD/cadtool-linux-x86_64"
+cd rust-bridge/tests/data
+out=$("$bin" call ref_ifc/AC20-FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}' 2>/dev/null)
+echo "$out" | head -20
+echo "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["total"] > 0 and len(d["items"][0]["guid"]) == 22'
+# an unknown operation is bad_args with exit status 1, not a crash
+set +e
+"$bin" call ref_ifc/AC20-FZK-Haus.ifc '{"op":"no_such_op"}' 2> err.txt
+code=$?
+set -e
+cat err.txt
+test "$code" = 1
+grep -q bad_args err.txt
+# a huge drawing is framed on its main part
+"$bin" view roundtrip/example_2018.dwg --size 400x300 --out /tmp/huge.png | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["fit"]["mode"]=="core" and d["fit"]["hidden_elements"]>0, d["fit"]'
+test -s /tmp/huge.png
+shell: /usr/bin/bash -e {0}
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+##[endgroup]
+{
+  "items": [
+    {
+      "class": "IfcWallStandardCase",
+      "guid": "2XPyKWY018sA1ygZKgQPtU",
+      "id": 15042,
+      "name": "Wand-Int-ERDG-4"
+    },
+    {
+      "class": "IfcWallStandardCase",
+      "guid": "3PfS__Y_DBAfq5naM6zD2Z",
+      "id": 17040,
+      "name": "Wand-Int-ERDG-2"
+    },
+    {
+      "class": "IfcWallStandardCase",
+      "guid": "2ptk1k7qn8_Qk22vjh$0DE",
+      "id": 18465,
+      "name": "Wand-Int-ERDG-1"
+    },
+opened ref_ifc/AC20-FZK-Haus.ifc in 124 ms
+cadtool: bad_args: unknown op: no_such_op
+opened roundtrip/example_2018.dwg in 7 ms
+view done in 50 ms (493877 bytes)
+wrote /tmp/huge.png (6241 bytes)
+##[group]Run actions/upload-artifact@v4
+with:
+  name: cadtool-linux-x86_64
+  path: cadtool-linux-x86_64
+  if-no-files-found: warn
+  compression-level: 6
+  overwrite: false
+  include-hidden-files: false
+env:
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+##[endgroup]
+(node:2507) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 1 file uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:2507) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 6607484
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is 3d4c4e220f0dd49c557a30c31aa58782ab1c3fa828f602b403b785f8cce1c337
+Finalizing artifact upload
+Artifact cadtool-linux-x86_64.zip successfully finalized. Artifact ID 16623187729
+Artifact cadtool-linux-x86_64 has been successfully uploaded! Final size is 6607484 bytes. Artifact ID is 16623187729
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/48990733735/artifacts/16623187729
+Post job cleanup.
+Cache up-to-date.
+Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/1596ec68-a7a7-4520-b6c6-7caaa1c8d735' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

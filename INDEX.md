@@ -9,5 +9,6 @@
 | [cadtool/main](cadtool/main/SUMMARY.md) | cadtool | success | `1f8b833` | 2026-12-12T11:28:23Z |
 | [cadtool/pr-35](cadtool/pr-35/SUMMARY.md) | cadtool | success | `e0f5a7c` | 2026-12-12T09:13:00Z |
 | [cadtool/pr-36](cadtool/pr-36/SUMMARY.md) | cadtool | success | `aadd979` | 2026-12-12T10:52:07Z |
+| [cadtool/pr-38](cadtool/pr-38/SUMMARY.md) | cadtool | success | `f218d2e` | 2026-12-12T15:22:53Z |
 | [cadtool/v1.3.2](cadtool/v1.3.2/SUMMARY.md) | cadtool | success | `9dc2cfd` | 2026-12-12T10:07:36Z |
 | [f-droid-build-check/v1.3.2](f-droid-build-check/v1.3.2/SUMMARY.md) | F-Droid build check | success | `9dc2cfd` | 2026-12-12T10:08:39Z |
