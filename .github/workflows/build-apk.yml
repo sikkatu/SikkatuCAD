@@ -3,7 +3,8 @@ name: Build APK
 on:
   workflow_dispatch:
   push:
-    branches: ["**"]
+    # ci-evidence holds only CI results (.github/ci-evidence.sh), there is nothing to build on it.
+    branches: ["**", "!ci-evidence"]
 
 jobs:
   build:
@@ -80,3 +81,23 @@ jobs:
         with:
           name: SikkatuCAD-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+  # Results of this run on the branch ci-evidence, readable with git without a GitHub login
+  # (git fetch origin ci-evidence && git show FETCH_HEAD:INDEX.md). Pull requests from forks have
+  # no write token and are left out.
+  evidence:
+    needs: [build]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Results on the branch ci-evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci-evidence.sh

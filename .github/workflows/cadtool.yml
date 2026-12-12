@@ -8,7 +8,13 @@ name: cadtool
 on:
   workflow_dispatch:
   push:
+    # Every core commit on main gets a record of the build without JNI on both machines.
+    # GitHub does not apply the path filter to tag pushes, so every v* tag still runs.
+    branches: [main]
     tags: ["v*"]
+    paths:
+      - "rust-bridge/**"
+      - ".github/workflows/cadtool.yml"
   pull_request:
     paths:
       - "rust-bridge/**"
@@ -90,3 +96,23 @@ jobs:
         with:
           name: ${{ matrix.name }}
           path: ${{ matrix.name }}
+
+  # Results of this run on the branch ci-evidence, readable with git without a GitHub login
+  # (git fetch origin ci-evidence && git show FETCH_HEAD:INDEX.md). Pull requests from forks have
+  # no write token and are left out.
+  evidence:
+    needs: [build]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Results on the branch ci-evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci-evidence.sh
