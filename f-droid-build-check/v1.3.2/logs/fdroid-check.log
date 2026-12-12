@@ -1,0 +1,778 @@
+Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261111.635
+Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+Build Date: 2026-11-11T01:49:01Z
+Worker ID: {4cbc461c-b8d9-4373-a761-21c26100d315}
+Region: westus2
+Cloud: Azure
+##[endgroup]
+##[group]Operating System
+Ubuntu
+26.04.1
+LTS
+##[endgroup]
+##[group]Runner Image
+Image: ubuntu-26.04
+Version: 20261129.15.1
+Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+Packages: read
+##[endgroup]
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'actions/setup-java@v4' (SHA:cf277c60eb25467037889841efdb72551f06f6c3)
+Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+Complete job name: fdroid-check
+##[group]Run actions/checkout@v4
+with:
+  repository: sikkatu/SikkatuCAD
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  persist-credentials: true
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-depth: 1
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+##[endgroup]
+Syncing repository: sikkatu/SikkatuCAD
+##[group]Getting Git version info
+Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/1c2dd7a1-9082-4d1f-bf90-e5dfda1b2b9b' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
+Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/SikkatuCAD/SikkatuCAD
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git/
+[command]/usr/bin/git remote add origin https://github.com/sikkatu/SikkatuCAD
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +9dc2cfd936e75e37053b5287e8d6ed5bd8a3d398:refs/tags/v1.3.2
+From https://github.com/sikkatu/SikkatuCAD
+ * [new ref]         9dc2cfd936e75e37053b5287e8d6ed5bd8a3d398 -> v1.3.2
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force refs/tags/v1.3.2
+Note: switching to 'refs/tags/v1.3.2'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at 9dc2cfd Merge pull request #35 from sikkatu/tz4-ci-evidence-pins
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+9dc2cfd936e75e37053b5287e8d6ed5bd8a3d398
+##[group]Run actions/setup-java@v4
+with:
+  distribution: temurin
+  java-version: 17
+  java-package: jdk
+  check-latest: false
+  server-id: github
+  server-username: GITHUB_ACTOR
+  server-password: GITHUB_TOKEN
+  overwrite-settings: true
+  job-status: success
+  token: ***
+##[endgroup]
+##[warning]setup-java v4 is deprecated and will no longer receive updates. Please migrate to actions/setup-java@v5.
+##[group]Installed distributions
+Resolved Java 17.0.21+2 from tool-cache
+Setting Java 17.0.21+2 as the default
+(node:2195) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Creating toolchains.xml for JDK version 17 from temurin
+Writing to /home/runner/.m2/toolchains.xml
+
+Java configuration:
+  Distribution: temurin
+  Version: 17.0.21+2
+  Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+
+##[endgroup]
+Creating settings.xml with server-id: github
+Writing to /home/runner/.m2/settings.xml
+##[group]Run rustup --version
+rustup --version
+cd rust-bridge
+rustup toolchain install
+rustc --version
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+##[endgroup]
+rustup 1.29.3 (edbc831ce 2026-11-02)
+info: This is the version for the rustup toolchain manager, not the rustc compiler.
+info: the currently active `rustc` version is `rustc 1.100.1 (20ddd0171 2026-11-25)`
+info: syncing channel updates for 1.99.0-x86_64-unknown-linux-gnu
+info: latest update on 2026-10-01 for version 1.99.0 (b940084d7 2026-09-28)
+info: downloading 4 components
+info: the active toolchain `1.99.0-x86_64-unknown-linux-gnu` has been installed
+info: it's active because: overridden by '/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/rust-toolchain.toml'
+rustc 1.99.0 (b940084d7 2026-09-28)
+##[group]Run set +o pipefail
+set +o pipefail
+yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+set -o pipefail
+test -d "$ANDROID_HOME/ndk/28.2.13676358"
+echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+##[endgroup]
+yes: standard output: Broken pipe
+##[group]Run actions/cache@v4
+with:
+  path: ~/.cargo/bin/cargo-ndk
+  key: cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d
+  enableCrossOsArchive: false
+  fail-on-cache-miss: false
+  lookup-only: false
+  save-always: false
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+##[endgroup]
+(node:2389) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Cache not found for input keys: cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d
+##[group]Run cargo install cargo-ndk@4.1.2 --locked
+cargo install cargo-ndk@4.1.2 --locked
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+##[endgroup]
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded cargo-ndk v4.1.2
+  Installing cargo-ndk v4.1.2
+    Updating crates.io index
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded anstream v0.6.20
+  Downloaded anstyle-parse v0.2.7
+  Downloaded autocfg v1.5.0
+  Downloaded anstyle-query v1.1.4
+  Downloaded camino v1.1.10
+  Downloaded anstyle v1.0.11
+  Downloaded serde-untagged v0.1.7
+  Downloaded toml v0.9.5
+  Downloaded semver v1.0.26
+  Downloaded anyhow v1.0.98
+  Downloaded memchr v2.7.5
+  Downloaded cargo_metadata v0.21.0
+  Downloaded smallvec v1.15.1
+  Downloaded cargo-platform v0.2.0
+  Downloaded dunce v1.0.5
+  Downloaded icu_provider v2.0.0
+  Downloaded unicode-ident v1.0.18
+  Downloaded proc-macro2 v1.0.95
+  Downloaded once_cell v1.21.3
+  Downloaded serde v1.0.219
+  Downloaded serde_spanned v0.6.9
+  Downloaded is-terminal v0.4.16
+  Downloaded pathos v0.3.0
+  Downloaded potential_utf v0.1.2
+  Downloaded serde_derive v1.0.219
+  Downloaded log v0.4.27
+  Downloaded equivalent v1.0.2
+  Downloaded indexmap v2.10.0
+  Downloaded ryu v1.0.20
+  Downloaded quote v1.0.40
+  Downloaded url v2.5.4
+  Downloaded iref v1.4.3
+  Downloaded is_terminal_polyfill v1.70.1
+  Downloaded toml_datetime v0.6.11
+  Downloaded toml_parser v1.0.2
+  Downloaded unicode-xid v0.2.6
+  Downloaded writeable v0.6.1
+  Downloaded serde_spanned v1.0.0
+  Downloaded num-traits v0.2.19
+  Downloaded ordered-float v2.10.1
+  Downloaded toml_writer v1.0.2
+  Downloaded version_check v0.9.5
+  Downloaded typeid v1.0.3
+  Downloaded zerofrom v0.1.6
+  Downloaded eieio v1.0.0
+  Downloaded itoa v1.0.15
+  Downloaded litemap v0.8.0
+  Downloaded stable_deref_trait v1.2.0
+  Downloaded zerovec-derive v0.11.1
+  Downloaded erased-serde v0.4.6
+  Downloaded filetime v0.2.25
+  Downloaded serde-value v0.7.0
+  Downloaded strsim v0.11.1
+  Downloaded yoke v0.8.0
+  Downloaded synstructure v0.13.2
+  Downloaded termcolor v1.4.1
+  Downloaded serde_json v1.0.142
+  Downloaded utf8_iter v1.0.4
+  Downloaded cfg-if v1.0.1
+  Downloaded colorchoice v1.0.4
+  Downloaded form_urlencoded v1.2.1
+  Downloaded pct-str v1.2.0
+  Downloaded percent-encoding v2.3.1
+  Downloaded utf8-decode v1.0.1
+  Downloaded utf8parse v0.2.2
+  Downloaded clap_lex v0.7.5
+  Downloaded idna_adapter v1.2.1
+  Downloaded zerofrom-derive v0.1.6
+  Downloaded icu_normalizer v2.0.0
+  Downloaded os_str_bytes v2.4.0
+  Downloaded tinystr v0.8.1
+  Downloaded toml_datetime v0.7.0
+  Downloaded toml_write v0.1.2
+  Downloaded yoke-derive v0.8.0
+  Downloaded displaydoc v0.2.5
+  Downloaded heck v0.5.0
+  Downloaded thiserror v2.0.12
+  Downloaded cargo-util-schemas v0.8.2
+  Downloaded thiserror-impl v1.0.69
+  Downloaded hashbrown v0.15.4
+  Downloaded thiserror v1.0.69
+  Downloaded thiserror-impl v2.0.12
+  Downloaded toml v0.8.23
+  Downloaded clap v4.5.42
+  Downloaded clap_derive v4.5.41
+  Downloaded icu_normalizer_data v2.0.0
+  Downloaded icu_properties v2.0.1
+  Downloaded toml_edit v0.22.27
+  Downloaded zerotrie v0.2.2
+  Downloaded icu_collections v2.0.0
+  Downloaded icu_locale_core v2.0.0
+  Downloaded icu_properties_data v2.0.1
+  Downloaded zerovec v0.11.4
+  Downloaded winnow v0.7.12
+  Downloaded clap_builder v4.5.42
+  Downloaded idna v1.0.3
+  Downloaded syn v2.0.104
+  Downloaded libc v0.2.174
+   Compiling proc-macro2 v1.0.95
+   Compiling unicode-ident v1.0.18
+   Compiling serde v1.0.219
+   Compiling stable_deref_trait v1.2.0
+   Compiling writeable v0.6.1
+   Compiling litemap v0.8.0
+   Compiling icu_normalizer_data v2.0.0
+   Compiling icu_properties_data v2.0.1
+   Compiling smallvec v1.15.1
+   Compiling autocfg v1.5.0
+   Compiling typeid v1.0.3
+   Compiling winnow v0.7.12
+   Compiling libc v0.2.174
+   Compiling equivalent v1.0.2
+   Compiling hashbrown v0.15.4
+   Compiling num-traits v0.2.19
+   Compiling quote v1.0.40
+   Compiling syn v2.0.104
+   Compiling percent-encoding v2.3.1
+   Compiling indexmap v2.10.0
+   Compiling thiserror v2.0.12
+   Compiling utf8parse v0.2.2
+   Compiling utf8_iter v1.0.4
+   Compiling toml_write v0.1.2
+   Compiling semver v1.0.26
+   Compiling anstyle-parse v0.2.7
+   Compiling ordered-float v2.10.1
+   Compiling form_urlencoded v1.2.1
+   Compiling anstyle v1.0.11
+   Compiling serde_json v1.0.142
+   Compiling anstyle-query v1.1.4
+   Compiling utf8-decode v1.0.1
+   Compiling colorchoice v1.0.4
+   Compiling is_terminal_polyfill v1.70.1
+   Compiling camino v1.1.10
+   Compiling thiserror v1.0.69
+   Compiling anstream v0.6.20
+   Compiling pct-str v1.2.0
+   Compiling itoa v1.0.15
+   Compiling anyhow v1.0.98
+   Compiling memchr v2.7.5
+   Compiling unicode-xid v0.2.6
+   Compiling clap_lex v0.7.5
+   Compiling ryu v1.0.20
+   Compiling strsim v0.11.1
+   Compiling heck v0.5.0
+   Compiling iref v1.4.3
+   Compiling synstructure v0.13.2
+   Compiling clap_builder v4.5.42
+   Compiling toml_parser v1.0.2
+   Compiling cargo-ndk v4.1.2
+   Compiling once_cell v1.21.3
+   Compiling os_str_bytes v2.4.0
+   Compiling toml_writer v1.0.2
+   Compiling cfg-if v1.0.1
+   Compiling eieio v1.0.0
+   Compiling log v0.4.27
+   Compiling serde_derive v1.0.219
+   Compiling zerofrom-derive v0.1.6
+   Compiling yoke-derive v0.8.0
+   Compiling zerofrom v0.1.6
+   Compiling zerovec-derive v0.11.1
+   Compiling yoke v0.8.0
+   Compiling displaydoc v0.2.5
+   Compiling zerotrie v0.2.2
+   Compiling zerovec v0.11.4
+   Compiling thiserror-impl v2.0.12
+   Compiling tinystr v0.8.1
+   Compiling potential_utf v0.1.2
+   Compiling icu_locale_core v2.0.0
+   Compiling icu_collections v2.0.0
+   Compiling icu_provider v2.0.0
+   Compiling icu_normalizer v2.0.0
+   Compiling icu_properties v2.0.1
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling erased-serde v0.4.6
+   Compiling toml_edit v0.22.27
+   Compiling serde-untagged v0.1.7
+   Compiling idna_adapter v1.2.1
+   Compiling idna v1.0.3
+   Compiling url v2.5.4
+   Compiling toml v0.8.23
+   Compiling serde-value v0.7.0
+   Compiling thiserror-impl v1.0.69
+   Compiling cargo-util-schemas v0.8.2
+   Compiling toml_datetime v0.7.0
+   Compiling cargo-platform v0.2.0
+   Compiling serde_spanned v1.0.0
+   Compiling clap_derive v4.5.41
+   Compiling cargo_metadata v0.21.0
+   Compiling clap v4.5.42
+   Compiling toml v0.9.5
+   Compiling pathos v0.3.0
+   Compiling filetime v0.2.25
+   Compiling is-terminal v0.4.16
+   Compiling termcolor v1.4.1
+   Compiling version_check v0.9.5
+   Compiling dunce v1.0.5
+    Finished `release` profile [optimized] target(s) in 29.92s
+  Installing /home/runner/.cargo/bin/cargo-ndk
+  Installing /home/runner/.cargo/bin/cargo-ndk-env
+  Installing /home/runner/.cargo/bin/cargo-ndk-runner
+  Installing /home/runner/.cargo/bin/cargo-ndk-test
+   Installed package `cargo-ndk v4.1.2` (executables `cargo-ndk`, `cargo-ndk-env`, `cargo-ndk-runner`, `cargo-ndk-test`)
+##[group]Run python3 tools/check_licenses.py
+python3 tools/check_licenses.py
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+##[endgroup]
+133 crates in the aarch64-linux-android build graph
+all crates have a free licence alternative
+##[group]Run python3 tools/check_fdroid_metadata.py --release
+python3 tools/check_fdroid_metadata.py --release
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+##[endgroup]
+app/build.gradle.kts: versionName=1.3.2 versionCode=12
+phone screenshots: 3
+fastlane metadata OK
+##[group]Run name=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+name=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+echo "tag=$GITHUB_REF_NAME versionName=$name"
+test "$GITHUB_REF_NAME" = "v$name"
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+##[endgroup]
+tag=v1.3.2 versionName=1.3.2
+##[group]Run cd rust-bridge
+cd rust-bridge
+cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release --locked
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+##[endgroup]
+warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/ndk/28.2.13676358"` doesn't match `ANDROID_NDK_ROOT = "/usr/local/lib/android/sdk/ndk/27.3.13750724"`
+    Building arm64-v8a (aarch64-linux-android)
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.26
+   Compiling glam v0.29.3
+   Compiling thiserror v2.0.21
+   Compiling axiolid-guarantees v0.3.3
+   Compiling autocfg v1.5.1
+   Compiling serde_core v1.0.229
+   Compiling cfg-if v1.0.5
+   Compiling num-traits v0.2.19
+   Compiling syn v3.0.6
+   Compiling libc v0.2.189
+   Compiling libm v0.2.16
+   Compiling num-integer v0.1.47
+   Compiling getrandom v0.3.4
+   Compiling serde v1.0.229
+   Compiling version_check v0.9.5
+   Compiling zerocopy v0.8.59
+   Compiling thiserror-impl v2.0.21
+   Compiling ahash v0.8.12
+   Compiling serde_derive v1.0.229
+   Compiling num-bigint v0.5.1
+   Compiling axiolid-core v0.3.5
+   Compiling axiolid-contracts v0.3.7
+   Compiling axiolid-linear v0.3.5
+   Compiling axiolid-curve v0.3.12
+   Compiling axiolid-mesh v0.3.6
+   Compiling axiolid-surface v0.3.6
+   Compiling axiolid-topology v0.3.4
+   Compiling i_float v1.16.0
+   Compiling axiolid-exact v0.1.4
+   Compiling once_cell v1.21.4
+   Compiling i_shape v1.18.0
+   Compiling axiolid-curve-evaluate-contract v0.3.9
+   Compiling axiolid-predicates v0.3.5
+   Compiling i_tree v0.18.0
+   Compiling i_key_sort v0.10.3
+   Compiling i_overlay v4.5.2
+   Compiling axiolid-evaluate v0.3.23
+   Compiling axiolid-brep v0.3.7
+   Compiling virtue v0.0.18
+   Compiling bincode_derive v2.0.1
+   Compiling axiolid-exact-arrangement v0.1.2
+   Compiling axiolid-primitive v0.3.5
+   Compiling unty v0.0.4
+   Compiling bincode v2.0.1
+   Compiling axiolid-overlay v0.4.2
+   Compiling ifc-model v0.4.8
+   Compiling axiolid-profile v0.3.4
+   Compiling axiolid-model v0.3.19
+   Compiling axiolid-measure v0.3.15
+   Compiling ifc-schema v0.3.7
+   Compiling axiolid-mesh-contracts v0.3.3
+   Compiling rustversion v1.0.23
+   Compiling axiolid-spatial v0.3.6
+   Compiling memchr v2.8.3
+   Compiling axiolid-mesh-boolean-contract v0.3.5
+   Compiling syn v2.0.119
+   Compiling axiolid-numeric v0.1.4
+   Compiling crossbeam-utils v0.8.23
+   Compiling axiolid-nurbs v0.3.10
+   Compiling encoding_rs v0.8.42
+   Compiling axiolid-mesh-section-contract v0.3.9
+   Compiling crossbeam-epoch v0.9.21
+   Compiling axiolid-reference v0.3.19
+   Compiling axiolid-tessellation-contract v0.3.4
+   Compiling axiolid-brep-audit v0.3.4
+   Compiling simdutf8 v0.1.5
+   Compiling multiversion_no_op v1.0.0
+   Compiling scopeguard v1.2.0
+   Compiling crossbeam-deque v0.8.8
+   Compiling axiolid-heal v0.3.4
+   Compiling either v1.18.0
+   Compiling thiserror v1.0.69
+   Compiling rayon-core v1.13.0
+   Compiling crc32fast v1.5.2
+   Compiling axiolid-inspect v0.3.10
+   Compiling axiolid-construct v0.4.0
+   Compiling axiolid-brep-boolean v0.1.15
+   Compiling jni-sys-macros v0.4.1
+   Compiling thiserror-impl v1.0.69
+   Compiling axiolid-exact-compile-contract v0.3.3
+   Compiling axiolid-mesh-compile-contract v0.3.6
+   Compiling axiolid-overlay v0.3.22
+   Compiling memmap2 v0.9.11
+   Compiling jni-sys v0.3.1
+   Compiling glam v0.30.10
+   Compiling adler2 v2.0.1
+   Compiling simd-adler32 v0.3.10
+   Compiling zmij v1.0.23
+   Compiling anyhow v1.0.104
+   Compiling miniz_oxide v0.9.1
+   Compiling axiolid-construct v0.3.29
+   Compiling axiolid-mesh-boolean-boolmesh v0.3.7
+   Compiling axiolid-mesh-compile v0.3.50
+   Compiling jni-sys v0.4.1
+   Compiling openbim-step v0.11.4
+   Compiling ifc-alignment v0.11.0
+   Compiling itoa v1.0.18
+   Compiling hashbrown v0.17.1
+   Compiling bytes v1.12.1
+   Compiling equivalent v1.0.2
+   Compiling serde_json v1.0.151
+   Compiling minimal-lexical v0.2.1
+   Compiling nom v7.1.3
+   Compiling indexmap v2.14.2
+   Compiling combine v4.6.8
+   Compiling ifc-geometry v0.34.1
+   Compiling ifc-step v0.6.5
+   Compiling flate2 v1.1.10
+   Compiling rayon v1.12.0
+   Compiling itertools v0.14.0
+   Compiling ifc-author v0.4.2
+   Compiling ifc-validate v0.8.2
+   Compiling ifc-spatial v0.6.2
+   Compiling ifc-properties v0.10.7
+   Compiling ifc-material v0.6.4
+   Compiling ifc-style v0.7.0
+   Compiling bitflags v2.13.2
+   Compiling regex-lite v0.1.9
+   Compiling ryu v1.0.23
+   Compiling web-time v1.1.0
+   Compiling log v0.4.34
+   Compiling cesu8 v1.1.0
+   Compiling byteorder v1.5.0
+   Compiling acadrust v0.5.5
+   Compiling jni v0.21.1
+   Compiling openbim-ifc v0.42.0
+   Compiling earcutr v0.5.0
+   Compiling ttf-parser v0.25.1
+   Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
+    Finished `release` profile [optimized] target(s) in 2m 35s
+     Copying libraries to /home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/jniLibs
+##[group]Run ./gradlew :app:assembleRelease --no-daemon
+./gradlew :app:assembleRelease --no-daemon
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+##[endgroup]
+Downloading https://services.gradle.org/distributions/gradle-8.7-bin.zip
+............10%.............20%.............30%.............40%............50%.............60%.............70%.............80%.............90%............100%
+
+Welcome to Gradle 8.7!
+
+Here are the highlights of this release:
+ - Compiling and testing with Java 22
+ - Cacheable Groovy script compilation
+ - New methods in lazy collection properties
+
+For more details see https://docs.gradle.org/8.7/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.7/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:generateReleaseResValues
+> Task :app:dataBindingMergeDependencyArtifactsRelease
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:parseReleaseLocalResources
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:checkReleaseAarMetadata
+> Task :app:mergeReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:dataBindingGenBaseClassesRelease
+> Task :app:extractDeepLinksRelease
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:javaPreCompileRelease
+> Task :app:extractProguardFiles
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:processReleaseManifestForPackage
+> Task :app:mergeReleaseNativeLibs
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libcadbridge.so.
+
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:desugarReleaseFileDependencies
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:processReleaseResources
+> Task :app:mergeExtDexRelease
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:optimizeReleaseResources
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/DxfCanvasView.kt:1628:35 Parameter 'layer' is never used
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/MainActivity.kt:320:19 Unnecessary safe call on a non-null receiver of type Intent?
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/MainActivity.kt:1508:13 Variable 'parsed' is never used
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/SceneLoader.kt:180:26 Name shadowed: i
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:1019:55 No cast needed
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:1349:32 No cast needed
+
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:dexBuilderRelease
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:processReleaseJavaRes
+> Task :app:mergeReleaseJavaResource
+> Task :app:mergeDexRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 2m 37s
+49 actionable tasks: 49 executed
+##[group]Run apk=app/build/outputs/apk/release/app-release-unsigned.apk
+apk=app/build/outputs/apk/release/app-release-unsigned.apk
+ls -l "$apk"
+sha256sum "$apk"
+aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+"$aapt2" dump permissions "$apk" | tee perms.txt
+# Phase 5: INTERNET is declared for the local API (a listening socket on 127.0.0.1 needs it).
+# Any other permission than these is a surprise.
+unexpected=$(sed -n "s/^uses-permission[^:]*: name='\([^']*\)'.*/\1/p" perms.txt \
+  | grep -Ev '^(android\.permission\.(INTERNET|FOREGROUND_SERVICE|FOREGROUND_SERVICE_DATA_SYNC|POST_NOTIFICATIONS|WAKE_LOCK)|com\.sikkatu\.sikkatucad\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$' || true)
+if [ -n "$unexpected" ]; then echo "unexpected permissions:"; echo "$unexpected"; exit 1; fi
+grep -q "android.permission.INTERNET" perms.txt
+unzip -Z1 "$apk" | grep '^lib/' | tee libs.txt
+grep -qx 'lib/arm64-v8a/libcadbridge.so' libs.txt
+if grep -v '^lib/arm64-v8a/' libs.txt; then echo "unexpected native library"; exit 1; fi
+"$aapt2" dump badging "$apk" | grep -E "^package:|native-code|uses-gl-es|^sdkVersion|^targetSdkVersion" | tee badging.txt
+{ echo '### F-Droid build check'; echo '```'; cat perms.txt libs.txt badging.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+##[endgroup]
+-rw-r--r-- 1 runner runner 25571398 Dec 12 10:08 app/build/outputs/apk/release/app-release-unsigned.apk
+f31660d0dd6263fee298f0b156ec97bbf42cb492a58504b647c008b36f6fd8e4  app/build/outputs/apk/release/app-release-unsigned.apk
+package: com.sikkatu.sikkatucad
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.FOREGROUND_SERVICE'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_DATA_SYNC'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+uses-permission: name='android.permission.WAKE_LOCK'
+permission: com.sikkatu.sikkatucad.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+uses-permission: name='com.sikkatu.sikkatucad.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+lib/arm64-v8a/libcadbridge.so
+package: name='com.sikkatu.sikkatucad' versionCode='12' versionName='1.3.2' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
+targetSdkVersion:'34'
+  uses-gl-es: '0x30000'
+native-code: 'arm64-v8a'
+##[group]Run actions/upload-artifact@v4
+with:
+  name: SikkatuCAD-release-unsigned-apk
+  path: app/build/outputs/apk/release/app-release-unsigned.apk
+  if-no-files-found: warn
+  compression-level: 6
+  overwrite: false
+  include-hidden-files: false
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
+##[endgroup]
+(node:7339) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 1 file uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:7339) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 8388608
+Uploaded bytes 14899628
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is 542a2bbcad180144da6e2aad4ca8f8e1d784d41d832ae3c93f690e5c4b65bc52
+Finalizing artifact upload
+Artifact SikkatuCAD-release-unsigned-apk.zip successfully finalized. Artifact ID 16611900259
+Artifact SikkatuCAD-release-unsigned-apk has been successfully uploaded! Final size is 14899628 bytes. Artifact ID is 16611900259
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/48960894225/artifacts/16611900259
+Post job cleanup.
+(node:7364) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --files-from manifest.txt --use-compress-program zstdmt
+(node:7364) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Sent 809947 of 809947 (100.0%), 1.2 MBs/sec
+Cache saved with key: cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d
+Post job cleanup.
+(node:7382) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/092d9397-70bb-4e27-bb30-37716136268b' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/setup-java@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
