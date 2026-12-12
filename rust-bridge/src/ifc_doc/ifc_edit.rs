@@ -18,6 +18,7 @@ use ifc::{DeclaredType, Entity, Guid, Inverse, SimpleType};
 use serde_json::{json, Map, Value as J};
 
 use super::*;
+use crate::refusal::Refusal;
 
 pub(super) type IV = ifc::Value;
 
@@ -48,6 +49,7 @@ impl Touched {
 }
 
 /// The findings of one validation run, to tell the new ones from the old ones after an edit.
+#[derive(Clone)]
 pub(crate) struct Findings {
     pub errors: usize,
     pub warnings: usize,
@@ -91,7 +93,59 @@ pub(crate) fn edit_failed(index: usize, cause: &ApiErr) -> ApiErr {
 
 // ------------------------------------------------------------------------------------------------ running
 
+/// What a dry run (C18.2) puts back: the model as it was, with its revision (so the undo history still describes it),
+/// and the caches built for it.
+pub(crate) struct Kept {
+    model: Model,
+    props: OnceLock<ResolvedProperties>,
+    quants: OnceLock<ResolvedQuantities>,
+    meshes: OnceLock<(MeshRun, u128)>,
+    render: OnceLock<RenderScene>,
+    render_net: OnceLock<(RenderScene, usize, usize, u128)>,
+}
+
+/// Elements (`IfcElement` but not openings and other feature elements) and storeys of a model: what an edit must not
+/// take down to none (C18.3).
+fn elements_and_storeys(m: &Model, schema: &Schema) -> (usize, usize) {
+    let mut elements = 0;
+    for class in schema.subtypes("IfcElement") {
+        if schema.entity(class).is_some_and(|e| !e.abstract_) && !schema.is_a(class, "IfcFeatureElement") {
+            elements += m.ids_of_type(&class.to_ascii_uppercase()).len();
+        }
+    }
+    (elements, m.ids_of_type("IFCBUILDINGSTOREY").len())
+}
+
 impl IfcDoc {
+    /// Before a dry run: a copy of the model and the caches of the model as it is.
+    pub(crate) fn keep(&mut self) -> Kept {
+        Kept {
+            model: self.model.clone(),
+            props: std::mem::take(&mut self.props),
+            quants: std::mem::take(&mut self.quants),
+            meshes: std::mem::take(&mut self.meshes),
+            render: std::mem::take(&mut self.render),
+            render_net: std::mem::take(&mut self.render_net),
+        }
+    }
+
+    /// After a dry run: the model and its caches as they were before it.
+    pub(crate) fn put_back(&mut self, k: Kept) {
+        self.model = k.model;
+        self.guid_index = GlobalIdIndex::build(&self.model, self.schema);
+        self.tree = SpatialTree::build(&self.model);
+        self.props = k.props;
+        self.quants = k.quants;
+        self.meshes = k.meshes;
+        self.render = k.render;
+        self.render_net = k.render_net;
+    }
+
+    /// `mep_check` of the model as it is (for `check` of an edit).
+    pub(crate) fn mep_check_now(&self) -> Option<J> {
+        super::ifc_mep::op_mep_check(&self.model, self.schema, super::ifc_mep::GAP_TOL).ok()
+    }
+
     /// Rebuild what depends on the model after it changed (GlobalId index, spatial tree, every cache).
     pub(crate) fn refresh(&mut self) {
         self.guid_index = GlobalIdIndex::build(&self.model, self.schema);
@@ -159,6 +213,7 @@ impl IfcDoc {
         batch: bool,
         atomic: bool,
         validate: bool,
+        allow_empty: bool,
         baseline: &mut Option<Findings>,
         history: &mut ifc::History,
     ) -> Result<IfcDone, ApiErr> {
@@ -178,6 +233,7 @@ impl IfcDoc {
             *baseline = None;
         }
         let schema = self.schema;
+        let counts_before = elements_and_storeys(&self.model, schema);
         let mut touched = Touched::default();
         let mut results: Vec<J> = Vec::new();
         let mut applied = 0usize;
@@ -210,7 +266,7 @@ impl IfcDoc {
                         }
                         results.push(json!({
                             "ok": false, "action": e["action"], "target": e["target"],
-                            "error": {"code": cause.0, "msg": cause.1},
+                            "error": crate::refusal::error_json(&cause.0, &cause.1),
                         }));
                     }
                 }
@@ -230,6 +286,27 @@ impl IfcDoc {
         if let Some((i, cause)) = failure {
             drop_step(self, history);
             return Err(if batch { edit_failed(i, &cause) } else { cause });
+        }
+        // C18.3: an edit that leaves the model without elements or without storeys is refused unless asked for
+        let counts_after = elements_and_storeys(&self.model, schema);
+        let wiped = (counts_before.0 > 0 && counts_after.0 == 0) || (counts_before.1 > 0 && counts_after.1 == 0);
+        if pushed && wiped && !allow_empty {
+            drop_step(self, history);
+            let (what, before) = if counts_after.0 == 0 && counts_before.0 > 0 {
+                ("elements", counts_before.0)
+            } else {
+                ("storeys", counts_before.1)
+            };
+            let msg = if what == "elements" {
+                format!("the edit would leave the model without elements ({before} before it): pass \"allow_empty\": true to do it, or start a new model with new_ifc")
+            } else {
+                format!("the edit would leave the model without storeys ({before} before it): pass \"allow_empty\": true to do it, or start a new model with new_ifc")
+            };
+            return Err(crate::refusal::Refusal::new("edit_failed", "model_wipe", msg)
+                .param("allow_empty")
+                .details(json!({"elements_before": counts_before.0, "storeys_before": counts_before.1,
+                    "elements_after": counts_after.0, "storeys_after": counts_after.1}))
+                .into());
         }
         self.refresh();
         if !pushed {
@@ -390,23 +467,26 @@ pub(super) fn num(p: &J, key: &str) -> Result<Option<f64>, ApiErr> {
         None | Some(J::Null) => Ok(None),
         Some(v) => match v.as_f64() {
             Some(x) if x.is_finite() => Ok(Some(x)),
-            _ => Err(bad(format!("\"{key}\" must be a finite number"))),
+            _ => Err(Refusal::bad("param_not_number", format!("\"{key}\" must be a finite number")).param(key).into()),
         },
     }
 }
 
 pub(super) fn text<'a>(p: &'a J, key: &str) -> Result<&'a str, ApiErr> {
-    p.get(key)
-        .and_then(|x| x.as_str())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| bad(format!("params need \"{key}\" (non-empty text)")))
+    p.get(key).and_then(|x| x.as_str()).filter(|s| !s.is_empty()).ok_or_else(|| {
+        Refusal::bad("param_missing", format!("params need \"{key}\" (non-empty text)")).param(key).into()
+    })
 }
 
 /// The entity a GlobalId names (one only).
 pub(super) fn find_guid(model: &Model, text: &str) -> Result<ifc::EntityId, ApiErr> {
-    let g = Guid::parse(text).ok_or_else(|| bad(format!("{text} is not a GlobalId")))?;
+    let g = Guid::parse(text)
+        .ok_or_else(|| ApiErr::from(Refusal::bad("not_a_guid", format!("{text} is not a GlobalId"))))?;
     match model.global_id_candidates(&g) {
-        [] => Err(err("not_found", format!("no entity with guid {text}"))),
+        [] => Err(Refusal::new("not_found", "target_not_found", format!("no entity with guid {text}"))
+            .details(json!({"guid": text}))
+            .fix(json!({"op": "find", "selector": "IfcElement", "limit": 50}))
+            .into()),
         [one] => Ok(*one),
         many => Err(bad(format!("guid {text} is not unique ({} entities)", many.len()))),
     }
@@ -627,7 +707,7 @@ fn set_prop_batch(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched
         };
         match read() {
             Ok((edit, g)) => todo.push((i, edit, g)),
-            Err(e) => failed.push(json!({"index": i, "msg": e.1})),
+            Err(e) => failed.push(json!({"index": i, "msg": crate::refusal::text(&e.1)})),
         }
     }
     let seed = ifc::fresh_seed().map_err(|e| err("internal", format!("no random source for a GlobalId: {e}")))?;

@@ -38,6 +38,7 @@ use super::ifc_shape::{
     add, bend_mesh, horizontal_across, lay_out, mul, norm, stair_outline, sub, with_slope, Frame, Ops, Section, UP,
 };
 use super::*;
+use crate::refusal::Refusal;
 
 pub(crate) fn is_mep_action(a: &str) -> bool {
     matches!(
@@ -104,12 +105,31 @@ pub(crate) fn run(
 /// Ports, distribution systems and triangulated geometry came with IFC4: an IFC2X3 model is read, not given them.
 fn ifc4_only(schema: &Schema) -> Result<(), ApiErr> {
     if schema.name().to_ascii_uppercase().starts_with("IFC2X3") {
-        return Err(err(
+        return Err(Refusal::new(
             "not_supported_for_format",
+            "format_read_only",
             "this action needs an IFC4 model (ports, systems and the new shapes came with IFC4); the file is IFC2X3",
-        ));
+        )
+        .fix(json!({"op": "new_ifc", "name": "Model", "units": "m", "storeys": [{"name": "Level 1", "elevation": 0}]}))
+        .into());
     }
     Ok(())
+}
+
+/// A run that `lay_out` refuses, with the reason and the numbers of the corner (C18.1).
+fn run_refusal(path: &[V3], msg: String) -> ApiErr {
+    let corner = msg.strip_prefix("the run turns back on itself at point ").and_then(|j| j.parse::<usize>().ok());
+    match corner {
+        Some(j) if j >= 1 && j + 1 < path.len() => {
+            let (u, w) = (sub(path[j], path[j - 1]), sub(path[j + 1], path[j]));
+            let c = (super::ifc_edit::dot(u, w) / (norm(u) * norm(w)).max(1e-12)).clamp(-1.0, 1.0);
+            Refusal::bad("run_u_turn", msg)
+                .param("path")
+                .details(json!({"point": j, "at": path[j], "turn_degrees": (c.acos().to_degrees() * 10.0).round() / 10.0, "max_turn_degrees": 175}))
+                .into()
+        }
+        _ => Refusal::bad("run_points", msg).param("path").into(),
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ reading the model
@@ -1551,11 +1571,18 @@ fn connect(m: &mut Model, schema: &'static Schema, a: EntityId, p: &J, t: &mut T
     for x in [a, b] {
         if let Some((mate, rel)) = mate_of(m, schema, x) {
             if !replace {
-                return Err(bad(format!(
-                    "port {} is connected to {} already (pass \"replace\": true, or disconnect it first)",
-                    guid(m, schema, x).unwrap_or_default(),
-                    guid(m, schema, mate).unwrap_or_default()
-                )));
+                let (gx, gm) = (guid(m, schema, x).unwrap_or_default(), guid(m, schema, mate).unwrap_or_default());
+                let mut again = p.clone();
+                again["replace"] = json!(true);
+                return Err(Refusal::bad(
+                    "port_taken",
+                    format!("port {gx} is connected to {gm} already (pass \"replace\": true, or disconnect it first)"),
+                )
+                .param("to")
+                .details(json!({"port": gx, "connected_to": gm}))
+                .fix(json!({"op": "edit", "action": "connect", "target": guid(m, schema, a), "params": again}))
+                .fix(json!({"op": "edit", "action": "disconnect", "target": gx}))
+                .into());
             }
             let mut gone = Vec::new();
             cascade_remove(m, schema, rel, &mut gone)?;
@@ -2012,7 +2039,10 @@ fn add_run(
                 check_port(m, schema, id, &format!("\"{key}\""))?;
                 let info = port_info(m, schema, &units, id);
                 if info.mate.is_some() {
-                    return Err(bad(format!("\"{key}\": that port is connected already")));
+                    return Err(Refusal::bad("port_taken", format!("\"{key}\": that port is connected already"))
+                        .param(key)
+                        .fix(json!({"op": "edit", "action": "disconnect", "target": g}))
+                        .into());
                 }
                 Ok(Some(info))
             }
@@ -2125,7 +2155,7 @@ fn add_run(
         ));
     }
     let path = with_slope(&path, slope);
-    let layout = lay_out(&path, section, bend_radius).map_err(bad)?;
+    let layout = lay_out(&path, section, bend_radius).map_err(|msg| run_refusal(&path, msg))?;
     if layout.pieces.len() + layout.bends.len() > 2_000 {
         return Err(bad("the run would have more than 2000 pieces"));
     }

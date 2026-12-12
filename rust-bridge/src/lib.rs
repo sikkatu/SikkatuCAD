@@ -13,6 +13,7 @@ pub mod ifc_doc;
 #[cfg(feature = "android")]
 mod jni_api;
 pub mod raster;
+pub mod refusal;
 pub mod render_scene;
 pub mod scene;
 pub mod scene_build;
@@ -616,7 +617,7 @@ pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_cha
     let json = match result {
         Ok(Ok(data)) => serde_json::json!({"ok": true, "data": data}).to_string(),
         Ok(Err((code, msg))) => {
-            serde_json::json!({"ok": false, "error": {"code": code, "msg": msg}}).to_string()
+            serde_json::json!({"ok": false, "error": api_global::error_object(&code, &msg)}).to_string()
         }
         Err(_) => {
             serde_json::json!({"ok": false, "error": {"code": "internal", "msg": "panic in cb_call"}})

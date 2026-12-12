@@ -26,6 +26,7 @@ use super::ifc_edit::{
     IV, V3,
 };
 use super::*;
+use crate::refusal::Refusal;
 
 /// Slack for "inside the wall" and "not overlapping", metres.
 const EPS: f64 = 1e-3;
@@ -232,13 +233,16 @@ fn check_fits(
     let (_, wall_pts) = body_points(m, tr.wall)?;
     let (w0, w1) = span(&wall_pts, dir).ok_or_else(|| unsupported("the wall has no body to check the opening against"))?;
     if new_along.0 < w0 - EPS || new_along.1 > w1 + EPS {
-        return Err(err(
+        return Err(Refusal::new(
             "edit_failed",
+            "opening_out_of_wall",
             format!(
                 "the opening would leave the wall: it would span {:.3}..{:.3} m along the axis, the wall {:.3}..{:.3} m",
                 new_along.0, new_along.1, w0, w1
             ),
-        ));
+        )
+        .details(json!({"span": [new_along.0, new_along.1], "wall": [w0, w1]}))
+        .into());
     }
     let (_, op_pts) = body_points(m, tr.opening)?;
     let old_z = span(&op_pts, UP);
@@ -250,10 +254,13 @@ fn check_fits(
             None => (w_z0, w_z1),
         };
         if z0 < lo_ok - EPS || z1 > hi_ok + EPS {
-            return Err(err(
+            return Err(Refusal::new(
                 "edit_failed",
+                "wall_too_low",
                 format!("the opening would leave the wall in height: {z0:.3}..{z1:.3} m, the wall {w_z0:.3}..{w_z1:.3} m"),
-            ));
+            )
+            .details(json!({"opening_z": [z0, z1], "wall_z": [w_z0, w_z1], "short_by": (z1 - hi_ok).max(0.0)}))
+            .into());
         }
     }
     for other in ifc::openings_of(m, schema, tr.wall).unwrap_or_default() {
@@ -266,10 +273,214 @@ fn check_fits(
         };
         if new_along.0 < a1 - EPS && new_along.1 > a0 + EPS && z_now.0 < b1 - EPS && z_now.1 > b0 + EPS {
             let who = guids_of(m, schema, &[other]).pop().unwrap_or_default();
-            return Err(err("edit_failed", format!("the opening would overlap the opening {who} of the same wall")));
+            return Err(Refusal::new(
+                "edit_failed",
+                "opening_overlap",
+                format!("the opening would overlap the opening {who} of the same wall"),
+            )
+            .details(json!({"other": who}))
+            .into());
         }
     }
     Ok(())
+}
+
+// ------------------------------------------------------------------------------------- a new opening
+
+/// The body of a product in its own frame (metres) and the frame in the world; `None` without a body that meshes.
+fn body_in_frame(m: &Model, id: EntityId) -> Option<(Vec<V3>, Transform)> {
+    let (_, res) = ifc::product_meshes(m, Some(&[id])).into_iter().next()?;
+    let mesh = res.ok()?;
+    let local: Vec<V3> = mesh.positions.chunks_exact(3).map(|c| [c[0] as f64, c[1] as f64, c[2] as f64]).collect();
+    (!local.is_empty()).then_some((local, mesh.world))
+}
+
+/// The top of a wall seen from its side: the upper hull of its body over the local X axis, as `(x, z)` corners from
+/// left to right. A plain wall gives a flat line; a gable wall its slopes.
+fn top_line(local: &[V3]) -> Vec<(f64, f64)> {
+    let mut pts: Vec<(f64, f64)> = local.iter().map(|p| (p[0], p[2])).collect();
+    pts.sort_by(|a, b| a.0.total_cmp(&b.0).then(b.1.total_cmp(&a.1)));
+    pts.dedup_by(|b, a| (a.0 - b.0).abs() < 1e-9); // one point per x: the highest (sorted first)
+    let mut hull: Vec<(f64, f64)> = Vec::new();
+    for p in pts {
+        while hull.len() >= 2 {
+            let (a, b) = (hull[hull.len() - 2], hull[hull.len() - 1]);
+            // keep the hull bending downwards: drop b while it lies on or under the line from a to p
+            if (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0) >= 0.0 {
+                hull.pop();
+            } else {
+                break;
+            }
+        }
+        hull.push(p);
+    }
+    hull
+}
+
+/// The height of the top line at `x` (`None` outside the wall).
+fn top_at(line: &[(f64, f64)], x: f64) -> Option<f64> {
+    let (first, last) = (line.first()?, line.last()?);
+    if x < first.0 - EPS || x > last.0 + EPS {
+        return None;
+    }
+    let x = x.clamp(first.0, last.0);
+    for w in line.windows(2) {
+        if x <= w[1].0 {
+            let t = if w[1].0 - w[0].0 > 1e-12 { (x - w[0].0) / (w[1].0 - w[0].0) } else { 0.0 };
+            return Some(w[0].1 + t * (w[1].1 - w[0].1));
+        }
+    }
+    Some(last.1)
+}
+
+/// The lowest top over `x0..x1`: the top line bends downwards, so it is at one of the two ends.
+fn top_over(line: &[(f64, f64)], x0: f64, x1: f64) -> Option<f64> {
+    Some(top_at(line, x0)?.min(top_at(line, x1)?))
+}
+
+/// Where a new door, window or opening of `wall` can go (stage C18.1, and C15.1 for the height): inside the wall
+/// along its axis, its top under the top of the wall over its whole width, clear of the other openings of the wall.
+/// `at` is the centre along the local X axis of the wall, `sill` and `height` are from the base of the wall. A
+/// refusal names the cause (`opening_out_of_wall`, `wall_too_low`, `opening_overlap`), the numbers, and the same edit
+/// at the nearest place that works. A wall without a body that meshes is not checked.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn check_new_opening(
+    m: &Model,
+    schema: &Schema,
+    wall: EntityId,
+    action: &str,
+    p: &J,
+    at: f64,
+    width: f64,
+    sill: f64,
+    height: f64,
+) -> Result<(), ApiErr> {
+    let Some((local, world)) = body_in_frame(m, wall) else { return Ok(()) };
+    let line = top_line(&local);
+    let (Some(&(x0, _)), Some(&(x1, _))) = (line.first(), line.last()) else { return Ok(()) };
+    let base = local.iter().map(|q| q[2]).fold(f64::INFINITY, f64::min);
+    let (z0, z1) = (base + sill, base + sill + height);
+    // the other openings, as spans in the frame of the wall
+    let o = world.origin;
+    let (ax, az) = (lin(&world, [1.0, 0.0, 0.0]), lin(&world, [0.0, 0.0, 1.0]));
+    let to_local = |q: V3| {
+        let d = [q[0] - o[0], q[1] - o[1], q[2] - o[2]];
+        (d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2], d[0] * az[0] + d[1] * az[1] + d[2] * az[2])
+    };
+    let others: Vec<(f64, f64, f64, f64, String)> = ifc::openings_of(m, schema, wall)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|op| {
+            let (loc, w) = body_in_frame(m, op)?;
+            let pts: Vec<(f64, f64)> = loc.iter().map(|q| to_local(apply_pt(&w, *q))).collect();
+            let (a0, a1) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |r, q| (r.0.min(q.0), r.1.max(q.0)));
+            let (b0, b1) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |r, q| (r.0.min(q.1), r.1.max(q.1)));
+            Some((a0, a1, b0, b1, guid(m, schema, op).unwrap_or_default()))
+        })
+        .collect();
+    let half = width / 2.0;
+    let inside = |c: f64| c - half >= x0 - EPS && c + half <= x1 + EPS;
+    let low_ok = |c: f64| top_over(&line, c - half, c + half).is_some_and(|top| z1 <= top + EPS);
+    let clash = |c: f64| {
+        others.iter().find(|x| c - half < x.1 - EPS && c + half > x.0 + EPS && z0 < x.3 - EPS && z1 > x.2 + EPS)
+    };
+    let fits = |c: f64| inside(c) && low_ok(c) && clash(c).is_none();
+    if fits(at) {
+        return Ok(());
+    }
+    // the nearest centre that works, searched outwards from `at` in steps of 5 mm
+    let nearest = || -> Option<f64> {
+        let step = 0.005;
+        let n = (((x1 - x0) + (at - x0).abs() + (at - x1).abs()) / step).ceil() as i64 + 1;
+        (0..=n.min(200_000)).find_map(|i| {
+            let d = i as f64 * step;
+            [at - d, at + d].into_iter().find(|c| fits(*c)).map(|c| (c * 1000.0).round() / 1000.0)
+        })
+    };
+    let wall_guid = guid(m, schema, wall).unwrap_or_default();
+    let again = |key: &str, value: f64| {
+        let mut params = p.clone();
+        params[key] = json!((value * 1000.0).round() / 1000.0);
+        json!({"op": "edit", "action": action, "target": wall_guid, "params": params})
+    };
+    let (len, a0, a1) = (crate::refusal::m(x1 - x0), crate::refusal::m(at - half - x0), crate::refusal::m(at + half - x0));
+    let (w, at_s) = (crate::refusal::m(width), crate::refusal::m(at - x0));
+    if width > x1 - x0 + EPS {
+        let narrower = ((x1 - x0) * 100.0).floor() / 100.0 - 0.05;
+        let mut r = Refusal::new(
+            "edit_failed",
+            "opening_out_of_wall",
+            format!("the wall is {len} m long, the opening {w} m wide does not fit in it"),
+        )
+        .param("width")
+        .details(json!({"wall_length": x1 - x0, "width": width}));
+        if narrower > 0.2 {
+            r = r.fix(again("width", narrower)).fix(again("at", (x0 + x1) / 2.0));
+        }
+        return Err(r.into());
+    }
+    if !inside(at) {
+        let place = nearest();
+        let details = json!({"wall_length": x1 - x0, "span": [at - half - x0, at + half - x0], "nearest_at": place});
+        let r = match place {
+            Some(c) => {
+                let best = crate::refusal::m(c - x0);
+                Refusal::new(
+                    "edit_failed",
+                    "opening_out_of_wall",
+                    format!("the opening at {at_s} m would span {a0}..{a1} m along the wall, the wall is {len} m long; the nearest place is at {best} m"),
+                )
+                .fix(again("at", c))
+            }
+            None => Refusal::new(
+                "edit_failed",
+                "opening_out_of_wall",
+                format!("the opening at {at_s} m would span {a0}..{a1} m along the wall, the wall is {len} m long; no place along the wall fits it"),
+            ),
+        };
+        return Err(r.param("at").details(details).into());
+    }
+    if !low_ok(at) {
+        let top = top_over(&line, at - half, at + half).unwrap_or(base);
+        let short = z1 - top;
+        let max_h = top - z0;
+        let place = nearest();
+        let (hi, need, max_s, short_s) =
+            (crate::refusal::m(top - base), crate::refusal::m(z1 - base), crate::refusal::m(max_h), crate::refusal::m(short));
+        let mut r = match place {
+            Some(c) => Refusal::new(
+                "edit_failed",
+                "wall_too_low",
+                format!("the wall is {hi} m high here, the opening would reach {need} m, {short_s} m too high; at most {max_s} m high fits here, the nearest place where it fits is at {} m", crate::refusal::m(c - x0)),
+            )
+            .fix(again("at", c)),
+            None => Refusal::new(
+                "edit_failed",
+                "wall_too_low",
+                format!("the wall is {hi} m high here, the opening would reach {need} m, {short_s} m too high; at most {max_s} m high fits here"),
+            ),
+        };
+        if max_h > 0.05 {
+            r = r.fix(again("height", (max_h * 1000.0).floor() / 1000.0));
+        }
+        return Err(r
+            .param("height")
+            .details(json!({"short_by": short, "max_height": max_h, "wall_height_here": top - base, "nearest_at": place}))
+            .into());
+    }
+    let (b0, b1, _, _, who) = clash(at).cloned().unwrap_or_default();
+    let place = nearest();
+    let mut r = Refusal::new(
+        "edit_failed",
+        "opening_overlap",
+        format!("the opening would overlap the opening {who} of the same wall"),
+    )
+    .param("at")
+    .details(json!({"other": who, "other_span": [b0 - x0, b1 - x0], "nearest_at": place}));
+    if let Some(c) = place {
+        r = r.fix(again("at", c));
+    }
+    Err(r.into())
 }
 
 // ------------------------------------------------------------------------------------------- following

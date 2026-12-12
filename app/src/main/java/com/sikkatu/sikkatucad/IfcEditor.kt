@@ -24,6 +24,8 @@ class IfcEditor(val session: Long) {
             put("action", action)
             put("params", params)
             put("validate", false)
+            // the guard against an emptied model (C18.3) is for agents: the person here deletes on purpose and has undo
+            put("allow_empty", true)
         }
 
     fun undo(): Result<JSONObject> = request("undo")

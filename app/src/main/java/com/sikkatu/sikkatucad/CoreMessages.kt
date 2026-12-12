@@ -221,5 +221,21 @@ object CoreMessages {
         Rule("the target must be a system (IfcSystem, made by add_system)",
             "Нужно выбрать систему (IfcSystem)",
             "目标必须是系统（IfcSystem）"),
+        // stage C18.1: where a new door, window or opening fits
+        Rule("the opening at {at_s} m would span {a0}..{a1} m along the wall, the wall is {len} m long; the nearest place is at {best} m",
+            "Проём с центром на {1} м занял бы {2}–{3} м по оси стены, а длина стены {4} м; ближайшее место — {5} м от начала оси",
+            "中心位于{1}米的洞口将占据墙轴线{2}至{3}米，而墙长{4}米；最近的可放位置距轴线起点{5}米"),
+        Rule("the opening at {at_s} m would span {a0}..{a1} m along the wall, the wall is {len} m long; no place along the wall fits it",
+            "Проём с центром на {1} м занял бы {2}–{3} м по оси стены, а длина стены {4} м; места для него на этой стене нет",
+            "中心位于{1}米的洞口将占据墙轴线{2}至{3}米，而墙长{4}米；这面墙上没有能放下它的位置"),
+        Rule("the wall is {len} m long, the opening {w} m wide does not fit in it",
+            "Длина стены {1} м, проём шириной {2} м в неё не помещается",
+            "墙长{1}米，放不下宽{2}米的洞口"),
+        Rule("the wall is {hi} m high here, the opening would reach {need} m, {short_s} m too high; at most {max_s} m high fits here, the nearest place where it fits is at {} m",
+            "Высота стены здесь {1} м, а проём доходил бы до {2} м, на {3} м выше; здесь помещается высота не больше {4} м, ближайшее место, где проём помещается, — {5} м от начала оси",
+            "此处墙高{1}米，洞口将达到{2}米，高出{3}米；此处最多可放{4}米高，最近的可放位置距轴线起点{5}米"),
+        Rule("the wall is {hi} m high here, the opening would reach {need} m, {short_s} m too high; at most {max_s} m high fits here",
+            "Высота стены здесь {1} м, а проём доходил бы до {2} м, на {3} м выше; здесь помещается высота не больше {4} м",
+            "此处墙高{1}米，洞口将达到{2}米，高出{3}米；此处最多可放{4}米高"),
     )
 }

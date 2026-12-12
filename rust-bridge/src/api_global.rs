@@ -268,6 +268,7 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
         "measure_points" => return crate::snap::measure_points(&v),
         "palette" => return crate::ifc_doc::ifc_palette::op_palette(&v),
         "classes" => return crate::ifc_doc::ifc_palette::op_classes(&v),
+        "guide" => return Ok(guide()),
         // The cheap question an app asks every second: has the document changed under me?
         "status" => {
             return Ok(json!({
@@ -326,7 +327,16 @@ pub const API_OPS: &[&str] = &[
     "snap_at", "measure_points",
     // Stage C10: ports, networks and systems of a model; what can be made (these two need no file)
     "ports", "trace", "systems", "mep_check", "storeys", "palette", "classes",
+    // Stage C18: how an agent works with the API (needs no file)
+    "guide",
 ];
+
+/// The memo for an agent (`docs/AGENT.md`), as the operation `guide` returns it.
+pub const AGENT_GUIDE: &str = include_str!("../../docs/AGENT.md");
+
+fn guide() -> Value {
+    json!({"format": "markdown", "text": AGENT_GUIDE, "reference": "docs/API.md"})
+}
 
 fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
     let v: Value = serde_json::from_str(request).map_err(|e| err("bad_args", format!("the request is not JSON: {e}")))?;
@@ -361,6 +371,8 @@ fn call_inner(request: &str, allow_path: bool) -> Result<Value, ApiErr> {
         // What can be made (C10): the ready elements and the IFC classes; no file and no session needed.
         "palette" => crate::ifc_doc::ifc_palette::op_palette(&v),
         "classes" => crate::ifc_doc::ifc_palette::op_classes(&v),
+        // How an agent works with the API (C18.9): docs/AGENT.md; no file and no session needed.
+        "guide" => Ok(guide()),
         // A model from nothing (C10), like new_dxf: {"op":"new_ifc","name":"House","units":"m","storeys":[...]}
         "new_ifc" => {
             let (doc, mut out) = crate::ifc_doc::ifc_new::op_new_ifc(&v)?;
@@ -448,20 +460,23 @@ pub fn call(request: &str, allow_path: bool) -> (u16, String) {
         .unwrap_or_else(|_| Err(err("internal", "panic in the API core")));
     match res {
         Ok(data) => (200, json!({"ok": true, "data": data}).to_string()),
-        Err((code, msg)) => {
-            let mut e = json!({"code": code, "msg": msg});
-            // `edit_failed` from a batch carries the number of the failing edit: "#2: not_found: ..."
-            if code == "edit_failed" {
-                if let Some((idx, tail)) = msg.strip_prefix('#').and_then(|r| r.split_once(": ")) {
-                    if let Ok(i) = idx.parse::<usize>() {
-                        e["index"] = json!(i);
-                        e["msg"] = json!(tail);
-                    }
-                }
+        Err((code, msg)) => (status_of(&code), json!({"ok": false, "error": error_object(&code, &msg)}).to_string()),
+    }
+}
+
+/// The `error` of a reply envelope (every transport, the app's `cb_call` too): `{code, msg}`, the `reason`, `param`,
+/// `fix` and `details` of a refusal (C18.1), and the `index` of the failing edit of a batch ("#2: not_found: ...").
+pub fn error_object(code: &str, msg: &str) -> Value {
+    if code == "edit_failed" {
+        if let Some((idx, tail)) = msg.strip_prefix('#').and_then(|r| r.split_once(": ")) {
+            if let Ok(i) = idx.parse::<usize>() {
+                let mut e = crate::refusal::error_json(code, tail);
+                e["index"] = json!(i);
+                return e;
             }
-            (status_of(&code), json!({"ok": false, "error": e}).to_string())
         }
     }
+    crate::refusal::error_json(code, msg)
 }
 
 /// Binary ops (`view`, `view_set`, `mesh_buffers`, `glb`). Failure is an empty vector; the reason is what

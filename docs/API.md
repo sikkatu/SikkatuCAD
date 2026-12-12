@@ -66,6 +66,46 @@ A reply is one JSON object:
 
 Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself and carry the same JSON error.
 
+### Refusals that say what would work (stage C18.1)
+
+Many refusals carry more than `code` and `msg`; the codes and HTTP statuses above do not change:
+
+```json
+{"ok": false, "error": {"code": "edit_failed", "reason": "opening_out_of_wall", "param": "at",
+  "msg": "the opening at 4.80 m would span 4.35..5.25 m along the wall, the wall is 5.00 m long; the nearest place is at 4.55 m",
+  "details": {"wall_length": 5.0, "span": [4.35, 5.25], "nearest_at": 4.55},
+  "fix": [{"op": "edit", "action": "add_door", "target": "2O2Fr$t4X7Zf8NOew3FLKI", "params": {"at": 4.55, "width": 0.9, "height": 2.1}}]}}
+```
+
+* `reason`: the exact cause, one of the table below. Take decisions on `reason`, not on the words of `msg`.
+* `param`: the parameter of the request at fault (a key of `params`, or `target`, `path`, `allow_empty` ...).
+* `fix`: at most three requests that work as they are (add `session`); the first is the nearest to what was asked.
+* `details`: the numbers behind the refusal, in metres.
+* `msg` says it with numbers. The app shows it in its own language (`CoreMessages.kt` has a rule for every message a
+  person can reach from a screen).
+
+| `reason` | `code` | When | `param` | `details` | `fix` |
+|---|---|---|---|---|---|
+| `opening_out_of_wall` | `edit_failed` | a new door, window or opening (`add_door`, `add_window`, `add_opening`) would stick out of the wall along its axis, or `slide` / `resize_opening` would move it out | `at` or `width` | `wall_length`, `span` (from the start of the wall), `nearest_at` | the same edit at `nearest_at`; for a too wide one a narrower one |
+| `wall_too_low` | `edit_failed` | the top of the new opening (`sill` + `height`) is above the top of the wall somewhere over its width (the top of the wall is the upper outline of its body, so a gable wall counts at every point); `resize_opening` above the wall | `height` | `short_by`, `max_height`, `wall_height_here`, `nearest_at` (`null` when no place along the wall is high enough) | the same edit at `nearest_at`, and with `height` = `max_height` |
+| `opening_overlap` | `edit_failed` | the new opening (or a moved one) overlaps another opening of the same wall | `at` | `other`, `other_span`, `nearest_at` | the same edit at `nearest_at` |
+| `target_not_found` | `not_found` | no element has the GlobalId | — | `guid` | `find` of the elements |
+| `not_a_guid` | `bad_args` | the text is not a GlobalId | — | — | — |
+| `param_missing` | `bad_args` | a required parameter is missing | its name | — | — |
+| `param_not_number` | `bad_args` | a parameter that takes a number got something else | its name | — | — |
+| `param_not_positive` | `bad_args` | a size is zero or negative | its name | — | — |
+| `port_taken` | `bad_args` | `connect` or an end of `add_run` names a port that is connected already | `to`, `from` or `to` of the run | `port`, `connected_to` | `connect` with `replace: true`; `disconnect` of the port |
+| `run_u_turn` | `bad_args` | the path of `add_run` turns back on itself (more than 175°) | `path` | `point` (index), `at`, `turn_degrees`, `max_turn_degrees` | — |
+| `run_points` | `bad_args` | the path of `add_run` has fewer than two points apart, or a negative `bend_radius` | `path` | — | — |
+| `format_read_only` | `not_supported_for_format` | creating ports, systems or the new shapes in an IFC2X3 model | — | — | `new_ifc` |
+| `model_wipe` | `edit_failed` | the edit would leave the model without elements or without storeys (C18.3) | `allow_empty` | `elements_before`, `storeys_before`, `elements_after`, `storeys_after` | — |
+| `bad_request_id` | `bad_args` | `request_id` is not a text of 1..200 characters | `request_id` | — | — |
+| `request_id_reused` | `bad_args` | the `request_id` was used in this session for another request (C18.4) | `request_id` | — | — |
+
+A refusal inside `edit_batch` keeps its `reason`, `param`, `details` and `fix`, and has `index`, the number of the
+edit in the list; its `msg` starts with the code of the inner refusal (`"not_found: no entity with guid ..."`). In a
+batch with `atomic: false` each failed entry of `results` has the same `error` object.
+
 ---
 
 ## 2. Operations
@@ -77,6 +117,7 @@ Other 4xx/5xx codes (405, 409, 411, 413, 503) come from the HTTP server itself a
 | `op` | Parameters | Reply (`data`) | IFC | DWG |
 |---|---|---|---|---|
 | `health` | | `{api, version, sessions, max_sessions}` | yes | yes |
+| `guide` | | `{format: "markdown", text, reference}`: how an agent works with this API, the text of [AGENT.md](AGENT.md); needs no file and no session | yes | yes |
 | `open` | `file` | `{session, format, file, auto, reused}` | yes | yes |
 | `sessions` | | `{sessions: [{session, format, file, auto, rev, unsaved}]}` | yes | yes |
 | `new_dxf` | `units` (`mm` by default; `cm`, `m`, `in`, `ft`, `unitless` ...) | `{session, format: "dxf", rev: 0, unsaved: true}`: a drawing from nothing, save it with `save_as_dxf` or `save_as_dwg` | no | yes |
@@ -208,9 +249,9 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 
 | `op` | Parameters | Reply |
 |---|---|---|
-| `edit` | `target`, `action`, `params`, `validate` (default `true`) | `{applied, changed, created, deleted, rev, unsaved, validate?, warning_level?}` and what the action reports |
+| `edit` | `target`, `action`, `params`, `validate` (default `true`), `dry_run`?, `check`?, `allow_empty`?, `request_id`? | `{applied, changed, created, deleted, rev, unsaved, validate?, warning_level?, checks?}` and what the action reports |
 | `add` | `type`, `layer?`, `params` | a new entity (drawing): `{h, created, layer, type, rev, unsaved}`; see *Drawing actions* below. The same as `edit` with `action: "add"` and `params: {type, layer?, geom}` | no | yes |
-| `edit_batch` | `edits: [{target, action, params}, ...]` (at most 1000), `atomic` (default `true`), `validate` | the same, plus `results: [{ok, ...}]`, one per edit |
+| `edit_batch` | `edits: [{target, action, params}, ...]` (at most 1000), `atomic` (default `true`), `validate`, `dry_run`?, `check`?, `allow_empty`?, `request_id`? | the same, plus `results: [{ok, ...}]`, one per edit |
 | `undo` | | `{rev, undone, changed, created, deleted, unsaved, can_undo, can_redo}` |
 | `redo` | | the same with `redone` |
 | `history` | | `{rev, unsaved, can_undo, can_redo, entries:[{rev, action, target, params, at, ts}], redo:[...], limits:{steps, bytes}}` |
@@ -232,6 +273,26 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
   large model takes seconds (measured in a debug build on a PC: one check takes about 1 s for the FZK house and 10 s for the 18 MB Duplex MEP model; the first edit of a session makes two checks, later ones one): pass `"validate": false`
   for a series of edits and call `validate` once at the end.
 
+**For agents (stage C18).**
+
+* **Dry run** (`"dry_run": true` on `edit`, `edit_batch`, and `apply_texts` of an IFC model): the edit is made, checked
+  and answered in full, then everything goes back. `rev`, the undo and redo history, the journal of the passport and
+  the model stay as they were (a save after it writes the same bytes); the reply has `"dry_run": true` and lists the
+  GlobalIds the edit would make (they do not exist afterwards). A refusal is the same refusal as without `dry_run`.
+  This is how a screen draws a preview with the same code that writes the model. An IFC dry run copies the model in
+  memory for its duration.
+* **`check`** (`true`, `"mep_check"` or `["mep_check"]`): the reply has `checks.mep_check` with the counts of the model
+  after the edit and `new`, the findings that the edit added (`new_errors` counts the errors among them). With
+  `dry_run` it tells whether a change would break a network before it is made.
+* **`allow_empty`**: an edit or a batch that would leave an IFC model with no element (`IfcElement`, openings not
+  counted) or no storey, where there were some, is refused with `model_wipe` and nothing changes; `"allow_empty":
+  true` lets it through. To start again, `new_ifc` makes an empty model. (The app's own screen passes it: the person
+  there deletes on purpose and has undo.)
+* **`request_id`** (a text of 1..200 characters, unique per request of the agent): the same `request_id` again in the
+  same session does not edit again; the reply is the one of the first time, with `"replayed": true`. The last 100
+  replies of a session are kept; refused requests and dry runs are not kept (they run again). The same `request_id`
+  with another request is `request_id_reused`. Repeat a request with its `request_id` after a lost connection.
+
 **IFC actions** (lengths in metres, angles in degrees):
 
 | `action` | `params` | What it does |
@@ -249,7 +310,7 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `add_slab` | `points:[[x,y],...]`, `thickness`, `z`?, `name`?, `storey`? | a slab over the outline (no `target`) |
 | `add_column` | `at:[x,y]`, `width`, `depth`, `height`, `z`?, `round`?, `name`?, `storey`? | a column; `round: true` makes a circle of diameter `width` (no `target`) |
 | `add_beam` | `start:[x,y,z]`, `end:[x,y,z]`, `width`, `depth`, `name`?, `storey`? | a beam between two points (no `target`) |
-| `add_opening`, `add_door`, `add_window` | `at`, `width`, `height`, `sill`? | `target` is a wall: a void in it (and the door or window that fills it); `at` is the distance along the wall from its start to the centre; the default `sill` is 0 (a window: 0.9) |
+| `add_opening`, `add_door`, `add_window` | `at`, `width`, `height`, `sill`? | `target` is a wall: a void in it (and the door or window that fills it); `at` is the distance along the wall from its start to the centre; the default `sill` is 0 (a window: 0.9). The opening must stay inside the wall, under its top over its whole width and clear of the other openings of the wall (`opening_out_of_wall`, `wall_too_low`, `opening_overlap`, with the nearest place that works) |
 | `slide` | `along` | `target` is a door, a window or an opening: shifts it along the axis of its wall (metres, positive towards the end of the axis) with what fills it. Refused when the result would leave the wall or overlap another opening of the wall. The reply carries `host`, `opening`, `fillers`, `along_m`, `axis`, `axis_from` (`Axis` or `local X`), `span_along_before_m`, `span_along_after_m`, `warnings` |
 | `resize_opening` | `width`?, `height`?, `sill`? | `target` is a door, a window or an opening: the extruded rectangles of the opening get the new size, the centre along the wall stays; `sill` is the height of the bottom above the origin of the wall (without it the bottom stays). The filling gets the new `OverallWidth` and `OverallHeight`; **the body of the filling is not rebuilt** (a `warnings` entry says so). An opening whose profile is not a rectangle (for example `IFCARBITRARYCLOSEDPROFILEDEF`) is `not_supported_for_format`. The reply carries `width_m_before/after`, `height_m_before/after`, `sill_m_before/after`, `host`, `opening`, `fillers`, `axis_from`, `warnings` |
 | `move_normal` | `by` | `target` is a wall: shifts it across its axis (metres, positive to the left of the axis direction seen from above) with its openings and what fills them. Walls joined to it (`IfcRelConnectsPathElements`) are **not** moved: a `warnings` entry names them. The reply carries `by_m`, `axis`, `normal`, `axis_from`, `followed`, `warnings` |
