@@ -1,11 +1,11 @@
 # Build APK on main: success
 
-- commit: `70f8ead51aa4641ca4b795d57ba995a299f308a9` Merge pull request #37 from sikkatu/readme-samples
-- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/48979576207 (attempt 1, event push)
-- written: 2026-12-12T13:57:33Z
+- commit: `9472522ec2b9d7477ff527d74a5a240acd8ef54d` Merge pull request #38 from sikkatu/ifc-props-dialogs
+- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/48996376370 (attempt 1, event push)
+- written: 2026-12-12T16:54:04Z
 
 | Job | Result | Minutes | Failed steps |
 | --- | --- | --- | --- |
-| build | success | 32 |  |
+| build | success | 38.5 |  |
 
 Logs: `logs/<job>.log`, the last 3000 lines of each finished job.
