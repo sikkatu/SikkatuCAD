@@ -5,7 +5,7 @@
 | [build-apk/c18-c12](build-apk/c18-c12/SUMMARY.md) | Build APK | success | `aadd979` | 2026-12-12T11:19:30Z |
 | [build-apk/ifc-props-dialogs](build-apk/ifc-props-dialogs/SUMMARY.md) | Build APK | success | `f218d2e` | 2026-12-12T15:55:40Z |
 | [build-apk/live-ghost-dock](build-apk/live-ghost-dock/SUMMARY.md) | Build APK | success | `49b762b` | 2026-12-12T20:19:49Z |
-| [build-apk/main](build-apk/main/SUMMARY.md) | Build APK | success | `a3d585e` | 2026-12-12T21:02:36Z |
+| [build-apk/main](build-apk/main/SUMMARY.md) | Build APK | success | `631a860` | 2026-12-12T23:20:13Z |
 | [build-apk/readme-samples](build-apk/readme-samples/SUMMARY.md) | Build APK | success | `601f299` | 2026-12-12T13:20:34Z |
 | [build-apk/tz3-rest](build-apk/tz3-rest/SUMMARY.md) | Build APK | success | `049b131` | 2026-12-12T22:38:11Z |
 | [build-apk/tz4-ci-evidence-pins](build-apk/tz4-ci-evidence-pins/SUMMARY.md) | Build APK | success | `e0f5a7c` | 2026-12-12T09:39:55Z |
