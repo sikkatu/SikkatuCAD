@@ -3,6 +3,41 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## 1.3.2
+
+### IFC models
+
+- **Palette of ready elements** in the 3D viewer: 61 buttons with pictures in 8 sections (building, heating and
+  cooling, ventilation, water, sewer, sanitary, electric, furniture). A tap on the model places the element; equipment
+  comes with its ports.
+- **Routes of pipes and ducts** by taps: the route is laid out with bends (pipes round, ducts rectangular), starts and
+  ends at free ports, and joins the system of its ports.
+- **Ports, connections and systems**: connect and disconnect ports, make a system and add elements to it; "Show
+  network" highlights what is connected to the selected element, "Check networks" lists gaps, open ports and size
+  mismatches.
+- **Any element class of IFC4** can be added (a list with search), as a box or with one of the shapes of the core.
+- **New 3D model (IFC)** from scratch on the main screen: name, number of storeys and storey height. The empty model
+  opens in the viewer and its first element comes from Edit (the edit buttons were off while the model had no
+  geometry; fixed).
+
+### Local API and library
+
+- New operations: `new_ifc`, `palette`, `classes`, `ports`, `trace`, `systems`, `storeys`, `mep_check`; new edit
+  actions `add_element`, `add_type`, `add_preset`, `add_run`, `add_port`, `connect`, `disconnect`, `add_system`,
+  `assign_system`, `unassign_system`. Creating is for IFC4 and IFC4X3; an IFC2X3 model is read only.
+- The core as a Rust library (`default-features = false`): only `acadrust`, `openbim-ifc` and `jni` are pinned to an
+  exact version; the other dependencies are lower bounds, so a program that uses the library can update them. The app
+  build stays exact through `Cargo.lock`.
+- CI writes the results of every run to the branch `ci-evidence` (`git fetch origin ci-evidence`).
+- Details: [docs/API.md](docs/API.md).
+
+### Known limits
+
+- Moving equipment does not yet move the pipes connected to it ("Check networks" shows the gap); a tee in the middle of
+  a route, the preview of a route before it is written and the size of standard `Pset_*` properties come later (sizes
+  are in the own set `SKT_Mep`).
+- A new element in a model from SIKKATU does not go back into the SIKKATU project.
+
 ## 1.3.1
 
 ### Drawings (DXF / DWG)

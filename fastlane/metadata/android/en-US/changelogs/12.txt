@@ -1,0 +1,5 @@
+• IFC: palette of ready elements with pictures: equipment, pipes, ducts, sanitary, electric, furniture
+• Routes of pipes and ducts by taps, with bends; ports, connections and systems
+• Any IFC4 element class can be added; "Show network" and "Check networks"
+• New 3D model (IFC) from scratch, with storeys; editing works on the empty model
+• Core library for other programs: only acadrust, openbim-ifc and jni pinned exactly
