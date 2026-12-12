@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stages C12.9-C18.7: the check of the model, openings for runs, own palette, kinds of door, the read-only token. -->
+<resources>
+    <string name="ifc_model_check">检查模型</string>
+    <string name="tip_ifc_model_check">墙、洞口、重叠、重复、无洞口穿墙的管线</string>
+    <string name="ifc_model_check_clean">模型检查：未发现问题</string>
+    <string name="ifc_model_check_result">错误 %1$d，警告 %2$d，提示 %3$d</string>
+    <string name="ifc_penetrations">管线洞口</string>
+    <string name="tip_ifc_penetrations">在管道、风管或桥架穿过且没有洞口的每面墙和楼板上开洞</string>
+    <string name="ifc_penetration_table">洞口表</string>
+    <string name="tip_ifc_penetration_table">以 CSV 表格输出管线洞口：所在构件、位置、尺寸、系统</string>
+    <string name="ifc_penetration_table_empty">尚无管线洞口（无洞口的穿越：%1$d）</string>
+    <string name="ifc_f_clearance">管周间隙，米</string>
+    <string name="ifc_f_penetration_shape">形状</string>
+    <string name="ifc_penetration_shape_auto">圆管用圆洞</string>
+    <string name="ifc_penetration_shape_rect">全部矩形</string>
+    <string name="ifc_f_penetration_merge">合并相近洞口</string>
+    <string name="ifc_f_merge_gap">间距小于此值时合并，米</string>
+    <string name="ifc_palette_import">自定义构件库</string>
+    <string name="tip_ifc_palette_import">从文件添加自己的预制构件（与内置构件库格式相同）</string>
+    <string name="ifc_palette_imported">自定义构件库：已添加 %1$d 个构件</string>
+    <string name="ifc_port_no_run">构件库中没有适用于 %1$s 端口的管线</string>
+    <string name="ifc_f_door_kind">开启方式</string>
+    <string name="ifc_f_door_kind_name">类型名称（用于“其他”）</string>
+    <string name="door_single_swing_left">平开，左</string>
+    <string name="door_single_swing_right">平开，右</string>
+    <string name="door_double_door_single_swing">平开，双扇</string>
+    <string name="door_double_swing_left">双向弹簧，左</string>
+    <string name="door_double_swing_right">双向弹簧，右</string>
+    <string name="door_sliding_to_left">推拉，向左</string>
+    <string name="door_sliding_to_right">推拉，向右</string>
+    <string name="door_double_door_sliding">推拉，双扇</string>
+    <string name="door_folding_to_left">折叠，向左</string>
+    <string name="door_folding_to_right">折叠，向右</string>
+    <string name="door_double_door_folding">折叠，双扇</string>
+    <string name="door_rollingup">卷帘</string>
+    <string name="door_revolving">旋转</string>
+    <string name="door_userdefined">其他</string>
+    <string name="api_read_token_title">只读令牌</string>
+    <string name="api_read_token_hint">供只能查看、不能修改模型的程序使用的第二个令牌：可读取、检查、出图；编辑仅限试运行（dry_run），不能保存或上传文件。</string>
+    <string name="api_read_token_make">生成只读令牌</string>
+    <string name="api_read_token_revoke">撤销</string>
+</resources>

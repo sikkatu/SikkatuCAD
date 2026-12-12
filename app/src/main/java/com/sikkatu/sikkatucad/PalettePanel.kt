@@ -23,6 +23,8 @@ class PalettePanel(
     private val onItem: (PaletteItem) -> Unit,
     private val onAnyClass: () -> Unit,
     private val onChanged: () -> Unit,
+    /** C13.3: pick a palette file of one's own. */
+    private val onImport: () -> Unit = {},
 ) {
     /** The open section; it stays open between two openings of the panel. */
     var category: String? = null
@@ -60,6 +62,7 @@ class PalettePanel(
         }
         sc.newGroup()
         sc.addView(CadUi.pill(context, context.getString(R.string.ifc_all_classes), CadUi.Look.NORMAL, ButtonGlyphs.of(R.string.ifc_all_classes)) { onAnyClass() })
+        sc.addView(CadUi.pill(context, context.getString(R.string.ifc_palette_import), CadUi.Look.NORMAL, ButtonGlyphs.of(R.string.ifc_palette_import)) { onImport() })
     }
 
     /** A tile: the picture of the item over its name, as wide as four of them fit in the panel of a phone. */

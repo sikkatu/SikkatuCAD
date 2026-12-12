@@ -2,6 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Sikkatu
 package com.sikkatu.sikkatucad
 
+import android.content.Context
+import java.io.File
+
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,6 +24,11 @@ data class PaletteItem(
     val fields: List<PaletteField>,
     val ports: Int,
     val elevation: Double,
+    /** A run: the kind of its ports (PIPE, DUCT, CABLECARRIER) and its system type. */
+    val portKind: String = "",
+    val systemType: String = "",
+    /** An item of the person's own palette (C13.3). */
+    val user: Boolean = false,
 ) {
     val isPoint: Boolean get() = kind == "point"
     val isRun: Boolean get() = kind == "run"
@@ -58,16 +66,51 @@ object PaletteModel {
             },
             ports = o.optJSONArray("ports")?.length() ?: 0,
             elevation = o.optDouble("elevation", 0.0),
+            portKind = o.optString("port_kind").takeUnless { o.isNull("port_kind") }.orEmpty(),
+            systemType = o.optString("system_type").takeUnless { o.isNull("system_type") }.orEmpty(),
+            user = o.optBoolean("user", false),
         )
     }
 
     private val cache = HashMap<String, List<PaletteCategory>>()
+    private var userAdded = false
 
-    /** The palette in [lang] ("en", "ru", "zh"). Blocks: call it from a worker thread. */
+    /** C13.3: where the person's own palette is kept (`palette.user.json`, the format of `assets/palette.json`). */
+    fun userFile(ctx: Context): File = File(ctx.filesDir, "palette.user.json")
+
+    /** The palette in [lang] ("en", "ru", "zh"), with the person's own items. Blocks: call it from a worker thread. */
     @Synchronized
-    fun load(lang: String): Result<List<PaletteCategory>> = runCatching {
+    fun load(ctx: Context, lang: String): Result<List<PaletteCategory>> = runCatching {
+        if (!userAdded) {
+            userAdded = true
+            val f = userFile(ctx)
+            if (f.isFile) add(f) // a broken file is left out: the built-in palette still comes
+        }
         cache[lang] ?: parse(ApiReply.data(CadBridge.api(JSONObject().put("op", "palette").put("lang", lang).toString(), false)))
             .also { cache[lang] = it }
+    }
+
+    private fun add(f: File): Result<Int> = runCatching {
+        val reply = CadBridge.api(JSONObject().put("op", "palette_add").put("path", f.absolutePath).toString(), true)
+        ApiReply.data(reply).optInt("added")
+    }
+
+    /** A palette file of the person's own: checked by the core, then kept for the next starts. The items it added. */
+    @Synchronized
+    fun importUser(ctx: Context, bytes: ByteArray): Result<Int> {
+        val tmp = File(ctx.filesDir, "palette.user.json.tmp")
+        tmp.writeBytes(bytes)
+        val got = add(tmp)
+        if (got.isSuccess) {
+            val dst = userFile(ctx)
+            if (dst.exists()) dst.delete()
+            tmp.renameTo(dst)
+            cache.clear()
+            userAdded = true
+        } else {
+            tmp.delete()
+        }
+        return got
     }
 
     fun kindOf(kind: String): FormField.Kind = when (kind) {

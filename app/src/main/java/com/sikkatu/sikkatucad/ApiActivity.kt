@@ -167,6 +167,27 @@ class ApiActivity : AppCompatActivity() {
             addView(button(getString(R.string.api_regenerate)) { confirmRegenerate() })
         })
 
+        // --- C18.7: a second token, which only reads
+        root.addView(text(getString(R.string.api_read_token_title), 16f, bold = true))
+        root.addView(text(getString(R.string.api_read_token_hint), 12f))
+        val readToken = settings.readToken
+        if (readToken == null) {
+            root.addView(button(getString(R.string.api_read_token_make)) {
+                settings.makeReadToken()
+                render()
+            })
+        } else {
+            root.addView(text(readToken, 12f, mono = true, selectable = true))
+            root.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(button(getString(R.string.api_copy)) { copy("read token", readToken) })
+                addView(button(getString(R.string.api_read_token_revoke)) {
+                    settings.revokeReadToken()
+                    render()
+                })
+            })
+        }
+
         // --- examples
         root.addView(text(getString(R.string.api_example_title), 16f, bold = true))
         val curl = "curl -s -H 'Authorization: Bearer $token' http://127.0.0.1:${settings.port}/health\n\n" +

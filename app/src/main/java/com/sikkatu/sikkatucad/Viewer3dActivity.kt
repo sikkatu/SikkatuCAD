@@ -445,6 +445,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         selectedAngle = null
         binding.glView.setSelected(id)
         refreshEditPanel()
+        showPortMarkers(guid)
         val seq = ++propertySeq
         if (l.kind != "ifc") {
             showPanel(PropertyText.fromHandle(guid, labels))
@@ -481,7 +482,78 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         propertySeq++
         binding.glView.setSelected(0)
         binding.propertyPanel.visibility = View.GONE
+        hidePortMarkers()
         refreshEditPanel()
+    }
+
+    // ------------------------------------------------------------------ C12.9: "+" at the free ports of the selection
+
+    private var markerSeq = 0
+
+    /** A marker in front of every free port of the selected element; a tap on one starts a run from that port. */
+    private fun showPortMarkers(guid: String) {
+        val ed = ifcEditor ?: return
+        val l = loaded ?: return
+        val seq = ++markerSeq
+        worker.execute {
+            val got = ed.read("ports") { put("guid", guid) }
+            runOnUiThread {
+                if (isDestroyed || seq != markerSeq || laying != null || live != null || loaded !== l) return@runOnUiThread
+                val arr = got.getOrNull()?.optJSONArray("ports")
+                val free = if (arr == null) emptyList() else List(arr.length()) { arr.getJSONObject(it) }.filter { it.isNull("connected_to") }
+                if (free.isEmpty()) {
+                    binding.glView.setMarkers(emptyList(), null, null)
+                    return@runOnUiThread
+                }
+                val c = l.mesh.centre
+                val shapes = PreviewShapes()
+                val points = free.map { port ->
+                    val at = port.optJSONArray("at")
+                    val dir = port.optJSONArray("dir")
+                    val a = DoubleArray(3) { (at?.optDouble(it) ?: 0.0) - c[it] }
+                    val m = DoubleArray(3) { a[it] + 0.18 * (dir?.optDouble(it) ?: 0.0) }
+                    shapes.line(a, m)
+                    shapes.mark(m[0], m[1], m[2], 0.07)
+                    m
+                }
+                binding.glView.setMarkers(points, shapes) { i -> startRouteFromPort(free[i]) }
+            }
+        }
+    }
+
+    private fun hidePortMarkers() {
+        markerSeq++
+        binding.glView.setMarkers(emptyList(), null, null)
+    }
+
+    /** A run from a free port: the run of the palette of its kind and system, its size, from its place and direction. */
+    private fun startRouteFromPort(port: JSONObject) {
+        if (ifcEditor == null) return
+        val lang = AppLanguage.current
+        worker.execute {
+            val cats = PaletteModel.load(this, lang)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val runs = cats.getOrNull().orEmpty().flatMap { it.items }.filter { it.isRun }
+                val kind = port.optString("kind")
+                val system = port.optString("system_type")
+                val item = runs.firstOrNull { it.portKind == kind && it.systemType == system } ?: runs.firstOrNull { it.portKind == kind }
+                if (item == null) {
+                    showBanner(getString(R.string.ifc_port_no_run, kind))
+                    return@runOnUiThread
+                }
+                val at = port.optJSONArray("at") ?: return@runOnUiThread
+                val dir = port.optJSONArray("dir")
+                val p = PaletteModel.params(item, JSONObject())
+                storeyGuid()?.let { p.put("storey", it) }
+                val d = port.optDouble("diameter", Double.NaN)
+                if (kind == "PIPE" && d.isFinite() && d > 0.0) p.put("profile", JSONObject().put("circle", d))
+                p.put("elevation", at.optDouble(2) - floorZ())
+                hidePortMarkers()
+                val start = doubleArrayOf(at.optDouble(0), at.optDouble(1), at.optDouble(2), dir?.optDouble(0) ?: 1.0, dir?.optDouble(1) ?: 0.0)
+                startRoute(item, p, null, port.optString("guid"), start)
+            }
+        }
     }
 
     /**
@@ -742,6 +814,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun applyEdited(l: Viewer3dLoader.Loaded, keepView: Boolean = true) {
         endLive() // a move, copy or turn being set belongs to the model that goes
         endLaying()
+        hidePortMarkers()
         val keep = selectedGuid() // asked of the model on the screen, before it is replaced
         loaded = l
         clearSelection()
@@ -932,6 +1005,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_palette, CadUi.Look.PRIMARY) { togglePanel(PanelKind.PALETTE) },
             EditTool(R.string.ifc_systems) { showSystems() },
             EditTool(R.string.ifc_mep_check) { runMepCheck() },
+            // C16, C17: the check of the model, the openings for runs and their table
+            EditTool(R.string.ifc_model_check) { runModelCheck() },
+            EditTool(R.string.ifc_penetrations) { guarded { askPenetrations() } },
+            EditTool(R.string.ifc_penetration_table) { savePenetrationTable() },
             guid?.let { g -> EditTool(R.string.ifc_network) { showNetwork(g) } },
             // C12.2: a tee into the selected segment of a pipe, duct or cable carrier
             if (guid != null && selectedClass in RUN_SEGMENTS) EditTool(R.string.ifc_split_run) { guarded { startTee(guid) } } else null,
@@ -1221,6 +1298,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             onItem = { askPaletteItem(it) },
             onAnyClass = { askAnyClass() },
             onChanged = { if (panelKind == PanelKind.PALETTE) renderPalettePanel() },
+            onImport = { importPalette.launch(arrayOf("application/json", "text/plain", "*/*")) },
         )
     }
 
@@ -1259,7 +1337,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             })
             val lang = AppLanguage.current
             worker.execute {
-                val got = PaletteModel.load(lang)
+                val got = PaletteModel.load(this, lang)
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
                     got.onSuccess {
@@ -1370,6 +1448,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val l = loaded ?: return
         endLive()
         endLaying()
+        hidePortMarkers()
         hideEditPanel()
         val s = Laying(label, action, JSONObject(p.toString()), floorZ() + elevation, sizeOf(p, item), null, null)
         laying = s
@@ -1428,16 +1507,22 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
      * ports, connections). It starts at a free port of [fromGuid] when given, and an end that comes within 0.3 m of a
      * free port of the same kind is joined to it.
      */
-    private fun startRoute(item: PaletteItem, p: JSONObject, fromGuid: String?) {
+    private fun startRoute(item: PaletteItem, p: JSONObject, fromGuid: String?, fromPort: String? = null, startAt: DoubleArray? = null) {
         val l = loaded ?: return
         endLive()
         endLaying()
         hideEditPanel()
+        hidePortMarkers()
         val c = l.mesh.centre
         val s = Laying(item.label, "add_run", JSONObject(p.toString()), floorZ() + p.optDouble("elevation", item.elevation), DoubleArray(3), item, fromGuid)
         laying = s
         val from = fromGuid?.let { g -> l.mesh.idOf(g) }?.let { l.mesh.element(it) }
-        if (from != null) {
+        if (startAt != null) {
+            // C12.9: from a free port, straight on in its direction
+            s.start = doubleArrayOf(startAt[0], startAt[1])
+            s.cursor[0] = startAt[0] + 1.0 * startAt.getOrElse(3) { 1.0 }
+            s.cursor[1] = startAt[1] + 1.0 * startAt.getOrElse(4) { 0.0 }
+        } else if (from != null) {
             s.start = doubleArrayOf(0.5 * (from.lo[0] + from.hi[0]) + c[0], 0.5 * (from.lo[1] + from.hi[1]) + c[1])
             s.cursor[0] = s.start!![0] + 1.0
             s.cursor[1] = s.start!![1]
@@ -1469,13 +1554,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 }
             },
             onApply = {
-                if (s.points.size < (if (fromGuid != null) 1 else 2)) {
+                if (s.points.size < (if (fromGuid != null || fromPort != null) 1 else 2)) {
                     showBanner(getString(R.string.ifc_points_needed))
                 } else {
                     val path = JSONArray()
                     s.points.forEach { path.put(JSONArray().put(it[0]).put(it[1])) }
                     val q = JSONObject(s.params.toString()).put("path", path).put("snap", 0.3)
                     fromGuid?.let { q.put("from_element", it) }
+                    fromPort?.let { q.put("from", it) }
                     endLaying()
                     runEdit(item.label) { it.edit(null, "add_run", q) }
                 }
@@ -1718,6 +1804,97 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     val members = guidsOf(t.optJSONArray("elements"), "guid")
                     val open = t.optJSONArray("open_ports")?.length() ?: 0
                     lightUp(members, getString(R.string.ifc_network_shown, members.size, open))
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /** C16 `model_check`: the findings in a list; a tap lights up the elements of one. */
+    private fun runModelCheck() {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = ed.read("model_check")
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { c ->
+                    val arr = c.optJSONArray("findings") ?: JSONArray()
+                    val rows = List(arr.length()) { arr.getJSONObject(it) }
+                    if (rows.isEmpty()) {
+                        showBanner(getString(R.string.ifc_model_check_clean))
+                        return@onSuccess
+                    }
+                    val title = getString(R.string.ifc_model_check_result, c.optInt("errors"), c.optInt("warnings"), c.optInt("info"))
+                    val labels = rows.map { f ->
+                        val mark = when (f.optString("severity")) { "error" -> "\u2716"; "warning" -> "\u26A0"; else -> "\u2139" }
+                        "$mark ${CoreMessages.finding(f.optString("msg"), AppLanguage.current)}"
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle(title)
+                        .setAdapter(CadUi.dialogItems(this, labels)) { _, which ->
+                            val f = rows[which]
+                            lightUp(guidsOf(f.optJSONArray("guids")), labels[which])
+                        }
+                        .setNegativeButton(R.string.s0134, null)
+                        .show()
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /** C17.2: openings for every run that passes a wall or a slab without one. */
+    private fun askPenetrations() {
+        val shapes = listOf(getString(R.string.ifc_penetration_shape_auto), getString(R.string.ifc_penetration_shape_rect))
+        askIfc(
+            getString(R.string.ifc_penetrations),
+            listOf(
+                num("clearance", R.string.ifc_f_clearance, "0.02"),
+                FormField("shape", getString(R.string.ifc_f_penetration_shape), FormField.Kind.CHOICE, shapes[0], shapes),
+                FormField("merge", getString(R.string.ifc_f_penetration_merge), FormField.Kind.FLAG, "false"),
+                num("merge_gap", R.string.ifc_f_merge_gap, "0.1"),
+            ),
+            getString(R.string.ed_add),
+        ) { p ->
+            p.put("shape", if (p.optString("shape") == shapes[1]) "rect" else "auto")
+            if (!p.optBoolean("merge", false)) p.remove("merge_gap")
+            runEdit(getString(R.string.ifc_penetrations)) { it.edit(null, "add_penetrations", p) }
+        }
+    }
+
+    /** C17.4: the openings as a table (CSV) in a file the person picks. */
+    private fun savePenetrationTable() {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = ed.read("penetration_table") { put("format", "csv") }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { t ->
+                    val n = t.optInt("total")
+                    if (n == 0) {
+                        showBanner(getString(R.string.ifc_penetration_table_empty, t.optInt("without_opening")))
+                        return@onSuccess
+                    }
+                    pendingModelBytes = t.optString("text").toByteArray(Charsets.UTF_8)
+                    savingModel = false
+                    saveModel.launch(((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) + "_openings.csv")
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /** C13.3: a palette file of the person's own joins the built-in one. */
+    private val importPalette = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@registerForActivityResult
+        worker.execute {
+            val done = runCatching {
+                val body = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error(getString(R.string.ui_cannot_read))
+                PaletteModel.importUser(this, body).getOrThrow()
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                done.onSuccess { n ->
+                    palette = emptyList() // read again, with the new items
+                    if (panelKind == PanelKind.PALETTE && binding.sidePanel.visibility == View.VISIBLE) renderPalettePanel()
+                    showBanner(getString(R.string.ifc_palette_imported, n))
                 }.onFailure { showBanner(DrawingEditor.message(it)) }
             }
         }
@@ -2356,14 +2533,27 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         getString(R.string.ed_add)
     ) { p -> runEdit(getString(R.string.ifc_add_beam)) { it.edit(null, "add_beam", p) } }
 
-    private fun askOpening(wall: String, action: String, title: Int) = askIfc(
-        getString(title),
-        listOf(
+    private fun askOpening(wall: String, action: String, title: Int) {
+        val fields = mutableListOf(
             num("at", R.string.ifc_f_offset, "1"), num("width", R.string.ifc_f_width, "0.9"),
             num("height", R.string.ifc_f_height, "2.1"), num("sill", R.string.ifc_f_sill, if (action == "add_window") "0.9" else "0")
-        ),
-        getString(R.string.ed_add)
-    ) { p -> runEdit(getString(title)) { it.edit(wall, action, p) } }
+        )
+        // C15.2: how the door opens; the first (empty) choice writes nothing
+        val kinds = DoorKinds.labels(this)
+        if (action == "add_door") {
+            fields.add(FormField("kind", getString(R.string.ifc_f_door_kind), FormField.Kind.CHOICE, "", listOf("") + kinds.map { it.second }))
+            fields.add(txt("kind_name", R.string.ifc_f_door_kind_name, ""))
+        }
+        askIfc(getString(title), fields, getString(R.string.ed_add)) { p ->
+            if (action == "add_door") {
+                val shown = p.optString("kind")
+                val kind = kinds.firstOrNull { it.second == shown }?.first
+                if (kind == null) p.remove("kind") else p.put("kind", kind)
+                if (kind != "userdefined" || p.optString("kind_name").isBlank()) p.remove("kind_name")
+            }
+            runEdit(getString(title)) { it.edit(wall, action, p) }
+        }
+    }
 
     private fun askSlide(guid: String) = askIfc(
         getString(R.string.ifc_slide),

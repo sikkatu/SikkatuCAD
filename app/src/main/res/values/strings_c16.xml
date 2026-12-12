@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stages C12.9-C18.7: the check of the model, openings for runs, own palette, kinds of door, the read-only token. -->
+<resources>
+    <string name="ifc_model_check">Check model</string>
+    <string name="tip_ifc_model_check">Walls, openings, overlaps, duplicates, runs through walls without an opening</string>
+    <string name="ifc_model_check_clean">Model check: nothing found</string>
+    <string name="ifc_model_check_result">Errors %1$d, warnings %2$d, notes %3$d</string>
+    <string name="ifc_penetrations">Openings for runs</string>
+    <string name="tip_ifc_penetrations">An opening in every wall and slab a pipe, duct or tray passes without one</string>
+    <string name="ifc_penetration_table">Table of openings</string>
+    <string name="tip_ifc_penetration_table">The openings for runs as a CSV table: host, place, size, system</string>
+    <string name="ifc_penetration_table_empty">No openings for runs yet (passages without one: %1$d)</string>
+    <string name="ifc_f_clearance">Gap around the pipe, m</string>
+    <string name="ifc_f_penetration_shape">Shape</string>
+    <string name="ifc_penetration_shape_auto">Round for round pipes</string>
+    <string name="ifc_penetration_shape_rect">Rectangles for all</string>
+    <string name="ifc_f_penetration_merge">Join close openings</string>
+    <string name="ifc_f_merge_gap">Join when closer than, m</string>
+    <string name="ifc_palette_import">Own palette</string>
+    <string name="tip_ifc_palette_import">Add ready elements of your own from a file (the format of the built-in palette)</string>
+    <string name="ifc_palette_imported">Own palette: %1$d elements added</string>
+    <string name="ifc_port_no_run">The palette has no run for a %1$s port</string>
+    <string name="ifc_f_door_kind">How it opens</string>
+    <string name="ifc_f_door_kind_name">Name of the kind (for “Other”)</string>
+    <string name="door_single_swing_left">Swing, left</string>
+    <string name="door_single_swing_right">Swing, right</string>
+    <string name="door_double_door_single_swing">Swing, double</string>
+    <string name="door_double_swing_left">Pendulum, left</string>
+    <string name="door_double_swing_right">Pendulum, right</string>
+    <string name="door_sliding_to_left">Sliding to the left</string>
+    <string name="door_sliding_to_right">Sliding to the right</string>
+    <string name="door_double_door_sliding">Sliding, double</string>
+    <string name="door_folding_to_left">Folding to the left</string>
+    <string name="door_folding_to_right">Folding to the right</string>
+    <string name="door_double_door_folding">Folding, double</string>
+    <string name="door_rollingup">Rolling</string>
+    <string name="door_revolving">Revolving</string>
+    <string name="door_userdefined">Other</string>
+    <string name="api_read_token_title">Read-only token</string>
+    <string name="api_read_token_hint">A second token for a program that may look at models but not change them: it reads, checks and makes pictures; edits only as a try (dry_run), no saving, no uploads.</string>
+    <string name="api_read_token_make">Make a read-only token</string>
+    <string name="api_read_token_revoke">Revoke</string>
+</resources>

@@ -26,6 +26,7 @@ class ApiSettings(private val store: ApiStore, private val random: SecureRandom 
         private const val K_INTENT = "intent_enabled"
         private const val K_PORT = "port"
         private const val K_TOKEN = "token"
+        private const val K_READ_TOKEN = "read_token"
 
         fun isValidPort(p: Int) = p in MIN_PORT..MAX_PORT
     }
@@ -48,6 +49,23 @@ class ApiSettings(private val store: ApiStore, private val random: SecureRandom 
     /** 256 random bits as 64 hex characters; made on first read and kept. */
     val token: String
         get() = store.getString(K_TOKEN)?.takeIf { it.length >= 32 } ?: regenerateToken()
+
+    /**
+     * C18.7: the second token, which only reads (find, get, scene, view, checks; an edit only with `dry_run`). Null
+     * until the person makes one; [revokeReadToken] takes it away.
+     */
+    val readToken: String?
+        get() = store.getString(K_READ_TOKEN)?.takeIf { it.length >= 32 }
+
+    fun makeReadToken(): String {
+        val raw = ByteArray(32)
+        random.nextBytes(raw)
+        val t = raw.joinToString("") { String.format("%02x", it.toInt() and 0xFF) }
+        store.put(K_READ_TOKEN, t)
+        return t
+    }
+
+    fun revokeReadToken() = store.put(K_READ_TOKEN, "")
 
     fun regenerateToken(): String {
         val raw = ByteArray(32)

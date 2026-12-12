@@ -42,6 +42,7 @@ object CadBridge {
     private external fun cbCallBytes(sessionId: Long, request: String): ByteArray
     private external fun cbApiSetDir(path: String): String
     private external fun cbApi(request: String, allowPath: Boolean): String
+    private external fun cbApiRead(request: String, allowPath: Boolean): String
     private external fun cbApiBytes(request: String, allowPath: Boolean): ByteArray
 
     fun open(path: String): Result<Long> = runCatching {
@@ -130,6 +131,9 @@ object CadBridge {
      * Returns `"<HTTP status> <JSON envelope>"`, e.g. `200 {"data":{...},"ok":true}`.
      */
     fun api(request: String, allowPath: Boolean): String = cbApi(request, allowPath)
+
+    /** [api] for a token that only reads (C18.7): an op that changes something answers `403 forbidden`. */
+    fun apiRead(request: String, allowPath: Boolean): String = cbApiRead(request, allowPath)
 
     /** Phase 5: binary reply of `view` / `view_set` / `mesh_buffers` / `glb`, or an empty array on failure. */
     fun apiBytes(request: String, allowPath: Boolean): ByteArray = cbApiBytes(request, allowPath)

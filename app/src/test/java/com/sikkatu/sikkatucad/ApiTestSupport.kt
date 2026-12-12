@@ -24,6 +24,13 @@ class FakeBackend : ApiBackend {
         byteCalls += request to allowPath
         return bytes
     }
+
+    val readCalls = ArrayList<Pair<String, Boolean>>()
+
+    override fun callRead(request: String, allowPath: Boolean): String {
+        readCalls += request to allowPath
+        return reply
+    }
 }
 
 class MapStore : ApiStore {

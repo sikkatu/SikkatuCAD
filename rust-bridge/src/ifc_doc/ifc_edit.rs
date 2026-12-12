@@ -146,6 +146,11 @@ impl IfcDoc {
         super::ifc_mep::op_mep_check(&self.model, self.schema, super::ifc_mep::GAP_TOL).ok()
     }
 
+    /// C16: `model_check` of the model as it is now (for `check` of an edit).
+    pub(crate) fn model_check_now(&self) -> Option<J> {
+        super::ifc_check::op_model_check(&self.model, self.schema, &json!({})).ok()
+    }
+
     /// Rebuild what depends on the model after it changed (GlobalId index, spatial tree, every cache).
     pub(crate) fn refresh(&mut self) {
         self.guid_index = GlobalIdIndex::build(&self.model, self.schema);
@@ -406,6 +411,7 @@ fn check_shape(e: &J) -> Result<(), ApiErr> {
         && !super::ifc_author::needs_no_target(action)
         && !super::ifc_mep::needs_no_target(action)
         && action != "set_prop_batch"
+        && action != "add_penetrations"
     {
         return Err(bad("an edit needs \"target\" (the GlobalId of the element)"));
     }
@@ -449,6 +455,8 @@ pub(crate) const ACTIONS: &[&str] = &[
     "unassign_system",
     // Stage C12 (ifc_network.rs)
     "split_run",
+    // Stage C17 (ifc_penetration.rs)
+    "add_penetrations",
 ];
 
 pub(super) fn guid(model: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
@@ -499,8 +507,22 @@ pub(super) fn is_a(model: &Model, schema: &Schema, id: ifc::EntityId, ancestor: 
 }
 
 fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, ApiErr> {
+    let mut t = apply_action(m, schema, e)?;
+    // C17.2: openings derived from segments follow them, in the same step
+    if e["action"].as_str() != Some("add_penetrations") {
+        super::ifc_penetration::follow(m, schema, &mut t)?;
+    }
+    Ok(t)
+}
+
+fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, ApiErr> {
     check_shape(e)?;
     let action = e["action"].as_str().unwrap_or_default();
+    if action == "add_penetrations" {
+        let mut t = Touched::default();
+        super::ifc_penetration::add_penetrations(m, schema, &params(e), &mut t)?;
+        return Ok(t);
+    }
     if super::ifc_author::needs_no_target(action) {
         let mut t = Touched::default();
         super::ifc_author::run(m, schema, action, None, &params(e), &mut t)?;

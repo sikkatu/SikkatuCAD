@@ -7,6 +7,25 @@ Everything listed under a version is new since the version below it. The short t
 
 ### IFC models
 
+- **Check model**: a new button next to "Check networks" lists what is wrong with the model itself: walls that cross
+  in their middles, a wall that stops 30-250 mm short of another, a wall that goes on from another with a small kink,
+  overlapping openings, furniture and equipment that overlap, the same element twice in one place, an empty storey,
+  a derived element whose source is gone, a run through a wall or slab without an opening. A tap on a finding lights
+  its elements up.
+- **Openings for runs**: "Openings for runs" cuts an opening in every wall and slab that a pipe, duct or cable tray
+  passes without one: its size is that of the run plus a gap, round for a round pipe or a rectangle (for all, if
+  asked), close openings can be joined into one. The openings follow the run: it moves, they are made again in the
+  same step; it is deleted, they go. "Table of openings" saves them as a CSV table (where in the wall: along its
+  axis and up from its bottom; in a slab: x and y), for the factory of the walls and for marking on site.
+- **How a door opens**: the form of a door has the kind of opening (swing left or right, double, pendulum,
+  sliding, folding, rolling, revolving, other); it is written into the model the way other programs read it, and
+  read back.
+- **A palette of your own**: "Own palette" in the palette adds ready elements from a file in the format of the
+  built-in palette (for example the units you use, with the sizes of their data sheets); they appear in their
+  sections and are kept for the next starts. A file with a mistake is refused with what is wrong.
+- **"+" at the free ports**: a selected element with free ports shows a marker in front of each; a tap on one
+  starts a run from that port, with its size and system.
+
 - **Properties are changed where they are shown**: in the property panel of the 3D viewer a row with a pencil (the
   name, an attribute, a value of a property set or a quantity) opens a box of its kind (text, number, whole number,
   yes / no) with the value in it; the value is written back with the type the file gave it. A property of the
@@ -58,6 +77,14 @@ Everything listed under a version is new since the version below it. The short t
 ### Local API and library
 
 - `get` of a product says where it stands: `placement: {origin, angle}`.
+- `summary`: the model in short for an agent (storeys with their elements by class, systems, the findings of
+  `mep_check` and `model_check` by code, the file); every reply says its size (`bytes`), and a reply to HTTP or
+  Intent larger than 256 KB comes in pages (`truncated`, `next`; `max_reply_bytes` changes the limit).
+- Lengths may be written with their unit: `"1800 мм"`, `"180 cm"`, `"1,8 м"`, `"1.8m"`; replies stay in metres.
+- A second token, only for reading, in the settings of the API: with it nothing can be changed (edits only as
+  `dry_run`), files can be fetched but not uploaded or deleted.
+- New operations `model_check`, `penetrations`, `penetration_table`, `palette_add`; the action `add_penetrations`;
+  `add_door` takes `kind`; `check: ["model_check"]` of an edit answers the findings it brought.
 - **Values of the standard property sets** (`Pset_*`, `Qto_*` in any case, so also Revit's `PSet_Revit_*`) are
   changed and removed by the core itself: the library refuses every change of such a set without its template
   catalog, which the app does not contain. A value is written in place, or as a copy for this set when the exporter

@@ -36,6 +36,9 @@ pub(crate) mod ifc_network;
 pub(crate) mod ifc_new;
 pub(crate) mod ifc_palette;
 pub(crate) mod ifc_shape;
+pub(crate) mod ifc_penetration;
+pub(crate) mod ifc_check;
+pub(crate) mod ifc_door;
 
 /// `(code, message)` as in `api.rs`; codes are the fixed set of spec 8.4.
 pub type ApiErr = (String, String);
@@ -245,6 +248,11 @@ impl IfcDoc {
                 let tol = v.get("tol").and_then(|x| x.as_f64()).filter(|x| x.is_finite() && *x >= 0.0).unwrap_or(ifc_mep::GAP_TOL);
                 ifc_mep::op_mep_check(&self.model, self.schema, tol)
             }
+            // Stage C16, C17, C18.5
+            "model_check" => ifc_check::op_model_check(&self.model, self.schema, &v),
+            "penetrations" => ifc_penetration::op_penetrations(&self.model, self.schema, &v),
+            "penetration_table" => ifc_penetration::op_table(&self.model, self.schema, &v),
+            "summary" => Ok(self.op_summary()),
             _ => Err(err("bad_args", format!("unknown op: {op}"))),
         }
     }
@@ -288,6 +296,56 @@ impl IfcDoc {
     }
 
     // ------------------------------------------------------------------ info
+
+    /// C18.5 `summary`: the model in short, for an agent to start from: storeys with their elements by class, systems
+    /// with their size, and the findings of `mep_check` and `model_check` by code. Then `find` and `get`.
+    fn op_summary(&self) -> Value {
+        let m = &self.model;
+        let mut per: BTreeMap<u64, (EntityId, BTreeMap<String, usize>)> = BTreeMap::new();
+        let mut loose: BTreeMap<String, usize> = BTreeMap::new();
+        for id in ifc_penetration::ids_of(m, self.schema, "IfcElement") {
+            let class = m.get(id).map(|e| self.class_name(&e.type_name)).unwrap_or_default();
+            if class == "IfcOpeningElement" {
+                continue;
+            }
+            match self.storey_of(id) {
+                Some(s) => {
+                    let e = per.entry(s.0 as u64).or_insert_with(|| (s, BTreeMap::new()));
+                    *e.1.entry(class).or_insert(0) += 1;
+                }
+                None => *loose.entry(class).or_insert(0) += 1,
+            }
+        }
+        let elevation: HashMap<EntityId, f64> =
+            self.storey_list().into_iter().map(|(z, id)| (id, z.unwrap_or(0.0))).collect();
+        let mut storeys: Vec<(f64, Value)> = per
+            .into_values()
+            .map(|(id, classes)| {
+                let z = elevation.get(&id).copied().unwrap_or(0.0);
+                let total: usize = classes.values().sum();
+                let mut v = self.ident(id);
+                v["elevation_m"] = json!(z);
+                v["elements"] = json!(total);
+                v["classes"] = json!(classes);
+                (z, v)
+            })
+            .collect();
+        storeys.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let counts = |r: Result<Value, ApiErr>| match r {
+            Ok(v) => json!({"errors": v["errors"], "warnings": v["warnings"], "counts": v["counts"]}),
+            Err(e) => json!({"error": e.1}),
+        };
+        json!({
+            "schema": self.schema_token,
+            "length_unit": self.length_unit().map(|(name, k)| json!({"name": name, "to_metre": k})),
+            "storeys": storeys.into_iter().map(|x| x.1).collect::<Vec<_>>(),
+            "outside_storeys": loose,
+            "systems": ifc_mep::op_systems(m, self.schema, false)["systems"].clone(),
+            "mep_check": counts(ifc_mep::op_mep_check(m, self.schema, ifc_mep::GAP_TOL)),
+            "model_check": counts(ifc_check::op_model_check(m, self.schema, &json!({}))),
+            "next": ["find", "get"],
+        })
+    }
 
     fn op_info(&self) -> Value {
         let mut classes: Vec<(String, usize)> = self
@@ -631,6 +689,10 @@ impl IfcDoc {
             Some(json!({"origin": w.origin, "angle": x[1].atan2(x[0]).to_degrees()}))
         })()
         .unwrap_or(Value::Null);
+        // C15.2: how a door opens
+        if ifc_edit::is_a(&self.model, self.schema, id, "IfcDoor") {
+            out["door"] = ifc_door::kind_of(&self.model, self.schema, id);
+        }
         out["openings"] = Value::Array(
             ifc::openings_of(&self.model, self.schema, id)
                 .unwrap_or_default()

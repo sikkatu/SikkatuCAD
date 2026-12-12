@@ -282,6 +282,7 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
     let flag = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
     let (dry, allow_empty) = (flag("dry_run"), flag("allow_empty"));
     let check_mep = wants_check(v, "mep_check");
+    let check_model = wants_check(v, "model_check");
     // C18.4: the same request_id in the same session answers what it answered, and does not edit again
     let replay_key = match v.get("request_id") {
         None | Some(Value::Null) => None,
@@ -319,9 +320,10 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
         }
     }
     if dry {
-        return dry_run(s, &edits, batch, atomic, validate, allow_empty, check_mep);
+        return dry_run(s, &edits, batch, atomic, validate, allow_empty, check_mep, check_model);
     }
     let mep_before = if check_mep { mep_now(s) } else { None };
+    let model_before = if check_model { model_now(s) } else { None };
     let rev_before = s.edit.rev;
     let label = if edits.len() == 1 {
         (
@@ -443,6 +445,17 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
     }
     if check_mep {
         out["checks"] = json!({"mep_check": mep_after(s, mep_before.as_ref())});
+    }
+    if check_model {
+        // C16: the findings of model_check that the edit brought
+        let now = model_now(s);
+        if !out["checks"].is_object() {
+            out["checks"] = json!({});
+        }
+        out["checks"]["model_check"] = match now {
+            Some(now) => diff_findings(&now, model_before.as_ref()),
+            None => json!({"skipped": "model_check is for IFC models"}),
+        };
     }
     if sikkatu_notice(s, &edits, true) {
         out["sikkatu_notice"] = sikkatu_notice_json();
@@ -571,8 +584,11 @@ fn dry_run(
     validate: bool,
     allow_empty: bool,
     check_mep: bool,
+    check_model: bool,
 ) -> Result<Value, ApiErr> {
     let mep_before = if check_mep { mep_now(s) } else { None };
+    let model_before = if check_model { model_now(s) } else { None };
+    let mut model_after: Option<Option<Value>> = None;
     let (touched, results, applied, validate_json, warning_level, checks) = match &mut s.doc {
         Doc::Ifc(doc) => {
             let kept = doc.keep();
@@ -583,6 +599,9 @@ fn dry_run(
                 (Ok(_), true) => Some(doc.mep_check_now()),
                 _ => None,
             };
+            if done.is_ok() && check_model {
+                model_after = Some(doc.model_check_now());
+            }
             doc.put_back(kept);
             let done = done?;
             let applied = if done.pushed { done.applied } else { 0 };
@@ -624,6 +643,15 @@ fn dry_run(
     } else if check_mep && matches!(s.doc, Doc::Cad(_)) {
         out["checks"] = json!({"mep_check": {"skipped": "mep_check is for IFC models"}});
     }
+    if check_model {
+        if !out["checks"].is_object() {
+            out["checks"] = json!({});
+        }
+        out["checks"]["model_check"] = match model_after {
+            Some(Some(now)) => diff_findings(&now, model_before.as_ref()),
+            _ => json!({"skipped": "model_check is for IFC models"}),
+        };
+    }
     if sikkatu_notice(s, edits, false) {
         out["sikkatu_notice"] = sikkatu_notice_json();
     }
@@ -631,6 +659,33 @@ fn dry_run(
 }
 
 /// The counts of `now` and its findings that `before` does not have (a gap that only changed its width is the same).
+fn model_now(s: &Session) -> Option<Value> {
+    match &s.doc {
+        Doc::Ifc(doc) => doc.model_check_now(),
+        Doc::Cad(_) => None,
+    }
+}
+
+/// The findings of `model_check` that were not there before (one finding = its code and its elements; the numbers
+/// of its text may change with the edit).
+fn diff_findings(now: &Value, before: Option<&Value>) -> Value {
+    let key = |f: &Value| {
+        let mut g: Vec<String> = f["guids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        g.sort();
+        format!("{}:{}", f["code"].as_str().unwrap_or(""), g.join(","))
+    };
+    let old: std::collections::HashSet<String> = before
+        .and_then(|b| b["findings"].as_array())
+        .map(|a| a.iter().map(key).collect())
+        .unwrap_or_default();
+    let new: Vec<Value> = now["findings"].as_array().map(|a| a.iter().filter(|f| !old.contains(&key(f))).cloned().collect()).unwrap_or_default();
+    json!({
+        "errors": now["errors"], "warnings": now["warnings"], "info": now["info"], "counts": now["counts"],
+        "new_errors": new.iter().filter(|f| f["severity"] == "error").count(),
+        "new": new,
+    })
+}
+
 fn diff_mep(now: &Value, before: Option<&Value>) -> Value {
     if now.is_null() {
         return json!({"skipped": "mep_check failed on the model"});

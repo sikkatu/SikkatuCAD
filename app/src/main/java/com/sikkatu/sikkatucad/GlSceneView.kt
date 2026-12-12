@@ -222,6 +222,44 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         requestRender()
     }
 
+    // C12.9: markers at the free ports of the selected element; a tap near one is told to [markerTap], not picked
+    private var markerPoints: List<DoubleArray> = emptyList()
+    private var markerTap: ((Int) -> Unit)? = null
+
+    /**
+     * Markers drawn like the preview ([shapes]) at [points] (centre-relative); a tap within 32 dp of one calls [onTap]
+     * with its index instead of picking. Empty [points] hide them.
+     */
+    fun setMarkers(points: List<DoubleArray>, shapes: PreviewShapes?, onTap: ((Int) -> Unit)?) {
+        markerPoints = points
+        markerTap = if (points.isEmpty()) null else onTap
+        val tri = shapes?.triangles
+        val lin = shapes?.edges
+        queueEvent { renderer.setMarkers(if (points.isEmpty()) null else tri, if (points.isEmpty()) null else lin) }
+        requestRender()
+    }
+
+    /** The marker near the pixel, asked on the GL thread (the camera lives there); [done] runs on the UI thread. */
+    private fun markerAt(xPx: Float, yPx: Float, done: (Int) -> Unit) {
+        val pts = markerPoints
+        val w = width
+        val h = height
+        val reach = 32f * resources.displayMetrics.density
+        queueEvent {
+            var best = -1
+            var bestD = reach.toDouble()
+            for ((i, p) in pts.withIndex()) {
+                val q = renderer.camera.project(p[0], p[1], p[2], w, h) ?: continue
+                val d = hypot(q[0] - xPx, q[1] - yPx)
+                if (d < bestD) {
+                    bestD = d
+                    best = i
+                }
+            }
+            post { done(best) }
+        }
+    }
+
     /** Shows [ghost] over the model (null hides it). */
     fun setGhost(ghost: Ghost?) {
         queueEvent { renderer.ghost = ghost }
@@ -280,6 +318,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 pointAt(pl, e.x, e.y)
             } else if (l != null) {
                 placeAt(l, e.x, e.y)
+            } else if (markerTap != null) {
+                val x = e.x
+                val y = e.y
+                markerAt(x, y) { i -> if (i >= 0) markerTap?.invoke(i) else pick(x, y) }
             } else {
                 pick(e.x, e.y)
             }
@@ -418,8 +460,15 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private var uPivot = -1
         private var uGhostColor = -1
 
-        private val vaos = IntArray(4) // 0 = triangles, 1 = lines, 2 = preview triangles, 3 = preview lines
-        private val buffers = IntArray(5) // vertex, index, line vertex, preview triangle vertex, preview line vertex
+        // 0 = triangles, 1 = lines, 2 / 3 = preview triangles / lines, 4 / 5 = marker triangles / lines
+        private val vaos = IntArray(6)
+        // vertex, index, line vertex, preview triangle and line vertex, marker triangle and line vertex
+        private val buffers = IntArray(7)
+        private var markerTris: FloatArray? = null
+        private var markerLines: FloatArray? = null
+        private var markerDirty = false
+        private var markerTriCount = 0
+        private var markerLineCount = 0
         private var previewTris: FloatArray? = null
         private var previewLines: FloatArray? = null
         private var previewDirty = false
@@ -486,10 +535,11 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             uRot = GLES20.glGetUniformLocation(program, "uRot")
             uPivot = GLES20.glGetUniformLocation(program, "uPivot")
             uGhostColor = GLES20.glGetUniformLocation(program, "uGhostColor")
-            GLES30.glGenVertexArrays(4, vaos, 0)
-            GLES20.glGenBuffers(5, buffers, 0)
+            GLES30.glGenVertexArrays(6, vaos, 0)
+            GLES20.glGenBuffers(7, buffers, 0)
             needsUpload = true // a new context: everything has to be uploaded again
             previewDirty = true
+            markerDirty = true
         }
 
         override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
@@ -506,6 +556,11 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             }
             if (needsUpload) upload()
             if (previewDirty) uploadPreview()
+            if (markerDirty) {
+                markerDirty = false
+                markerTriCount = uploadXyz(markerTris, vaos[4], buffers[5])
+                markerLineCount = uploadXyz(markerLines, vaos[5], buffers[6])
+            }
             stepBenchmark()
             camera.viewMatrix(view)
             camera.projectionMatrix(width.toFloat() / height, proj)
@@ -577,6 +632,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             previewDirty = true
         }
 
+        fun setMarkers(tri: FloatArray?, lin: FloatArray?) {
+            markerTris = tri
+            markerLines = lin
+            markerDirty = true
+        }
+
         /** The preview in the vertex layout of the model ([MeshModel.STRIDE]), with the id of the preview. */
         private fun uploadPreview() {
             previewDirty = false
@@ -602,8 +663,14 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             return n
         }
 
-        /** The preview: the same two passes as the ghost of an element, nothing turned or shifted. */
+        /** The preview and the markers of free ports. */
         private fun drawPreview() {
+            drawLayer(vaos[2], vaos[3], previewTriCount, previewLineCount)
+            drawLayer(vaos[4], vaos[5], markerTriCount, markerLineCount)
+        }
+
+        /** A layer of what is not in the model: the same two passes as the ghost of an element, nothing turned or shifted. */
+        private fun drawLayer(triVao: Int, lineVao: Int, previewTriCount: Int, previewLineCount: Int) {
             if (previewTriCount == 0 && previewLineCount == 0) return
             GLES30.glUniform1ui(uGhost, PREVIEW_ID)
             GLES20.glUniform2f(uRot, 1f, 0f)
@@ -617,12 +684,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 GLES20.glUniform4f(uGhostColor, GHOST[0], GHOST[1], GHOST[2], alpha)
                 if (previewTriCount > 0) {
                     GLES20.glUniform1i(uMode, 3)
-                    GLES30.glBindVertexArray(vaos[2])
+                    GLES30.glBindVertexArray(triVao)
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, previewTriCount)
                 }
                 if (previewLineCount > 0) {
                     GLES20.glUniform1i(uMode, 4)
-                    GLES30.glBindVertexArray(vaos[3])
+                    GLES30.glBindVertexArray(lineVao)
                     GLES20.glDrawArrays(GLES20.GL_LINES, 0, previewLineCount)
                 }
             }

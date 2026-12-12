@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stages C12.9-C18.7: the check of the model, openings for runs, own palette, kinds of door, the read-only token. -->
+<resources>
+    <string name="ifc_model_check">Проверить модель</string>
+    <string name="tip_ifc_model_check">Стены, проёмы, наложения, дубли, трассы сквозь стены без отверстий</string>
+    <string name="ifc_model_check_clean">Проверка модели: замечаний нет</string>
+    <string name="ifc_model_check_result">Ошибок %1$d, предупреждений %2$d, сведений %3$d</string>
+    <string name="ifc_penetrations">Отверстия под трассы</string>
+    <string name="tip_ifc_penetrations">Отверстие в каждой стене и плите, которую труба, воздуховод или лоток проходит без отверстия</string>
+    <string name="ifc_penetration_table">Таблица отверстий</string>
+    <string name="tip_ifc_penetration_table">Отверстия под трассы таблицей CSV: где, место, размер, система</string>
+    <string name="ifc_penetration_table_empty">Отверстий под трассы пока нет (проходов без отверстия: %1$d)</string>
+    <string name="ifc_f_clearance">Зазор вокруг трубы, м</string>
+    <string name="ifc_f_penetration_shape">Форма</string>
+    <string name="ifc_penetration_shape_auto">Круглые для круглых труб</string>
+    <string name="ifc_penetration_shape_rect">Прямоугольные для всех</string>
+    <string name="ifc_f_penetration_merge">Объединять близкие отверстия</string>
+    <string name="ifc_f_merge_gap">Объединять, если ближе, м</string>
+    <string name="ifc_palette_import">Своя палитра</string>
+    <string name="tip_ifc_palette_import">Добавить свои готовые элементы из файла (формат встроенной палитры)</string>
+    <string name="ifc_palette_imported">Своя палитра: добавлено элементов: %1$d</string>
+    <string name="ifc_port_no_run">В палитре нет трассы для порта %1$s</string>
+    <string name="ifc_f_door_kind">Открывание</string>
+    <string name="ifc_f_door_kind_name">Название вида (для «Другое»)</string>
+    <string name="door_single_swing_left">Распашная, левая</string>
+    <string name="door_single_swing_right">Распашная, правая</string>
+    <string name="door_double_door_single_swing">Распашная, двустворчатая</string>
+    <string name="door_double_swing_left">Маятниковая, левая</string>
+    <string name="door_double_swing_right">Маятниковая, правая</string>
+    <string name="door_sliding_to_left">Раздвижная влево</string>
+    <string name="door_sliding_to_right">Раздвижная вправо</string>
+    <string name="door_double_door_sliding">Раздвижная, двустворчатая</string>
+    <string name="door_folding_to_left">Складная влево</string>
+    <string name="door_folding_to_right">Складная вправо</string>
+    <string name="door_double_door_folding">Складная, двустворчатая</string>
+    <string name="door_rollingup">Рулонная</string>
+    <string name="door_revolving">Вращающаяся</string>
+    <string name="door_userdefined">Другое</string>
+    <string name="api_read_token_title">Токен только на чтение</string>
+    <string name="api_read_token_hint">Второй токен для программы, которой можно смотреть модели, но не менять их: чтение, проверки, картинки; правка только пробная (dry_run), без сохранения и загрузки файлов.</string>
+    <string name="api_read_token_make">Выпустить токен на чтение</string>
+    <string name="api_read_token_revoke">Отозвать</string>
+</resources>

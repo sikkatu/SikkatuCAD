@@ -31,9 +31,22 @@ A request is one JSON object with an `"op"`:
 A reply is one JSON object:
 
 ```json
-{"ok": true,  "data": { ... }}
+{"ok": true,  "data": { ... }, "bytes": 1234}
 {"ok": false, "error": {"code": "not_found", "msg": "no such file: FZK-Haus.ifc"}}
 ```
+
+**Size and pages (stage C18.5).** `bytes` is the size of `data` as sent. A reply to HTTP or Intent larger than
+256 KB (`max_reply_bytes` in the request changes the limit, `0` lifts it; cadtool has none) is cut: the largest list
+of the reply (`elements` of `scene`, `items` of `find`, ...) keeps what fits, `truncated: true` and `shown` say so,
+and `next` is the request for the rest (the same request with `page_field` and `page_offset`). Pages come in the
+order of the whole list. A reply with no list to cut comes whole, with `over_limit: true`. Measured `scene`:
+FZK-Haus 39 KB, Duplex MEP 392 KB, Clinic HVAC 1.6 MB.
+
+**Lengths as text (stage C18.6).** In a request of an IFC model every length (`at`, `start`, `end`, `width`,
+`height`, `thickness`, `size`, `path`, `dx`, `elevation`, `clearance` ...) is a number of metres or a text with its
+unit: `"1800 мм"`, `"180 cm"`, `"1,8 м"`, `"1.8m"`, `"1800mm"`, `"2 ft"`. A text that starts like a number but is no
+length is refused with `reason: param_not_length` and the key in `param`. Replies are always in metres; angles and
+names are never read as lengths.
 
 ### Which file or session
 
@@ -207,6 +220,9 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `extract_texts` | | the words of a file that a person reads, for translation: `{count, texts:[{id, type, text, layer}]}`. IFC: `type` is `NAME`, `DESCRIPTION`, `OBJECTTYPE`, `LONGNAME` (of every object, type, storey and space) or `PROP` (a text value, `IfcLabel` or `IfcText`, of a single-value property on the element itself; not the sets of the standard catalog `Pset_*` and `Qto_*`, which this build does not write); `layer` is the class; `id` is `<GlobalId>#<Attribute>` or `<GlobalId>#prop:<set>::<property>`. A drawing answers `bad_args` here: the app reads the texts of a drawing through its own JNI calls (`TEXT`, `MTEXT`, `ATTRIB`, `ATTDEF`, `id` is the handle) | yes | no |
 | `apply_texts` | `texts:[{id, text}]` | puts the texts in. IFC: reply `{applied, steps, unchanged, unknown, failed:[{id, error}]}`; the change is `edit_batch` steps of the history (one for the attributes, one for the property values; a batch takes at most 1000 edits), so `undo` that many times gives the first texts back, and a text that equals the present one is not an edit. A drawing: through the app's own JNI call, not here | yes | no |
 | `find` | `selector`, `limit` (default 1000) | `{total, returned, items:[{guid, class, name, ...}]}` | yes | no |
+| `summary` | | C18.5, where an agent starts: `storeys:[{guid, name, elevation_m, elements, classes:{IfcWall: n, ...}}]`, `outside_storeys`, `systems:[{guid, name, predefined_type, elements}]`, `mep_check` and `model_check` (`errors`, `warnings`, `counts` by code), `file: {name, bytes, rev, unsaved}`. Then `find` and `get`. A drawing answers what `info` answers | yes | yes |
+| `penetrations` | `system?`, `storey?` (GlobalId or name) | C17.1: `{total, without_opening, penetrations:[{segment, host, host_class, host_name, storey, at, dir, depth, angle, size:{shape, diameter \| width, height}, systems, opening}]}`: every passage of a segment of a pipe, duct or cable carrier through the body of a wall or a slab; `at` is the middle of the passage on the axis, `depth` its length, `angle` the angle to the normal of the host (0 = straight through), `opening` the opening that is there already (or null) | yes | no |
+| `penetration_table` | `system?`, `storey?`, `format?` (`json`, `csv`) | C17.4: one row per opening for a run: `opening`, `host`, `host_name`, `host_class`, `storey`; in a wall `side: left`, `along` (from the start of its axis) and `height` (from its bottom), seen from its left face; in a slab `x`, `y` of the storey; `size` of the opening; `systems`; `segments` with their sizes. `csv` gives the same rows as `text` (`;` between cells) | yes | no |
 | `bbox` | filters (below) | `{bbox:[x0,y0,z0,x1,y1,z1], size, center, count, unit, core_bbox?, far_elements?}` | yes | yes |
 | `pick` | the `view` parameters, `at:[x,y]`, `tolerance` (pixels, default 3, at most 20) | `{at, size, hit, near:[...]}`: the element under that pixel | yes | yes |
 
@@ -242,6 +258,25 @@ text with a vector font (DejaVu Sans, a subset); the size of a `TEXT` is its cap
 | `validate` | | structure problems of the model | yes | no |
 | `mesh_report` | `detail`: `"problems"` | how many products meshed, which failed, `bbox_m`, verdict | yes | no |
 | `units_report` | | the unit and the real size in metres, with a verdict | yes | yes |
+| `model_check` | `storey?`, `codes?` (a list) | C16: `{errors, warnings, info, counts, findings:[{code, severity, guids, msg, at, hint}], codes}` (below) | yes | no |
+
+`model_check` codes of this release (rooms, doors and stairs come with stages C14 and C15):
+
+| code | severity | what | threshold |
+|---|---|---|---|
+| `wall_crossing` | warning | two walls cross in their middles without a cut | |
+| `wall_end_short` | warning | the end of a wall stops short of the body of another | 30-250 mm (less is a joint) |
+| `wall_nearly_aligned` | warning | a wall continues another with a small kink | 0.5-6°, far end 20 mm or more off the line |
+| `opening_overlap` | error | openings of one wall or slab overlap | 1 mm |
+| `element_overlap` | warning | the turned boxes of two pieces of furniture or equipment overlap | 10 mm |
+| `duplicate_element` | warning | two elements of one class with the same body at the same place | 1 mm |
+| `storey_empty` | info | a storey contains no element | |
+| `derived_orphan` | info | a derived element (`SKT_Auto`) names a source the model does not have | |
+| `run_through_host` | warning | a pipe, duct or cable carrier passes a wall or slab without an opening | |
+
+Walls are judged by the box of their body (the long side in plan is the axis, the short one the thickness), so the
+walls of any program are judged alike. `edit` with `check: ["model_check"]` (or `check: true`) answers in
+`checks.model_check` the counts and only the findings the edit brought (`new`), with `dry_run` too.
 
 `units_report` verdicts: `ok`; `suspect_units` (IFC: the model is below 1 m on every axis or above 10 km on one;
 drawing: the main part of the drawing is below 1 cm or above 100 km on its long side; the unit of the file is
@@ -375,6 +410,30 @@ together, so moving the leader later does not move the note. Angles of the API a
 A `DIMENSION` made by this API or the app gets a dimension style named `SKT_` and the text height (for example `SKT_2_5e0`), whose text height and arrow size are about a thirtieth of the length being measured, so the figure is readable at any scale; one that names a style the drawing already has keeps that style. The scene of a dimension without a block of its own is drawn from `dim_build`: two extension lines, the dimension line with two arrow heads and the number (`dimdec`, `dimzin` and `dimtxt` of the style; the text of the dimension overrides it). Angular, ordinate and arc dimensions are drawn as before.
 
 The target of `edit` must be an element the `scene` or `find` shows; another handle is `not_found`.
+
+### Openings for runs (stage C17), kinds of door (C15.2), a palette of one's own (C13.3)
+
+* `add_penetrations` (no target) `{clearance, system?, storey?, shape?, merge?, merge_gap?}`: an `IfcOpeningElement`
+  (`OPENING`) through `IfcRelVoidsElement` in every wall and slab that a segment passes without one. Its size is the
+  outer size of the segment plus twice `clearance` (metres; required while the palette has no `penetration_clearance`
+  for the system: `reason: clearance_not_set`), lengthened by the lean of a pipe that passes at an angle; round for a
+  round segment passing straight, a rectangle otherwise and for all with `shape: "rect"`. With `merge: true` the
+  openings of one host closer than `merge_gap` become one rectangle. Reply: `openings` (made), `penetrations`,
+  `had_opening`, `skipped` (`passage_too_flat`: the axis is within 12° of the face). The opening is derived:
+  `SKT_Auto.Source = penetration`, `From` = the GlobalIds of its segments (and `Clearance`, `Shape`, the size). When
+  one of those segments changes, the opening is made again in the same step (`penetrations_remade` in the reply);
+  when the segment is deleted, so is the opening.
+* `add_door {..., kind?, kind_name?}`: how the door opens, written into `IfcDoor.OperationType`: `single_swing_left`,
+  `single_swing_right`, `double_door_single_swing`, `double_swing_left`, `double_swing_right`, `sliding_to_left`,
+  `sliding_to_right`, `double_door_sliding`, `folding_to_left`, `folding_to_right`, `double_door_folding`,
+  `rollingup`, `revolving`, `userdefined` (with `kind_name`). The enum value itself is taken too. `get` of a door
+  answers `door: {kind, operation, moves, side, leaves, kind_name?}`; `palette` lists the table as `door_kinds`. An
+  IFC2X3 model keeps the operation in the door's style, which is not written: `reason: door_kind_ifc2x3`.
+* `palette_add {file}` (no session): a palette file of one's own, in the format of `rust-bridge/assets/palette.json`,
+  joins the built-in palette: its items go into the sections of the same `id` (new sections at the end), `palette`
+  marks them `user: true` and `add_preset` takes their ids. Every item is held to the rules of the built-in ones
+  (class, predefined type, system, ports, parts); a broken file is refused whole (`reason: palette_bad_file`,
+  `details.problems`). A new file replaces the one added before. The app keeps it as `palette.user.json`.
 
 ### Elements of any class, ports, systems, runs (stage C10)
 
@@ -660,6 +719,11 @@ model" when an `.ifc` of the same folder contains that GlobalId; it opens the 3D
 
 * Off by default. The token (256 random bits) is made on first use, kept in the app's private storage, excluded
   from Android backups, and can be replaced in the settings; the old one stops working at once.
+* A second token, only for reading (C18.7), can be made and revoked in the settings. With it every op that changes
+  something (`edit` and `edit_batch` without `dry_run: true`, `undo`, `redo`, `apply_texts`, `save*`, `new_ifc`,
+  `new_dxf`, `palette_add`) answers `403 forbidden` (`reason: read_only_token`), and `PUT` and `DELETE` of files are
+  refused; reading, checks, pictures and downloads work. The list of write ops is `WRITE_OPS` in
+  `rust-bridge/src/api_global.rs`.
 * The HTTP server binds `127.0.0.1` only. The token is compared in constant time. The `Host` header is checked.
 * A leaked token lets a program on the same phone read and write files in the API directory and read the models
   it opens. It cannot read other files: HTTP accepts no absolute paths, and the Intent transport reads only what

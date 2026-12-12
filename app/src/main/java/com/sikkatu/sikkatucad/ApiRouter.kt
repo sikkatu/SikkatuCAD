@@ -23,6 +23,10 @@ interface ApiBackend {
     /** [allowPath]: an absolute `"path"` in the request is accepted (Intent transport) or refused (HTTP). */
     fun call(request: String, allowPath: Boolean): String
     fun callBytes(request: String, allowPath: Boolean): ByteArray
+
+    /** [call] for the token that only reads (C18.7): the core refuses an op that changes something. */
+    fun callRead(request: String, allowPath: Boolean): String =
+        "403 " + ApiRouter.errorJson("forbidden", "this backend has no read-only calls")
 }
 
 /** The answer of the Intent transport: [status] is the HTTP-like code (200 = ok), [text] the JSON envelope. */
@@ -53,7 +57,8 @@ class HttpRequest(
  * The part of the local API that does not need sockets: authorisation, the endpoint table, the upload directory
  * and the Intent entry. Pure JVM (no Android classes), so the unit tests run it as it is.
  *
- * Endpoints (all but /health need `Authorization: Bearer <token>`):
+ * Endpoints (all but /health need `Authorization: Bearer <token>`; the read-only token (C18.7) may call, fetch binary
+ * replies and download and list files, not upload or delete, and the core refuses its ops that change something):
  *  - GET  /health                      {"ok":true,"version":...,"api":1}, without a token
  *  - POST /call                        body = JSON request, answer = JSON envelope
  *  - POST /call-bin[?part=png|json|ids] binary answer of view / view_set / glb
@@ -69,8 +74,20 @@ class ApiRouter(
     private val version: String,
     private val maxFiles: Int = MAX_FILES,
     private val maxTotalBytes: Long = MAX_TOTAL_BYTES,
+    private val readToken: () -> String? = { null },
     private val token: () -> String,
 ) {
+    /** What a token may do. */
+    enum class Access { NONE, READ, FULL }
+
+    private fun accessOf(given: String?): Access {
+        if (given == null) return Access.NONE
+        val g = given.toByteArray(Charsets.UTF_8)
+        if (MessageDigest.isEqual(g, token().toByteArray(Charsets.UTF_8))) return Access.FULL // constant time
+        val r = readToken()?.takeIf { it.isNotEmpty() } ?: return Access.NONE
+        return if (MessageDigest.isEqual(g, r.toByteArray(Charsets.UTF_8))) Access.READ else Access.NONE
+    }
+
     companion object {
         const val API_LEVEL = 1
         const val MAX_JSON_BYTES = 1L shl 20
@@ -152,11 +169,9 @@ class ApiRouter(
     private fun error(status: Int, code: String, msg: String, extra: List<Pair<String, String>> = emptyList()) =
         HttpReply(status, "application/json; charset=utf-8", errorJson(code, msg).toByteArray(Charsets.UTF_8), null, extra)
 
-    private fun authorised(header: String?): Boolean {
-        if (header == null || !header.startsWith("Bearer ")) return false
-        val given = header.substring(7).trim().toByteArray(Charsets.UTF_8)
-        val want = token().toByteArray(Charsets.UTF_8)
-        return MessageDigest.isEqual(given, want) // constant time
+    private fun access(header: String?): Access {
+        if (header == null || !header.startsWith("Bearer ")) return Access.NONE
+        return accessOf(header.substring(7).trim())
     }
 
     /** A page in a browser can send requests to 127.0.0.1 under any host name it controls (DNS rebinding). */
@@ -173,12 +188,16 @@ class ApiRouter(
             if (r.method != "GET") return error(405, "bad_args", "use GET")
             return json(200, "{\"api\":$API_LEVEL,\"ok\":true,\"version\":\"${escape(version)}\"}")
         }
-        if (!authorised(r.headers["authorization"])) {
+        val access = access(r.headers["authorization"])
+        if (access == Access.NONE) {
             return error(401, "unauthorized", "missing or wrong bearer token", listOf("WWW-Authenticate" to "Bearer"))
+        }
+        if (access == Access.READ && r.path.startsWith("/files/") && r.method != "GET") {
+            return error(403, "forbidden", "this token only reads: it cannot upload or delete files")
         }
         return try {
             when {
-                r.path == "/call" -> if (r.method == "POST") call(r) else error(405, "bad_args", "use POST")
+                r.path == "/call" -> if (r.method == "POST") call(r, access) else error(405, "bad_args", "use POST")
                 r.path == "/call-bin" -> if (r.method == "POST") callBin(r) else error(405, "bad_args", "use POST")
                 r.path == "/files" -> if (r.method == "GET") listFiles(r.query["folder"]) else error(405, "bad_args", "use GET")
                 r.path.startsWith("/files/") -> files(r, r.path.removePrefix("/files/"))
@@ -205,9 +224,10 @@ class ApiRouter(
         return String(buf, Charsets.UTF_8)
     }
 
-    private fun call(r: HttpRequest): HttpReply {
+    private fun call(r: HttpRequest, access: Access): HttpReply {
         val req = readJsonBody(r) ?: return error(400, "bad_args", "body must be a JSON request of 1 byte to 1 MB")
-        val (status, body) = splitStatus(backend.call(req, false))
+        val raw = if (access == Access.READ) backend.callRead(req, false) else backend.call(req, false)
+        val (status, body) = splitStatus(raw)
         return json(status, body)
     }
 
@@ -352,10 +372,11 @@ class ApiRouter(
     fun handleIntent(enabled: Boolean, op: String?, givenToken: String?, replyPath: String?, replyPng: String?): IntentReply {
         fun fail(status: Int, code: String, msg: String) = IntentReply(status, errorJson(code, msg))
         if (!enabled) return fail(403, "disabled", "the Intent API is switched off: open the app, Settings, API for agents")
-        val want = token().toByteArray(Charsets.UTF_8)
-        if (givenToken == null || !MessageDigest.isEqual(givenToken.toByteArray(Charsets.UTF_8), want)) {
+        val access = accessOf(givenToken)
+        if (access == Access.NONE) {
             return fail(401, "unauthorized", "missing or wrong token extra")
         }
+        val callJson = { req: String -> if (access == Access.READ) backend.callRead(req, true) else backend.call(req, true) }
         if (op.isNullOrBlank()) return fail(400, "bad_args", "extra op (the JSON request) is missing")
         val pngTarget = replyPng?.let { resolveOut(it) ?: return fail(400, "bad_args", "reply_png: bad file name") }
         val jsonTarget = replyPath?.let { resolveOut(it) ?: return fail(400, "bad_args", "reply_path: bad file name") }
@@ -365,7 +386,7 @@ class ApiRouter(
         if (pngTarget != null) {
             val bytes = backend.callBytes(op, true)
             if (bytes.isEmpty()) {
-                val r = splitStatus(backend.call(op, true))
+                val r = splitStatus(callJson(op))
                 status = if (r.first == 200) 500 else r.first
                 text = if (r.first == 200) errorJson("internal", "empty binary reply") else r.second
             } else {
@@ -385,7 +406,7 @@ class ApiRouter(
                 text = "{\"data\":" + String(parts[0], Charsets.UTF_8) + ",\"ok\":true}"
             }
         } else {
-            val r = splitStatus(backend.call(op, true))
+            val r = splitStatus(callJson(op))
             status = r.first
             text = r.second
         }
