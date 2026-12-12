@@ -202,6 +202,12 @@ object CoreMessages {
         Rule("value must be text for {ty}",
             "Значение должно быть текстом ({1})",
             "值必须为文本（{1}）"),
+        Rule("value must be a whole number for {ty} (above zero for IfcPositiveInteger)",
+            "Значение должно быть целым числом ({1}; для IfcPositiveInteger — больше нуля)",
+            "值必须为整数（{1}；IfcPositiveInteger 须大于零）"),
+        Rule("set_prop cannot write a value of {ty}: it is not a single number or text",
+            "Значение типа {1} нельзя ввести: это не одно число и не текст",
+            "无法写入 {1} 类型的值：它不是单个数字或文本"),
         // stage C10: elements of any class, ports, systems, runs
         Rule("this action needs an IFC4 model (ports, systems and the new shapes came with IFC4); the file is IFC2X3",
             "Это действие требует модели IFC4 (порты, системы и новые формы появились в IFC4), а файл — IFC2X3",

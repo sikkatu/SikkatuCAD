@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The property panel of the 3D viewer: values changed where they are shown. -->
+<resources>
+    <string name="prop_tap_hint">Tap a value with a pencil to change it</string>
+    <string name="prop_add">Add property</string>
+    <string name="tip_prop_add">A new property of the element: its set, name, type and value</string>
+    <string name="prop_add_to">Add a property to %1$s</string>
+    <string name="prop_delete">Remove property</string>
+    <string name="prop_from_type">The value comes from the type of the element: the new one is written to this element and overrides the type\'s.</string>
+    <string name="prop_not_editable">A value of %1$s cannot be typed in</string>
+    <string name="prop_attribute_of">Attribute · %1$s</string>
+    <string name="prop_change_of">Change %1$s</string>
+    <string name="prop_name_needed">The set and the name of the property are needed</string>
+    <string name="prop_value_not_of">“%1$s” is not a value of %2$s</string>
+    <string name="ifc_f_value_type">Type of the value</string>
+</resources>

@@ -642,6 +642,22 @@ pub(super) fn prop_value(v: &J, type_name: Option<&str>) -> Result<IV, ApiErr> {
         },
     };
     let inner = match ty.as_str() {
+        // a list of numbers, a pair of numbers, raw bits: there is no single value to type in
+        "IFCCOMPOUNDPLANEANGLEMEASURE" | "IFCCOMPLEXNUMBER" | "IFCBINARY" => {
+            return Err(bad(format!("set_prop cannot write a value of {ty}: it is not a single number or text")));
+        }
+        // text, though the name ends in MEASURE
+        "IFCDESCRIPTIVEMEASURE" => IV::Text(
+            v.as_str()
+                .ok_or_else(|| bad("value must be text for IfcDescriptiveMeasure"))?
+                .into(),
+        ),
+        // whole numbers under other names
+        "IFCPOSITIVEINTEGER" | "IFCTIMESTAMP" => IV::Integer(
+            v.as_i64()
+                .filter(|x| ty != "IFCPOSITIVEINTEGER" || *x > 0)
+                .ok_or_else(|| bad(format!("value must be a whole number for {ty} (above zero for IfcPositiveInteger)")))?,
+        ),
         "IFCBOOLEAN" => IV::Bool(
             v.as_bool()
                 .ok_or_else(|| bad("value must be true or false for IfcBoolean"))?,

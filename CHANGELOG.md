@@ -3,6 +3,22 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## Unreleased
+
+### IFC models
+
+- **Properties are changed where they are shown**: in the property panel of the 3D viewer a row with a pencil (the
+  name, an attribute, a value of a property set or a quantity) opens a box of its kind (text, number, whole number,
+  yes / no) with the value in it; the value is written back with the type the file gave it. A property of the
+  element's own set can be removed there, "+" on a set adds a property to it, "Add property" makes one in any set
+  with a chosen type. A value that comes from the element's type is written to the element and overrides it.
+
+### Local API and library
+
+- `set_prop` writes `IfcPositiveInteger` and `IfcTimeStamp` as whole numbers and `IfcDescriptiveMeasure` as text,
+  and refuses `IfcCompoundPlaneAngleMeasure`, `IfcComplexNumber` and `IfcBinary` with a clear message (they were
+  written as text or refused as "not a number" before).
+
 ## 1.3.2
 
 ### IFC models

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The property panel of the 3D viewer: values changed where they are shown. -->
+<resources>
+    <string name="prop_tap_hint">点击带铅笔的数值即可修改</string>
+    <string name="prop_add">添加属性</string>
+    <string name="tip_prop_add">为构件新建属性：属性集、名称、类型和值</string>
+    <string name="prop_add_to">向 %1$s 添加属性</string>
+    <string name="prop_delete">删除属性</string>
+    <string name="prop_from_type">该值来自构件的类型：新值写入此构件并覆盖类型的值。</string>
+    <string name="prop_not_editable">%1$s 类型的值无法手动输入</string>
+    <string name="prop_attribute_of">实体属性 · %1$s</string>
+    <string name="prop_change_of">修改 %1$s</string>
+    <string name="prop_name_needed">需要填写属性集和属性名</string>
+    <string name="prop_value_not_of">“%1$s”不是 %2$s 类型的值</string>
+    <string name="ifc_f_value_type">值类型</string>
+</resources>

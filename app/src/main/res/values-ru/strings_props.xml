@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The property panel of the 3D viewer: values changed where they are shown. -->
+<resources>
+    <string name="prop_tap_hint">Коснитесь значения с карандашом, чтобы изменить</string>
+    <string name="prop_add">Добавить свойство</string>
+    <string name="tip_prop_add">Новое свойство элемента: набор, имя, тип и значение</string>
+    <string name="prop_add_to">Добавить свойство в %1$s</string>
+    <string name="prop_delete">Удалить свойство</string>
+    <string name="prop_from_type">Значение задано в типе элемента: новое запишется этому элементу и перекроет значение типа.</string>
+    <string name="prop_not_editable">Значение типа %1$s нельзя ввести вручную</string>
+    <string name="prop_attribute_of">Атрибут · %1$s</string>
+    <string name="prop_change_of">Изменить %1$s</string>
+    <string name="prop_name_needed">Нужны набор и имя свойства</string>
+    <string name="prop_value_not_of">«%1$s» не подходит для типа %2$s</string>
+    <string name="ifc_f_value_type">Тип значения</string>
+</resources>

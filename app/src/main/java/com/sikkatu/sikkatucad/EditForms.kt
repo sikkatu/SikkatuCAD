@@ -238,17 +238,32 @@ class EditForm(private val context: Context, private val fields: List<FormField>
     }
 }
 
-/** A dialog around an [EditForm]: the first box has the focus and the keyboard, its default text is selected. */
+/**
+ * A dialog around an [EditForm]: the first box has the focus and the keyboard, its default text is selected.
+ * [message]: a line above the form (where the value lives); [neutralLabel] with [onNeutral]: a third button (remove).
+ */
 object FormDialog {
-    fun show(context: Context, title: String, form: EditForm, okLabel: String, cancelLabel: String, onOk: () -> Unit) {
+    fun show(
+        context: Context,
+        title: String,
+        form: EditForm,
+        okLabel: String,
+        cancelLabel: String,
+        message: String? = null,
+        neutralLabel: String? = null,
+        onNeutral: (() -> Unit)? = null,
+        onOk: () -> Unit,
+    ) {
         val scroll = ScrollView(context)
         scroll.addView(form.view)
-        val dialog = AlertDialog.Builder(context)
+        val builder = AlertDialog.Builder(context)
             .setTitle(title)
             .setView(scroll)
             .setPositiveButton(okLabel) { _, _ -> onOk() }
             .setNegativeButton(cancelLabel, null)
-            .create()
+        if (!message.isNullOrEmpty()) builder.setMessage(message)
+        if (neutralLabel != null && onNeutral != null) builder.setNeutralButton(neutralLabel) { _, _ -> onNeutral() }
+        val dialog = builder.create()
         dialog.setOnShowListener { form.focusFirst() }
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         dialog.show()

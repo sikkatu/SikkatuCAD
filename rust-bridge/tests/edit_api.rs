@@ -259,6 +259,61 @@ fn set_prop_writes_and_removes_a_property() {
     close(s);
 }
 
+/// The property panel of the app writes a value back with the type the file gave it (the `measure` of `get`),
+/// quantities included: the type of the value stays, only the value changes.
+#[test]
+fn set_prop_keeps_the_type_of_the_value() {
+    let (_g, _d) = setup();
+    let s = open("fzk.ifc");
+    let (wall, _) = first(s, "IfcWall");
+    let value_of = |set: &str, name: &str| -> Value {
+        let g = ok(json!({"op":"get","session":s,"guid":wall}));
+        for key in ["property_sets", "quantity_sets"] {
+            for ps in g[key].as_array().into_iter().flatten() {
+                if ps["name"] != set {
+                    continue;
+                }
+                for p in ps["properties"].as_array().or(ps["quantities"].as_array()).into_iter().flatten() {
+                    if p["name"] == name {
+                        return p.clone();
+                    }
+                }
+            }
+        }
+        panic!("{set}.{name} not in {g}");
+    };
+    for (name, value, ty) in [
+        ("Count", json!(3), "IFCPOSITIVEINTEGER"),
+        ("Stamp", json!(1_700_000_000), "IFCTIMESTAMP"),
+        ("Look", json!("matt"), "IFCDESCRIPTIVEMEASURE"),
+        ("Width", json!(0.24), "IFCPOSITIVELENGTHMEASURE"),
+        ("Outside", json!(false), "IFCBOOLEAN"),
+    ] {
+        ok(json!({"op":"edit","session":s,"target":wall,"action":"set_prop",
+            "params":{"pset":"Sikkatu_Types","name":name,"value":value,"type":ty}}));
+        let p = value_of("Sikkatu_Types", name);
+        assert_eq!(p["value"]["measure"], ty, "{p}");
+        assert_eq!(p["value"]["value"], value, "{p}");
+    }
+    for (value, ty) in [(json!(0), "IFCPOSITIVEINTEGER"), (json!("1;2;3"), "IFCCOMPOUNDPLANEANGLEMEASURE"), (json!(5), "IFCDESCRIPTIVEMEASURE")] {
+        fail(
+            json!({"op":"edit","session":s,"target":wall,"action":"set_prop","params":{"pset":"Sikkatu_Types","name":"Bad","value":value,"type":ty}}),
+            400,
+            "bad_args",
+        );
+    }
+    // a quantity: its measure is the one of its kind (IfcQuantityLength holds an IfcLengthMeasure)
+    let q = value_of("ArchiCADQuantities", "H\u{f6}he");
+    assert_eq!(q["kind"], "length", "{q}");
+    ok(json!({"op":"edit","session":s,"target":wall,"action":"set_prop",
+        "params":{"pset":"ArchiCADQuantities","name":"H\u{f6}he","value":2.7,"type":"IFCLENGTHMEASURE"}}));
+    assert_eq!(value_of("ArchiCADQuantities", "H\u{f6}he")["value"], json!(2.7));
+    let (code, v) = ask(json!({"op":"edit","session":s,"target":wall,"action":"set_prop",
+        "params":{"pset":"ArchiCADQuantities","name":"H\u{f6}he","value":2.7,"type":"IFCAREAMEASURE"}}));
+    assert_ne!(code, 200, "{v}");
+    close(s);
+}
+
 #[test]
 fn delete_a_window_removes_its_opening() {
     let (_g, _d) = setup();

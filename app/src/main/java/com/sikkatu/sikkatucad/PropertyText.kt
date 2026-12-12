@@ -19,8 +19,78 @@ import java.math.MathContext
 object PropertyText {
 
     sealed class Row {
-        data class Section(val title: String) : Row()
-        data class Item(val name: String, val value: String) : Row()
+        /** [pset]: the name of the property set the section shows, when a property can be added to it. */
+        data class Section(val title: String, val pset: String? = null) : Row()
+        /** [edit]: what a tap on the row changes; null for a row that is only read. */
+        data class Item(val name: String, val value: String, val edit: Edit? = null) : Row()
+    }
+
+    /** What a tap on a row of the panel changes. [current] is the value as the box shows it ("" when there is none). */
+    sealed class Edit {
+        abstract val current: String
+
+        /** An attribute of the element (`set_attr`); [type] is its declared type (IfcLabel, IfcWallTypeEnum ...). */
+        data class Attr(val attribute: String, val type: String?, override val current: String) : Edit()
+
+        /**
+         * A value of a property set or a quantity set (`set_prop` with `type` = [measure], so the type of the value
+         * stays). [fromType]: the set belongs to the type of the element; a new value is written to the element
+         * itself and overrides the type's, and the type's value cannot be removed from here.
+         */
+        data class Prop(
+            val set: String,
+            val name: String,
+            val measure: String?,
+            override val current: String,
+            val fromType: Boolean,
+            val quantity: Boolean,
+        ) : Edit()
+    }
+
+    /** How a value is typed in. */
+    enum class Input { TEXT, NUMBER, INTEGER, FLAG }
+
+    /**
+     * The box for a value of the IFC type [type] (IFCLENGTHMEASURE, IfcLabel ...; null: unknown, typed as text).
+     * Null for the types that are not one number or one text (a list of angles, a complex number, raw bits).
+     */
+    fun inputOf(type: String?): Input? {
+        val t = type?.uppercase() ?: return Input.TEXT
+        return when (t) {
+            "IFCBOOLEAN", "IFCLOGICAL" -> Input.FLAG
+            "IFCINTEGER", "IFCPOSITIVEINTEGER", "IFCTIMESTAMP" -> Input.INTEGER
+            "IFCCOMPOUNDPLANEANGLEMEASURE", "IFCCOMPLEXNUMBER", "IFCBINARY" -> null
+            "IFCDESCRIPTIVEMEASURE" -> Input.TEXT
+            "IFCREAL" -> Input.NUMBER
+            else -> if (t.endsWith("MEASURE")) Input.NUMBER else Input.TEXT
+        }
+    }
+
+    /** Typed-in [text] as the JSON value of [input]: a String, Double, Long or Boolean; null when it is not one. */
+    fun valueOf(input: Input, text: String): Any? {
+        val t = text.trim()
+        return when (input) {
+            Input.TEXT -> text
+            Input.NUMBER -> t.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+            Input.INTEGER -> t.toLongOrNull()
+            Input.FLAG -> when (t.lowercase()) {
+                "true", "1", "yes", "y", "да", "д", "是", ".t." -> true
+                "false", "0", "no", "n", "нет", "н", "否", ".f." -> false
+                else -> null
+            }
+        }
+    }
+
+    /** The measure a quantity of [kind] (`get`: length, area, volume, count, weight, time, number) holds. */
+    fun quantityMeasure(kind: String?): String? = when (kind) {
+        "length" -> "IFCLENGTHMEASURE"
+        "area" -> "IFCAREAMEASURE"
+        "volume" -> "IFCVOLUMEMEASURE"
+        "count" -> "IFCCOUNTMEASURE"
+        "weight" -> "IFCMASSMEASURE"
+        "time" -> "IFCTIMEMEASURE"
+        "number" -> "IFCNUMERICMEASURE"
+        else -> null
     }
 
     class Panel(val title: String, val subtitle: String, val rows: List<Row>)
@@ -43,14 +113,19 @@ object PropertyText {
     /** Attributes worth showing; the rest are references and bookkeeping. */
     private val SHOWN_ATTRIBUTES = setOf("Description", "ObjectType", "Tag", "PredefinedType", "LongName", "Category", "NominalValue")
 
+    /** Shown but not typed in: NominalValue is a choice of types, which `set_attr` does not write. */
+    private val READ_ONLY_ATTRIBUTES = setOf("NominalValue")
+
     fun fromIfc(get: JSONObject, l: Labels): Panel {
         val cls = text(get, "class")
         val name = text(get, "name")
         val rows = ArrayList<Row>()
         rows.add(Row.Section(l.identity))
         if (cls != null) rows.add(Row.Item(l.cls, cls))
-        if (name != null) rows.add(Row.Item(l.name, name))
-        text(get, "guid")?.let { rows.add(Row.Item(l.guid, it)) }
+        val guid = text(get, "guid")
+        // an element with no name gets the row too, so that one can be typed in
+        if (name != null || guid != null) rows.add(Row.Item(l.name, name ?: l.noValue, Edit.Attr("Name", "IfcLabel", name ?: "")))
+        guid?.let { rows.add(Row.Item(l.guid, it)) }
         ref(get.optJSONObject("storey"))?.let { rows.add(Row.Item(l.storey, it)) }
         ref(get.optJSONObject("container"))?.let { rows.add(Row.Item(l.container, it)) }
         ref(get.optJSONObject("type"))?.let { rows.add(Row.Item(l.type, it)) }
@@ -64,7 +139,8 @@ object PropertyText {
                 if (n !in SHOWN_ATTRIBUTES) continue
                 val v = scalar(a.opt("value")) ?: continue
                 if (v.startsWith("#")) continue
-                attrs.add(Row.Item(n, v))
+                val edit = if (n in READ_ONLY_ATTRIBUTES) null else Edit.Attr(n, text(a, "type"), v)
+                attrs.add(Row.Item(n, v, edit))
             }
         }
         if (attrs.isNotEmpty()) {
@@ -72,8 +148,8 @@ object PropertyText {
             rows.addAll(attrs)
         }
 
-        sets(get.optJSONArray("property_sets"), rows) { p, prefix, out -> propertyRows(p, prefix, out, l) }
-        sets(get.optJSONArray("quantity_sets"), rows) { q, prefix, out -> quantityRows(q, prefix, out, l) }
+        sets(get.optJSONArray("property_sets"), rows, l, quantities = false) { p, set, out -> propertyRows(p, "", set, out, l) }
+        sets(get.optJSONArray("quantity_sets"), rows, l, quantities = true) { q, set, out -> quantityRows(q, "", set, out, l) }
         return Panel(name ?: cls ?: "?", if (name != null) cls ?: "" else "", rows)
     }
 
@@ -106,29 +182,59 @@ object PropertyText {
     fun fromHandle(handle: String, l: Labels): Panel =
         Panel(handle, "", listOf(Row.Section(l.identity), Row.Item(l.handle, handle)))
 
-    private fun sets(arr: JSONArray?, rows: MutableList<Row>, each: (JSONObject, String, MutableList<Row>) -> Unit) {
+    /** The set a row belongs to: its name (null when the file gives none) and whether it is the type's. */
+    private class SetOf(val name: String?, val fromType: Boolean, val quantities: Boolean)
+
+    private fun sets(
+        arr: JSONArray?,
+        rows: MutableList<Row>,
+        l: Labels,
+        quantities: Boolean,
+        each: (JSONObject, SetOf, MutableList<Row>) -> Unit,
+    ) {
         if (arr == null) return
         for (i in 0 until arr.length()) {
             val s = arr.optJSONObject(i) ?: continue
-            val title = text(s, "name") ?: "?"
-            val source = text(s, "source")
-            rows.add(Row.Section(if (source != null && source != "occurrence") "$title · $source" else title))
+            val name = text(s, "name")
+            val title = name ?: "?"
+            // `get` gives "occurrence", or {"type_id": n} for a set of the element's type
+            val raw = if (s.isNull("source")) null else s.opt("source")
+            val fromType = raw != null && raw != "occurrence"
+            val shown = when (raw) {
+                null, "occurrence" -> title
+                is String -> "$title · $raw"
+                else -> "$title · ${l.type}"
+            }
+            // a property can be added to a set of the element's own; quantities come with their kind, not typed in
+            rows.add(Row.Section(shown, if (!quantities && !fromType && name != null) name else null))
+            val set = SetOf(name, fromType, quantities)
             val items = ArrayList<Row>()
             val list = s.optJSONArray("properties") ?: s.optJSONArray("quantities")
             if (list != null) {
                 for (k in 0 until list.length()) {
                     val e = list.optJSONObject(k) ?: continue
-                    each(e, "", items)
+                    each(e, set, items)
                 }
             }
             rows.addAll(items)
         }
     }
 
-    private fun propertyRows(p: JSONObject, prefix: String, out: MutableList<Row>, l: Labels) {
-        val name = prefix + (text(p, "name") ?: "?")
+    private fun propertyRows(p: JSONObject, prefix: String, set: SetOf, out: MutableList<Row>, l: Labels) {
+        val own = text(p, "name")
+        val name = prefix + (own ?: "?")
         when (text(p, "kind")) {
-            "single" -> out.add(Row.Item(name, measure(p.opt("value")) ?: l.noValue))
+            "single" -> {
+                val v = measure(p.opt("value"))
+                val m = (p.opt("value") as? JSONObject)?.let { text(it, "measure") }
+                // a value inside a complex property has no name of its own in a set: it is only read
+                val edit = if (prefix.isEmpty() && own != null && set.name != null && inputOf(m) != null) {
+                    Edit.Prop(set.name, own, m, forEdit((p.opt("value") as? JSONObject)?.opt("value")) ?: "", set.fromType, quantity = false)
+                } else {
+                    null
+                }
+                out.add(Row.Item(name, v ?: l.noValue, edit))
+            }
             "enumerated", "list" -> out.add(Row.Item(name, measures(p.optJSONArray("values")).ifEmpty { l.noValue }))
             "bounded" -> {
                 val lo = measure(p.opt("lower"))
@@ -150,7 +256,7 @@ object PropertyText {
                     out.add(Row.Item(name, l.noValue))
                 } else {
                     for (i in 0 until inner.length()) {
-                        inner.optJSONObject(i)?.let { propertyRows(it, "$name / ", out, l) }
+                        inner.optJSONObject(i)?.let { propertyRows(it, "$name / ", set, out, l) }
                     }
                 }
             }
@@ -158,15 +264,26 @@ object PropertyText {
         }
     }
 
-    private fun quantityRows(q: JSONObject, prefix: String, out: MutableList<Row>, l: Labels) {
-        val name = prefix + (text(q, "name") ?: "?")
-        when (text(q, "kind")) {
+    private fun quantityRows(q: JSONObject, prefix: String, set: SetOf, out: MutableList<Row>, l: Labels) {
+        val own = text(q, "name")
+        val name = prefix + (own ?: "?")
+        when (val kind = text(q, "kind")) {
             "complex" -> {
                 val inner = q.optJSONArray("quantities")
-                if (inner != null) for (i in 0 until inner.length()) inner.optJSONObject(i)?.let { quantityRows(it, "$name / ", out, l) }
+                if (inner != null) for (i in 0 until inner.length()) inner.optJSONObject(i)?.let { quantityRows(it, "$name / ", set, out, l) }
             }
             "unsupported", "other" -> out.add(Row.Item(name, "(" + (text(q, "type") ?: "?") + ")"))
-            else -> out.add(Row.Item(name, scalar(q.opt("value")) ?: l.noValue))
+            else -> {
+                val v = scalar(q.opt("value"))
+                val m = quantityMeasure(kind)
+                // a quantity the reader could not resolve is left as it is
+                val edit = if (prefix.isEmpty() && own != null && set.name != null && m != null && !q.has("unresolved")) {
+                    Edit.Prop(set.name, own, m, forEdit(q.opt("value")) ?: "", set.fromType, quantity = true)
+                } else {
+                    null
+                }
+                out.add(Row.Item(name, v ?: l.noValue, edit))
+            }
         }
     }
 
@@ -193,6 +310,16 @@ object PropertyText {
         v is Int || v is Long -> v.toString()
         v is Number -> number(v.toDouble())
         else -> null
+    }
+
+    /** A value for the box of an edit: numbers keep 12 significant digits (the panel shows 6), the rest as [scalar]. */
+    fun forEdit(v: Any?): String? = when {
+        v is Int || v is Long -> v.toString()
+        v is Number && v.toDouble().isFinite() -> {
+            val d = v.toDouble()
+            if (d == 0.0) "0" else BigDecimal(d).round(MathContext(12)).stripTrailingZeros().toPlainString()
+        }
+        else -> scalar(v)
     }
 
     /** At most 6 significant digits, no exponent, no trailing zeros. */

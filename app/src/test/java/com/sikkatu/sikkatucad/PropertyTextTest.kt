@@ -119,6 +119,94 @@ class PropertyTextTest {
         assertNotNull(p.rows.firstOrNull())
     }
 
+    private fun item(p: PropertyText.Panel, name: String) = p.rows.filterIsInstance<Row.Item>().first { it.name == name }
+
+    @Test
+    fun rowsThatATapChangesSayWhatTheyChange() {
+        val p = PropertyText.fromIfc(JSONObject(wall), labels)
+        // the identity row "Name" comes before the property "Name" of AC_Pset_Name
+        assertEquals(PropertyText.Edit.Attr("Name", "IfcLabel", "Wand-Int-ERDG-4"), item(p, "Name").edit)
+        assertEquals(
+            PropertyText.Edit.Attr("Tag", "IfcIdentifier", "BC6F0F70-6195-495E-A2-FC-239713029DB1"),
+            item(p, "Tag").edit,
+        )
+        assertNull(item(p, "Class").edit)
+        assertNull(item(p, "GlobalId").edit)
+        assertNull(item(p, "Storey").edit)
+        assertEquals(
+            PropertyText.Edit.Prop("ArchiCADProperties", "Kompakte Element-ID", "IFCLABEL", "Wand-Int-ERDG-4", fromType = false, quantity = false),
+            item(p, "Kompakte Element-ID").edit,
+        )
+        // a quantity is written back with the measure of its kind
+        assertEquals(
+            PropertyText.Edit.Prop("ArchiCADQuantities", "H\u00f6he", "IFCLENGTHMEASURE", "2.5", fromType = false, quantity = true),
+            item(p, "H\u00f6he").edit,
+        )
+        assertEquals("0", item(p, "H\u00f6henangabe zum Projekt-Nullpunkt").edit?.current)
+        // a property can be added to a property set of the element's own, not to a quantity set or the identity
+        val sets = p.rows.filterIsInstance<Row.Section>().associate { it.title to it.pset }
+        assertEquals("AC_Pset_Name", sets["AC_Pset_Name"])
+        assertNull(sets["ArchiCADQuantities"])
+        assertNull(sets["Identity"])
+    }
+
+    @Test
+    fun onlySingleValuesOfASetAreTypedIn() {
+        val json = """{"class":"IfcPump","guid":"g","name":null,"property_sets":[{"name":"Pset_X","source":"occurrence","properties":[
+          {"kind":"single","name":"S","value":{"value":true,"measure":"IFCBOOLEAN"}},
+          {"kind":"single","name":"N","value":null},
+          {"kind":"single","name":"A","value":{"value":[1,2,3],"measure":"IFCCOMPOUNDPLANEANGLEMEASURE"}},
+          {"kind":"enumerated","name":"E","values":[{"value":"A","measure":"IFCLABEL"}]},
+          {"kind":"complex","name":"C","usage":null,"properties":[{"kind":"single","name":"In","value":{"value":"x","measure":"IFCLABEL"}}]}
+        ]},{"name":"Pset_T","source":{"type_id":7},"properties":[
+          {"kind":"single","name":"W","value":{"value":0.123456789012345,"measure":"IFCPOSITIVELENGTHMEASURE"}}
+        ]}],"quantity_sets":[{"name":"Q","source":"occurrence","quantities":[
+          {"kind":"area","name":"Gone","value":null,"unresolved":"X"},
+          {"kind":"complex","name":"CQ","quantities":[{"kind":"volume","name":"V","value":1.25}]}
+        ]}]}"""
+        val p = PropertyText.fromIfc(JSONObject(json), labels)
+        // an element with no name still has the row, empty, to type a name in
+        assertEquals("-", item(p, "Name").value)
+        assertEquals(PropertyText.Edit.Attr("Name", "IfcLabel", ""), item(p, "Name").edit)
+        assertEquals(PropertyText.Edit.Prop("Pset_X", "S", "IFCBOOLEAN", "true", fromType = false, quantity = false), item(p, "S").edit)
+        assertEquals(PropertyText.Edit.Prop("Pset_X", "N", null, "", fromType = false, quantity = false), item(p, "N").edit)
+        assertNull("a list of angles is not typed in", item(p, "A").edit)
+        assertNull(item(p, "E").edit)
+        assertNull(item(p, "C / In").edit)
+        assertNull(item(p, "Gone").edit)
+        assertNull(item(p, "CQ / V").edit)
+        // a set of the type: the title says so, a value goes to the element, no "+" on the set
+        assertTrue(p.rows.contains(Row.Section("Pset_T \u00b7 Type", null)))
+        val w = item(p, "W")
+        assertEquals("0.123457", w.value)
+        assertEquals(PropertyText.Edit.Prop("Pset_T", "W", "IFCPOSITIVELENGTHMEASURE", "0.123456789012", fromType = true, quantity = false), w.edit)
+        assertEquals(Row.Section("Pset_X", "Pset_X"), p.rows.filterIsInstance<Row.Section>().first { it.title == "Pset_X" })
+    }
+
+    @Test
+    fun theBoxOfAValueFollowsItsType() {
+        assertEquals(PropertyText.Input.TEXT, PropertyText.inputOf(null))
+        assertEquals(PropertyText.Input.TEXT, PropertyText.inputOf("IfcLabel"))
+        assertEquals(PropertyText.Input.TEXT, PropertyText.inputOf("IfcWallTypeEnum"))
+        assertEquals(PropertyText.Input.TEXT, PropertyText.inputOf("IFCDESCRIPTIVEMEASURE"))
+        assertEquals(PropertyText.Input.NUMBER, PropertyText.inputOf("IFCLENGTHMEASURE"))
+        assertEquals(PropertyText.Input.NUMBER, PropertyText.inputOf("IfcReal"))
+        assertEquals(PropertyText.Input.INTEGER, PropertyText.inputOf("IFCPOSITIVEINTEGER"))
+        assertEquals(PropertyText.Input.FLAG, PropertyText.inputOf("IFCLOGICAL"))
+        assertNull(PropertyText.inputOf("IFCCOMPLEXNUMBER"))
+
+        assertEquals(2.5, PropertyText.valueOf(PropertyText.Input.NUMBER, " 2,5 "))
+        assertNull(PropertyText.valueOf(PropertyText.Input.NUMBER, "abc"))
+        assertEquals(12L, PropertyText.valueOf(PropertyText.Input.INTEGER, "12"))
+        assertNull(PropertyText.valueOf(PropertyText.Input.INTEGER, "1.5"))
+        assertEquals(true, PropertyText.valueOf(PropertyText.Input.FLAG, "Да"))
+        assertEquals(false, PropertyText.valueOf(PropertyText.Input.FLAG, "false"))
+        assertNull(PropertyText.valueOf(PropertyText.Input.FLAG, "maybe"))
+        assertEquals(" as typed ", PropertyText.valueOf(PropertyText.Input.TEXT, " as typed "))
+        assertEquals("IFCMASSMEASURE", PropertyText.quantityMeasure("weight"))
+        assertNull(PropertyText.quantityMeasure("other"))
+    }
+
     private fun withSkt(locked: String?): JSONObject {
         val props = if (locked == null) "[]" else """[{"id":1,"kind":"single","name":"id","value":{"measure":"IFCIDENTIFIER","value":"W-1"}},{"id":2,"kind":"single","name":"locked","value":{"measure":"IFCBOOLEAN","value":$locked}}]"""
         return JSONObject("""{"property_sets":[{"id":9,"name":"SKT_Element","source":"occurrence","properties":$props}]}""")
