@@ -51,4 +51,12 @@
     <string name="ifc_layer_need_material">a material is needed</string>
     <string name="ifc_layer_need_mm">a thickness above 0 and up to 2000 mm is needed</string>
     <string name="ifc_layers_empty">Add at least one layer</string>
+    <string name="ifc_std_prop">Standard property</string>
+    <string name="tip_ifc_std_prop">A property or a quantity of the standard sets of IFC that apply to the selected element</string>
+    <string name="ifc_f_std_set">Set</string>
+    <string name="ifc_f_std_prop">Property</string>
+    <string name="ifc_f_lower">From</string>
+    <string name="ifc_f_upper">To</string>
+    <string name="prop_std_none">No standard set %1$s for this element</string>
+    <string name="ed_next">Next</string>
 </resources>

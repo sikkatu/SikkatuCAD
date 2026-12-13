@@ -30,10 +30,21 @@ Other Rust crates: Apache-2.0, 0BSD, BSD-2-Clause, BSD-3-Clause, BSL-1.0, LGPL-2
 
 ## DejaVu Sans (Bitstream Vera licence, DejaVu changes in the public domain)
 
-The raster views (`view`, `viewset`) draw text with a cut-down copy of DejaVu Sans: Latin, Cyrillic and a few signs,
-without hinting (`rust-bridge/assets/DejaVuSans-subset.ttf`, 23 KB). The family name of the copy is still
-"DejaVu Sans"; it carries neither "Bitstream" nor "Vera" in its name, as the licence asks of a modified font. The
-licence text is in `rust-bridge/assets/LICENSE-DejaVu.txt` and is part of this notice.
+The texts of drawings on the screen and in the raster views are drawn with DejaVu Sans without hinting
+(`rust-bridge/assets/DejaVuSans.ttf`, 575 KB: Latin, Greek, Cyrillic, Armenian, Georgian, Hebrew, Arabic, Lao and
+signs). The family name of the copy is still "DejaVu Sans"; it carries neither "Bitstream" nor "Vera" in its name, as
+the licence asks of a modified font. The licence text is in `rust-bridge/assets/LICENSE-DejaVu.txt` and is part of
+this notice.
+
+## Noto Sans Thai (SIL Open Font License 1.1)
+
+Thai letters: `rust-bridge/assets/NotoSansThai-Regular.ttf` (21 KB, unhinted, as built by the Noto project),
+Copyright 2022 The Noto Project Authors. The licence text is in `rust-bridge/assets/LICENSE-NotoSansThai.txt` and is
+part of this notice. Letters of other scripts are drawn with the fonts of the device, which are not shipped.
+
+## rustybuzz (MIT), unicode-script, unicode-properties, unicode-ccc, unicode-bidi-mirroring (MIT OR Apache-2.0)
+
+Shaping of the drawing texts: Thai marks on their consonant, Arabic joining, Indic clusters, kerning.
 
 ## earcutr (ISC), ttf-parser (MIT OR Apache-2.0)
 
@@ -55,7 +66,7 @@ The application icon, the splash image and the cone logo are original works of t
 ## Rust crates linked into libcadbridge.so
 
 The native library is built from crates.io sources pinned in `rust-bridge/Cargo.lock`
-(138 crates in the Android build graph).
+(146 crates in the Android build graph).
 
 - Many crates of the openbim.rs and axiolid families are offered under
   `MPL-2.0 OR LicenseRef-Commercial` or `AGPL-3.0-or-later OR LicenseRef-Commercial`.

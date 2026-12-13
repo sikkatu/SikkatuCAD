@@ -30,6 +30,7 @@ use serde_json::{json, Value as J};
 
 use super::ifc_author::{body, body_context, extrude, first_of, named, placement, r, real, rect_profile, run_batch, Site};
 use super::ifc_palette::system_rules;
+use super::ifc_sleeve::Sleeve;
 use super::ifc_edit::{apply_pt, bad, cascade_remove, guid, invert, is_a, lin, num, relations_of, Touched, IV, V3};
 use super::ifc_mep::{attr, attr_enum, attr_ref, attr_refs, name_of, port_info, ports_of, prop_real, systems_of, write_props, MEP_SET};
 use super::*;
@@ -187,7 +188,7 @@ pub(super) fn bodies(m: &Model, ids: &[EntityId], tris: bool) -> Vec<Body> {
 }
 
 /// Where the ray `o + t d` meets the triangle, `t` (Möller-Trumbore); `None` when it misses or runs along it.
-fn ray_triangle(o: V3, d: V3, tri: &[V3; 3]) -> Option<f64> {
+pub(super) fn ray_triangle(o: V3, d: V3, tri: &[V3; 3]) -> Option<f64> {
     let e1 = sub(tri[1], tri[0]);
     let e2 = sub(tri[2], tri[0]);
     let p = cross(d, e2);
@@ -551,6 +552,24 @@ struct Hole {
     system: Option<String>,
     /// Pipes of the system pass one opening together (refrigerant: the liquid and gas lines).
     bundle: bool,
+    /// The opening without a sleeve (the outer size plus twice the gap): what it becomes when sleeves cannot be had.
+    pw: f64,
+    ph: f64,
+    /// Circles (centre, diameter) of what passes, seen along the normal, for a system with sleeves.
+    discs: Vec<(V3, f64)>,
+    /// The sleeve of the opening; the opening is its outside.
+    sleeve: Option<Sleeve>,
+    /// A sleeve was wanted but no pipe of the set is large enough: the inside it would need (metres).
+    no_sleeve: Option<f64>,
+}
+
+/// A sleeve for the circles of a hole, or the size that was not found.
+fn sleeve_for(discs: &[(V3, f64)], n: V3) -> (Option<(V3, Sleeve)>, Option<f64>) {
+    let Some((c, d)) = super::ifc_sleeve::enclose(discs, n) else { return (None, None) };
+    match super::ifc_sleeve::pick(d) {
+        Some(sl) => (Some((c, sl)), None),
+        None => (None, Some(d + super::ifc_sleeve::gap_min())),
+    }
 }
 
 fn hole_of(p: &Pen, clearance: f64, rect: bool) -> Result<Hole, String> {
@@ -584,7 +603,36 @@ fn hole_of(p: &Pen, clearance: f64, rect: bool) -> Result<Hole, String> {
     let h = sh + 2.0 * clearance;
     let round = !rect && matches!(p.size, Size::Round(_)) && p.angle <= 1.0;
     let bundle = p.system.as_deref().and_then(system_rules).and_then(|r| r["bundle"].as_bool()).unwrap_or(false);
-    Ok(Hole { host: p.host, segs: vec![p.seg], centre: p.at, n: p.n, u, w, h, round, system: p.system.clone(), bundle })
+    let sleeved = !rect && matches!(p.size, Size::Round(_)) && p.system.as_deref().and_then(system_rules).and_then(|r| r["sleeve"].as_bool()).unwrap_or(false);
+    let mut hole = Hole { host: p.host, segs: vec![p.seg], centre: p.at, n: p.n, u, w, h, round, system: p.system.clone(), bundle, pw: w, ph: h, discs: Vec::new(), sleeve: None, no_sleeve: None };
+    if sleeved {
+        // a sleeve stands square to the host: what passes takes the width of its slant through the thickness
+        let need = (sw / cos + thick * tan).max(sh);
+        hole.discs = vec![(p.at, need)];
+        with_sleeve(&mut hole);
+    }
+    Ok(hole)
+}
+
+/// A hole of a sleeved system: round, the outside of its sleeve, at the middle of what passes; without a sleeve of the
+/// size the opening stays as it was without one.
+fn with_sleeve(h: &mut Hole) {
+    match sleeve_for(&h.discs, h.n) {
+        (Some((c, sl)), _) => {
+            h.centre = c;
+            h.w = sl.od;
+            h.h = sl.od;
+            h.round = true;
+            h.sleeve = Some(sl);
+            h.no_sleeve = None;
+        }
+        (None, need) => {
+            h.w = h.pw;
+            h.h = h.ph;
+            h.sleeve = None;
+            h.no_sleeve = need;
+        }
+    }
 }
 
 /// When two openings of one host become one.
@@ -620,23 +668,32 @@ fn merge(mut holes: Vec<Hole>, how: Merge) -> Vec<Hole> {
                 let Some(gap) = threshold(a, b) else { continue };
                 // both in the frame of the first: u, v of the plane
                 let v = cross(a.n, a.u);
-                let rect = |h: &Hole| {
+                let rect = |h: &Hole, plain: bool| {
                     let c = sub(h.centre, a.centre);
                     let (cu, cv) = (dot(c, a.u), dot(c, v));
-                    let (hw, hh) = if dot(h.u, a.u).abs() > 0.7 { (h.w / 2.0, h.h / 2.0) } else { (h.h / 2.0, h.w / 2.0) };
+                    let (w, hh) = if plain { (h.pw, h.ph) } else { (h.w, h.h) };
+                    let (hw, hh) = if dot(h.u, a.u).abs() > 0.7 { (w / 2.0, hh / 2.0) } else { (hh / 2.0, w / 2.0) };
                     (cu - hw, cu + hw, cv - hh, cv + hh)
                 };
-                let (ra, rb) = (rect(a), rect(b));
+                let (ra, rb) = (rect(a, false), rect(b, false));
                 let du = (rb.0 - ra.1).max(ra.0 - rb.1);
                 let dv = (rb.2 - ra.3).max(ra.2 - rb.3);
                 if du.max(dv) < gap {
+                    // one opening without sleeves around the openings each would have without one
+                    let (ra, rb) = (rect(a, true), rect(b, true));
                     let (u0, u1, v0, v1) = (ra.0.min(rb.0), ra.1.max(rb.1), ra.2.min(rb.2), ra.3.max(rb.3));
                     let centre = add(a.centre, add(mul(a.u, 0.5 * (u0 + u1)), mul(v, 0.5 * (v0 + v1))));
                     let mut segs = a.segs.clone();
                     segs.extend(b.segs.iter().copied());
                     let system = if a.system == b.system { a.system.clone() } else { None };
                     let bundle = a.bundle && b.bundle && a.system == b.system;
-                    let nh = Hole { host: a.host, segs, centre, n: a.n, u: a.u, w: u1 - u0, h: v1 - v0, round: false, system, bundle };
+                    let (w, h) = (u1 - u0, v1 - v0);
+                    let mut nh = Hole { host: a.host, segs, centre, n: a.n, u: a.u, w, h, round: false, system, bundle, pw: w, ph: h, discs: Vec::new(), sleeve: None, no_sleeve: None };
+                    // the lines of one bundle (refrigerant) pass one sleeve together
+                    if bundle && !a.discs.is_empty() && !b.discs.is_empty() {
+                        nh.discs = a.discs.iter().chain(b.discs.iter()).copied().collect();
+                        with_sleeve(&mut nh);
+                    }
                     holes.remove(j);
                     holes[i] = nh;
                     joined = true;
@@ -651,7 +708,7 @@ fn merge(mut holes: Vec<Hole>, how: Merge) -> Vec<Hole> {
 }
 
 /// The frame of a host for new elements placed in it.
-fn host_site(m: &Model, schema: &Schema, host: EntityId) -> Result<Site, ApiErr> {
+pub(super) fn host_site(m: &Model, schema: &Schema, host: EntityId) -> Result<Site, ApiErr> {
     let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
     let world = ifc::product_world_transform(m, &units, host).map_err(|e| err("model_broken", format!("placement of the host: {e}")))?;
     let ty = m.get(host).map(|e| e.type_name.to_string()).unwrap_or_default();
@@ -753,7 +810,7 @@ fn make(m: &mut Model, schema: &'static Schema, holes: &[Hole], how: &Recipe, t:
             props.push(auto("Width", json!(hole.w / k), "IFCPOSITIVELENGTHMEASURE"));
             props.push(auto("Height", json!(hole.h / k), "IFCPOSITIVELENGTHMEASURE"));
         }
-        let sleeve = hole.system.as_deref().and_then(system_rules).and_then(|r| r["sleeve"].as_bool()).unwrap_or(false);
+        let sleeve = hole.sleeve.is_some();
         let mep = |name: &str, v: J, ty: &'static str| (id, OPENING_SET.to_string(), name.to_string(), v, Some(ty));
         props.push(mep("Kind", json!(opening_kind(m, schema, host, hole.system.as_deref(), hole.n)), "IFCLABEL"));
         props.push(mep("For", json!(from.join(" ")), "IFCTEXT"));
@@ -761,6 +818,10 @@ fn make(m: &mut Model, schema: &'static Schema, holes: &[Hole], how: &Recipe, t:
         props.push(mep("Locked", json!(false), "IFCBOOLEAN"));
         write_props(m, schema, props, t)?;
         t.created.push(g.clone());
+        if let Some(sl) = hole.sleeve.as_ref() {
+            let start = add(hole.centre, mul(hole.n, lo - dot(hole.centre, hole.n)));
+            super::ifc_sleeve::make(m, schema, &s, host, id, start, hole.u, hole.n, hi - lo, sl, t)?;
+        }
         if let Some(hg) = guid(m, schema, host) {
             if !t.changed.contains(&hg) {
                 t.changed.push(hg);
@@ -833,6 +894,19 @@ pub(super) fn add_penetrations(m: &mut Model, schema: &'static Schema, p: &J, t:
     let (holes, skipped) = holes_for(&pens, &how);
     let made = make(m, schema, &holes, &how, t)?;
     t.info.insert("openings".into(), json!(made.len()));
+    t.info.insert("sleeves".into(), json!(holes.iter().filter(|h| h.sleeve.is_some()).count()));
+    let missing: Vec<J> = holes
+        .iter()
+        .filter_map(|h| {
+            h.no_sleeve.map(|need| {
+                json!({"segments": h.segs.iter().filter_map(|x| guid(m, schema, *x)).collect::<Vec<_>>(), "host": guid(m, schema, h.host), "inner_needed": r6(need)})
+            })
+        })
+        .collect();
+    if !missing.is_empty() {
+        // a sleeved system whose pipe is larger than the largest sleeve of the set: a plain opening with the gap
+        t.info.insert("sleeve_not_available".into(), json!(missing));
+    }
     t.info.insert("penetrations".into(), json!(pens.len()));
     t.info.insert("had_opening".into(), json!(pens.iter().filter(|p| p.opening.is_some()).count()));
     if !skipped.is_empty() {
@@ -914,6 +988,7 @@ pub(super) fn follow(m: &mut Model, schema: &'static Schema, t: &mut Touched) ->
     for d in affected {
         let segs: Vec<EntityId> = d.from.iter().filter_map(|g| super::ifc_edit::find_guid(m, g).ok()).collect();
         let mut gone = Vec::new();
+        super::ifc_sleeve::remove_of(m, schema, d.id, &mut gone)?;
         cascade_remove(m, schema, d.id, &mut gone)?;
         for g in gone {
             if !t.deleted.contains(&g) {
@@ -967,6 +1042,12 @@ pub(super) fn op_table(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
         }
     }
     let mm = |x: f64| (x * 1000.0).round() as i64;
+    // a wall of a sleeve pipe has tenths of a millimetre (TIS 17: 2.9, 3.5)
+    let mm1 = |x: f64| {
+        let t = (x * 10000.0).round();
+        if t % 10.0 == 0.0 { J::from((t / 10.0) as i64) } else { J::from(t / 10.0) }
+    };
+    let lang = v.get("lang").and_then(|x| x.as_str()).unwrap_or("en");
     let mut rows: Vec<J> = Vec::new();
     for o in order {
         let list = &by_opening[&o];
@@ -995,8 +1076,10 @@ pub(super) fn op_table(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
         };
         let kind = prop_text(m, schema, o, OPENING_SET, "Kind")
             .unwrap_or_else(|| opening_kind(m, schema, host, first.system.as_deref(), first.n));
-        let sleeve = attr_bool_prop(m, schema, o, OPENING_SET, "Sleeve")
-            .unwrap_or_else(|| first.system.as_deref().and_then(system_rules).and_then(|r| r["sleeve"].as_bool()).unwrap_or(false));
+        let sleeve_el = super::ifc_sleeve::describe(m, schema, o, lang);
+        let sleeve = sleeve_el.is_some()
+            || attr_bool_prop(m, schema, o, OPENING_SET, "Sleeve")
+                .unwrap_or_else(|| first.system.as_deref().and_then(system_rules).and_then(|r| r["sleeve"].as_bool()).unwrap_or(false));
         let segs: Vec<String> = list.iter().filter_map(|p| guid(m, schema, p.seg)).collect();
         let mut systems: Vec<String> = list.iter().flat_map(|p| systems_of(m, schema, p.seg)).filter_map(|s| name_of(m, schema, s)).collect();
         systems.sort();
@@ -1025,6 +1108,14 @@ pub(super) fn op_table(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
             "depth_mm": mm(hi - lo),
             "slope_deg": slope,
             "sleeve": sleeve,
+            "sleeve_od_mm": sleeve_el.as_ref().and_then(|x| x["od"].as_f64()).map(mm1),
+            "sleeve_wall_mm": sleeve_el.as_ref().and_then(|x| x["wall"].as_f64()).map(mm1),
+            "sleeve_length_mm": sleeve_el.as_ref().and_then(|x| x["length"].as_f64()).map(mm),
+            "sleeve_material": sleeve_el.as_ref().and_then(|x| x["material"].as_str().map(str::to_string)),
+            "sleeve_material_name": sleeve_el.as_ref().and_then(|x| x["material_name"].as_str().map(str::to_string)),
+            "sleeve_id": sleeve_el.as_ref().and_then(|x| x["guid"].as_str().map(str::to_string)),
+            "sleeve_set": sleeve_el.as_ref().and_then(|x| x["set"].as_str().map(str::to_string)),
+            "sleeve_set_name": sleeve_el.as_ref().and_then(|x| x["set_name"].as_str().map(str::to_string)),
             "source": if prop_text(m, schema, o, AUTO_SET, "Source").as_deref() == Some("penetration") { "SikkatuCAD add_penetrations" } else { "model" },
             "systems": systems,
             "segments": list.iter().map(|p| json!({"guid": guid(m, schema, p.seg), "size": p.size.json()})).collect::<Vec<_>>(),
@@ -1051,7 +1142,7 @@ pub(super) fn op_table(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
 }
 
 /// A boolean property (`None` when the element has no such property).
-fn attr_bool_prop(m: &Model, schema: &Schema, id: EntityId, pset: &str, prop: &str) -> Option<bool> {
+pub(super) fn attr_bool_prop(m: &Model, schema: &Schema, id: EntityId, pset: &str, prop: &str) -> Option<bool> {
     for rel in relations_of(m, schema, id, "IfcRelDefinesByProperties", "RelatedObjects").unwrap_or_default() {
         let Some(set) = attr_ref(m, schema, rel, "RelatingPropertyDefinition") else { continue };
         if name_of(m, schema, set).as_deref() != Some(pset) {
@@ -1070,7 +1161,8 @@ fn attr_bool_prop(m: &Model, schema: &Schema, id: EntityId, pset: &str, prop: &s
 /// The columns of SIKKATU's `schedules/mep_openings.csv`, in its order.
 pub(super) const CSV_COLUMNS: &[&str] = &[
     "id", "wall", "level", "kind", "device", "shape", "w_mm", "h_mm", "d_mm", "offset_mm", "axis_z_mm", "x_mm", "y_mm",
-    "z_mm", "depth_mm", "slope_deg", "sleeve", "source",
+    "z_mm", "depth_mm", "slope_deg", "sleeve", "source", "sleeve_od_mm", "sleeve_wall_mm", "sleeve_length_mm",
+    "sleeve_material",
 ];
 
 fn csv(rows: &[J]) -> String {

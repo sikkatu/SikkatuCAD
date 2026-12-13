@@ -29,6 +29,8 @@ data class PaletteItem(
     val systemType: String = "",
     /** An item of the person's own palette (C13.3). */
     val user: Boolean = false,
+    /** C12.13: where it goes by default (floor, wall, ceiling, top). */
+    val mount: String = "",
 ) {
     val isPoint: Boolean get() = kind == "point"
     val isRun: Boolean get() = kind == "run"
@@ -69,6 +71,7 @@ object PaletteModel {
             portKind = o.optString("port_kind").takeUnless { o.isNull("port_kind") }.orEmpty(),
             systemType = o.optString("system_type").takeUnless { o.isNull("system_type") }.orEmpty(),
             user = o.optBoolean("user", false),
+            mount = o.optString("mount").takeUnless { o.isNull("mount") }.orEmpty(),
         )
     }
 

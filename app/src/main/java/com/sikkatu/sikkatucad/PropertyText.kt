@@ -213,8 +213,10 @@ object PropertyText {
                 is String -> "$title · $raw"
                 else -> "$title · ${l.type}"
             }
-            // a property can be added to a set of the element's own; quantities come with their kind, not typed in
-            rows.add(Row.Section(shown, if (!quantities && !fromType && name != null && !standardSet(name)) name else null))
+            // a property can be added to a set of the element's own, and to a standard set (from its definition, a new
+            // set of the element when the type holds it); other quantities come with their kind, not typed in
+            val addable = name != null && (standardSet(name) || (!quantities && !fromType))
+            rows.add(Row.Section(shown, if (addable) name else null))
             val set = SetOf(name, fromType, quantities)
             val items = ArrayList<Row>()
             val list = s.optJSONArray("properties") ?: s.optJSONArray("quantities")
@@ -236,7 +238,8 @@ object PropertyText {
                 val v = measure(p.opt("value"))
                 val m = (p.opt("value") as? JSONObject)?.let { text(it, "measure") }
                 // a value inside a complex property has no name of its own in a set: it is only read
-                val writable = !(set.fromType && standardSet(set.name))
+                // a value of the type's set goes to the element (the core writes the element's own set for it)
+                val writable = true
                 val edit = if (prefix.isEmpty() && own != null && set.name != null && inputOf(m) != null && writable) {
                     Edit.Prop(set.name, own, m, forEdit((p.opt("value") as? JSONObject)?.opt("value")) ?: "", set.fromType, quantity = false)
                 } else {
@@ -286,7 +289,8 @@ object PropertyText {
                 val v = scalar(q.opt("value"))
                 val m = quantityMeasure(kind)
                 // a quantity the reader could not resolve is left as it is
-                val writable = !(set.fromType && standardSet(set.name))
+                // a value of the type's set goes to the element (the core writes the element's own set for it)
+                val writable = true
                 val edit = if (prefix.isEmpty() && own != null && set.name != null && m != null && !q.has("unresolved") && writable) {
                     Edit.Prop(set.name, own, m, forEdit(q.opt("value")) ?: "", set.fromType, quantity = true)
                 } else {

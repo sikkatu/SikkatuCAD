@@ -1,14 +1,19 @@
 # Assets of the native library
 
-`DejaVuSans-subset.ttf` is DejaVu Sans 2.37 cut down with `fonttools` (`pyftsubset`) to what a drawing needs:
-Latin (U+0020-007E, U+00A0-00FF), Cyrillic (U+0401-045F, U+0490-0491), dashes and quotes, bullet, ellipsis,
-U+2116 (numero), U+2212 (minus), U+2205, U+2300 and U+25A1; no hinting, no layout tables. The licence is in
-`LICENSE-DejaVu.txt`; the family name stays "DejaVu Sans".
+The fonts of the drawing texts (`src/font.rs`):
+
+- `DejaVuSans.ttf` — DejaVu Sans 2.37 (Latin, Greek, Cyrillic, Armenian, Georgian, Hebrew, Arabic, Lao, signs) without
+  hinting; the layout tables stay, for kerning, marks and Arabic joining. The licence is in `LICENSE-DejaVu.txt`; the
+  family name stays "DejaVu Sans".
+- `NotoSansThai-Regular.ttf` — Noto Sans Thai 2.002, unhinted (the build of the Noto project). SIL Open Font License
+  1.1, in `LICENSE-NotoSansThai.txt`.
+
+Other scripts (Chinese, Japanese, Korean, the scripts of India and the rest) come from the fonts of the device, found
+by the script of a letter when one is met; they are too big to build in.
 
 ```
-pyftsubset DejaVuSans.ttf --unicodes="U+0020-007E,U+00A0-00FF,U+0401-045F,U+0490-0491,U+2013-2014,U+2018-201D,U+2022,U+2026,U+2116,U+2212,U+2205,U+2300,U+25A1" \
-  --layout-features='' --no-hinting --desubroutinize --drop-tables+=GSUB,GPOS,GDEF,kern,DSIG,hdmx,VDMX,LTSH,PCLT,gasp,prep,fpgm,cvt \
-  --output-file=DejaVuSans-subset.ttf
+pyftsubset DejaVuSans.ttf --unicodes='*' --glyphs='*' --layout-features='*' --no-hinting --desubroutinize \
+  --drop-tables+=DSIG,hdmx,VDMX,LTSH,PCLT,gasp,prep,fpgm,cvt,kern --name-IDs='*' --notdef-outline --output-file=DejaVuSans.ttf
 ```
 
 `palette.json` (stage C10) is the palette of ready elements: sections, and in each the elements with their IFC class,

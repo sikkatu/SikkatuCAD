@@ -51,4 +51,12 @@
     <string name="ifc_layer_need_material">нужен материал</string>
     <string name="ifc_layer_need_mm">нужна толщина больше 0 и не больше 2000 мм</string>
     <string name="ifc_layers_empty">Добавьте хотя бы один слой</string>
+    <string name="ifc_std_prop">Стандартное свойство</string>
+    <string name="tip_ifc_std_prop">Свойство или количество из стандартных наборов IFC, подходящих выбранному элементу</string>
+    <string name="ifc_f_std_set">Набор</string>
+    <string name="ifc_f_std_prop">Свойство</string>
+    <string name="ifc_f_lower">От</string>
+    <string name="ifc_f_upper">До</string>
+    <string name="prop_std_none">Для этого элемента нет стандартного набора %1$s</string>
+    <string name="ed_next">Далее</string>
 </resources>

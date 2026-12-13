@@ -37,10 +37,18 @@ pub(crate) mod ifc_new;
 pub(crate) mod ifc_palette;
 pub(crate) mod ifc_shape;
 pub(crate) mod ifc_penetration;
+pub(crate) mod ifc_sleeve;
+pub(crate) mod ifc_elevation;
+pub(crate) mod ifc_mount;
+pub(crate) mod ifc_room_parts;
+pub(crate) mod ifc_storey_copy;
+pub(crate) mod ifc_stairs;
+pub(crate) mod ifc_build;
 pub(crate) mod ifc_walls;
 pub(crate) mod ifc_spaces;
 pub(crate) mod ifc_report;
 pub(crate) mod ifc_check_rooms;
+pub(crate) mod ifc_standard;
 pub(crate) mod ifc_check;
 pub(crate) mod ifc_door;
 
@@ -256,8 +264,19 @@ impl IfcDoc {
             "model_check" => ifc_check::op_model_check(&self.model, self.schema, &v),
             "penetrations" => ifc_penetration::op_penetrations(&self.model, self.schema, &v),
             "penetration_table" => ifc_penetration::op_table(&self.model, self.schema, &v),
+            "stair_measure" => ifc_stairs::op_measure(&self.model, self.schema, &v),
+            "wall_elevations" => ifc_elevation::op_elevations(&self.model, self.schema, &v),
+            "wall_sheets" => ifc_elevation::op_sheets(&self.model, self.schema, &v),
             // Stage C14
             "spaces_detect" => ifc_spaces::op_detect(&self.model, self.schema, &v),
+            "standard_sets" => {
+                let id = self.resolve(&v)?;
+                Ok(json!({
+                    "guid": self.guid_of(id),
+                    "edition": ifc_standard::edition(self.schema),
+                    "sets": ifc_standard::sets_for(&self.model, self.schema, id),
+                }))
+            }
             "quick_report" => {
                 let id = self.resolve(&v)?;
                 ifc_report::op_quick_report(&self.model, self.schema, id)

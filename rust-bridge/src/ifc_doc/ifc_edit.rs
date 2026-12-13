@@ -412,6 +412,7 @@ fn check_shape(e: &J) -> Result<(), ApiErr> {
         && !super::ifc_mep::needs_no_target(action)
         && action != "set_prop_batch"
         && action != "add_penetrations"
+        && action != "build"
     {
         return Err(bad("an edit needs \"target\" (the GlobalId of the element)"));
     }
@@ -459,6 +460,8 @@ pub(crate) const ACTIONS: &[&str] = &[
     "add_penetrations",
     // Stage C14 (ifc_walls.rs, ifc_spaces.rs)
     "split_wall", "set_wall_layers", "add_boundary", "add_spaces",
+    // C14.5, C14.7, C15, C18.8
+    "add_covering", "duplicate_storey", "stair_fit", "build",
 ];
 
 pub(super) fn guid(model: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
@@ -508,6 +511,11 @@ pub(super) fn is_a(model: &Model, schema: &Schema, id: ifc::EntityId, ancestor: 
     model.get(id).is_some_and(|e| schema.is_a(&e.type_name, ancestor))
 }
 
+/// [`apply_one`] for the actions of `build` (C18.8).
+pub(super) fn apply_one_pub(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, ApiErr> {
+    apply_one(m, schema, e)
+}
+
 fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, ApiErr> {
     // C14: what a deleting edit must know afterwards about the walls it may remove
     let action = e["action"].as_str().unwrap_or("");
@@ -518,6 +526,10 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     if action != "add_spaces" {
         super::ifc_spaces::follow(m, schema, walls_before.as_ref(), &mut t)?;
     }
+    // C14.5: slabs and coverings of rooms take the rooms' new contours
+    super::ifc_room_parts::follow(m, schema, &mut t)?;
+    // C15.5: the openings stairs cut in the slab above follow them
+    super::ifc_stairs::follow(m, schema, &mut t)?;
     // C17.2: openings derived from segments follow them, in the same step
     if e["action"].as_str() != Some("add_penetrations") {
         super::ifc_penetration::follow(m, schema, &mut t)?;
@@ -548,6 +560,11 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
         set_prop_batch(m, schema, &params(e), &mut t)?;
         return Ok(t);
     }
+    if action == "build" {
+        let mut t = Touched::default();
+        super::ifc_build::build(m, schema, &params(e), &mut t)?;
+        return Ok(t);
+    }
     let target = find_guid(m, e["target"].as_str().unwrap_or_default())?;
     if !is_a(m, schema, target, "IfcRoot") {
         return Err(bad("the target has no GlobalId (it is not an IfcRoot)"));
@@ -555,6 +572,14 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
     let p = params(e);
     let mut t = Touched::default();
     let tg = guid(m, schema, target).unwrap_or_default();
+    // C12.12, C12.13: what is on the element moves with it; C14.3: walls joined to a wall follow it
+    let mounted = if matches!(action, "move" | "rotate" | "move_normal") { super::ifc_mount::snapshot(m, schema, target) } else { None };
+    let joined = if matches!(action, "move" | "rotate" | "move_normal") && p.get("drag_joined").and_then(|x| x.as_bool()).unwrap_or(false) {
+        super::ifc_walls::joined_before(m, schema, target)
+    } else {
+        None
+    };
+    let orphans = if action == "delete" { super::ifc_mount::orphans_of(m, schema, target) } else { Vec::new() };
     match action {
         "set_attr" => set_attr(m, schema, target, &p, &mut t)?,
         "set_prop" => set_prop(m, schema, target, &p, &mut t)?,
@@ -584,8 +609,20 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
         a if super::ifc_mep::is_mep_action(a) => super::ifc_mep::run(m, schema, a, Some(target), &p, &mut t)?,
         a if super::ifc_network::is_network_action(a) => super::ifc_network::run(m, schema, a, target, &p, &mut t)?,
         "split_wall" => super::ifc_walls::split_wall(m, schema, target, &p, &mut t)?,
+        "duplicate_storey" => super::ifc_storey_copy::duplicate_storey(m, schema, target, &p, &mut t)?,
+        "stair_fit" => super::ifc_stairs::stair_fit(m, schema, target, &p, &mut t)?,
         "set_wall_layers" => super::ifc_walls::set_wall_layers(m, schema, target, &p, &mut t)?,
         _ => return Err(bad(format!("unknown action: {action}"))),
+    }
+    if let Some(j) = joined {
+        super::ifc_walls::drag_joined(m, schema, target, j, &mut t)?;
+    }
+    if let Some(snap) = mounted {
+        super::ifc_mount::follow(m, schema, snap, &mut t)?;
+    }
+    let orphans: Vec<String> = orphans.into_iter().filter(|g| find_guid(m, g).is_ok()).collect();
+    if !orphans.is_empty() {
+        t.info.insert("orphaned_mounted".into(), json!(orphans));
     }
     if action != "delete" && action != "clone" && !t.changed.contains(&tg) && !tg.is_empty() {
         t.changed.insert(0, tg);
@@ -728,7 +765,7 @@ fn set_prop(m: &mut Model, _schema: &'static Schema, id: ifc::EntityId, p: &J, t
         .get("value")
         .ok_or_else(|| bad("params need \"value\" (null removes the property)"))?;
     if standard_set(pset) {
-        return set_prop_standard(m, _schema, id, pset, name, value, p.get("type").and_then(|x| x.as_str()), t);
+        return standard_value(m, _schema, id, pset, name, value, p.get("type").and_then(|x| x.as_str()), t);
     }
     let edit = if value.is_null() {
         ifc::PropertyEdit::remove(id, pset, name)
@@ -758,10 +795,9 @@ fn set_prop(m: &mut Model, _schema: &'static Schema, id: ifc::EntityId, p: &J, t
 
 // ---------------------------------------------------------------------------------- standard property sets
 
-/// A set of the standard (`Pset_*`, `Qto_*`, any case), as the library tells them apart. The library checks a change of
-/// such a set against its template catalog, which this build does not have (the catalog data is CC-BY-ND-4.0, see
-/// NOTICE.md), and refuses every change of it. So a value the element already has in a standard set of its own is
-/// written here, on the entity itself: changed, or removed from the set.
+/// A set named as the standard ones are (`Pset_*`, `Qto_*`, any case). The library does not write these; the core does,
+/// on the entities themselves: a standard set of IFC by its definition (`ifc_standard`), a set of such a name that IFC
+/// does not define (another program's) only where the element already holds the value.
 pub(super) fn standard_set(set: &str) -> bool {
     let starts = |p: &str| set.get(..p.len()).is_some_and(|s| s.eq_ignore_ascii_case(p));
     starts("Pset_") || starts("Qto_")
@@ -804,6 +840,17 @@ fn quantity_slot(type_name: &str) -> Option<(&'static str, &'static str)> {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// A value of a set named `Pset_*` or `Qto_*`: a standard set of IFC is written by its definition
+/// (`ifc_standard::put`); a set of that name IFC does not define (written by another program) only where the element
+/// already holds the value.
+#[allow(clippy::too_many_arguments)]
+fn standard_value(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, set: &str, name: &str, value: &J, ty: Option<&str>, t: &mut Touched) -> Result<(), ApiErr> {
+    if super::ifc_standard::set_def(schema, set).is_some() {
+        return super::ifc_standard::put(m, schema, id, set, name, value, ty, t);
+    }
+    set_prop_standard(m, schema, id, set, name, value, ty, t)
+}
+
 fn set_prop_standard(
     m: &mut Model,
     schema: &'static Schema,
@@ -817,8 +864,8 @@ fn set_prop_standard(
     let not_held = || -> ApiErr {
         Refusal::new(
             "edit_failed",
-            "standard_set_new_property",
-            format!("{set}.{name}: in a standard set (Pset_*, Qto_*) only a value that the element already has in a set of its own can be changed or removed; a new one needs the template catalog, which the app does not have"),
+            "standard_set_unknown",
+            format!("{set}.{name}: IFC has no standard set {set}; in such a set only a value that the element already has in a set of its own can be changed or removed, and a set of one's own takes a name without Pset_ or Qto_"),
         )
         .param("name")
         .into()
@@ -969,7 +1016,7 @@ fn set_prop_batch(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched
                 let target = find_guid(m, guid_text)?;
                 let value = it.get("value").filter(|v| !v.is_null()).ok_or_else(|| bad("an item needs a \"value\""))?;
                 let ty = it.get("type").and_then(|x| x.as_str());
-                set_prop_standard(m, schema, target, text(it, "pset")?, text(it, "name")?, value, ty, &mut Touched::default())?;
+                standard_value(m, schema, target, text(it, "pset")?, text(it, "name")?, value, ty, &mut Touched::default())?;
                 Ok(guid_text.to_string())
             };
             match one() {
@@ -1520,7 +1567,6 @@ fn assign_storey(
         return Err(bad("only building elements can be moved to another storey"));
     }
     let class = "IfcRelContainedInSpatialStructure";
-    let elements = slot_of(schema, class, "RelatedElements")?;
     let structure = slot_of(schema, class, "RelatingStructure")?;
     let old = relations_of(m, schema, id, class, "RelatedElements")?;
     for r in &old {
@@ -1538,6 +1584,24 @@ fn assign_storey(
         .and_then(|e| e.attributes.get(structure))
         .and_then(|v| v.as_ref_id())
         .and_then(|s| guid(m, schema, s));
+    if let Some(g) = contain_in(m, schema, id, storey)? {
+        t.created.push(g);
+    }
+    t.info.insert("from_storey".into(), json!(from));
+    t.info.insert("to_storey".into(), json!(guid(m, schema, storey)));
+    t.info.insert(
+        "note".into(),
+        json!("only the containment changes; the placement of the element is left as it is"),
+    );
+    Ok(())
+}
+
+/// The element is contained in `storey` and nowhere else (C14.7 too); the GlobalId of a containment made for it.
+pub(super) fn contain_in(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, storey: ifc::EntityId) -> Result<Option<String>, ApiErr> {
+    let class = "IfcRelContainedInSpatialStructure";
+    let elements = slot_of(schema, class, "RelatedElements")?;
+    let structure = slot_of(schema, class, "RelatingStructure")?;
+    let old = relations_of(m, schema, id, class, "RelatedElements")?;
     for r in old {
         leave_list(m, schema, r, elements, id);
     }
@@ -1554,18 +1618,10 @@ fn assign_storey(
             attrs[elements] = IV::List(vec![IV::Ref(id)]);
             attrs[structure] = IV::Ref(storey);
             let rel = push(m, "IFCRELCONTAINEDINSPATIALSTRUCTURE", attrs);
-            if let Some(g) = guid(m, schema, rel) {
-                t.created.push(g);
-            }
+            return Ok(guid(m, schema, rel));
         }
     }
-    t.info.insert("from_storey".into(), json!(from));
-    t.info.insert("to_storey".into(), json!(guid(m, schema, storey)));
-    t.info.insert(
-        "note".into(),
-        json!("only the containment changes; the placement of the element is left as it is"),
-    );
-    Ok(())
+    Ok(None)
 }
 
 // ------------------------------------------------------------------------------------------- delete
@@ -1613,12 +1669,19 @@ pub(super) fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, 
     for opening in ifc::openings_of(m, schema, id).unwrap_or_default() {
         victims.push(opening);
         for filler in ifc::fillings_of(m, schema, opening).unwrap_or_default() {
+            // a sleeve is part of its opening and goes with it
+            if super::ifc_sleeve::is_sleeve(m, schema, filler) {
+                victims.push(filler);
+                continue;
+            }
             if !left_without_host.contains(&filler) {
                 left_without_host.push(filler);
             }
         }
     }
-    let fills = relations_of(m, schema, id, "IfcRelFillsElement", "RelatedBuildingElement")?;
+    // a sleeve taken out leaves its opening: the opening is what the factory makes, the sleeve what it sets into it
+    let sleeve_of = super::ifc_sleeve::is_sleeve(m, schema, id).then(|| super::ifc_sleeve::opening_of(m, schema, id)).flatten();
+    let fills = if sleeve_of.is_some() { Vec::new() } else { relations_of(m, schema, id, "IfcRelFillsElement", "RelatedBuildingElement")? };
     let opening_slot = slot_of(schema, "IfcRelFillsElement", "RelatingOpeningElement")?;
     for f in fills {
         if let Some(op) = m
@@ -1656,6 +1719,10 @@ pub(super) fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, 
         }
     }
     t.deleted = removed_guids;
+    if let Some(op) = sleeve_of.filter(|op| m.contains(*op)) {
+        let flag = (op, super::ifc_penetration::OPENING_SET.to_string(), "Sleeve".to_string(), json!(false), Some("IFCBOOLEAN"));
+        super::ifc_mep::write_props(m, schema, vec![flag], t)?;
+    }
     t.info.insert("removed_entities".into(), json!(count));
     t.info
         .insert("dangling_references".into(), json!(m.dangling_references().len()));

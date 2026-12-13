@@ -29,6 +29,15 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * Openings for pipes and ducts through walls and slabs: `add_penetrations` (the gap of each system comes from the
   palette; `merge: true` joins openings closer than twice the larger); they follow the run when it moves.
   `penetration_table` (`format: "csv"`) is the list for the factory, in the columns of SIKKATU.
+  Water, sewage and refrigerant get sleeves (PVC-U pipes of the palette); `wall_sheets` gives the factory a DXF sheet
+  of each wall with its openings, sleeves, marks and dimensions.
+* A whole model from a description: `build {payload}` (storeys, walls, openings, rooms, slabs, stairs, elements,
+  runs) answers what it wrote, filled in, moved and could not build (`defects` with `reason`); fix the payload and
+  repeat with `replace: true` until `defects` is empty.
+* Stairs: the `stair` preset with `norms` (`th`, `ru`) and `layout` (`straight`, `l`, `u`); `stair_measure` says what
+  the norms miss; `stair_fit` changes the layout. Elements on a wall: `add_preset {host, at}`. Runs along a wall:
+  `add_run {wall}`. Copy a storey with `duplicate_storey`.
+* Leave notes for the people with `add_note {text, guids}` (BCF beside the model).
 
 ## 3. Before and after an edit
 

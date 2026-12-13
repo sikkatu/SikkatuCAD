@@ -1270,6 +1270,11 @@ pub fn passport_of(s: &Session, saved: &str, app_version: &str) -> Result<Value,
     if dropped > 0 {
         out["journal_dropped"] = json!(dropped);
     }
+    // C19: the notes resolved in this session
+    let closed = crate::notes::closed_for(&s.path);
+    if !closed.is_empty() {
+        out["notes_closed"] = json!(closed);
+    }
     Ok(out)
 }
 

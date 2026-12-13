@@ -240,7 +240,7 @@ fn a_pair_of_ports_is_judged_once_for_connect_runs_and_the_check() {
         s,
         "add_run",
         None,
-        json!({"preset":"run_sewer_50","from":waste,"auto_adapter":true,"path":[[0,1.5,0.1],[2,1.5,0.05]]}),
+        json!({"preset":"run_sewer_50","from":waste,"auto_adapter":true,"path":[[0,1.5,0.1],[1.5,3.0,0.05]]}),
     );
     assert_eq!(r["transitions"], 1, "{r}");
     let first = r["elements"][0].as_str().unwrap();
@@ -257,7 +257,7 @@ fn a_pair_of_ports_is_judged_once_for_connect_runs_and_the_check() {
         s,
         "add_run",
         None,
-        json!({"preset":"run_sewer_50","from":port(s, &wc2, "Waste"),"path":[[0,4.5,0.1],[2,4.5,0.05]]}),
+        json!({"preset":"run_sewer_50","from":port(s, &wc2, "Waste"),"path":[[0,4.5,0.1],[1.5,6.0,0.05]]}),
     );
     assert_eq!(r["adapter_needed"][0]["diameters"], json!([0.11, 0.05]), "{r}");
     assert!(mep(s)["counts"]["size_mismatch"].as_u64().unwrap() >= 1);

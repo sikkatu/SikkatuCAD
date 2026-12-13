@@ -133,6 +133,175 @@ fn run_refusal(path: &[V3], msg: String) -> ApiErr {
     }
 }
 
+/// The angles of the bends of a system (`bend_angles`, degrees) and the turn a joint takes without one
+/// (`max_joint_deflection`).
+pub(super) fn bend_set(rules: &J) -> (Vec<f64>, f64) {
+    let angles: Vec<f64> = rules["bend_angles"].as_array().into_iter().flatten().filter_map(|a| a.as_f64()).filter(|a| *a > 0.0).collect();
+    (angles, rules["max_joint_deflection"].as_f64().unwrap_or(0.0).max(0.0))
+}
+
+/// The turn at each inner point of a path, degrees.
+fn turns(path: &[V3]) -> Vec<(usize, f64)> {
+    let mut out = Vec::new();
+    for j in 1..path.len().saturating_sub(1) {
+        let (u, w) = (sub(path[j], path[j - 1]), sub(path[j + 1], path[j]));
+        let (lu, lw) = (norm(u), norm(w));
+        if lu < 1e-4 || lw < 1e-4 {
+            continue;
+        }
+        let c = (super::ifc_edit::dot(u, w) / (lu * lw)).clamp(-1.0, 1.0);
+        out.push((j, c.acos().to_degrees()));
+    }
+    out
+}
+
+/// C12.11: every turn of `path` is a bend of the system or a joint: a turn up to `max_joint_deflection` is a joint
+/// (its point goes, the pieces meet straight), a turn within that much of an angle of `bend_angles` is that bend; any
+/// other is refused with the two nearest angles. A system without `bend_angles` takes any turn.
+fn bends_of_system(path: &[V3], rules: &J) -> Result<Vec<V3>, ApiErr> {
+    let (angles, joint) = bend_set(rules);
+    if angles.is_empty() {
+        return Ok(path.to_vec());
+    }
+    let tol = joint.max(0.5);
+    let mut out = path.to_vec();
+    let mut j = 1;
+    while j + 1 < out.len() {
+        let Some(&(_, theta)) = turns(&out[j - 1..=j + 1]).first() else {
+            j += 1;
+            continue;
+        };
+        if theta >= 175.0 {
+            // a turn back: the refusal of the layout says it
+            j += 1;
+            continue;
+        }
+        if theta <= joint + 1e-6 {
+            out.remove(j);
+            continue;
+        }
+        if angles.iter().any(|a| (theta - a).abs() <= tol + 1e-6) {
+            j += 1;
+            continue;
+        }
+        let mut near = angles.clone();
+        near.sort_by(|a, b| (a - theta).abs().total_cmp(&(b - theta).abs()));
+        near.truncate(2);
+        near.sort_by(|a, b| a.total_cmp(b));
+        let r1 = |x: f64| (x * 10.0).round() / 10.0;
+        return Err(Refusal::bad(
+            "bend_angle_not_available",
+            format!(
+                "the run turns {}° at point {j}; the bends of the system are {}° (a joint takes up to {}°): the nearest are {}°",
+                r1(theta),
+                angles.iter().map(|a| r1(*a).to_string()).collect::<Vec<_>>().join(", "),
+                r1(joint),
+                near.iter().map(|a| r1(*a).to_string()).collect::<Vec<_>>().join(" and ")
+            ),
+        )
+        .param("path")
+        .details(json!({"point": j, "at": out[j], "turn_degrees": r1(theta), "nearest": near, "bend_angles": angles, "max_joint_deflection": joint}))
+        .into());
+    }
+    Ok(out)
+}
+
+/// C12.8 `run_directions {from, dir?, system?, ray: {origin, dir}, min_length?, prev?, px_per_degree?}`: where the
+/// next piece of a run goes for a touch. The candidates are straight on, a turn by each bend of the system to the
+/// left and the right in the horizontal, up and down (from a port without `dir`: the port's direction, `dir`). For
+/// each, the point of its line nearest to the touch ray (not nearer to `from` than `min_length`); the one seen at the
+/// smallest angle from the ray wins. `prev` (the index that won before) stays when the winner is better by less than
+/// 4 px (`px_per_degree` of the screen) so that the direction does not jump under the finger.
+pub(crate) fn op_run_directions(v: &J) -> Result<J, ApiErr> {
+    let p3 = |x: &J, what: &str| -> Result<V3, ApiErr> {
+        let a = x.as_array().filter(|a| a.len() == 3).ok_or_else(|| bad(format!("\"{what}\" is [x, y, z]")))?;
+        let mut o = [0.0; 3];
+        for k in 0..3 {
+            o[k] = a[k].as_f64().filter(|f| f.is_finite()).ok_or_else(|| bad(format!("\"{what}\" is [x, y, z]")))?;
+        }
+        Ok(o)
+    };
+    let from = p3(v.get("from").unwrap_or(&J::Null), "from")?;
+    let ray = v.get("ray").ok_or_else(|| ApiErr::from(Refusal::bad("param_missing", "\"ray\" is {origin, dir}").param("ray")))?;
+    let ro = p3(&ray["origin"], "ray.origin")?;
+    let rd = super::ifc_edit::unit(p3(&ray["dir"], "ray.dir")?).ok_or_else(|| bad("\"ray.dir\" is not zero"))?;
+    let dir = match v.get("dir").filter(|x| !x.is_null()) {
+        Some(d) => Some(super::ifc_edit::unit(p3(d, "dir")?).ok_or_else(|| bad("\"dir\" is not zero"))?),
+        None => None,
+    };
+    let min_len = num(v, "min_length")?.unwrap_or(0.1).max(0.0);
+    let first = v.get("first").and_then(|x| x.as_bool()).unwrap_or(false);
+    let rules = v.get("system").and_then(|x| x.as_str()).and_then(|s| super::ifc_palette::system_rules(&s.to_ascii_uppercase()));
+    let angles = rules.map(|r| bend_set(r).0).filter(|a| !a.is_empty()).unwrap_or_else(|| vec![45.0, 90.0]);
+    // the candidates: (direction, what it is)
+    let mut cands: Vec<(V3, String)> = Vec::new();
+    let push = |d: V3, label: String, cands: &mut Vec<(V3, String)>| {
+        if let Some(d) = super::ifc_edit::unit(d) {
+            if !cands.iter().any(|(c, _)| super::ifc_edit::dot(*c, d) > 1.0 - 1e-9) {
+                cands.push((d, label));
+            }
+        }
+    };
+    match dir {
+        Some(d) if first => push(d, "port".into(), &mut cands),
+        Some(d) => {
+            push(d, "straight".into(), &mut cands);
+            let flat = [d[0], d[1], 0.0];
+            if norm(flat) > 1e-6 {
+                let f = super::ifc_edit::unit(flat).expect("not zero");
+                for a in &angles {
+                    let r = a.to_radians();
+                    for (side, sgn) in [("left", 1.0), ("right", -1.0)] {
+                        let (c, sn) = (r.cos(), sgn * r.sin());
+                        push([f[0] * c - f[1] * sn, f[0] * sn + f[1] * c, 0.0], format!("{side} {a}"), &mut cands);
+                    }
+                }
+            } else {
+                // a riser: out into the horizontal along the axes
+                for (k, l) in [([1.0, 0.0, 0.0], "+x"), ([-1.0, 0.0, 0.0], "-x"), ([0.0, 1.0, 0.0], "+y"), ([0.0, -1.0, 0.0], "-y")] {
+                    push(k, l.into(), &mut cands);
+                }
+            }
+            if d[2].abs() < 1.0 - 1e-6 {
+                push(UP, "up".into(), &mut cands);
+                push([0.0, 0.0, -1.0], "down".into(), &mut cands);
+            }
+        }
+        None => {
+            for (k, l) in [([1.0, 0.0, 0.0], "+x"), ([-1.0, 0.0, 0.0], "-x"), ([0.0, 1.0, 0.0], "+y"), ([0.0, -1.0, 0.0], "-y"), (UP, "up"), ([0.0, 0.0, -1.0], "down")] {
+                push(k, l.into(), &mut cands);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (c, label) in &cands {
+        // the nearest points of the line from + t c and the ray ro + s rd
+        let w0 = sub(from, ro);
+        let (a, b, cc) = (super::ifc_edit::dot(*c, *c), super::ifc_edit::dot(*c, rd), super::ifc_edit::dot(rd, rd));
+        let (d, e) = (super::ifc_edit::dot(*c, w0), super::ifc_edit::dot(rd, w0));
+        let den = a * cc - b * b;
+        let t = if den.abs() < 1e-12 { min_len } else { (b * e - cc * d) / den };
+        let t = t.max(min_len);
+        let pt = add(from, mul(*c, t));
+        let to = sub(pt, ro);
+        let ahead = super::ifc_edit::dot(to, rd);
+        let angle = if ahead <= 0.0 { 180.0 } else { (ahead / norm(to).max(1e-12)).clamp(-1.0, 1.0).acos().to_degrees() };
+        out.push(json!({"dir": c, "label": label, "point": pt, "length": t, "angle_to_ray": angle}));
+    }
+    let best = (0..out.len()).min_by(|a, b| out[*a]["angle_to_ray"].as_f64().unwrap_or(180.0).total_cmp(&out[*b]["angle_to_ray"].as_f64().unwrap_or(180.0)));
+    let mut winner = best;
+    if let (Some(b), Some(prev)) = (best, v.get("prev").and_then(|x| x.as_u64()).map(|x| x as usize)) {
+        let ppd = num(v, "px_per_degree")?.unwrap_or(10.0).max(1e-6);
+        if prev < out.len() && prev != b {
+            let gain = (out[prev]["angle_to_ray"].as_f64().unwrap_or(180.0) - out[b]["angle_to_ray"].as_f64().unwrap_or(180.0)) * ppd;
+            if gain < 4.0 {
+                winner = Some(prev);
+            }
+        }
+    }
+    Ok(json!({"candidates": out, "winner": winner, "bend_angles": angles}))
+}
+
 // ------------------------------------------------------------------------------------------------ reading the model
 
 fn entity_type(m: &Model, id: EntityId) -> String {
@@ -618,7 +787,7 @@ impl Part {
         ))
     }
 
-    fn scaled(&self, k: V3) -> Part {
+    pub(super) fn scaled(&self, k: V3) -> Part {
         let sc = |v: V3| [v[0] * k[0], v[1] * k[1], v[2] * k[2]];
         match self {
             Part::Box(s, at) => Part::Box(sc(*s), sc(*at)),
@@ -632,7 +801,7 @@ impl Part {
         }
     }
 
-    fn bounds(&self) -> (V3, V3) {
+    pub(super) fn bounds(&self) -> (V3, V3) {
         match self {
             Part::Box(s, a) => (
                 [a[0] - s[0] / 2.0, a[1] - s[1] / 2.0, a[2]],
@@ -1080,13 +1249,33 @@ pub(super) fn port_ops(ops: &mut Vec<AuthorOp>, s: &Site, prod: usize, place_op:
 /// Property values for `id`: `(set, name, json, type)`; written in one call.
 pub(super) fn write_props(
     m: &mut Model,
-    schema: &Schema,
+    schema: &'static Schema,
     items: Vec<(EntityId, String, String, J, Option<&str>)>,
     t: &mut Touched,
 ) -> Result<(), ApiErr> {
     if items.is_empty() {
         return Ok(());
     }
+    // the nominal sizes of SikkatuCAD go also into the standard set of the element that has a property of that name
+    // (`Pset_PipeSegmentTypeCommon.NominalDiameter`, `Pset_DistributionPortTypePipe.NominalDiameter` ...)
+    let sizes: Vec<(EntityId, String, J)> = items
+        .iter()
+        .filter(|(_, set, name, _, _)| set == MEP_SET && matches!(name.as_str(), "NominalDiameter" | "NominalWidth" | "NominalHeight"))
+        .map(|(id, _, name, v, _)| (*id, name.clone(), v.clone()))
+        .collect();
+    write_custom(m, schema, items, t)?;
+    for (id, name, v) in sizes {
+        super::ifc_standard::put_size(m, schema, id, &name, &v)?;
+    }
+    Ok(())
+}
+
+fn write_custom(
+    m: &mut Model,
+    schema: &'static Schema,
+    items: Vec<(EntityId, String, String, J, Option<&str>)>,
+    t: &mut Touched,
+) -> Result<(), ApiErr> {
     let mut edits = Vec::with_capacity(items.len());
     for (id, set, name, v, ty) in items {
         edits.push(ifc::PropertyEdit::set(id, set, name, prop_value(&v, ty)?));
@@ -1101,10 +1290,9 @@ pub(super) fn write_props(
     Ok(())
 }
 
-/// The property set of SikkatuCAD for the sizes of ports, segments and bends. The standard sets
-/// (`Pset_DistributionPortTypePipe`, `Pset_PipeSegmentTypeCommon` ...) are checked by the library against the PSD
-/// catalogue, which this build does not carry (the feature `property-catalog`); until it does, the sizes live here,
-/// with the same property names, and `ports` reads both.
+/// The property set of SikkatuCAD for the sizes of ports, segments and bends; `write_props` puts the nominal sizes also
+/// into the standard set of the element that has them (`Pset_DistributionPortTypePipe`, `Pset_PipeSegmentTypeCommon`
+/// ...), and `ports` reads both.
 pub(super) const MEP_SET: &str = "SKT_Mep";
 
 /// The nominal size of each new port (model length units).
@@ -1468,6 +1656,11 @@ fn make_type(
     made(&ids, op)
 }
 
+/// [`scale_of`] for the mounting of a preset (C12.13).
+pub(super) fn scale_of_pub(p: &J, item: &Item) -> Result<V3, ApiErr> {
+    scale_of(p, item)
+}
+
 /// `size: [x, y, z]` of a request against the preset's own size: the factor of each axis.
 fn scale_of(p: &J, item: &Item) -> Result<V3, ApiErr> {
     let Some(v) = p.get("size").filter(|v| !v.is_null()) else {
@@ -1493,6 +1686,23 @@ fn add_preset(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) ->
     let item =
         ifc_palette::item(id).ok_or_else(|| bad(format!("no preset {id} in the palette (op palette lists them)")))?;
     t.info.insert("preset".into(), json!(item.id));
+    // C12.13: on a wall, under a ceiling or on top of an element
+    if item.kind == Kind::Point {
+        if let Some((q, host)) = super::ifc_mount::mount_params(m, schema, p, item)? {
+            let how = q.get("mount").and_then(|x| x.as_str()).map(str::to_string).or_else(|| item.mount.clone()).unwrap_or_default();
+            let mut inner = q.clone();
+            if let Some(o) = inner.as_object_mut() {
+                o.remove("host");
+                o.remove("mount");
+            }
+            add_preset(m, schema, &inner, t)?;
+            let element = t.info.get("guid").and_then(|g| g.as_str()).map(str::to_string);
+            if let Some(e) = element.and_then(|g| find_guid(m, &g).ok()) {
+                super::ifc_mount::tie(m, schema, e, host, &how, t)?;
+            }
+            return Ok(());
+        }
+    }
     match item.kind {
         Kind::Run => add_run(m, schema, p, Some(item), t),
         Kind::Point => {
@@ -1542,7 +1752,9 @@ fn add_preset(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) ->
             };
             add_element(m, schema, p, Some((item, shape, None)), t)
         }
-        Kind::Linear | Kind::Outline | Kind::Stair => {
+        // C15.4: a stair is laid out (equal risers, a layout, the norms) and cuts the slab above
+        Kind::Stair => super::ifc_stairs::create(m, schema, p, item, t),
+        Kind::Linear | Kind::Outline => {
             let shape_json = match item.kind {
                 Kind::Linear => json!({"linear": {
                     "start": p.get("start"), "end": p.get("end"),
@@ -1777,6 +1989,11 @@ fn add_system(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) ->
         t.info.insert("guid".into(), json!(g));
     }
     Ok(sys)
+}
+
+/// [`make_system`] for the copy of a storey (C14.7).
+pub(super) fn make_system_pub(m: &mut Model, schema: &'static Schema, name: &str, pt: Option<&str>) -> Result<EntityId, ApiErr> {
+    make_system(m, schema, name, pt, None)
 }
 
 fn make_system(
@@ -2320,7 +2537,26 @@ fn add_run(
             "a run needs two points at least: \"path\", or a start port (from, from_element) and an end",
         ));
     }
+    // C12.12: along a wall: the points go off its face by half the run and the gap of the system
+    let mut wall_host: Option<(EntityId, f64)> = None;
+    if let Some(wg) = p.get("wall").and_then(|x| x.as_str()) {
+        let wall = find_guid(m, wg)?;
+        let half = match section {
+            Section::Circle(d) => d / 2.0,
+            Section::Rect(w, _) => w / 2.0,
+        };
+        // the ends at ports stay where the ports are
+        let (lo, hi) = (usize::from(from.is_some()), path.len() - usize::from(to.is_some()));
+        let (moved, off) = super::ifc_mount::along_wall(m, schema, wall, &path[lo..hi], half, sys_type.as_deref())?;
+        path.splice(lo..hi, moved);
+        wall_host = Some((wall, off));
+    }
     let path = with_slope(&path, slope);
+    // C12.11: the bends the system has; a smaller turn than the joint holds is a joint without a bend
+    let path = match sys_type.as_deref().and_then(super::ifc_palette::system_rules) {
+        Some(r) => bends_of_system(&path, r)?,
+        None => path,
+    };
     let layout = lay_out(&path, section, bend_radius).map_err(|msg| run_refusal(&path, msg))?;
     if layout.pieces.len() + layout.bends.len() > 2_000 {
         return Err(bad("the run would have more than 2000 pieces"));
@@ -2522,6 +2758,11 @@ fn add_run(
         if let Some(g) = guid(m, schema, *x) {
             t.created.push(g);
         }
+    }
+    if let Some((wall, off)) = wall_host {
+        let seg_ids: Vec<EntityId> = elements.iter().copied().filter(|e| is_a(m, schema, *e, "IfcFlowSegment") || is_a(m, schema, *e, "IfcPipeSegment") || is_a(m, schema, *e, "IfcDuctSegment") || is_a(m, schema, *e, "IfcCableCarrierSegment")).collect();
+        let n = super::ifc_mount::mark_along(m, schema, wall, &seg_ids, off, t)?;
+        t.info.insert("along_wall".into(), json!(n));
     }
     let segs = parts.iter().filter(|x| !x.1).count();
     t.info.insert("segments".into(), json!(segs));

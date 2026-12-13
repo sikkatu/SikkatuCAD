@@ -585,10 +585,17 @@ fn stretchable(m: &Model, schema: &Schema, u3: &ifc::geometry::units::UnitScale,
 /// one that would turn inside out refuses the move (`run_too_short`); a joint left more than 5 mm open refuses it
 /// (`run_follow_failed`). A refusal leaves the model as it was (the edit is undone as a whole).
 pub(crate) fn drag(m: &mut Model, schema: &'static Schema, moved: EntityId, before: &[(EntityId, V3)], t: &mut Touched) -> Result<(), ApiErr> {
+    drag_many(m, schema, &[moved], before, t)
+}
+
+/// [`drag`] for several elements that moved together (a wall's mounted elements and runs, C12.12 and C12.13): the
+/// network outside them follows; ports between two of them are joints that moved as one.
+pub(crate) fn drag_many(m: &mut Model, schema: &'static Schema, group: &[EntityId], before: &[(EntityId, V3)], t: &mut Touched) -> Result<(), ApiErr> {
     use std::collections::{HashMap, HashSet, VecDeque};
     let u3 = units(m)?;
     let to_m = u3.length_to_metres;
-    let now: HashMap<EntityId, V3> = port_positions(m, schema, moved).into_iter().collect();
+    let moved_set: HashSet<EntityId> = group.iter().copied().collect();
+    let now: HashMap<EntityId, V3> = group.iter().flat_map(|g| port_positions(m, schema, *g)).collect();
     // A message to a port: the shift its mate made there, and the axis along which that shift is not binding (it came
     // through the far end of a straight segment, which passes on only the part across it).
     type Msg = (V3, Option<V3>);
@@ -618,7 +625,7 @@ pub(crate) fn drag(m: &mut Model, schema: &'static Schema, moved: EntityId, befo
         *n += 1;
         incoming.insert(q, msg);
         let Some(x) = super::ifc_mep::owner_of_port(m, schema, q) else { continue };
-        if x == moved {
+        if moved_set.contains(&x) {
             continue;
         }
         let st = stretch.entry(x).or_insert_with(|| stretchable(m, schema, &u3, x));
@@ -664,7 +671,7 @@ pub(crate) fn drag(m: &mut Model, schema: &'static Schema, moved: EntityId, befo
                 rigid.insert(x, dx);
                 for r in ports_of(m, schema, x) {
                     if let Some((next, _)) = mate_of(m, schema, r) {
-                        if !fixed.contains(&r) && super::ifc_mep::owner_of_port(m, schema, next) != Some(moved) {
+                        if !fixed.contains(&r) && !super::ifc_mep::owner_of_port(m, schema, next).is_some_and(|o| moved_set.contains(&o)) {
                             queue.push_back((next, (dx, None)));
                         }
                     }
@@ -674,7 +681,7 @@ pub(crate) fn drag(m: &mut Model, schema: &'static Schema, moved: EntityId, befo
     }
     // apply: rigid elements move as a whole, segments move with their start and change length
     let mut scratch = Touched::default();
-    let mut touched: HashSet<EntityId> = HashSet::from([moved]);
+    let mut touched: HashSet<EntityId> = moved_set.clone();
     for (x, d) in &rigid {
         if norm(*d) < 1e-9 {
             continue;
@@ -749,7 +756,7 @@ pub(crate) fn drag(m: &mut Model, schema: &'static Schema, moved: EntityId, befo
         }
     }
     for x in touched {
-        if x != moved {
+        if !moved_set.contains(&x) {
             if let Some(g) = guid(m, schema, x) {
                 if !t.changed.contains(&g) {
                     t.changed.push(g);

@@ -59,6 +59,9 @@ pub(super) const CODES: &[(&str, &str)] = &[
     ("no_entrance", "warning"),
     ("space_unreachable", "warning"),
     ("door_blocked", "warning"),
+    ("space_not_closed", "warning"),
+    ("stair_headroom", "error"),
+    ("stair_arrival_blocked", "error"),
 ];
 
 const MAX_FINDINGS: usize = 500;
@@ -443,6 +446,46 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J) -> Result<J, Api
                     );
                 }
             }
+        }
+    }
+
+    // a gap in the walls around a room: a free end of a wall that stops short of another by more than a joint
+    if want("space_not_closed") {
+        let all = super::ifc_walls::walls_of(m, schema, None, true);
+        for w in all.iter().filter(|w| on_storey(w.id)) {
+            for p in [w.a, w.b] {
+                let joined = all.iter().any(|o| o.id != w.id && o.storey == w.storey && super::ifc_walls::to_segment(p, o.a, o.b).0 < super::ifc_walls::JOIN_TOL + o.t / 2.0);
+                if joined {
+                    continue;
+                }
+                let near = all
+                    .iter()
+                    .filter(|o| o.id != w.id && o.storey == w.storey)
+                    .map(|o| (super::ifc_walls::to_segment(p, o.a, o.b).0 - o.t / 2.0, o.id))
+                    .filter(|(d, _)| *d > 0.25 && *d <= 1.5)
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                if let Some((d, other)) = near {
+                    f.add(
+                        "space_not_closed",
+                        vec![g(w.id), g(other)],
+                        format!("the walls around a room leave a gap of {:.2} m", d),
+                        Some([p[0], p[1], w.z0]),
+                        "carry the wall on to its neighbour, or put a room boundary across the gap",
+                    );
+                }
+            }
+        }
+    }
+
+    // stairs: headroom and arrival (C15.3)
+    if want("stair_headroom") || want("stair_arrival_blocked") {
+        for (code, guids, msg, at) in super::ifc_stairs::findings(m, schema) {
+            if !want(&code) {
+                continue;
+            }
+            let hint = if code == "stair_headroom" { "stair_fit with another layout, or an opening in what is over the stair" } else { "free the place in front of the top step, or cut the slab over the flight" };
+            let code: &'static str = if code == "stair_headroom" { "stair_headroom" } else { "stair_arrival_blocked" };
+            f.add(code, guids.into_iter().map(Some).collect(), msg, Some(at), hint);
         }
     }
 

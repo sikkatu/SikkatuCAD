@@ -22,6 +22,8 @@ pub mod scene_emit;
 pub mod sha256;
 pub mod table_build;
 pub mod view;
+pub mod wall_sheet;
+pub mod notes;
 // Phase 5: the one global entry (sessions by name, HTTP-style status) that the CLI, Intent and HTTP transports use.
 pub mod api_global;
 mod edit;

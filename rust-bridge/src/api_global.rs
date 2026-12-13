@@ -279,6 +279,7 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
         // (`cb_call`), the global entry answers the same without one.
         "measure_points" => return crate::snap::measure_points(&v),
         "palette" => return crate::ifc_doc::ifc_palette::op_palette(&v),
+        "run_directions" => return crate::ifc_doc::ifc_mep::op_run_directions(&v),
         "classes" => return crate::ifc_doc::ifc_palette::op_classes(&v),
         "guide" => return Ok(guide()),
         // The cheap question an app asks every second: has the document changed under me?
@@ -296,6 +297,8 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
             }));
         }
         // Make a session of the app's screen visible to the agent (`sessions`, `session` in requests).
+        // C19: notes beside the model (BCF 2.1)
+        "notes" | "add_note" | "resolve_note" | "delete_note" => return crate::notes::op(&session.path, op, &v),
         "share" => {
             session.api = true;
             session.auto = false;
@@ -307,6 +310,10 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
         Doc::Cad(doc) => crate::api::dispatch(request, session_id, doc),
         Doc::Ifc(doc) => doc.dispatch(request, session_id),
     }?;
+    // C19: findings as notes
+    if matches!(op, "model_check" | "mep_check") && v.get("as_notes").and_then(|x| x.as_bool()) == Some(true) {
+        out["notes_added"] = json!(crate::notes::from_findings(&session.path, &out, op)?);
+    }
     if op == "summary" {
         // C18.5: the file under the model, which the document itself does not know
         let name = std::path::Path::new(&session.path).file_name().map(|n| n.to_string_lossy().into_owned());
@@ -351,7 +358,7 @@ pub const API_OPS: &[&str] = &[
     // Stage C12: the port nearest to a touch
     "port_at",
     // Stage C18.5: the model in short; stage C16: the check of the model; stage C17: where runs pass walls and slabs
-    "summary", "model_check", "penetrations", "penetration_table", "spaces_detect", "quick_report",
+    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "wall_sheets", "notes", "add_note", "resolve_note", "delete_note", "spaces_detect", "quick_report", "standard_sets",
 ];
 
 /// C18.7: the ops that change a model, a file or the set of models; every other op only reads. A read-only token
@@ -359,13 +366,13 @@ pub const API_OPS: &[&str] = &[
 /// global ops of `call_inner` (the test `every_op_is_read_or_write` checks it).
 pub const WRITE_OPS: &[&str] = &[
     "edit", "edit_batch", "undo", "redo", "apply_texts", "save", "save_as_dxf", "save_as_dwg", "add", "share",
-    "new_ifc", "new_dxf", "palette_add",
+    "new_ifc", "new_dxf", "palette_add", "add_note", "resolve_note", "delete_note",
 ];
 
 /// The ops of the global entry that need no session (besides [`API_OPS`]).
 pub const GLOBAL_OPS: &[&str] = &[
     "show", "show_pending", "show_take", "ui_state", "measure_points", "palette", "classes", "guide", "new_ifc",
-    "health", "sessions", "new_dxf", "open", "close", "close_all", "palette_add",
+    "health", "sessions", "new_dxf", "open", "close", "close_all", "palette_add", "run_directions",
 ];
 
 /// `read` or `write` (C18.7).
@@ -432,6 +439,8 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
         "measure_points" => crate::snap::measure_points(&v),
         // What can be made (C10): the ready elements and the IFC classes; no file and no session needed.
         "palette" => crate::ifc_doc::ifc_palette::op_palette(&v),
+        // C12.8: the direction of the next piece of a run for a touch: arithmetic on the palette, no session needed
+        "run_directions" => crate::ifc_doc::ifc_mep::op_run_directions(&v),
         "classes" => crate::ifc_doc::ifc_palette::op_classes(&v),
         // C13.3: the ready elements of the person's own file join the palette (`palette.user.json`)
         "palette_add" => {
