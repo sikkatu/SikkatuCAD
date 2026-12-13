@@ -260,6 +260,48 @@ pub fn render(scene: &RenderScene, styles: &[Style], cam: &Camera, opt: &RenderO
                         if opt.section.is_none() {
                             continue; // inside of a solid: never visible from outside
                         }
+                        // C14.2: the layers of a wall as bands. The visible back face is moved along the rays of
+                        // the eye onto the cut plane (a map of the plane: lines stay lines), where the bands are cut out
+                        // of it and painted each in its colour.
+                        if let (Some(bd), Some(sec)) = (&d.bands, &opt.section) {
+                            let mut flat: Vec<V3> = Vec::new();
+                            clip_poly(&[a, b, c], |p| sec.depth(p), &mut cut);
+                            for p in cut.iter() {
+                                let v = proj.view_dir(*p);
+                                let (d0, d1) = (sec.depth(*p), sec.depth([p[0] + v[0], p[1] + v[1], p[2] + v[2]]));
+                                let t = if (d1 - d0).abs() > 1e-12 { -d0 / (d1 - d0) } else { 0.0 };
+                                flat.push([p[0] + v[0] * t, p[1] + v[1] * t, p[2] + v[2] * t]);
+                            }
+                            if flat.len() < 3 {
+                                continue;
+                            }
+                            let s_of = |p: V3| p[0] * bd.normal[0] + p[1] * bd.normal[1] + p[2] * bd.normal[2];
+                            let mut band = Vec::new();
+                            let mut part = Vec::new();
+                            for (k, colour) in bd.rgb.iter().enumerate() {
+                                let (e0, e1) = (bd.edges[k], bd.edges[k + 1]);
+                                clip_poly(&flat, |p| s_of(p) - e0, &mut band);
+                                if band.len() < 3 {
+                                    continue;
+                                }
+                                clip_poly(&band, |p| e1 - s_of(p), &mut part);
+                                if part.len() < 3 {
+                                    continue;
+                                }
+                                cam_poly.clear();
+                                cam_poly.extend(part.iter().map(|p| proj.to_cam(*p)));
+                                clip_poly(&cam_poly, |q| q[2] - near, &mut near_poly);
+                                if near_poly.len() < 3 {
+                                    continue;
+                                }
+                                let sc: Vec<(f64, f64, f64)> = near_poly.iter().map(|q| proj.to_screen(*q)).collect();
+                                let paint = Paint { rgb: *colour, alpha: st.alpha, id, normal: cap_normal };
+                                for j in 1..sc.len() - 1 {
+                                    t.triangle([sc[0], sc[j], sc[j + 1]], &paint);
+                                }
+                            }
+                            continue;
+                        }
                         (st.cap.unwrap_or(opt.cap_rgb), cap_normal)
                     } else {
                         let nf = if front { n } else { [-n[0], -n[1], -n[2]] };
@@ -471,6 +513,27 @@ mod tests {
         let fa = render(&a, &styles(1, [90, 160, 90]), &cam, &o);
         let fb = render(&b, &styles(1, [90, 160, 90]), &cam, &o);
         assert_eq!(fa.canvas.rgb, fb.canvas.rgb, "same picture either way");
+    }
+
+    #[test]
+    fn the_layers_of_a_wall_are_bands_of_its_cut() {
+        // a wall 0.4 thick along x: 0.1 of yellow from y = 0, then 0.3 of grey
+        let mut w = cube([0.0, 0.0, 0.0], [6.0, 0.4, 2.5], false);
+        w.bands = Some(crate::render_scene::Bands { normal: [0.0, 1.0, 0.0], edges: vec![-1e-4, 0.1, 0.4 + 1e-4], rgb: vec![[240, 210, 90], [150, 150, 150]] });
+        let s = scene_of(vec![w]);
+        let cam = Camera::preset("top", &s.bbox, 1.0).unwrap();
+        let mut o = RenderOpt::new(200, 200);
+        o.outlines = false;
+        o.section = Some(Section { axis: 2, at: 1.2, keep_below: true });
+        let f = render(&s, &styles(1, [230, 230, 200]), &cam, &o);
+        let p = Projector::new(&cam, 200, 200);
+        let at = |y: f64| {
+            let (px, py) = p.pixel_of([3.0, y, 1.2]).unwrap();
+            let i = (py as usize * 200 + px as usize) * 3;
+            [f.canvas.rgb[i], f.canvas.rgb[i + 1], f.canvas.rgb[i + 2]]
+        };
+        assert_eq!(at(0.05), [240, 210, 90], "the first layer");
+        assert_eq!(at(0.3), [150, 150, 150], "the second layer");
     }
 
     #[test]

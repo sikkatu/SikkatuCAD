@@ -531,15 +531,19 @@ The target of `edit` must be an element the `scene` or `find` shows; another han
   above. Reply: `storey`, `elevation`, `copied`, `connections`.
 * Stairs. The `stair` preset `{start, end | rotation, width?, height?, layout?: straight | l | u, turn?: left | right,
   risers?, going?, norms?: th | ru, max_length?, max_width?}` lays out equal risers for the storey height: as many as
-  the norms' `max_riser` needs, the going from `2r + g = 0.63` but not less than `target_going`, `min_going` and the
-  slope; the norms and their sources are in the palette (`stair_norms`). `stair_fit` on a stair takes the same
+  the fewest risers no higher than the norms' `max_riser` for which a going meets `min_going`, the slope and the step
+  rule `2r + g` = 0.60..0.64 m (0.63 aimed at, rounded up to 5 mm); the norms and their sources are in the palette (`stair_norms`). `stair_fit` on a stair takes the same
   parameters (a stair that does not fit: `stair_does_not_fit`, `details.alternatives`: layout, risers, going, plan,
   `breaks`, `params`). `stair_measure {target, norms?}`: `risers`, `treads`, `riser_heights`, `riser_spread`,
   `going`, `walking_line`, `width`, `landings`, `plan`, `headroom` (`least`, `at`, `under`: up to the first slab,
   beam, stair, duct, roof or covering, through openings), `arrival` (`free`, `blocked_by`, `storey_above`,
   `slab_opening`), and `not_met` against the norms or `targets_not_set`. The numbers are kept in `SKT_Stair`
   (and `Pset_StairCommon`). A stair arriving at a storey cuts the slab there (`IfcOpeningElement`, `SKT_Auto.Source =
-  stair`), by its plan plus `opening_gap`; made again when it moves or is fitted, gone with it.
+  stair`), as wide as the stair and as long as the headroom of its norms needs over the nosings (without norms: its
+  whole plan); made again when it moves or is fitted, gone with it.
+* Sections: the cut of a wall of SikkatuCAD whose layers add up to its thickness shows its layers as bands in the
+  colour of their kind of material (`view {section}`): structure grey, brick red, timber brown, insulation yellow,
+  membrane blue, air and ventilated gaps white, finishes light.
 * `model_check` codes: `space_not_closed` (a free wall end 0.25–1.5 m short of another wall: the width in `msg`),
   `stair_headroom` (error), `stair_arrival_blocked` (error).
 * `build {payload, replace?}` (no target): the whole model in one request — `storeys`, `walls` (`id`), `openings`
@@ -547,9 +551,11 @@ The target of `edit` must be an element the `scene` or `find` shows; another han
   `elements`, `runs` (presets; `host`, `wall` by wall id). Built by the ordinary actions in one step; an item that
   fails is taken back alone. Reply: `written` (by class), `defaults`, `corrected`, `warnings`, `defects` (`item`,
   `index`, `reason`, `msg`), `checks` (`model_check`, `mep_check` counts). Built elements carry `SKT_Auto.Source =
-  build` (`BuildId`); `replace: true` deletes the earlier build first.
+  build` (`BuildId`); `replace: true` deletes the earlier build first. A large payload is a JSON file of the API
+  directory (uploaded like any file): `params: {payload_file: "house.json"}`.
 * Notes (BCF 2.1, `NAME.bcf` beside the model file): `notes {status?}`, `add_note {text, title?, author?, guids?,
-  camera?: {position, direction, up, fov}}`, `resolve_note {guid}`, `delete_note {guid}`; `model_check` and
+  camera?: {position, direction, up, fov}, snapshot?}` (`snapshot: true`: a PNG of the note's view with its elements
+  lit up, `snapshot.png` of the topic), `resolve_note {guid}`, `delete_note {guid}`; `model_check` and
   `mep_check` with `as_notes: true` turn findings into notes (`notes_added`). A model without a file has no notes
   (`bad_args`). The passport of a save names the notes resolved in the session (`notes_closed`).
 

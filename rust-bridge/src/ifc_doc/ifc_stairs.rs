@@ -14,14 +14,15 @@
 //!    duct and where it is least, whether the arrival in front of the top step is free and whether the slab above
 //!    has an opening over the flight. The numbers are checked against the norms (`norms`: `th`, `ru` or the preset the
 //!    stair was fitted to; the presets and their sources are in the palette, `stair_norms`); without norms:
-//!    `targets_not_set`.
+//!    `targets_not_set`. The going follows the step rule `2r + g` = 600..640 mm (630 aimed at).
 //!  - action `stair_fit {layout?, turn?, risers?, going?, width?, height?, norms?, max_length?, max_width?}` on a
 //!    stair: equal risers for the storey height and the norms, the layout asked; one that does not fit in
 //!    `max_length` x `max_width` is refused (`stair_does_not_fit`) with alternatives, each saying what changes and
 //!    which norms it breaks. The reply carries the new `stair_measure`.
 //!  - A stair that arrives on the storey above cuts the slab there: a derived `IfcOpeningElement`
-//!    (`SKT_Auto.Source = stair`) by the plan of the flights plus `opening_gap`, made again when the stair moves or is
-//!    fitted, gone when the stair goes. A stair with no storey above (a porch) cuts nothing.
+//!    (`SKT_Auto.Source = stair`) as wide as the stair and as long as the headroom of its norms needs over the nosings
+//!    (without norms: the whole plan), made again when the stair moves or is fitted, gone when the stair goes. A stair
+//!    with no storey above (a porch) cuts nothing.
 
 use ifc::{AuthorOp, EntityId, Model, Schema};
 use serde_json::{json, Value as J};
@@ -152,24 +153,47 @@ struct Ask {
     walking: f64,
 }
 
-/// The number of risers and the going for a height under the norms (or the request).
+/// The number of risers and the going for a height under the norms (or the request): the fewest risers no higher than
+/// `max_riser` for which a going meets `min_going`, the slope and the step rule (`2r + g` within `step_rule`, the
+/// going nearest to `step_target`, rounded up to 5 mm). Without norms: the step rule alone, risers up to 0.18 m.
 fn choose(a: &Ask, t: Option<&J>) -> (usize, f64) {
     let max_r = t.and_then(|t| tget(t, "max_riser")).unwrap_or(0.18);
     let min_n = t.and_then(|t| t.get("min_risers").and_then(|x| x.as_u64())).unwrap_or(2) as usize;
-    let n = a.risers.unwrap_or_else(|| ((a.height / max_r - 1e-9).ceil() as usize).max(min_n).max(2));
-    let r = a.height / n as f64;
-    let g = a.going.unwrap_or_else(|| {
-        // the comfortable step 2r + g = 0.63, not less than the least going and the target, and the slope kept
-        let mut g = (0.63 - 2.0 * r).max(t.and_then(|t| tget(t, "target_going")).unwrap_or(0.28));
+    let rule = &rules()["step_rule"];
+    let (lo, hi) = (rule[0].as_f64().unwrap_or(0.60), rule[1].as_f64().unwrap_or(0.64));
+    let aim = rules()["step_target"].as_f64().unwrap_or(0.63);
+    let up5 = |g: f64| ((g * 200.0) - 1e-9).ceil() / 200.0;
+    let going_for = |r: f64| -> Option<f64> {
+        let mut g_lo = lo - 2.0 * r;
         if let Some(mg) = t.and_then(|t| tget(t, "min_going")) {
-            g = g.max(mg);
+            g_lo = g_lo.max(mg);
         }
         if let Some(sl) = t.and_then(|t| tget(t, "max_slope")) {
-            g = g.max(r / sl);
+            g_lo = g_lo.max(r / sl);
         }
-        ((g * 200.0) - 1e-9).ceil() / 200.0
-    });
-    (n, g)
+        let g_hi = hi - 2.0 * r;
+        let g = up5((aim - 2.0 * r).max(g_lo));
+        if g <= g_hi + 1e-9 {
+            Some(g)
+        } else if up5(g_lo) <= g_hi + 1e-9 {
+            Some(up5(g_lo))
+        } else {
+            None
+        }
+    };
+    if let Some(n) = a.risers {
+        let r = a.height / n as f64;
+        return (n, a.going.or_else(|| going_for(r)).unwrap_or_else(|| up5((aim - 2.0 * r).max(0.22))));
+    }
+    let first = ((a.height / max_r - 1e-9).ceil() as usize).max(min_n).max(2);
+    for n in first..=60 {
+        let r = a.height / n as f64;
+        if let Some(g) = a.going.or_else(|| going_for(r)) {
+            return (n, g);
+        }
+    }
+    let r = a.height / first as f64;
+    (first, a.going.unwrap_or_else(|| up5((aim - 2.0 * r).max(0.22))))
 }
 
 /// The norms a plan breaks: (key, value, limit).
@@ -226,7 +250,7 @@ fn ask_of(m: &Model, schema: &Schema, p: &J, old: Option<EntityId>, storey: Opti
     if risers.is_some_and(|n| !(2..=60).contains(&n)) {
         return Err(Refusal::bad("param_out_of_range", "\"risers\" is 2..60").param("risers").into());
     }
-    let walking = num(p, "walking_line")?.unwrap_or_else(|| rules()["walking_line"].as_f64().unwrap_or(0.5));
+    let walking = num(p, "walking_line")?.unwrap_or_else(|| rules()["walking_line"].as_f64().unwrap_or(0.305));
     Ok(Ask { layout, turn, risers, going: num(p, "going")?, width, height, norms: norms_name, walking })
 }
 
@@ -424,7 +448,7 @@ fn plan_of(m: &Model, schema: &Schema, id: EntityId) -> Option<Plan> {
     let h = r("Height")?;
     let layout = prop_text(m, schema, id, STAIR_SET, "Layout").unwrap_or_else(|| "straight".into());
     let turn = if prop_text(m, schema, id, STAIR_SET, "Turn").as_deref() == Some("right") { -1.0 } else { 1.0 };
-    Some(lay_out(&layout, turn, n.max(2), h, r("TreadLength")?, r("Width")?, r("WalkingLineOffset").unwrap_or(0.5)))
+    Some(lay_out(&layout, turn, n.max(2), h, r("TreadLength")?, r("Width")?, r("WalkingLineOffset").unwrap_or(0.305)))
 }
 
 /// The obstacles over a stair: slabs, beams, other stairs and their flights, ducts, roofs; each with the boxes of its
@@ -465,6 +489,10 @@ fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -
     let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
     let world = ifc::product_world_transform(m, &units, id).map_err(|e| err("model_broken", format!("placement: {e}")))?;
     let obs = obstacles(m, schema, id);
+    let t = norms_name.map(str::to_string).or_else(|| prop_text(m, schema, id, STAIR_SET, "Norms"));
+    let targets = t.as_deref().and_then(norms);
+    // the slab of the storey above is "over the flight" where it leaves less headroom than the norms (or 2 m)
+    let need = targets.and_then(|tg| tget(tg, "min_headroom")).unwrap_or(2.0);
     // the headroom over each nosing
     let mut least: Option<(f64, V3, Option<String>)> = None;
     let mut slab_over_flight = false;
@@ -484,7 +512,7 @@ fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -
         }
         if let Some((d, by)) = hit {
             // a slab right at the level of the storey above, over the flight: no opening there
-            if is_a(m, schema, by, "IfcSlab") && (w[2] + d - (world.origin[2] + upper)).abs() < 0.4 && n[2] < upper - 1.0 {
+            if is_a(m, schema, by, "IfcSlab") && (w[2] + d - (world.origin[2] + upper)).abs() < 0.4 && d < need - 1e-9 {
                 slab_over_flight = true;
             }
             if least.as_ref().is_none_or(|l| d < l.0) {
@@ -516,8 +544,6 @@ fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -
         }
     }
     let has_upper = upper_storey(m, id, world.origin[2] + upper).is_some();
-    let t = norms_name.map(str::to_string).or_else(|| prop_text(m, schema, id, STAIR_SET, "Norms"));
-    let targets = t.as_deref().and_then(norms);
     let r4 = |x: f64| (x * 10000.0).round() / 10000.0;
     let mut out = json!({
         "guid": guid(m, schema, id),
@@ -591,9 +617,50 @@ fn remake_openings(m: &mut Model, schema: &'static Schema, stair: EntityId, t: &
     if upper_storey(m, stair, top).is_none() {
         return Ok(());
     }
-    let gap = rules()["opening_gap"].as_f64().unwrap_or(0.05);
-    let [x0, x1, y0, y1] = p.plan;
-    let (lx, ly) = (x1 - x0 + 2.0 * gap, y1 - y0 + 2.0 * gap);
+    // as long as the headroom of the norms needs: every tread whose nosing is nearer than the headroom to the underside
+    // of the slab (and the arrival) is under the opening; without norms, the whole plan of the stair
+    let min_head = prop_text(m, schema, stair, STAIR_SET, "Norms").as_deref().and_then(norms).and_then(|t| tget(t, "min_headroom"));
+    let slab_under = bodies(m, &super::ifc_penetration::ids_of(m, schema, "IfcSlab"), false)
+        .into_iter()
+        .filter(|b| b.lo[2] < top + 0.05 && b.hi[2] > top - 0.6)
+        .map(|b| b.lo[2])
+        .fold(f64::INFINITY, f64::min);
+    let [mut x0, mut x1, mut y0, mut y1] = p.plan;
+    if let (Some(h), true) = (min_head, slab_under.is_finite()) {
+        let zb = slab_under - world.origin[2];
+        let (a, d) = p.arrival;
+        let mut pts: Vec<[f64; 2]> = vec![[a[0], a[1]]];
+        let half = p.width / 2.0;
+        for (i, n) in p.nosings.iter().enumerate() {
+            if zb - n[2] < h {
+                // the tread from this nosing up to the next one, the whole width
+                let next = p.nosings.get(i + 1).copied().unwrap_or(a);
+                let along = [next[0] - n[0], next[1] - n[1]];
+                let l = (along[0] * along[0] + along[1] * along[1]).sqrt().max(1e-9);
+                let side = [-along[1] / l * half, along[0] / l * half];
+                // the walking line is off the middle in a turning stair: from the middle of the flight
+                let mid = [n[0], n[1]];
+                for q in [mid, [next[0], next[1]]] {
+                    pts.push([q[0] + side[0] * 2.0, q[1] + side[1] * 2.0]);
+                    pts.push([q[0] - side[0] * 2.0, q[1] - side[1] * 2.0]);
+                }
+            }
+        }
+        let _ = d;
+        if pts.len() > 1 {
+            let clamp = |v: f64, a: f64, b: f64| v.max(a).min(b);
+            let (px0, px1) = (pts.iter().map(|q| q[0]).fold(f64::INFINITY, f64::min), pts.iter().map(|q| q[0]).fold(f64::NEG_INFINITY, f64::max));
+            let (py0, py1) = (pts.iter().map(|q| q[1]).fold(f64::INFINITY, f64::min), pts.iter().map(|q| q[1]).fold(f64::NEG_INFINITY, f64::max));
+            let (nx0, nx1, ny0, ny1) = (clamp(px0, x0, x1), clamp(px1, x0, x1), clamp(py0, y0, y1), clamp(py1, y0, y1));
+            if nx1 - nx0 > 0.05 && ny1 - ny0 > 0.05 {
+                x0 = nx0;
+                x1 = nx1;
+                y0 = ny0;
+                y1 = ny1;
+            }
+        }
+    }
+    let (lx, ly) = (x1 - x0, y1 - y0);
     let centre = apply_pt(&world, [(x0 + x1) / 2.0, (y0 + y1) / 2.0, 0.0]);
     let xdir = [world.basis[0][0], world.basis[0][1], 0.0];
     // the slabs at the level above whose plan meets the stair's

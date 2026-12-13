@@ -83,4 +83,5 @@
     <string name="ifc_stair_arrival_bad">The arrival is taken or the slab above is not cut</string>
     <string name="ifc_stair_no_norms">No norms chosen: nothing checked</string>
     <string name="ifc_stair_norms_met">All the norms are met</string>
+    <string name="ifc_f_note_snapshot">Picture of the view</string>
 </resources>
