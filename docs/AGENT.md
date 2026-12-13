@@ -19,8 +19,16 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * Do not build these by hand with `set_attr`, `set_prop` or `add_element`: the actions write placements, types,
   ports, connections and systems the way other programs read them.
 * Lengths are metres (or a text with its unit: `"1800 мм"`, `"1,8 m"`), angles degrees.
-* Openings for pipes and ducts through walls and slabs: `add_penetrations {clearance}`; they follow the run when it
-  moves. `penetration_table` (`format: "csv"`) is the list for the factory.
+* Walls join by themselves: draw each wall from end to end (`justify` says which line you drew: `axis`, `left` or
+  `right` face) and give `type` (a wall type of the palette, a starting point) or `layers` (any materials, thicknesses
+  in metres) when the build-up is known; change it later with `set_wall_layers`. Cut a wall with `split_wall`, not by
+  deleting it and drawing two.
+* Rooms: `spaces_detect {storey}` reads them from the walls; `add_spaces {storey}` makes them as spaces, which follow
+  the walls afterwards. Where rooms are open to each other without a wall, `add_boundary` first. `quick_report {guid}`
+  gives the numbers of one wall, room, slab or run.
+* Openings for pipes and ducts through walls and slabs: `add_penetrations` (the gap of each system comes from the
+  palette; `merge: true` joins openings closer than twice the larger); they follow the run when it moves.
+  `penetration_table` (`format: "csv"`) is the list for the factory, in the columns of SIKKATU.
 
 ## 3. Before and after an edit
 
@@ -32,7 +40,8 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * Give every edit a `request_id` and repeat the same request with it after a lost connection: it is not done twice.
 * An edit that would leave no element or no storey is refused (`model_wipe`); start again with `new_ifc` instead.
 * After the edits: `validate` (structure), `mep_check` (networks), `model_check` (walls, openings, overlaps, runs
-  through walls without an opening), then
+  through walls without an opening, openings for runs near doors and ends, layers, rooms without a slab, an
+  entrance, rooms that cannot be reached, blocked doors), then
   `{"op":"save","session":N,"file":"NAME.edited.ifc","passport":true}`.
 
 ## 4. The answer to the person

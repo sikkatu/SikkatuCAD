@@ -222,7 +222,9 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `find` | `selector`, `limit` (default 1000) | `{total, returned, items:[{guid, class, name, ...}]}` | yes | no |
 | `summary` | | C18.5, where an agent starts: `storeys:[{guid, name, elevation_m, elements, classes:{IfcWall: n, ...}}]`, `outside_storeys`, `systems:[{guid, name, predefined_type, elements}]`, `mep_check` and `model_check` (`errors`, `warnings`, `counts` by code), `file: {name, bytes, rev, unsaved}`. Then `find` and `get`. A drawing answers what `info` answers | yes | yes |
 | `penetrations` | `system?`, `storey?` (GlobalId or name) | C17.1: `{total, without_opening, penetrations:[{segment, host, host_class, host_name, storey, at, dir, depth, angle, size:{shape, diameter \| width, height}, systems, opening}]}`: every passage of a segment of a pipe, duct or cable carrier through the body of a wall or a slab; `at` is the middle of the passage on the axis, `depth` its length, `angle` the angle to the normal of the host (0 = straight through), `opening` the opening that is there already (or null) | yes | no |
-| `penetration_table` | `system?`, `storey?`, `format?` (`json`, `csv`) | C17.4: one row per opening for a run: `opening`, `host`, `host_name`, `host_class`, `storey`; in a wall `side: left`, `along` (from the start of its axis) and `height` (from its bottom), seen from its left face; in a slab `x`, `y` of the storey; `size` of the opening; `systems`; `segments` with their sizes. `csv` gives the same rows as `text` (`;` between cells) | yes | no |
+| `penetration_table` | `system?`, `storey?`, `format?` (`json`, `csv`) | C17.4: one row per opening for a run, in the columns of `mep_openings.csv` of SIKKATU, whole millimetres: `id` (the opening), `wall` (the host, a wall or a slab), `level`, `kind` (`sewer`, `condensate`, `water`, `refrig`, `vent_out`, `vent_in`, `cable`, `riser` for a pipe through a slab), `device` (the segments), `shape` (`circle`, `rect`), `w_mm`, `h_mm`, `d_mm`; in a wall `offset_mm` (from the start of its line) and `axis_z_mm` (from the floor of its storey), in a slab `x_mm`, `y_mm` (from the origin of the storey); `z_mm`, `depth_mm`, `slope_deg` (through a wall: the slope of the run from the horizontal; through a slab: from the vertical), `sleeve`, `source`; in JSON also `host_class`, `host_name`, `systems`, `segments` with their sizes. Rows by host, then by `offset_mm`. `csv` gives the 18 columns as `text` (`,` between cells) | yes | no |
+| `spaces_detect` | `storey` (GlobalId or name) | C14.4: the rooms the walls of the storey enclose: `{storey, total, spaces, derived, rooms:[{outline, holes, area, perimeter, height, height_from, volume, walls, label_at}]}`. The middle lines of the walls (and of the boundaries `add_boundary`) make a plane graph; its faces less the wall bodies are the rooms, in whole millimetres. `height` is from the top of the floor slab to the bottom of the slab above (`height_from: slab`), else to the top of the walls round it (`walls`); `label_at` the point inside farthest from the edges. `spaces` and `derived` count the `IfcSpace` of the storey and those made by `add_spaces` | yes | no |
+| `quick_report` | `guid` | C14.6, "Сведения": the numbers of one element. A wall: `length`, `thickness`, `height`, `area_gross`, `area_net` (less its openings), `volume`, `openings`, `justify`, `layers:[{material, thickness}]`; a room: `area`, `perimeter`, `height`, `volume`, `walls`; a slab: `area`, `perimeter`, `thickness`, `volume`; a segment or fitting of a run: `length`, `diameter`, `systems`, `run: {elements, length, length_by_class, open_ends}`. Always `guid`, `class`, `name`, `storey`, `kind`. The volume is that of the body's closed mesh | yes | no |
 | `bbox` | filters (below) | `{bbox:[x0,y0,z0,x1,y1,z1], size, center, count, unit, core_bbox?, far_elements?}` | yes | yes |
 | `pick` | the `view` parameters, `at:[x,y]`, `tolerance` (pixels, default 3, at most 20) | `{at, size, hit, near:[...]}`: the element under that pixel | yes | yes |
 
@@ -258,9 +260,9 @@ text with a vector font (DejaVu Sans, a subset); the size of a `TEXT` is its cap
 | `validate` | | structure problems of the model | yes | no |
 | `mesh_report` | `detail`: `"problems"` | how many products meshed, which failed, `bbox_m`, verdict | yes | no |
 | `units_report` | | the unit and the real size in metres, with a verdict | yes | yes |
-| `model_check` | `storey?`, `codes?` (a list) | C16: `{errors, warnings, info, counts, findings:[{code, severity, guids, msg, at, hint}], codes}` (below) | yes | no |
+| `model_check` | `storey?`, `codes?` (a list), `door_approach?` (metres, 0.9), `wheelchair?` | C16: `{errors, warnings, info, counts, findings:[{code, severity, guids, ids, msg, message, at, hint}], codes}` (below); `ids` and `message` are `guids` and `msg` again, by the names of the report of HarnessBIM | yes | no |
 
-`model_check` codes of this release (rooms, doors and stairs come with stages C14 and C15):
+`model_check` codes of this release (stairs come with stage C15):
 
 | code | severity | what | threshold |
 |---|---|---|---|
@@ -273,9 +275,17 @@ text with a vector font (DejaVu Sans, a subset); the size of a `TEXT` is its cap
 | `storey_empty` | info | a storey contains no element | |
 | `derived_orphan` | info | a derived element (`SKT_Auto`) names a source the model does not have | |
 | `run_through_host` | warning | a pipe, duct or cable carrier passes a wall or slab without an opening | |
+| `penetration_edge` | warning | an opening for a run is too near a door or window opening or the end of its wall | 300 mm (palette `openings.edge_distance`, the rule of SIKKATU) |
+| `penetration_spacing` | warning | two openings for runs in one host are too near each other, edge to edge | twice the larger of the two |
+| `wall_layers_mismatch` | warning | the layers of a wall add up to another thickness than its body | 2 mm |
+| `space_no_slab` | warning | a room (`IfcSpace`) has no slab under it; a model without any slab (of the networks alone) is not judged | 50 mm above to 600 mm below its floor |
+| `no_entrance` | warning | the lowest storey with rooms has no door between a room and the outside | |
+| `space_unreachable` | warning | a room cannot be reached through doors (or boundaries without a wall) from an entrance or a stair of its storey; a storey with neither is not judged | |
+| `door_blocked` | warning | furniture or equipment stands in front of a door, on either side, up to 1.5 m above its sill | `door_approach` deep (0.9 m), as wide as the door; `wheelchair: true`: 1.5 × 1.5 m on both sides (СП 59 asks 1.2 m on the side the door opens away from and 1.5 m on the side it opens to; the side is not told by every program, so both get 1.5) |
 
 Walls are judged by the box of their body (the long side in plan is the axis, the short one the thickness), so the
-walls of any program are judged alike. `edit` with `check: ["model_check"]` (or `check: true`) answers in
+walls of any program are judged alike. The rooms of `no_entrance` and `space_unreachable` are those `spaces_detect`
+finds, whether or not spaces were made. `edit` with `check: ["model_check"]` (or `check: true`) answers in
 `checks.model_check` the counts and only the findings the edit brought (`new`), with `dry_run` too.
 
 `units_report` verdicts: `ok`; `suspect_units` (IFC: the model is below 1 m on every axis or above 10 km on one;
@@ -349,7 +359,11 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `retype` | `type_guid` | gives the element another type (`IfcRelDefinesByType`) |
 | `assign_storey` | `storey_guid` | puts the element on another storey (`IfcRelContainedInSpatialStructure`); the placement is **not** changed |
 | `add_storey` | `name`, `elevation`, `building`? | a new `IfcBuildingStorey` (no `target`) |
-| `add_wall` | `start:[x,y]`, `end:[x,y]`, `thickness`, `height`, `z`?, `name`?, `storey`? | a straight wall in world coordinates (no `target`); `storey` is a GlobalId, default the first storey |
+| `add_wall` | `start:[x,y]`, `end:[x,y]`, `thickness` or `layers:[{material, thickness, ventilated?}]` or `type` (a wall type of `palette`, built-in or one's own), `height`, `justify`? (`axis`, `left`, `right`), `lang`? (`en`, `ru`, `zh`: the names of palette materials), `layers_name`?, `z`?, `name`?, `storey`? | stage C14: a straight wall in world coordinates (no `target`); `storey` is a GlobalId, default the first storey. The line drawn is its `Axis`; `justify` says whether it is the middle (default), the left face or the right face (seen from start to end). With `layers` or `type` the wall gets `IfcMaterialLayerSet` and `IfcMaterialLayerSetUsage` (layers from the right face to the left: for an outer wall drawn counter-clockwise round the house, from the outside in), its thickness their sum. A layer's `material` is an id of `palette.materials` (written under its name in `lang`) or any name of one's own (written as it is; one `IfcMaterial` per name in the model); `thickness` is metres (or a text with its unit, `"160 мм"`), above 0 and up to 2; `ventilated: true` (and every layer of a ventilated material such as `air_gap`) writes `IsVentilated`. An unknown type is `wall_type_unknown`. `SKT_Wall` keeps `Thickness`, `Height`, `Justify`, `Offset`. After every edit that makes, moves or deletes such walls the joins are made again in the same step: an end within 80 mm of another wall's end or line goes onto it, corners are mitred (nearly in line: a butt joint), an end on the middle of another wall stops at its face, `IfcRelConnectsPathElements` says which (`ATSTART`, `ATEND`, `ATPATH`); the reply has `joins`. Two walls crossing in their middles are not cut: the reply names them in `crossing:[{wall, at}]`. Walls of other programs are not rebuilt |
+| `set_wall_layers` | `layers` or `type` (as `add_wall`) or `thickness` (one thickness, no layers), `justify`?, `lang`? | `target` is a wall made by SikkatuCAD: its build-up changes, the drawn line stays. The old `IfcMaterialLayerSet` goes (a set shared with another wall stays with it), `SKT_Wall` gets the new `Thickness` and `Offset`, the body and the joins are made again in the same step, and the openings for runs through it are made again for the new thickness (`resized`, `penetrations_remade`). A wall of another program: `not_supported_for_format` |
+| `split_wall` | `at` (metres along the wall from its start, or a point `[x, y]`) | `target` is a wall made by SikkatuCAD: cut in two; the new half (its GlobalId is `guid`) keeps the height, thickness, line, layers and name, the doors and windows past the cut go with it (`openings_moved`), `lengths`. A cut through an opening is refused (`opening_at_split`) |
+| `add_boundary` | `start:[x,y]`, `end:[x,y]`, `storey`? | a line between rooms where there is no wall (an open kitchen): an `IfcVirtualElement` with an axis; rooms treat it as a wall of no thickness and `space_unreachable` as open |
+| `add_spaces` | `storey` (GlobalId or name), `adopt`?, `lang`? (`en`, `ru`, `zh`) | the rooms of `spaces_detect` as `IfcSpace` (parts of the storey), their bodies the outlines extruded to the height; derived (`SKT_Auto.Source = spaces`, `From` = the walls round them). `Name` is a number, `LongName` "Room N" ("Помещение N", "房间 N"). After an edit of the walls of the storey they are made again in the same step (`spaces_updated`): a room keeps its GlobalId and names when its outline matches the old one by 90 % (intersection over union) or when most of each lies in the other; rooms that became one take the GlobalId of the larger and are named in `merged:[{into, names}]`. Spaces of another program are left alone (`spaces_exist`); `adopt: true` takes over those whose outline matches a found room by 90 %, keeping their GlobalIds and names |
 | `add_slab` | `points:[[x,y],...]`, `thickness`, `z`?, `name`?, `storey`? | a slab over the outline (no `target`) |
 | `add_column` | `at:[x,y]`, `width`, `depth`, `height`, `z`?, `round`?, `name`?, `storey`? | a column; `round: true` makes a circle of diameter `width` (no `target`) |
 | `add_beam` | `start:[x,y,z]`, `end:[x,y,z]`, `width`, `depth`, `name`?, `storey`? | a beam between two points (no `target`) |
@@ -413,12 +427,20 @@ The target of `edit` must be an element the `scene` or `find` shows; another han
 
 ### Openings for runs (stage C17), kinds of door (C15.2), a palette of one's own (C13.3)
 
-* `add_penetrations` (no target) `{clearance, system?, storey?, shape?, merge?, merge_gap?}`: an `IfcOpeningElement`
+* `add_penetrations` (no target) `{clearance?, system?, storey?, shape?, merge?, merge_gap?}`: an `IfcOpeningElement`
   (`OPENING`) through `IfcRelVoidsElement` in every wall and slab that a segment passes without one. Its size is the
-  outer size of the segment plus twice `clearance` (metres; required while the palette has no `penetration_clearance`
-  for the system: `reason: clearance_not_set`), lengthened by the lean of a pipe that passes at an angle; round for a
-  round segment passing straight, a rectangle otherwise and for all with `shape: "rect"`. With `merge: true` the
-  openings of one host closer than `merge_gap` become one rectangle. Reply: `openings` (made), `penetrations`,
+  outer size of the segment plus twice `clearance` (metres; without it, the `penetration_clearance` of the segment's
+  system in the palette; a segment of no system there and no `clearance`: `reason: clearance_not_set`), lengthened by
+  the lean of a pipe that passes at an angle; round for a round segment passing straight, a rectangle otherwise and
+  for all with `shape: "rect"`. With `merge: true` the openings of one host closer than `merge_gap` (metres, or
+  `"2d"`: twice the larger of the two, the default) become one rectangle; the pipes of a refrigerant pair
+  (`bundle` in the palette) always share one when closer than 2d. Besides `SKT_Auto` the opening carries
+  `SKT_MepOpening`: `Kind` (as the table), `For` (the segments), `Sleeve` (by the palette), `Locked` (false). The
+  palette reply has `systems` (per system type: bend and tee angles, joint deflection, clearances, sleeve, the kind of
+  opening and the source of each number), `openings` (`edge_distance`, `spacing`), `materials` (`id`, `name` in `lang`,
+  `category`: `structure`, `insulation`, `finish`, `membrane`, `air`; `ventilated`; `user`) and `wall_types` (`id`,
+  `name`, `layers: [{material, name, thickness, ventilated}]`, `thickness`, `user`, `source`): starting points whose
+  thicknesses are meant to be changed. Reply: `openings` (made), `penetrations`,
   `had_opening`, `skipped` (`passage_too_flat`: the axis is within 12° of the face). The opening is derived:
   `SKT_Auto.Source = penetration`, `From` = the GlobalIds of its segments (and `Clearance`, `Shape`, the size). When
   one of those segments changes, the opening is made again in the same step (`penetrations_remade` in the reply);
@@ -433,7 +455,9 @@ The target of `edit` must be an element the `scene` or `find` shows; another han
   joins the built-in palette: its items go into the sections of the same `id` (new sections at the end), `palette`
   marks them `user: true` and `add_preset` takes their ids. Every item is held to the rules of the built-in ones
   (class, predefined type, system, ports, parts); a broken file is refused whole (`reason: palette_bad_file`,
-  `details.problems`). A new file replaces the one added before. The app keeps it as `palette.user.json`.
+  `details.problems`). A new file replaces the one added before. The app keeps it as `palette.user.json`. The file may
+  also carry `materials` and `wall_types` of one's own (in the format of the built-in ones; a file with only these is
+  taken): `palette` lists them with `user: true` and `add_wall {type}` takes their ids; the reply counts `wall_types`.
 
 ### Elements of any class, ports, systems, runs (stage C10)
 

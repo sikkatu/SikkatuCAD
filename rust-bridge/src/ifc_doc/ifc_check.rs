@@ -18,6 +18,15 @@
 //! | `storey_empty` | info | a storey contains no element |
 //! | `derived_orphan` | info | a derived element names a source the model does not have (decision 9) |
 //! | `run_through_host` | warning | a pipe, duct or cable carrier passes a wall or slab without an opening (C17) |
+//! | `penetration_edge` | warning | an opening for a run is nearer than 300 mm to a door or window opening or to the end of its wall (the rule of SIKKATU; the palette `openings.edge_distance`) |
+//! | `penetration_spacing` | warning | two openings for runs in one wall or slab are nearer than twice the larger of them, edge to edge (the same rule) |
+//! | `wall_layers_mismatch` | warning | the layers of a wall add up to another thickness than its body (more than 2 mm) |
+//! | `space_no_slab` | warning | a room (`IfcSpace`) has no slab under it at its floor (a model without any slab, of the networks alone, is not judged) |
+//! | `no_entrance` | warning | the lowest storey with rooms has no door between a room and the outside |
+//! | `space_unreachable` | warning | a room of a storey cannot be reached through doors (or boundaries without a wall) from an entrance or a stair |
+//! | `door_blocked` | warning | furniture or equipment stands in front of a door: `door_approach` metres deep (0.9 by default), as wide as the door; `wheelchair: true` — 1.5 deep and 1.5 wide on both sides (СП 59: 1.2 on the side the door opens away from, 1.5 on the side it opens to; the side is not told by every program, so both get 1.5) |
+//!
+//! Rooms for the last three are the ones `spaces_detect` finds from the walls (whether or not spaces were made).
 //!
 //! A wall is judged by the box of its body: the long side in plan is its axis, the short one its thickness, so walls
 //! of any program are judged alike. Overlaps of elements are judged by their turned boxes.
@@ -43,6 +52,13 @@ pub(super) const CODES: &[(&str, &str)] = &[
     ("storey_empty", "info"),
     ("derived_orphan", "info"),
     ("run_through_host", "warning"),
+    ("penetration_edge", "warning"),
+    ("penetration_spacing", "warning"),
+    ("wall_layers_mismatch", "warning"),
+    ("space_no_slab", "warning"),
+    ("no_entrance", "warning"),
+    ("space_unreachable", "warning"),
+    ("door_blocked", "warning"),
 ];
 
 const MAX_FINDINGS: usize = 500;
@@ -57,24 +73,28 @@ const JOIN_TOL: f64 = 0.08;
 const OVERLAP_DEPTH: f64 = 0.01;
 const SAME_BODY: f64 = 0.001;
 
-struct Findings {
+pub(super) struct Findings {
     list: Vec<J>,
     counts: HashMap<&'static str, usize>,
 }
 
 impl Findings {
-    fn add(&mut self, code: &'static str, guids: Vec<Option<String>>, msg: String, at: Option<V3>, hint: &str) {
+    pub(super) fn add(&mut self, code: &'static str, guids: Vec<Option<String>>, msg: String, at: Option<V3>, hint: &str) {
         *self.counts.entry(code).or_default() += 1;
         if self.list.len() >= MAX_FINDINGS {
             return;
         }
         let severity = CODES.iter().find(|c| c.0 == code).map(|c| c.1).unwrap_or("info");
         let r = |x: f64| (x * 1e4).round() / 1e4;
+        let guids: Vec<String> = guids.into_iter().flatten().collect();
+        // `message` and `ids`: the same as `msg` and `guids`, by the names of the report of HarnessBIM
         self.list.push(json!({
             "code": code,
             "severity": severity,
-            "guids": guids.into_iter().flatten().collect::<Vec<_>>(),
+            "guids": guids,
+            "ids": guids,
             "msg": msg,
+            "message": msg,
             "at": at.map(|p| json!([r(p[0]), r(p[1]), r(p[2])])),
             "hint": hint,
         }));
@@ -461,6 +481,8 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J) -> Result<J, Api
             );
         }
     }
+
+    super::ifc_check_rooms::run(&mut f, m, schema, v, &want, &on_storey, storey.as_deref())?;
 
     let total = |sev: &str| CODES.iter().filter(|c| c.1 == sev).map(|c| f.counts.get(c.0).copied().unwrap_or(0)).sum::<usize>();
     let shown = f.list.len();

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stage C14: walls that join, layers, rooms from walls, details of an element. -->
+<resources>
+    <string name="ifc_spaces">Помещения</string>
+    <string name="tip_ifc_spaces">Помещения по стенам этажа: площадь, периметр, высота; пересчитываются при правке стен</string>
+    <string name="ifc_spaces_made">Помещений: %1$d</string>
+    <string name="ifc_spaces_adopt">На этаже уже есть помещения из другой программы. Принять те, что совпадают со стенами?</string>
+    <string name="ifc_spaces_adopt_ok">Принять</string>
+    <string name="ifc_quick_report">Сведения</string>
+    <string name="tip_ifc_quick_report">Числа выбранной стены, помещения, плиты или трассы: длина, площадь, объём, слои</string>
+    <string name="ifc_split_wall">Разрезать стену</string>
+    <string name="tip_ifc_split_wall">Разрезать выбранную стену на две; двери и окна остаются на местах</string>
+    <string name="ifc_f_split_at">Место разреза, м от начала</string>
+    <string name="ifc_boundary">Граница помещения</string>
+    <string name="tip_ifc_boundary">Линия между помещениями там, где нет стены (кухня-гостиная)</string>
+    <string name="ifc_f_wall_type">Тип стены</string>
+    <string name="ifc_wall_type_none">По толщине</string>
+    <string name="ifc_f_justify">Линия построения</string>
+    <string name="ifc_justify_axis">по оси</string>
+    <string name="ifc_justify_left">по левой грани</string>
+    <string name="ifc_justify_right">по правой грани</string>
+    <string name="ifc_f_door_approach">Свободно перед дверями, м</string>
+    <string name="ifc_f_wheelchair">Для кресла-коляски (1,5 × 1,5 м)</string>
+    <string name="q_length">Длина</string>
+    <string name="q_thickness">Толщина</string>
+    <string name="q_height">Высота</string>
+    <string name="q_area_gross">Площадь стороны</string>
+    <string name="q_area_net">Площадь стороны за вычетом проёмов</string>
+    <string name="q_area">Площадь</string>
+    <string name="q_perimeter">Периметр</string>
+    <string name="q_volume">Объём</string>
+    <string name="q_openings">Проёмов</string>
+    <string name="q_layers">Слои</string>
+    <string name="q_diameter">Размер</string>
+    <string name="q_systems">Системы</string>
+    <string name="q_run">Трасса: элементов %1$d, %2$s м</string>
+    <string name="q_walls">Стен вокруг</string>
+    <string name="ifc_wall_layers">Слои стены</string>
+    <string name="tip_ifc_wall_layers">Изменить конструкцию выбранной стены: материалы и толщины в мм; углы и проёмы перестраиваются</string>
+    <string name="ifc_layers_custom">Свои слои</string>
+    <string name="ifc_layers_hint">Первый слой — справа от линии стены (снаружи, если дом обходить против часовой стрелки). Толщины в мм; материал можно вписать любой.</string>
+    <string name="ifc_layer_material">Материал</string>
+    <string name="ifc_layer_mm">мм</string>
+    <string name="ifc_layer_add">+ Слой</string>
+    <string name="ifc_layer_remove">Убрать слой</string>
+    <string name="ifc_layers_total">Всего: %1$s мм</string>
+    <string name="ifc_layers_save">Сохранить как свой тип стены</string>
+    <string name="ifc_layers_save_name">Название типа</string>
+    <string name="ifc_layers_saved">Тип стены сохранён: %1$s</string>
+    <string name="ifc_layers_bad">Слой %1$d: %2$s</string>
+    <string name="ifc_layer_need_material">нужен материал</string>
+    <string name="ifc_layer_need_mm">нужна толщина больше 0 и не больше 2000 мм</string>
+    <string name="ifc_layers_empty">Добавьте хотя бы один слой</string>
+</resources>

@@ -188,45 +188,48 @@ fn a_run_through_a_wall_wants_an_opening_and_gets_one() {
     assert_eq!(one["size"]["shape"], "round");
     let d = one["size"]["diameter"].as_f64().unwrap();
 
-    // no clearance: said, not guessed
-    let (_, v) = ask(&json!({"op":"edit","session":s,"action":"add_penetrations","params":{}}));
-    assert_eq!(v["error"]["reason"], "clearance_not_set", "{v}");
-
-    let made = edit(s, "add_penetrations", None, json!({"clearance":0.02}));
+    // no clearance given: the one of its system in the palette (hot water: 20 mm on each side)
+    let made = edit(s, "add_penetrations", None, json!({}));
     assert_eq!(made["openings"], 1, "{made}");
     silent(s, "run_through_host");
     let p = ok(json!({"op":"penetrations","session":s}));
     assert!(p["penetrations"][0]["opening"].is_string(), "{p}");
+    // the table in the columns of mep_openings.csv of SIKKATU: whole millimetres, from the start of the wall's line
+    // and from the floor of its storey
     let t = ok(json!({"op":"penetration_table","session":s}));
     assert_eq!(t["total"], 1, "{t}");
-    let row = &t["rows"][0];
-    assert_eq!(row["host"], json!(w));
-    assert_eq!(row["side"], "left");
-    assert!((row["along"].as_f64().unwrap() - 2.0).abs() < 1e-3, "{row}");
-    assert!((row["height"].as_f64().unwrap() - 1.0).abs() < 1e-3, "{row}");
-    assert_eq!(row["size"]["shape"], "round");
-    assert!((row["size"]["diameter"].as_f64().unwrap() - (d + 0.04)).abs() < 1e-6, "{row}");
+    let row = t["rows"][0].clone();
+    assert_eq!(row["wall"], json!(w));
+    assert_eq!(row["level"], "Level 1");
+    assert_eq!(row["kind"], "water");
+    assert_eq!(row["shape"], "circle");
+    assert_eq!(row["offset_mm"], 2000, "{row}");
+    assert_eq!(row["axis_z_mm"], 1000, "{row}");
+    assert_eq!(row["depth_mm"], 200, "{row}");
+    assert_eq!(row["d_mm"], ((d + 0.04) * 1000.0).round() as i64, "{row}");
+    assert_eq!(row["sleeve"], true, "hot water gets a sleeve by the palette: {row}");
+    assert_eq!(row["device"], json!(seg));
     let csv = ok(json!({"op":"penetration_table","session":s,"format":"csv"}));
     let text = csv["text"].as_str().unwrap();
     assert_eq!(text.lines().count(), 2, "{text}");
-    assert!(text.starts_with("opening;host;"), "{text}");
+    assert!(text.starts_with("id,wall,level,kind,device,shape,w_mm,h_mm,d_mm,offset_mm,axis_z_mm,x_mm,y_mm,z_mm,depth_mm,slope_deg,sleeve,source"), "{text}");
 
     // the run moves: the opening is made again where the run is now, in the same step
     let mv = edit(s, "move", Some(&seg), json!({"dx":1.0}));
     assert_eq!(mv["penetrations_remade"], 1, "{mv}");
     let t = ok(json!({"op":"penetration_table","session":s}));
     assert_eq!(t["total"], 1, "{t}");
-    assert!((t["rows"][0]["along"].as_f64().unwrap() - 3.0).abs() < 1e-3, "{t}");
+    assert_eq!(t["rows"][0]["offset_mm"], 3000, "{t}");
     silent(s, "run_through_host");
     // one undo takes the move and the new opening back
     ok(json!({"op":"undo","session":s}));
     let t = ok(json!({"op":"penetration_table","session":s}));
-    assert!((t["rows"][0]["along"].as_f64().unwrap() - 2.0).abs() < 1e-3, "{t}");
+    assert_eq!(t["rows"][0]["offset_mm"], 2000, "{t}");
 
     // the run goes: its opening goes with it
     edit(s, "delete", Some(&seg), json!({}));
     let get = |g: &str| ask(&json!({"op":"get","session":s,"guid":g})).0;
-    let opening = row["opening"].as_str().unwrap().to_string();
+    let opening = row["id"].as_str().unwrap().to_string();
     assert_eq!(get(&opening), 404, "the derived opening is gone");
 }
 
@@ -250,7 +253,7 @@ fn openings_of_two_pipes_side_by_side() {
     silent(s, "opening_overlap");
     let t = ok(json!({"op":"penetration_table","session":s}));
     assert_eq!(t["total"], 1, "{t}");
-    assert_eq!(t["rows"][0]["size"]["shape"], "rect");
+    assert_eq!(t["rows"][0]["shape"], "rect");
     assert_eq!(t["rows"][0]["segments"].as_array().unwrap().len(), 2, "{t}");
 }
 
@@ -276,7 +279,7 @@ fn the_reply_names_every_code_and_refuses_an_unknown_one() {
     let _g = setup();
     let s = model(1);
     let all = ok(json!({"op":"model_check","session":s}));
-    assert_eq!(all["codes"].as_array().unwrap().len(), 9, "{all}");
+    assert_eq!(all["codes"].as_array().unwrap().len(), 16, "{all}");
     for k in ["errors", "warnings", "info", "counts", "findings"] {
         assert!(!all[k].is_null(), "{k}: {all}");
     }
@@ -299,4 +302,50 @@ fn an_edit_with_check_answers_only_the_findings_it_brought() {
         "params":{"start":[1.0, 4.0],"end":[1.0, 6.0],"thickness":0.2,"height":3.0}}));
     let new = d["checks"]["model_check"]["new"].as_array().unwrap().clone();
     assert!(new.iter().any(|f| f["code"] == "wall_crossing"), "{d}");
+}
+
+#[test]
+fn openings_for_runs_keep_away_from_doors_ends_and_each_other() {
+    let _g = setup();
+    // 0.15 m from the end of the wall
+    let fresh = || {
+        ok(json!({"op":"close_all"}));
+        model(1)
+    };
+    let s = fresh();
+    wall(s, [0.0, 0.0], [5.0, 0.0]);
+    pipe(s, 0.15, 1.0);
+    edit(s, "add_penetrations", None, json!({}));
+    let f = fires(s, "penetration_edge");
+    assert!(f["msg"].as_str().unwrap().contains("end of the wall"), "{f}");
+    // next to a door
+    let s = fresh();
+    let w = wall(s, [0.0, 0.0], [5.0, 0.0]);
+    edit(s, "add_door", Some(&w), json!({"at":2.0,"width":0.9,"height":2.1}));
+    pipe(s, 2.6, 1.0);
+    edit(s, "add_penetrations", None, json!({}));
+    let f = fires(s, "penetration_edge");
+    assert_eq!(f["guids"].as_array().unwrap().len(), 3, "the opening, the wall and the door's opening: {f}");
+    // far from both: silent; the clearance comes from the palette (penetration_clearance of hot water)
+    let s = fresh();
+    wall(s, [0.0, 0.0], [5.0, 0.0]);
+    pipe(s, 2.5, 1.0);
+    let made = edit(s, "add_penetrations", None, json!({}));
+    assert_eq!(made["openings"], 1, "{made}");
+    silent(s, "penetration_edge");
+    // two openings nearer than twice the larger: fires; merged into one by "2d": silent
+    let s = fresh();
+    wall(s, [0.0, 0.0], [5.0, 0.0]);
+    pipe(s, 2.0, 1.0);
+    pipe(s, 2.3, 1.0);
+    edit(s, "add_penetrations", None, json!({}));
+    let f = fires(s, "penetration_spacing");
+    assert!(f["hint"].as_str().unwrap().contains("merge"), "{f}");
+    let s = fresh();
+    wall(s, [0.0, 0.0], [5.0, 0.0]);
+    pipe(s, 2.0, 1.0);
+    pipe(s, 2.3, 1.0);
+    let made = edit(s, "add_penetrations", None, json!({"merge":true,"merge_gap":"2d"}));
+    assert_eq!(made["openings"], 1, "{made}");
+    silent(s, "penetration_spacing");
 }

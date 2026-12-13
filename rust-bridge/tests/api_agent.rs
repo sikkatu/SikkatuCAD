@@ -259,7 +259,8 @@ fn a_dry_run_answers_in_full_and_changes_neither_rev_nor_history_nor_the_file() 
     let d = ok(json!({"op":"edit","session":s,"action":"add_wall","dry_run":true,
         "params":{"start":[5,0],"end":[5,4],"thickness":0.3,"height":3}}));
     assert_eq!(d["dry_run"], true, "{d}");
-    assert_eq!(d["created"].as_array().unwrap().len(), 1, "{d}");
+    // the wall first, then its SKT_Wall set (stage C14)
+    assert_eq!(d["created"][0], d["guid"], "{d}");
     assert_eq!(d["validate"]["new_errors"], 0, "{d}");
     assert_eq!(d["rev"], st["rev"], "{d}");
     // a refused dry run is refused like the edit itself

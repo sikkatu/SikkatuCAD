@@ -29,6 +29,7 @@ use ifc::{AuthorOp, EntityId, Model, Schema};
 use serde_json::{json, Value as J};
 
 use super::ifc_author::{body, body_context, extrude, first_of, named, placement, r, real, rect_profile, run_batch, Site};
+use super::ifc_palette::system_rules;
 use super::ifc_edit::{apply_pt, bad, cascade_remove, guid, invert, is_a, lin, num, relations_of, Touched, IV, V3};
 use super::ifc_mep::{attr, attr_enum, attr_ref, attr_refs, name_of, port_info, ports_of, prop_real, systems_of, write_props, MEP_SET};
 use super::*;
@@ -434,6 +435,13 @@ pub(super) struct Pen {
     pub angle: f64,
     pub size: Size,
     pub opening: Option<EntityId>,
+    /// The type of the system of the segment (`SEWAGE`, `REFRIGERATION` ...), when it is in one.
+    pub system: Option<String>,
+}
+
+/// The type of the first system a segment is in.
+fn system_type(m: &Model, schema: &Schema, seg: EntityId) -> Option<String> {
+    systems_of(m, schema, seg).into_iter().find_map(|s| attr_enum(m, schema, s, "PredefinedType")).filter(|t| t != "NOTDEFINED" && t != "USERDEFINED")
 }
 
 /// Every passage of the segments the filter means through walls and slabs.
@@ -463,6 +471,7 @@ pub(super) fn find(m: &Model, schema: &Schema, f: &Filter) -> Result<Vec<Pen>, A
         let Some(dir) = unit(sub(c, a)) else { continue };
         let Some(size) = size_of(m, schema, &units, seg, b, dir) else { continue };
         let rad = size.largest() / 2.0;
+        let system = system_type(m, schema, seg);
         let (slo, shi) = ([a[0].min(c[0]) - rad, a[1].min(c[1]) - rad, a[2].min(c[2]) - rad], [a[0].max(c[0]) + rad, a[1].max(c[1]) + rad, a[2].max(c[2]) + rad]);
         for h in &host_bodies {
             if (0..3).any(|k| shi[k] < h.lo[k] || slo[k] > h.hi[k]) {
@@ -477,7 +486,7 @@ pub(super) fn find(m: &Model, schema: &Schema, f: &Filter) -> Result<Vec<Pen>, A
                 let at = add(a, mul(sub(c, a), 0.5 * (t0 + t1)));
                 let angle = dot(dir, n).abs().clamp(0.0, 1.0).acos().to_degrees();
                 let opening = opening_at(m, schema, h.id, at);
-                out.push(Pen { seg, host: h.id, at, dir, n, depth, angle, size, opening });
+                out.push(Pen { seg, host: h.id, at, dir, n, depth, angle, size, opening, system: system.clone() });
             }
         }
     }
@@ -523,6 +532,11 @@ pub(super) fn op_penetrations(m: &Model, schema: &Schema, v: &J) -> Result<J, Ap
 
 // ------------------------------------------------------------------------------------------- openings
 
+/// The set the openings for runs carry for the factory and for SIKKATU: `Kind`
+/// (`water`, `sewer`, `condensate`, `refrig`, `vent_in`, `vent_out`, `cable`, `riser`), `For` (the segments),
+/// `Sleeve`, `Locked`. Not `Pset_`: that prefix belongs to the sets of the IFC standard.
+pub(super) const OPENING_SET: &str = "SKT_MepOpening";
+
 /// The opening that a passage needs, in the plane of its host: `u` across (the direction the axis leans to, or the
 /// horizontal of the host), `v = n x u`; width along `u`, height along `v`, round or not.
 struct Hole {
@@ -534,6 +548,9 @@ struct Hole {
     w: f64,
     h: f64,
     round: bool,
+    system: Option<String>,
+    /// Pipes of the system pass one opening together (refrigerant: the liquid and gas lines).
+    bundle: bool,
 }
 
 fn hole_of(p: &Pen, clearance: f64, rect: bool) -> Result<Hole, String> {
@@ -566,11 +583,32 @@ fn hole_of(p: &Pen, clearance: f64, rect: bool) -> Result<Hole, String> {
     let w = sw / cos + thick * tan + 2.0 * clearance;
     let h = sh + 2.0 * clearance;
     let round = !rect && matches!(p.size, Size::Round(_)) && p.angle <= 1.0;
-    Ok(Hole { host: p.host, segs: vec![p.seg], centre: p.at, n: p.n, u, w, h, round })
+    let bundle = p.system.as_deref().and_then(system_rules).and_then(|r| r["bundle"].as_bool()).unwrap_or(false);
+    Ok(Hole { host: p.host, segs: vec![p.seg], centre: p.at, n: p.n, u, w, h, round, system: p.system.clone(), bundle })
 }
 
-/// Holes of one host closer than `gap` become one rectangle around them.
-fn merge(mut holes: Vec<Hole>, gap: f64) -> Vec<Hole> {
+/// When two openings of one host become one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Merge {
+    /// Only the pipes of one bundle (refrigerant) closer than twice the larger size.
+    Bundles,
+    /// Any two closer than this many metres (and bundles).
+    Gap(f64),
+    /// Any two closer than twice the larger size of the two (the spacing rule of SIKKATU).
+    TwoD,
+}
+
+/// Holes of one host that `how` joins become one rectangle around them.
+fn merge(mut holes: Vec<Hole>, how: Merge) -> Vec<Hole> {
+    let threshold = |a: &Hole, b: &Hole| -> Option<f64> {
+        let two_d = 2.0 * a.w.max(a.h).max(b.w).max(b.h);
+        let bundle = a.bundle && b.bundle && a.system == b.system;
+        match how {
+            Merge::TwoD => Some(two_d),
+            Merge::Gap(g) => Some(if bundle { g.max(two_d) } else { g }),
+            Merge::Bundles => bundle.then_some(two_d),
+        }
+    };
     loop {
         let mut joined = false;
         'outer: for i in 0..holes.len() {
@@ -579,6 +617,7 @@ fn merge(mut holes: Vec<Hole>, gap: f64) -> Vec<Hole> {
                 if a.host != b.host {
                     continue;
                 }
+                let Some(gap) = threshold(a, b) else { continue };
                 // both in the frame of the first: u, v of the plane
                 let v = cross(a.n, a.u);
                 let rect = |h: &Hole| {
@@ -595,7 +634,9 @@ fn merge(mut holes: Vec<Hole>, gap: f64) -> Vec<Hole> {
                     let centre = add(a.centre, add(mul(a.u, 0.5 * (u0 + u1)), mul(v, 0.5 * (v0 + v1))));
                     let mut segs = a.segs.clone();
                     segs.extend(b.segs.iter().copied());
-                    let nh = Hole { host: a.host, segs, centre, n: a.n, u: a.u, w: u1 - u0, h: v1 - v0, round: false };
+                    let system = if a.system == b.system { a.system.clone() } else { None };
+                    let bundle = a.bundle && b.bundle && a.system == b.system;
+                    let nh = Hole { host: a.host, segs, centre, n: a.n, u: a.u, w: u1 - u0, h: v1 - v0, round: false, system, bundle };
                     holes.remove(j);
                     holes[i] = nh;
                     joined = true;
@@ -638,11 +679,21 @@ fn circle_profile(ops: &mut Vec<AuthorOp>, rad: f64) -> usize {
     ops.len() - 1
 }
 
-/// What a derived opening keeps to be made again: its segments and how it was made.
+/// What a derived opening keeps to be made again: how it was made. `clearance` None is the gap of each system.
 struct Recipe {
-    clearance: f64,
+    clearance: Option<f64>,
     rect: bool,
-    merge_gap: Option<f64>,
+    merge: Merge,
+}
+
+/// The kind of an opening for the factory (SIKKATU's `mop.kind`).
+fn opening_kind(m: &Model, schema: &Schema, host: EntityId, system: Option<&str>, n: V3) -> String {
+    let kind = system.and_then(system_rules).and_then(|r| r["opening_kind"].as_str()).unwrap_or("other").to_string();
+    let pipe = matches!(kind.as_str(), "water" | "sewer" | "condensate" | "refrig");
+    if pipe && is_a(m, schema, host, "IfcSlab") && n[2].abs() > 0.8 {
+        return "riser".into(); // a vertical run through a slab
+    }
+    kind
 }
 
 /// Make the openings of `holes`; their GlobalIds.
@@ -682,21 +733,32 @@ fn make(m: &mut Model, schema: &'static Schema, holes: &[Hole], how: &Recipe, t:
         let g = guid(m, schema, id).unwrap_or_default();
         let from: Vec<String> = hole.segs.iter().filter_map(|x| guid(m, schema, *x)).collect();
         let k = s.to_m;
+        let auto = |name: &str, v: J, ty: &'static str| (id, AUTO_SET.to_string(), name.to_string(), v, Some(ty));
         let mut props = vec![
-            (id, AUTO_SET.to_string(), "Source".to_string(), json!("penetration"), Some("IFCLABEL")),
-            (id, AUTO_SET.to_string(), "From".to_string(), json!(from.join(" ")), Some("IFCTEXT")),
-            (id, AUTO_SET.to_string(), "Clearance".to_string(), json!(how.clearance / k), Some("IFCLENGTHMEASURE")),
-            (id, AUTO_SET.to_string(), "Shape".to_string(), json!(if how.rect { "rect" } else { "auto" }), Some("IFCLABEL")),
+            auto("Source", json!("penetration"), "IFCLABEL"),
+            auto("From", json!(from.join(" ")), "IFCTEXT"),
+            auto("Shape", json!(if how.rect { "rect" } else { "auto" }), "IFCLABEL"),
         ];
+        if let Some(c) = how.clearance {
+            props.push(auto("Clearance", json!(c / k), "IFCLENGTHMEASURE"));
+        }
+        match how.merge {
+            Merge::Gap(gap) => props.push(auto("MergeGap", json!(gap / k), "IFCLENGTHMEASURE")),
+            Merge::TwoD => props.push(auto("Merge", json!("2d"), "IFCLABEL")),
+            Merge::Bundles => {}
+        }
         if hole.round {
-            props.push((id, AUTO_SET.to_string(), "Diameter".to_string(), json!(hole.w / k), Some("IFCPOSITIVELENGTHMEASURE")));
+            props.push(auto("Diameter", json!(hole.w / k), "IFCPOSITIVELENGTHMEASURE"));
         } else {
-            props.push((id, AUTO_SET.to_string(), "Width".to_string(), json!(hole.w / k), Some("IFCPOSITIVELENGTHMEASURE")));
-            props.push((id, AUTO_SET.to_string(), "Height".to_string(), json!(hole.h / k), Some("IFCPOSITIVELENGTHMEASURE")));
+            props.push(auto("Width", json!(hole.w / k), "IFCPOSITIVELENGTHMEASURE"));
+            props.push(auto("Height", json!(hole.h / k), "IFCPOSITIVELENGTHMEASURE"));
         }
-        if let Some(gap) = how.merge_gap {
-            props.push((id, AUTO_SET.to_string(), "MergeGap".to_string(), json!(gap / k), Some("IFCLENGTHMEASURE")));
-        }
+        let sleeve = hole.system.as_deref().and_then(system_rules).and_then(|r| r["sleeve"].as_bool()).unwrap_or(false);
+        let mep = |name: &str, v: J, ty: &'static str| (id, OPENING_SET.to_string(), name.to_string(), v, Some(ty));
+        props.push(mep("Kind", json!(opening_kind(m, schema, host, hole.system.as_deref(), hole.n)), "IFCLABEL"));
+        props.push(mep("For", json!(from.join(" ")), "IFCTEXT"));
+        props.push(mep("Sleeve", json!(sleeve), "IFCBOOLEAN"));
+        props.push(mep("Locked", json!(false), "IFCBOOLEAN"));
         write_props(m, schema, props, t)?;
         t.created.push(g.clone());
         if let Some(hg) = guid(m, schema, host) {
@@ -709,51 +771,65 @@ fn make(m: &mut Model, schema: &'static Schema, holes: &[Hole], how: &Recipe, t:
     Ok(made)
 }
 
+/// The gap of a passage: the one asked for, or that of the segment's system in the palette.
+fn clearance_for(p: &Pen, how: &Recipe) -> Option<f64> {
+    how.clearance.or_else(|| p.system.as_deref().and_then(system_rules).and_then(|r| r["penetration_clearance"].as_f64()))
+}
+
 fn holes_for(pens: &[Pen], how: &Recipe) -> (Vec<Hole>, Vec<(EntityId, EntityId, String)>) {
     let mut holes = Vec::new();
     let mut skipped = Vec::new();
     for p in pens.iter().filter(|p| p.opening.is_none()) {
-        match hole_of(p, how.clearance, how.rect) {
+        let Some(c) = clearance_for(p, how) else {
+            skipped.push((p.seg, p.host, "clearance_not_set".to_string()));
+            continue;
+        };
+        match hole_of(p, c, how.rect) {
             Ok(h) => holes.push(h),
             Err(why) => skipped.push((p.seg, p.host, why)),
         }
     }
-    let holes = match how.merge_gap {
-        Some(g) => merge(holes, g),
-        None => holes,
-    };
-    (holes, skipped)
+    (merge(holes, how.merge), skipped)
 }
 
 /// The action `add_penetrations`.
 pub(super) fn add_penetrations(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
-    let clearance = num(p, "clearance")?.ok_or_else(|| {
-        ApiErr::from(
-            Refusal::bad(
-                "clearance_not_set",
-                "the gap around a pipe or duct in its opening is not set: give \"clearance\" (metres; the palette has no penetration_clearance for the system)",
-            )
-            .param("clearance")
-            .fix(json!({"op": "edit", "action": "add_penetrations", "params": {"clearance": 0.02}})),
-        )
-    })?;
-    if !(0.0..=1.0).contains(&clearance) {
-        return Err(Refusal::bad("param_out_of_range", "\"clearance\" is 0..1 m").param("clearance").into());
+    let clearance = num(p, "clearance")?;
+    if let Some(c) = clearance {
+        if !(0.0..=1.0).contains(&c) {
+            return Err(Refusal::bad("param_out_of_range", "\"clearance\" is 0..1 m").param("clearance").into());
+        }
     }
     let rect = match p.get("shape").and_then(|x| x.as_str()) {
         None | Some("auto") => false,
         Some("rect") => true,
         Some(other) => return Err(Refusal::bad("param_bad_value", format!("\"shape\" is auto or rect, not {other}")).param("shape").into()),
     };
-    let merge_gap = if p.get("merge").and_then(|x| x.as_bool()) == Some(true) {
-        Some(num(p, "merge_gap")?.filter(|g| *g >= 0.0).ok_or_else(|| {
-            ApiErr::from(Refusal::bad("merge_gap_not_set", "\"merge\" needs \"merge_gap\": how close two openings of one host must be to become one (metres)").param("merge_gap"))
-        })?)
+    let merge = if p.get("merge").and_then(|x| x.as_bool()) == Some(true) {
+        match p.get("merge_gap") {
+            None | Some(J::Null) => Merge::TwoD,
+            Some(J::String(s)) if s.eq_ignore_ascii_case("2d") => Merge::TwoD,
+            Some(_) => Merge::Gap(num(p, "merge_gap")?.filter(|g| *g >= 0.0).ok_or_else(|| {
+                ApiErr::from(Refusal::bad("param_bad_value", "\"merge_gap\" is metres or \"2d\" (twice the larger size of the two openings)").param("merge_gap"))
+            })?),
+        }
     } else {
-        None
+        Merge::Bundles
     };
-    let how = Recipe { clearance, rect, merge_gap };
+    let how = Recipe { clearance, rect, merge };
     let pens = find(m, schema, &Filter::of(p))?;
+    if clearance.is_none() {
+        if let Some(missing) = pens.iter().find(|x| x.opening.is_none() && clearance_for(x, &how).is_none()) {
+            return Err(Refusal::bad(
+                "clearance_not_set",
+                "the gap around a pipe or duct in its opening is not set: give \"clearance\" (metres; the palette has no penetration_clearance for the system)",
+            )
+            .param("clearance")
+            .details(json!({"segment": guid(m, schema, missing.seg), "system": missing.system}))
+            .fix(json!({"op": "edit", "action": "add_penetrations", "params": {"clearance": 0.02}}))
+            .into());
+        }
+    }
     let (holes, skipped) = holes_for(&pens, &how);
     let made = make(m, schema, &holes, &how, t)?;
     t.info.insert("openings".into(), json!(made.len()));
@@ -787,9 +863,13 @@ fn derived_openings(m: &Model, schema: &Schema) -> Vec<Derived> {
             id: *id,
             from: prop_text(m, schema, *id, AUTO_SET, "From").unwrap_or_default().split_whitespace().map(str::to_string).collect(),
             how: Recipe {
-                clearance: prop_real(m, schema, *id, AUTO_SET, "Clearance").unwrap_or(0.0) * units,
+                clearance: prop_real(m, schema, *id, AUTO_SET, "Clearance").map(|c| c * units),
                 rect: prop_text(m, schema, *id, AUTO_SET, "Shape").as_deref() == Some("rect"),
-                merge_gap: prop_real(m, schema, *id, AUTO_SET, "MergeGap").map(|g| g * units),
+                merge: match (prop_real(m, schema, *id, AUTO_SET, "MergeGap"), prop_text(m, schema, *id, AUTO_SET, "Merge")) {
+                    (Some(g), _) => Merge::Gap(g * units),
+                    (None, Some(t)) if t == "2d" => Merge::TwoD,
+                    _ => Merge::Bundles,
+                },
             },
         })
         .collect()
@@ -814,9 +894,18 @@ pub(super) fn follow(m: &mut Model, schema: &'static Schema, t: &mut Touched) ->
     if touched.is_empty() {
         return Ok(());
     }
+    // hosts whose thickness changed (`set_wall_layers`): their openings are made again for the new depth
+    let resized: HashSet<String> = t.info.get("resized").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|g| g.as_str().map(str::to_string)).collect();
+    let host_of = |m: &Model, o: EntityId| -> Option<String> {
+        relations_of(m, schema, o, "IfcRelVoidsElement", "RelatedOpeningElement")
+            .unwrap_or_default()
+            .into_iter()
+            .find_map(|r| attr_ref(m, schema, r, "RelatingBuildingElement"))
+            .and_then(|h| guid(m, schema, h))
+    };
     let affected: Vec<Derived> = derived_openings(m, schema)
         .into_iter()
-        .filter(|d| d.from.iter().any(|g| touched.contains(g)))
+        .filter(|d| d.from.iter().any(|g| touched.contains(g)) || (!resized.is_empty() && host_of(m, d.id).is_some_and(|h| resized.contains(&h))))
         .collect();
     if affected.is_empty() {
         return Ok(());
@@ -848,12 +937,25 @@ pub(super) fn follow(m: &mut Model, schema: &'static Schema, t: &mut Touched) ->
 
 // ------------------------------------------------------------------------------------------- the table
 
-/// `penetration_table {system?, storey?, format?}`.
+/// The start of the axis of a wall, x in its own frame: its `Axis` curve when it has one, else the start of its body.
+fn axis_start_x(m: &Model, schema: &Schema, wall: EntityId, b: &Body) -> f64 {
+    super::ifc_walls::axis_of(m, schema, wall).map(|(a, _)| a[0]).unwrap_or(b.local_lo[0])
+}
+
+/// The height of the floor of a storey (world z of its placement), 0 without one.
+fn floor_z(m: &Model, units: &ifc::geometry::units::UnitScale, storey: Option<EntityId>) -> (f64, [f64; 3]) {
+    let o = storey.and_then(|s| ifc::product_world_transform(m, units, s).ok()).map(|w| w.origin).unwrap_or([0.0; 3]);
+    (o[2], o)
+}
+
+/// `penetration_table {system?, storey?, format?}`: one row per opening, in the columns of SIKKATU's
+/// `schedules/mep_openings.csv` (millimetres; a wall: `offset_mm` along its axis from its start, `axis_z_mm` above
+/// the floor of its storey; a slab: `x_mm`, `y_mm` of the storey; `z_mm` in the project), sorted by wall, then by
+/// `offset_mm`.
 pub(super) fn op_table(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
     let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
     let k = units.length_to_metres;
     let pens = find(m, schema, &Filter::of(v))?;
-    // one row per opening, with every segment through it
     let mut order: Vec<EntityId> = Vec::new();
     let mut by_opening: HashMap<EntityId, Vec<&Pen>> = HashMap::new();
     for p in &pens {
@@ -864,7 +966,8 @@ pub(super) fn op_table(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
             by_opening.entry(o).or_default().push(p);
         }
     }
-    let mut rows = Vec::new();
+    let mm = |x: f64| (x * 1000.0).round() as i64;
+    let mut rows: Vec<J> = Vec::new();
     for o in order {
         let list = &by_opening[&o];
         let first = list[0];
@@ -875,50 +978,70 @@ pub(super) fn op_table(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
         let centre = ob.centre();
         let wall = is_a(m, schema, host, "IfcWall");
         let storey = container_of(m, schema, host);
-        let mut row = json!({
-            "opening": guid(m, schema, o),
-            "host": guid(m, schema, host),
-            "host_name": name_of(m, schema, host),
-            "host_class": m.get(host).and_then(|e| schema.entity(&e.type_name)).map(|d| d.name.clone()),
-            "storey": storey.and_then(|s| name_of(m, schema, s)),
-        });
-        if wall {
-            // the frame of the wall: x along the axis from its start, z up from its bottom
-            let l = hb.local(centre);
-            row["side"] = json!("left");
-            row["along"] = json!(r6(l[0] - hb.local_lo[0]));
-            row["height"] = json!(r6(l[2] - hb.local_lo[2]));
-        } else {
-            let origin = storey
-                .and_then(|s| ifc::product_world_transform(m, &units, s).ok())
-                .map(|w| w.origin)
-                .unwrap_or([0.0; 3]);
-            row["x"] = json!(r6(centre[0] - origin[0]));
-            row["y"] = json!(r6(centre[1] - origin[1]));
-        }
+        let (floor, origin) = floor_z(m, &units, storey);
+        let n = hb.axis(hb.thin_axis());
+        let (lo, hi) = hb.span(n);
         let d = prop_real(m, schema, o, AUTO_SET, "Diameter").map(|x| x * k);
         let (w, h) = (prop_real(m, schema, o, AUTO_SET, "Width").map(|x| x * k), prop_real(m, schema, o, AUTO_SET, "Height").map(|x| x * k));
-        let size = match (d, w, h) {
-            (Some(d), _, _) => json!({"shape": "round", "diameter": r6(d)}),
-            (_, Some(w), Some(h)) => json!({"shape": "rect", "width": r6(w), "height": r6(h)}),
+        let (shape, w, h, d) = match (d, w, h) {
+            (Some(d), _, _) => ("circle", None, None, Some(d)),
+            (_, Some(w), Some(h)) => ("rect", Some(w), Some(h), None),
             _ => {
                 // an opening of another program: its box across the normal of the host
-                let n = hb.axis(hb.thin_axis());
-                let ks: Vec<usize> = {
-                    let along = (0..3).max_by(|x, y| dot(ob.axis(*x), n).abs().total_cmp(&dot(ob.axis(*y), n).abs())).unwrap_or(2);
-                    (0..3).filter(|x| *x != along).collect()
-                };
-                json!({"shape": "rect", "width": r6(ob.extent(ks[0])), "height": r6(ob.extent(ks[1]))})
+                let along = (0..3).max_by(|x, y| dot(ob.axis(*x), n).abs().total_cmp(&dot(ob.axis(*y), n).abs())).unwrap_or(2);
+                let ks: Vec<usize> = (0..3).filter(|x| *x != along).collect();
+                ("rect", Some(ob.extent(ks[0])), Some(ob.extent(ks[1])), None)
             }
         };
-        row["size"] = size;
+        let kind = prop_text(m, schema, o, OPENING_SET, "Kind")
+            .unwrap_or_else(|| opening_kind(m, schema, host, first.system.as_deref(), first.n));
+        let sleeve = attr_bool_prop(m, schema, o, OPENING_SET, "Sleeve")
+            .unwrap_or_else(|| first.system.as_deref().and_then(system_rules).and_then(|r| r["sleeve"].as_bool()).unwrap_or(false));
+        let segs: Vec<String> = list.iter().filter_map(|p| guid(m, schema, p.seg)).collect();
         let mut systems: Vec<String> = list.iter().flat_map(|p| systems_of(m, schema, p.seg)).filter_map(|s| name_of(m, schema, s)).collect();
         systems.sort();
         systems.dedup();
-        row["systems"] = json!(systems);
-        row["segments"] = json!(list.iter().map(|p| json!({"guid": guid(m, schema, p.seg), "size": p.size.json()})).collect::<Vec<_>>());
+        // the slope of the passage, as SIKKATU means it: through a wall, from the horizontal (the fall of a condensate
+        // or exhaust line, 1-3° outwards); through a slab, from the vertical
+        let z = first.dir[2].abs().min(1.0);
+        let slope = ((if wall { z.asin() } else { z.acos() }).to_degrees() * 10.0).round() / 10.0;
+        let mut row = json!({
+            "id": guid(m, schema, o),
+            "wall": guid(m, schema, host),
+            "host_class": m.get(host).and_then(|e| schema.entity(&e.type_name)).map(|d| d.name.clone()),
+            "host_name": name_of(m, schema, host),
+            "level": storey.and_then(|s| name_of(m, schema, s)),
+            "kind": kind,
+            "device": segs.join(" "),
+            "shape": shape,
+            "w_mm": w.map(mm),
+            "h_mm": h.map(mm),
+            "d_mm": d.map(mm),
+            "offset_mm": J::Null,
+            "axis_z_mm": J::Null,
+            "x_mm": J::Null,
+            "y_mm": J::Null,
+            "z_mm": mm(centre[2]),
+            "depth_mm": mm(hi - lo),
+            "slope_deg": slope,
+            "sleeve": sleeve,
+            "source": if prop_text(m, schema, o, AUTO_SET, "Source").as_deref() == Some("penetration") { "SikkatuCAD add_penetrations" } else { "model" },
+            "systems": systems,
+            "segments": list.iter().map(|p| json!({"guid": guid(m, schema, p.seg), "size": p.size.json()})).collect::<Vec<_>>(),
+        });
+        if wall {
+            let l = hb.local(centre);
+            row["offset_mm"] = json!(mm(l[0] - axis_start_x(m, schema, host, hb)));
+            row["axis_z_mm"] = json!(mm(centre[2] - floor));
+        } else {
+            row["x_mm"] = json!(mm(centre[0] - origin[0]));
+            row["y_mm"] = json!(mm(centre[1] - origin[1]));
+        }
         rows.push(row);
     }
+    rows.sort_by(|a, b| {
+        a["wall"].as_str().unwrap_or("").cmp(b["wall"].as_str().unwrap_or("")).then(a["offset_mm"].as_i64().unwrap_or(i64::MIN).cmp(&b["offset_mm"].as_i64().unwrap_or(i64::MIN)))
+    });
     let missing = pens.iter().filter(|p| p.opening.is_none()).count();
     match v.get("format").and_then(|x| x.as_str()).unwrap_or("json") {
         "json" => Ok(json!({"rows": rows, "total": rows.len(), "without_opening": missing})),
@@ -927,9 +1050,31 @@ pub(super) fn op_table(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
     }
 }
 
+/// A boolean property (`None` when the element has no such property).
+fn attr_bool_prop(m: &Model, schema: &Schema, id: EntityId, pset: &str, prop: &str) -> Option<bool> {
+    for rel in relations_of(m, schema, id, "IfcRelDefinesByProperties", "RelatedObjects").unwrap_or_default() {
+        let Some(set) = attr_ref(m, schema, rel, "RelatingPropertyDefinition") else { continue };
+        if name_of(m, schema, set).as_deref() != Some(pset) {
+            continue;
+        }
+        for p in attr_refs(m, schema, set, "HasProperties") {
+            let pname = attr(m, schema, p, "Name").and_then(|v| v.unwrap_typed().as_text()).map(str::to_string);
+            if pname.as_deref() == Some(prop) {
+                return attr(m, schema, p, "NominalValue").and_then(|v| v.unwrap_typed().as_bool());
+            }
+        }
+    }
+    None
+}
+
+/// The columns of SIKKATU's `schedules/mep_openings.csv`, in its order.
+pub(super) const CSV_COLUMNS: &[&str] = &[
+    "id", "wall", "level", "kind", "device", "shape", "w_mm", "h_mm", "d_mm", "offset_mm", "axis_z_mm", "x_mm", "y_mm",
+    "z_mm", "depth_mm", "slope_deg", "sleeve", "source",
+];
+
 fn csv(rows: &[J]) -> String {
-    let head = "opening;host;host_name;host_class;storey;side;along_m;height_m;x_m;y_m;shape;diameter_m;width_m;height_hole_m;systems;segments";
-    let mut out = String::from(head);
+    let mut out = CSV_COLUMNS.join(",");
     out.push('\n');
     let cell = |v: &J| -> String {
         let s = match v {
@@ -937,33 +1082,14 @@ fn csv(rows: &[J]) -> String {
             J::String(s) => s.clone(),
             other => other.to_string(),
         };
-        if s.contains([';', '"', '\n']) {
+        if s.contains([',', '"', '\n']) {
             format!("\"{}\"", s.replace('"', "\"\""))
         } else {
             s
         }
     };
     for r in rows {
-        let size = &r["size"];
-        let cols = [
-            cell(&r["opening"]),
-            cell(&r["host"]),
-            cell(&r["host_name"]),
-            cell(&r["host_class"]),
-            cell(&r["storey"]),
-            cell(&r["side"]),
-            cell(&r["along"]),
-            cell(&r["height"]),
-            cell(&r["x"]),
-            cell(&r["y"]),
-            cell(&size["shape"]),
-            cell(&size["diameter"]),
-            cell(&size["width"]),
-            cell(&size["height"]),
-            cell(&json!(r["systems"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default())),
-            cell(&json!(r["segments"].as_array().map(|a| a.iter().filter_map(|x| x["guid"].as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default())),
-        ];
-        out.push_str(&cols.join(";"));
+        out.push_str(&CSV_COLUMNS.iter().map(|c| cell(&r[*c])).collect::<Vec<_>>().join(","));
         out.push('\n');
     }
     out
@@ -1012,6 +1138,7 @@ mod tests {
             angle,
             size: Size::Round(0.1),
             opening: None,
+            system: None,
         };
         let straight = hole_of(&p(0.0), 0.02, false).unwrap();
         assert!(straight.round && (straight.w - 0.14).abs() < 1e-9 && (straight.h - 0.14).abs() < 1e-9);

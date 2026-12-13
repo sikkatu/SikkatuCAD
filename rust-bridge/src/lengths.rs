@@ -17,7 +17,7 @@ pub const LENGTH_KEYS: &[&str] = &[
     "at", "start", "end", "size", "points", "path", "outline", "width", "height", "thickness", "depth", "length",
     "sill", "elevation", "base", "z", "x", "y", "dx", "dy", "dz", "along", "snap", "tol", "diameter",
     "branch_diameter", "bend_radius", "radius", "about", "by", "offset", "clearance", "join_tol",
-    "insulation",
+    "insulation", "door_approach",
 ];
 
 /// Metres in one of the unit `u` (lower case, without spaces); `None` for a unit that is not a length.

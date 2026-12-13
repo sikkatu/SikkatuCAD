@@ -324,7 +324,8 @@ fn a_wall_and_a_window_made_here_slide_and_resize() {
     let d = edit(s, "slide", &win, json!({"along": 2.0}));
     assert_eq!(d["validate"]["new_errors"], 0, "{d}");
     assert!(near3(shifted(&b0, &bbox(s, &win)), [2.0, 0.0, 0.0], 1e-3), "{d}");
-    assert_eq!(d["axis_from"], "local X", "{d}");
+    // a wall made here has its drawn line as `Axis` (stage C14)
+    assert_eq!(d["axis_from"], "Axis", "{d}");
     // 3 + 2 + 0.5 = 5.5; 8 m more would leave a wall of 10 m
     let (st, v) = run(s, "slide", &win, json!({"along": 8.0}));
     assert_eq!(st, 422, "{v}");
@@ -344,7 +345,7 @@ fn a_wall_and_a_window_made_here_slide_and_resize() {
     // the wall moves across and takes the window with it: left of an axis along +x is +y
     let wall_box = bbox(s, &w);
     let d = edit(s, "move_normal", &w, json!({"by": 1.5}));
-    assert_eq!(d["axis_from"], "local X", "{d}");
+    assert_eq!(d["axis_from"], "Axis", "{d}");
     assert!(near3(shifted(&wall_box, &bbox(s, &w)), [0.0, 1.5, 0.0], 1e-3), "{d}");
     assert!(near3(shifted(&b0, &bbox(s, &win)), [0.0, 1.5, 0.0], 1e-3), "{d}");
     close(s);
