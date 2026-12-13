@@ -1,11 +1,11 @@
-# Build APK on tz3-final: failure
+# Build APK on tz3-final: success
 
-- commit: `300919641aca64e568e23b0e946c45a2674da4ae` Sleeves and wall sheets for the factory, standard property sets, all …
-- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/49135788272 (attempt 1, event push)
-- written: 2026-12-13T17:22:49Z
+- commit: `48389a2c9b5785c794a7e1314896fb7cda304891` Fix duplicate string ifc_f_outline (outline choice) in resources
+- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/49142091018 (attempt 1, event push)
+- written: 2026-12-13T18:18:18Z
 
 | Job | Result | Minutes | Failed steps |
 | --- | --- | --- | --- |
-| build | failure | 39.9 | 15. JVM unit tests (3D viewer, phase 4B) |
+| build | success | 36.1 |  |
 
 Logs: `logs/<job>.log`, the last 3000 lines of each finished job.
