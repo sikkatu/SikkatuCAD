@@ -8,6 +8,7 @@
 | [build-apk/main](build-apk/main/SUMMARY.md) | Build APK | success | `a44449f` | 2026-12-13T13:44:20Z |
 | [build-apk/readme-samples](build-apk/readme-samples/SUMMARY.md) | Build APK | success | `601f299` | 2026-12-12T13:20:34Z |
 | [build-apk/tz3-c14](build-apk/tz3-c14/SUMMARY.md) | Build APK | success | `cd888b1` | 2026-12-13T13:04:30Z |
+| [build-apk/tz3-final](build-apk/tz3-final/SUMMARY.md) | Build APK | failure | `3009196` | 2026-12-13T17:22:49Z |
 | [build-apk/tz3-rest](build-apk/tz3-rest/SUMMARY.md) | Build APK | success | `049b131` | 2026-12-12T22:38:11Z |
 | [build-apk/tz4-ci-evidence-pins](build-apk/tz4-ci-evidence-pins/SUMMARY.md) | Build APK | success | `e0f5a7c` | 2026-12-12T09:39:55Z |
 | [cadtool/main](cadtool/main/SUMMARY.md) | cadtool | success | `a44449f` | 2026-12-13T13:15:16Z |
