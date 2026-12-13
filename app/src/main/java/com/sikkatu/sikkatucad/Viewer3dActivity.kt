@@ -2841,7 +2841,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         askIfc(
             getString(R.string.ifc_room_slab),
             listOf(
-                FormField("outline", getString(R.string.ifc_f_outline), FormField.Kind.CHOICE, outlines[2], outlines),
+                FormField("outline", getString(R.string.ifc_f_outline_pick), FormField.Kind.CHOICE, outlines[2], outlines),
                 FormField("at", getString(R.string.ifc_f_slab_at), FormField.Kind.CHOICE, at[0], at),
                 num("thickness", R.string.ifc_f_thickness, "0.2"),
             ),
