@@ -86,21 +86,22 @@ fn count_stair_openings(s: u64) -> usize {
 fn a_straight_stair_has_equal_risers_by_the_norms_of_a_country() {
     let _g = setup();
     let s = two_storeys();
-    // Thailand: risers up to 0.20, going from 0.22 (0.25 aimed at): 15 risers of 0.20, 14 treads of 0.25
+    // Thailand: risers up to 0.20, going from 0.22, 2r + g = 0.63 aimed at: 15 risers of 0.20, 14 treads of 0.23
     let d = stair(s, json!({"norms":"th"}));
     let me = &d["measure"];
     assert_eq!(me["risers"], 15, "{me}");
     assert_eq!(me["treads"], 14);
     assert_eq!(me["riser_spread"], 0.0);
     assert!((me["riser_heights"][0].as_f64().unwrap() - 0.2).abs() < 1e-9);
-    assert!((me["going"].as_f64().unwrap() - 0.25).abs() < 1e-9, "{me}");
-    assert!((me["plan"]["length"].as_f64().unwrap() - 3.5).abs() < 1e-9, "{me}");
+    assert!((me["going"].as_f64().unwrap() - 0.23).abs() < 1e-9, "{me}");
+    assert!((me["plan"]["length"].as_f64().unwrap() - 3.22).abs() < 1e-9, "{me}");
     assert_eq!(me["not_met"].as_array().unwrap().len(), 0, "{me}");
-    // Russia: risers up to 0.22, going from 0.25 and a slope of 1:1.25 at most: 14 risers, going 0.28
+    // Russia: risers up to 0.22, going from 0.25, a slope of 1:1.25 at most and 2r + g within 0.60..0.64: 14 and 15
+    // risers leave no such going, 16 risers of 0.1875 take 0.255
     let s = two_storeys();
     let d = stair(s, json!({"norms":"ru"}));
-    assert_eq!(d["measure"]["risers"], 14, "{}", d["measure"]);
-    assert!((d["measure"]["going"].as_f64().unwrap() - 0.28).abs() < 1e-9, "{}", d["measure"]);
+    assert_eq!(d["measure"]["risers"], 16, "{}", d["measure"]);
+    assert!((d["measure"]["going"].as_f64().unwrap() - 0.255).abs() < 1e-9, "{}", d["measure"]);
     // without norms nothing is made up
     let s = two_storeys();
     let d = stair(s, json!({}));
@@ -115,8 +116,8 @@ fn quarter_and_half_turn_stairs() {
     let me = &d["measure"];
     assert_eq!(me["layout"], "l");
     assert_eq!(me["treads"], 13, "two flights and a landing: {me}");
-    assert!((me["plan"]["length"].as_f64().unwrap() - 2.5).abs() < 1e-9, "{me}");
-    assert!((me["plan"]["breadth"].as_f64().unwrap() - 2.75).abs() < 1e-9, "{me}");
+    assert!((me["plan"]["length"].as_f64().unwrap() - 2.38).abs() < 1e-9, "{me}");
+    assert!((me["plan"]["breadth"].as_f64().unwrap() - 2.61).abs() < 1e-9, "{me}");
     let s = two_storeys();
     let d = stair(s, json!({"norms":"th","layout":"u"}));
     let me = &d["measure"];
@@ -130,17 +131,17 @@ fn a_stair_that_does_not_fit_is_refused_with_ways_out() {
     let s = two_storeys();
     let d = stair(s, json!({"norms":"th"}));
     let g = d["guid"].as_str().unwrap().to_string();
-    let v = refused(json!({"op":"edit","session":s,"action":"stair_fit","target":g,"params":{"max_length":2.6,"max_width":3.0}}), "bad_args", "stair_does_not_fit");
+    let v = refused(json!({"op":"edit","session":s,"action":"stair_fit","target":g,"params":{"max_length":2.5,"max_width":3.0}}), "bad_args", "stair_does_not_fit");
     let alt = v["details"]["alternatives"].as_array().unwrap();
     assert!(alt.len() >= 2, "{v}");
     assert!(alt.iter().any(|a| a["layout"] == "l" || a["layout"] == "u"), "{v}");
     // the one offered works
     let first = alt[0]["params"].clone();
     let mut p = first.clone();
-    p["max_length"] = json!(2.6);
+    p["max_length"] = json!(2.5);
     p["max_width"] = json!(3.0);
     let fit = edit(s, "stair_fit", Some(&g), p);
-    assert!(fit["measure"]["plan"]["length"].as_f64().unwrap() <= 2.6 + 1e-9, "{fit}");
+    assert!(fit["measure"]["plan"]["length"].as_f64().unwrap() <= 2.5 + 1e-9, "{fit}");
 }
 
 #[test]
@@ -153,6 +154,7 @@ fn the_slab_above_is_cut_over_the_stair_and_the_cut_follows_it() {
     assert_eq!(count_stair_openings(s), 1);
     let g = d["guid"].as_str().unwrap().to_string();
     assert_eq!(d["measure"]["arrival"]["slab_opening"], true, "{}", d["measure"]);
+    assert_eq!(d["measure"]["not_met"].as_array().unwrap().len(), 0, "the opening gives the headroom: {}", d["measure"]);
     let mv = edit(s, "move", Some(&g), json!({"dx":1.0}));
     assert_eq!(count_stair_openings(s), 1, "{mv}");
     // deleting the stair: its cut goes

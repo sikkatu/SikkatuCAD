@@ -497,10 +497,13 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val seq = ++markerSeq
         worker.execute {
             val got = ed.read("ports") { put("guid", guid) }
+            val arr = got.getOrNull()?.optJSONArray("ports")
+            // C12.9: no marker at a port from which no piece can be laid (a wall nearer than the least piece, a refusal)
+            val free = if (arr == null) emptyList() else List(arr.length()) { arr.getJSONObject(it) }
+                .filter { it.isNull("connected_to") }
+                .filter { seq == markerSeq && ed.buildsFrom(it) }
             runOnUiThread {
                 if (isDestroyed || seq != markerSeq || laying != null || live != null || loaded !== l) return@runOnUiThread
-                val arr = got.getOrNull()?.optJSONArray("ports")
-                val free = if (arr == null) emptyList() else List(arr.length()) { arr.getJSONObject(it) }.filter { it.isNull("connected_to") }
                 if (free.isEmpty()) {
                     binding.glView.setMarkers(emptyList(), null, null)
                     return@runOnUiThread
@@ -1463,6 +1466,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         var prevDir: Int? = null
         /** C12.7: how many corners each tap added (a step back takes the whole tap away). */
         val taps = ArrayList<Int>()
+        /** The port a run starts from (C12.9). */
+        var fromPort: String? = null
+        /** C12.4: what the core said of the run so far (`dry_run`): null while it is being asked or when it is fine. */
+        var check: String? = null
+        var checkMs: Long = -1
+        var checkSeq = 0
     }
 
     /**
@@ -1495,6 +1504,34 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val pt = c.getJSONArray("point")
             doubleArrayOf(pt.getDouble(0), pt.getDouble(1))
         }.getOrDefault(doubleArrayOf(x, y))
+    }
+
+    /**
+     * C12.4: the run so far as the core would write it (`dry_run`), after each new corner: a corner after which the core
+     * refuses (a bend the system has not, a piece too short) is named with the reason; the time of the answer is shown,
+     * so that it can be read on the tablet.
+     */
+    private fun checkRun(s: Laying) {
+        val ed = ifcEditor ?: return
+        val need = if (s.fromGuid != null || s.fromPort != null) 1 else 2
+        if (s.points.size < need) return
+        val path = JSONArray()
+        s.points.forEach { path.put(JSONArray().put(it[0]).put(it[1])) }
+        val q = JSONObject(s.params.toString()).put("path", path).put("snap", 0.3)
+        s.fromGuid?.let { q.put("from_element", it) }
+        s.fromPort?.let { q.put("from", it) }
+        val seq = ++s.checkSeq
+        worker.execute {
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            val got = ed.tryEdit(null, "add_run", q)
+            val ms = android.os.SystemClock.elapsedRealtime() - t0
+            runOnUiThread {
+                if (isDestroyed || laying !== s || seq != s.checkSeq) return@runOnUiThread
+                s.checkMs = ms
+                s.check = got.exceptionOrNull()?.let { DrawingEditor.message(it) }
+                showLaying(s)
+            }
+        }
     }
 
     /** C12.7: the next corner `len` metres from the last one, in the direction the cursor shows. */
@@ -1606,6 +1643,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         hidePortMarkers()
         val c = l.mesh.centre
         val s = Laying(item.label, "add_run", JSONObject(p.toString()), floorZ() + p.optDouble("elevation", item.elevation), DoubleArray(3), item, fromGuid)
+        s.fromPort = fromPort
         laying = s
         val from = fromGuid?.let { g -> l.mesh.idOf(g) }?.let { l.mesh.element(it) }
         if (startAt != null) {
@@ -1624,6 +1662,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             s.points.add(doubleArrayOf(s.cursor[0], s.cursor[1]))
             s.taps.add(1)
             showLaying(s)
+            checkRun(s)
         }
         livePanel().show(
             item.label, getString(R.string.live_route_hint),
@@ -1639,7 +1678,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     val n = if (s.taps.isNotEmpty()) s.taps.removeAt(s.taps.size - 1) else 1
                     repeat(n) { if (s.points.isNotEmpty()) s.points.removeAt(s.points.size - 1) }
                     s.prevDir = null
+                    s.check = null
                     showLaying(s)
+                    checkRun(s)
                 },
             ),
             getString(R.string.ifc_route_done), getString(R.string.s0134), liveBottom(), liveEnd(),
@@ -1708,6 +1749,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 s.points.add(doubleArrayOf(s.cursor[0], s.cursor[1]))
                 s.taps.add(1)
                 showLaying(s)
+                checkRun(s)
                 return true
             }
         })
@@ -1741,7 +1783,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             shapes.mark(x - c[0], y - c[1], zr, 0.25)
             val total = (corners + listOf(next)).zipWithNext { a, b -> hypot(b[0] - a[0], b[1] - a[1]) }.sum()
             val piece = corners.lastOrNull()?.let { hypot(x - it[0], y - it[1]) } ?: 0.0
-            p.setInfo(getString(R.string.live_route_info, s.points.size, LivePanel.format(piece, 2), LivePanel.format(total, 2)))
+            val info = getString(R.string.live_route_info, s.points.size, LivePanel.format(piece, 2), LivePanel.format(total, 2))
+            // C12.4: the last corner the core would not lay, with its reason, and how long the core took
+            val check = s.check?.let { "\n\u26A0 $it" }.orEmpty()
+            val ms = if (s.checkMs >= 0) "  (${s.checkMs} ms)" else ""
+            p.setInfo(info + ms + check)
+            s.check?.let { shapes.mark(x - c[0], y - c[1], zr, 0.4) }
         }
         binding.glView.setPreview(shapes)
     }
@@ -2928,13 +2975,22 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** C19: a note on the selected element, kept beside the model (BCF). */
     private fun askNote(guid: String) {
         val ed = ifcEditor ?: return
-        askIfc(getString(R.string.ifc_add_note), listOf(txt("text", R.string.ifc_f_note_text, "")), getString(R.string.ed_apply)) { p ->
+        askIfc(
+            getString(R.string.ifc_add_note),
+            listOf(
+                txt("text", R.string.ifc_f_note_text, ""),
+                FormField("snapshot", getString(R.string.ifc_f_note_snapshot), FormField.Kind.FLAG, "true"),
+            ),
+            getString(R.string.ed_apply)
+        ) { p ->
             val text = p.optString("text").trim()
             if (text.isEmpty()) return@askIfc
+            val shot = p.optBoolean("snapshot", true)
             worker.execute {
                 val got = ed.read("add_note") {
                     put("text", text)
                     put("guids", JSONArray().put(guid))
+                    if (shot) put("snapshot", true)
                 }
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
@@ -2958,6 +3014,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                         return@onSuccess
                     }
                     val notes = List(arr.length()) { arr.getJSONObject(it) }
+                    showNoteMarkers(notes)
                     val labels = notes.map { n -> (if (n.optString("status") == "resolved") "\u2714 " else "\u25CB ") + n.optString("title") }
                     AlertDialog.Builder(this).setTitle(R.string.ifc_notes).setAdapter(CadUi.dialogItems(this, labels)) { _, i ->
                         val n = notes[i]
@@ -2978,6 +3035,32 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     }.setNegativeButton(R.string.s0134, null).show()
                 }.onFailure { showBanner(DrawingEditor.message(it)) }
             }
+        }
+    }
+
+    /** C19: a marker over the elements of each open note; a tap lights them up with the note's text. */
+    private fun showNoteMarkers(notes: List<JSONObject>) {
+        val l = loaded ?: return
+        // the boxes of the elements are in the frame of the mesh (its centre at 0), as the markers are
+        val shapes = PreviewShapes()
+        val points = ArrayList<DoubleArray>()
+        val shown = ArrayList<JSONObject>()
+        for (n in notes) {
+            if (n.optString("status") == "resolved") continue
+            val ids = guidsOf(n.optJSONArray("guids")).mapNotNull { g -> l.mesh.idOf(g)?.let { l.mesh.element(it) } }
+            if (ids.isEmpty()) continue
+            val lo = DoubleArray(3) { k -> ids.minOf { it.lo[k].toDouble() } }
+            val hi = DoubleArray(3) { k -> ids.maxOf { it.hi[k].toDouble() } }
+            val top = doubleArrayOf(0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]), hi[2] + 0.4)
+            shapes.line(doubleArrayOf(top[0], top[1], hi[2]), top)
+            shapes.mark(top[0], top[1], top[2], 0.12)
+            points.add(top)
+            shown.add(n)
+        }
+        if (points.isEmpty()) return
+        binding.glView.setMarkers(points, shapes) { i ->
+            val n = shown[i]
+            lightUp(guidsOf(n.optJSONArray("guids")), n.optString("text"))
         }
     }
 

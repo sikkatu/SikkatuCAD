@@ -1007,7 +1007,7 @@ impl IfcDoc {
                 if m.indices.is_empty() {
                     continue;
                 }
-                draws.push(Draw::new(
+                let mut d = Draw::new(
                     Self::colour_of(m),
                     m.closure == ifc::geometry::compile::MeshClosure::Solid,
                     m.world.basis,
@@ -1015,7 +1015,12 @@ impl IfcDoc {
                     m.positions.clone(),
                     m.indices.clone(),
                     Vec::new(),
-                ));
+                );
+                // C14.2: the layers of a wall of SikkatuCAD as bands of its cut face
+                if ifc_edit::is_a(&self.model, self.schema, *id, "IfcWall") {
+                    d.bands = ifc_walls::bands_of(&self.model, self.schema, *id, m.world.basis, m.world.origin, &m.positions);
+                }
+                draws.push(d);
                 let who = ifc::root_identity(&self.model, self.schema, *id);
                 infos.push(Info {
                     guid: who
@@ -1091,7 +1096,7 @@ impl IfcDoc {
                             .iter()
                             .flat_map(|p| [(p.x - c[0]) as f32, (p.y - c[1]) as f32, (p.z - c[2]) as f32])
                             .collect();
-                        draws.push(Draw::new(
+                        let mut nd = Draw::new(
                             d.file_rgba,
                             net.closure == ifc::geometry::compile::MeshClosure::Solid,
                             [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
@@ -1099,7 +1104,9 @@ impl IfcDoc {
                             pos,
                             net.mesh.indices.clone(),
                             Vec::new(),
-                        ));
+                        );
+                        nd.bands = d.bands.clone();
+                        draws.push(nd);
                         cut += 1;
                     }
                     _ => {

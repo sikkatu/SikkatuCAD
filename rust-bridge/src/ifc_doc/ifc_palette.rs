@@ -246,6 +246,20 @@ fn sleeves_json(lang: &str) -> J {
     json!({"default": sleeve_pipes(None).map(|x| x.0), "gap_min": r["gap_min"], "source": r["source"], "sets": sets})
 }
 
+/// The kind of a material (`structure`, `insulation`, `finish`, `membrane`, `air`) by its id or its name in any
+/// language; `None` for a name the palette does not know.
+pub(super) fn material_kind(id_or_name: &str) -> Option<String> {
+    for (m, _) in every_material() {
+        let hit = m["id"].as_str() == Some(id_or_name)
+            || m["name"].as_object().is_some_and(|o| o.values().any(|v| v.as_str() == Some(id_or_name)))
+            || m["name"].as_str() == Some(id_or_name);
+        if hit {
+            return m["category"].as_str().map(str::to_string);
+        }
+    }
+    None
+}
+
 /// The name of a set of sleeve pipes in a language (its id when the palette does not know it).
 pub(super) fn sleeve_set_name(id: &str, lang: &str) -> String {
     let own = user().map(|u| &u.raw["sleeves"]["sets"]);

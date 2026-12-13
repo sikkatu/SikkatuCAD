@@ -240,6 +240,20 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
     if matches!(op, "save" | "save_as_dxf" | "save_as_dwg") {
         return crate::edit::save(session, op, &v, allow_path, v.get("session").is_some());
     }
+    // C18.8: a large build payload comes as a file of the API directory (uploaded like any file)
+    if op == "edit" && v.get("action").and_then(|x| x.as_str()) == Some("build") {
+        if let Some(f) = v.get("params").and_then(|p| p.get("payload_file")).and_then(|x| x.as_str()).map(str::to_string) {
+            let path = resolve_input(&json!({"file": f}), allow_path)?;
+            let text = std::fs::read_to_string(&path).map_err(|e| err("io", format!("{f}: {e}")))?;
+            let payload: Value = serde_json::from_str(&text).map_err(|e| err("bad_args", format!("{f} is not JSON: {e}")))?;
+            let mut v = v.clone();
+            v["params"]["payload"] = payload;
+            if let Some(o) = v["params"].as_object_mut() {
+                o.remove("payload_file");
+            }
+            return crate::edit::run(session, op, &v);
+        }
+    }
     if matches!(op, "edit" | "edit_batch" | "undo" | "redo" | "history") {
         return crate::edit::run(session, op, &v);
     }
@@ -298,7 +312,21 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
         }
         // Make a session of the app's screen visible to the agent (`sessions`, `session` in requests).
         // C19: notes beside the model (BCF 2.1)
-        "notes" | "add_note" | "resolve_note" | "delete_note" => return crate::notes::op(&session.path, op, &v),
+        "notes" | "add_note" | "resolve_note" | "delete_note" => {
+            let shoot = |req: &Value| -> Option<Vec<u8>> {
+                let mut r = req.clone();
+                if r["camera"].is_null() {
+                    if let Some(o) = r.as_object_mut() {
+                        o.remove("camera");
+                    }
+                }
+                match &session.doc {
+                    Doc::Ifc(doc) => crate::view::view(&**doc, &r).ok().map(|o| o.png),
+                    Doc::Cad(_) => None,
+                }
+            };
+            return crate::notes::op(&session.path, op, &v, Some(&shoot));
+        }
         "share" => {
             session.api = true;
             session.auto = false;

@@ -35,6 +35,17 @@ pub struct Draw {
     pub bbox: BBox,
     /// Weight of the lines of a drawing in 1/100 mm; 0 = not given (models).
     pub lw: u16,
+    /// C14.2: the layers of a wall, seen where a section cuts it: bands between planes square to `normal` (world).
+    pub bands: Option<Bands>,
+}
+
+/// The layers of a wall as bands of colour on its cut face: a point `p` of the cut is in band `k` when
+/// `edges[k] <= dot(p, normal) < edges[k + 1]`.
+#[derive(Clone, Debug)]
+pub struct Bands {
+    pub normal: V3,
+    pub edges: Vec<f64>,
+    pub rgb: Vec<[u8; 3]>,
 }
 
 /// Names and attributes the view needs to filter / colour / label a draw.
@@ -124,6 +135,7 @@ impl Draw {
             segs,
             bbox: BBox::EMPTY,
             lw: 0,
+            bands: None,
         };
         let mut bb = BBox::EMPTY;
         let used: Vec<bool> = {

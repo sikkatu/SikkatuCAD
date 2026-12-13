@@ -66,6 +66,41 @@ class IfcEditor(val session: Long) {
     /** Any read operation of the session (`ports`, `trace`, `systems`, `mep_check`, `storeys` ...). */
     fun read(op: String, build: JSONObject.() -> Unit = {}): Result<JSONObject> = request(op, build)
 
+    /**
+     * An edit tried and taken back (`dry_run`), with the findings of `model_check` it would bring (C12.4, C12.9).
+     * The reply is the full one; nothing changes in the model or its history.
+     */
+    fun tryEdit(target: String?, action: String, params: JSONObject): Result<JSONObject> =
+        request("edit") {
+            if (target != null) put("target", target)
+            put("action", action)
+            put("params", params)
+            put("dry_run", true)
+            put("check", JSONArray().put("model_check"))
+            put("validate", false)
+            put("allow_empty", true)
+        }
+
+    /** C12.9: a piece of run can start from a port: the core lays 0.3 m out of it without a refusal and through no wall. */
+    fun buildsFrom(port: JSONObject): Boolean {
+        val at = port.optJSONArray("at") ?: return false
+        val dir = port.optJSONArray("dir") ?: return false
+        val to = JSONArray()
+        for (i in 0 until 3) to.put(at.optDouble(i) + 0.3 * dir.optDouble(i))
+        val kind = when (port.optString("kind")) {
+            "DUCT" -> "duct"
+            "CABLECARRIER" -> "cable_tray"
+            else -> "pipe"
+        }
+        val d = port.optDouble("diameter").takeIf { it.isFinite() && it > 0.0 } ?: 0.05
+        val profile = if (kind == "pipe") JSONObject().put("circle", d) else JSONObject().put("rect", JSONArray().put(0.2).put(0.1))
+        val p = JSONObject().put("from", port.optString("guid")).put("path", JSONArray().put(to)).put("profile", profile).put("kind", kind)
+        val r = tryEdit(null, "add_run", p).getOrNull() ?: return false
+        val found = r.optJSONObject("checks")?.optJSONObject("model_check")?.optJSONArray("new") ?: return true
+        for (i in 0 until found.length()) if (found.optJSONObject(i)?.optString("code") == "run_through_host") return false
+        return true
+    }
+
     /** The storeys of the model: GlobalId, name and the height of the floor in the world (metres). */
     fun storeys(): Result<List<Storey>> = request("storeys").map { reply ->
         val arr = reply.optJSONArray("storeys") ?: JSONArray()

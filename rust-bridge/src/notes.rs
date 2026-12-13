@@ -348,8 +348,9 @@ fn strings(v: &Value, key: &str) -> Vec<String> {
     v.get(key).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|g| g.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
 
-/// `notes`, `add_note`, `resolve_note`, `delete_note` of the model at `model`.
-pub fn op(model: &str, op: &str, v: &Value) -> Result<Value, ApiErr> {
+/// `notes`, `add_note`, `resolve_note`, `delete_note` of the model at `model`. `shoot` draws the view of a camera as
+/// PNG (`add_note {snapshot: true}`), when the session can.
+pub fn op(model: &str, op: &str, v: &Value, shoot: Option<&dyn Fn(&Value) -> Option<Vec<u8>>>) -> Result<Value, ApiErr> {
     let path = bcf_path(model)?;
     let mut notes = read(&path)?;
     match op {
@@ -360,7 +361,7 @@ pub fn op(model: &str, op: &str, v: &Value) -> Result<Value, ApiErr> {
         }
         "add_note" => {
             let text = v.get("text").and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty()).ok_or_else(|| err("bad_args", "add_note needs \"text\""))?;
-            let n = Note {
+            let mut n = Note {
                 guid: uuid(),
                 title: v.get("title").and_then(|x| x.as_str()).map(str::to_string).unwrap_or_else(|| text.chars().take(60).collect()),
                 text: text.to_string(),
@@ -371,6 +372,18 @@ pub fn op(model: &str, op: &str, v: &Value) -> Result<Value, ApiErr> {
                 camera: v.get("camera").filter(|c| c.is_object()).cloned(),
                 ..Note::default()
             };
+            // a picture of the note's view: the camera of the note, or the model seen whole
+            if v.get("snapshot").and_then(|x| x.as_bool()) == Some(true) {
+                let cam = n.camera.as_ref().map(|c| {
+                    let (p, d) = (&c["position"], &c["direction"]);
+                    let f = |a: &Value, i: usize| a[i].as_f64().unwrap_or(0.0);
+                    json!({"eye": [f(p, 0), f(p, 1), f(p, 2)], "target": [f(p, 0) + 10.0 * f(d, 0), f(p, 1) + 10.0 * f(d, 1), f(p, 2) + 10.0 * f(d, 2)]})
+                });
+                match shoot.and_then(|sh| sh(&json!({"camera": cam, "highlight": n.guids, "size": [1024, 768]}))) {
+                    Some(png) => n.other.push(("snapshot.png".into(), png)),
+                    None => return Err(err("not_supported_for_format", "this session draws no picture for the note")),
+                }
+            }
             let out = note_json(&n);
             notes.push(n);
             write(&path, &notes)?;

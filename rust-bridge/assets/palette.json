@@ -55,16 +55,17 @@
     ]
   },
   "stair_norms": {
-    "opening_gap": 0.05,
-    "walking_line": 0.5,
-    "source": "opening_gap, walking_line, max_riser_spread, target_going: предложено (не норма)",
+    "walking_line": 0.305,
+    "step_rule": [0.60, 0.64],
+    "step_target": 0.63,
+    "source": "walking_line: the walkline 305 mm from the inside of the turn (IRC R311.7.4 / R311.7.5.2.1; no Thai or Russian number found); step_rule: 2 x riser + going = 600..640 mm, 630 aimed at (Blondel; Neufert; Russian textbooks: средний шаг 600-640 мм); the opening in the slab above: as long as the headroom of the norms needs over the nosings, as wide as the stair",
     "presets": {
       "th": {"name": {"en": "Thailand, residential building", "ru": "Таиланд, жилое здание", "zh": "泰国，住宅建筑", "th": "ประเทศไทย อาคารอยู่อาศัย"},
-             "max_riser": 0.20, "min_going": 0.22, "target_going": 0.25, "min_width": 0.80, "min_headroom": 1.90, "max_flight_rise": 3.0, "min_risers": 2, "max_riser_spread": 0.005, "max_slope": null,
-             "source": "กฎกระทรวง ฉบับที่ 55 (พ.ศ. 2543) ข้อ 23: กว้าง ≥ 80 ซม., ช่วงหนึ่งสูง ≤ 3 ม., ลูกตั้ง ≤ 20 ซม., ลูกนอน ≥ 22 ซม., ชานพัก ≥ ความกว้างบันได; ระยะดิ่ง ≥ 1.90 ม.: ข้อบัญญัติกรุงเทพมหานคร เรื่อง ควบคุมอาคาร พ.ศ. 2544 ข้อ 38"},
+             "max_riser": 0.20, "min_going": 0.22, "min_width": 0.80, "min_headroom": 1.90, "max_flight_rise": 3.0, "min_risers": 2, "max_riser_spread": 0.0095, "max_slope": null,
+             "source": "กฎกระทรวง ฉบับที่ 55 (พ.ศ. 2543) ข้อ 23: กว้าง ≥ 80 ซม., ช่วงหนึ่งสูง ≤ 3 ม., ลูกตั้ง ≤ 20 ซม., ลูกนอน ≥ 22 ซม., ชานพัก ≥ ความกว้างบันได; ระยะดิ่ง ≥ 1.90 ม.: ข้อบัญญัติกรุงเทพมหานคร เรื่อง ควบคุมอาคาร พ.ศ. 2544 ข้อ 38; max_riser_spread 9.5 mm: IRC R311.7.5.1 (no Thai number)"},
       "ru": {"name": {"en": "Russia, inside a dwelling", "ru": "Россия, внутриквартирная лестница", "zh": "俄罗斯，户内楼梯", "th": "รัสเซีย บันไดภายในที่พักอาศัย"},
-             "max_riser": 0.22, "min_going": 0.25, "target_going": 0.28, "min_width": 0.90, "min_headroom": 2.0, "max_flight_rise": null, "min_risers": 3, "max_riser_spread": 0.005, "max_slope": 0.8,
-             "source": "СП 54.13330 (табл.: внутриквартирные лестницы — ширина марша ≥ 0,9 м, уклон ≤ 1:1,25); СП 1.13130 п. 4.4.2: высота ступени ≤ 0,22 м, проступь ≥ 0,25 м; высота прохода ≥ 2,0 м (СП 1.13130)"}
+             "max_riser": 0.22, "min_going": 0.25, "min_width": 0.90, "min_headroom": 2.0, "max_flight_rise": null, "min_risers": 3, "max_riser_spread": 0.0095, "max_slope": 0.8,
+             "source": "СП 54.13330 (табл.: внутриквартирные лестницы — ширина марша ≥ 0,9 м, уклон ≤ 1:1,25); СП 1.13130 п. 4.4.2: высота ступени ≤ 0,22 м, проступь ≥ 0,25 м; высота прохода ≥ 2,0 м (СП 1.13130); max_riser_spread 9,5 мм: IRC R311.7.5.1 (числа в СП не найдено)"}
     }
   },
   "openings": {"edge_distance": 0.3, "spacing": "2d", "source": "правило SIKKATU (решение владельца 2026-12-13): 300 мм до проёма окна и двери и до торца стены, 2d между проёмами в свету; сверяется по СП 40-108"},

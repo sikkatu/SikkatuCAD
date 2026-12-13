@@ -1121,3 +1121,54 @@ pub(super) fn drag_joined(m: &mut Model, schema: &'static Schema, wall: EntityId
     }
     Ok(())
 }
+
+// ------------------------------------------------------------------------------------------- bands in a section
+
+/// The colour of a material on a cut: by its kind in the palette (structure, insulation, finish, membrane, air).
+fn material_rgb(name: &str) -> [u8; 3] {
+    let n = name.to_ascii_lowercase();
+    let kind = super::ifc_palette::material_kind(name);
+    match kind.as_deref() {
+        Some("insulation") => [0xF2, 0xD3, 0x5B],
+        Some("membrane") => [0x4A, 0x7B, 0xC4],
+        Some("air") => [0xF4, 0xF6, 0xF8],
+        Some("finish") => [0xD9, 0xCF, 0xBF],
+        _ if n.contains("brick") || n.contains("кирпич") => [0xB5, 0x5A, 0x3C],
+        _ if n.contains("timber") || n.contains("wood") || n.contains("дерев") => [0xB0, 0x82, 0x4E],
+        _ if n.contains("steel") || n.contains("стал") => [0x7E, 0x88, 0x94],
+        _ => [0x9A, 0x9C, 0xA0],
+    }
+}
+
+/// C14.2: the bands of the layers of a wall of SikkatuCAD on a cut, in the world: square to the wall's local y (its
+/// thickness, layers from the right face), when the layers add up to the thickness of the body (1 mm).
+pub(crate) fn bands_of(m: &Model, schema: &Schema, wall: EntityId, basis: [V3; 3], origin: V3, positions: &[f32]) -> Option<crate::render_scene::Bands> {
+    let list = layers(m, schema, wall)?;
+    if list.len() < 2 {
+        return None;
+    }
+    let ys = positions.chunks_exact(3).map(|c| c[1] as f64);
+    let (lo, hi) = ys.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), y| (a.min(y), b.max(y)));
+    let total: f64 = list.iter().map(|l| l.thickness).sum();
+    if !lo.is_finite() || ((hi - lo) - total).abs() > 0.001 {
+        return None;
+    }
+    let ny = basis[1];
+    let len = (ny[0] * ny[0] + ny[1] * ny[1] + ny[2] * ny[2]).sqrt();
+    if len < 1e-9 {
+        return None;
+    }
+    let normal = [ny[0] / len, ny[1] / len, ny[2] / len];
+    let base = origin[0] * normal[0] + origin[1] * normal[1] + origin[2] * normal[2] + lo * len;
+    let mut edges = vec![base];
+    let mut acc = base;
+    for l in &list {
+        acc += l.thickness * len;
+        edges.push(acc);
+    }
+    // the outermost edges a little out, so that the faces themselves fall into a band
+    edges[0] -= 1e-4;
+    let last = edges.len() - 1;
+    edges[last] += 1e-4;
+    Some(crate::render_scene::Bands { normal, edges, rgb: list.iter().map(|l| if l.ventilated { [0xF4, 0xF6, 0xF8] } else { material_rgb(&l.material) }).collect() })
+}

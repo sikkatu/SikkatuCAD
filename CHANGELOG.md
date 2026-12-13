@@ -7,6 +7,15 @@ Everything listed under a version is new since the version below it. The short t
 
 ### IFC models
 
+- **Stairs by the step rule**: the going follows 2 x riser + going = 600–640 mm within the norms of the country, so a
+  Russian storey of 3 m gets 16 risers of 187.5 mm and a going of 255 mm; the opening in the slab above is as long as
+  the headroom of the norms needs.
+- **Sections show the layers of walls** in the colours of their materials.
+- **Drawing a run**: the core checks the run after every corner and names a corner it would not lay; the "+" of a port
+  is not shown where no piece can start (a wall right in front of it).
+- **Notes**: a note on the selected element with a picture of the view; markers over the elements of open notes.
+- **Build** takes a large model description as a file.
+
 - **Sleeves as on site**: water, sewage, drainage and refrigerant lines through walls and slabs get a sleeve: the
   smallest PVC-U pipe of the palette (TIS 17, classes 5, 8.5 and 13.5) whose inside is 5 mm or more larger than the
   pipe; the opening is the outside of the sleeve, through a slab the sleeve stands 20 mm over it. The sleeve is an

@@ -475,6 +475,12 @@ fn notes_beside_the_model_in_bcf() {
         "camera": {"position": [10.0, -10.0, 8.0], "direction": [-0.5, 0.5, -0.5], "up": [0.0, 0.0, 1.0], "fov": 60.0}}));
     let g = a["note"]["guid"].as_str().unwrap().to_string();
     assert!(dir.join("FZK-Haus.bcf").is_file());
+    // a note with a picture of its view
+    let p = data_of(json!({"op": "add_note", "session": s, "text": "with a picture", "guids": [wall], "snapshot": true,
+        "camera": {"position": [10.0, -10.0, 8.0], "direction": [-0.5, 0.5, -0.5], "up": [0.0, 0.0, 1.0], "fov": 60.0}}));
+    assert_eq!(p["note"]["snapshot"], true, "{p}");
+    let pg = p["note"]["guid"].as_str().unwrap().to_string();
+    data_of(json!({"op": "delete_note", "session": s, "guid": pg}));
     let list = data_of(json!({"op": "notes", "session": s}));
     assert_eq!(list["total"], 1);
     let n = &list["notes"][0];
@@ -493,4 +499,16 @@ fn notes_beside_the_model_in_bcf() {
     let n = data_of(json!({"op": "new_ifc", "name": "N"}))["session"].as_u64().unwrap();
     fails(json!({"op": "add_note", "session": n, "text": "x"}), 400, "bad_args");
     let _ = std::fs::remove_file(dir.join("FZK-Haus.bcf"));
+}
+
+#[test]
+fn a_build_payload_comes_as_a_file() {
+    let (_g, dir) = setup();
+    let payload = json!({"walls": [{"id":"a","start":[0,0],"end":[4,0]},{"id":"b","start":[4,0],"end":[4,3]}]});
+    std::fs::write(dir.join("house.json"), payload.to_string()).unwrap();
+    let s = data_of(json!({"op": "new_ifc", "name": "B", "storeys": [{"name": "L1", "elevation": 0.0}]}))["session"].as_u64().unwrap();
+    let r = data_of(json!({"op": "edit", "session": s, "action": "build", "params": {"payload_file": "house.json"}}));
+    assert_eq!(r["written"]["IfcWall"], 2, "{r}");
+    fails(json!({"op": "edit", "session": s, "action": "build", "params": {"payload_file": "missing.json"}}), 404, "not_found");
+    let _ = std::fs::remove_file(dir.join("house.json"));
 }
