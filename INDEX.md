@@ -17,5 +17,6 @@
 | [cadtool/pr-39](cadtool/pr-39/SUMMARY.md) | cadtool | success | `49b762b` | 2026-12-12T19:56:15Z |
 | [cadtool/pr-40](cadtool/pr-40/SUMMARY.md) | cadtool | success | `049b131` | 2026-12-12T22:04:13Z |
 | [cadtool/pr-41](cadtool/pr-41/SUMMARY.md) | cadtool | success | `cd888b1` | 2026-12-13T12:35:24Z |
+| [cadtool/pr-42](cadtool/pr-42/SUMMARY.md) | cadtool | success | `3009196` | 2026-12-13T16:49:33Z |
 | [cadtool/v1.3.2](cadtool/v1.3.2/SUMMARY.md) | cadtool | success | `9dc2cfd` | 2026-12-12T10:07:36Z |
 | [f-droid-build-check/v1.3.2](f-droid-build-check/v1.3.2/SUMMARY.md) | F-Droid build check | success | `9dc2cfd` | 2026-12-12T10:08:39Z |
