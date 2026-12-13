@@ -7,6 +7,34 @@ Everything listed under a version is new since the version below it. The short t
 
 ### IFC models
 
+- **Sleeves as on site**: water, sewage, drainage and refrigerant lines through walls and slabs get a sleeve: the
+  smallest PVC-U pipe of the palette (TIS 17, classes 5, 8.5 and 13.5) whose inside is 5 mm or more larger than the
+  pipe; the opening is the outside of the sleeve, through a slab the sleeve stands 20 mm over it. The sleeve is an
+  element of the model with its size, length and material, made again when the run moves; the table of openings
+  names it.
+- **Wall sheets for the factory (DXF)**: every wall with openings as a sheet: the elevation, doors and windows, the
+  openings and sleeves with marks, dimensions from the start of the wall and from the floor, and the table of marks.
+  The words of the sheet in English, Russian, Thai or Chinese, whatever the language of the app.
+- **All scripts in the drawing**: text of drawings and models is shaped for every script the device has fonts for;
+  Thai and the scripts of Europe, the Caucasus and the Middle East are built in.
+- **Standard property sets**: the sets and quantities of the IFC standard (IFC2X3, IFC4, IFC4X3) for every element:
+  "+" in a set of the standard picks a property and offers its allowed values; walls, slabs and rooms carry their
+  base quantities, kept up to date.
+- **Runs**: a turn is a bend the system really has (sewage 15–87.5°, water 45 and 90° …); "Length" takes the next
+  piece in metres; the direction under the finger snaps to the bends of the system; "Undo point" takes back the whole
+  last tap. A run can be laid along the selected wall at the right distance from it and moves with the wall.
+- **Elements on walls and ceilings**: wall units, radiators, washbasins, boards, sockets hang on the selected wall,
+  cassettes and lights go under the ceiling, a sink on top of a cabinet; they move with what they are on and pull
+  their pipes.
+- **Walls that follow**: moving a wall stretches the walls joined to it; their doors and windows stay where they are.
+- **Slab, floor and ceiling by a room**, following the walls; **copy of a storey** above or under with all its elements,
+  connections and rooms.
+- **Stairs**: straight, L and U stairs with equal risers by the norms of Thailand or Russia; "Stair numbers" checks
+  risers, going, width, headroom and the arrival; a stair that does not fit says what would; the slab above is cut over
+  the stair and the cut follows it. "Check model" finds gaps in the walls around rooms, too little headroom and a
+  blocked arrival.
+- **Build in one request** (for agents) and **notes** kept beside the model in BCF, which other BIM programs read.
+
 - **Walls that join**: a new wall goes onto the end or the side of a wall within 8 cm of it; corners are mitred, a
   wall into the side of another stops at its face, and the model says which walls meet where (the way other programs
   read it). Moving or deleting a wall makes its joins again. A wall can be drawn on its middle line or on its left or

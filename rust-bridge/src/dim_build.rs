@@ -328,3 +328,68 @@ mod tests {
         assert_eq!(text_of(3000.0, Some(""), &s), "3000");
     }
 }
+
+/// Give every dimension of the model space that has no block (`*D...`) one made of its parts, so that a program that
+/// draws a dimension only from its block shows it. Returns how many were made.
+pub fn add_blocks(doc: &mut CadDocument) -> usize {
+    use acadrust::entities::{EntityType, Line, LwPolyline, LwVertex, Solid, Text};
+    use acadrust::types::{Handle, Vector2};
+    let todo: Vec<(Handle, Vec<Part>)> = doc
+        .entities()
+        .filter_map(|e| match e {
+            EntityType::Dimension(d) if d.base().block_name.trim().is_empty() => {
+                let st = Style::of(doc, &d.base().style_name);
+                parts(d, &st).map(|p| (e.common().handle, p))
+            }
+            _ => None,
+        })
+        .collect();
+    let mut next = 1usize;
+    let mut made = 0;
+    for (h, list) in todo {
+        while doc.block_records.get(&format!("*D{next}")).is_some() {
+            next += 1;
+        }
+        let name = format!("*D{next}");
+        let br_handle = doc.allocate_handle();
+        let mut br = acadrust::tables::BlockRecord::new(&name);
+        br.handle = br_handle;
+        br.flags.anonymous = true;
+        br.block_entity_handle = doc.allocate_handle();
+        br.block_end_handle = doc.allocate_handle();
+        if doc.block_records.add(br).is_err() {
+            continue;
+        }
+        let v3 = |x: f64, y: f64, z: f64| Vector3::new(x, y, z);
+        for part in list {
+            let mut e = match part {
+                Part::Line(l) => EntityType::Line(Line::from_points(v3(l[0], l[1], l[2]), v3(l[3], l[4], l[5]))),
+                Part::Poly(pts, closed) => {
+                    let ps: Vec<Vector3> = pts.chunks_exact(3).map(|c| v3(c[0], c[1], c[2])).collect();
+                    if closed && (ps.len() == 3 || ps.len() == 4) {
+                        // a filled arrow
+                        let d = *ps.last().expect("three or four");
+                        EntityType::Solid(Solid::new(ps[0], ps[1], d, ps[2]))
+                    } else {
+                        let mut pl = LwPolyline::new();
+                        pl.vertices = ps.iter().map(|p| LwVertex::with_bulge(Vector2::new(p.x, p.y), 0.0)).collect();
+                        pl.is_closed = closed;
+                        EntityType::LwPolyline(pl)
+                    }
+                }
+                Part::Text { p, s, h, rot } => EntityType::Text(Text::with_value(&s, v3(p[0], p[1], p[2])).with_height(h).with_rotation(rot.to_radians())),
+            };
+            let cm = e.common_mut();
+            cm.handle = Handle::NULL;
+            cm.owner_handle = br_handle;
+            e.as_entity_mut().set_layer("0".to_string());
+            let _ = doc.add_entity(e);
+        }
+        if let Some(EntityType::Dimension(d)) = doc.get_entity_mut(h) {
+            d.base_mut().block_name = name;
+            made += 1;
+        }
+        next += 1;
+    }
+    made
+}

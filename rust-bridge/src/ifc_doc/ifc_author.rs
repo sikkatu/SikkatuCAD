@@ -49,6 +49,7 @@ pub(crate) fn is_author_action(a: &str) -> bool {
             | "add_boundary"
             | "add_spaces"
             | "add_slab"
+            | "add_covering"
             | "add_column"
             | "add_beam"
             | "add_opening"
@@ -60,7 +61,7 @@ pub(crate) fn is_author_action(a: &str) -> bool {
 
 /// The authoring actions that name no element (`clone` and the openings name one).
 pub(crate) fn needs_no_target(a: &str) -> bool {
-    matches!(a, "add_storey" | "add_wall" | "add_slab" | "add_column" | "add_beam" | "add_boundary" | "add_spaces")
+    matches!(a, "add_storey" | "add_wall" | "add_slab" | "add_covering" | "add_column" | "add_beam" | "add_boundary" | "add_spaces")
 }
 
 pub(super) fn pos_num(p: &J, key: &str) -> Result<f64, ApiErr> {
@@ -373,6 +374,7 @@ pub(crate) fn run(
         "add_boundary" => super::ifc_walls::add_boundary(m, schema, p, t),
         "add_spaces" => super::ifc_spaces::add_spaces(m, schema, p, t),
         "add_slab" => add_slab(m, schema, p, t),
+        "add_covering" => super::ifc_room_parts::covering(m, schema, p, t),
         "add_column" => add_column(m, schema, p, t),
         "add_beam" => add_beam(m, schema, p, t),
         "add_opening" | "add_door" | "add_window" => {
@@ -417,6 +419,15 @@ fn add_storey(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) ->
 }
 
 fn add_slab(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
+    // C14.5: by a room
+    if p.get("space").is_some() {
+        return super::ifc_room_parts::slab(m, schema, p, t);
+    }
+    add_flat(m, schema, p, t, "IfcSlab", None)
+}
+
+/// A flat element of an outline and a thickness: a slab, or (C14.5) a covering of a kind.
+pub(super) fn add_flat(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched, class: &str, predefined: Option<&str>) -> Result<(), ApiErr> {
     let pts = p
         .get("points")
         .and_then(|x| x.as_array())
@@ -446,7 +457,10 @@ fn add_slab(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) -> R
         [0.0, 0.0, 1.0],
         s.placement,
     )?;
-    let prod = product_op(&mut ops, &s, "IfcSlab", &label(p, "Slab"), pl);
+    let prod = product_op(&mut ops, &s, class, &label(p, if class == "IfcSlab" { "Slab" } else { "Covering" }), pl);
+    if let (Some(pt), AuthorOp::Product { attributes, .. }) = (predefined, &mut ops[prod]) {
+        attributes.push(("PredefinedType".into(), IV::Enum(pt.into())));
+    }
     // the outline in the slab's own frame (origin at the first corner), closed by repeating the first corner
     let origin = s.pt([pts[0][0], pts[0][1], z]);
     let mut refs = Vec::new();
@@ -471,7 +485,8 @@ fn add_slab(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) -> R
     let solid = extrude(&mut ops, profile, s.len(th));
     body(&mut ops, &s, solid, prod);
     let made = run_batch(m, schema, &ops, prod)?;
-    report(m, schema, &made, t, "IfcSlab");
+    report(m, schema, &made, t, class);
+    super::ifc_standard::put_quantities(m, schema, made.product)?;
     t.info.insert("area".into(), json!(area2.abs() / 2.0));
     Ok(())
 }

@@ -180,12 +180,12 @@ class PropertyTextTest {
         val w = item(p, "W")
         assertEquals("0.123457", w.value)
         assertEquals(PropertyText.Edit.Prop("Type_T", "W", "IFCPOSITIVELENGTHMEASURE", "0.123456789012", fromType = true, quantity = false), w.edit)
-        // "Pset_X" is a standard name: its values are written, but no new property is added to it
-        assertEquals(Row.Section("Pset_X", null), p.rows.filterIsInstance<Row.Section>().first { it.title == "Pset_X" })
+        // "Pset_X" is a standard name: a new property comes from the definition of the set ("+" opens it)
+        assertEquals(Row.Section("Pset_X", "Pset_X"), p.rows.filterIsInstance<Row.Section>().first { it.title == "Pset_X" })
     }
 
     @Test
-    fun aStandardSetTakesNoNewPropertyAndNoValueOfItsType() {
+    fun aStandardSetTakesNewPropertiesAndOverridesOfItsType() {
         val json = """{"class":"IfcWall","guid":"g","name":"W","property_sets":[
           {"name":"Pset_WallCommon","source":"occurrence","properties":[{"kind":"single","name":"IsExternal","value":{"value":true,"measure":"IFCBOOLEAN"}}]},
           {"name":"PSet_Revit_Other","source":"occurrence","properties":[{"kind":"single","name":"Mark","value":{"value":"A1","measure":"IFCLABEL"}}]},
@@ -197,13 +197,13 @@ class PropertyTextTest {
         assertNotNull(item(p, "IsExternal").edit)
         assertNotNull(item(p, "Mark").edit)
         assertEquals(PropertyText.Edit.Prop("Qto_WallBaseQuantities", "Length", "IFCLENGTHMEASURE", "5", fromType = false, quantity = true), item(p, "Length").edit)
-        // a value of the type's standard set would need a new set of the element: no pencil; a set of another name keeps it
-        assertNull(item(p, "StrengthClass").edit)
+        // a value of the type's standard set goes to a set of the element's own: a pencil, as for a set of another name
+        assertNotNull(item(p, "StrengthClass").edit)
         assertNotNull(item(p, "Note").edit)
-        // no "+" on a standard set
+        // "+" on standard sets, quantity sets too: the new value comes from the definition of the set
         val sets = p.rows.filterIsInstance<Row.Section>().associate { it.title to it.pset }
-        assertNull(sets["Pset_WallCommon"])
-        assertNull(sets["PSet_Revit_Other"])
+        assertEquals("Pset_WallCommon", sets["Pset_WallCommon"])
+        assertEquals("Qto_WallBaseQuantities", sets["Qto_WallBaseQuantities"])
         assertTrue(PropertyText.standardSet("qto_x") && !PropertyText.standardSet("ArchiCADProperties") && !PropertyText.standardSet(null))
     }
 

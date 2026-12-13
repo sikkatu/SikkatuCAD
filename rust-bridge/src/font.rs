@@ -1,48 +1,217 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Sikkatu
 
-//! The font of the raster views: DejaVu Sans cut down to Latin, Cyrillic and the signs a drawing needs (see
-//! `assets/README.md` for the cut and the licence). Text becomes filled triangles: the outline of every glyph is
-//! flattened and triangulated once and kept; a text is those triangles moved along the baseline.
+//! The font of the raster views and of the texts of a drawing on the screen. Letters of any script, as far as there
+//! is a font for them:
 //!
-//! Sizes are given as the height of a capital letter, which is what the height of a TEXT entity means.
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+//! - built in: DejaVu Sans (Latin, Greek, Cyrillic, Armenian, Georgian, Hebrew, Arabic, Lao and signs) and Noto Sans
+//!   Thai (see `assets/README.md` for the files and the licences);
+//! - the fonts of the device for the rest, found by the script of a letter the first time one is met (Chinese,
+//!   Japanese, Korean, the scripts of India and others): `/system/fonts` on Android, the usual folders on a computer,
+//!   and the folders in `SIKKATU_FONT_DIRS` (separated by `:` or `;`).
+//!
+//! A text is cut into runs of one font and each run is shaped (`rustybuzz`): Thai vowels and tone marks sit on their
+//! consonant, Arabic letters join and run from right to left, Indic letters form their clusters. The outline of every
+//! glyph is flattened and triangulated once and kept; a text is those triangles moved to their places. A letter no
+//! font has is drawn as "?".
+//!
+//! Sizes are given as the height of a capital letter (of DejaVu Sans), which is what the height of a TEXT entity means.
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-use ttf_parser::{Face, GlyphId, OutlineBuilder};
+use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder};
+use unicode_script::{Script, UnicodeScript};
 
 use crate::fill::{self, Loop};
 
-static FONT: &[u8] = include_bytes!("../assets/DejaVuSans-subset.ttf");
+static DEJAVU: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
+static THAI: &[u8] = include_bytes!("../assets/NotoSansThai-Regular.ttf");
 
 /// Flattening steps of a quadratic or cubic curve of a glyph.
 const CURVE_STEPS: usize = 6;
 
-/// One glyph in units of the font (y up), triangulated, and its advance.
+/// One glyph in units of its font (y up), triangulated, and its advance.
 pub struct Glyph {
     pub verts: Vec<[f32; 2]>,
     pub tris: Vec<u32>,
     pub advance: f32,
 }
 
-struct Metrics {
-    cap: f32,
+/// A font the texts can use: its shaping face and its size of an em in font units.
+struct Font {
+    face: rustybuzz::Face<'static>,
     em: f32,
 }
 
-fn face() -> &'static Face<'static> {
-    static FACE: OnceLock<Face<'static>> = OnceLock::new();
-    FACE.get_or_init(|| Face::parse(FONT, 0).expect("the embedded font is a valid TrueType file"))
+/// The fonts in the order they are asked for a letter: the built-in ones first, then those of the device as found.
+fn fonts() -> &'static RwLock<Vec<&'static Font>> {
+    static F: OnceLock<RwLock<Vec<&'static Font>>> = OnceLock::new();
+    F.get_or_init(|| {
+        let mut v: Vec<&'static Font> = Vec::new();
+        for data in [DEJAVU, THAI] {
+            let face = rustybuzz::Face::from_slice(data, 0).expect("the embedded fonts are valid TrueType files");
+            let em = face.units_per_em() as f32;
+            v.push(Box::leak(Box::new(Font { face, em })));
+        }
+        RwLock::new(v)
+    })
 }
 
-fn metrics() -> &'static Metrics {
-    static M: OnceLock<Metrics> = OnceLock::new();
-    M.get_or_init(|| {
-        let f = face();
-        let em = f.units_per_em() as f32;
-        let cap = f.capital_height().map(|c| c as f32).filter(|c| *c > 0.0).unwrap_or(0.729 * em);
-        Metrics { cap, em }
+fn font(i: usize) -> &'static Font {
+    fonts().read().unwrap_or_else(|e| e.into_inner())[i]
+}
+
+/// The height of a capital of the first font, in its units: the measure of every size.
+fn cap_units() -> f32 {
+    static C: OnceLock<f32> = OnceLock::new();
+    *C.get_or_init(|| {
+        let f = &font(0).face;
+        f.capital_height().map(|c| c as f32).filter(|c| *c > 0.0).unwrap_or(0.729 * f.units_per_em() as f32)
     })
+}
+
+/// The first font that has a glyph for the letter, looking among the device's fonts when no font yet has it.
+fn font_for(ch: char) -> Option<usize> {
+    let has = |f: &Font| f.face.glyph_index(ch).is_some();
+    if let Some(i) = fonts().read().unwrap_or_else(|e| e.into_inner()).iter().position(|f| has(f)) {
+        return Some(i);
+    }
+    device_font_for(ch)
+}
+
+/// The folders where the device keeps its fonts.
+fn font_dirs() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = Vec::new();
+    if let Ok(extra) = std::env::var("SIKKATU_FONT_DIRS") {
+        v.extend(extra.split([':', ';']).filter(|s| !s.is_empty()).map(PathBuf::from));
+    }
+    for d in ["/system/fonts", "/product/fonts", "/system/product/fonts", "/usr/share/fonts", "/usr/local/share/fonts", "/Library/Fonts", "/System/Library/Fonts", "C:\\Windows\\Fonts"] {
+        v.push(PathBuf::from(d));
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        v.push(home.join(".fonts"));
+        v.push(home.join(".local/share/fonts"));
+        v.push(home.join("Library/Fonts"));
+    }
+    v
+}
+
+/// Every font file under the font folders (four levels deep), read once.
+fn font_files() -> &'static Vec<PathBuf> {
+    static F: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    F.get_or_init(|| {
+        fn walk(d: &std::path::Path, depth: usize, out: &mut Vec<PathBuf>) {
+            let Ok(rd) = std::fs::read_dir(d) else { return };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    if depth < 4 {
+                        walk(&p, depth + 1, out);
+                    }
+                } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| matches!(x.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc" | "otc")) {
+                    out.push(p);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for d in font_dirs() {
+            walk(&d, 0, &mut out);
+        }
+        out.sort();
+        out.dedup();
+        out
+    })
+}
+
+/// Parts of file names of the fonts that may have a letter of the script, the likeliest first.
+fn names_for(script: Script) -> Vec<String> {
+    let cjk = ["NotoSansCJK", "NotoSansSC", "NotoSansTC", "NotoSansJP", "NotoSansKR", "SourceHanSans", "NotoSerifCJK", "DroidSansFallback", "wqy", "msyh", "simsun", "PingFang", "Hiragino", "NanumGothic", "malgun"];
+    let mut v: Vec<String> = match script {
+        Script::Han | Script::Hiragana | Script::Katakana | Script::Bopomofo | Script::Hangul => cjk.iter().map(|s| s.to_string()).collect(),
+        Script::Arabic => ["NotoNaskhArabic", "NotoSansArabic", "NotoKufiArabic"].iter().map(|s| s.to_string()).collect(),
+        _ => Vec::new(),
+    };
+    let name: String = script.full_name().chars().filter(|c| c.is_alphanumeric()).collect();
+    if !name.is_empty() && name != "Common" && name != "Inherited" && name != "Unknown" {
+        v.push(format!("NotoSans{name}"));
+        v.push(format!("NotoSerif{name}"));
+        v.push(name);
+    }
+    for any in ["NotoSans-Regular", "NotoSansSymbols", "DroidSans", "Roboto-Regular", "FreeSans", "FreeSerif", "Arial Unicode", "unifont"] {
+        v.push(any.to_string());
+    }
+    v
+}
+
+/// A regular face before bold, italic and the rest.
+fn plain_first(p: &PathBuf) -> u8 {
+    let n = p.file_name().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+    let styled = ["bold", "italic", "oblique", "light", "thin", "black", "medium", "semi", "extra", "condensed", "mono", "ui-"];
+    if n.contains("regular") {
+        0
+    } else if styled.iter().any(|s| n.contains(s)) {
+        2
+    } else {
+        1
+    }
+}
+
+/// Finds a font of the device for a letter no font has yet; it joins the fonts for good.
+fn device_font_for(ch: char) -> Option<usize> {
+    static TRIED: OnceLock<Mutex<(HashSet<PathBuf>, HashSet<char>)>> = OnceLock::new();
+    let tried = TRIED.get_or_init(|| Mutex::new((HashSet::new(), HashSet::new())));
+    let mut tried = tried.lock().unwrap_or_else(|e| e.into_inner());
+    if tried.1.contains(&ch) {
+        return None;
+    }
+    let script = ch.script();
+    let prefer = match script {
+        Script::Hangul => "KR",
+        Script::Hiragana | Script::Katakana => "JP",
+        _ => "SC",
+    };
+    for part in names_for(script) {
+        let low = part.to_ascii_lowercase();
+        let mut files: Vec<&PathBuf> = font_files()
+            .iter()
+            .filter(|p| p.file_name().and_then(|x| x.to_str()).is_some_and(|n| n.to_ascii_lowercase().contains(&low)))
+            .collect();
+        files.sort_by_key(|p| plain_first(p));
+        for path in files {
+            if tried.0.contains(path) {
+                continue;
+            }
+            tried.0.insert(path.clone());
+            let Ok(data) = std::fs::read(path) else { continue };
+            let n = rustybuzz::ttf_parser::fonts_in_collection(&data).unwrap_or(1);
+            // the face that has the letter; of a collection, the one of the language most likely
+            let mut pick: Option<u32> = None;
+            for k in 0..n {
+                let Some(face) = rustybuzz::ttf_parser::Face::parse(&data, k).ok() else { continue };
+                if face.glyph_index(ch).is_none() {
+                    continue;
+                }
+                let named = face.names().into_iter().filter_map(|nm| nm.to_string()).any(|nm| nm.contains(&format!(" {prefer}")));
+                if pick.is_none() || named {
+                    pick = Some(k);
+                }
+                if named {
+                    break;
+                }
+            }
+            let Some(k) = pick else { continue };
+            let data: &'static [u8] = Box::leak(data.into_boxed_slice());
+            let Some(face) = rustybuzz::Face::from_slice(data, k) else { continue };
+            let em = face.units_per_em() as f32;
+            let mut all = fonts().write().unwrap_or_else(|e| e.into_inner());
+            all.push(Box::leak(Box::new(Font { face, em })));
+            return Some(all.len() - 1);
+        }
+    }
+    tried.1.insert(ch);
+    None
 }
 
 struct Flatten {
@@ -89,11 +258,10 @@ impl OutlineBuilder for Flatten {
     }
 }
 
-fn build_glyph(gid: GlyphId) -> Glyph {
-    let f = face();
-    let advance = f.glyph_hor_advance(gid).unwrap_or(0) as f32;
+fn build_glyph(f: &Font, gid: GlyphId) -> Glyph {
+    let advance = f.face.glyph_hor_advance(gid).unwrap_or(0) as f32;
     let mut b = Flatten { loops: vec![], cur: vec![], last: [0.0, 0.0] };
-    let has_outline = f.outline_glyph(gid, &mut b).is_some();
+    let has_outline = f.face.outline_glyph(gid, &mut b).is_some();
     b.close();
     if !has_outline || b.loops.is_empty() {
         return Glyph { verts: vec![], tris: vec![], advance };
@@ -104,41 +272,107 @@ fn build_glyph(gid: GlyphId) -> Glyph {
     }
 }
 
-fn glyph_of(ch: char) -> Arc<Glyph> {
-    static CACHE: OnceLock<Mutex<HashMap<u16, Arc<Glyph>>>> = OnceLock::new();
-    let f = face();
-    let gid = f.glyph_index(ch).or_else(|| f.glyph_index('?')).unwrap_or(GlyphId(0));
+fn glyph(font_index: usize, gid: u16) -> Arc<Glyph> {
+    static CACHE: OnceLock<Mutex<HashMap<(usize, u16), Arc<Glyph>>>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(g) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&(font_index, gid)) {
+        return g.clone();
+    }
+    let g = Arc::new(build_glyph(font(font_index), GlyphId(gid)));
+    cache.lock().unwrap_or_else(|e| e.into_inner()).insert((font_index, gid), g.clone());
+    g
+}
+
+/// A shaped line at the size where a capital is one unit high: its glyphs (font, glyph, place, scale of the font's
+/// units) and its width.
+struct Line {
+    glyphs: Vec<(usize, u16, [f64; 2], f64)>,
+    width: f64,
+}
+
+fn rtl(script: Script) -> bool {
+    matches!(script, Script::Arabic | Script::Hebrew | Script::Syriac | Script::Thaana | Script::Nko | Script::Samaritan | Script::Mandaic | Script::Adlam)
+}
+
+/// Cuts a line into runs of one font (a letter stays in the font of the run when that font has it: marks keep
+/// their base, spaces and digits do not split a run) and shapes each run.
+fn shape_line(s: &str) -> Arc<Line> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Arc<Line>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(l) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(s) {
+        return l.clone();
+    }
+    let mut runs: Vec<(usize, String)> = Vec::new();
+    for ch in s.chars().filter(|c| !c.is_control()) {
+        let stay = runs.last().filter(|(f, _)| font(*f).face.glyph_index(ch).is_some()).map(|(f, _)| *f);
+        let (f, ch) = match stay.or_else(|| font_for(ch)) {
+            Some(f) => (f, ch),
+            None => (0, '?'),
+        };
+        match runs.last_mut() {
+            Some((g, text)) if *g == f => text.push(ch),
+            _ => runs.push((f, ch.to_string())),
+        }
+    }
+    // a line that starts in a script written from right to left is laid out from the right
+    let first_strong = s.chars().map(|c| c.script()).find(|sc| !matches!(sc, Script::Common | Script::Inherited | Script::Unknown));
+    if first_strong.is_some_and(rtl) {
+        runs.reverse();
+    }
+    let size = cap_units() as f64; // the units of the first font in a capital: one unit high is this many
+    let em0 = font(0).em as f64;
+    let mut glyphs = Vec::new();
+    let mut x = 0.0f64;
+    for (f, text) in runs {
+        let fo = font(f);
+        let k = (em0 / fo.em as f64) / size;
+        let mut buf = rustybuzz::UnicodeBuffer::new();
+        buf.push_str(&text);
+        buf.guess_segment_properties();
+        let out = rustybuzz::shape(&fo.face, &[], buf);
+        for (info, pos) in out.glyph_infos().iter().zip(out.glyph_positions()) {
+            let at = [x + pos.x_offset as f64 * k, pos.y_offset as f64 * k];
+            glyphs.push((f, info.glyph_id as u16, at, k));
+            x += pos.x_advance as f64 * k;
+        }
+    }
+    let line = Arc::new(Line { glyphs, width: x });
     let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
-    c.entry(gid.0).or_insert_with(|| Arc::new(build_glyph(gid))).clone()
+    if c.len() > 8192 {
+        c.clear();
+    }
+    c.insert(s.to_string(), line.clone());
+    line
 }
 
 /// Width of a one-line text whose capital letters are `cap_height` high.
 pub fn text_width(s: &str, cap_height: f64) -> f64 {
-    let k = cap_height / metrics().cap as f64;
-    s.chars().filter(|c| !c.is_control()).map(|c| glyph_of(c).advance as f64 * k).sum()
+    shape_line(s).width * cap_height
 }
 
 /// The triangles of a one-line text with its left end of the baseline at the origin, y up, capital letters
 /// `cap_height` high: vertices and indices.
 pub fn text_triangles(s: &str, cap_height: f64) -> (Vec<[f64; 2]>, Vec<u32>) {
-    let k = cap_height / metrics().cap as f64;
+    let line = shape_line(s);
     let mut verts: Vec<[f64; 2]> = Vec::new();
     let mut tris: Vec<u32> = Vec::new();
-    let mut x = 0.0f64;
-    for ch in s.chars().filter(|c| !c.is_control()) {
-        let g = glyph_of(ch);
+    for (f, gid, at, k) in &line.glyphs {
+        let g = glyph(*f, *gid);
         let base = verts.len() as u32;
-        verts.extend(g.verts.iter().map(|v| [x + v[0] as f64 * k, v[1] as f64 * k]));
+        verts.extend(g.verts.iter().map(|v| [(at[0] + v[0] as f64 * k) * cap_height, (at[1] + v[1] as f64 * k) * cap_height]));
         tris.extend(g.tris.iter().map(|i| base + i));
-        x += g.advance as f64 * k;
     }
     (verts, tris)
 }
 
+/// Whether some font (built in or of the device) has a letter.
+pub fn has_letter(ch: char) -> bool {
+    font_for(ch).is_some()
+}
+
 /// Units per em over the height of a capital: a font size for a given capital height is `cap_height * em_per_cap()`.
 pub fn em_per_cap() -> f64 {
-    (metrics().em / metrics().cap) as f64
+    (font(0).em / cap_units()) as f64
 }
 
 #[cfg(test)]
@@ -146,20 +380,54 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_font_has_what_a_drawing_needs() {
-        let f = face();
-        for ch in "Спальня 12,5 м²°±×Ø№%ёЁABCabc0123456789".chars() {
-            assert!(f.glyph_index(ch).is_some(), "no glyph for {ch:?}");
+    fn the_built_in_fonts_have_what_a_drawing_needs() {
+        for ch in "Спальня 12,5 м²°±×Ø№%ёЁABCabc0123456789 ΑΩ שלום مرحبا Բարև გამარჯობა ห้องนอน".chars().filter(|c| *c != ' ') {
+            assert!(fonts().read().unwrap().iter().take(2).any(|f| f.face.glyph_index(ch).is_some()), "no glyph for {ch:?}");
         }
-        assert!(FONT.len() < 200_000, "{} bytes", FONT.len());
+        assert!(DEJAVU.len() + THAI.len() < 700_000, "{} bytes", DEJAVU.len() + THAI.len());
+    }
+
+    #[test]
+    fn thai_marks_sit_on_their_consonant() {
+        // "กิ่": a consonant, a vowel above and a tone mark above it: one advance wide, the marks over the consonant
+        let base = text_width("ก", 10.0);
+        assert!((text_width("กิ่", 10.0) - base).abs() < 1e-9, "the marks take no room");
+        let (v, _) = text_triangles("กิ่", 10.0);
+        let (lo, hi) = v.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p[0]), b.max(p[0])));
+        assert!(lo > -0.5 && hi < base + 0.5, "the marks stay over the consonant: {lo}..{hi} of {base}");
+        let top = v.iter().map(|p| p[1]).fold(f64::MIN, f64::max);
+        assert!(top > 12.0, "the tone mark sits above the vowel: {top}");
+    }
+
+    #[test]
+    fn arabic_letters_join_and_run_from_the_right() {
+        let line = shape_line("سس");
+        let alone = shape_line("س");
+        assert_eq!(line.glyphs.len(), 2);
+        assert!(line.glyphs.iter().all(|g| g.1 != alone.glyphs[0].1), "joined forms, not the letter alone");
+    }
+
+    #[test]
+    fn a_letter_of_a_font_of_the_device_is_drawn_when_the_device_has_one() {
+        // Chinese is not built in; where the computer has a font with it (Noto CJK here), it is drawn, not "?"
+        if !has_letter('中') {
+            return;
+        }
+        let q = text_triangles("?", 10.0).1.len();
+        let (v, t) = text_triangles("中", 10.0);
+        assert!(!v.is_empty() && t.len() != q, "a Chinese glyph, not a question mark");
+        let w = text_width("中", 10.0);
+        assert!(w > 10.0 && w < 20.0, "a square glyph about an em wide: {w}");
     }
 
     #[test]
     fn widths_grow_with_the_text_and_the_height() {
-        let a = text_width("A", 10.0);
+        let a = text_width("H", 10.0);
         assert!(a > 5.0 && a < 12.0, "{a}");
-        assert!((text_width("AA", 10.0) - 2.0 * a).abs() < 1e-9);
-        assert!((text_width("A", 20.0) - 2.0 * a).abs() < 1e-9);
+        // H does not kern with H; a pair that kerns ("AV") is narrower than its letters apart
+        assert!((text_width("HH", 10.0) - 2.0 * a).abs() < 1e-9);
+        assert!(text_width("AV", 10.0) < text_width("A", 10.0) + text_width("V", 10.0));
+        assert!((text_width("H", 20.0) - 2.0 * a).abs() < 1e-9);
         assert_eq!(text_width("", 10.0), 0.0);
     }
 

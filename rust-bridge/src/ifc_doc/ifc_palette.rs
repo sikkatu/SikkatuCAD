@@ -72,6 +72,8 @@ pub(super) struct Item {
     pub base: f64,
     pub thickness: f64,
     pub steps: u64,
+    /// C12.13: where it goes by default: `floor`, `wall`, `ceiling` or `top`.
+    pub mount: Option<String>,
 }
 
 impl Item {
@@ -158,6 +160,7 @@ fn parse(raw: J) -> Palette {
                 port_kind: s("port_kind"),
                 system: s("system"),
                 slope: f("slope", 0.0),
+                mount: s("mount"),
                 width: f("width", 0.0),
                 height: f("height", 0.0),
                 base: f("base", 0.0),
@@ -167,6 +170,11 @@ fn parse(raw: J) -> Palette {
         }
     }
     Palette { raw, items }
+}
+
+/// The palette file as JSON (C15: the stair norms).
+pub(super) fn palette_raw() -> &'static J {
+    &palette().raw
 }
 
 pub(super) fn palette() -> &'static Palette {
@@ -197,13 +205,79 @@ pub(super) fn opening_rules() -> &'static J {
     &palette().raw["openings"]
 }
 
+/// The rules of sleeves (`default`, `gap_min`, `materials`) and the sets of sleeve pipes: the built-in ones, then the
+/// person's own (`sleeves.sets` of their palette file; `sleeves.default` there chooses the set).
+pub(super) fn sleeve_rules() -> &'static J {
+    &palette().raw["sleeves"]
+}
+
+/// The sleeve pipes of a set (or of the default set): `[outside diameter, wall]` in metres, the smallest first, with
+/// the id of the set and its material.
+pub(super) fn sleeve_pipes(set: Option<&str>) -> Option<(String, String, Vec<(f64, f64)>)> {
+    let own = user().map(|u| &u.raw["sleeves"]);
+    let wanted = set
+        .map(str::to_string)
+        .or_else(|| own.and_then(|o| o["default"].as_str()).map(str::to_string))
+        .or_else(|| sleeve_rules()["default"].as_str().map(str::to_string))?;
+    let mut all: Vec<&J> = sleeve_rules()["sets"].as_array().into_iter().flatten().collect();
+    if let Some(o) = own {
+        all.extend(o["sets"].as_array().into_iter().flatten());
+    }
+    let s = all.into_iter().rev().find(|s| s["id"].as_str() == Some(wanted.as_str()))?;
+    let mut pipes: Vec<(f64, f64)> = s["pipes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| Some((p.get(0)?.as_f64()? / 1000.0, p.get(1)?.as_f64()? / 1000.0)))
+        .filter(|(d, w)| *d > 0.0 && *w > 0.0 && 2.0 * w < *d)
+        .collect();
+    pipes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Some((wanted, s["material"].as_str().unwrap_or("pvc").to_string(), pipes))
+}
+
+/// The sleeve sets as the palette shows them.
+fn sleeves_json(lang: &str) -> J {
+    let r = sleeve_rules();
+    let one = |x: &J, mine: bool| json!({"id": x["id"], "name": said(&x["name"], lang), "material": x["material"], "pipes": x["pipes"], "source": x["source"], "user": mine});
+    let mut sets: Vec<J> = r["sets"].as_array().into_iter().flatten().map(|x| one(x, false)).collect();
+    if let Some(u) = user() {
+        sets.extend(u.raw["sleeves"]["sets"].as_array().into_iter().flatten().map(|x| one(x, true)));
+    }
+    json!({"default": sleeve_pipes(None).map(|x| x.0), "gap_min": r["gap_min"], "source": r["source"], "sets": sets})
+}
+
+/// The name of a set of sleeve pipes in a language (its id when the palette does not know it).
+pub(super) fn sleeve_set_name(id: &str, lang: &str) -> String {
+    let own = user().map(|u| &u.raw["sleeves"]["sets"]);
+    let found = sleeve_rules()["sets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(own.and_then(|o| o.as_array()).into_iter().flatten())
+        .filter(|s| s["id"].as_str() == Some(id))
+        .last()
+        .map(|s| said(&s["name"], lang))
+        .filter(|n| !n.is_empty());
+    found.unwrap_or_else(|| id.to_string())
+}
+
+/// The name of a sleeve material for IFC and in a language.
+pub(super) fn sleeve_material(id: &str, lang: &str) -> (String, String) {
+    let m = &sleeve_rules()["materials"][id];
+    let ifc = m["ifc"].as_str().unwrap_or(id).to_string();
+    let shown = said(&m["name"], lang);
+    (ifc.clone(), if shown.is_empty() { ifc } else { shown })
+}
+
 /// A text of the palette in a language: `{"en", "ru", "zh"}` or a plain string.
 fn said(v: &J, lang: &str) -> String {
     match v {
         J::String(s) => s.clone(),
         J::Object(o) => {
+            // a language the palette names exactly (th), else that of the app (en, ru, zh), else English
+            let exact = lang.get(..2).map(str::to_ascii_lowercase).unwrap_or_default();
             let key = ["en", "ru", "zh"][lang_index(lang)];
-            o.get(key).or_else(|| o.get("en")).and_then(|x| x.as_str()).unwrap_or("").to_string()
+            o.get(exact.as_str()).or_else(|| o.get(key)).or_else(|| o.get("en")).and_then(|x| x.as_str()).unwrap_or("").to_string()
         }
         _ => String::new(),
     }
@@ -572,6 +646,7 @@ pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
                 match i.kind {
                     Kind::Point => {
                         o["size"] = json!(parts_size(&i.parts));
+                        o["mount"] = json!(i.mount.as_deref().unwrap_or("floor"));
                         o["ports"] = json!(i.ports.iter().map(|p| json!({"name": p.name, "kind": p.kind, "flow": p.flow, "system_type": p.system, "diameter": p.diameter})).collect::<Vec<_>>());
                     }
                     Kind::Run => {
@@ -607,6 +682,7 @@ pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
             .map(|(m, mine)| json!({"id": m["id"], "name": said(&m["name"], lang), "category": m["category"], "ventilated": m["ventilated"].as_bool().unwrap_or(false), "user": mine}))
             .collect::<Vec<_>>(),
         "wall_types": every_wall_type().into_iter().map(|(t, mine)| wall_type_json(t, mine, lang)).collect::<Vec<_>>(),
+        "sleeves": sleeves_json(lang),
     }))
 }
 

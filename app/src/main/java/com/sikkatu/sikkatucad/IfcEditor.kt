@@ -23,8 +23,12 @@ class IfcEditor(val session: Long) {
             if (target != null) put("target", target)
             put("action", action)
             // C12.1: on the screen the pipes and ducts connected to a moved element follow it
-            val p = if ((action == "move" || action == "rotate") && !params.has("drag_runs")) {
-                JSONObject(params.toString()).put("drag_runs", true)
+            // C14.3: and the walls joined to a moved wall
+            val p = if (action == "move" || action == "rotate" || action == "move_normal") {
+                JSONObject(params.toString()).apply {
+                    if (!has("drag_runs") && action != "move_normal") put("drag_runs", true)
+                    if (!has("drag_joined")) put("drag_joined", true)
+                }
             } else {
                 params
             }

@@ -47,7 +47,7 @@ fn ip(p: P2) -> IP {
     IntPoint::new(mm(p[0]), mm(p[1]))
 }
 
-fn m_of(p: &IP) -> P2 {
+pub(super) fn m_of(p: &IP) -> P2 {
     [p.x as f64 / 1000.0, p.y as f64 / 1000.0]
 }
 
@@ -101,6 +101,16 @@ fn shape_area(s: &[Vec<IP>]) -> f64 {
 
 /// The faces of the plane graph of the middle lines, each with the walls along it.
 fn faces(walls: &[Wall]) -> Vec<(Vec<P2>, Vec<usize>)> {
+    graph(walls).0
+}
+
+/// The walls along the outer contour of the plane graph: the outer walls of the storey.
+pub(super) fn outer_walls(walls: &[Wall]) -> HashSet<EntityId> {
+    graph(walls).1.into_iter().map(|i| walls[i].id).collect()
+}
+
+/// The inner faces of the plane graph with their walls, and the walls of the outer face.
+fn graph(walls: &[Wall]) -> (Vec<(Vec<P2>, Vec<usize>)>, HashSet<usize>) {
     // How near an end must be to a line to stand on it. The line of a wall of another program is the middle of the
     // long side of its box, and its box usually stops at the face of the wall it meets: half a thickness short.
     let reach = |line: usize, end: usize| if walls[line].ours && walls[end].ours { JOIN_TOL } else { JOIN_TOL + walls[line].t / 2.0 };
@@ -209,6 +219,7 @@ fn faces(walls: &[Wall]) -> Vec<(Vec<P2>, Vec<usize>)> {
     // 4. walk: from u->v take at v the outgoing edge just clockwise of v->u (the smallest turn to the left of the face)
     let mut used = vec![false; edges.len() * 2];
     let mut result = Vec::new();
+    let mut outer: HashSet<usize> = HashSet::new();
     for start in 0..edges.len() * 2 {
         if used[start] {
             continue;
@@ -241,9 +252,11 @@ fn faces(walls: &[Wall]) -> Vec<(Vec<P2>, Vec<usize>)> {
             walls_on.sort();
             walls_on.dedup();
             result.push((pts, walls_on));
+        } else if a2 < -1e-6 {
+            outer.extend(walls_on);
         }
     }
-    result
+    (result, outer)
 }
 
 /// The plan footprint of a wall: a rectangle round its middle line, long by half its thickness at ends that meet
@@ -482,7 +495,7 @@ fn parent(m: &Model, schema: &Schema, id: EntityId) -> Option<EntityId> {
 }
 
 /// The plan outline of a space: its swept profile when it has one, else the union of its triangles seen from above.
-fn space_shape(m: &Model, id: EntityId) -> Vec<Vec<IP>> {
+pub(super) fn space_shape(m: &Model, id: EntityId) -> Vec<Vec<IP>> {
     let Some(b) = bodies(m, &[id], true).into_iter().next() else { return Vec::new() };
     let tris: Vec<Vec<IP>> = b
         .tris
@@ -596,12 +609,22 @@ fn create(m: &mut Model, schema: &'static Schema, storey: EntityId, room: &Room,
         ],
         t,
     )?;
+    super::ifc_standard::put_quantities(m, schema, id)?;
     Ok(id)
 }
 
 /// Rooms of a storey into spaces: matched ones keep their GlobalId and names, merged ones are named.
 fn update(m: &mut Model, schema: &'static Schema, storey: EntityId, adopt: bool, lang: Option<&str>, t: &mut Touched) -> Result<J, ApiErr> {
     let rooms = detect(m, schema, storey);
+    // the walls of SikkatuCAD on the outer contour are external (`Pset_WallCommon.IsExternal`), the others not
+    let walls = walls_of(m, schema, Some(storey), true);
+    let outer = outer_walls(&walls);
+    for w in walls.iter().filter(|w| w.ours && !w.virt) {
+        let external = outer.contains(&w.id);
+        if super::ifc_penetration::attr_bool_prop(m, schema, w.id, "Pset_WallCommon", "IsExternal") != Some(external) {
+            super::ifc_standard::put_known(m, schema, w.id, &[("Pset_WallCommon", "IsExternal", json!(external))])?;
+        }
+    }
     let existing = spaces_on(m, schema, storey);
     let lang = lang.map(str::to_string).unwrap_or_else(|| {
         let longs: Vec<&str> = existing.iter().filter_map(|e| e.long.as_deref()).collect();

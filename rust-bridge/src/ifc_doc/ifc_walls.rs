@@ -530,7 +530,7 @@ fn profile_points(m: &Model, schema: &Schema, profile: EntityId, k: f64) -> Opti
 }
 
 /// Puts the outline (wall frame, metres) into the body of a wall; false when it already has it.
-fn set_outline(m: &mut Model, schema: &Schema, wall: EntityId, pts: &[P2], k: f64) -> bool {
+pub(super) fn set_outline(m: &mut Model, schema: &Schema, wall: EntityId, pts: &[P2], k: f64) -> bool {
     let Some(solid) = body_solid(m, schema, wall) else { return false };
     let Some(old) = attr_ref(m, schema, solid, "SweptArea") else { return false };
     if let Some(now) = profile_points(m, schema, old, k) {
@@ -720,7 +720,12 @@ pub(super) fn follow(m: &mut Model, schema: &'static Schema, before: Option<&Bef
         return Ok(());
     }
     let storeys: Option<HashSet<Option<EntityId>>> = if deleted { None } else { Some(touched.iter().map(|w| container_of(m, schema, *w)).collect()) };
-    rejoin(m, schema, storeys, &touched, t)
+    rejoin(m, schema, storeys, &touched, t)?;
+    // the base quantities of the walls made or rebuilt in this step
+    for w in touched_walls(m, schema, t) {
+        super::ifc_standard::put_quantities(m, schema, w)?;
+    }
+    Ok(())
 }
 
 /// What a deleting edit needs to know afterwards: the GlobalIds of the walls (all, and those of SikkatuCAD) and the
@@ -1007,4 +1012,112 @@ mod tests {
         let s = &shapes[&0];
         assert!((s[1][0] - 4.0).abs() < 1e-3 && (s[2][0] - 4.0).abs() < 1e-3, "a butt joint: {s:?}");
     }
+}
+
+// ------------------------------------------------------------------------------------------- joined walls follow
+
+/// C14.3: the walls whose end stands on a wall, taken before the wall moves: each with the end (0 start, 1 end) and
+/// the world origins of its openings and what fills them (they stay where they are in the world).
+pub(super) struct Joined {
+    items: Vec<(Wall, usize, Vec<(EntityId, V3)>)>,
+}
+
+fn origin_of(m: &Model, id: EntityId) -> Option<V3> {
+    let units = ifc::geometry::units::resolve(m).ok()?;
+    ifc::product_world_transform(m, &units, id).ok().map(|w| w.origin)
+}
+
+pub(super) fn joined_before(m: &Model, schema: &Schema, wall: EntityId) -> Option<Joined> {
+    if !is_a(m, schema, wall, "IfcWall") || !is_ours(m, schema, wall) {
+        return None;
+    }
+    let storey = container_of(m, schema, wall);
+    let all = walls_in(m, schema, storey, false, false);
+    let w = all.iter().find(|x| x.id == wall)?.clone();
+    let mut items = Vec::new();
+    for o in all.iter().filter(|o| o.id != wall) {
+        for (e, p) in [(0usize, o.a), (1usize, o.b)] {
+            let (d, tt) = to_segment(p, w.a, w.b);
+            if d < JOIN_TOL && (-0.01..=1.01).contains(&tt) {
+                let mut group = Vec::new();
+                for op in ifc::openings_of(m, schema, o.id).unwrap_or_default() {
+                    if let Some(g) = origin_of(m, op) {
+                        group.push((op, g));
+                    }
+                    for f in ifc::fillings_of(m, schema, op).unwrap_or_default() {
+                        if let Some(g) = origin_of(m, f) {
+                            group.push((f, g));
+                        }
+                    }
+                }
+                items.push((o.clone(), e, group));
+                break;
+            }
+        }
+    }
+    (!items.is_empty()).then_some(Joined { items })
+}
+
+/// After the wall moved: each joined wall's end goes to where its line meets the moved wall's line (it gets longer or
+/// shorter along itself and keeps its direction); its openings stay in the world. An opening that no longer fits in
+/// its wall refuses the move (`opening_out_of_wall`).
+pub(super) fn drag_joined(m: &mut Model, schema: &'static Schema, wall: EntityId, j: Joined, t: &mut Touched) -> Result<(), ApiErr> {
+    let storey = container_of(m, schema, wall);
+    let Some(w) = walls_in(m, schema, storey, false, false).into_iter().find(|x| x.id == wall) else { return Ok(()) };
+    let mut followed = Vec::new();
+    for (o, e, group) in j.items {
+        let (fixed, moving) = if e == 0 { (o.b, o.a) } else { (o.a, o.b) };
+        let dir = unit2(sub2(moving, fixed));
+        let Some(p) = meet(fixed, dir, w.a, w.dir()) else { continue };
+        let along = dot2(sub2(p, fixed), dir);
+        if along < 0.05 {
+            return Err(Refusal::bad("wall_too_short", "a joined wall would be shorter than 5 cm or turn round: the move is too far")
+                .details(json!({"wall": guid(m, schema, o.id)}))
+                .into());
+        }
+        if len2(sub2(p, moving)) < 1e-7 {
+            continue;
+        }
+        let (a, b) = if e == 0 { (p, o.b) } else { (o.a, p) };
+        set_ends(m, schema, &o, a, b, t)?;
+        // the openings and their fillings stay in the world
+        for (id, was) in &group {
+            if let Some(now) = origin_of(m, *id) {
+                let d = [was[0] - now[0], was[1] - now[1], was[2] - now[2]];
+                if d.iter().any(|x| x.abs() > 1e-9) {
+                    let mut tt = Touched::default();
+                    place_delta(m, schema, *id, Transform { basis: Transform::identity().basis, origin: d }, &mut tt)?;
+                }
+            }
+        }
+        // each opening still inside its wall
+        let new_len = len2(sub2(b, a));
+        if let Some(hb) = bodies(m, &[o.id], false).into_iter().next() {
+            let start = axis_of(m, schema, o.id).map(|(a, _)| a[0]).unwrap_or(hb.local_lo[0]);
+            for (op, _) in group.iter().filter(|(x, _)| is_a(m, schema, *x, "IfcOpeningElement")) {
+                let Some(ob) = bodies(m, &[*op], false).into_iter().next() else { continue };
+                let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+                for c in ob.corners() {
+                    let l = hb.local(c)[0] - start;
+                    lo = lo.min(l);
+                    hi = hi.max(l);
+                }
+                if lo < -1e-3 || hi > new_len + 1e-3 {
+                    return Err(Refusal::bad(
+                        "opening_out_of_wall",
+                        format!("an opening of a joined wall would stand out of it: it runs {:.3}..{:.3} m along a wall of {:.3} m", lo, hi, new_len),
+                    )
+                    .details(json!({"opening": guid(m, schema, *op), "wall": guid(m, schema, o.id), "from": lo, "to": hi, "length": new_len}))
+                    .into());
+                }
+            }
+        }
+        if let Some(g) = guid(m, schema, o.id) {
+            followed.push(g);
+        }
+    }
+    if !followed.is_empty() {
+        t.info.insert("joined_followed".into(), json!(followed));
+    }
+    Ok(())
 }

@@ -462,3 +462,35 @@ fn every_listed_op_is_known_through_the_session_entry_too() {
         data_of(json!({"op": "close", "session": session}));
     }
 }
+
+#[test]
+fn notes_beside_the_model_in_bcf() {
+    let (_g, dir) = setup();
+    let _ = std::fs::remove_file(dir.join("FZK-Haus.bcf"));
+    let open = data_of(json!({"op": "open", "file": "FZK-Haus.ifc"}));
+    let s = open["session"].as_u64().unwrap();
+    assert_eq!(data_of(json!({"op": "notes", "session": s}))["total"], 0);
+    let wall = data_of(json!({"op": "find", "session": s, "selector": "IfcWall", "limit": 1}))["items"][0]["guid"].as_str().unwrap().to_string();
+    let a = data_of(json!({"op": "add_note", "session": s, "text": "Sleeve S1 is missing here", "author": "engineer", "guids": [wall],
+        "camera": {"position": [10.0, -10.0, 8.0], "direction": [-0.5, 0.5, -0.5], "up": [0.0, 0.0, 1.0], "fov": 60.0}}));
+    let g = a["note"]["guid"].as_str().unwrap().to_string();
+    assert!(dir.join("FZK-Haus.bcf").is_file());
+    let list = data_of(json!({"op": "notes", "session": s}));
+    assert_eq!(list["total"], 1);
+    let n = &list["notes"][0];
+    assert_eq!(n["guids"][0], json!(wall));
+    assert_eq!(n["camera"]["position"][0], 10.0);
+    assert_eq!(n["status"], "open");
+    data_of(json!({"op": "resolve_note", "session": s, "guid": g}));
+    assert_eq!(data_of(json!({"op": "notes", "session": s, "status": "resolved"}))["total"], 1);
+    // findings become notes
+    let c = data_of(json!({"op": "model_check", "session": s, "as_notes": true}));
+    let added = c["notes_added"].as_u64().unwrap();
+    assert_eq!(data_of(json!({"op": "notes", "session": s}))["total"].as_u64().unwrap(), 1 + added);
+    data_of(json!({"op": "delete_note", "session": s, "guid": g}));
+    assert_eq!(data_of(json!({"op": "notes", "session": s}))["total"].as_u64().unwrap(), added);
+    // a model without a file has nowhere to keep notes
+    let n = data_of(json!({"op": "new_ifc", "name": "N"}))["session"].as_u64().unwrap();
+    fails(json!({"op": "add_note", "session": n, "text": "x"}), 400, "bad_args");
+    let _ = std::fs::remove_file(dir.join("FZK-Haus.bcf"));
+}

@@ -373,3 +373,44 @@ fn the_guide_for_an_agent_comes_without_a_file() {
         assert!(text.contains(word), "the guide does not mention {word}");
     }
 }
+
+#[test]
+fn a_flat_of_two_rooms_is_built_in_one_request_and_a_bad_wall_is_a_defect() {
+    let _g = setup();
+    let s = ok(json!({"op":"new_ifc","name":"Built","storeys":[{"name":"Level 1","elevation":0.0}]}))["session"].as_u64().unwrap();
+    let payload = json!({
+        "walls": [
+            {"id":"s","storey":"Level 1","start":[0,0],"end":[8,0]},
+            {"id":"e","storey":"Level 1","start":[8,0],"end":[8,5]},
+            {"id":"n","storey":"Level 1","start":[8,5],"end":[0,5]},
+            {"id":"w","storey":"Level 1","start":[0,5],"end":[0,0]},
+            {"id":"p","storey":"Level 1","start":[4,0],"end":[4,5],"thickness":0.1},
+            {"id":"bad","storey":"Level 1","start":[1,1],"end":[1,1]}
+        ],
+        "openings": [
+            {"wall":"s","kind":"door","along":2.0,"width":0.9,"height":2.1},
+            {"wall":"n","kind":"window","along":2.0,"width":1.2,"height":1.2},
+            {"wall":"p","kind":"door","along":2.5,"width":0.8,"height":2.1}
+        ],
+        "rooms": [{"storey":"Level 1","point":[2,2],"name":"Living"},{"storey":"Level 1","point":[6,2],"name":"Bedroom"}],
+        "slabs": [{"storey":"Level 1","room":"Living","outline":"outer"}]
+    });
+    let r = ok(json!({"op":"edit","session":s,"action":"build","params":{"payload":payload}}));
+    assert_eq!(r["written"]["IfcWall"], 5, "{r}");
+    assert_eq!(r["written"]["IfcDoor"], 2, "{r}");
+    assert_eq!(r["written"]["IfcSpace"], 2, "{r}");
+    let defects = r["defects"].as_array().unwrap();
+    assert_eq!(defects.len(), 1, "{r}");
+    assert_eq!(defects[0]["item"], "walls");
+    assert_eq!(defects[0]["index"], 5);
+    assert!(r["defaults"].as_array().unwrap().iter().any(|d| d["thickness"] == 0.2), "{r}");
+    assert!(r["checks"]["model_check"]["counts"].is_object(), "{r}");
+    // the same as by hand: two rooms of 3.85 x 4.8 and 3.85 x 4.8 (inner faces)
+    let rooms = ok(json!({"op":"find","session":s,"selector":"IfcSpace"}));
+    assert_eq!(rooms["total"], 2);
+    // once more with replace: the same model, not two
+    let r2 = ok(json!({"op":"edit","session":s,"action":"build","params":{"payload":payload,"replace":true}}));
+    assert_eq!(r2["written"]["IfcWall"], 5, "{r2}");
+    assert_eq!(ok(json!({"op":"find","session":s,"selector":"IfcWall"}))["total"], 5);
+    assert_eq!(ok(json!({"op":"find","session":s,"selector":"IfcSpace"}))["total"], 2);
+}

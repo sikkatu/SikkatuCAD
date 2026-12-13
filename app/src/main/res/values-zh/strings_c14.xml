@@ -51,4 +51,12 @@
     <string name="ifc_layer_need_material">需要填写材料</string>
     <string name="ifc_layer_need_mm">厚度须大于 0 且不超过 2000 毫米</string>
     <string name="ifc_layers_empty">请至少添加一层</string>
+    <string name="ifc_std_prop">标准属性</string>
+    <string name="tip_ifc_std_prop">适用于所选构件的 IFC 标准属性集中的属性或数量</string>
+    <string name="ifc_f_std_set">属性集</string>
+    <string name="ifc_f_std_prop">属性</string>
+    <string name="ifc_f_lower">下限</string>
+    <string name="ifc_f_upper">上限</string>
+    <string name="prop_std_none">此构件没有标准属性集 %1$s</string>
+    <string name="ed_next">下一步</string>
 </resources>

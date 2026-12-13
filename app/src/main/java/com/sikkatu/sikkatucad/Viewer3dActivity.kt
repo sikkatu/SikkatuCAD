@@ -607,7 +607,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                                 CadUi.tip(this, getString(R.string.prop_add_to, set))
                                 setPadding(dp(8), dp(6), dp(4), dp(2))
                                 background = rowRipple()
-                                setOnClickListener { guarded { askProp(guid, set) } }
+                                setOnClickListener { guarded { if (PropertyText.standardSet(set)) askStandardProp(guid, set) else askProp(guid, set) } }
                             }, LinearLayout.LayoutParams(dp(32), dp(28)))
                         })
                     }
@@ -1002,6 +1002,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             // C14: rooms from the walls, and a line between rooms where there is no wall
             EditTool(R.string.ifc_spaces) { guarded { askSpaces() } },
             EditTool(R.string.ifc_boundary) { askBoundary() },
+            // C14.7: the storey once more, above or under
+            EditTool(R.string.ifc_duplicate_storey) { guarded { askDuplicateStorey() } },
+            // C19: notes beside the model (BCF)
+            EditTool(R.string.ifc_notes) { showNotes() },
         )
         // stage C10: ready elements of every section, systems and the check of the networks
         groups += listOfNotNull(
@@ -1012,6 +1016,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_model_check) { askModelCheck() },
             EditTool(R.string.ifc_penetrations) { guarded { askPenetrations() } },
             EditTool(R.string.ifc_penetration_table) { savePenetrationTable() },
+            EditTool(R.string.ifc_wall_sheets) { askWallSheets() },
             guid?.let { g -> EditTool(R.string.ifc_network) { showNetwork(g) } },
             // C12.2: a tee into the selected segment of a pipe, duct or cable carrier
             if (guid != null && selectedClass in RUN_SEGMENTS) EditTool(R.string.ifc_split_run) { guarded { startTee(guid) } } else null,
@@ -1021,6 +1026,13 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 EditTool(R.string.ifc_quick_report) { showQuickReport(guid) },
                 if (selectedClass == "IfcWall") EditTool(R.string.ifc_wall_layers) { guarded { askWallLayers(guid) } } else null,
                 if (selectedClass == "IfcWall") EditTool(R.string.ifc_split_wall) { guarded { askSplit(guid) } } else null,
+                // C14.5: a slab, a floor and a ceiling by the selected room
+                if (selectedClass == "IfcSpace") EditTool(R.string.ifc_room_slab) { guarded { askRoomSlab(guid) } } else null,
+                if (selectedClass == "IfcSpace") EditTool(R.string.ifc_room_covering) { guarded { askRoomCovering(guid) } } else null,
+                // C15.3, C15.4: the stair measured, fitted
+                if (selectedClass == "IfcStair") EditTool(R.string.ifc_stair_measure) { showStairMeasure(guid) } else null,
+                if (selectedClass == "IfcStair") EditTool(R.string.ifc_stair_fit) { guarded { askStairFit(guid) } } else null,
+                EditTool(R.string.ifc_add_note) { askNote(guid) },
             )
             groups += listOf(
                 EditTool(R.string.ifc_add_opening) { guarded { askOpening(guid, "add_opening", R.string.ifc_add_opening) } },
@@ -1038,6 +1050,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 EditTool(R.string.ifc_clone) { guarded { startCopy(guid) } },
                 EditTool(R.string.ifc_set_name) { guarded { askRename(guid) } },
                 EditTool(R.string.ifc_set_prop) { guarded { askProp(guid) } },
+                EditTool(R.string.ifc_std_prop) { guarded { askStandardProp(guid) } },
                 EditTool(R.string.ifc_retype) { guarded { askRetype(guid) } },
                 EditTool(R.string.ifc_assign_storey) { guarded { askStoreyOf(guid) } },
                 EditTool(R.string.ed_delete, CadUi.Look.DANGER) {
@@ -1384,12 +1397,27 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (item.isRun && from != null) {
             fields.add(FormField("from_selected", getString(R.string.ifc_route_from), FormField.Kind.FLAG, "true"))
         }
+        val wallSelected = from != null && selectedClass?.startsWith("IfcWall") == true
+        // C12.12: a run along the selected wall keeps off its face; C12.13: an element on the selected wall, under the
+        // selected slab or on top of the selected element
+        if (item.isRun && wallSelected) {
+            fields.add(FormField("along_wall", getString(R.string.ifc_route_along_wall), FormField.Kind.FLAG, "false"))
+        }
+        if (item.isPoint && from != null && item.mount.isNotEmpty() && item.mount != "floor") {
+            fields.add(FormField("on_selected", getString(R.string.ifc_mount_on_selected), FormField.Kind.FLAG, "true"))
+        }
         val byTap = item.isPoint || item.isRun
         askIfc(item.label, fields, getString(if (byTap) R.string.ifc_place else R.string.ed_add)) { form ->
             val fromSelected = form.optBoolean("from_selected", false)
+            val alongWall = form.optBoolean("along_wall", false)
+            val onSelected = form.optBoolean("on_selected", false)
             form.remove("from_selected")
+            form.remove("along_wall")
+            form.remove("on_selected")
             val p = PaletteModel.params(item, form)
             storeyGuid()?.let { p.put("storey", it) }
+            if (alongWall && from != null) p.put("wall", from)
+            if (onSelected && from != null) p.put("host", from)
             when {
                 item.isPoint -> startPlacing(item.label, "add_preset", p, p.optDouble("elevation", item.elevation), item)
                 item.isRun -> startRoute(item, p, if (fromSelected) from else null)
@@ -1431,6 +1459,61 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val points = ArrayList<DoubleArray>()
         /** Where a run from an element starts (the middle of that element, world x, y), drawn up to the first corner. */
         var start: DoubleArray? = null
+        /** C12.8: the direction that won under the finger last time (kept when a new one is hardly better). */
+        var prevDir: Int? = null
+        /** C12.7: how many corners each tap added (a step back takes the whole tap away). */
+        val taps = ArrayList<Int>()
+    }
+
+    /**
+     * C12.8: the next corner of a run snapped to a direction the system has (straight on, a bend of the palette left or
+     * right). One function of the core (`run_directions`) decides, the same the tests check; here the "ray" is the
+     * vertical through the finger on the plan.
+     */
+    private fun snapRun(s: Laying, x: Double, y: Double): DoubleArray {
+        val corners = ArrayList<DoubleArray>()
+        s.start?.let { corners.add(it) }
+        corners.addAll(s.points)
+        val last = corners.lastOrNull() ?: return doubleArrayOf(x, y)
+        val before = corners.getOrNull(corners.size - 2)
+        val req = JSONObject().put("op", "run_directions")
+            .put("from", JSONArray().put(last[0]).put(last[1]).put(s.z))
+            .put("ray", JSONObject().put("origin", JSONArray().put(x).put(y).put(s.z + 50.0)).put("dir", JSONArray().put(0.0).put(0.0).put(-1.0)))
+            .put("min_length", 0.1)
+            .put("px_per_degree", 10.0)
+        s.run?.systemType?.takeIf { it.isNotEmpty() }?.let { req.put("system", it) }
+        if (before != null) req.put("dir", JSONArray().put(last[0] - before[0]).put(last[1] - before[1]).put(0.0))
+        s.prevDir?.let { req.put("prev", it) }
+        return runCatching {
+            val d = ApiReply.data(CadBridge.api(req.toString(), false))
+            val w = d.optInt("winner", -1)
+            val c = d.optJSONArray("candidates")?.optJSONObject(w) ?: return doubleArrayOf(x, y)
+            val dir = c.optJSONArray("dir") ?: return doubleArrayOf(x, y)
+            // a riser is not drawn on the plan: the corner stays where the finger is
+            if (kotlin.math.abs(dir.optDouble(2)) > 0.5) return doubleArrayOf(x, y)
+            s.prevDir = w
+            val pt = c.getJSONArray("point")
+            doubleArrayOf(pt.getDouble(0), pt.getDouble(1))
+        }.getOrDefault(doubleArrayOf(x, y))
+    }
+
+    /** C12.7: the next corner `len` metres from the last one, in the direction the cursor shows. */
+    private fun cursorAtLength(s: Laying, len: Double) {
+        val corners = ArrayList<DoubleArray>()
+        s.start?.let { corners.add(it) }
+        corners.addAll(s.points)
+        val last = corners.lastOrNull() ?: return
+        var dx = s.cursor[0] - last[0]
+        var dy = s.cursor[1] - last[1]
+        val l = hypot(dx, dy)
+        if (l < 1e-9) {
+            val before = corners.getOrNull(corners.size - 2) ?: return
+            dx = last[0] - before[0]
+            dy = last[1] - before[1]
+        }
+        val k = hypot(dx, dy).takeIf { it > 1e-9 } ?: return
+        s.cursor[0] = last[0] + dx / k * len
+        s.cursor[1] = last[1] + dy / k * len
     }
 
     private var laying: Laying? = null
@@ -1539,6 +1622,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         val addCursor = {
             s.points.add(doubleArrayOf(s.cursor[0], s.cursor[1]))
+            s.taps.add(1)
             showLaying(s)
         }
         livePanel().show(
@@ -1546,18 +1630,27 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             listOf(
                 LivePanel.Field("x", getString(R.string.live_x), s.cursor[0]),
                 LivePanel.Field("y", getString(R.string.live_y), s.cursor[1]),
+                LivePanel.Field("len", getString(R.string.live_route_len), 0.0),
             ),
             listOf(
                 LivePanel.Step(getString(R.string.live_route_add)) { addCursor() },
                 LivePanel.Step(getString(R.string.ifc_route_undo)) {
-                    if (s.points.isNotEmpty()) s.points.removeAt(s.points.size - 1)
+                    // C12.7: a step back takes away all that the last tap added
+                    val n = if (s.taps.isNotEmpty()) s.taps.removeAt(s.taps.size - 1) else 1
+                    repeat(n) { if (s.points.isNotEmpty()) s.points.removeAt(s.points.size - 1) }
+                    s.prevDir = null
                     showLaying(s)
                 },
             ),
             getString(R.string.ifc_route_done), getString(R.string.s0134), liveBottom(), liveEnd(),
             onTyped = { key, v ->
                 if (v != null) {
-                    if (key == "x") s.cursor[0] = v else s.cursor[1] = v
+                    when (key) {
+                        "x" -> s.cursor[0] = v
+                        "y" -> s.cursor[1] = v
+                        // the length typed wins over the touch
+                        else -> if (v > 0.0) cursorAtLength(s, v)
+                    }
                     showLaying(s)
                 }
             },
@@ -1609,9 +1702,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             override fun onPlaneTap(x: Double, y: Double): Boolean {
                 if (laying !== s || s.run == null) return false
                 livePanel?.stopTyping()
-                s.cursor[0] = x + c[0]
-                s.cursor[1] = y + c[1]
+                val q = snapRun(s, x + c[0], y + c[1])
+                s.cursor[0] = q[0]
+                s.cursor[1] = q[1]
                 s.points.add(doubleArrayOf(s.cursor[0], s.cursor[1]))
+                s.taps.add(1)
                 showLaying(s)
                 return true
             }
@@ -1641,7 +1736,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             corners.addAll(s.points)
             fun rel(q: DoubleArray) = doubleArrayOf(q[0] - c[0], q[1] - c[1], zr)
             for ((a, b) in corners.zipWithNext()) shapes.piece(rel(a), rel(b), w, h)
-            val next = doubleArrayOf(x, y)
+            val next = if (s.drag[0] != 0.0 || s.drag[1] != 0.0) snapRun(s, x, y) else doubleArrayOf(x, y)
             corners.lastOrNull()?.let { last -> shapes.piece(rel(last), rel(next), w * 0.6, h * 0.6) }
             shapes.mark(x - c[0], y - c[1], zr, 0.25)
             val total = (corners + listOf(next)).zipWithNext { a, b -> hypot(b[0] - a[0], b[1] - a[1]) }.sum()
@@ -1906,6 +2001,47 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     pendingModelBytes = t.optString("text").toByteArray(Charsets.UTF_8)
                     savingModel = false
                     saveModel.launch(((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) + "_openings.csv")
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /**
+     * The sheets of the walls for the factory of the panels (DXF): each wall seen from the right of its axis with its
+     * openings and sleeves, marks, dimensions from the start of the wall and from the floor, and the table of marks.
+     * The words of the sheet are in the language picked here, which may differ from the app's (a factory in Thailand).
+     */
+    private fun askWallSheets() {
+        val langs = listOf("English" to "en", "Русский" to "ru", "ไทย" to "th", "中文" to "zh")
+        val first = langs.firstOrNull { it.second == AppLanguage.current }?.first ?: langs[0].first
+        askIfc(
+            getString(R.string.ifc_wall_sheets),
+            listOf(
+                FormField("lang", getString(R.string.ifc_f_sheet_lang), FormField.Kind.CHOICE, first, langs.map { it.first }),
+                txt("title", R.string.ifc_f_sheet_title, ""),
+                FormField("all", getString(R.string.ifc_f_sheet_all), FormField.Kind.FLAG, "false"),
+            ),
+            getString(R.string.ed_apply)
+        ) { p ->
+            val code = langs.firstOrNull { it.first == p.optString("lang") }?.second ?: "en"
+            saveWallSheets(code, p.optString("title").trim(), p.optBoolean("all", false))
+        }
+    }
+
+    private fun saveWallSheets(lang: String, title: String, all: Boolean) {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = ed.read("wall_sheets") {
+                put("lang", lang)
+                if (title.isNotEmpty()) put("title", title)
+                put("all", all)
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { t ->
+                    pendingModelBytes = t.optString("text").toByteArray(Charsets.UTF_8)
+                    savingModel = false
+                    saveModel.launch(((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) + "_walls.dxf")
                 }.onFailure { showBanner(DrawingEditor.message(it)) }
             }
         }
@@ -2684,6 +2820,167 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         getString(R.string.ed_apply)
     ) { p -> runEdit(getString(R.string.ifc_split_wall)) { it.edit(wall, "split_wall", p) } }
 
+    /** C14.7: the storey that new elements go on, copied above (or under) with its elements and rooms. */
+    private fun askDuplicateStorey() {
+        val st = storeyGuid() ?: return
+        val systems = listOf("same", "new")
+        askIfc(
+            getString(R.string.ifc_duplicate_storey),
+            listOf(
+                FormField("above", getString(R.string.ifc_f_above), FormField.Kind.FLAG, "true"),
+                FormField("shift_above", getString(R.string.ifc_f_shift_above), FormField.Kind.FLAG, "true"),
+                FormField("systems", getString(R.string.ifc_f_systems_copy), FormField.Kind.CHOICE, systems[0], systems),
+            ),
+            getString(R.string.ed_apply)
+        ) { p -> runEdit(getString(R.string.ifc_duplicate_storey)) { it.edit(st, "duplicate_storey", p) } }
+    }
+
+    private fun askRoomSlab(space: String) {
+        val outlines = listOf("inner", "axes", "outer")
+        val at = listOf("floor", "ceiling")
+        askIfc(
+            getString(R.string.ifc_room_slab),
+            listOf(
+                FormField("outline", getString(R.string.ifc_f_outline_pick), FormField.Kind.CHOICE, outlines[2], outlines),
+                FormField("at", getString(R.string.ifc_f_slab_at), FormField.Kind.CHOICE, at[0], at),
+                num("thickness", R.string.ifc_f_thickness, "0.2"),
+            ),
+            getString(R.string.ed_apply)
+        ) { p -> runEdit(getString(R.string.ifc_room_slab)) { it.edit(null, "add_slab", p.put("space", space)) } }
+    }
+
+    private fun askRoomCovering(space: String) {
+        val kinds = listOf("FLOORING", "CEILING")
+        askIfc(
+            getString(R.string.ifc_room_covering),
+            listOf(FormField("kind", getString(R.string.ifc_f_covering_kind), FormField.Kind.CHOICE, kinds[0], kinds)),
+            getString(R.string.ed_apply)
+        ) { p -> runEdit(getString(R.string.ifc_room_covering)) { it.edit(null, "add_covering", p.put("space", space)) } }
+    }
+
+    /** C15.3: the numbers of a stair against the norms (Thailand or Russia), in a short list. */
+    private fun showStairMeasure(guid: String, norms: String? = null) {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = ed.read("stair_measure") {
+                put("target", guid)
+                norms?.let { put("norms", it) }
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { r ->
+                    if (!r.optBoolean("measured", false)) {
+                        showBanner(getString(R.string.ifc_stair_not_measured))
+                        return@onSuccess
+                    }
+                    val lines = ArrayList<String>()
+                    lines += getString(R.string.ifc_stair_numbers, r.optInt("risers"), r.optInt("treads"),
+                        LivePanel.format(r.optJSONArray("riser_heights")?.optDouble(0) ?: 0.0, 3), LivePanel.format(r.optDouble("going"), 3),
+                        LivePanel.format(r.optDouble("width"), 2))
+                    r.optJSONObject("headroom")?.let { lines += getString(R.string.ifc_stair_headroom, LivePanel.format(it.optDouble("least"), 2)) }
+                    val arr = r.optJSONObject("arrival")
+                    if (arr != null && arr.optBoolean("storey_above")) {
+                        lines += getString(if (arr.optBoolean("free") && arr.optBoolean("slab_opening")) R.string.ifc_stair_arrival_ok else R.string.ifc_stair_arrival_bad)
+                    }
+                    if (r.optBoolean("targets_not_set")) {
+                        lines += getString(R.string.ifc_stair_no_norms)
+                    } else {
+                        val bad = r.optJSONArray("not_met") ?: JSONArray()
+                        if (bad.length() == 0) lines += getString(R.string.ifc_stair_norms_met)
+                        for (i in 0 until bad.length()) {
+                            val b = bad.getJSONObject(i)
+                            lines += "\u26A0 ${b.optString("target")}: ${b.opt("value")} / ${b.opt("limit")}"
+                        }
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.ifc_stair_measure)
+                        .setMessage(lines.joinToString("\n"))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /** C15.4: equal risers for the storey and the norms of a country, a layout; a stair that does not fit says why. */
+    private fun askStairFit(guid: String) {
+        val layouts = listOf("straight", "l", "u")
+        val turns = listOf("left", "right")
+        val norms = listOf("th", "ru")
+        askIfc(
+            getString(R.string.ifc_stair_fit),
+            listOf(
+                FormField("norms", getString(R.string.ifc_f_norms), FormField.Kind.CHOICE, norms[0], norms),
+                FormField("layout", getString(R.string.ifc_f_layout), FormField.Kind.CHOICE, layouts[0], layouts),
+                FormField("turn", getString(R.string.ifc_f_turn), FormField.Kind.CHOICE, turns[0], turns),
+                num("width", R.string.ifc_f_width, "1.0"),
+                FormField("max_length", getString(R.string.ifc_f_max_length), FormField.Kind.TEXT, ""),
+            ),
+            getString(R.string.ed_apply)
+        ) { p ->
+            val ml = p.optString("max_length").replace(',', '.').toDoubleOrNull()
+            p.remove("max_length")
+            if (ml != null) p.put("max_length", ml)
+            runEdit(getString(R.string.ifc_stair_fit)) { it.edit(guid, "stair_fit", p) }
+        }
+    }
+
+    /** C19: a note on the selected element, kept beside the model (BCF). */
+    private fun askNote(guid: String) {
+        val ed = ifcEditor ?: return
+        askIfc(getString(R.string.ifc_add_note), listOf(txt("text", R.string.ifc_f_note_text, "")), getString(R.string.ed_apply)) { p ->
+            val text = p.optString("text").trim()
+            if (text.isEmpty()) return@askIfc
+            worker.execute {
+                val got = ed.read("add_note") {
+                    put("text", text)
+                    put("guids", JSONArray().put(guid))
+                }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    got.onSuccess { showBanner(getString(R.string.ifc_note_added)) }.onFailure { showBanner(DrawingEditor.message(it)) }
+                }
+            }
+        }
+    }
+
+    /** C19: the notes of the model; a tap lights up its elements, a long list item resolves it. */
+    private fun showNotes() {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = ed.read("notes")
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { r ->
+                    val arr = r.optJSONArray("notes") ?: JSONArray()
+                    if (arr.length() == 0) {
+                        showBanner(getString(R.string.ifc_notes_none))
+                        return@onSuccess
+                    }
+                    val notes = List(arr.length()) { arr.getJSONObject(it) }
+                    val labels = notes.map { n -> (if (n.optString("status") == "resolved") "\u2714 " else "\u25CB ") + n.optString("title") }
+                    AlertDialog.Builder(this).setTitle(R.string.ifc_notes).setAdapter(CadUi.dialogItems(this, labels)) { _, i ->
+                        val n = notes[i]
+                        val guids = guidsOf(n.optJSONArray("guids"))
+                        lightUp(guids, n.optString("text"))
+                        if (n.optString("status") != "resolved") {
+                            AlertDialog.Builder(this)
+                                .setMessage(n.optString("text"))
+                                .setPositiveButton(R.string.ifc_note_resolve) { _, _ ->
+                                    worker.execute {
+                                        val done = ed.read("resolve_note") { put("guid", n.optString("guid")) }
+                                        runOnUiThread { if (!isDestroyed) done.onFailure { showBanner(DrawingEditor.message(it)) } }
+                                    }
+                                }
+                                .setNegativeButton(android.R.string.ok, null)
+                                .show()
+                        }
+                    }.setNegativeButton(R.string.s0134, null).show()
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
     /** C14.6: the numbers of the selected element in a short list. */
     private fun showQuickReport(guid: String) {
         val ed = ifcEditor ?: return
@@ -2816,6 +3113,80 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 p.put("type", type).put("value", value)
                 runEdit(getString(R.string.ifc_set_prop)) { it.edit(guid, "set_prop", p) }
             }
+        }
+    }
+
+    /**
+     * A value of a standard set of IFC (`Pset_*`, `Qto_*`): the set (all that apply to the element, or [only] that one),
+     * then its property, then the value in the box its kind asks for: one of the allowed values, yes or no, a number,
+     * a range, a list or text. The core checks it against the definition of the set.
+     */
+    private fun askStandardProp(guid: String, only: String? = null) {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = ed.read("standard_sets") { put("guid", guid) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onFailure { showBanner(DrawingEditor.message(it)) }.onSuccess { d ->
+                    val arr = d.optJSONArray("sets") ?: JSONArray()
+                    val sets = List(arr.length()) { arr.getJSONObject(it) }.filter { only == null || it.optString("name") == only }
+                    when {
+                        sets.isEmpty() -> showBanner(getString(R.string.prop_std_none, only ?: ""))
+                        sets.size == 1 -> askStandardProperty(guid, sets[0])
+                        else -> {
+                            val names = sets.map { it.optString("name") }
+                            askIfc(getString(R.string.ifc_std_prop), listOf(FormField("set", getString(R.string.ifc_f_std_set), FormField.Kind.CHOICE, names[0], names)), getString(R.string.ed_next)) { p ->
+                                sets.firstOrNull { it.optString("name") == p.optString("set") }?.let { askStandardProperty(guid, it) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun askStandardProperty(guid: String, set: JSONObject) {
+        val all = set.optJSONArray("properties") ?: JSONArray()
+        val props = List(all.length()) { all.getJSONObject(it) }.filter { it.optString("kind") !in setOf("table", "reference", "complex") }
+        if (props.isEmpty()) return
+        val label = { p: JSONObject -> listOfNotNull(p.optString("name"), p.optString("type").ifEmpty { null } ?: p.optString("kind")).joinToString(" · ") }
+        val labels = props.map(label)
+        val setName = set.optString("name")
+        askIfc(setName, listOf(FormField("prop", getString(R.string.ifc_f_std_prop), FormField.Kind.CHOICE, labels[0], labels)), getString(R.string.ed_next)) { p ->
+            val prop = props.getOrNull(labels.indexOf(p.optString("prop"))) ?: return@askIfc
+            askStandardValue(guid, setName, prop)
+        }
+    }
+
+    private fun askStandardValue(guid: String, setName: String, prop: JSONObject) {
+        val name = prop.optString("name")
+        val kind = prop.optString("kind")
+        val measure = prop.optString("type").ifEmpty { PropertyText.quantityMeasure(kind) ?: "IFCLABEL" }
+        val input = PropertyText.inputOf(measure) ?: PropertyText.Input.TEXT
+        val values = prop.optJSONArray("values")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
+        val fields = when {
+            kind == "enumerated" && values.isNotEmpty() -> listOf(FormField("value", name, FormField.Kind.CHOICE, values[0], values))
+            kind == "bounded" -> listOf(txt("lower", R.string.ifc_f_lower, ""), txt("upper", R.string.ifc_f_upper, ""))
+            input == PropertyText.Input.FLAG -> listOf(FormField("value", name, FormField.Kind.FLAG, "false"))
+            else -> listOf(txt("value", R.string.ifc_f_value, ""))
+        }
+        askIfc("$setName · $name", fields, getString(R.string.ed_apply)) { p ->
+            val value: Any? = when {
+                kind == "enumerated" -> p.optString("value")
+                kind == "bounded" -> JSONObject().apply {
+                    PropertyText.valueOf(input, p.optString("lower"))?.takeIf { p.optString("lower").isNotBlank() }?.let { put("lower", it) }
+                    PropertyText.valueOf(input, p.optString("upper"))?.takeIf { p.optString("upper").isNotBlank() }?.let { put("upper", it) }
+                }
+                kind == "list" -> JSONArray().apply { p.optString("value").split(';').map { it.trim() }.filter { it.isNotEmpty() }.forEach { v -> PropertyText.valueOf(input, v)?.let { put(it) } } }
+                input == PropertyText.Input.FLAG -> p.optBoolean("value", false)
+                else -> PropertyText.valueOf(input, p.optString("value"))
+            }
+            if (value == null) {
+                showBanner(getString(R.string.prop_value_not_of, p.optString("value"), measure))
+                return@askIfc
+            }
+            val q = JSONObject().put("pset", setName).put("name", name).put("value", value)
+            runEdit(getString(R.string.prop_change_of, name)) { it.edit(guid, "set_prop", q) }
         }
     }
 

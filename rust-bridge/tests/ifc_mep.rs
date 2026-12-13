@@ -434,12 +434,12 @@ fn a_sewer_falls_snaps_to_free_ports_and_undo_gives_the_file_back() {
     let waste = port_at(&ok(json!({"op":"ports","session":s,"guid":wc})), "Waste");
     let before = dir.join("before.ifc");
     ok(json!({"op":"save","session":s,"path":before.to_str().unwrap()}));
-    // the path starts 5 cm from the waste port: snapped to it; then 4 m along x with 2 % fall
+    // the path starts 5 cm from the waste port: snapped to it; then away at 45 degrees (a bend sewage has) with 2 % fall
     let r = edit(
         s,
         "add_run",
         None,
-        json!({"preset":"run_sewer_110","snap":0.1,"path":[[waste[0] + 0.03, waste[1] + 0.04, waste[2]],[1.0,2.0,0.1],[5.0,2.0,0.1]]}),
+        json!({"preset":"run_sewer_110","snap":0.1,"path":[[waste[0] + 0.03, waste[1] + 0.04, waste[2]],[1.0,2.0,0.1],[4.0,5.0,0.1]]}),
     );
     assert!(r["start"]["connected_to"].is_string(), "{r}");
     let path = r["path"].as_array().unwrap();
@@ -453,7 +453,7 @@ fn a_sewer_falls_snaps_to_free_ports_and_undo_gives_the_file_back() {
     let z: Vec<f64> = path.iter().map(|p| p[2].as_f64().unwrap()).collect();
     assert!(z.windows(2).all(|w| w[1] <= w[0] + 1e-9), "a sewer never rises: {z:?}");
     let last = path.last().unwrap();
-    assert!((last[0].as_f64().unwrap() - 5.0).abs() < 1e-9, "{r}");
+    assert!((last[0].as_f64().unwrap() - 4.0).abs() < 1e-9, "{r}");
     // undo: the model is the one that was saved, byte for byte
     ok(json!({"op":"undo","session":s}));
     let after = dir.join("after.ifc");
@@ -630,7 +630,8 @@ fn every_ready_element_of_the_palette_goes_into_a_valid_model() {
             x += 3.0;
             let mut p = match item["kind"].as_str().unwrap() {
                 "point" => json!({"at":[x, 0.0], "rotation": 30}),
-                "run" => json!({"path":[[x, 0.0],[x + 2.0, 0.0],[x + 2.0, 1.5]]}),
+                // a turn of 45 degrees: a bend every system of the palette has
+                "run" => json!({"path":[[x, 0.0],[x + 2.0, 0.0],[x + 3.5, 1.5]]}),
                 "linear" | "stair" => json!({"start":[x, 5.0],"end":[x + 2.5, 5.0]}),
                 "outline" => json!({"points":[[x, 10.0],[x + 2.0, 10.0],[x + 2.0, 12.0],[x, 12.0]]}),
                 other => panic!("{id}: kind {other}"),

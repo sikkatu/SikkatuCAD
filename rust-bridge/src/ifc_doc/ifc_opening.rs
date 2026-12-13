@@ -919,7 +919,7 @@ fn move_normal(m: &mut Model, schema: &'static Schema, target: EntityId, p: &J, 
                 .unwrap_or(0)
         })
         .sum();
-    if joined > 0 {
+    if joined > 0 && p.get("drag_joined").and_then(|x| x.as_bool()) != Some(true) {
         warn(t, format!("{joined} joint(s) to other walls were kept, the walls themselves did not move"));
     }
     let after = world_of(m, target)?;

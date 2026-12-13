@@ -395,3 +395,55 @@ fn timing_of_rooms_on_a_storey_of_220_walls() {
     let mv = t.elapsed();
     println!("220 walls: build {build:?} (joins after each wall), spaces_detect {det:?}, add_spaces {add:?}, move one wall with joins and 100 rooms {mv:?}");
 }
+
+#[test]
+fn a_slab_a_floor_and_a_ceiling_by_a_room_follow_its_walls() {
+    let _g = setup();
+    let s = model();
+    let w = ring(s);
+    let made = edit(s, "add_spaces", None, json!({"storey":"Level 1"}));
+    let room = made["spaces"][0].as_str().unwrap().to_string();
+    // inner: the room itself, 5.8 x 3.8; axes: 6 x 4; outer: 6.2 x 4.2
+    let area = |g: &str| report(s, g)["area"].as_f64().unwrap();
+    let inner = edit(s, "add_slab", None, json!({"space":room,"thickness":0.2}));
+    let axes = edit(s, "add_slab", None, json!({"space":room,"thickness":0.2,"outline":"axes"}));
+    let outer = edit(s, "add_slab", None, json!({"space":room,"thickness":0.2,"outline":"outer","at":"ceiling"}));
+    let (gi, ga, go) = (inner["guid"].as_str().unwrap().to_string(), axes["guid"].as_str().unwrap().to_string(), outer["guid"].as_str().unwrap().to_string());
+    assert!(near(area(&gi), 5.8 * 3.8, 1e-3), "{}", area(&gi));
+    assert!(near(area(&ga), 6.0 * 4.0, 1e-3), "{}", area(&ga));
+    assert!(near(area(&go), 6.2 * 4.2, 1e-3), "{}", area(&go));
+    let floor = edit(s, "add_covering", None, json!({"space":room,"kind":"FLOORING"}));
+    assert_eq!(floor["class"], "IfcCovering");
+    let ceiling = edit(s, "add_covering", None, json!({"space":room,"kind":"CEILING"}));
+    assert_eq!(ceiling["kind"], "CEILING");
+    // the right wall goes 1 m out: the room grows, the slab by it too
+    let mv = edit(s, "move", Some(&w[1]), json!({"dx":1.0,"drag_joined":true}));
+    assert!(mv["room_parts_redrawn"].as_array().map(|a| a.len()).unwrap_or(0) >= 3, "{mv}");
+    assert!(near(area(&gi), 6.8 * 3.8, 1e-3), "{}", area(&gi));
+    assert!(near(area(&ga), 7.0 * 4.0, 1e-3), "{}", area(&ga));
+}
+
+#[test]
+fn a_storey_is_copied_above_with_its_elements_and_rooms() {
+    let _g = setup();
+    let s = ok(json!({"op":"new_ifc","name":"Two","storeys":[{"name":"Level 1","elevation":0.0},{"name":"Roof","elevation":3.0}]}))["session"].as_u64().unwrap();
+    let w = ring(s);
+    edit(s, "add_door", Some(&w[0]), json!({"at":2.0,"width":0.9,"height":2.1}));
+    edit(s, "add_spaces", None, json!({"storey":"Level 1"}));
+    let a = edit(s, "add_run", None, json!({"preset":"run_cold_water","path":[[1,1,0.5],[3,1,0.5],[3,3,0.5]],"profile":{"circle":0.025}}));
+    let storeys = ok(json!({"op":"storeys","session":s}));
+    let l1 = storeys["storeys"].as_array().unwrap().iter().find(|x| x["name"] == "Level 1").unwrap()["guid"].as_str().unwrap().to_string();
+    let walls_before = count(s, "IfcWall");
+    let d = edit(s, "duplicate_storey", Some(&l1), json!({"shift_above":true}));
+    assert!((d["elevation"].as_f64().unwrap() - 3.0).abs() < 1e-9, "{d}");
+    assert_eq!(count(s, "IfcWall"), walls_before * 2);
+    assert_eq!(count(s, "IfcDoor"), 2);
+    assert_eq!(count(s, "IfcSpace"), 2, "the rooms of the copy are found again");
+    assert_eq!(d["connections"], 2, "the run's two bends join the copied pieces again: {d}");
+    // the roof went up by the storey's height
+    let st = ok(json!({"op":"storeys","session":s}));
+    let roof = st["storeys"].as_array().unwrap().iter().find(|x| x["name"] == "Roof").unwrap().clone();
+    let z = roof["elevation"].as_f64().or_else(|| roof["z"].as_f64()).unwrap();
+    assert!((z - 6.0).abs() < 1e-6, "{st}");
+    let _ = a;
+}

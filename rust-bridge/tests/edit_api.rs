@@ -371,12 +371,12 @@ ENDSEC;
 END-ISO-10303-21;
 ";
 
-/// The library refuses every change of a standard set without its template catalog (which the app leaves out), so
-/// the core writes a value the element already has in a standard set of its own: in place, or as a copy when other
-/// sets hold the same property entity; a removal takes it out of this set only. What is not the element's own value
-/// (a new property, a set shared with other elements, the last property of a set) is refused with a reason.
+/// A value of a standard set is written by the definition of the set: in place, as a copy when other sets hold the same
+/// property entity, as a new property, as a new set, or into a copy of a set shared with another element (which keeps
+/// its own); a removal takes it out of this element's set only, the last one takes the set away. What the definition
+/// does not allow is refused with a reason.
 #[test]
-fn a_value_of_a_standard_set_is_written_without_the_catalog() {
+fn a_value_of_a_standard_set_is_written_by_its_definition() {
     let (_g, dir) = setup();
     std::fs::write(dir.join("shared.ifc"), SHARED_IFC).unwrap();
     let s = open("shared.ifc");
@@ -418,11 +418,29 @@ fn a_value_of_a_standard_set_is_written_without_the_catalog() {
         assert_ne!(code, 200, "{v}");
         v["error"]["reason"].as_str().unwrap_or_default().to_string()
     };
-    assert_eq!(reason(json!({"pset":"Pset_WallCommon","name":"AcousticRating","value":"x"})), "standard_set_new_property");
-    assert_eq!(set(json!({"pset":"Pset_WallCommon","name":"IsExternal","value":null})).0, 200);
-    assert_eq!(reason(json!({"pset":"Pset_WallCommon","name":"FireRating","value":null})), "standard_set_last_property");
-    assert_eq!(reason(json!({"pset":"Pset_ConcreteElementGeneral","name":"StrengthClass","value":"C30/37"})), "standard_set_shared");
+    // a new property of the set, typed by the definition
+    assert_eq!(set(json!({"pset":"Pset_WallCommon","name":"AcousticRating","value":"Rw 52"})).0, 200);
+    assert_eq!(value(w1, "Pset_WallCommon", "AcousticRating"), json!({"measure":"IFCLABEL","value":"Rw 52"}));
+    // one of the allowed values; another is refused with the list
+    assert_eq!(set(json!({"pset":"Pset_WallCommon","name":"Status","value":"new"})).0, 200);
+    assert_eq!(reason(json!({"pset":"Pset_WallCommon","name":"Status","value":"broken"})), "standard_value_unknown");
+    // a set shared with the other wall: W1 gets its own copy, W2 keeps its value
+    assert_eq!(set(json!({"pset":"Pset_ConcreteElementGeneral","name":"StrengthClass","value":"C30/37"})).0, 200);
+    assert_eq!(value(w1, "Pset_ConcreteElementGeneral", "StrengthClass"), json!({"measure":"IFCLABEL","value":"C30/37"}));
     assert_eq!(value(w2, "Pset_ConcreteElementGeneral", "StrengthClass"), json!({"measure":"IFCLABEL","value":"C25/30"}));
+    // a set the wall has not had yet, and a quantity
+    assert_eq!(set(json!({"pset":"Qto_WallBaseQuantities","name":"Length","value":5.0})).0, 200);
+    let g = ok(json!({"op":"get","session":s,"guid":w1}));
+    let q = g["quantity_sets"].as_array().unwrap().iter().find(|q| q["name"] == "Qto_WallBaseQuantities").cloned().unwrap_or_default();
+    let length = q["quantities"].as_array().into_iter().flatten().find(|x| x["name"] == "Length").cloned().unwrap_or_default();
+    assert_eq!((length["kind"].as_str(), length["value"].as_f64()), (Some("length"), Some(5.0)), "{g}");
+    // the last value takes the set away
+    let (code, e) = set(json!({"pset":"Qto_WallBaseQuantities","name":"Length","value":null}));
+    assert_eq!((code, e["data"]["set_removed"].clone()), (200, json!(true)), "{e}");
+    // what the definitions do not allow
+    assert_eq!(reason(json!({"pset":"Pset_WallCommon","name":"Missing","value":"x"})), "standard_property_unknown");
+    assert_eq!(reason(json!({"pset":"Pset_DoorCommon","name":"FireRating","value":"EI 30"})), "standard_set_not_applicable");
+    assert_eq!(reason(json!({"pset":"Pset_NoSuchSet","name":"X","value":"x"})), "standard_set_unknown");
 
     // the batch of the translations takes the same way
     let b = ok(json!({"op":"edit","session":s,"action":"set_prop_batch","params":{"items":[

@@ -206,8 +206,12 @@ fn a_run_through_a_wall_wants_an_opening_and_gets_one() {
     assert_eq!(row["offset_mm"], 2000, "{row}");
     assert_eq!(row["axis_z_mm"], 1000, "{row}");
     assert_eq!(row["depth_mm"], 200, "{row}");
-    assert_eq!(row["d_mm"], ((d + 0.04) * 1000.0).round() as i64, "{row}");
-    assert_eq!(row["sleeve"], true, "hot water gets a sleeve by the palette: {row}");
+    // hot water gets a sleeve by the palette: 100 mm needs 105 inside, PVC-U 140 x 6.4 (127.2); the opening is its
+    // outside
+    assert!((d - 0.1).abs() < 1e-9, "{d}");
+    assert_eq!(row["d_mm"], 140, "{row}");
+    assert_eq!(row["sleeve"], true, "{row}");
+    assert_eq!(row["sleeve_od_mm"], 140, "{row}");
     assert_eq!(row["device"], json!(seg));
     let csv = ok(json!({"op":"penetration_table","session":s,"format":"csv"}));
     let text = csv["text"].as_str().unwrap();
@@ -279,7 +283,7 @@ fn the_reply_names_every_code_and_refuses_an_unknown_one() {
     let _g = setup();
     let s = model(1);
     let all = ok(json!({"op":"model_check","session":s}));
-    assert_eq!(all["codes"].as_array().unwrap().len(), 16, "{all}");
+    assert_eq!(all["codes"].as_array().unwrap().len(), 19, "{all}");
     for k in ["errors", "warnings", "info", "counts", "findings"] {
         assert!(!all[k].is_null(), "{k}: {all}");
     }
@@ -348,4 +352,20 @@ fn openings_for_runs_keep_away_from_doors_ends_and_each_other() {
     let made = edit(s, "add_penetrations", None, json!({"merge":true,"merge_gap":"2d"}));
     assert_eq!(made["openings"], 1, "{made}");
     silent(s, "penetration_spacing");
+}
+
+#[test]
+fn a_room_whose_walls_leave_a_gap() {
+    let _g = setup();
+    let s = model(1);
+    wall(s, [0.0, 0.0], [5.0, 0.0]);
+    wall(s, [5.0, 0.0], [5.0, 4.0]);
+    wall(s, [5.0, 4.0], [0.0, 4.0]);
+    // the last wall stops 0.6 m short of the first
+    let w = wall(s, [0.0, 4.0], [0.0, 0.7]);
+    let f = fires(s, "space_not_closed");
+    assert!(f["msg"].as_str().unwrap().contains("0.60"), "{f}");
+    edit(s, "delete", Some(&w), json!({}));
+    wall(s, [0.0, 4.0], [0.0, 0.0]);
+    silent(s, "space_not_closed");
 }

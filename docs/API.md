@@ -459,6 +459,100 @@ The target of `edit` must be an element the `scene` or `find` shows; another han
   also carry `materials` and `wall_types` of one's own (in the format of the built-in ones; a file with only these is
   taken): `palette` lists them with `user: true` and `add_wall {type}` takes their ids; the reply counts `wall_types`.
 
+### Sleeves, sheets for the factory, standard sets (C13, C17.3)
+
+* Sleeves. A segment of a system with `sleeve: true` in the palette (water, sewage, drainage, refrigerant) gets a
+  sleeve from `add_penetrations`: the smallest pipe of the sleeve set (`sleeves` of the palette; built in: PVC-U by
+  TIS 17, classes 5, 8.5 (default) and 13.5, `[outside diameter, wall]` in mm) whose inside is at least `gap_min`
+  (5 mm) larger than what passes (a pipe at an angle: the width of its slant through the thickness; a refrigerant
+  pair: the circle around both). The opening is the outside of the sleeve. The sleeve is an `IfcBuildingElementProxy`
+  (`USERDEFINED`, `ObjectType` `SLEEVE`) in the opening (`IfcRelFillsElement`), contained in the host's storey, with a
+  hollow circle extruded through the host (through a slab: `slab_above`, 20 mm, over its top), its material
+  (`IfcRelAssociatesMaterial`, `PVC-U`) and `SKT_Sleeve` (`OuterDiameter`, `WallThickness`, `InnerDiameter`,
+  `Length`, `Material`, `Set`); `SKT_Auto.Source = sleeve`, `From` = the opening. It is made again and goes with its
+  opening; deleting the host deletes it; deleting the sleeve alone keeps the opening (`SKT_MepOpening.Sleeve` false).
+  A pipe larger than every sleeve gets a plain opening with the gap, named in `sleeve_not_available`. The reply counts
+  `sleeves`. `penetration_table` rows add `sleeve_od_mm`, `sleeve_wall_mm` (tenths), `sleeve_length_mm`,
+  `sleeve_material`, `sleeve_material_name`, `sleeve_set`, `sleeve_set_name` (in `lang`), `sleeve_id`; the CSV appends
+  the first four columns after `source`.
+* `wall_elevations {walls?, storey?, all?, lang?}`: each wall seen from the right of its axis (the outside of an outer
+  wall), in millimetres from the start of its axis and from the floor of its storey: `x0`, `x1`, `z0`, `z1`, `length`,
+  `thickness`, `external`, `openings` (doors, windows and other openings: `kind`, `x0`..`z1`, the filling) and `runs`
+  (the rows of `penetration_table`). Without `walls`, the walls that have an opening (`all: true`: every wall).
+* `wall_sheets {walls?, storey?, all?, lang?, title?}`: the same as a DXF drawing in millimetres (`text`), one sheet
+  per wall: the elevation, the openings of doors and windows crossed, the openings of runs (a sleeve: its outside and
+  inside, a plain one crossed) with marks, chains of dimensions under the wall (centres of the openings for runs,
+  edges of doors and windows, the length), from the floor to each centre and to sills and heads, the overall height,
+  and the table of the marks on this wall (`Mark`, element, size, number, systems) with notes. A mark is one sleeve
+  (outside, wall, length, material) or one size of opening, across the drawing (`S1`…, `O1`…; Russian `Г1`…, `О1`…);
+  the reply lists them (`marks`: `mark`, `sleeve`, `element`, `size`, `count`). Words in `en`, `ru`, `th`, `zh`; text
+  style TrueType Tahoma (Latin, Cyrillic, Greek, Thai); every dimension has its block (`*D…`). Nothing to draw:
+  `reason: nothing_to_draw`.
+* Standard property sets (C13). `standard_sets {guid}`: the sets of the IFC standard that apply to the element (by
+  class and predefined type) with their properties (`kind`: single, enumerated (with `enums`), bounded, list, table,
+  reference, complex; quantities: length, area, volume, count, weight, time). `set_prop {pset: "Pset_…" | "Qto_…",
+  name, value}` writes by the definition: an enumerated value must be one of the list (`standard_value_unknown`), a
+  property the set does not have, a set that does not apply or does not exist are refused
+  (`standard_property_unknown`, `standard_set_not_applicable`, `standard_set_unknown`); a set shared with other
+  elements is copied for this one (`unshared`); `null` removes the property, the last one removes the set
+  (`set_removed`). Walls, slabs and rooms of SikkatuCAD carry their base quantities (`Qto_WallBaseQuantities`,
+  `Qto_SlabBaseQuantities`, `Qto_SpaceBaseQuantities`), rewritten when they change; `Pset_WallCommon.IsExternal` follows
+  the rooms; the size of a segment and its ports goes into their `Pset_…TypeCommon` / `Pset_DistributionPort…` too.
+
+### Networks, mounting, walls and rooms, stairs, build, notes (C12, C14, C15, C16, C18.8, C19)
+
+* `run_directions {from, dir?, first?, system?, ray: {origin, dir}, min_length?, prev?, px_per_degree?}` (no session):
+  the candidates for the next piece of a run (straight on, each bend of the system left and right, up and down; from a
+  port with `first`: the port's direction), each with the point of its line nearest to the touch ray and the angle it
+  is seen at; `winner` (the smallest angle; `prev` stays when the new one is better by less than 4 px).
+* `add_run`: every turn of the path is a bend of the system (`bend_angles`) within `max_joint_deflection` (at least
+  0.5°), or a joint (a turn up to `max_joint_deflection`: no bend); any other is refused (`bend_angle_not_available`,
+  `details.nearest`: the two nearest angles). `wall: <GlobalId>`: the points go off the face of that wall they are
+  nearest to by half the run plus `wall_clearance` of the system; the segments along it get `SKT_Mep.Host`, `Along`,
+  `AlongEnd`, `Height`, `HeightEnd`, `Offset` (`along_wall` in the reply).
+* `add_preset {preset, host, at, mount?}` of a point preset with `mount` (`wall`, `ceiling`, `top`; the palette gives
+  each preset its default): `wall` — the back of the element on the face of the wall nearest to `at`, turned to it,
+  at the preset's height; `ceiling` — its top under the slab `host`; `top` — its bottom on the top of the element
+  `host`. The element is tied to its host (`IfcRelConnectsElements`, `SKT_Place.Host`, `Mount`).
+* What stands on a host (mounted elements, runs along a wall) moves with it on `move`, `rotate`, `move_normal`, and the
+  runs connected to it follow (`mounted_followed`). `delete` of a host names them in `orphaned_mounted`.
+* `move`, `rotate`, `move_normal` of a wall with `drag_joined: true` (the app passes it): the walls whose end stands on
+  it get longer or shorter along themselves to meet it (`joined_followed`); their openings stay where they are; an
+  opening that would leave its wall refuses the move (`opening_out_of_wall`), a wall that would turn round
+  `wall_too_short`.
+* `add_slab {space, outline?: inner | axes | outer, thickness?, at?: floor | ceiling}`: a slab by the contour of a
+  room (its own faces, the walls' middle lines, their outer faces); `add_covering {space, kind: FLOORING | CEILING,
+  thickness?}`: an `IfcCovering` by the room, tied with `IfcRelCoversSpaces`. Both derived (`SKT_Auto.Source` =
+  `room_slab` / `room_covering`, `From` = the room, `Outline`): when the room changes, their outline follows
+  (`room_parts_redrawn`).
+* `duplicate_storey` on a storey `{above?, systems?: same | new, shift_above?, height?, name?}`: the storey once more
+  its height above (or under) it, every element with its openings, fillings and ports, connections between copies,
+  systems the same or copied, derived links pointed at the copies, rooms found again; `shift_above` raises the storeys
+  above. Reply: `storey`, `elevation`, `copied`, `connections`.
+* Stairs. The `stair` preset `{start, end | rotation, width?, height?, layout?: straight | l | u, turn?: left | right,
+  risers?, going?, norms?: th | ru, max_length?, max_width?}` lays out equal risers for the storey height: as many as
+  the norms' `max_riser` needs, the going from `2r + g = 0.63` but not less than `target_going`, `min_going` and the
+  slope; the norms and their sources are in the palette (`stair_norms`). `stair_fit` on a stair takes the same
+  parameters (a stair that does not fit: `stair_does_not_fit`, `details.alternatives`: layout, risers, going, plan,
+  `breaks`, `params`). `stair_measure {target, norms?}`: `risers`, `treads`, `riser_heights`, `riser_spread`,
+  `going`, `walking_line`, `width`, `landings`, `plan`, `headroom` (`least`, `at`, `under`: up to the first slab,
+  beam, stair, duct, roof or covering, through openings), `arrival` (`free`, `blocked_by`, `storey_above`,
+  `slab_opening`), and `not_met` against the norms or `targets_not_set`. The numbers are kept in `SKT_Stair`
+  (and `Pset_StairCommon`). A stair arriving at a storey cuts the slab there (`IfcOpeningElement`, `SKT_Auto.Source =
+  stair`), by its plan plus `opening_gap`; made again when it moves or is fitted, gone with it.
+* `model_check` codes: `space_not_closed` (a free wall end 0.25–1.5 m short of another wall: the width in `msg`),
+  `stair_headroom` (error), `stair_arrival_blocked` (error).
+* `build {payload, replace?}` (no target): the whole model in one request — `storeys`, `walls` (`id`), `openings`
+  (`wall`: an id or the index of a wall), `rooms` (`point`, `name`), `slabs` (`room` or `points`), `stairs`,
+  `elements`, `runs` (presets; `host`, `wall` by wall id). Built by the ordinary actions in one step; an item that
+  fails is taken back alone. Reply: `written` (by class), `defaults`, `corrected`, `warnings`, `defects` (`item`,
+  `index`, `reason`, `msg`), `checks` (`model_check`, `mep_check` counts). Built elements carry `SKT_Auto.Source =
+  build` (`BuildId`); `replace: true` deletes the earlier build first.
+* Notes (BCF 2.1, `NAME.bcf` beside the model file): `notes {status?}`, `add_note {text, title?, author?, guids?,
+  camera?: {position, direction, up, fov}}`, `resolve_note {guid}`, `delete_note {guid}`; `model_check` and
+  `mep_check` with `as_notes: true` turn findings into notes (`notes_added`). A model without a file has no notes
+  (`bad_args`). The passport of a save names the notes resolved in the session (`notes_closed`).
+
 ### Elements of any class, ports, systems, runs (stage C10)
 
 Every IFC element class can be made, not only walls and slabs: `classes` lists them with their `PredefinedType`

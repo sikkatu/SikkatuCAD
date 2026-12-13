@@ -1,0 +1,723 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+//! C15.3–15.5: stairs that are measured, fitted and cut through the slab above.
+//!
+//!  - A stair of SikkatuCAD (the `stair` preset, `stair_fit`) keeps its numbers in `SKT_Stair` under the names of
+//!    `Pset_StairCommon` (`NumberOfRiser`, `NumberOfTreads`, `RiserHeight`, `TreadLength`, `WalkingLineOffset`,
+//!    `NosingLength`, `WaistThickness`) plus `Layout`, `Turn`, `Width`, `Height`, `Norms`; the standard set gets the
+//!    same values. Its frame: the origin at the foot of the first riser in the middle of the width, x up the run.
+//!    Layouts: `straight`; `l` (a landing as deep as the flight is wide, then a quarter turn); `u` (a landing across
+//!    both flights, a half turn). Equal risers.
+//!  - read `stair_measure {target, norms?}`: risers and treads apart, each riser height and their spread, the going on
+//!    the walking line, the width, the landings, the headroom over the nosings up to the first slab, beam, stair or
+//!    duct and where it is least, whether the arrival in front of the top step is free and whether the slab above
+//!    has an opening over the flight. The numbers are checked against the norms (`norms`: `th`, `ru` or the preset the
+//!    stair was fitted to; the presets and their sources are in the palette, `stair_norms`); without norms:
+//!    `targets_not_set`.
+//!  - action `stair_fit {layout?, turn?, risers?, going?, width?, height?, norms?, max_length?, max_width?}` on a
+//!    stair: equal risers for the storey height and the norms, the layout asked; one that does not fit in
+//!    `max_length` x `max_width` is refused (`stair_does_not_fit`) with alternatives, each saying what changes and
+//!    which norms it breaks. The reply carries the new `stair_measure`.
+//!  - A stair that arrives on the storey above cuts the slab there: a derived `IfcOpeningElement`
+//!    (`SKT_Auto.Source = stair`) by the plan of the flights plus `opening_gap`, made again when the stair moves or is
+//!    fitted, gone when the stair goes. A stair with no storey above (a porch) cuts nothing.
+
+use ifc::{AuthorOp, EntityId, Model, Schema};
+use serde_json::{json, Value as J};
+
+use super::ifc_author::{extrude, named, placement, r, rect_profile, run_batch};
+use super::ifc_edit::{apply_pt, cascade_remove, find_guid, guid, is_a, num, relations_of, Touched, IV, V3};
+use super::ifc_mep::{attr_ref, write_props};
+use super::ifc_penetration::{bodies, container_of, host_site, prop_text, ray_triangle, AUTO_SET};
+use super::*;
+use crate::refusal::Refusal;
+
+pub(super) const STAIR_SET: &str = "SKT_Stair";
+const UP: V3 = [0.0, 0.0, 1.0];
+const WAIST: f64 = 0.15;
+
+fn rules() -> &'static J {
+    &super::ifc_palette::palette_raw()["stair_norms"]
+}
+
+/// The norms of a preset (`th`, `ru`), `None` when the name is not one.
+fn norms(name: &str) -> Option<&'static J> {
+    rules()["presets"].get(name).filter(|v| v.is_object())
+}
+
+fn tget(t: &J, k: &str) -> Option<f64> {
+    t.get(k).and_then(|x| x.as_f64())
+}
+
+/// A stair laid out in its own frame.
+#[derive(Clone, Debug)]
+struct Plan {
+    layout: String,
+    turn: f64,
+    risers: usize,
+    first: usize,
+    riser: f64,
+    going: f64,
+    width: f64,
+    walking: f64,
+    /// boxes: (size, at) as the `boxes` shape takes them
+    boxes: Vec<(V3, V3)>,
+    /// the nosings on the walking line: (point at the top of the tread, local)
+    nosings: Vec<V3>,
+    /// the top edge of the last flight and the direction one walks off it
+    arrival: (V3, V3),
+    /// the box of the plan: x0, x1, y0, y1
+    plan: [f64; 4],
+    landings: Vec<f64>,
+}
+
+impl Plan {
+    fn treads(&self) -> usize {
+        self.risers - 1 - self.landings.len()
+    }
+    fn length(&self) -> f64 {
+        self.plan[1] - self.plan[0]
+    }
+    fn breadth(&self) -> f64 {
+        self.plan[3] - self.plan[2]
+    }
+}
+
+fn lay_out(layout: &str, turn: f64, n: usize, h: f64, g: f64, w: f64, walking: f64) -> Plan {
+    let r = h / n as f64;
+    let gap = 0.1;
+    let s = turn;
+    let mut boxes = Vec::new();
+    let mut nosings = Vec::new();
+    let mut landings = Vec::new();
+    // the walking line is `walking` from the inner edge (the side the stair turns to); a straight stair: the middle
+    let wl = if layout == "straight" { 0.0 } else { s * (w / 2.0 - walking.min(w / 2.0)) };
+    let first = match layout {
+        "straight" => n,
+        _ => n / 2,
+    };
+    for i in 1..first {
+        let z = i as f64 * r;
+        boxes.push(([g, w, z], [(i as f64 - 0.5) * g, 0.0, 0.0]));
+        nosings.push([(i as f64 - 1.0) * g, wl, z]);
+    }
+    let x_end = (first as f64 - 1.0) * g;
+    let (arrival, plan) = match layout {
+        "straight" => (([x_end, 0.0, h], [1.0, 0.0, 0.0]), [0.0, x_end, -w / 2.0, w / 2.0]),
+        "l" => {
+            let zl = first as f64 * r;
+            boxes.push(([w, w, zl], [x_end + w / 2.0, 0.0, 0.0]));
+            landings.push(w);
+            let second = n - first;
+            let xc = x_end + w / 2.0;
+            for j in 1..second {
+                let z = zl + j as f64 * r;
+                boxes.push(([w, g, z], [xc, s * (w / 2.0 + (j as f64 - 0.5) * g), 0.0]));
+                nosings.push([xc - wl * s * s, s * (w / 2.0 + (j as f64 - 1.0) * g), z]);
+            }
+            let y_end = s * (w / 2.0 + (second as f64 - 1.0) * g);
+            let (y0, y1) = if s > 0.0 { (-w / 2.0, y_end) } else { (y_end, w / 2.0) };
+            (([xc, y_end, h], [0.0, s, 0.0]), [0.0, x_end + w, y0, y1])
+        }
+        _ => {
+            let zl = first as f64 * r;
+            let span = 2.0 * w + gap;
+            boxes.push(([w, span, zl], [x_end + w / 2.0, s * (span / 2.0 - w / 2.0), 0.0]));
+            landings.push(w);
+            let second = n - first;
+            let yc = s * (w + gap);
+            for j in 1..second {
+                let z = zl + j as f64 * r;
+                boxes.push(([g, w, z], [x_end - (j as f64 - 0.5) * g, yc, 0.0]));
+                nosings.push([x_end - (j as f64 - 1.0) * g, yc - wl, z]);
+            }
+            let x_back = x_end - (second as f64 - 1.0) * g;
+            let (y0, y1) = if s > 0.0 { (-w / 2.0, span - w / 2.0) } else { (-(span - w / 2.0), w / 2.0) };
+            (([x_back, yc, h], [-1.0, 0.0, 0.0]), [x_back.min(0.0), x_end + w, y0, y1])
+        }
+    };
+    Plan { layout: layout.into(), turn, risers: n, first, riser: r, going: g, width: w, walking, boxes, nosings, arrival, plan, landings }
+}
+
+/// What a request asks of a stair, filled from the norms.
+struct Ask {
+    layout: String,
+    turn: f64,
+    risers: Option<usize>,
+    going: Option<f64>,
+    width: f64,
+    height: f64,
+    norms: Option<String>,
+    walking: f64,
+}
+
+/// The number of risers and the going for a height under the norms (or the request).
+fn choose(a: &Ask, t: Option<&J>) -> (usize, f64) {
+    let max_r = t.and_then(|t| tget(t, "max_riser")).unwrap_or(0.18);
+    let min_n = t.and_then(|t| t.get("min_risers").and_then(|x| x.as_u64())).unwrap_or(2) as usize;
+    let n = a.risers.unwrap_or_else(|| ((a.height / max_r - 1e-9).ceil() as usize).max(min_n).max(2));
+    let r = a.height / n as f64;
+    let g = a.going.unwrap_or_else(|| {
+        // the comfortable step 2r + g = 0.63, not less than the least going and the target, and the slope kept
+        let mut g = (0.63 - 2.0 * r).max(t.and_then(|t| tget(t, "target_going")).unwrap_or(0.28));
+        if let Some(mg) = t.and_then(|t| tget(t, "min_going")) {
+            g = g.max(mg);
+        }
+        if let Some(sl) = t.and_then(|t| tget(t, "max_slope")) {
+            g = g.max(r / sl);
+        }
+        ((g * 200.0) - 1e-9).ceil() / 200.0
+    });
+    (n, g)
+}
+
+/// The norms a plan breaks: (key, value, limit).
+fn broken(p: &Plan, t: &J) -> Vec<J> {
+    let mut out = Vec::new();
+    let mut check = |k: &str, v: f64, ok: bool, limit: f64| {
+        if !ok {
+            out.push(json!({"target": k, "value": (v * 10000.0).round() / 10000.0, "limit": limit}));
+        }
+    };
+    if let Some(x) = tget(t, "max_riser") {
+        check("max_riser", p.riser, p.riser <= x + 1e-9, x);
+    }
+    if let Some(x) = tget(t, "min_going") {
+        check("min_going", p.going, p.going >= x - 1e-9, x);
+    }
+    if let Some(x) = tget(t, "min_width") {
+        check("min_width", p.width, p.width >= x - 1e-9, x);
+    }
+    if let Some(x) = tget(t, "max_slope") {
+        check("max_slope", p.riser / p.going, p.riser / p.going <= x + 1e-9, x);
+    }
+    if let Some(x) = tget(t, "max_flight_rise") {
+        let flight = if p.layout == "straight" { p.risers } else { p.first.max(p.risers - p.first) } as f64 * p.riser;
+        check("max_flight_rise", flight, flight <= x + 1e-9, x);
+    }
+    out
+}
+
+fn ask_of(m: &Model, schema: &Schema, p: &J, old: Option<EntityId>, storey: Option<EntityId>) -> Result<Ask, ApiErr> {
+    let prev = |k: &str| old.and_then(|o| super::ifc_mep::prop_real(m, schema, o, STAIR_SET, k));
+    let prev_t = |k: &str| old.and_then(|o| prop_text(m, schema, o, STAIR_SET, k));
+    let layout = p.get("layout").and_then(|x| x.as_str()).map(str::to_string).or_else(|| prev_t("Layout")).unwrap_or_else(|| "straight".into());
+    if !matches!(layout.as_str(), "straight" | "l" | "u") {
+        return Err(Refusal::bad("param_bad_value", format!("\"layout\" is straight, l or u, not {layout}")).param("layout").into());
+    }
+    let turn = match p.get("turn").and_then(|x| x.as_str()).map(str::to_string).or_else(|| prev_t("Turn")).as_deref() {
+        Some("right") => -1.0,
+        _ => 1.0,
+    };
+    let norms_name = p.get("norms").and_then(|x| x.as_str()).map(str::to_string).or_else(|| prev_t("Norms"));
+    if let Some(nm) = &norms_name {
+        if norms(nm).is_none() {
+            return Err(Refusal::bad("param_bad_value", format!("\"norms\" is th or ru, not {nm}")).param("norms").into());
+        }
+    }
+    let t = norms_name.as_deref().and_then(norms);
+    let height = match num(p, "height")? {
+        Some(h) if h > 0.0 => h,
+        _ => storey_height(m, storey).or_else(|| prev("Height")).unwrap_or(3.0),
+    };
+    let width = num(p, "width")?.or_else(|| prev("Width")).unwrap_or_else(|| t.and_then(|t| tget(t, "min_width")).map(|w| w.max(0.9)).unwrap_or(1.0));
+    let risers = p.get("risers").and_then(|x| x.as_u64()).map(|x| x as usize);
+    if risers.is_some_and(|n| !(2..=60).contains(&n)) {
+        return Err(Refusal::bad("param_out_of_range", "\"risers\" is 2..60").param("risers").into());
+    }
+    let walking = num(p, "walking_line")?.unwrap_or_else(|| rules()["walking_line"].as_f64().unwrap_or(0.5));
+    Ok(Ask { layout, turn, risers, going: num(p, "going")?, width, height, norms: norms_name, walking })
+}
+
+/// The height from a storey's floor to the next storey up.
+fn storey_height(m: &Model, storey: Option<EntityId>) -> Option<f64> {
+    let units = ifc::geometry::units::resolve(m).ok()?;
+    let s = storey?;
+    let z = ifc::product_world_transform(m, &units, s).ok()?.origin[2];
+    m.ids_of_type("IFCBUILDINGSTOREY")
+        .iter()
+        .filter_map(|o| ifc::product_world_transform(m, &units, *o).ok().map(|w| w.origin[2]))
+        .filter(|e| *e > z + 0.5)
+        .fold(None, |a: Option<f64>, e| Some(a.map_or(e - z, |a| a.min(e - z))))
+}
+
+fn props(id: EntityId, p: &Plan, a: &Ask) -> Vec<(EntityId, String, String, J, Option<&'static str>)> {
+    let one = |k: &str, v: J, ty: &'static str| (id, STAIR_SET.to_string(), k.to_string(), v, Some(ty));
+    let mut v = vec![
+        one("Layout", json!(p.layout), "IFCLABEL"),
+        one("Turn", json!(if p.turn > 0.0 { "left" } else { "right" }), "IFCLABEL"),
+        one("NumberOfRiser", json!(p.risers), "IFCCOUNTMEASURE"),
+        one("NumberOfTreads", json!(p.treads()), "IFCCOUNTMEASURE"),
+        one("RiserHeight", json!(p.riser), "IFCPOSITIVELENGTHMEASURE"),
+        one("TreadLength", json!(p.going), "IFCPOSITIVELENGTHMEASURE"),
+        one("WalkingLineOffset", json!(p.walking), "IFCPOSITIVELENGTHMEASURE"),
+        one("NosingLength", json!(0.0), "IFCLENGTHMEASURE"),
+        one("WaistThickness", json!(WAIST), "IFCPOSITIVELENGTHMEASURE"),
+        one("Width", json!(p.width), "IFCPOSITIVELENGTHMEASURE"),
+        one("Height", json!(a.height), "IFCPOSITIVELENGTHMEASURE"),
+    ];
+    if let Some(n) = &a.norms {
+        v.push(one("Norms", json!(n), "IFCLABEL"));
+    }
+    v
+}
+
+fn predefined(layout: &str) -> &'static str {
+    match layout {
+        "l" => "QUARTER_TURN_STAIR",
+        "u" => "HALF_TURN_STAIR",
+        _ => "STRAIGHT_RUN_STAIR",
+    }
+}
+
+/// The alternatives of a stair that does not fit: other layouts, one riser less, the least going.
+fn alternatives(a: &Ask, t: Option<&J>, max_l: f64, max_w: f64) -> Vec<J> {
+    let mut out = Vec::new();
+    for lay in ["straight", "l", "u"] {
+        for (what, risers, going) in [("layout", None, None), ("fewer risers", Some(-1i64), None), ("least going", None, t.and_then(|t| tget(t, "min_going")))] {
+            let mut b = Ask { layout: lay.into(), turn: a.turn, risers: a.risers, going: going.or(a.going), width: a.width, height: a.height, norms: a.norms.clone(), walking: a.walking };
+            let (n0, _) = choose(&b, t);
+            if let Some(d) = risers {
+                b.risers = Some(((n0 as i64) + d).max(2) as usize);
+            }
+            let (n, g) = choose(&b, t);
+            let p = lay_out(lay, a.turn, n, a.height, g, a.width, a.walking);
+            if p.length() <= max_l + 1e-9 && p.breadth() <= max_w + 1e-9 {
+                out.push(json!({
+                    "change": what, "layout": lay, "risers": n, "riser": (p.riser * 10000.0).round() / 10000.0, "going": g,
+                    "length": (p.length() * 1000.0).round() / 1000.0, "breadth": (p.breadth() * 1000.0).round() / 1000.0,
+                    "breaks": t.map(|t| broken(&p, t)).unwrap_or_default(),
+                    "params": {"layout": lay, "risers": n, "going": g},
+                }));
+            }
+        }
+    }
+    out.sort_by_key(|x| x["breaks"].as_array().map(|a| a.len()).unwrap_or(0));
+    out.dedup_by(|a, b| a["layout"] == b["layout"] && a["risers"] == b["risers"] && a["going"] == b["going"]);
+    out.truncate(4);
+    out
+}
+
+/// Lays out what is asked and refuses what does not fit.
+fn plan_for(a: &Ask, p: &J) -> Result<Plan, ApiErr> {
+    let t = a.norms.as_deref().and_then(norms);
+    let (n, g) = choose(a, t);
+    let plan = lay_out(&a.layout, a.turn, n, a.height, g, a.width, a.walking);
+    let (max_l, max_w) = (num(p, "max_length")?.unwrap_or(f64::INFINITY), num(p, "max_width")?.unwrap_or(f64::INFINITY));
+    if plan.length() > max_l + 1e-9 || plan.breadth() > max_w + 1e-9 {
+        let alt = alternatives(a, t, max_l, max_w);
+        return Err(Refusal::bad(
+            "stair_does_not_fit",
+            format!(
+                "the stair takes {:.2} x {:.2} m in plan; the place is {} x {} m",
+                plan.length(),
+                plan.breadth(),
+                if max_l.is_finite() { format!("{max_l:.2}") } else { "any".into() },
+                if max_w.is_finite() { format!("{max_w:.2}") } else { "any".into() }
+            ),
+        )
+        .details(json!({"length": plan.length(), "breadth": plan.breadth(), "alternatives": alt}))
+        .into());
+    }
+    Ok(plan)
+}
+
+fn boxes_json(p: &Plan) -> J {
+    json!(p.boxes.iter().map(|(s, a)| json!({"box": s, "at": a})).collect::<Vec<_>>())
+}
+
+/// The `stair` preset: a stair laid out from `start` towards `end` (or `rotation`).
+pub(super) fn create(m: &mut Model, schema: &'static Schema, p: &J, item: &super::ifc_palette::Item, t: &mut Touched) -> Result<(), ApiErr> {
+    let start = p.get("start").or_else(|| p.get("at")).and_then(|x| x.as_array()).map(|a| [a.first().and_then(|x| x.as_f64()).unwrap_or(0.0), a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0)]).unwrap_or([0.0, 0.0]);
+    let rot = match p.get("end").and_then(|x| x.as_array()) {
+        Some(e) => {
+            let (ex, ey) = (e.first().and_then(|x| x.as_f64()).unwrap_or(1.0), e.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0));
+            (ey - start[1]).atan2(ex - start[0]).to_degrees()
+        }
+        None => num(p, "rotation")?.unwrap_or(0.0),
+    };
+    let site = super::ifc_author::site(m, schema, p, "storey", false)?;
+    let storey = Some(site.container).filter(|c| is_a(m, schema, *c, "IfcBuildingStorey"));
+    let mut q = p.clone();
+    if q.get("width").is_none() {
+        q["width"] = json!(item.width);
+    }
+    if q.get("risers").is_none() && q.get("steps").is_some() {
+        q["risers"] = q["steps"].clone();
+    }
+    let a = ask_of(m, schema, &q, None, storey)?;
+    let plan = plan_for(&a, &q)?;
+    let mut req = json!({
+        "class": item.class, "predefined_type": predefined(&plan.layout), "name": p.get("name").cloned().unwrap_or(json!(item.label_en)),
+        "shape": {"boxes": boxes_json(&plan)}, "at": start, "rotation": rot,
+    });
+    if let Some(s) = p.get("storey") {
+        req["storey"] = s.clone();
+    }
+    super::ifc_mep::run(m, schema, "add_element", None, &req, t)?;
+    let id = t.info.get("guid").and_then(|g| g.as_str()).and_then(|g| find_guid(m, g).ok()).ok_or_else(|| err("internal", "the stair was not made"))?;
+    write_props(m, schema, props(id, &plan, &a), t)?;
+    put_standard(m, schema, id, &plan);
+    remake_openings(m, schema, id, t)?;
+    t.info.insert("measure".into(), measure(m, schema, id, a.norms.as_deref())?);
+    Ok(())
+}
+
+fn put_standard(m: &mut Model, schema: &'static Schema, id: EntityId, p: &Plan) {
+    let vals = [
+        ("NumberOfRiser", json!(p.risers)),
+        ("NumberOfTreads", json!(p.treads())),
+        ("RiserHeight", json!(p.riser)),
+        ("TreadLength", json!(p.going)),
+        ("WalkingLineOffset", json!(p.walking)),
+    ];
+    let mut scratch = Touched::default();
+    for (k, v) in vals {
+        let _ = super::ifc_standard::put(m, schema, id, "Pset_StairCommon", k, &v, None, &mut scratch);
+    }
+}
+
+/// `stair_fit` on a stair.
+pub(super) fn stair_fit(m: &mut Model, schema: &'static Schema, target: EntityId, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
+    if !is_a(m, schema, target, "IfcStair") {
+        return Err(Refusal::bad("param_bad_value", "stair_fit works on a stair (IfcStair)").into());
+    }
+    let storey = container_of(m, schema, target);
+    let a = ask_of(m, schema, p, Some(target), storey)?;
+    let plan = plan_for(&a, p)?;
+    let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
+    let world = ifc::product_world_transform(m, &units, target).map_err(|e| err("model_broken", format!("placement: {e}")))?;
+    let rot = world.basis[0][1].atan2(world.basis[0][0]).to_degrees();
+    // a new body made as a stair beside, then given to this one; the helper goes
+    let mut req = json!({"class": "IfcStair", "shape": {"boxes": boxes_json(&plan)}, "at": [world.origin[0], world.origin[1]], "rotation": rot});
+    if let Some(s) = storey.and_then(|s| guid(m, schema, s)) {
+        req["storey"] = json!(s);
+    }
+    let mut scratch = Touched::default();
+    super::ifc_mep::run(m, schema, "add_element", None, &req, &mut scratch)?;
+    let helper = scratch.info.get("guid").and_then(|g| g.as_str()).and_then(|g| find_guid(m, g).ok()).ok_or_else(|| err("internal", "the stair body was not made"))?;
+    let rep = |m: &Model, id: EntityId| ifc::attribute_slot(schema, &m.get(id).map(|e| e.type_name.to_string()).unwrap_or_default(), "Representation").map(|s| s.index).ok();
+    if let (Some(sa), Some(sb)) = (rep(m, target), rep(m, helper)) {
+        let new_rep = m.get(helper).and_then(|e| e.attributes.get(sb)).cloned().unwrap_or(IV::Null);
+        let old_rep = m.get(target).and_then(|e| e.attributes.get(sa)).cloned().unwrap_or(IV::Null);
+        m.set_attribute(target, sa, new_rep);
+        m.set_attribute(helper, sb, old_rep);
+    }
+    let mut gone = Vec::new();
+    cascade_remove(m, schema, helper, &mut gone)?;
+    if let Ok(slot) = ifc::attribute_slot(schema, "IfcStair", "PredefinedType") {
+        m.set_attribute(target, slot.index, IV::Enum(predefined(&plan.layout).into()));
+    }
+    write_props(m, schema, props(target, &plan, &a), t)?;
+    put_standard(m, schema, target, &plan);
+    remake_openings(m, schema, target, t)?;
+    t.info.insert("measure".into(), measure(m, schema, target, a.norms.as_deref())?);
+    t.info.insert("layout".into(), json!(plan.layout));
+    Ok(())
+}
+
+/// The plan of a stair of SikkatuCAD, from its numbers.
+fn plan_of(m: &Model, schema: &Schema, id: EntityId) -> Option<Plan> {
+    let r = |k: &str| super::ifc_mep::prop_real(m, schema, id, STAIR_SET, k);
+    let n = r("NumberOfRiser")?.round() as usize;
+    let h = r("Height")?;
+    let layout = prop_text(m, schema, id, STAIR_SET, "Layout").unwrap_or_else(|| "straight".into());
+    let turn = if prop_text(m, schema, id, STAIR_SET, "Turn").as_deref() == Some("right") { -1.0 } else { 1.0 };
+    Some(lay_out(&layout, turn, n.max(2), h, r("TreadLength")?, r("Width")?, r("WalkingLineOffset").unwrap_or(0.5)))
+}
+
+/// The obstacles over a stair: slabs, beams, other stairs and their flights, ducts, roofs; each with the boxes of its
+/// openings (the bodies are whole: a ray through an opening goes on).
+fn obstacles(m: &Model, schema: &Schema, stair: EntityId) -> Vec<(super::ifc_penetration::Body, Vec<super::ifc_penetration::Body>)> {
+    let mut ids = Vec::new();
+    for c in ["IfcSlab", "IfcBeam", "IfcStair", "IfcStairFlight", "IfcDuctSegment", "IfcRoof", "IfcCovering"] {
+        if schema.entity(c).is_some() {
+            ids.extend(super::ifc_penetration::ids_of(m, schema, c));
+        }
+    }
+    ids.retain(|x| *x != stair);
+    bodies(m, &ids, true)
+        .into_iter()
+        .map(|b| {
+            let holes = bodies(m, &ifc::openings_of(m, schema, b.id).unwrap_or_default(), false);
+            (b, holes)
+        })
+        .collect()
+}
+
+fn in_box(b: &super::ifc_penetration::Body, p: V3) -> bool {
+    let l = b.local(p);
+    (0..3).all(|k| l[k] >= b.local_lo[k] - 1e-6 && l[k] <= b.local_hi[k] + 1e-6)
+}
+
+/// `stair_measure`.
+pub(super) fn op_measure(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
+    let g = v.get("target").or_else(|| v.get("guid")).and_then(|x| x.as_str()).ok_or_else(|| ApiErr::from(Refusal::bad("param_missing", "\"target\" is the GlobalId of a stair").param("target")))?;
+    let id = find_guid(m, g)?;
+    measure(m, schema, id, v.get("norms").and_then(|x| x.as_str()))
+}
+
+fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -> Result<J, ApiErr> {
+    let Some(p) = plan_of(m, schema, id) else {
+        return Ok(json!({"guid": guid(m, schema, id), "measured": false, "why": "the stair has no numbers of SikkatuCAD (SKT_Stair): fit it with stair_fit first"}));
+    };
+    let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
+    let world = ifc::product_world_transform(m, &units, id).map_err(|e| err("model_broken", format!("placement: {e}")))?;
+    let obs = obstacles(m, schema, id);
+    // the headroom over each nosing
+    let mut least: Option<(f64, V3, Option<String>)> = None;
+    let mut slab_over_flight = false;
+    let upper = p.risers as f64 * p.riser;
+    for n in &p.nosings {
+        let w = apply_pt(&world, *n);
+        let mut hit: Option<(f64, EntityId)> = None;
+        for (b, holes) in &obs {
+            for tri in &b.tris {
+                if let Some(tt) = ray_triangle(w, UP, tri) {
+                    let at = [w[0], w[1], w[2] + tt];
+                    if tt > 1e-4 && hit.is_none_or(|h| tt < h.0) && !holes.iter().any(|h| in_box(h, at)) {
+                        hit = Some((tt, b.id));
+                    }
+                }
+            }
+        }
+        if let Some((d, by)) = hit {
+            // a slab right at the level of the storey above, over the flight: no opening there
+            if is_a(m, schema, by, "IfcSlab") && (w[2] + d - (world.origin[2] + upper)).abs() < 0.4 && n[2] < upper - 1.0 {
+                slab_over_flight = true;
+            }
+            if least.as_ref().is_none_or(|l| d < l.0) {
+                least = Some((d, w, guid(m, schema, by)));
+            }
+        }
+    }
+    // the arrival: a zone as deep as the stair is wide in front of the top step
+    let (a0, dir) = p.arrival;
+    let across = [-dir[1], dir[0], 0.0];
+    let corner = |s: f64, q: f64| apply_pt(&world, [a0[0] + dir[0] * s + across[0] * q, a0[1] + dir[1] * s + across[1] * q, a0[2] + 0.05]);
+    let zone: Vec<V3> = [corner(0.05, -p.width / 2.0), corner(p.width, -p.width / 2.0), corner(p.width, p.width / 2.0), corner(0.05, p.width / 2.0)].to_vec();
+    let (zx0, zx1) = (zone.iter().map(|c| c[0]).fold(f64::INFINITY, f64::min), zone.iter().map(|c| c[0]).fold(f64::NEG_INFINITY, f64::max));
+    let (zy0, zy1) = (zone.iter().map(|c| c[1]).fold(f64::INFINITY, f64::min), zone.iter().map(|c| c[1]).fold(f64::NEG_INFINITY, f64::max));
+    let (zz0, zz1) = (zone[0][2], zone[0][2] + 1.8);
+    let mut blockers = Vec::new();
+    let mut cand = Vec::new();
+    for c in ["IfcWall", "IfcColumn", "IfcFurnishingElement", "IfcFurniture", "IfcDistributionElement", "IfcBuildingElementProxy", "IfcRailing"] {
+        if schema.entity(c).is_some() {
+            cand.extend(super::ifc_penetration::ids_of(m, schema, c));
+        }
+    }
+    for b in bodies(m, &cand, false) {
+        let inset = 0.01;
+        if b.lo[0] < zx1 - inset && b.hi[0] > zx0 + inset && b.lo[1] < zy1 - inset && b.hi[1] > zy0 + inset && b.lo[2] < zz1 && b.hi[2] > zz0 {
+            if let Some(g) = guid(m, schema, b.id) {
+                blockers.push(g);
+            }
+        }
+    }
+    let has_upper = upper_storey(m, id, world.origin[2] + upper).is_some();
+    let t = norms_name.map(str::to_string).or_else(|| prop_text(m, schema, id, STAIR_SET, "Norms"));
+    let targets = t.as_deref().and_then(norms);
+    let r4 = |x: f64| (x * 10000.0).round() / 10000.0;
+    let mut out = json!({
+        "guid": guid(m, schema, id),
+        "measured": true,
+        "layout": p.layout,
+        "risers": p.risers,
+        "treads": p.treads(),
+        "riser_heights": vec![r4(p.riser); p.risers],
+        "riser_spread": 0.0,
+        "going": r4(p.going),
+        "walking_line": p.walking,
+        "width": r4(p.width),
+        "landings": p.landings,
+        "plan": {"length": r4(p.length()), "breadth": r4(p.breadth())},
+        "headroom": least.as_ref().map(|l| json!({"least": r4(l.0), "at": [r4(l.1[0]), r4(l.1[1]), r4(l.1[2])], "under": l.2})).unwrap_or(J::Null),
+        "arrival": {"free": blockers.is_empty(), "blocked_by": blockers, "storey_above": has_upper, "slab_opening": has_upper && !slab_over_flight},
+    });
+    match targets {
+        None => {
+            out["targets_not_set"] = json!(true);
+        }
+        Some(tg) => {
+            let mut bad = broken(&p, tg);
+            if let (Some(min_h), Some(l)) = (tget(tg, "min_headroom"), least.as_ref()) {
+                if l.0 < min_h - 1e-9 {
+                    bad.push(json!({"target": "min_headroom", "value": r4(l.0), "limit": min_h}));
+                }
+            }
+            if let Some(sp) = tget(tg, "max_riser_spread") {
+                if sp < 0.0 {
+                    bad.push(json!({"target": "max_riser_spread", "value": 0.0, "limit": sp}));
+                }
+            }
+            out["norms"] = json!(t);
+            out["not_met"] = json!(bad);
+        }
+    }
+    Ok(out)
+}
+
+/// The storey whose floor is at `z` (within 10 cm), other than the stair's own.
+fn upper_storey(m: &Model, stair: EntityId, z: f64) -> Option<EntityId> {
+    let units = ifc::geometry::units::resolve(m).ok()?;
+    let _ = stair;
+    m.ids_of_type("IFCBUILDINGSTOREY").iter().copied().find(|s| ifc::product_world_transform(m, &units, *s).ok().is_some_and(|w| (w.origin[2] - z).abs() < 0.1))
+}
+
+/// The openings a stair cut: made again (its slab above, by the plan of the flights plus the gap).
+fn remake_openings(m: &mut Model, schema: &'static Schema, stair: EntityId, t: &mut Touched) -> Result<(), ApiErr> {
+    let sg = guid(m, schema, stair).unwrap_or_default();
+    // the old ones go
+    let old: Vec<EntityId> = m
+        .ids_of_type("IFCOPENINGELEMENT")
+        .iter()
+        .copied()
+        .filter(|o| prop_text(m, schema, *o, AUTO_SET, "Source").as_deref() == Some("stair") && prop_text(m, schema, *o, AUTO_SET, "From").as_deref() == Some(sg.as_str()))
+        .collect();
+    for o in old {
+        let mut gone = Vec::new();
+        cascade_remove(m, schema, o, &mut gone)?;
+        for g in gone {
+            if !t.deleted.contains(&g) {
+                t.deleted.push(g);
+            }
+        }
+    }
+    let Some(p) = plan_of(m, schema, stair) else { return Ok(()) };
+    let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
+    let world = ifc::product_world_transform(m, &units, stair).map_err(|e| err("model_broken", format!("placement: {e}")))?;
+    let top = world.origin[2] + p.risers as f64 * p.riser;
+    if upper_storey(m, stair, top).is_none() {
+        return Ok(());
+    }
+    let gap = rules()["opening_gap"].as_f64().unwrap_or(0.05);
+    let [x0, x1, y0, y1] = p.plan;
+    let (lx, ly) = (x1 - x0 + 2.0 * gap, y1 - y0 + 2.0 * gap);
+    let centre = apply_pt(&world, [(x0 + x1) / 2.0, (y0 + y1) / 2.0, 0.0]);
+    let xdir = [world.basis[0][0], world.basis[0][1], 0.0];
+    // the slabs at the level above whose plan meets the stair's
+    let slabs: Vec<EntityId> = super::ifc_penetration::ids_of(m, schema, "IfcSlab")
+        .into_iter()
+        .filter(|s| prop_text(m, schema, *s, AUTO_SET, "Source").as_deref() != Some("room_covering"))
+        .collect();
+    let half = (lx.hypot(ly)) / 2.0;
+    let mut made = 0;
+    for b in bodies(m, &slabs, false) {
+        if !(b.lo[2] < top + 0.05 && b.hi[2] > top - 0.6) {
+            continue;
+        }
+        if b.hi[0] < centre[0] - half || b.lo[0] > centre[0] + half || b.hi[1] < centre[1] - half || b.lo[1] > centre[1] + half {
+            continue;
+        }
+        let s = host_site(m, schema, b.id)?;
+        let over = 0.02;
+        let mut ops = Vec::new();
+        let pl = placement(&mut ops, &s, [centre[0], centre[1], b.lo[2] - over], xdir, UP, s.placement)?;
+        let mut attrs = named(&[("Name", IV::Text("Stair opening".into())), ("ObjectPlacement", r(pl))]);
+        if ifc::attribute_slot(schema, "IfcOpeningElement", "PredefinedType").is_ok() {
+            attrs.push(("PredefinedType".into(), IV::Enum("OPENING".into())));
+        }
+        if let Some(o) = s.owner {
+            attrs.push(("OwnerHistory".into(), IV::Ref(o)));
+        }
+        ops.push(AuthorOp::Create { type_name: "IfcOpeningElement".into(), attributes: attrs });
+        let open = ops.len() - 1;
+        let prof = rect_profile(&mut ops, s.len(lx), s.len(ly), 0.0, 0.0);
+        let solid = extrude(&mut ops, prof, s.len(b.hi[2] - b.lo[2] + 2.0 * over));
+        super::ifc_author::body(&mut ops, &s, solid, open);
+        let mut voids = named(&[("RelatingBuildingElement", IV::Ref(b.id)), ("RelatedOpeningElement", r(open))]);
+        if let Some(o) = s.owner {
+            voids.push(("OwnerHistory".into(), IV::Ref(o)));
+        }
+        ops.push(AuthorOp::Create { type_name: "IfcRelVoidsElement".into(), attributes: voids });
+        let out = run_batch(m, schema, &ops, open)?;
+        let og = guid(m, schema, out.product).unwrap_or_default();
+        write_props(
+            m,
+            schema,
+            vec![
+                (out.product, AUTO_SET.to_string(), "Source".to_string(), json!("stair"), Some("IFCLABEL")),
+                (out.product, AUTO_SET.to_string(), "From".to_string(), json!(sg), Some("IFCTEXT")),
+            ],
+            t,
+        )?;
+        t.created.push(og);
+        if let Some(g) = guid(m, schema, b.id) {
+            if !t.changed.contains(&g) {
+                t.changed.push(g);
+            }
+        }
+        made += 1;
+    }
+    t.info.insert("slab_openings".into(), json!(made));
+    Ok(())
+}
+
+/// After an edit: the openings of stairs that moved are made again; those of stairs that are gone go.
+pub(super) fn follow(m: &mut Model, schema: &'static Schema, t: &mut Touched) -> Result<(), ApiErr> {
+    let moved: Vec<EntityId> = t
+        .changed
+        .iter()
+        .filter_map(|g| find_guid(m, g).ok())
+        .filter(|id| is_a(m, schema, *id, "IfcStair") && super::ifc_mep::prop_real(m, schema, *id, STAIR_SET, "NumberOfRiser").is_some())
+        .collect();
+    let orphans: Vec<EntityId> = m
+        .ids_of_type("IFCOPENINGELEMENT")
+        .iter()
+        .copied()
+        .filter(|o| prop_text(m, schema, *o, AUTO_SET, "Source").as_deref() == Some("stair"))
+        .filter(|o| prop_text(m, schema, *o, AUTO_SET, "From").is_none_or(|g| find_guid(m, &g).is_err()))
+        .collect();
+    for o in orphans {
+        let mut gone = Vec::new();
+        cascade_remove(m, schema, o, &mut gone)?;
+        t.deleted.extend(gone);
+    }
+    for s in moved {
+        // the fit itself already made them
+        if t.info.contains_key("measure") {
+            continue;
+        }
+        remake_openings(m, schema, s, t)?;
+    }
+    Ok(())
+}
+
+/// For `model_check`: `stair_headroom` and `stair_arrival_blocked` of the stairs of SikkatuCAD.
+pub(super) fn findings(m: &Model, schema: &Schema) -> Vec<(String, Vec<String>, String, V3)> {
+    let mut out = Vec::new();
+    for id in super::ifc_penetration::ids_of(m, schema, "IfcStair") {
+        let Ok(r) = measure(m, schema, id, None) else { continue };
+        if r["measured"] != json!(true) {
+            continue;
+        }
+        let g = guid(m, schema, id).unwrap_or_default();
+        let at = |v: &J| -> V3 {
+            let a = v.as_array().cloned().unwrap_or_default();
+            [a.first().and_then(|x| x.as_f64()).unwrap_or(0.0), a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0), a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0)]
+        };
+        if let Some(nm) = r["not_met"].as_array().and_then(|a| a.iter().find(|x| x["target"] == "min_headroom")) {
+            let mut guids = vec![g.clone()];
+            if let Some(u) = r["headroom"]["under"].as_str() {
+                guids.push(u.to_string());
+            }
+            out.push((
+                "stair_headroom".into(),
+                guids,
+                format!("the headroom over the stair is {} m, the norm asks {} m", nm["value"], nm["limit"]),
+                at(&r["headroom"]["at"]),
+            ));
+        }
+        let arr = &r["arrival"];
+        if arr["storey_above"] == json!(true) && (arr["free"] == json!(false) || arr["slab_opening"] == json!(false)) {
+            let mut guids = vec![g.clone()];
+            guids.extend(arr["blocked_by"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)));
+            let why = if arr["free"] == json!(false) { "the arrival in front of the top step is taken" } else { "the slab above has no opening over the flight" };
+            out.push(("stair_arrival_blocked".into(), guids, why.to_string(), at(&r["headroom"]["at"])));
+        }
+        let _ = attr_ref;
+        let _ = relations_of;
+    }
+    out
+}

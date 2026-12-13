@@ -37,9 +37,15 @@ jni = { version = "=0.21.1", optional = true }
 # Deflate for the PNG writer (phase 4); the PNG container itself is hand-written.
 # Already in the lock file through acadrust -> flate2, so no new crate arrives.
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
+# C19 (BCF zip): already in the lock file through acadrust -> flate2
+crc32fast = "1.5.2"
 # Triangulation of hatch regions (with holes) and of glyph outlines, and the reader of the embedded font.
 earcutr = "0.5.0"
 ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
+# Text shaping for the drawing font: Thai marks, Arabic joining, Indic clusters (the HarfBuzz rules in Rust).
+rustybuzz = { version = "0.20.1", default-features = false, features = ["std"] }
+# The script of a letter, to find a font of the device for it (already in the build through rustybuzz).
+unicode-script = "0.5.9"
 # Polygons of rooms (stage C14): the same crate and version as SIKKATU, whole millimetres.
 i_overlay = { version = "9.2.1", default-features = false }
 openbim-ifc = { version = "=0.42.0", default-features = false, features = [
