@@ -184,6 +184,138 @@ pub(super) fn user() -> Option<&'static Palette> {
     *USER.read().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The rules of a system type (`SEWAGE`, `REFRIGERATION` ...): bend and tee angles, the kink a joint takes, the gap
+/// to a wall and around a pipe in its opening, whether its pipes pass one opening together (`bundle`), the kind of
+/// its openings for the factory. From `systems` of `assets/palette.json`, each with its `source`.
+pub(super) fn system_rules(system: &str) -> Option<&'static J> {
+    palette().raw["systems"].get(system).filter(|v| v.is_object())
+}
+
+/// The distances of openings for runs (`openings` of `assets/palette.json`): to a door, a window and the end of the
+/// wall, and between openings (`2d`: twice the larger size).
+pub(super) fn opening_rules() -> &'static J {
+    &palette().raw["openings"]
+}
+
+/// A text of the palette in a language: `{"en", "ru", "zh"}` or a plain string.
+fn said(v: &J, lang: &str) -> String {
+    match v {
+        J::String(s) => s.clone(),
+        J::Object(o) => {
+            let key = ["en", "ru", "zh"][lang_index(lang)];
+            o.get(key).or_else(|| o.get("en")).and_then(|x| x.as_str()).unwrap_or("").to_string()
+        }
+        _ => String::new(),
+    }
+}
+
+/// The materials of the built-in palette and of the person's own (`user: true` for those).
+fn every_material() -> Vec<(&'static J, bool)> {
+    let mut out: Vec<(&'static J, bool)> = palette().raw["materials"].as_array().into_iter().flatten().map(|m| (m, false)).collect();
+    if let Some(u) = user() {
+        out.extend(u.raw["materials"].as_array().into_iter().flatten().map(|m| (m, true)));
+    }
+    out
+}
+
+/// The wall types of the built-in palette and of the person's own.
+fn every_wall_type() -> Vec<(&'static J, bool)> {
+    let mut out: Vec<(&'static J, bool)> = palette().raw["wall_types"].as_array().into_iter().flatten().map(|t| (t, false)).collect();
+    if let Some(u) = user() {
+        out.extend(u.raw["wall_types"].as_array().into_iter().flatten().map(|t| (t, true)));
+    }
+    out
+}
+
+/// A material by its id or by its name in any language: its name in `lang` and whether it is a ventilated layer (an
+/// air gap). A name the palette does not know is a material of the person's own words, taken as it is.
+pub(super) fn material(id_or_name: &str, lang: &str) -> (String, bool) {
+    for (m, _) in every_material() {
+        let names = &m["name"];
+        let named = m["id"].as_str() == Some(id_or_name)
+            || match names {
+                J::Object(o) => o.values().any(|v| v.as_str() == Some(id_or_name)),
+                J::String(s) => s == id_or_name,
+                _ => false,
+            };
+        if named {
+            return (said(names, lang), m["ventilated"].as_bool().unwrap_or(false));
+        }
+    }
+    (id_or_name.to_string(), false)
+}
+
+/// A wall type by its id or its name (in any language), its layers with the names of their materials in `lang`:
+/// `{id, name, layers: [{material, name, thickness, ventilated}], thickness, user, source}`.
+pub(super) fn wall_type(id: &str, lang: &str) -> Option<J> {
+    every_wall_type().into_iter().find(|(t, _)| {
+        t["id"].as_str() == Some(id)
+            || match &t["name"] {
+                J::Object(o) => o.values().any(|v| v.as_str() == Some(id)),
+                J::String(s) => s == id,
+                _ => false,
+            }
+    })
+    .map(|(t, mine)| wall_type_json(t, mine, lang))
+}
+
+fn wall_type_json(t: &J, mine: bool, lang: &str) -> J {
+    let layers: Vec<J> = t["layers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|l| {
+            let m = l["material"].as_str().unwrap_or("");
+            let (name, ventilated) = material(m, lang);
+            let ventilated = l["ventilated"].as_bool().unwrap_or(ventilated);
+            json!({"material": m, "name": name, "thickness": l["thickness"], "ventilated": ventilated})
+        })
+        .collect();
+    let thickness: f64 = layers.iter().filter_map(|l| l["thickness"].as_f64()).sum();
+    json!({
+        "id": t["id"], "name": said(&t["name"], lang), "layers": layers,
+        "thickness": (thickness * 1e6).round() / 1e6, "user": mine, "source": t["source"],
+    })
+}
+
+/// What is wrong with the wall types and materials of a palette file of the person's own.
+fn wall_type_problems(raw: &J) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut ids = std::collections::HashSet::new();
+    for (k, m) in raw["materials"].as_array().into_iter().flatten().enumerate() {
+        let id = m["id"].as_str().unwrap_or("");
+        if id.is_empty() || said(&m["name"], "en").is_empty() {
+            out.push(format!("material {}: needs an id and a name", k + 1));
+        } else if palette().raw["materials"].as_array().into_iter().flatten().any(|b| b["id"].as_str() == Some(id)) || !ids.insert(format!("m:{id}")) {
+            out.push(format!("material {id}: the id is taken"));
+        }
+    }
+    for (k, t) in raw["wall_types"].as_array().into_iter().flatten().enumerate() {
+        let id = t["id"].as_str().unwrap_or("");
+        let what = if id.is_empty() { format!("wall type {}", k + 1) } else { format!("wall type {id}") };
+        if id.is_empty() || said(&t["name"], "en").is_empty() {
+            out.push(format!("{what}: needs an id and a name"));
+            continue;
+        }
+        if palette().raw["wall_types"].as_array().into_iter().flatten().any(|b| b["id"].as_str() == Some(id)) || !ids.insert(format!("w:{id}")) {
+            out.push(format!("{what}: the id is taken"));
+        }
+        let layers = t["layers"].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
+        if layers.is_empty() {
+            out.push(format!("{what}: no layers"));
+        }
+        for (n, l) in layers.iter().enumerate() {
+            if l["material"].as_str().unwrap_or("").is_empty() {
+                out.push(format!("{what}, layer {}: no material", n + 1));
+            }
+            if !l["thickness"].as_f64().is_some_and(|x| x.is_finite() && x > 0.0 && x <= 2.0) {
+                out.push(format!("{what}, layer {}: the thickness is metres above 0 and up to 2", n + 1));
+            }
+        }
+    }
+    out
+}
+
 pub(super) fn item(id: &str) -> Option<&'static Item> {
     palette().items.iter().find(|i| i.id == id).or_else(|| user().and_then(|u| u.items.iter().find(|i| i.id == id)))
 }
@@ -251,9 +383,10 @@ pub(crate) fn op_palette_add(path: &str) -> Result<J, ApiErr> {
         ApiErr::from(crate::refusal::Refusal::bad("palette_bad_file", format!("the palette file is not JSON: {e}")).param("file"))
     })?;
     let written: usize = raw["categories"].as_array().map(|c| c.iter().map(|x| x["items"].as_array().map_or(0, |a| a.len())).sum()).unwrap_or(0);
+    let extras = raw["wall_types"].as_array().is_some_and(|a| !a.is_empty()) || raw["materials"].as_array().is_some_and(|a| !a.is_empty());
+    let mut bad_items: Vec<String> = wall_type_problems(&raw);
     let pal = parse(raw);
-    let mut bad_items: Vec<String> = Vec::new();
-    if pal.items.is_empty() || pal.items.len() != written {
+    if (pal.items.is_empty() && !extras) || pal.items.len() != written {
         bad_items.push(format!("{} items read of {written} (the format is that of assets/palette.json: categories with items)", pal.items.len()));
     }
     let mut ids = std::collections::HashSet::new();
@@ -277,7 +410,8 @@ pub(crate) fn op_palette_add(path: &str) -> Result<J, ApiErr> {
     let cats: Vec<String> = pal.raw["categories"].as_array().into_iter().flatten().filter_map(|c| c["id"].as_str().map(str::to_string)).collect();
     let leaked: &'static Palette = Box::leak(Box::new(pal));
     *USER.write().unwrap_or_else(|e| e.into_inner()) = Some(leaked);
-    Ok(json!({"added": n, "categories": cats}))
+    let types = leaked.raw["wall_types"].as_array().map_or(0, |a| a.len());
+    Ok(json!({"added": n, "categories": cats, "wall_types": types}))
 }
 
 // ------------------------------------------------------------------------------------------------ the op `palette`
@@ -465,6 +599,14 @@ pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
         "categories": cats,
         // C15.2: the kinds of door add_door takes
         "door_kinds": super::ifc_door::kinds_json(),
+        // the rules of the systems and of openings for runs, with their sources
+        "systems": pal.raw["systems"],
+        "openings": pal.raw["openings"],
+        "materials": every_material()
+            .into_iter()
+            .map(|(m, mine)| json!({"id": m["id"], "name": said(&m["name"], lang), "category": m["category"], "ventilated": m["ventilated"].as_bool().unwrap_or(false), "user": mine}))
+            .collect::<Vec<_>>(),
+        "wall_types": every_wall_type().into_iter().map(|(t, mine)| wall_type_json(t, mine, lang)).collect::<Vec<_>>(),
     }))
 }
 

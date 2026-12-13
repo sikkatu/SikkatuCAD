@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stage C14: walls that join, layers, rooms from walls, details of an element. -->
+<resources>
+    <string name="ifc_spaces">Rooms</string>
+    <string name="tip_ifc_spaces">Rooms from the walls of a storey: area, perimeter, height; made again when the walls change</string>
+    <string name="ifc_spaces_made">Rooms: %1$d</string>
+    <string name="ifc_spaces_adopt">The storey already has rooms made in another program. Take over those that match the walls?</string>
+    <string name="ifc_spaces_adopt_ok">Take over</string>
+    <string name="ifc_quick_report">Details</string>
+    <string name="tip_ifc_quick_report">The numbers of the selected wall, room, slab or run: length, area, volume, layers</string>
+    <string name="ifc_split_wall">Split wall</string>
+    <string name="tip_ifc_split_wall">Cut the selected wall in two; its doors and windows stay where they are</string>
+    <string name="ifc_f_split_at">Cut at, m from the start</string>
+    <string name="ifc_boundary">Room boundary</string>
+    <string name="tip_ifc_boundary">A line between rooms where there is no wall (an open kitchen)</string>
+    <string name="ifc_f_wall_type">Wall type</string>
+    <string name="ifc_wall_type_none">By thickness</string>
+    <string name="ifc_f_justify">The line drawn is</string>
+    <string name="ifc_justify_axis">the middle</string>
+    <string name="ifc_justify_left">the left face</string>
+    <string name="ifc_justify_right">the right face</string>
+    <string name="ifc_f_door_approach">Free space in front of doors, m</string>
+    <string name="ifc_f_wheelchair">For a wheelchair (1.5 × 1.5 m)</string>
+    <string name="q_length">Length</string>
+    <string name="q_thickness">Thickness</string>
+    <string name="q_height">Height</string>
+    <string name="q_area_gross">Side area</string>
+    <string name="q_area_net">Side area without openings</string>
+    <string name="q_area">Area</string>
+    <string name="q_perimeter">Perimeter</string>
+    <string name="q_volume">Volume</string>
+    <string name="q_openings">Openings</string>
+    <string name="q_layers">Layers</string>
+    <string name="q_diameter">Size</string>
+    <string name="q_systems">Systems</string>
+    <string name="q_run">Run: %1$d elements, %2$s m</string>
+    <string name="q_walls">Walls round it</string>
+    <string name="ifc_wall_layers">Wall layers</string>
+    <string name="tip_ifc_wall_layers">Change what the selected wall is made of: materials and thicknesses in mm; its corners and openings follow</string>
+    <string name="ifc_layers_custom">Own layers</string>
+    <string name="ifc_layers_hint">The first layer is on the right of the wall\'s line (outside when the house is drawn counter-clockwise). Thicknesses in mm; any material can be typed.</string>
+    <string name="ifc_layer_material">Material</string>
+    <string name="ifc_layer_mm">mm</string>
+    <string name="ifc_layer_add">+ Layer</string>
+    <string name="ifc_layer_remove">Remove layer</string>
+    <string name="ifc_layers_total">Total: %1$s mm</string>
+    <string name="ifc_layers_save">Save as my wall type</string>
+    <string name="ifc_layers_save_name">Name of the type</string>
+    <string name="ifc_layers_saved">Wall type saved: %1$s</string>
+    <string name="ifc_layers_bad">Layer %1$d: %2$s</string>
+    <string name="ifc_layer_need_material">a material is needed</string>
+    <string name="ifc_layer_need_mm">a thickness above 0 and up to 2000 mm is needed</string>
+    <string name="ifc_layers_empty">Add at least one layer</string>
+</resources>

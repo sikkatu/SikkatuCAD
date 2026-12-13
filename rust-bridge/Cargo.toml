@@ -40,6 +40,8 @@ miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-a
 # Triangulation of hatch regions (with holes) and of glyph outlines, and the reader of the embedded font.
 earcutr = "0.5.0"
 ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
+# Polygons of rooms (stage C14): the same crate and version as SIKKATU, whole millimetres.
+i_overlay = { version = "9.2.1", default-features = false }
 openbim-ifc = { version = "=0.42.0", default-features = false, features = [
     "step", "schema", "properties", "selector", "author", "spatial",
     "validate", "mesh", "colour",

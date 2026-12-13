@@ -999,6 +999,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_add_slab) { askSlab() },
             EditTool(R.string.ifc_add_column) { askColumn() },
             EditTool(R.string.ifc_add_beam) { askBeam() },
+            // C14: rooms from the walls, and a line between rooms where there is no wall
+            EditTool(R.string.ifc_spaces) { guarded { askSpaces() } },
+            EditTool(R.string.ifc_boundary) { askBoundary() },
         )
         // stage C10: ready elements of every section, systems and the check of the networks
         groups += listOfNotNull(
@@ -1006,7 +1009,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_systems) { showSystems() },
             EditTool(R.string.ifc_mep_check) { runMepCheck() },
             // C16, C17: the check of the model, the openings for runs and their table
-            EditTool(R.string.ifc_model_check) { runModelCheck() },
+            EditTool(R.string.ifc_model_check) { askModelCheck() },
             EditTool(R.string.ifc_penetrations) { guarded { askPenetrations() } },
             EditTool(R.string.ifc_penetration_table) { savePenetrationTable() },
             guid?.let { g -> EditTool(R.string.ifc_network) { showNetwork(g) } },
@@ -1014,6 +1017,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             if (guid != null && selectedClass in RUN_SEGMENTS) EditTool(R.string.ifc_split_run) { guarded { startTee(guid) } } else null,
         )
         if (guid != null) {
+            groups += listOfNotNull(
+                EditTool(R.string.ifc_quick_report) { showQuickReport(guid) },
+                if (selectedClass == "IfcWall") EditTool(R.string.ifc_wall_layers) { guarded { askWallLayers(guid) } } else null,
+                if (selectedClass == "IfcWall") EditTool(R.string.ifc_split_wall) { guarded { askSplit(guid) } } else null,
+            )
             groups += listOf(
                 EditTool(R.string.ifc_add_opening) { guarded { askOpening(guid, "add_opening", R.string.ifc_add_opening) } },
                 EditTool(R.string.ifc_add_door) { guarded { askOpening(guid, "add_door", R.string.ifc_add_door) } },
@@ -1810,10 +1818,23 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     /** C16 `model_check`: the findings in a list; a tap lights up the elements of one. */
-    private fun runModelCheck() {
+    /** C16 with C14: the free space in front of doors (or the wheelchair size) is asked first. */
+    private fun askModelCheck() = askIfc(
+        getString(R.string.ifc_model_check),
+        listOf(
+            num("door_approach", R.string.ifc_f_door_approach, "0.9"),
+            FormField("wheelchair", getString(R.string.ifc_f_wheelchair), FormField.Kind.FLAG, "false"),
+        ),
+        getString(R.string.ed_apply)
+    ) { p -> runModelCheck(p) }
+
+    private fun runModelCheck(options: JSONObject = JSONObject()) {
         val ed = ifcEditor ?: return
         worker.execute {
-            val got = ed.read("model_check")
+            val got = ed.read("model_check") {
+                if (options.has("door_approach")) put("door_approach", options.optDouble("door_approach"))
+                put("wheelchair", options.optBoolean("wheelchair", false))
+            }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 got.onSuccess { c ->
@@ -1847,15 +1868,24 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         askIfc(
             getString(R.string.ifc_penetrations),
             listOf(
-                num("clearance", R.string.ifc_f_clearance, "0.02"),
+                // empty: the gap of each system in the palette
+                FormField("clearance", getString(R.string.ifc_f_clearance), FormField.Kind.TEXT, ""),
                 FormField("shape", getString(R.string.ifc_f_penetration_shape), FormField.Kind.CHOICE, shapes[0], shapes),
                 FormField("merge", getString(R.string.ifc_f_penetration_merge), FormField.Kind.FLAG, "false"),
-                num("merge_gap", R.string.ifc_f_merge_gap, "0.1"),
+                // "2d": closer than twice the larger of the two
+                FormField("merge_gap", getString(R.string.ifc_f_merge_gap), FormField.Kind.TEXT, "2d"),
             ),
             getString(R.string.ed_add),
         ) { p ->
             p.put("shape", if (p.optString("shape") == shapes[1]) "rect" else "auto")
-            if (!p.optBoolean("merge", false)) p.remove("merge_gap")
+            val gap = p.optString("clearance").trim().replace(',', '.')
+            if (gap.isEmpty()) p.remove("clearance") else gap.toDoubleOrNull()?.let { p.put("clearance", it) } ?: p.remove("clearance")
+            val mg = p.optString("merge_gap").trim().replace(',', '.')
+            when {
+                !p.optBoolean("merge", false) || mg.isEmpty() -> p.remove("merge_gap")
+                mg.equals("2d", ignoreCase = true) -> p.put("merge_gap", "2d")
+                else -> mg.toDoubleOrNull()?.let { p.put("merge_gap", it) } ?: p.remove("merge_gap")
+            }
             runEdit(getString(R.string.ifc_penetrations)) { it.edit(null, "add_penetrations", p) }
         }
     }
@@ -2496,14 +2526,181 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         getString(R.string.ed_add)
     ) { p -> runEdit(getString(R.string.ifc_add_storey)) { it.edit(null, "add_storey", p) } }
 
-    private fun askWall() = askIfc(
-        getString(R.string.ifc_add_wall),
-        listOf(
-            pt("start", R.string.ifc_f_p1, "0, 0"), pt("end", R.string.ifc_f_p2, "5, 0"),
-            num("thickness", R.string.ifc_f_thickness, "0.2"), num("height", R.string.ifc_f_height, "3")
-        ),
+    /** The wall types (built-in and the person's own) and the materials of the palette, in the language of the app. */
+    private class WallPalette(val types: List<JSONObject>, val materials: List<String>, val airGaps: Set<String>)
+
+    private fun readWallPalette(): WallPalette {
+        val p = runCatching {
+            ApiReply.data(CadBridge.api(JSONObject().put("op", "palette").put("lang", AppLanguage.current).toString(), false))
+        }.getOrNull() ?: JSONObject()
+        val types = p.optJSONArray("wall_types") ?: JSONArray()
+        val mats = p.optJSONArray("materials") ?: JSONArray()
+        val names = List(mats.length()) { mats.getJSONObject(it) }
+        return WallPalette(
+            List(types.length()) { types.getJSONObject(it) },
+            names.map { it.optString("name") },
+            names.filter { it.optBoolean("ventilated") }.map { it.optString("name") }.toSet(),
+        )
+    }
+
+    /**
+     * C14.2: a wall by its thickness, or by layers: a wall type of the palette (built-in or the person's own) or layers
+     * from nothing, edited in millimetres before the wall is made; and which line is drawn.
+     */
+    private fun askWall() {
+        // the person's own palette is added to the core before its wall types are read
+        worker.execute {
+            PaletteModel.load(this, AppLanguage.current)
+            val pal = readWallPalette()
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val byThickness = getString(R.string.ifc_wall_type_none)
+                val custom = getString(R.string.ifc_layers_custom)
+                val names = listOf(byThickness) + pal.types.map { it.optString("name") } + custom
+                val lines = WALL_LINES.map { it.first to getString(it.second) }
+                askIfc(
+                    getString(R.string.ifc_add_wall),
+                    listOf(
+                        pt("start", R.string.ifc_f_p1, "0, 0"), pt("end", R.string.ifc_f_p2, "5, 0"),
+                        FormField("type", getString(R.string.ifc_f_wall_type), FormField.Kind.CHOICE, byThickness, names),
+                        num("thickness", R.string.ifc_f_thickness, "0.2"), num("height", R.string.ifc_f_height, "3"),
+                        FormField("justify", getString(R.string.ifc_f_justify), FormField.Kind.CHOICE, lines[0].second, lines.map { it.second }),
+                    ),
+                    getString(R.string.ed_add)
+                ) { p ->
+                    p.put("justify", lines.firstOrNull { it.second == p.optString("justify") }?.first ?: "axis")
+                    val chosen = p.optString("type")
+                    p.remove("type")
+                    if (chosen == byThickness) {
+                        runEdit(getString(R.string.ifc_add_wall)) { it.edit(null, "add_wall", p) }
+                        return@askIfc
+                    }
+                    // a type is a start: its layers are shown in millimetres and can be changed before the wall is made
+                    val type = pal.types.firstOrNull { it.optString("name") == chosen }
+                    val start = type?.let { WallLayers.fromType(it) } ?: emptyList()
+                    editLayers(getString(R.string.ifc_add_wall), start, pal) { layers ->
+                        p.remove("thickness")
+                        p.put("layers", WallLayers.toParams(layers))
+                        type?.optString("name")?.let { p.put("layers_name", it) }
+                        runEdit(getString(R.string.ifc_add_wall)) { it.edit(null, "add_wall", p) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The layer editor; with "save as my wall type" the layers also go into the person's own palette. */
+    private fun editLayers(title: String, start: List<WallLayer>, pal: WallPalette, onOk: (List<WallLayer>) -> Unit) {
+        WallLayersDialog(this, title, start, pal.materials, pal.airGaps, allowSave = true, onError = { showBanner(it) }) { layers, saveAs ->
+            if (saveAs != null) saveWallType(saveAs, layers)
+            onOk(layers)
+        }.show()
+    }
+
+    /** C14.2: a wall type of the person's own, kept in `palette.user.json` with the rest of their palette. */
+    private fun saveWallType(name: String, layers: List<WallLayer>) {
+        worker.execute {
+            val file = PaletteModel.userFile(this)
+            val done = runCatching {
+                val text = WallLayers.putUserType(if (file.isFile) file.readText() else null, name, layers)
+                PaletteModel.importUser(this, text.toByteArray(Charsets.UTF_8)).getOrThrow()
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                done.onSuccess { showBanner(getString(R.string.ifc_layers_saved, name)) }
+                    .onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /** C14.2: new layers (or a new thickness) for the selected wall; its joins and openings follow. */
+    private fun askWallLayers(guid: String) {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            PaletteModel.load(this, AppLanguage.current)
+            val pal = readWallPalette()
+            val got = ed.read("quick_report") { put("guid", guid) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { q ->
+                    editLayers(getString(R.string.ifc_wall_layers), WallLayers.fromReport(q), pal) { layers ->
+                        val p = JSONObject().put("layers", WallLayers.toParams(layers))
+                        runEdit(getString(R.string.ifc_wall_layers)) { it.edit(guid, "set_wall_layers", p) }
+                    }
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /** C14.4: rooms from the walls of a storey; rooms of another program are taken over only when the person says so. */
+    private fun askSpaces() {
+        val names = storeys.map { it.name.ifEmpty { it.guid } }
+        if (names.isEmpty()) {
+            makeSpaces(null, false)
+            return
+        }
+        askIfc(
+            getString(R.string.ifc_spaces),
+            listOf(FormField("storey", getString(R.string.ifc_f_storeys), FormField.Kind.CHOICE, names[0], names)),
+            getString(R.string.ed_add)
+        ) { p -> makeSpaces(storeys.getOrNull(names.indexOf(p.optString("storey")))?.guid, false) }
+    }
+
+    private fun makeSpaces(storey: String?, adopt: Boolean) {
+        val p = JSONObject().put("lang", AppLanguage.current).put("adopt", adopt)
+        if (storey != null) p.put("storey", storey)
+        val ed = ifcEditor ?: return
+        if (adopt || storey == null) {
+            runEdit(getString(R.string.ifc_spaces)) { it.edit(null, "add_spaces", p) }
+            return
+        }
+        worker.execute {
+            // spaces of another program on the storey: their number is the spaces less the derived ones
+            val foreign = ed.read("spaces_detect") { put("storey", storey) }.getOrNull()?.let { it.optInt("spaces") - it.optInt("derived") } ?: 0
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (foreign > 0) {
+                    AlertDialog.Builder(this)
+                        .setMessage(R.string.ifc_spaces_adopt)
+                        .setPositiveButton(R.string.ifc_spaces_adopt_ok) { _, _ -> makeSpaces(storey, true) }
+                        .setNegativeButton(R.string.s0134, null)
+                        .show()
+                } else {
+                    runEdit(getString(R.string.ifc_spaces)) { it.edit(null, "add_spaces", p) }
+                }
+            }
+        }
+    }
+
+    private fun askBoundary() = askIfc(
+        getString(R.string.ifc_boundary),
+        listOf(pt("start", R.string.ifc_f_p1, "0, 0"), pt("end", R.string.ifc_f_p2, "3, 0")),
         getString(R.string.ed_add)
-    ) { p -> runEdit(getString(R.string.ifc_add_wall)) { it.edit(null, "add_wall", p) } }
+    ) { p -> runEdit(getString(R.string.ifc_boundary)) { it.edit(null, "add_boundary", p) } }
+
+    private fun askSplit(wall: String) = askIfc(
+        getString(R.string.ifc_split_wall),
+        listOf(num("at", R.string.ifc_f_split_at, "1")),
+        getString(R.string.ed_apply)
+    ) { p -> runEdit(getString(R.string.ifc_split_wall)) { it.edit(wall, "split_wall", p) } }
+
+    /** C14.6: the numbers of the selected element in a short list. */
+    private fun showQuickReport(guid: String) {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = ed.read("quick_report") { put("guid", guid) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { q ->
+                    AlertDialog.Builder(this)
+                        .setTitle(q.optString("name").ifEmpty { q.optString("class") })
+                        .setMessage(QuickReport.lines(q) { id, args -> getString(id, *args) }.joinToString("\n"))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
 
     private fun askSlab() = askIfc(
         getString(R.string.ifc_add_slab),
@@ -2826,6 +3023,13 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     companion object {
+        /** C14.2: which line of a wall is the one drawn, as the core names it, and its label. */
+        private val WALL_LINES = listOf(
+            "axis" to R.string.ifc_justify_axis,
+            "left" to R.string.ifc_justify_left,
+            "right" to R.string.ifc_justify_right,
+        )
+
         /** The width of the strip of the tools of "Edit" on the right, dp. */
         private const val DOCK_WIDTH_DP = 58
 

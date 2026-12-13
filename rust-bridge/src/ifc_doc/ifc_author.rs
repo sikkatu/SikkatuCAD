@@ -46,6 +46,8 @@ pub(crate) fn is_author_action(a: &str) -> bool {
         a,
         "add_storey"
             | "add_wall"
+            | "add_boundary"
+            | "add_spaces"
             | "add_slab"
             | "add_column"
             | "add_beam"
@@ -58,7 +60,7 @@ pub(crate) fn is_author_action(a: &str) -> bool {
 
 /// The authoring actions that name no element (`clone` and the openings name one).
 pub(crate) fn needs_no_target(a: &str) -> bool {
-    matches!(a, "add_storey" | "add_wall" | "add_slab" | "add_column" | "add_beam")
+    matches!(a, "add_storey" | "add_wall" | "add_slab" | "add_column" | "add_beam" | "add_boundary" | "add_spaces")
 }
 
 pub(super) fn pos_num(p: &J, key: &str) -> Result<f64, ApiErr> {
@@ -367,7 +369,9 @@ pub(crate) fn run(
 ) -> Result<(), ApiErr> {
     match action {
         "add_storey" => add_storey(m, schema, p, t),
-        "add_wall" => add_wall(m, schema, p, t),
+        "add_wall" => super::ifc_walls::add_wall(m, schema, p, t),
+        "add_boundary" => super::ifc_walls::add_boundary(m, schema, p, t),
+        "add_spaces" => super::ifc_spaces::add_spaces(m, schema, p, t),
         "add_slab" => add_slab(m, schema, p, t),
         "add_column" => add_column(m, schema, p, t),
         "add_beam" => add_beam(m, schema, p, t),
@@ -409,36 +413,6 @@ fn add_storey(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) ->
     });
     let made = run_batch(m, schema, &ops, 1)?;
     report(m, schema, &made, t, "IfcBuildingStorey");
-    Ok(())
-}
-
-fn add_wall(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
-    let a = xy(p.get("start").unwrap_or(&J::Null), "\"start\"")?;
-    let b = xy(p.get("end").unwrap_or(&J::Null), "\"end\"")?;
-    let (th, h) = (pos_num(p, "thickness")?, pos_num(p, "height")?);
-    let len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
-    if len < 1e-6 {
-        return Err(bad("a wall needs a start and an end that differ"));
-    }
-    let s = site(m, schema, p, "storey", false)?;
-    let z = num(p, "z")?.unwrap_or(s.container_z);
-    let mut ops = Vec::new();
-    let pl = placement(
-        &mut ops,
-        &s,
-        [a[0], a[1], z],
-        [b[0] - a[0], b[1] - a[1], 0.0],
-        [0.0, 0.0, 1.0],
-        s.placement,
-    )?;
-    let prod = product_op(&mut ops, &s, "IfcWall", &label(p, "Wall"), pl);
-    // the profile lies along the wall: its centre is half a length ahead of the start
-    let profile = rect_profile(&mut ops, s.len(len), s.len(th), s.len(len) / 2.0, 0.0);
-    let solid = extrude(&mut ops, profile, s.len(h));
-    body(&mut ops, &s, solid, prod);
-    let made = run_batch(m, schema, &ops, prod)?;
-    report(m, schema, &made, t, "IfcWall");
-    t.info.insert("length".into(), json!(len));
     Ok(())
 }
 

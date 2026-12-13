@@ -129,6 +129,12 @@ object ButtonGlyphs {
         R.string.ifc_model_check to g(R.drawable.ic_check, R.string.tip_ifc_model_check),
         R.string.ifc_penetrations to g(R.drawable.ic_i_opening, R.string.tip_ifc_penetrations),
         R.string.ifc_penetration_table to g(R.drawable.ic_doc, R.string.tip_ifc_penetration_table),
+        // C14
+        R.string.ifc_spaces to g(R.drawable.ic_i_rooms, R.string.tip_ifc_spaces),
+        R.string.ifc_boundary to g(R.drawable.ic_i_boundary, R.string.tip_ifc_boundary),
+        R.string.ifc_quick_report to g(R.drawable.ic_i_info, R.string.tip_ifc_quick_report),
+        R.string.ifc_split_wall to g(R.drawable.ic_i_split, R.string.tip_ifc_split_wall),
+        R.string.ifc_wall_layers to g(R.drawable.ic_layers, R.string.tip_ifc_wall_layers),
         R.string.ifc_palette_import to g(R.drawable.ic_upload, R.string.tip_ifc_palette_import),
         R.string.ifc_new_model to g(R.drawable.ic_i_new_model, R.string.tip_ifc_new_model),
         R.string.ifc_route_done to g(R.drawable.ic_check, R.string.tip_ifc_route_done),

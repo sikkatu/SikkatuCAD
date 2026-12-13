@@ -7,6 +7,36 @@ Everything listed under a version is new since the version below it. The short t
 
 ### IFC models
 
+- **Walls that join**: a new wall goes onto the end or the side of a wall within 8 cm of it; corners are mitred, a
+  wall into the side of another stops at its face, and the model says which walls meet where (the way other programs
+  read it). Moving or deleting a wall makes its joins again. A wall can be drawn on its middle line or on its left or
+  right face, and made of layers in millimetres: every layer is a material (from a list of about twenty: precast and
+  cast concrete, AAC and concrete block, brick, timber and steel frame, mineral wool, EPS, XPS, PIR, membrane, a
+  ventilated gap, plasters, gypsum board, fibre cement, facing brick, stone, porcelain stoneware, tile, composite
+  panels, wood cladding, or any name typed) and its thickness. The wall types of the palette (precast panel, panel
+  with insulation, AAC block, brick, block with insulation, ventilated facade, block and drywall partitions) are only
+  starting points: their layers open in millimetres and are changed before the wall is made. A build-up can be saved
+  as one's own wall type and is kept for the next starts. "Wall layers" changes the build-up of a wall already drawn;
+  its corners and the openings for runs through it follow. "Split wall" cuts a wall in two where asked; its doors and
+  windows stay where they are. Two walls that cross are named in the reply, not cut by themselves.
+- **Rooms from the walls**: "Rooms" finds the rooms of a storey from its walls and makes them in the model with a
+  number, a name ("Room 1"), area, perimeter, height and volume. When the walls change, the rooms are made again in
+  the same step and keep their numbers and names; two rooms that became one keep the larger one's. Where rooms are
+  open to each other, "Room boundary" draws the line between them. Rooms made in another program are left alone
+  unless taken over.
+- **Details**: "Details" with an element selected shows its numbers: a wall's length, thickness, height, area with and
+  without openings, volume and layers; a room's area, perimeter, height and volume; a slab's area and thickness; a
+  pipe's size and the length of the whole run.
+- **Check model** knows more: an opening for a run nearer than 300 mm to a door, a window or the end of its wall; two
+  such openings nearer than twice the larger; layers that do not add up to the wall's thickness; a room without a slab
+  under it; a ground floor without an entrance; a room that cannot be reached through doors; furniture in front of a
+  door (0.9 m by default, or 1.5 × 1.5 m for a wheelchair, asked before the check).
+- **Openings for runs** take the gap of each system from the palette (water, sewer, condensate, refrigerant, air,
+  cable: 20 mm round the pipe), join close openings by the rule "nearer than twice the larger" and always give the two
+  pipes of a refrigerant pair one opening; each opening says what it is for, whether it takes a sleeve and whether it
+  is locked. "Table of openings" is now in the columns of SIKKATU (mm from the start of the wall's line and from the
+  floor of the storey; the slope of a run through a wall from the horizontal).
+
 - **Check model**: a new button next to "Check networks" lists what is wrong with the model itself: walls that cross
   in their middles, a wall that stops 30-250 mm short of another, a wall that goes on from another with a small kink,
   overlapping openings, furniture and equipment that overlap, the same element twice in one place, an empty storey,

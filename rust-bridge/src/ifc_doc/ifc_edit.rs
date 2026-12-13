@@ -457,6 +457,8 @@ pub(crate) const ACTIONS: &[&str] = &[
     "split_run",
     // Stage C17 (ifc_penetration.rs)
     "add_penetrations",
+    // Stage C14 (ifc_walls.rs, ifc_spaces.rs)
+    "split_wall", "set_wall_layers", "add_boundary", "add_spaces",
 ];
 
 pub(super) fn guid(model: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
@@ -507,7 +509,15 @@ pub(super) fn is_a(model: &Model, schema: &Schema, id: ifc::EntityId, ancestor: 
 }
 
 fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, ApiErr> {
+    // C14: what a deleting edit must know afterwards about the walls it may remove
+    let action = e["action"].as_str().unwrap_or("");
+    let walls_before = matches!(action, "delete" | "retype").then(|| super::ifc_walls::before(m, schema));
     let mut t = apply_action(m, schema, e)?;
+    // C14: the joins of walls, then the rooms they bound, in the same step
+    super::ifc_walls::follow(m, schema, walls_before.as_ref(), &mut t)?;
+    if action != "add_spaces" {
+        super::ifc_spaces::follow(m, schema, walls_before.as_ref(), &mut t)?;
+    }
     // C17.2: openings derived from segments follow them, in the same step
     if e["action"].as_str() != Some("add_penetrations") {
         super::ifc_penetration::follow(m, schema, &mut t)?;
@@ -573,6 +583,8 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
         a if super::ifc_opening::is_opening_action(a) => super::ifc_opening::run(m, schema, a, target, &p, &mut t)?,
         a if super::ifc_mep::is_mep_action(a) => super::ifc_mep::run(m, schema, a, Some(target), &p, &mut t)?,
         a if super::ifc_network::is_network_action(a) => super::ifc_network::run(m, schema, a, target, &p, &mut t)?,
+        "split_wall" => super::ifc_walls::split_wall(m, schema, target, &p, &mut t)?,
+        "set_wall_layers" => super::ifc_walls::set_wall_layers(m, schema, target, &p, &mut t)?,
         _ => return Err(bad(format!("unknown action: {action}"))),
     }
     if action != "delete" && action != "clone" && !t.changed.contains(&tg) && !tg.is_empty() {
@@ -1200,10 +1212,10 @@ pub(super) fn place(
         ));
     }
     let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
-    let to_m = units.length_to_metres;
-    // The world transform of the product and its own relative frame (all in metres).
+    // The world transform of the product (metres): the default centre of a turn.
     let world = ifc::product_world_transform(m, &units, id)
         .map_err(|e| err("model_broken", format!("placement of the element: {e}")))?;
+    // Only an IfcLocalPlacement with its own frame can be edited: said before anything is worked out.
     let type_name = m.get(id).map(|e| e.type_name.to_string()).unwrap_or_default();
     let slot = ifc::attribute_slot(schema, &type_name, "ObjectPlacement")
         .map_err(|e| bad(e.to_string()))?
@@ -1223,12 +1235,9 @@ pub(super) fn place(
             ),
         ));
     }
-    let rel = pl_entity
-        .attributes
-        .get(1)
-        .and_then(|v| v.as_ref_id())
-        .ok_or_else(|| bad("the placement has no RelativePlacement"))?;
-    let local = read_axis3(m, rel, to_m)?;
+    if pl_entity.attributes.get(1).and_then(|v| v.as_ref_id()).is_none() {
+        return Err(bad("the placement has no RelativePlacement"));
+    }
 
     // The change in the world frame.
     let delta = if action == "move" {
@@ -1269,6 +1278,28 @@ pub(super) fn place(
         ];
         Transform { basis, origin: o }
     };
+    place_delta(m, schema, id, delta, t)
+}
+
+/// Moves a product by `delta`, a change in the world frame (C14: also the ends of walls that are joined).
+pub(super) fn place_delta(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, delta: Transform, t: &mut Touched) -> Result<(), ApiErr> {
+    let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
+    let to_m = units.length_to_metres;
+    let world = ifc::product_world_transform(m, &units, id)
+        .map_err(|e| err("model_broken", format!("placement of the element: {e}")))?;
+    let type_name = m.get(id).map(|e| e.type_name.to_string()).unwrap_or_default();
+    let slot = ifc::attribute_slot(schema, &type_name, "ObjectPlacement").map_err(|e| bad(e.to_string()))?.index;
+    let pl = m
+        .get(id)
+        .and_then(|e| e.attributes.get(slot))
+        .and_then(|v| v.as_ref_id())
+        .ok_or_else(|| err("not_supported_for_format", "the element has no placement"))?;
+    let pl_entity = m.get(pl).cloned().ok_or_else(|| bad("the placement is missing"))?;
+    if !pl_entity.type_name.eq_ignore_ascii_case("IFCLOCALPLACEMENT") {
+        return Err(err("not_supported_for_format", "only IfcLocalPlacement can be edited"));
+    }
+    let rel = pl_entity.attributes.get(1).and_then(|v| v.as_ref_id()).ok_or_else(|| bad("the placement has no RelativePlacement"))?;
+    let local = read_axis3(m, rel, to_m)?;
     // local' = local o world^-1 o delta o world (the parent's frame drops out).
     let new_local = compose(&compose(&compose(&local, &invert(&world)), &delta), &world);
     let new_world = compose(&delta, &world);

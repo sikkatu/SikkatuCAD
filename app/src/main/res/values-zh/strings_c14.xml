@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stage C14: walls that join, layers, rooms from walls, details of an element. -->
+<resources>
+    <string name="ifc_spaces">房间</string>
+    <string name="tip_ifc_spaces">按楼层墙体生成房间：面积、周长、高度；墙体改动后自动重算</string>
+    <string name="ifc_spaces_made">房间：%1$d 个</string>
+    <string name="ifc_spaces_adopt">该楼层已有其他软件创建的房间。是否接管与墙体一致的房间？</string>
+    <string name="ifc_spaces_adopt_ok">接管</string>
+    <string name="ifc_quick_report">信息</string>
+    <string name="tip_ifc_quick_report">所选墙、房间、楼板或管线的数值：长度、面积、体积、构造层</string>
+    <string name="ifc_split_wall">切分墙</string>
+    <string name="tip_ifc_split_wall">将所选墙切成两段；门窗位置不变</string>
+    <string name="ifc_f_split_at">切分位置（距起点，米）</string>
+    <string name="ifc_boundary">房间边界</string>
+    <string name="tip_ifc_boundary">没有墙的房间之间的分界线（开放式厨房）</string>
+    <string name="ifc_f_wall_type">墙体类型</string>
+    <string name="ifc_wall_type_none">按厚度</string>
+    <string name="ifc_f_justify">绘制线位置</string>
+    <string name="ifc_justify_axis">墙中线</string>
+    <string name="ifc_justify_left">左侧面</string>
+    <string name="ifc_justify_right">右侧面</string>
+    <string name="ifc_f_door_approach">门前净空，米</string>
+    <string name="ifc_f_wheelchair">轮椅通行（1.5 × 1.5 米）</string>
+    <string name="q_length">长度</string>
+    <string name="q_thickness">厚度</string>
+    <string name="q_height">高度</string>
+    <string name="q_area_gross">单侧面积</string>
+    <string name="q_area_net">扣除洞口后的单侧面积</string>
+    <string name="q_area">面积</string>
+    <string name="q_perimeter">周长</string>
+    <string name="q_volume">体积</string>
+    <string name="q_openings">洞口数</string>
+    <string name="q_layers">构造层</string>
+    <string name="q_diameter">尺寸</string>
+    <string name="q_systems">系统</string>
+    <string name="q_run">管线：%1$d 个构件，%2$s 米</string>
+    <string name="q_walls">周边墙数</string>
+    <string name="ifc_wall_layers">墙体构造层</string>
+    <string name="tip_ifc_wall_layers">修改所选墙体的构造：材料与厚度（毫米）；墙角和洞口随之更新</string>
+    <string name="ifc_layers_custom">自定义构造层</string>
+    <string name="ifc_layers_hint">第一层位于墙线右侧（按逆时针绘制房屋时为外侧）。厚度单位为毫米；材料可任意输入。</string>
+    <string name="ifc_layer_material">材料</string>
+    <string name="ifc_layer_mm">毫米</string>
+    <string name="ifc_layer_add">+ 构造层</string>
+    <string name="ifc_layer_remove">删除构造层</string>
+    <string name="ifc_layers_total">合计：%1$s 毫米</string>
+    <string name="ifc_layers_save">保存为自定义墙体类型</string>
+    <string name="ifc_layers_save_name">类型名称</string>
+    <string name="ifc_layers_saved">墙体类型已保存：%1$s</string>
+    <string name="ifc_layers_bad">第 %1$d 层：%2$s</string>
+    <string name="ifc_layer_need_material">需要填写材料</string>
+    <string name="ifc_layer_need_mm">厚度须大于 0 且不超过 2000 毫米</string>
+    <string name="ifc_layers_empty">请至少添加一层</string>
+</resources>

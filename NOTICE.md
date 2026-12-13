@@ -40,6 +40,12 @@ licence text is in `rust-bridge/assets/LICENSE-DejaVu.txt` and is part of this n
 Triangulation of hatch regions and glyph outlines, and the reader of the embedded font. `itertools` (MIT OR Apache-2.0)
 comes with `earcutr`.
 
+## i_overlay (MIT OR Apache-2.0), i_float, i_shape, i_tree, i_key_sort (MIT)
+
+Boolean operations on polygons in whole millimetres: the rooms found from the walls of a storey (stage C14). The
+same crate and version as SIKKATU (9.2.1). The core already carried an older i_overlay (4.5.2) through the geometry
+of openbim.rs; the two versions are separate crates in the build.
+
 ## Artwork
 
 The application icon, the splash image and the cone logo are original works of the copyright holder
@@ -49,7 +55,7 @@ The application icon, the splash image and the cone logo are original works of t
 ## Rust crates linked into libcadbridge.so
 
 The native library is built from crates.io sources pinned in `rust-bridge/Cargo.lock`
-(130 crates in the Android build graph).
+(138 crates in the Android build graph).
 
 - Many crates of the openbim.rs and axiolid families are offered under
   `MPL-2.0 OR LicenseRef-Commercial` or `AGPL-3.0-or-later OR LicenseRef-Commercial`.

@@ -37,6 +37,10 @@ pub(crate) mod ifc_new;
 pub(crate) mod ifc_palette;
 pub(crate) mod ifc_shape;
 pub(crate) mod ifc_penetration;
+pub(crate) mod ifc_walls;
+pub(crate) mod ifc_spaces;
+pub(crate) mod ifc_report;
+pub(crate) mod ifc_check_rooms;
 pub(crate) mod ifc_check;
 pub(crate) mod ifc_door;
 
@@ -252,6 +256,12 @@ impl IfcDoc {
             "model_check" => ifc_check::op_model_check(&self.model, self.schema, &v),
             "penetrations" => ifc_penetration::op_penetrations(&self.model, self.schema, &v),
             "penetration_table" => ifc_penetration::op_table(&self.model, self.schema, &v),
+            // Stage C14
+            "spaces_detect" => ifc_spaces::op_detect(&self.model, self.schema, &v),
+            "quick_report" => {
+                let id = self.resolve(&v)?;
+                ifc_report::op_quick_report(&self.model, self.schema, id)
+            }
             "summary" => Ok(self.op_summary()),
             _ => Err(err("bad_args", format!("unknown op: {op}"))),
         }
