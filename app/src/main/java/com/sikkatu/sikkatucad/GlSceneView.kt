@@ -205,6 +205,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         requestRender()
     }
 
+    /** C14.2: the layers of walls for the cut ([SectionBands.pack]); `null` takes them away. */
+    fun setBands(b: SectionBands.Packed?) {
+        queueEvent { renderer.pendingBands = b ?: EMPTY_BANDS }
+        requestRender()
+    }
+
     /** [zRel]: section height relative to the model centre. Everything above it is cut away. */
     fun setSection(enabled: Boolean, zRel: Float) {
         queueEvent { renderer.sectionOn = enabled; renderer.sectionZ = zRel }
@@ -437,6 +443,16 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val camera = OrbitCamera()
         var sectionOn = false
         var sectionZ = 0f
+        /** C14.2: bands to upload on the GL thread; [EMPTY_BANDS] takes them away. */
+        var pendingBands: SectionBands.Packed? = null
+        private var bandTex = 0
+        private var lastBands: SectionBands.Packed? = null
+        private var bandsOn = false
+        private var uBands = -1
+        private var uBandsOn = -1
+        private var uBandPer = -1
+        private var uEye = -1
+        private val invView = FloatArray(16)
         var selectedId = 0
         var pendingPick: FloatArray? = null
         var ghost: Ghost? = null
@@ -500,6 +516,9 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             model = m
             ghost = null
             needsUpload = true
+            // the bands belong to the ids of the old model; the new ones follow from the core
+            bandsOn = false
+            lastBands = null
             if (m != null && !m.isEmpty) camera.fitBox(m.fitLo, m.fitHi) else camera.fitBox(EMPTY_LO, EMPTY_HI)
             if (pose != null && m != null) camera.restore(pose, m.centre)
             selectedId = 0
@@ -528,6 +547,14 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             uMode = GLES20.glGetUniformLocation(program, "uMode")
             uSection = GLES20.glGetUniformLocation(program, "uSection")
             uSecZ = GLES20.glGetUniformLocation(program, "uSecZ")
+            uBands = GLES20.glGetUniformLocation(program, "uBands")
+            uBandsOn = GLES20.glGetUniformLocation(program, "uBandsOn")
+            uBandPer = GLES20.glGetUniformLocation(program, "uBandPer")
+            uEye = GLES20.glGetUniformLocation(program, "uEye")
+            bandTex = 0
+            // a new context has no textures: the last bands go up again
+            bandsOn = false
+            if (pendingBands == null) pendingBands = lastBands
             uSelected = GLES20.glGetUniformLocation(program, "uSelected")
             uSelColor = GLES20.glGetUniformLocation(program, "uSelColor")
             uGhost = GLES20.glGetUniformLocation(program, "uGhost")
@@ -555,6 +582,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 return
             }
             if (needsUpload) upload()
+            pendingBands?.let { b ->
+                pendingBands = null
+                uploadBands(b)
+            }
             if (previewDirty) uploadPreview()
             if (markerDirty) {
                 markerDirty = false
@@ -708,6 +739,27 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glVertexAttribPointer(2, 4, GLES20.GL_UNSIGNED_BYTE, true, MeshModel.STRIDE, 16)
         }
 
+        /** C14.2: the bands as an RGBA32F texture read with texelFetch (no filtering). */
+        private fun uploadBands(b: SectionBands.Packed) {
+            lastBands = b
+            if (b === EMPTY_BANDS || b.walls == 0) {
+                bandsOn = false
+                return
+            }
+            if (bandTex == 0) {
+                val t = IntArray(1)
+                GLES20.glGenTextures(1, t, 0)
+                bandTex = t[0]
+            }
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bandTex)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+            val buf = java.nio.ByteBuffer.allocateDirect(b.data.size * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+            buf.put(b.data).position(0)
+            GLES30.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES30.GL_RGBA32F, b.width, b.rows, 0, GLES20.GL_RGBA, GLES20.GL_FLOAT, buf)
+            bandsOn = true
+        }
+
         // ---- drawing
 
         /** mode 0: the picture; mode 2: the id pass (no blending, translucent elements drawn like the rest). */
@@ -718,6 +770,14 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glUniformMatrix4fv(uProj, 1, false, proj, 0)
             GLES20.glUniform1i(uSection, if (sectionOn) 1 else 0)
             GLES20.glUniform1f(uSecZ, sectionZ)
+            // C14.2: the eye for the bands of the cut, and the texture of the bands on unit 0
+            android.opengl.Matrix.invertM(invView, 0, view, 0)
+            GLES20.glUniform3f(uEye, invView[12], invView[13], invView[14])
+            GLES20.glUniform1i(uBandsOn, if (bandsOn && sectionOn) 1 else 0)
+            GLES20.glUniform1i(uBandPer, SectionBands.PER_ROW)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bandTex)
+            GLES20.glUniform1i(uBands, 0)
             GLES30.glUniform1ui(uSelected, if (mode == 2) 0 else selectedId)
             GLES20.glUniform4f(uSelColor, SEL[0], SEL[1], SEL[2], SEL[3])
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
@@ -926,6 +986,8 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     companion object {
+        /** No bands: [setBands] with null. */
+        val EMPTY_BANDS = SectionBands.Packed(FloatArray(0), 0, 0, 0)
         /** #EEF1F5, the background of the Rust renderer. */
         private val BG = floatArrayOf(0xEE / 255f, 0xF1 / 255f, 0xF5 / 255f)
 

@@ -320,6 +320,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (l.kind == "ifc") attachEditor()
         adoptedRev?.let { lastRev = it; adoptedRev = null }
         binding.glView.setModel(l.mesh)
+        loadBands(l)
         binding.btnFitAll.visibility = if (l.mesh.hasOutliers) View.VISIBLE else View.GONE
         binding.btnShowAll.visibility = if (viewFilter.isEmpty) View.GONE else View.VISIBLE
         updateStats()
@@ -822,6 +823,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         loaded = l
         clearSelection()
         binding.glView.setModel(l.mesh, keepView)
+        loadBands(l)
         updateStats()
         sectionLoWorld = l.mesh.centre[2] + l.mesh.lo[2]
         sectionHiWorld = l.mesh.centre[2] + l.mesh.hi[2]
@@ -3035,6 +3037,19 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     }.setNegativeButton(R.string.s0134, null).show()
                 }.onFailure { showBanner(DrawingEditor.message(it)) }
             }
+        }
+    }
+
+    /** C14.2: the layers of walls as bands of the cut of the section, from the core. */
+    private fun loadBands(l: Viewer3dLoader.Loaded) {
+        val ed = ifcEditor
+        if (l.kind != "ifc" || ed == null) {
+            binding.glView.setBands(null)
+            return
+        }
+        worker.execute {
+            val packed = ed.read("section_bands").getOrNull()?.let { r -> SectionBands.pack(r, l.mesh.centre) { g -> l.mesh.idOf(g) } }
+            runOnUiThread { if (!isDestroyed && loaded === l) binding.glView.setBands(packed) }
         }
     }
 
