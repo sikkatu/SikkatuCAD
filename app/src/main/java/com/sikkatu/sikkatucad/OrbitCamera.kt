@@ -202,6 +202,49 @@ class OrbitCamera {
     }
 
     /**
+     * The ray through the pixel ([xPx], [yPx]): `[ox, oy, oz, dx, dy, dz]`, the eye and the direction of unit length (centre-relative,
+     * like every coordinate here). Null for a view with no size. A measurement in the 3D view casts it at the model ([MeshRay]).
+     */
+    fun ray(xPx: Float, yPx: Float, widthPx: Int, heightPx: Int): DoubleArray? {
+        if (widthPx <= 0 || heightPx <= 0) return null
+        val b = basis()
+        val e = eye()
+        val k = tan(Math.toRadians(fovDeg) * 0.5)
+        val aspect = widthPx.toDouble() / heightPx
+        val nx = (xPx.toDouble() / widthPx - 0.5) * 2.0
+        val ny = (0.5 - yPx.toDouble() / heightPx) * 2.0
+        val rx = nx * k * aspect
+        val ry = ny * k
+        val dx = b[6] + b[0] * rx + b[3] * ry
+        val dy = b[7] + b[1] * rx + b[4] * ry
+        val dz = b[8] + b[2] * rx + b[5] * ry
+        val n = sqrt(dx * dx + dy * dy + dz * dz)
+        if (!(n > 0.0)) return null
+        return doubleArrayOf(e[0], e[1], e[2], dx / n, dy / n, dz / n)
+    }
+
+    /** How long one pixel is in the world at [distance] along a ray (a snap radius of a few pixels is made of it). */
+    fun pixelSizeAt(distance: Double, heightPx: Int): Double =
+        if (heightPx <= 0) 0.0 else 2.0 * distance * tan(Math.toRadians(fovDeg) * 0.5) / heightPx
+
+    /**
+     * The height on the vertical line through ([ax], [ay]) that the pixel ([xPx], [yPx]) points at: the point of that line
+     * nearest to the ray. A finger that slides up and down carries an element up and down by the difference of two such
+     * heights (the 3D move with Z). Null when the view looks straight along the line (it has no height to give).
+     */
+    fun heightOnVertical(xPx: Float, yPx: Float, widthPx: Int, heightPx: Int, ax: Double, ay: Double): Double? {
+        val r = ray(xPx, yPx, widthPx, heightPx) ?: return null
+        val dz = r[5]
+        val denom = 1.0 - dz * dz
+        if (denom < 1e-6) return null
+        val w0x = r[0] - ax
+        val w0y = r[1] - ay
+        val w0z = r[2]
+        val dw = r[3] * w0x + r[4] * w0y + r[5] * w0z
+        return (w0z - dz * dw) / denom
+    }
+
+    /**
      * World (centre-relative) point -> pixel `(x, y, depth)`, y downwards, pixel centres at +0.5;
      * the pixel convention of the Rust `Projector`. `null` behind the camera. Used by the tests
      * and by anything that needs to place a label on the model.

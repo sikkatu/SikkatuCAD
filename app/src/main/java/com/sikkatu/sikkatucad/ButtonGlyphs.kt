@@ -72,6 +72,9 @@ object ButtonGlyphs {
         R.string.s0194 to g(R.drawable.ic_check, R.string.tip_area_done),
         R.string.s0195 to g(R.drawable.ic_undo, R.string.ui_hint_undo),
         R.string.s0196 to g(R.drawable.ic_eraser, R.string.ui_hint_reset),
+        // the 3D measuring bar: what one finger does
+        R.string.m3_rotate to g(R.drawable.ic_rotate, R.string.tip_m3_rotate),
+        R.string.m3_aim to g(R.drawable.ic_t_point, R.string.tip_m3_aim),
         R.string.s0198 to g(R.drawable.ic_pencil, R.string.tip_tools),
         // changing an object
         R.string.ed_apply to g(R.drawable.ic_check, R.string.tip_apply),

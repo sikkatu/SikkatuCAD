@@ -42,6 +42,7 @@ Interface: English / Russian / Chinese.
 - **Doors, windows and openings**: slide along the wall, change the size of an opening, shift a wall across its axis together with its openings and fillings;
 - **Add**: storeys, walls, slabs, columns, beams, openings, doors and windows;
 - **Highlight and isolate**: elements that another program asked to show are painted and the rest dimmed, or only they are kept; the button "Whole" returns the whole model;
+- **Measure in space**: distance (with the shift in X, Y and Z, the length in plan and the slope), angle and area; a finger aims at the model, a small window beside it shows the numbers, lifting the finger puts the point down;
 - **Undo / redo** and **save** as IFC.
 
 ### Exchange with other programs

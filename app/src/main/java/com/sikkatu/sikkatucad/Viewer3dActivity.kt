@@ -69,6 +69,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** The user leaves (Back, the arrow, another file): the session is closed, not parked for a viewer that comes back. */
     private var leaving = false
 
+    /** Tells this viewer from the one it replaces or that replaces it (see [ViewerMemory]). */
+    private val memoryOwner = ViewerMemory.newOwner()
+
     /** The camera at the last pause: what a viewer that comes back (see [ViewerMemory]) puts back. */
     private var camSnap: CameraPose? = null
 
@@ -133,6 +136,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.titleText.text = title
         binding.statsText.text = ""
         binding.glView.listener = this
+        binding.glView.onOverlay = { binding.glOverlay.show(it) }
 
         binding.btnBack.setOnClickListener { leave() }
         binding.btnFit.setOnClickListener { binding.glView.fitView() }
@@ -183,6 +187,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         })
         onBackPressedDispatcher.addCallback(this) {
             when {
+                steps.mode != MeasureMode.NONE -> stopMeasure()
                 live != null -> endLive()
                 laying != null -> endLaying()
                 binding.glView.pointsActive -> stopTaps()
@@ -200,8 +205,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         // The system closed the viewer of this very file (the launcher started the main screen again, or the screen was
         // recreated): its session, with the edits that were not saved yet, the view and the selection come back.
-        val parked = uriText?.let { ViewerMemory.takeParked(it) }
+        val parked = uriText?.let { ViewerMemory.claim(it, memoryOwner) }
         restore = parked?.state ?: savedInstanceState?.let { readViewState(it) }
+        // the highlight or isolation that the viewer had comes back, unless a new `show` brings its own
+        restore?.filter?.let { f -> if (viewFilter.isEmpty && !f.isEmpty) viewFilter = f }
         if (parked != null) {
             dirty = parked.dirty
             adoptedRev = parked.rev
@@ -231,9 +238,21 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     override fun onPause() {
         // the camera belongs to the GL thread, which answers before it pauses
-        loaded?.let { l -> binding.glView.cameraPose(l.mesh.centre) { camSnap = it } }
+        loaded?.let { l -> binding.glView.cameraPose(l.mesh.centre) { camSnap = it; publishMemory() } }
+        publishMemory()
         binding.glView.onPause()
         super.onPause()
+    }
+
+    /**
+     * Tells [ViewerMemory] what a viewer that takes this one's place needs: the session with its edits, and the view.
+     * Called when the viewer goes out of sight and when it is destroyed, so it is there whichever the system does first.
+     */
+    private fun publishMemory() {
+        val uri = uriText ?: return
+        val sid = session
+        if (sid <= 0L || leaving) return
+        ViewerMemory.publish(memoryOwner, ViewerMemory.Parked(uri, sid, tempFile?.absolutePath, lastRev, dirty, viewState()))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -242,11 +261,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         outState.putBoolean(STATE_DIRTY, dirty)
     }
 
-    /** What the viewer shows apart from the model: the camera, the selected element and the section. */
+    /** What the viewer shows apart from the model: the camera, the selected element, the section and the highlight. */
     private fun viewState() = ViewerMemory.ViewState(
         camSnap,
         selectedGuid(),
         if (binding.sectionBar.visibility == View.VISIBLE) binding.sectionSeek.progress else -1,
+        viewFilter,
     )
 
     private fun writeViewState(b: Bundle, st: ViewerMemory.ViewState) {
@@ -255,12 +275,18 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         st.selectedGuid?.let { b.putString(STATE_SELECTED, it) }
         b.putInt(STATE_SECTION, st.sectionProgress)
+        b.putStringArrayList(STATE_HIGHLIGHT, ArrayList(st.filter.highlight))
+        b.putStringArrayList(STATE_ISOLATE, ArrayList(st.filter.isolate))
     }
 
     private fun readViewState(b: Bundle): ViewerMemory.ViewState {
         val a = b.getDoubleArray(STATE_POSE)
         val pose = if (a != null && a.size == 6) CameraPose(a[0], a[1], a[2], a[3], a[4], a[5]) else null
-        return ViewerMemory.ViewState(pose, b.getString(STATE_SELECTED), b.getInt(STATE_SECTION, -1))
+        val filter = ViewFilter(
+            b.getStringArrayList(STATE_HIGHLIGHT).orEmpty(),
+            b.getStringArrayList(STATE_ISOLATE).orEmpty(),
+        )
+        return ViewerMemory.ViewState(pose, b.getString(STATE_SELECTED), b.getInt(STATE_SECTION, -1), filter)
     }
 
     override fun onDestroy() {
@@ -269,10 +295,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val sid = session
         val tmp = tempFile
         // Closed by the system, not by the user (the launcher started the main screen again, the screen is made anew):
-        // the session stays open with its edits for the viewer that comes back (see ViewerMemory).
+        // the session stays open with its edits for the viewer that comes back (see ViewerMemory). Whether the new
+        // viewer was made before this one is destroyed or after, the one that holds the session decides.
+        publishMemory()
         val uri = uriText
-        val parked = sid > 0L && uri != null && !leaving && !isChangingConfigurations &&
-            ViewerMemory.park(ViewerMemory.Parked(uri, sid, tmp?.absolutePath, lastRev, dirty, viewState()))
+        val parked = sid > 0L && uri != null && ViewerMemory.leave(uri, memoryOwner, sid, keep = !leaving)
         if (!parked) {
             // Closed on the worker, behind anything still running with the session.
             worker.execute {
@@ -281,6 +308,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             }
         }
         worker.shutdown()
+        measureExec.shutdown()
     }
 
     // ------------------------------------------------------------------ loading
@@ -819,6 +847,15 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         endLive() // a move, copy or turn being set belongs to the model that goes
         endLaying()
         hidePortMarkers()
+        // the points of a measurement belong to the model as it was (its centre may have moved)
+        if (steps.mode != MeasureMode.NONE) {
+            steps.clear()
+            aimPoint = null
+            liveTag = null
+            liveSeq++
+            drawMeasure()
+            showMeasureHint()
+        }
         val keep = selectedGuid() // asked of the model on the screen, before it is replaced
         loaded = l
         clearSelection()
@@ -998,6 +1035,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val ed = ifcEditor ?: return emptyList()
         val guid = selectedGuid()
         val groups = ArrayList<List<EditTool>>()
+        // the same three tools as on the drawing sheet: the numbers are those of the space
+        groups += listOf(
+            measureTool(R.string.s0184, MeasureMode.DISTANCE),
+            measureTool(R.string.s0186, MeasureMode.ANGLE),
+            measureTool(R.string.s0188, MeasureMode.AREA),
+        )
         groups += listOf(
             EditTool(R.string.ifc_add_storey) { askStorey() },
             EditTool(R.string.ifc_add_wall) { askWall() },
@@ -1067,13 +1110,18 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ed_undo) { runEdit(getString(R.string.ed_undo)) { it.undo() } },
             EditTool(R.string.ed_redo) { runEdit(getString(R.string.ed_redo)) { it.redo() } },
         )
+        groups += saveTools(ed)
+        return groups
+    }
+
+    /** The Save buttons: at the end of "Edit", and in "Files", where a person looks for Save first. */
+    private fun saveTools(ed: IfcEditor): List<EditTool> {
         val own = ownModel() != null
-        groups += listOfNotNull(
+        return listOfNotNull(
             if (apiFile != null) EditTool(R.string.save_next, CadUi.Look.PRIMARY) { saveIfcNext(ed) } else null,
             if (own) EditTool(R.string.ifc_save_here, CadUi.Look.PRIMARY) { saveOwn(quiet = false) } else null,
             EditTool(R.string.ifc_save, if (apiFile != null || own) CadUi.Look.NORMAL else CadUi.Look.PRIMARY) { saveIfc(ed) },
         )
-        return groups
     }
 
     private fun renderEditPanel() {
@@ -1226,7 +1274,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (uri != null) guardLeave { openOther(uri, stored = false) }
     }
 
-    /** Open a file, and the files opened lately (the same list as the main screen keeps). Saving stays in the edit panel. */
+    /** Open a file or make a new model, save this one, and the files opened lately (the same list as the main screen keeps). */
     private fun renderFilesPanel() {
         val sc = binding.sideContent
         sc.removeAllViews()
@@ -1237,6 +1285,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             }
         )
         sc.addView(CadUi.pill(this, getString(R.string.ifc_new_model), CadUi.Look.NORMAL, ButtonGlyphs.of(R.string.ifc_new_model)) { askNewModel() })
+        ifcEditor?.let { ed ->
+            sc.newGroup()
+            for (t in saveTools(ed)) sc.addView(tool(t.label, t.look, t.action))
+        }
         val here = intent.data?.toString()
         val recents = FileLibraryStore(this).getRecentFiles().filter { it.uri != here }.take(MAX_RECENT_ROWS)
         if (recents.isEmpty()) return
@@ -1576,6 +1628,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
      */
     private fun startPlacing(label: String, action: String, p: JSONObject, elevation: Double, item: PaletteItem? = null) {
         val l = loaded ?: return
+        stopMeasure()
         endLive()
         endLaying()
         hidePortMarkers()
@@ -1639,6 +1692,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
      */
     private fun startRoute(item: PaletteItem, p: JSONObject, fromGuid: String?, fromPort: String? = null, startAt: DoubleArray? = null) {
         val l = loaded ?: return
+        stopMeasure()
         endLive()
         endLaying()
         hideEditPanel()
@@ -1814,6 +1868,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val l = loaded ?: return
         val element = l.mesh.element(selectedId) ?: return
         val label = getString(R.string.ifc_split_run)
+        stopMeasure()
         endLive()
         endLaying()
         hideEditPanel()
@@ -2224,6 +2279,226 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
     }
 
+    // ------------------------------------------------------------------ measuring in space
+
+    private val steps = MeasureSteps()
+    private var measureBar: MeasureBar? = null
+
+    /** The point under the finger and the small window with its numbers (drawn over the view, see [GlOverlayView]). */
+    private var aimPoint: DoubleArray? = null
+    private var liveTag: OverlayItem.Tag? = null
+    private var liveSeq = 0
+    private var resultSeq = 0
+
+    /** True: one finger turns the view while a measuring tool is on. */
+    private var rotating = false
+    private val measureExec = Executors.newSingleThreadExecutor()
+
+    /** Metres to the millimetre, without a trailing zero. */
+    private fun mm(v: Double): String = ScaleBar.format(Math.round(v * 1000.0) / 1000.0)
+
+    /** A measuring tool of "Edit": lit while it is on, and touching it again puts it down. */
+    private fun measureTool(@StringRes label: Int, mode: MeasureMode) =
+        EditTool(label, if (steps.mode == mode) CadUi.Look.PRIMARY else CadUi.Look.NORMAL) {
+            if (steps.mode == mode) stopMeasure() else startMeasure(mode)
+        }
+
+    private fun startMeasure(mode: MeasureMode) {
+        if (ifcEditor == null || loaded == null) return
+        endLive()
+        endLaying()
+        stopTaps()
+        hidePortMarkers()
+        steps.start(mode)
+        aimPoint = null
+        liveTag = null
+        liveSeq++
+        rotating = false
+        binding.glView.aimOrbit = false
+        hideEditPanel()
+        binding.glView.startAim(aimListener)
+        showMeasureBar()
+        showMeasureHint()
+        drawMeasure()
+        if (dockShown) renderDock()
+    }
+
+    private fun stopMeasure() {
+        if (steps.mode == MeasureMode.NONE) return
+        steps.start(MeasureMode.NONE)
+        aimPoint = null
+        liveTag = null
+        liveSeq++
+        rotating = false
+        binding.glView.stopAim()
+        binding.glView.aimOrbit = false
+        binding.glView.setOverlay(emptyList())
+        measureBar?.hide()
+        binding.bannerText.visibility = View.GONE
+        if (dockShown) renderDock()
+    }
+
+    private fun showMeasureBar() {
+        val bar = measureBar ?: MeasureBar(this, binding.root as android.widget.FrameLayout, measureCallbacks).also { measureBar = it }
+        bar.show(steps.mode, steps.autoClose, liveBottom(), rotating)
+    }
+
+    private fun showMeasureHint() {
+        showBanner(
+            getString(
+                when (steps.mode) {
+                    MeasureMode.DISTANCE -> R.string.s0185
+                    MeasureMode.ANGLE -> R.string.s0187
+                    else -> R.string.s0189
+                }
+            )
+        )
+    }
+
+    private fun drawMeasure() {
+        binding.glView.setOverlay(steps.overlay(aimPoint, liveTag))
+    }
+
+    private val measureCallbacks = object : MeasureBar.Callbacks {
+        override fun onMeasureStop() = stopMeasure()
+
+        override fun onMeasureUndo() {
+            steps.undo()
+            showMeasureResult()
+            drawMeasure()
+        }
+
+        override fun onMeasureClear() {
+            steps.clear()
+            showMeasureResult()
+            drawMeasure()
+        }
+
+        override fun onMeasureFinishArea() {
+            steps.finishArea()
+            showMeasureResult()
+            drawMeasure()
+        }
+
+        override fun onMeasureToggleAutoClose() {
+            steps.autoClose = !steps.autoClose
+            showMeasureBar()
+            showMeasureResult()
+            drawMeasure()
+        }
+
+        override fun onMeasureToggleRotate() {
+            rotating = !rotating
+            binding.glView.aimOrbit = rotating
+            aimPoint = null
+            liveTag = null
+            liveSeq++
+            showMeasureBar()
+            drawMeasure()
+        }
+    }
+
+    private val aimListener = object : GlSceneView.AimListener {
+        override fun onAim(point: DoubleArray?, corner: Boolean, x: Float, y: Float) {
+            aimPoint = point
+            requestLive(point, x, y)
+            drawMeasure()
+        }
+
+        override fun onCommit(point: DoubleArray, corner: Boolean) {
+            aimPoint = null
+            liveTag = null
+            liveSeq++
+            steps.add(point)
+            showMeasureResult()
+            drawMeasure()
+        }
+
+        override fun onAimEnd() {
+            aimPoint = null
+            liveTag = null
+            liveSeq++
+            drawMeasure()
+        }
+    }
+
+    /** The points as the core takes them: the coordinates of the model (the view works relative to its centre). */
+    private fun worldPoints(points: List<DoubleArray>): JSONArray? {
+        val c = loaded?.mesh?.centre ?: return null
+        val arr = JSONArray()
+        for (p in points) arr.put(JSONArray().put(p[0] + c[0]).put(p[1] + c[1]).put(p[2] + c[2]))
+        return arr
+    }
+
+    /** The small window at the finger: where the point is, or the numbers of the measurement it would give (asked of the core). */
+    private fun requestLive(point: DoubleArray?, x: Float, y: Float) {
+        val seq = ++liveSeq
+        val ed = ifcEditor
+        val c = loaded?.mesh?.centre
+        if (point == null || ed == null || c == null) {
+            liveTag = null
+            return
+        }
+        val plan = steps.live(point)
+        if (plan == null) {
+            liveTag = OverlayItem.Tag(getString(R.string.meas_xyz, mm(point[0] + c[0]), mm(point[1] + c[1]), mm(point[2] + c[2])), x, y)
+            return
+        }
+        val pts = worldPoints(plan.points) ?: return
+        measureExec.execute {
+            val r = ed.measure(plan.kind, pts)
+            runOnUiThread {
+                if (isDestroyed || seq != liveSeq || steps.mode == MeasureMode.NONE) return@runOnUiThread
+                liveTag = r.getOrNull()?.let { OverlayItem.Tag(liveText(plan.kind, it), x, y) }
+                drawMeasure()
+            }
+        }
+    }
+
+    private fun liveText(kind: String, r: JSONObject): String = when (kind) {
+        "angle" -> getString(R.string.meas_angle, mm(r.optDouble("degrees")))
+        "area" -> getString(R.string.meas_area, mm(r.optDouble("area")), mm(r.optDouble("perimeter")))
+        else -> getString(
+            R.string.meas_shift3,
+            mm(r.optDouble("distance")), mm(r.optDouble("dx")), mm(r.optDouble("dy")), mm(r.optDouble("dz")),
+        )
+    }
+
+    /** The numbers of the measurement that is complete, in the line over the view; the hint of the tool while it is not. */
+    private fun showMeasureResult() {
+        val plan = steps.result()
+        val ed = ifcEditor
+        val pts = plan?.let { worldPoints(it.points) }
+        if (plan == null || ed == null || pts == null) {
+            showMeasureHint()
+            return
+        }
+        val seq = ++resultSeq
+        measureExec.execute {
+            val r = ed.measure(plan.kind, pts)
+            runOnUiThread {
+                if (isDestroyed || steps.mode == MeasureMode.NONE || seq != resultSeq) return@runOnUiThread
+                r.onSuccess { showBanner(resultText(plan.kind, it)) }
+                    .onFailure { showBanner(getString(R.string.measure_failed_why, DrawingEditor.message(it))) }
+            }
+        }
+    }
+
+    private fun resultText(kind: String, r: JSONObject): String = when (kind) {
+        "angle" -> getString(R.string.m3_result_angle, mm(r.optDouble("degrees")))
+        "area" -> {
+            val base = getString(R.string.m3_result_area, mm(r.optDouble("area")), mm(r.optDouble("perimeter")))
+            val flat = r.optDouble("flatness", 0.0)
+            // the points do not lie in one plane: the area is that of the surface they span, and it is said so
+            if (flat > 0.005) base + getString(R.string.m3_not_flat, mm(flat)) else base
+        }
+        else -> getString(
+            R.string.m3_result_distance,
+            mm(r.optDouble("distance")), mm(r.optDouble("dx")), mm(r.optDouble("dy")), mm(r.optDouble("dz")),
+            mm(r.optDouble("horizontal")), mm(r.optDouble("slope")),
+        )
+    }
+
     // ------------------------------------------------------------------ move, copy, turn: the ghost and live numbers
 
     private enum class LiveKind { MOVE, COPY, TURN }
@@ -2259,6 +2534,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val e = l.mesh.element(selectedId) ?: return null
         val middle = DoubleArray(3) { 0.5 * (e.lo[it] + e.hi[it]) }
         val origin = selectedOrigin ?: DoubleArray(3) { middle[it] + l.mesh.centre[it] }
+        stopMeasure()
         endLive()
         endLaying()
         hideEditPanel()
@@ -3524,6 +3800,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         private const val STATE_SELECTED = "viewer3d.selected"
         private const val STATE_SECTION = "viewer3d.section"
         private const val STATE_DIRTY = "viewer3d.dirty"
+        private const val STATE_HIGHLIGHT = "viewer3d.highlight"
+        private const val STATE_ISOLATE = "viewer3d.isolate"
 
         /** A parked session nobody took: closed off the UI thread (the file copy stays: the next viewer writes over it). */
         private fun closeParked(p: ViewerMemory.Parked) {

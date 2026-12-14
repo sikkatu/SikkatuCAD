@@ -38,6 +38,15 @@ class IfcEditor(val session: Long) {
             put("allow_empty", true)
         }
 
+    /**
+     * Distance, angle or area of [points] (`measure_points` of the core): each point is `[x, y, z]` in the coordinates of the
+     * model, so the numbers are those of the space (the reply has `dz`, `horizontal`, `slope` for a distance).
+     */
+    fun measure(kind: String, points: JSONArray): Result<JSONObject> = request("measure_points") {
+        put("kind", kind)
+        put("points", points)
+    }
+
     fun undo(): Result<JSONObject> = request("undo")
 
     fun redo(): Result<JSONObject> = request("redo")

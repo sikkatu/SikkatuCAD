@@ -156,7 +156,6 @@ class DxfCanvasView @JvmOverloads constructor(
     /** The core of the drawing: where a touch lands and the numbers of a measurement come from it. */
     var core: DrawingEditor? = null
     private var snapPreview: SnapPreview? = null
-    private var measurePanActive = false
     private var touchDownX = 0f
     private var touchDownY = 0f
     var listener: Listener? = null
@@ -457,6 +456,7 @@ class DxfCanvasView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         drawTool?.let { return handleDrawTouch(it, event) }
         moveListener?.let { return handleMoveTouch(it, event) }
+        if (measureMode != MeasureMode.NONE) return handleMeasureTouch(event)
         scaleDetector.onTouchEvent(event)
         gestureDetector.onTouchEvent(event)
         when (event.actionMasked) {
@@ -465,17 +465,9 @@ class DxfCanvasView @JvmOverloads constructor(
                 lastTouchY = event.y
                 touchDownX = event.x
                 touchDownY = event.y
-                measurePanActive = false
-                if (measureMode != MeasureMode.NONE) {
-                    snapPreview = snapMeasurementPoint(screenToModel(event.x, event.y))
-                    invalidate()
-                    return true
-                }
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
-                // Switch to zoom/move priority immediately when a multi-finger gesture starts, to avoid measurement adsorption and single-finger panning states from interfering with the zoom focus.
-                measurePanActive = true
                 lastTouchX = event.getX(event.actionIndex)
                 lastTouchY = event.getY(event.actionIndex)
                 return true
@@ -488,24 +480,7 @@ class DxfCanvasView @JvmOverloads constructor(
                     lastTouchY = event.y
                     return true
                 }
-
-                if (measureMode != MeasureMode.NONE) {
-                    val dx = event.x - touchDownX
-                    val dy = event.y - touchDownY
-                    if (!measurePanActive && (kotlin.math.abs(dx) > 12 || kotlin.math.abs(dy) > 12)) {
-                        measurePanActive = true
-                    }
-                    if (measurePanActive) {
-                        panX += event.x - lastTouchX
-                        panY += event.y - lastTouchY
-                        val bounds = activeBounds(document ?: return true)
-                        clampPan(bounds, baseScale(bounds))
-                        invalidate()
-                    } else if (event.pointerCount == 1) {
-                        snapPreview = snapMeasurementPoint(screenToModel(event.x, event.y))
-                        invalidate()
-                    }
-                } else if (event.pointerCount == 1) {
+                if (event.pointerCount == 1) {
                     panX += event.x - lastTouchX
                     panY += event.y - lastTouchY
                     val bounds = activeBounds(document ?: return true)
@@ -525,7 +500,6 @@ class DxfCanvasView @JvmOverloads constructor(
                     touchDownX = lastTouchX
                     touchDownY = lastTouchY
                 }
-                measurePanActive = true
                 return true
             }
 
@@ -535,6 +509,150 @@ class DxfCanvasView @JvmOverloads constructor(
             }
         }
         return true
+    }
+
+    // ---- measuring: a finger aims, the numbers follow it, lifting puts the point down
+
+    private var measureAiming = false
+    private var measureMulti = false
+
+    /** The numbers that the small window at the finger shows (null: nothing to show yet) and where the finger is. */
+    private var liveText: String? = null
+    private var liveX = 0f
+    private var liveY = 0f
+
+    /** A finger down or moving aims (snaps to the drawing, shows the numbers of the measurement that this point would give); lifting puts the point down; two fingers move and zoom the sheet. */
+    private fun handleMeasureTouch(event: MotionEvent): Boolean {
+        scaleDetector.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                measureMulti = false
+                measureAiming = true
+                aimMeasurement(event.x, event.y)
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // a second finger: a zoom or a move of the sheet, not an aim
+                measureMulti = true
+                measureAiming = false
+                snapPreview = null
+                liveText = null
+                val f = focusOf(event)
+                lastFocusX = f.first
+                lastFocusY = f.second
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (measureMulti || event.pointerCount > 1 || scaleDetector.isInProgress) {
+                    val f = focusOf(event)
+                    val doc = document
+                    if (doc != null && !scaleDetector.isInProgress) {
+                        panX += f.first - lastFocusX
+                        panY += f.second - lastFocusY
+                        val bounds = activeBounds(doc)
+                        clampPan(bounds, baseScale(bounds))
+                    }
+                    lastFocusX = f.first
+                    lastFocusY = f.second
+                } else if (measureAiming) {
+                    aimMeasurement(event.x, event.y)
+                }
+            }
+
+            MotionEvent.ACTION_POINTER_UP -> {
+                measureMulti = true
+                val f = focusOf(event, skip = event.actionIndex)
+                lastFocusX = f.first
+                lastFocusY = f.second
+            }
+
+            MotionEvent.ACTION_UP -> {
+                if (measureAiming && !measureMulti) {
+                    val snap = snapMeasurementPoint(screenToModel(event.x, event.y))
+                    commitMeasurementPoint(snap.point)
+                }
+                measureAiming = false
+                measureMulti = false
+                snapPreview = null
+                liveText = null
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                measureAiming = false
+                measureMulti = false
+                snapPreview = null
+                liveText = null
+            }
+        }
+        invalidate()
+        return true
+    }
+
+    /** A cursor over the sheet aims like a finger; the click puts the point down. */
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (measureMode != MeasureMode.NONE && drawTool == null && moveListener == null) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+                    aimMeasurement(event.x, event.y)
+                    invalidate()
+                    return true
+                }
+
+                MotionEvent.ACTION_HOVER_EXIT -> {
+                    snapPreview = null
+                    liveText = null
+                    invalidate()
+                    return true
+                }
+            }
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    private fun aimMeasurement(x: Float, y: Float) {
+        val snap = snapMeasurementPoint(screenToModel(x, y))
+        snapPreview = snap
+        liveX = x
+        liveY = y
+        liveText = liveMeasureText(snap.point)
+    }
+
+    /** The numbers of the measurement as it would be if [p] were put down now: shift, angle or area, from the core. */
+    private fun liveMeasureText(p: Point2): String? {
+        val n = fun(v: Double): String = String.format(java.util.Locale.ROOT, "%.2f", v)
+        return when (measureMode) {
+            MeasureMode.NONE -> null
+            MeasureMode.DISTANCE -> {
+                val from = if (measureStart != null && measureEnd == null) measureStart else null
+                if (from == null) return context.getString(R.string.meas_xy, n(p.x), n(p.y))
+                val r = measured("distance", listOf(from, p)) ?: return null
+                context.getString(R.string.meas_shift, n(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
+            }
+
+            MeasureMode.ANGLE -> when (anglePoints.size) {
+                0, 3 -> context.getString(R.string.meas_xy, n(p.x), n(p.y))
+                1 -> {
+                    val r = measured("distance", listOf(anglePoints[0], p)) ?: return null
+                    context.getString(R.string.meas_shift, n(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
+                }
+                else -> {
+                    val r = measured("angle", listOf(anglePoints[0], anglePoints[1], p)) ?: return null
+                    context.getString(R.string.meas_angle, n(r.optDouble("degrees")))
+                }
+            }
+
+            MeasureMode.AREA -> when (areaPoints.size) {
+                0 -> context.getString(R.string.meas_xy, n(p.x), n(p.y))
+                1 -> {
+                    val r = measured("distance", listOf(areaPoints[0], p)) ?: return null
+                    context.getString(R.string.meas_shift, n(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
+                }
+                else -> {
+                    val r = measured("area", areaPoints + p) ?: return null
+                    context.getString(R.string.meas_area, n(r.optDouble("area")), n(r.optDouble("perimeter")))
+                }
+            }
+        }
     }
 
     // ---- live drawing: a finger places the points of a shape, the shape follows the finger
@@ -1411,7 +1529,49 @@ class DxfCanvasView @JvmOverloads constructor(
         }
     }
 
+    private val rubberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = context.getColor(R.color.entityAccent)
+        strokeWidth = 2f
+        style = Paint.Style.STROKE
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(14f, 10f), 0f)
+    }
+
+    /** The line from the last point that is down to the point that is aimed at, and the small window with the numbers. */
+    private fun drawMeasureAim(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
+        val aim = snapPreview?.point
+        if (aim != null) {
+            val last = when (measureMode) {
+                MeasureMode.DISTANCE -> if (measureEnd == null) measureStart else null
+                MeasureMode.ANGLE -> if (anglePoints.size in 1..2) anglePoints.last() else null
+                MeasureMode.AREA -> areaPoints.lastOrNull()
+                MeasureMode.NONE -> null
+            }
+            if (last != null) {
+                val a = mapPoint(last, bounds, baseScale)
+                val b = mapPoint(aim, bounds, baseScale)
+                canvas.drawLine(a.first, a.second, b.first, b.second, rubberPaint)
+                if (measureMode == MeasureMode.AREA && areaAutoClose && areaPoints.size >= 2) {
+                    val first = mapPoint(areaPoints.first(), bounds, baseScale)
+                    canvas.drawLine(b.first, b.second, first.first, first.second, rubberPaint)
+                }
+            }
+        }
+        val text = liveText ?: return
+        if (snapPreview == null) return
+        val lines = text.split('\n')
+        textPaint.textSize = 26f
+        textPaint.color = Color.WHITE
+        val w = (lines.maxOfOrNull { textPaint.measureText(it) } ?: 0f)
+        val lineH = 34f
+        val x = (liveX - w / 2f).coerceIn(14f, max(14f, width - w - 14f))
+        var top = liveY - 90f - lineH * (lines.size - 1)
+        if (top < 44f) top = liveY + 80f
+        canvas.drawRoundRect(RectF(x - 10f, top - 30f, x + w + 10f, top + lineH * (lines.size - 1) + 12f), 12f, 12f, dimensionTextBgPaint)
+        lines.forEachIndexed { i, line -> canvas.drawText(line, x, top + lineH * i, textPaint) }
+    }
+
     private fun drawMeasureOverlay(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
+        drawMeasureAim(canvas, bounds, baseScale)
         when (measureMode) {
             MeasureMode.DISTANCE -> {
                 val start = measureStart ?: return
@@ -1686,13 +1846,6 @@ class DxfCanvasView @JvmOverloads constructor(
 
     private inner class GestureListener : GestureDetector.SimpleOnGestureListener() {
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-            if (measureMode != MeasureMode.NONE) {
-                if (measurePanActive || scaleDetector.isInProgress) return true
-                val snapped = snapMeasurementPoint(screenToModel(e.x, e.y))
-                snapPreview = snapped
-                commitMeasurementPoint(snapped.point)
-                return true
-            }
             // what is under the finger is the core's to say: the screen hears of it through `onCanvasTap`
             val model = screenToModel(e.x, e.y)
             listener?.onCanvasTap(model.x, model.y, selectionTolerance())

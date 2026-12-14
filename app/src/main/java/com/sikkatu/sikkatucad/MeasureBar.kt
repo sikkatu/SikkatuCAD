@@ -25,14 +25,21 @@ class MeasureBar(
         fun onMeasureClear()
         fun onMeasureFinishArea()
         fun onMeasureToggleAutoClose()
+
+        /** The 3D view: one finger turns the view instead of aiming (or aims again). */
+        fun onMeasureToggleRotate() {}
     }
 
     private var bar: LinearLayout? = null
 
     val isShown: Boolean get() = bar != null
 
-    /** Show the bar for [mode] (a bar that is already there is replaced: the buttons depend on the mode). */
-    fun show(mode: MeasureMode, autoClose: Boolean) {
+    /**
+     * Show the bar for [mode] (a bar that is already there is replaced: the buttons depend on the mode). [bottomMarginPx]: how
+     * far above the bottom of the host it stands. [rotating] (the 3D view): a button says whether one finger turns the view
+     * (true) or aims (false); null: no such button.
+     */
+    fun show(mode: MeasureMode, autoClose: Boolean, bottomMarginPx: Int = CadUi.dp(context, 12), rotating: Boolean? = null) {
         hide()
         if (mode == MeasureMode.NONE) return
         val column = LinearLayout(context)
@@ -48,6 +55,7 @@ class MeasureBar(
         main.add(R.string.s0190, CadUi.Look.DANGER) { callbacks.onMeasureStop() }
         main.add(R.string.s0195, CadUi.Look.NORMAL) { callbacks.onMeasureUndo() }
         main.add(R.string.s0196, CadUi.Look.NORMAL) { callbacks.onMeasureClear() }
+        if (rotating != null) main.add(if (rotating) R.string.m3_rotate else R.string.m3_aim, CadUi.Look.NORMAL) { callbacks.onMeasureToggleRotate() }
         if (mode == MeasureMode.AREA) {
             val area = line()
             area.add(if (autoClose) R.string.s0192 else R.string.s0193, CadUi.Look.NORMAL) { callbacks.onMeasureToggleAutoClose() }
@@ -60,7 +68,7 @@ class MeasureBar(
         // the width of the area row above it (the labels were cut with an ellipsis and the last button was lost).
         column.addView(main, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-        lp.bottomMargin = CadUi.dp(context, 12)
+        lp.bottomMargin = bottomMarginPx
         host.addView(column, lp)
         bar = column
     }

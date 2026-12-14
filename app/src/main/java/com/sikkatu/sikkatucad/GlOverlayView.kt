@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+package com.sikkatu.sikkatucad
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.util.AttributeSet
+import android.view.View
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Draws a [ScreenOverlay] over the 3D view: the points and lines of a measurement, the ghost of a carried element, the
+ * guides, the small window with the numbers at the finger. It sits above [GlSceneView] and takes no touches (they fall
+ * through to the view below), so the overlay can never be in the way of the gestures.
+ */
+class GlOverlayView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
+
+    private var shot = ScreenOverlay.EMPTY
+    private val density = resources.displayMetrics.density
+    private val path = Path()
+    private val box = RectF()
+
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * density
+    }
+    private val tagBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xF0FFFFFF.toInt()
+    }
+    private val tagEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = 0xFF1565C0.toInt()
+    }
+    private val tagText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF0A1020.toInt()
+        textSize = 14f * density
+    }
+
+    /** Replaces what is drawn (UI thread). */
+    fun show(overlay: ScreenOverlay) {
+        if (overlay.isEmpty && shot.isEmpty) return
+        shot = overlay
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (shot.isEmpty) return
+        for (s in shot.shapes) draw(canvas, s)
+        for (t in shot.tags) drawTag(canvas, t)
+    }
+
+    private fun colourOf(style: Int): Int = when (style) {
+        OverlayStyle.MEASURE -> 0xFF1565C0.toInt()
+        OverlayStyle.GHOST -> 0xFFEF6C00.toInt()
+        OverlayStyle.GUIDE -> 0xFF607D8B.toInt()
+        OverlayStyle.PREVIEW -> 0xFF2E7D32.toInt()
+        else -> 0xFFD32F2F.toInt()
+    }
+
+    private fun draw(canvas: Canvas, s: ScreenShape) {
+        val colour = colourOf(s.style)
+        if (s.dot) {
+            val x = s.xy[0]
+            val y = s.xy[1]
+            if (s.style == OverlayStyle.AIM) {
+                ring.color = colour
+                canvas.drawCircle(x, y, 9f * density, ring)
+                dot.color = colour
+                canvas.drawCircle(x, y, 2.5f * density, dot)
+            } else {
+                dot.color = 0xFFFFFFFF.toInt()
+                canvas.drawCircle(x, y, 6f * density, dot)
+                dot.color = colour
+                canvas.drawCircle(x, y, 4.5f * density, dot)
+            }
+            return
+        }
+        path.reset()
+        path.moveTo(s.xy[0], s.xy[1])
+        var i = 2
+        while (i + 1 < s.xy.size) {
+            path.lineTo(s.xy[i], s.xy[i + 1])
+            i += 2
+        }
+        if (s.closed) path.close()
+        if (s.fill && s.closed) {
+            tint.color = (colour and 0x00FFFFFF) or 0x40000000
+            canvas.drawPath(path, tint)
+        }
+        stroke.color = colour
+        stroke.strokeWidth = (if (s.style == OverlayStyle.MEASURE) 3f else 2f) * density
+        // the ghost, the guides and what is not placed yet are dashed: they are not in the model
+        stroke.pathEffect = if (s.style == OverlayStyle.MEASURE) null else DashPathEffect(floatArrayOf(8f * density, 6f * density), 0f)
+        canvas.drawPath(path, stroke)
+        stroke.pathEffect = null
+    }
+
+    /** The window stands above the finger (the finger would hide it below); at the top edge of the view it goes below. */
+    private fun drawTag(canvas: Canvas, t: ScreenTag) {
+        val pad = 6f * density
+        val lines = t.text.split('\n')
+        val w = (lines.maxOfOrNull { tagText.measureText(it) } ?: 0f) + 2 * pad
+        val lineH = tagText.fontSpacing
+        val h = lineH * lines.size + 2 * pad
+        val gap = 36f * density
+        val left = min(max(t.x - w / 2f, 4f * density), max(width - w - 4f * density, 4f * density))
+        var top = t.y - gap - h
+        if (top < 4f * density) top = t.y + gap
+        box.set(left, top, left + w, top + h)
+        canvas.drawRoundRect(box, 6f * density, 6f * density, tagBg)
+        canvas.drawRoundRect(box, 6f * density, 6f * density, tagEdge)
+        var y = top + pad - tagText.ascent()
+        for (line in lines) {
+            canvas.drawText(line, left + pad, y, tagText)
+            y += lineH
+        }
+    }
+}
