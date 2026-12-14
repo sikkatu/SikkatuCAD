@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="meas_xy">X %1$s  Y %2$s</string>
+    <string name="meas_xyz">X %1$s  Y %2$s  Z %3$s</string>
+    <string name="meas_shift">L %1$s\nΔX %2$s  ΔY %3$s</string>
+    <string name="meas_shift3">L %1$s\nΔX %2$s  ΔY %3$s  ΔZ %4$s</string>
+    <string name="meas_angle">%1$s°</string>
+    <string name="meas_area">S %1$s\nP %2$s</string>
+    <string name="m3_result_distance">Distance %1$s m · ΔX %2$s, ΔY %3$s, ΔZ %4$s · in plan %5$s m · slope %6$s°</string>
+    <string name="m3_result_angle">Angle %1$s°</string>
+    <string name="m3_result_area">Area %1$s m² · perimeter %2$s m</string>
+    <string name="m3_not_flat"> · not flat: %1$s m off the plane</string>
+    <string name="m3_rotate">Rotate</string>
+    <string name="tip_m3_rotate">One finger turns the view; touch to aim with it again</string>
+    <string name="m3_aim">Aim</string>
+    <string name="tip_m3_aim">One finger aims at a point; touch to turn the view with it</string>
+</resources>

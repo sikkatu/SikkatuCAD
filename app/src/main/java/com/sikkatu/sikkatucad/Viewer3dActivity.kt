@@ -136,6 +136,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.titleText.text = title
         binding.statsText.text = ""
         binding.glView.listener = this
+        binding.glView.onOverlay = { binding.glOverlay.show(it) }
 
         binding.btnBack.setOnClickListener { leave() }
         binding.btnFit.setOnClickListener { binding.glView.fitView() }
@@ -186,6 +187,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         })
         onBackPressedDispatcher.addCallback(this) {
             when {
+                steps.mode != MeasureMode.NONE -> stopMeasure()
                 live != null -> endLive()
                 laying != null -> endLaying()
                 binding.glView.pointsActive -> stopTaps()
@@ -306,6 +308,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             }
         }
         worker.shutdown()
+        measureExec.shutdown()
     }
 
     // ------------------------------------------------------------------ loading
@@ -844,6 +847,15 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         endLive() // a move, copy or turn being set belongs to the model that goes
         endLaying()
         hidePortMarkers()
+        // the points of a measurement belong to the model as it was (its centre may have moved)
+        if (steps.mode != MeasureMode.NONE) {
+            steps.clear()
+            aimPoint = null
+            liveTag = null
+            liveSeq++
+            drawMeasure()
+            showMeasureHint()
+        }
         val keep = selectedGuid() // asked of the model on the screen, before it is replaced
         loaded = l
         clearSelection()
@@ -1023,6 +1035,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val ed = ifcEditor ?: return emptyList()
         val guid = selectedGuid()
         val groups = ArrayList<List<EditTool>>()
+        // the same three tools as on the drawing sheet: the numbers are those of the space
+        groups += listOf(
+            measureTool(R.string.s0184, MeasureMode.DISTANCE),
+            measureTool(R.string.s0186, MeasureMode.ANGLE),
+            measureTool(R.string.s0188, MeasureMode.AREA),
+        )
         groups += listOf(
             EditTool(R.string.ifc_add_storey) { askStorey() },
             EditTool(R.string.ifc_add_wall) { askWall() },
@@ -1610,6 +1628,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
      */
     private fun startPlacing(label: String, action: String, p: JSONObject, elevation: Double, item: PaletteItem? = null) {
         val l = loaded ?: return
+        stopMeasure()
         endLive()
         endLaying()
         hidePortMarkers()
@@ -1673,6 +1692,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
      */
     private fun startRoute(item: PaletteItem, p: JSONObject, fromGuid: String?, fromPort: String? = null, startAt: DoubleArray? = null) {
         val l = loaded ?: return
+        stopMeasure()
         endLive()
         endLaying()
         hideEditPanel()
@@ -1848,6 +1868,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val l = loaded ?: return
         val element = l.mesh.element(selectedId) ?: return
         val label = getString(R.string.ifc_split_run)
+        stopMeasure()
         endLive()
         endLaying()
         hideEditPanel()
@@ -2258,6 +2279,226 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
     }
 
+    // ------------------------------------------------------------------ measuring in space
+
+    private val steps = MeasureSteps()
+    private var measureBar: MeasureBar? = null
+
+    /** The point under the finger and the small window with its numbers (drawn over the view, see [GlOverlayView]). */
+    private var aimPoint: DoubleArray? = null
+    private var liveTag: OverlayItem.Tag? = null
+    private var liveSeq = 0
+    private var resultSeq = 0
+
+    /** True: one finger turns the view while a measuring tool is on. */
+    private var rotating = false
+    private val measureExec = Executors.newSingleThreadExecutor()
+
+    /** Metres to the millimetre, without a trailing zero. */
+    private fun mm(v: Double): String = ScaleBar.format(Math.round(v * 1000.0) / 1000.0)
+
+    /** A measuring tool of "Edit": lit while it is on, and touching it again puts it down. */
+    private fun measureTool(@StringRes label: Int, mode: MeasureMode) =
+        EditTool(label, if (steps.mode == mode) CadUi.Look.PRIMARY else CadUi.Look.NORMAL) {
+            if (steps.mode == mode) stopMeasure() else startMeasure(mode)
+        }
+
+    private fun startMeasure(mode: MeasureMode) {
+        if (ifcEditor == null || loaded == null) return
+        endLive()
+        endLaying()
+        stopTaps()
+        hidePortMarkers()
+        steps.start(mode)
+        aimPoint = null
+        liveTag = null
+        liveSeq++
+        rotating = false
+        binding.glView.aimOrbit = false
+        hideEditPanel()
+        binding.glView.startAim(aimListener)
+        showMeasureBar()
+        showMeasureHint()
+        drawMeasure()
+        if (dockShown) renderDock()
+    }
+
+    private fun stopMeasure() {
+        if (steps.mode == MeasureMode.NONE) return
+        steps.start(MeasureMode.NONE)
+        aimPoint = null
+        liveTag = null
+        liveSeq++
+        rotating = false
+        binding.glView.stopAim()
+        binding.glView.aimOrbit = false
+        binding.glView.setOverlay(emptyList())
+        measureBar?.hide()
+        binding.bannerText.visibility = View.GONE
+        if (dockShown) renderDock()
+    }
+
+    private fun showMeasureBar() {
+        val bar = measureBar ?: MeasureBar(this, binding.root as android.widget.FrameLayout, measureCallbacks).also { measureBar = it }
+        bar.show(steps.mode, steps.autoClose, liveBottom(), rotating)
+    }
+
+    private fun showMeasureHint() {
+        showBanner(
+            getString(
+                when (steps.mode) {
+                    MeasureMode.DISTANCE -> R.string.s0185
+                    MeasureMode.ANGLE -> R.string.s0187
+                    else -> R.string.s0189
+                }
+            )
+        )
+    }
+
+    private fun drawMeasure() {
+        binding.glView.setOverlay(steps.overlay(aimPoint, liveTag))
+    }
+
+    private val measureCallbacks = object : MeasureBar.Callbacks {
+        override fun onMeasureStop() = stopMeasure()
+
+        override fun onMeasureUndo() {
+            steps.undo()
+            showMeasureResult()
+            drawMeasure()
+        }
+
+        override fun onMeasureClear() {
+            steps.clear()
+            showMeasureResult()
+            drawMeasure()
+        }
+
+        override fun onMeasureFinishArea() {
+            steps.finishArea()
+            showMeasureResult()
+            drawMeasure()
+        }
+
+        override fun onMeasureToggleAutoClose() {
+            steps.autoClose = !steps.autoClose
+            showMeasureBar()
+            showMeasureResult()
+            drawMeasure()
+        }
+
+        override fun onMeasureToggleRotate() {
+            rotating = !rotating
+            binding.glView.aimOrbit = rotating
+            aimPoint = null
+            liveTag = null
+            liveSeq++
+            showMeasureBar()
+            drawMeasure()
+        }
+    }
+
+    private val aimListener = object : GlSceneView.AimListener {
+        override fun onAim(point: DoubleArray?, corner: Boolean, x: Float, y: Float) {
+            aimPoint = point
+            requestLive(point, x, y)
+            drawMeasure()
+        }
+
+        override fun onCommit(point: DoubleArray, corner: Boolean) {
+            aimPoint = null
+            liveTag = null
+            liveSeq++
+            steps.add(point)
+            showMeasureResult()
+            drawMeasure()
+        }
+
+        override fun onAimEnd() {
+            aimPoint = null
+            liveTag = null
+            liveSeq++
+            drawMeasure()
+        }
+    }
+
+    /** The points as the core takes them: the coordinates of the model (the view works relative to its centre). */
+    private fun worldPoints(points: List<DoubleArray>): JSONArray? {
+        val c = loaded?.mesh?.centre ?: return null
+        val arr = JSONArray()
+        for (p in points) arr.put(JSONArray().put(p[0] + c[0]).put(p[1] + c[1]).put(p[2] + c[2]))
+        return arr
+    }
+
+    /** The small window at the finger: where the point is, or the numbers of the measurement it would give (asked of the core). */
+    private fun requestLive(point: DoubleArray?, x: Float, y: Float) {
+        val seq = ++liveSeq
+        val ed = ifcEditor
+        val c = loaded?.mesh?.centre
+        if (point == null || ed == null || c == null) {
+            liveTag = null
+            return
+        }
+        val plan = steps.live(point)
+        if (plan == null) {
+            liveTag = OverlayItem.Tag(getString(R.string.meas_xyz, mm(point[0] + c[0]), mm(point[1] + c[1]), mm(point[2] + c[2])), x, y)
+            return
+        }
+        val pts = worldPoints(plan.points) ?: return
+        measureExec.execute {
+            val r = ed.measure(plan.kind, pts)
+            runOnUiThread {
+                if (isDestroyed || seq != liveSeq || steps.mode == MeasureMode.NONE) return@runOnUiThread
+                liveTag = r.getOrNull()?.let { OverlayItem.Tag(liveText(plan.kind, it), x, y) }
+                drawMeasure()
+            }
+        }
+    }
+
+    private fun liveText(kind: String, r: JSONObject): String = when (kind) {
+        "angle" -> getString(R.string.meas_angle, mm(r.optDouble("degrees")))
+        "area" -> getString(R.string.meas_area, mm(r.optDouble("area")), mm(r.optDouble("perimeter")))
+        else -> getString(
+            R.string.meas_shift3,
+            mm(r.optDouble("distance")), mm(r.optDouble("dx")), mm(r.optDouble("dy")), mm(r.optDouble("dz")),
+        )
+    }
+
+    /** The numbers of the measurement that is complete, in the line over the view; the hint of the tool while it is not. */
+    private fun showMeasureResult() {
+        val plan = steps.result()
+        val ed = ifcEditor
+        val pts = plan?.let { worldPoints(it.points) }
+        if (plan == null || ed == null || pts == null) {
+            showMeasureHint()
+            return
+        }
+        val seq = ++resultSeq
+        measureExec.execute {
+            val r = ed.measure(plan.kind, pts)
+            runOnUiThread {
+                if (isDestroyed || steps.mode == MeasureMode.NONE || seq != resultSeq) return@runOnUiThread
+                r.onSuccess { showBanner(resultText(plan.kind, it)) }
+                    .onFailure { showBanner(getString(R.string.measure_failed_why, DrawingEditor.message(it))) }
+            }
+        }
+    }
+
+    private fun resultText(kind: String, r: JSONObject): String = when (kind) {
+        "angle" -> getString(R.string.m3_result_angle, mm(r.optDouble("degrees")))
+        "area" -> {
+            val base = getString(R.string.m3_result_area, mm(r.optDouble("area")), mm(r.optDouble("perimeter")))
+            val flat = r.optDouble("flatness", 0.0)
+            // the points do not lie in one plane: the area is that of the surface they span, and it is said so
+            if (flat > 0.005) base + getString(R.string.m3_not_flat, mm(flat)) else base
+        }
+        else -> getString(
+            R.string.m3_result_distance,
+            mm(r.optDouble("distance")), mm(r.optDouble("dx")), mm(r.optDouble("dy")), mm(r.optDouble("dz")),
+            mm(r.optDouble("horizontal")), mm(r.optDouble("slope")),
+        )
+    }
+
     // ------------------------------------------------------------------ move, copy, turn: the ghost and live numbers
 
     private enum class LiveKind { MOVE, COPY, TURN }
@@ -2293,6 +2534,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val e = l.mesh.element(selectedId) ?: return null
         val middle = DoubleArray(3) { 0.5 * (e.lo[it] + e.hi[it]) }
         val origin = selectedOrigin ?: DoubleArray(3) { middle[it] + l.mesh.centre[it] }
+        stopMeasure()
         endLive()
         endLaying()
         hideEditPanel()

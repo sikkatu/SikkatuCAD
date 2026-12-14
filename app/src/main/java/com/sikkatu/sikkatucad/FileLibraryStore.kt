@@ -33,13 +33,6 @@ enum class FilePanelTab {
     SEARCH
 }
 
-enum class MeasureMode {
-    NONE,
-    DISTANCE,
-    ANGLE,
-    AREA
-}
-
 private const val DRAWINGS_DIR = "Drawings"
 
 class FileLibraryStore(context: Context) {

@@ -12,6 +12,12 @@ Everything listed under a version is new since the version below it. The short t
   recent apps). The viewer that the system closed hands its session to the one that comes back, whichever of the two
   the system handles first. The highlight and isolation also come back when the screen is made anew.
 - **Files panel of the 3D view**: the same Save buttons as at the end of "Edit".
+- **Measuring in 3D**: distance, angle and area, the same three tools as on the drawing sheet, at the top of "Edit". A
+  finger aims at the model (the point is drawn to a corner of the element when it is near one), a small window beside
+  the finger shows the numbers as they would be, lifting the finger puts the point down; two fingers keep the camera.
+  Distance gives the shift in X, Y and Z, the length in plan and the slope; angle is taken in space; area is that of
+  the surface the points span, and the line says when the points are not in one plane. A button lets one finger turn
+  the view instead of aiming.
 - **Stairs by the step rule**: the going follows 2 x riser + going = 600–640 mm within the norms of the country, so a
   Russian storey of 3 m gets 16 risers of 187.5 mm and a going of 255 mm; the opening in the slab above is as long as
   the headroom of the norms needs.
@@ -133,6 +139,9 @@ Everything listed under a version is new since the version below it. The short t
 
 ### Drawings
 
+- **Measuring**: a finger aims (snapping to the drawing as before), the numbers show in a small window beside it and a
+  dashed line runs from the last point, lifting the finger puts the point down; two fingers move and zoom the sheet
+  (one finger used to move it, and a tap put the point down).
 - **Move in a drawing with live numbers**: the object being moved stays as a ghost where it will go, also after the
   finger is lifted, and the card at the bottom shows the shift X, Y and the distance live (in drawing units) and takes
   them typed; more drags add to the shift. "Apply" moves it as one step, "Cancel" and Back leave the drawing as it was

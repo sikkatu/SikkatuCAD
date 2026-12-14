@@ -8,7 +8,9 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -120,6 +122,77 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     val pointsActive: Boolean get() = pointer != null
+
+    /** The measuring tool of the viewer (see [startAim]); all calls come on the UI thread. */
+    interface AimListener {
+        /**
+         * The point of the model under the finger or the cursor at the pixel ([x], [y]): [point] (centre-relative; null when
+         * the finger is not on the model), [corner] true when it was drawn to a corner of the element it is on.
+         */
+        fun onAim(point: DoubleArray?, corner: Boolean, x: Float, y: Float)
+
+        /** The finger was lifted on [point]: the point is put down. */
+        fun onCommit(point: DoubleArray, corner: Boolean)
+
+        /** The aim is gone: a second finger came (it is a gesture of the camera now), or the touch was cancelled. */
+        fun onAimEnd()
+    }
+
+    private var aimer: AimListener? = null
+
+    /** The model that rays are cast against, and the height of the section above which nothing is drawn (so nothing can be hit). */
+    @Volatile private var castModel: MeshModel? = null
+    @Volatile private var castClipZ = Double.POSITIVE_INFINITY
+    private var aimDown = false
+    private var aimMulti = false
+    private var aimHover = false
+    private var aimThread: HandlerThread? = null
+    private var aimHandler: Handler? = null
+
+    /** True: one finger turns the camera while the measuring tool is on (it does not aim then); false: one finger aims. */
+    var aimOrbit = false
+
+    /**
+     * A finger down or moving aims at the model ([AimListener.onAim]) and the point is put down when it is lifted
+     * ([AimListener.onCommit]); two fingers keep the camera (pan and pinch). The rays are cast off the UI thread.
+     */
+    fun startAim(l: AimListener) {
+        aimer = l
+        aimDown = false
+        aimMulti = false
+        aimHover = false
+        if (aimThread == null) {
+            val t = HandlerThread("sikkatu-aim").also { it.start() }
+            aimThread = t
+            aimHandler = Handler(t.looper)
+        }
+    }
+
+    fun stopAim() {
+        aimer = null
+        aimDown = false
+        aimHover = false
+        aimHandler?.removeCallbacksAndMessages(null)
+    }
+
+    val aimActive: Boolean get() = aimer != null
+
+    /** What is drawn over the model, as pixels for the camera of each frame (UI thread); see [setOverlay]. */
+    var onOverlay: ((ScreenOverlay) -> Unit)? = null
+
+    /** Items drawn over the model (the points and lines of a measurement, the window with its numbers); empty clears them. */
+    fun setOverlay(items: List<OverlayItem>) {
+        queueEvent { renderer.overlay = items }
+        requestRender()
+    }
+
+    override fun onDetachedFromWindow() {
+        aimHandler?.removeCallbacksAndMessages(null)
+        aimThread?.quitSafely()
+        aimThread = null
+        aimHandler = null
+        super.onDetachedFromWindow()
+    }
     private var carryDownX = 0f
     private var carryDownY = 0f
     private var carryDragging = false
@@ -158,6 +231,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
      * so the camera stays where it is (it is taken over in world coordinates, the centre of the model may have moved).
      */
     fun setModel(model: MeshModel?, keepView: Boolean = false) {
+        castModel = model
         queueEvent { renderer.setModel(model, keepView) }
         requestRender()
     }
@@ -213,6 +287,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     /** [zRel]: section height relative to the model centre. Everything above it is cut away. */
     fun setSection(enabled: Boolean, zRel: Float) {
+        castClipZ = if (enabled) zRel.toDouble() else Double.POSITIVE_INFINITY
         queueEvent { renderer.sectionOn = enabled; renderer.sectionZ = zRel }
         requestRender()
     }
@@ -310,7 +385,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val h = height
             if (e2.pointerCount >= 2) {
                 queueEvent { renderer.camera.panByPixels(dx, dy, h) }
-            } else if (!scale.isInProgress && mover == null) {
+            } else if (!scale.isInProgress && mover == null && (aimer == null || aimOrbit)) {
                 queueEvent { renderer.camera.orbitByPixels(dx, dy) }
             }
             requestRender()
@@ -324,6 +399,8 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 pointAt(pl, e.x, e.y)
             } else if (l != null) {
                 placeAt(l, e.x, e.y)
+            } else if (aimer != null) {
+                // while measuring, a tap puts a point down when it is released (see [aim]); nothing is picked
             } else if (markerTap != null) {
                 val x = e.x
                 val y = e.y
@@ -335,7 +412,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
-            fitView()
+            if (aimer == null) fitView() // two quick points of a measurement are no "fit"
             return true
         }
     })
@@ -344,7 +421,109 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         scale.onTouchEvent(event)
         gestures.onTouchEvent(event)
         mover?.let { carry(it, event) }
+        aimer?.let { if (!aimOrbit) aim(it, event) }
         return true
+    }
+
+    /** A cursor over the view aims too (no button down); the click that follows puts the point down like a finger. */
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        val l = aimer
+        if (l != null && !aimOrbit) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+                    aimHover = true
+                    aimAt(l, event.x, event.y, commit = false)
+                    return true
+                }
+
+                MotionEvent.ACTION_HOVER_EXIT -> {
+                    aimHover = false
+                    l.onAim(null, false, event.x, event.y)
+                    return true
+                }
+            }
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    /** One finger aims: down and moving show the point under it, lifting puts it down; a second finger hands over to the camera. */
+    private fun aim(l: AimListener, e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                aimDown = true
+                aimMulti = false
+                aimAt(l, e.x, e.y, commit = false)
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                aimMulti = true
+                if (aimDown) {
+                    aimDown = false
+                    l.onAimEnd()
+                }
+            }
+
+            MotionEvent.ACTION_MOVE -> if (aimDown && !aimMulti && e.pointerCount == 1) aimAt(l, e.x, e.y, commit = false)
+
+            MotionEvent.ACTION_UP -> {
+                if (aimDown && !aimMulti) {
+                    aimDown = false
+                    aimAt(l, e.x, e.y, commit = true)
+                }
+                aimDown = false
+                aimMulti = false
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                aimDown = false
+                aimMulti = false
+                aimHandler?.removeCallbacksAndMessages(AIM_TOKEN)
+                l.onAimEnd()
+            }
+        }
+    }
+
+    /**
+     * The ray through the pixel is made on the GL thread (the camera is there) and cast against the model on the aim thread;
+     * of several moves that wait only the last one is worked on. [commit]: put the point down when it is found.
+     */
+    private fun aimAt(l: AimListener, x: Float, y: Float, commit: Boolean) {
+        val w = width
+        val h = height
+        queueEvent {
+            val cam = renderer.camera
+            val ray = cam.ray(x, y, w, h)
+            // the size of a pixel one metre from the eye: it grows with the distance (read here, the camera is not shared)
+            val pixelPerMetre = cam.pixelSizeAt(1.0, h)
+            val handler = aimHandler ?: return@queueEvent
+            val work = Runnable {
+                val m = castModel
+                var point: DoubleArray? = null
+                var corner = false
+                if (ray != null && m != null && !m.isEmpty) {
+                    val hit = MeshRay.cast(m, doubleArrayOf(ray[0], ray[1], ray[2]), doubleArrayOf(ray[3], ray[4], ray[5]), castClipZ)
+                    if (hit != null) {
+                        val p = MeshRay.snap(m, hit, pixelPerMetre * hit.t * SNAP_PX)
+                        point = p
+                        corner = MeshRay.isCorner(hit, p)
+                    }
+                }
+                main.post {
+                    if (aimer !== l) return@post
+                    if (commit) {
+                        if (point != null) l.onCommit(point, corner) else l.onAim(null, false, x, y)
+                    } else if (aimDown || aimHover) {
+                        l.onAim(point, corner, x, y)
+                    }
+                }
+            }
+            if (commit) {
+                handler.post(work)
+            } else {
+                handler.removeCallbacksAndMessages(AIM_TOKEN)
+                handler.postAtTime(work, AIM_TOKEN, SystemClock.uptimeMillis())
+            }
+        }
     }
 
     /** The shift on the plane between the pixel ([x0], [y0]) and the pixel ([x], [y]), found on the GL thread (the camera is there). */
@@ -456,6 +635,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         var selectedId = 0
         var pendingPick: FloatArray? = null
         var ghost: Ghost? = null
+
+        /** What is drawn over the model (set on the GL thread); [overlayShown]: the view still shows something of it. */
+        var overlay: List<OverlayItem> = emptyList()
+        private var overlayShown = false
 
         private var model: MeshModel? = null
         private var needsUpload = false
@@ -607,6 +790,16 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             drawScene(0)
             reportScale()
+            projectOverlay()
+        }
+
+        /** The overlay as pixels for the camera of this frame, to the view that draws it (it follows every orbit and zoom). */
+        private fun projectOverlay() {
+            val items = overlay
+            if (items.isEmpty() && !overlayShown) return
+            val shot = OverlayProjector.project(items, camera, width, height)
+            overlayShown = !shot.isEmpty
+            main.post { onOverlay?.invoke(shot) }
         }
 
         private var lastScalePx = -1.0
@@ -995,6 +1188,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private val SEL = floatArrayOf(1f, 0.23f, 0.19f, 0.55f)
 
         private const val PICK_RADIUS = 6
+
+        /** A finger is not exact: a point within this many pixels of a corner of the element under it is drawn to the corner. */
+        private const val SNAP_PX = 22.0
+        private const val AIM_TOKEN = "aim"
 
         /** #38BDF8, the accent colour of the panels: the ghost of a move, a turn or a copy. */
         private val GHOST = floatArrayOf(0x38 / 255f, 0xBD / 255f, 0xF8 / 255f)

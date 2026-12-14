@@ -10,7 +10,9 @@
 //!   `node` (a POINT), `nearest` (the closest point on the outline). Within one kind the nearest point wins. `h` is
 //!   the handle of the entity (the INSERT for what lies inside a block), as in `pick_at`.
 //! - `measure_points {points, kind}`: `distance` (two points), `angle` (three points, the vertex is the second) and
-//!   `area` (three or more points: the area and the perimeter of the closed outline), in drawing units.
+//!   `area` (three or more points: the area and the perimeter of the closed outline), in drawing units. Points of
+//!   three numbers `[x, y, z]` (all of them) are measured in space, the way the 3D viewer measures an IFC model: see
+//!   [`measure_points_3d`].
 //!
 //! Both are plain arithmetic over what the scene already knows (`scene_emit::build_scene`): a session keeps that scene
 //! between calls and drops it when the drawing changes, so a touch costs a scan, not a rebuild.
@@ -513,6 +515,9 @@ fn points_of(v: &Value) -> Result<Vec<P>, ApiErr> {
 
 /// `measure_points {points, kind}`: see the module text.
 pub(crate) fn measure_points(v: &Value) -> Result<Value, ApiErr> {
+    if is_spatial(v)? {
+        return measure_points_3d(v);
+    }
     let pts = points_of(v)?;
     let kind = v.get("kind").and_then(|k| k.as_str()).ok_or_else(|| bad("kind: distance, angle or area"))?;
     match kind {
@@ -547,6 +552,123 @@ pub(crate) fn measure_points(v: &Value) -> Result<Value, ApiErr> {
                 per += dist(p, q);
             }
             Ok(json!({"kind": "area", "area": sum.abs() / 2.0, "perimeter": per, "points": pts.len()}))
+        }
+        other => Err(bad(format!("kind: distance, angle or area, not {other}"))),
+    }
+}
+
+type P3 = [f64; 3];
+
+/// Points of exactly three numbers each ask for a measurement in space. A request that has some points of three
+/// numbers and some of two is a mistake, not a plan view: it is refused.
+fn is_spatial(v: &Value) -> Result<bool, ApiErr> {
+    let Some(a) = v.get("points").and_then(|p| p.as_array()) else { return Ok(false) };
+    let threes = a.iter().filter(|p| p.as_array().is_some_and(|c| c.len() == 3)).count();
+    if threes == 0 {
+        Ok(false)
+    } else if threes == a.len() {
+        Ok(true)
+    } else {
+        Err(bad("points: all of them [x, y], or all of them [x, y, z]"))
+    }
+}
+
+fn points3_of(v: &Value) -> Result<Vec<P3>, ApiErr> {
+    let arr = v.get("points").and_then(|p| p.as_array()).ok_or_else(|| bad("points: an array of [x, y, z] is needed"))?;
+    arr.iter()
+        .map(|p| {
+            let c = p.as_array().filter(|c| c.len() == 3);
+            match c.and_then(|c| Some([c[0].as_f64()?, c[1].as_f64()?, c[2].as_f64()?])) {
+                Some(q) if q.iter().all(|x| x.is_finite()) => Ok(q),
+                _ => Err(bad(format!("points: [x, y, z] numbers, not {p}"))),
+            }
+        })
+        .collect()
+}
+
+fn sub3(a: P3, b: P3) -> P3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot3(a: P3, b: P3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross3(a: P3, b: P3) -> P3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn len3(a: P3) -> f64 {
+    dot3(a, a).sqrt()
+}
+
+/// `measure_points` for points in space (`[x, y, z]`, all of them), in the unit of the model:
+///
+/// - `distance`: `{distance, dx, dy, dz, horizontal, angle, slope}`; `horizontal` is the length of the plan view,
+///   `angle` the direction of the plan view (0 to 360, from +X), `slope` the rise of the segment in degrees (-90 to 90).
+/// - `angle`: the angle at the second point between the rays to the first and the third, 0 to 180, in space.
+/// - `area`: `{area, perimeter, points, normal, flatness}` of the closed outline (the vector area of the polygon, which
+///   is the true area of a flat outline in any position); `flatness` is how far the points lie from the plane of the
+///   outline (the largest distance), so that an outline that is not flat says so; `normal` is null for a degenerate one.
+pub(crate) fn measure_points_3d(v: &Value) -> Result<Value, ApiErr> {
+    let pts = points3_of(v)?;
+    let kind = v.get("kind").and_then(|k| k.as_str()).ok_or_else(|| bad("kind: distance, angle or area"))?;
+    match kind {
+        "distance" => {
+            if pts.len() != 2 {
+                return Err(bad("distance takes two points"));
+            }
+            let d = sub3(pts[1], pts[0]);
+            let horizontal = d[0].hypot(d[1]);
+            Ok(json!({
+                "kind": "distance", "distance": len3(d), "dx": d[0], "dy": d[1], "dz": d[2],
+                "horizontal": horizontal,
+                "angle": norm360(d[1].atan2(d[0]).to_degrees()),
+                "slope": d[2].atan2(horizontal).to_degrees(),
+            }))
+        }
+        "angle" => {
+            if pts.len() != 3 {
+                return Err(bad("angle takes three points; the vertex is the second"));
+            }
+            let (ab, cb) = (sub3(pts[0], pts[1]), sub3(pts[2], pts[1]));
+            let (ma, mc) = (len3(ab), len3(cb));
+            if ma == 0.0 || mc == 0.0 {
+                return Ok(json!({"kind": "angle", "degrees": 0.0, "degenerate": true}));
+            }
+            let cos = (dot3(ab, cb) / (ma * mc)).clamp(-1.0, 1.0);
+            Ok(json!({"kind": "angle", "degrees": cos.acos().to_degrees(), "degenerate": false}))
+        }
+        "area" => {
+            if pts.len() < 3 {
+                return Err(bad("area takes three points or more"));
+            }
+            // The first point is the origin: a model far from its origin keeps its digits in the products.
+            let rel: Vec<P3> = pts.iter().map(|p| sub3(*p, pts[0])).collect();
+            let (mut sum, mut per) = ([0.0; 3], 0.0);
+            for i in 0..rel.len() {
+                let (p, q) = (rel[i], rel[(i + 1) % rel.len()]);
+                let c = cross3(p, q);
+                for k in 0..3 {
+                    sum[k] += c[k];
+                }
+                per += len3(sub3(q, p));
+            }
+            let area = len3(sum) / 2.0;
+            let normal = if area > 0.0 { Some([sum[0] / (2.0 * area), sum[1] / (2.0 * area), sum[2] / (2.0 * area)]) } else { None };
+            let flatness = match normal {
+                Some(n) => {
+                    let mut c = [0.0; 3];
+                    for p in &rel {
+                        for k in 0..3 {
+                            c[k] += p[k] / rel.len() as f64;
+                        }
+                    }
+                    rel.iter().map(|p| dot3(sub3(*p, c), n).abs()).fold(0.0, f64::max)
+                }
+                None => 0.0,
+            };
+            Ok(json!({"kind": "area", "area": area, "perimeter": per, "points": pts.len(), "normal": normal, "flatness": flatness}))
         }
         other => Err(bad(format!("kind: distance, angle or area, not {other}"))),
     }
@@ -613,6 +735,54 @@ mod tests {
             json!({"kind": "volume", "points": [[0, 0], [1, 1]]}),
             json!({"kind": "distance", "points": [[0, "x"], [1, 1]]}),
             json!({"kind": "distance"}),
+        ] {
+            assert_eq!(measure_points(&bad_req).unwrap_err().0, "bad_args", "{bad_req}");
+        }
+    }
+
+    #[test]
+    fn points_in_space_are_measured_in_space() {
+        // 1-2-2 is a 3 long segment; its plan view is 2.236 long and it rises by atan(2 / sqrt 5).
+        let d = measure_points(&json!({"kind": "distance", "points": [[0, 0, 0], [1, 2, 2]]})).unwrap();
+        assert!(near(d["distance"].as_f64().unwrap(), 3.0) && near(d["dz"].as_f64().unwrap(), 2.0));
+        assert!(near(d["horizontal"].as_f64().unwrap(), 5f64.sqrt()), "{d}");
+        assert!(near(d["slope"].as_f64().unwrap(), (2.0f64).atan2(5f64.sqrt()).to_degrees()));
+        assert!(near(d["angle"].as_f64().unwrap(), (2.0f64).atan2(1.0).to_degrees()));
+        // straight down: the slope is -90, the plan view has no length
+        let d = measure_points(&json!({"kind": "distance", "points": [[1, 1, 5], [1, 1, 2]]})).unwrap();
+        assert!(near(d["slope"].as_f64().unwrap(), -90.0) && near(d["horizontal"].as_f64().unwrap(), 0.0));
+        // the angle at the second point, in space
+        let a = measure_points(&json!({"kind": "angle", "points": [[1, 0, 0], [0, 0, 0], [0, 0, 2]]})).unwrap();
+        assert!(near(a["degrees"].as_f64().unwrap(), 90.0) && a["degenerate"] == false);
+        let a = measure_points(&json!({"kind": "angle", "points": [[1, 0, 0], [0, 0, 0], [1, 0, 1]]})).unwrap();
+        assert!(near(a["degrees"].as_f64().unwrap(), 45.0), "{a}");
+        let a = measure_points(&json!({"kind": "angle", "points": [[0, 0, 1], [0, 0, 1], [0, 0, 3]]})).unwrap();
+        assert_eq!(a["degenerate"], true);
+        // a 4 x 3 rectangle standing on edge and tilted: 12 square units, flat, the normal is a unit vector
+        let (c, s) = (0.6f64, 0.8f64);
+        let rect = json!({"kind": "area", "points": [[0, 0, 0], [4, 0, 0], [4, 5.0 * c, 5.0 * s], [0, 5.0 * c, 5.0 * s]]});
+        let r = measure_points(&rect).unwrap();
+        assert!(near(r["area"].as_f64().unwrap(), 20.0) && near(r["perimeter"].as_f64().unwrap(), 18.0), "{r}");
+        assert!(r["flatness"].as_f64().unwrap() < 1e-9);
+        let n: Vec<f64> = r["normal"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        assert!(near(n.iter().map(|x| x * x).sum::<f64>(), 1.0), "{n:?}");
+        // the order of the points does not change the area, far from the origin the digits stay
+        let far = json!({"kind": "area", "points": [[1e6, 1e6, 100], [1e6, 1e6 + 3.0, 100], [1e6 + 4.0, 1e6 + 3.0, 100], [1e6 + 4.0, 1e6, 100]]});
+        assert!(near(measure_points(&far).unwrap()["area"].as_f64().unwrap(), 12.0));
+        // an outline that is not flat says so: one corner of the quad is lifted by 1
+        let warped = json!({"kind": "area", "points": [[0, 0, 0], [2, 0, 0], [2, 2, 1], [0, 2, 0]]});
+        assert!(measure_points(&warped).unwrap()["flatness"].as_f64().unwrap() > 0.1);
+        // three points on a line: no area, no normal
+        let line = measure_points(&json!({"kind": "area", "points": [[0, 0, 0], [1, 1, 1], [2, 2, 2]]})).unwrap();
+        assert!(near(line["area"].as_f64().unwrap(), 0.0) && line["normal"].is_null());
+        // points of two numbers still measure on the plan, and the two kinds do not mix
+        let d = measure_points(&json!({"kind": "distance", "points": [[0, 0], [3, 4]]})).unwrap();
+        assert!(d.get("dz").is_none());
+        for bad_req in [
+            json!({"kind": "distance", "points": [[0, 0, 0], [1, 1]]}),
+            json!({"kind": "distance", "points": [[0, 0, 0]]}),
+            json!({"kind": "area", "points": [[0, 0, 0], [1, 1, 1]]}),
+            json!({"kind": "distance", "points": [[0, 0, "z"], [1, 1, 1]]}),
         ] {
             assert_eq!(measure_points(&bad_req).unwrap_err().0, "bad_args", "{bad_req}");
         }
