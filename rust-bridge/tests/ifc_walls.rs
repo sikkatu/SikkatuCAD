@@ -447,3 +447,20 @@ fn a_storey_is_copied_above_with_its_elements_and_rooms() {
     assert!((z - 6.0).abs() < 1e-6, "{st}");
     let _ = a;
 }
+
+#[test]
+fn the_layers_of_walls_come_as_bands_for_the_screen() {
+    let _g = setup();
+    let s = model();
+    let w = edit(s, "add_wall", None, json!({"start":[0,0],"end":[6,0],"height":3.0,"type":"precast_insulated"}))["guid"].as_str().unwrap().to_string();
+    edit(s, "add_wall", None, json!({"start":[0,3],"end":[6,3],"height":3.0,"thickness":0.2}));
+    let b = ok(json!({"op":"section_bands","session":s}));
+    assert_eq!(b["total"], 1, "a wall of one layer has no bands: {b}");
+    let one = &b["bands"][0];
+    assert_eq!(one["guid"], json!(w));
+    let edges = one["edges"].as_array().unwrap();
+    let rgb = one["rgb"].as_array().unwrap();
+    assert_eq!(edges.len(), rgb.len() + 1, "{b}");
+    assert_eq!(rgb.len(), 3, "plaster, insulation, concrete: {b}");
+    assert_eq!(rgb[1], json!([0xF2, 0xD3, 0x5B]), "the insulation is yellow: {b}");
+}

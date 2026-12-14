@@ -265,6 +265,17 @@ impl IfcDoc {
             "penetrations" => ifc_penetration::op_penetrations(&self.model, self.schema, &v),
             "penetration_table" => ifc_penetration::op_table(&self.model, self.schema, &v),
             "stair_measure" => ifc_stairs::op_measure(&self.model, self.schema, &v),
+            // C14.2: the layers of the walls as bands of a cut, for the screen's own section
+            "section_bands" => {
+                let sc = self.render_scene();
+                let list: Vec<Value> = sc
+                    .draws
+                    .iter()
+                    .zip(sc.infos.iter())
+                    .filter_map(|(d, i)| d.bands.as_ref().map(|b| json!({"guid": i.guid, "normal": b.normal, "edges": b.edges, "rgb": b.rgb})))
+                    .collect();
+                Ok(json!({"bands": list, "total": list.len()}))
+            }
             "wall_elevations" => ifc_elevation::op_elevations(&self.model, self.schema, &v),
             "wall_sheets" => ifc_elevation::op_sheets(&self.model, self.schema, &v),
             // Stage C14

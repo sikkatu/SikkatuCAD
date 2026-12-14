@@ -47,12 +47,24 @@ struct Note {
     author: String,
     date: String,
     modified: String,
+    /// who changed it last (`ModifiedAuthor`)
+    modified_by: String,
     status: String,
     guids: Vec<String>,
     camera: Option<Value>,
-    /// the files of a topic of another program kept as they were (name, bytes), the markup apart
+    /// the other files of the topic, kept as they were (name, bytes): its viewpoints, pictures, documents
     other: Vec<(String, Vec<u8>)>,
+    /// the markup as it was read: a topic from the file is written back as it was, comments, labels, references and
+    /// all, only its status and who changed it are put in; a new note has none and is written by [markup]
+    kept: Option<String>,
+    /// the folder of the topic in the file
+    dir: String,
+    /// changed here: its kept markup gets the new status
+    changed: bool,
 }
+
+/// The files of the BCF outside the topics (`project.bcfp`, extension schemas), kept as they were.
+type Root = Vec<(String, Vec<u8>)>;
 
 // ------------------------------------------------------------------------------------------ zip
 
@@ -227,13 +239,19 @@ fn bcf_path(model: &str) -> Result<String, ApiErr> {
     Ok(std::path::Path::new(model).with_extension("bcf").to_string_lossy().into_owned())
 }
 
-fn read(path: &str) -> Result<Vec<Note>, ApiErr> {
-    let Ok(bytes) = std::fs::read(path) else { return Ok(Vec::new()) };
+fn read(path: &str) -> Result<(Vec<Note>, Root), ApiErr> {
+    let Ok(bytes) = std::fs::read(path) else { return Ok((Vec::new(), Vec::new())) };
     let files = zip_read(&bytes).map_err(|e| err("io", format!("{path}: {e}")))?;
     let mut by_topic: HashMap<String, Vec<(String, Vec<u8>)>> = HashMap::new();
+    let mut root = Vec::new();
     for (name, data) in files {
-        if let Some((dir, file)) = name.split_once('/') {
-            by_topic.entry(dir.to_string()).or_default().push((file.to_string(), data));
+        if name.ends_with('/') {
+            continue;
+        }
+        match name.split_once('/') {
+            Some((dir, file)) => by_topic.entry(dir.to_string()).or_default().push((file.to_string(), data)),
+            None if name != "bcf.version" => root.push((name, data)),
+            None => {}
         }
     }
     let mut out = Vec::new();
@@ -247,6 +265,7 @@ fn read(path: &str) -> Result<Vec<Note>, ApiErr> {
             author: inner(&x, "CreationAuthor").unwrap_or_default(),
             date: inner(&x, "CreationDate").unwrap_or_default(),
             modified: inner(&x, "ModifiedDate").unwrap_or_default(),
+            modified_by: inner(&x, "ModifiedAuthor").unwrap_or_default(),
             status: match attr_of(&x, "Topic", "TopicStatus").unwrap_or_default().to_ascii_lowercase().as_str() {
                 "closed" | "resolved" | "done" => "resolved".into(),
                 _ => "open".into(),
@@ -262,11 +281,86 @@ fn read(path: &str) -> Result<Vec<Note>, ApiErr> {
                 n.camera = Some(json!({"position": p, "direction": d, "up": u, "fov": fov}));
             }
         }
-        n.other = files.into_iter().filter(|(f, _)| f != "markup.bcf" && *f != vp_name).collect();
+        n.other = files.into_iter().filter(|(f, _)| f != "markup.bcf").collect();
+        n.kept = Some(x);
+        n.dir = dir;
         out.push(n);
     }
     out.sort_by(|a, b| a.date.cmp(&b.date).then(a.guid.cmp(&b.guid)));
-    Ok(out)
+    Ok((out, root))
+}
+
+/// The kept markup of a topic with its status and last change put in, the rest as it was.
+fn patched(m: &str, n: &Note) -> String {
+    let Some(at) = tag_at(m, "Topic") else { return m.to_string() };
+    let Some(close) = m[at..].find("</Topic>").map(|i| at + i) else { return m.to_string() };
+    let Some(head_end) = m[at..].find('>').map(|i| at + i) else { return m.to_string() };
+    let status = if n.status == "resolved" { "Closed" } else { "Open" };
+    let head = set_attr(&m[at..head_end], "TopicStatus", status);
+    let mut body = m[head_end..close].to_string();
+    for t in ["ModifiedDate", "ModifiedAuthor"] {
+        if let (Some(a), Some(b)) = (body.find(&format!("<{t}>")), body.find(&format!("</{t}>"))) {
+            let mut a = a;
+            while a > 0 && matches!(body.as_bytes()[a - 1], b' ' | b'\t') {
+                a -= 1;
+            }
+            let mut b = b + t.len() + 3;
+            if body[b..].starts_with('\n') {
+                b += 1;
+            } else if body[b..].starts_with("\r\n") {
+                b += 2;
+            }
+            body.replace_range(a..b, "");
+        }
+    }
+    if !n.modified.is_empty() {
+        let by = if n.modified_by.is_empty() { &n.author } else { &n.modified_by };
+        let (Some(open), Some(p)) = (body.find("<CreationAuthor>"), body.find("</CreationAuthor>")) else { return m.to_string() };
+        // on lines of their own, as indented as the author before them
+        let line = body[..open].rfind('\n').map_or(0, |i| i + 1);
+        let indent: String = body[line..open].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+        let add = format!("\n{indent}<ModifiedDate>{}</ModifiedDate>\n{indent}<ModifiedAuthor>{}</ModifiedAuthor>", esc(&n.modified), esc(by));
+        body.insert_str(p + "</CreationAuthor>".len(), &add);
+    }
+    format!("{}{head}{body}{}", &m[..at], &m[close..])
+}
+
+/// Where the start tag `<tag …>` is (not `<tagMore`).
+fn tag_at(xml: &str, tag: &str) -> Option<usize> {
+    let open = format!("<{tag}");
+    let mut from = 0;
+    while let Some(i) = xml[from..].find(&open) {
+        let at = from + i;
+        match xml[at + open.len()..].chars().next() {
+            Some(c) if c == '>' || c.is_whitespace() => return Some(at),
+            _ => from = at + open.len(),
+        }
+    }
+    None
+}
+
+/// A start tag (without its `>`) with `attr` set to `value`.
+fn set_attr(head: &str, attr: &str, value: &str) -> String {
+    for q in ['"', '\''] {
+        let key = format!(" {attr}={q}");
+        if let Some(j) = head.find(&key) {
+            let from = j + key.len();
+            if let Some(e) = head[from..].find(q) {
+                return format!("{}{}{}", &head[..from], esc(value), &head[from + e..]);
+            }
+        }
+    }
+    format!("{head} {attr}=\"{}\"", esc(value))
+}
+
+/// The id of the viewpoint of a topic. BCF 2.1 wants a GUID there (markup.xsd, visinfo.xsd: the pattern of a UUID),
+/// so it is the topic's own with its first eight digits turned over: the same note gets the same one each time.
+fn vp_guid(topic: &str) -> String {
+    topic
+        .chars()
+        .enumerate()
+        .map(|(i, c)| if i < 8 { c.to_digit(16).and_then(|d| std::char::from_digit(15 - d, 16)).unwrap_or(c) } else { c })
+        .collect()
 }
 
 fn markup(n: &Note) -> String {
@@ -278,11 +372,11 @@ fn markup(n: &Note) -> String {
     x += &format!("    <CreationAuthor>{}</CreationAuthor>\n", esc(&n.author));
     if !n.modified.is_empty() {
         x += &format!("    <ModifiedDate>{}</ModifiedDate>\n", esc(&n.modified));
-        x += &format!("    <ModifiedAuthor>{}</ModifiedAuthor>\n", esc(&n.author));
+        x += &format!("    <ModifiedAuthor>{}</ModifiedAuthor>\n", esc(if n.modified_by.is_empty() { &n.author } else { &n.modified_by }));
     }
     x += &format!("    <Description>{}</Description>\n", esc(&n.text));
     x += "  </Topic>\n";
-    x += &format!("  <Viewpoints Guid=\"{}\">\n    <Viewpoint>viewpoint.bcfv</Viewpoint>\n", esc(&format!("{}-vp", n.guid)));
+    x += &format!("  <Viewpoints Guid=\"{}\">\n    <Viewpoint>viewpoint.bcfv</Viewpoint>\n", esc(&vp_guid(&n.guid)));
     if n.other.iter().any(|(f, _)| f == "snapshot.png") {
         x += "    <Snapshot>snapshot.png</Snapshot>\n";
     }
@@ -291,7 +385,7 @@ fn markup(n: &Note) -> String {
 }
 
 fn viewpoint(n: &Note) -> String {
-    let mut x = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VisualizationInfo Guid=\"{}-vp\">\n", esc(&n.guid));
+    let mut x = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VisualizationInfo Guid=\"{}\">\n", esc(&vp_guid(&n.guid)));
     if !n.guids.is_empty() {
         x += "  <Components>\n    <Selection>\n";
         for g in &n.guids {
@@ -315,16 +409,24 @@ fn viewpoint(n: &Note) -> String {
     x
 }
 
-fn write(path: &str, notes: &[Note]) -> Result<(), ApiErr> {
+fn write(path: &str, notes: &[Note], root: &Root) -> Result<(), ApiErr> {
     let mut files: Vec<(String, Vec<u8>)> = vec![(
         "bcf.version".into(),
         b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Version VersionId=\"2.1\"><DetailedVersion>2.1</DetailedVersion></Version>\n".to_vec(),
     )];
+    files.extend(root.iter().cloned());
     for n in notes {
-        files.push((format!("{}/markup.bcf", n.guid), markup(n).into_bytes()));
-        files.push((format!("{}/viewpoint.bcfv", n.guid), viewpoint(n).into_bytes()));
+        let dir = if n.dir.is_empty() { &n.guid } else { &n.dir };
+        match &n.kept {
+            Some(m) if n.changed => files.push((format!("{dir}/markup.bcf"), patched(m, n).into_bytes())),
+            Some(m) => files.push((format!("{dir}/markup.bcf"), m.clone().into_bytes())),
+            None => {
+                files.push((format!("{dir}/markup.bcf"), markup(n).into_bytes()));
+                files.push((format!("{dir}/viewpoint.bcfv"), viewpoint(n).into_bytes()));
+            }
+        }
         for (f, d) in &n.other {
-            files.push((format!("{}/{f}", n.guid), d.clone()));
+            files.push((format!("{dir}/{f}"), d.clone()));
         }
     }
     std::fs::write(path, zip_write(&files)).map_err(|e| err("io", format!("write {path}: {e}")))
@@ -352,7 +454,7 @@ fn strings(v: &Value, key: &str) -> Vec<String> {
 /// PNG (`add_note {snapshot: true}`), when the session can.
 pub fn op(model: &str, op: &str, v: &Value, shoot: Option<&dyn Fn(&Value) -> Option<Vec<u8>>>) -> Result<Value, ApiErr> {
     let path = bcf_path(model)?;
-    let mut notes = read(&path)?;
+    let (mut notes, root) = read(&path)?;
     match op {
         "notes" => {
             let want = v.get("status").and_then(|x| x.as_str());
@@ -386,7 +488,7 @@ pub fn op(model: &str, op: &str, v: &Value, shoot: Option<&dyn Fn(&Value) -> Opt
             }
             let out = note_json(&n);
             notes.push(n);
-            write(&path, &notes)?;
+            write(&path, &notes, &root)?;
             Ok(json!({"note": out, "total": notes.len(), "file": path}))
         }
         "resolve_note" | "delete_note" => {
@@ -397,9 +499,11 @@ pub fn op(model: &str, op: &str, v: &Value, shoot: Option<&dyn Fn(&Value) -> Opt
             } else {
                 notes[i].status = "resolved".into();
                 notes[i].modified = crate::edit::now_iso();
+                notes[i].modified_by = v.get("author").and_then(|x| x.as_str()).unwrap_or("SikkatuCAD").to_string();
+                notes[i].changed = true;
                 closed_add(model, g);
             }
-            write(&path, &notes)?;
+            write(&path, &notes, &root)?;
             Ok(json!({"guid": g, "done": op, "total": notes.len()}))
         }
         _ => Err(err("bad_args", format!("unknown op {op}"))),
@@ -409,7 +513,7 @@ pub fn op(model: &str, op: &str, v: &Value, shoot: Option<&dyn Fn(&Value) -> Opt
 /// `as_notes`: each finding of `model_check` or `mep_check` becomes a note looking at it.
 pub fn from_findings(model: &str, reply: &Value, check: &str) -> Result<usize, ApiErr> {
     let path = bcf_path(model)?;
-    let mut notes = read(&path)?;
+    let (mut notes, root) = read(&path)?;
     let mut added = 0;
     for f in reply["findings"].as_array().into_iter().flatten() {
         let code = f["code"].as_str().unwrap_or(check);
@@ -436,7 +540,7 @@ pub fn from_findings(model: &str, reply: &Value, check: &str) -> Result<usize, A
         added += 1;
     }
     if added > 0 {
-        write(&path, &notes)?;
+        write(&path, &notes, &root)?;
     }
     Ok(added)
 }
@@ -444,6 +548,49 @@ pub fn from_findings(model: &str, reply: &Value, check: &str) -> Result<usize, A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_topic_of_another_program_comes_back_as_it_was() {
+        let dir = std::env::temp_dir().join(format!("cb-notes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let model = dir.join("m.ifc").to_string_lossy().into_owned();
+        let t = "0f1e2d3c-4b5a-4968-8776-655443322110";
+        let markup = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Markup>\n  <Topic Guid=\"{t}\" TopicType=\"Issue\" TopicStatus=\"Active\">\n    <Title>Duct</Title>\n    <Labels>MEP</Labels>\n    <CreationDate>2026-01-02T03:04:05Z</CreationDate>\n    <CreationAuthor>a@b.c</CreationAuthor>\n    <ModifiedDate>2026-01-03T00:00:00Z</ModifiedDate>\n    <ModifiedAuthor>a@b.c</ModifiedAuthor>\n    <AssignedTo>c@d.e</AssignedTo>\n  </Topic>\n  <Comment Guid=\"1f1e2d3c-4b5a-4968-8776-655443322110\">\n    <Date>2026-01-02T03:05:00Z</Date>\n    <Author>c@d.e</Author>\n    <Comment>Moved it</Comment>\n    <ModifiedDate>2026-01-02T04:00:00Z</ModifiedDate>\n  </Comment>\n  <Viewpoints Guid=\"2f1e2d3c-4b5a-4968-8776-655443322110\">\n    <Viewpoint>vp1.bcfv</Viewpoint>\n  </Viewpoints>\n</Markup>\n"
+        );
+        let vp = b"<VisualizationInfo Guid=\"2f1e2d3c-4b5a-4968-8776-655443322110\"><Components><Visibility DefaultVisibility=\"false\"/></Components></VisualizationInfo>".to_vec();
+        let files = vec![
+            ("bcf.version".to_string(), b"<Version VersionId=\"2.1\"/>".to_vec()),
+            ("project.bcfp".to_string(), b"<ProjectExtension/>".to_vec()),
+            (format!("{t}/markup.bcf"), markup.clone().into_bytes()),
+            (format!("{t}/vp1.bcfv"), vp.clone()),
+        ];
+        let bcf = dir.join("m.bcf");
+        std::fs::write(&bcf, zip_write(&files)).unwrap();
+        let read_back = |name: &str| -> Option<Vec<u8>> {
+            zip_read(&std::fs::read(&bcf).unwrap()).unwrap().into_iter().find(|(n, _)| n == name).map(|(_, d)| d)
+        };
+        // a new note leaves the other topic untouched, byte for byte
+        let added = op(&model, "add_note", &json!({"text": "ours"}), None).unwrap();
+        assert_eq!(read_back(&format!("{t}/markup.bcf")).unwrap(), markup.as_bytes());
+        assert_eq!(read_back(&format!("{t}/vp1.bcfv")).unwrap(), vp);
+        assert_eq!(read_back("project.bcfp").unwrap(), b"<ProjectExtension/>");
+        let ours = added["note"]["guid"].as_str().unwrap().to_string();
+        let vx = String::from_utf8(read_back(&format!("{ours}/viewpoint.bcfv")).unwrap()).unwrap();
+        let vg = attr_of(&vx, "VisualizationInfo", "Guid").unwrap();
+        assert_ne!(vg, ours);
+        assert!(vg.len() == 36 && vg.chars().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { c == '-' } else { c.is_ascii_hexdigit() }), "{vg}");
+        // resolving it changes its status and last change only
+        op(&model, "resolve_note", &json!({"guid": t, "author": "me"}), None).unwrap();
+        let m = String::from_utf8(read_back(&format!("{t}/markup.bcf")).unwrap()).unwrap();
+        assert!(m.contains("TopicStatus=\"Closed\""), "{m}");
+        assert!(m.contains("    <CreationAuthor>a@b.c</CreationAuthor>\n    <ModifiedDate>"), "{m}");
+        assert!(m.contains("</ModifiedDate>\n    <ModifiedAuthor>me</ModifiedAuthor>\n    <AssignedTo>"), "{m}");
+        assert_eq!(m.matches("<ModifiedDate>").count(), 2, "the topic's and the comment's: {m}");
+        assert!(m.contains("<Labels>MEP</Labels>") && m.contains("<AssignedTo>c@d.e</AssignedTo>") && m.contains("<Comment>Moved it</Comment>"));
+        assert!(m.contains("<Viewpoint>vp1.bcfv</Viewpoint>"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_zip_reads_back() {

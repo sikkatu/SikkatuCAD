@@ -543,7 +543,9 @@ The target of `edit` must be an element the `scene` or `find` shows; another han
   whole plan); made again when it moves or is fitted, gone with it.
 * Sections: the cut of a wall of SikkatuCAD whose layers add up to its thickness shows its layers as bands in the
   colour of their kind of material (`view {section}`): structure grey, brick red, timber brown, insulation yellow,
-  membrane blue, air and ventilated gaps white, finishes light.
+  membrane blue, air and ventilated gaps white, finishes light. `section_bands` (read, no target) gives them for the
+  screen: per such wall `guid`, `normal` (world), `edges` and `rgb` — a point `p` of the cut is in layer `k` when
+  `edges[k] <= normal · p < edges[k + 1]`; the 3D viewer paints its live section with them.
 * `model_check` codes: `space_not_closed` (a free wall end 0.25–1.5 m short of another wall: the width in `msg`),
   `stair_headroom` (error), `stair_arrival_blocked` (error).
 * `build {payload, replace?}` (no target): the whole model in one request — `storeys`, `walls` (`id`), `openings`
@@ -557,7 +559,11 @@ The target of `edit` must be an element the `scene` or `find` shows; another han
   camera?: {position, direction, up, fov}, snapshot?}` (`snapshot: true`: a PNG of the note's view with its elements
   lit up, `snapshot.png` of the topic), `resolve_note {guid}`, `delete_note {guid}`; `model_check` and
   `mep_check` with `as_notes: true` turn findings into notes (`notes_added`). A model without a file has no notes
-  (`bad_args`). The passport of a save names the notes resolved in the session (`notes_closed`).
+  (`bad_args`). The passport of a save names the notes resolved in the session (`notes_closed`). A topic already in
+  the file — of another program or an earlier note — is written back as it was: comments, labels, assignments,
+  viewpoints, documents and the project files of the BCF stay; `resolve_note {guid, author?}` changes only its
+  `TopicStatus` (`Closed`), `ModifiedDate` and `ModifiedAuthor`. The files meet the BCF 2.1 schemas of buildingSMART
+  (`markup.xsd`, `visinfo.xsd`, `version.xsd`).
 
 ### Elements of any class, ports, systems, runs (stage C10)
 
