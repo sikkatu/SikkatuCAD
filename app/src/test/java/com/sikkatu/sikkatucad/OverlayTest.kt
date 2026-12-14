@@ -87,6 +87,26 @@ class OverlayTest {
     }
 
     @Test
+    fun aLabelIsWrittenBesideItsPointOfTheModelAndGoesWhenThePointIsBehind() {
+        val cam = camera()
+        val top = doubleArrayOf(0.5, -0.5, 2.5)
+        val out = OverlayProjector.project(listOf(OverlayItem.Label(top, "Z", OverlayStyle.AIM)), cam, 1000, 700)
+        assertEquals(1, out.tags.size)
+        val t = out.tags[0]
+        val p = cam.project(top[0], top[1], top[2], 1000, 700)!!
+        assertTrue(t.plain)
+        assertEquals("Z", t.text)
+        assertEquals(OverlayStyle.AIM, t.style)
+        assertEquals(p[0].toFloat(), t.x, 1e-3f)
+        assertEquals(p[1].toFloat(), t.y, 1e-3f)
+        // a window at the finger is no plain label
+        assertFalse(OverlayProjector.project(listOf(OverlayItem.Tag("1", 1f, 2f)), cam, 1000, 700).tags[0].plain)
+        val e = cam.eye()
+        val behind = OverlayProjector.project(listOf(OverlayItem.Label(doubleArrayOf(e[0] * 3.0, e[1] * 3.0, e[2] * 3.0), "Z", OverlayStyle.GUIDE)), cam, 1000, 700)
+        assertTrue(behind.isEmpty)
+    }
+
+    @Test
     fun nothingToDrawIsTheEmptyOverlay() {
         assertTrue(OverlayProjector.project(emptyList(), camera(), 1000, 700).isEmpty)
     }

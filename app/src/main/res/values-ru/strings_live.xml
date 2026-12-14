@@ -5,7 +5,7 @@
     <string name="tip_ed_dock">Инструменты «Правки» встают справа узкой полосой значков; долгое нажатие на значок говорит, что он делает, «Правка» показывает и прячет полосу</string>
     <string name="ed_undock">Панель с подписями</string>
     <string name="tip_ed_undock">Инструменты «Правки» возвращаются в боковую панель с подписями</string>
-    <string name="live_move_hint">Ведите одним пальцем или коснитесь места; X, Y, Z можно ввести. До «Применить» ничего не меняется.</string>
+    <string name="live_move_hint">Ведите одним пальцем (по полу или вверх и вниз) или коснитесь места; X, Y, Z можно ввести. До «Применить» ничего не меняется.</string>
     <string name="live_x">X, м</string>
     <string name="live_y">Y, м</string>
     <string name="live_z">Z, м</string>

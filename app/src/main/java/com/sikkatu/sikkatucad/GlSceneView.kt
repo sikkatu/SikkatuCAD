@@ -98,6 +98,21 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
          * of a run); false: it is a carry to that point, told through [onMoveBy].
          */
         fun onPlaneTap(x: Double, y: Double): Boolean = false
+
+        /**
+         * True: the finger carries the element up and down the vertical line through [centreXY] (the Z axis of the
+         * element) instead of along the plane; then [onLiftProgress] and [onLiftBy] are told, and a tap places nothing.
+         */
+        fun alongZ(): Boolean = false
+
+        /** The finger is down and the element is carried up or down by [dz] metres so far (see [alongZ]); 0: nothing. */
+        fun onLiftProgress(dz: Double) {}
+
+        /** Carry the element up or down by [dz] metres: the finger was lifted (see [alongZ]). */
+        fun onLiftBy(dz: Double) {}
+
+        /** Up and down cannot be told from the finger: the view looks (nearly) straight down the Z axis. */
+        fun onLiftBlocked() {}
     }
 
     private var mover: MoveListener? = null
@@ -542,6 +557,28 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
     }
 
+    /**
+     * The rise along the vertical line through ([ax], [ay]) between the pixel ([x0], [y0]) and the pixel ([x], [y]):
+     * the points of that line nearest to the two rays, found on the GL thread. Null when the view looks along the line.
+     */
+    private fun liftBetween(x0: Float, y0: Float, x: Float, y: Float, ax: Double, ay: Double, done: (Double?) -> Unit) {
+        val w = width
+        val h = height
+        queueEvent {
+            val cam = renderer.camera
+            val a = cam.heightOnVertical(x0, y0, w, h, ax, ay)
+            val b = cam.heightOnVertical(x, y, w, h, ax, ay)
+            val dz = if (a != null && b != null) b - a else null
+            main.post { done(dz) }
+        }
+    }
+
+    /** The finger is lifted or a second finger came: the carry so far is no more, along the plane and up and down. */
+    private fun carryReset(l: MoveListener) {
+        l.onMoveProgress(0.0, 0.0)
+        if (l.alongZ()) l.onLiftProgress(0.0)
+    }
+
     private fun carry(l: MoveListener, e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -555,7 +592,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 carryMulti = true
                 if (carryDragging) {
                     carryDragging = false
-                    l.onMoveProgress(0.0, 0.0)
+                    carryReset(l)
                 }
             }
 
@@ -563,8 +600,17 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 if (carryMulti || e.pointerCount > 1) return
                 if (!carryDragging && hypot(e.x - carryDownX, e.y - carryDownY) > touchSlop) carryDragging = true
                 if (carryDragging) {
-                    shiftBetween(carryDownX, carryDownY, e.x, e.y, l.planeZ()) { dx, dy ->
-                        if (mover === l && carryDragging) l.onMoveProgress(dx, dy)
+                    if (l.alongZ()) {
+                        val c = l.centreXY()
+                        liftBetween(carryDownX, carryDownY, e.x, e.y, c[0], c[1]) { dz ->
+                            if (mover === l && carryDragging) {
+                                if (dz != null) l.onLiftProgress(dz) else l.onLiftBlocked()
+                            }
+                        }
+                    } else {
+                        shiftBetween(carryDownX, carryDownY, e.x, e.y, l.planeZ()) { dx, dy ->
+                            if (mover === l && carryDragging) l.onMoveProgress(dx, dy)
+                        }
                     }
                 }
             }
@@ -572,8 +618,17 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             MotionEvent.ACTION_UP -> {
                 if (carryDragging && !carryMulti) {
                     carryDragging = false
-                    shiftBetween(carryDownX, carryDownY, e.x, e.y, l.planeZ()) { dx, dy ->
-                        if (mover === l) l.onMoveBy(dx, dy)
+                    if (l.alongZ()) {
+                        val c = l.centreXY()
+                        liftBetween(carryDownX, carryDownY, e.x, e.y, c[0], c[1]) { dz ->
+                            if (mover === l) {
+                                if (dz != null) l.onLiftBy(dz) else l.onLiftProgress(0.0)
+                            }
+                        }
+                    } else {
+                        shiftBetween(carryDownX, carryDownY, e.x, e.y, l.planeZ()) { dx, dy ->
+                            if (mover === l) l.onMoveBy(dx, dy)
+                        }
                     }
                 }
                 carryMulti = false
@@ -582,7 +637,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             MotionEvent.ACTION_CANCEL -> {
                 carryDragging = false
                 carryMulti = false
-                l.onMoveProgress(0.0, 0.0)
+                carryReset(l)
             }
         }
     }
@@ -602,6 +657,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     /** A tap while an element is carried: its middle goes to the tapped point of the plane. */
     private fun placeAt(l: MoveListener, x: Float, y: Float) {
+        if (l.alongZ()) return // up and down is carried with the finger: a tap has no place on the vertical line
         val z = l.planeZ()
         val c = l.centreXY()
         val w = width

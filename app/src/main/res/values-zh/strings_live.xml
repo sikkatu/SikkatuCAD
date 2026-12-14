@@ -5,7 +5,7 @@
     <string name="tip_ed_dock">“编辑”的工具以图标窄条显示在右侧；长按图标可查看其作用，“编辑”按钮显示或隐藏工具栏</string>
     <string name="ed_undock">带文字的面板</string>
     <string name="tip_ed_undock">“编辑”的工具回到带文字的侧面板</string>
-    <string name="live_move_hint">单指拖动或点击目标位置；也可输入 X、Y、Z。点击“应用”之前不会有任何更改。</string>
+    <string name="live_move_hint">单指拖动（沿地面或上下）或点击目标位置；也可输入 X、Y、Z。点击“应用”之前不会有任何更改。</string>
     <string name="live_x">X，米</string>
     <string name="live_y">Y，米</string>
     <string name="live_z">Z，米</string>

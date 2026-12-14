@@ -19,6 +19,9 @@ sealed class OverlayItem {
 
     /** A small window with [text] at a pixel of the view ([x], [y]: the finger; the window stands above it). */
     class Tag(val text: String, val x: Float, val y: Float) : OverlayItem()
+
+    /** A short word written beside a point of the model (the name of an axis at its end), in the colour of [style]. */
+    class Label(val at: DoubleArray, val text: String, val style: Int) : OverlayItem()
 }
 
 /** How an item looks; the view maps these to paints. */
@@ -42,7 +45,8 @@ object OverlayStyle {
 /** [xy]: pixel pairs; [dot]: one marker at the first pair. */
 class ScreenShape(val xy: FloatArray, val style: Int, val closed: Boolean, val fill: Boolean, val dot: Boolean)
 
-class ScreenTag(val text: String, val x: Float, val y: Float)
+/** [plain]: a word beside the point in the colour of [style] (a [OverlayItem.Label]), not a window above the finger. */
+class ScreenTag(val text: String, val x: Float, val y: Float, val plain: Boolean = false, val style: Int = OverlayStyle.MEASURE)
 
 class ScreenOverlay(val shapes: List<ScreenShape>, val tags: List<ScreenTag>) {
     val isEmpty: Boolean get() = shapes.isEmpty() && tags.isEmpty()
@@ -91,6 +95,10 @@ object OverlayProjector {
                     flush(true)
                 }
                 is OverlayItem.Tag -> tags.add(ScreenTag(item.text, item.x, item.y))
+                is OverlayItem.Label -> {
+                    val p = cam.project(item.at[0], item.at[1], item.at[2], widthPx, heightPx) ?: continue
+                    tags.add(ScreenTag(item.text, p[0].toFloat(), p[1].toFloat(), plain = true, style = item.style))
+                }
             }
         }
         return if (shapes.isEmpty() && tags.isEmpty()) ScreenOverlay.EMPTY else ScreenOverlay(shapes, tags)

@@ -110,8 +110,33 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
         stroke.pathEffect = null
     }
 
+    private val labelText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 15f * density
+        isFakeBoldText = true
+    }
+    private val labelHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 15f * density
+        isFakeBoldText = true
+        style = Paint.Style.STROKE
+        strokeWidth = 3f * density
+        color = 0xF0FFFFFF.toInt()
+    }
+
+    /** A word beside a point of the model (the "Z" at the end of the axis), with a light halo so it reads on any colour. */
+    private fun drawLabel(canvas: Canvas, t: ScreenTag) {
+        val x = t.x + 6f * density
+        val y = t.y - 4f * density
+        canvas.drawText(t.text, x, y, labelHalo)
+        labelText.color = colourOf(t.style)
+        canvas.drawText(t.text, x, y, labelText)
+    }
+
     /** The window stands above the finger (the finger would hide it below); at the top edge of the view it goes below. */
     private fun drawTag(canvas: Canvas, t: ScreenTag) {
+        if (t.plain) {
+            drawLabel(canvas, t)
+            return
+        }
         val pad = 6f * density
         val lines = t.text.split('\n')
         val w = (lines.maxOfOrNull { tagText.measureText(it) } ?: 0f) + 2 * pad

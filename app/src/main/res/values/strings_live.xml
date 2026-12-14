@@ -5,7 +5,7 @@
     <string name="tip_ed_dock">The tools of Edit stand on the right as a narrow strip of icons; a long press on one says what it does, Edit shows and hides the strip</string>
     <string name="ed_undock">Panel with labels</string>
     <string name="tip_ed_undock">The tools of Edit go back into the side panel, with their labels</string>
-    <string name="live_move_hint">Drag with one finger or tap the place; X, Y, Z can be typed. Nothing changes before Apply.</string>
+    <string name="live_move_hint">Drag with one finger (along the floor, or up and down) or tap the place; X, Y, Z can be typed. Nothing changes before Apply.</string>
     <string name="live_x">X, m</string>
     <string name="live_y">Y, m</string>
     <string name="live_z">Z, m</string>

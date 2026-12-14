@@ -181,7 +181,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 {"format": "sikkatucad-edit", "version": 1,
  "source": {"name": "model.ifc", "sha256": "…", "bytes": 1234567},
  "saved":  {"name": "model.edited.ifc", "sha256": "…", "bytes": 1240000, "at": "2026-12-08T12:34:56Z"},
- "app":    {"name": "SikkatuCAD", "version": "1.3.2"},
+ "app":    {"name": "SikkatuCAD", "version": "1.3.3"},
  "sessions": 1,
  "journal": [{"rev": 1, "session": 1, "action": "move", "target": "<GlobalId or handle>", "params": {"dx": 0, "dy": 0.6}, "at": "…"}]}
 ```

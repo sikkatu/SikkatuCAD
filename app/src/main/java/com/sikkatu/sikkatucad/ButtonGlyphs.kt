@@ -75,6 +75,9 @@ object ButtonGlyphs {
         // the 3D measuring bar: what one finger does
         R.string.m3_rotate to g(R.drawable.ic_rotate, R.string.tip_m3_rotate),
         R.string.m3_aim to g(R.drawable.ic_t_point, R.string.tip_m3_aim),
+        // the switch of a move or a copy in the 3D view: where the finger carries the ghost
+        R.string.live_axis_floor to g(R.drawable.ic_move, R.string.tip_live_axis_floor),
+        R.string.live_axis_z to g(R.drawable.ic_axis_z, R.string.tip_live_axis_z),
         R.string.s0198 to g(R.drawable.ic_pencil, R.string.tip_tools),
         // changing an object
         R.string.ed_apply to g(R.drawable.ic_check, R.string.tip_apply),
