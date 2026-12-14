@@ -7,6 +7,11 @@ Everything listed under a version is new since the version below it. The short t
 
 ### IFC models
 
+- **Back to the app by its icon in the taskbar**: the edits of the model that were not saved, the camera, the selection
+  and the highlight or isolation of elements are kept (they were kept only when coming back through the list of
+  recent apps). The viewer that the system closed hands its session to the one that comes back, whichever of the two
+  the system handles first. The highlight and isolation also come back when the screen is made anew.
+- **Files panel of the 3D view**: the same Save buttons as at the end of "Edit".
 - **Stairs by the step rule**: the going follows 2 x riser + going = 600–640 mm within the norms of the country, so a
   Russian storey of 3 m gets 16 risers of 187.5 mm and a going of 255 mm; the opening in the slab above is as long as
   the headroom of the norms needs.

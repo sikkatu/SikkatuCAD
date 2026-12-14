@@ -19,8 +19,11 @@ class ViewerMemoryTest {
         ViewerMemory.releaser = {}
     }
 
-    private fun parked(uri: String, session: Long = 7L) =
-        ViewerMemory.Parked(uri, session, "/cache/v.ifc", 3L, true, ViewerMemory.ViewState(null, "guid-1", 40))
+    private fun parked(uri: String, session: Long = 7L, filter: ViewFilter = ViewFilter()) =
+        ViewerMemory.Parked(uri, session, "/cache/v.ifc", 3L, true, ViewerMemory.ViewState(null, "guid-1", 40, filter))
+
+    private val a = "content://docs/1"
+    private val b = "content://docs/2"
 
     @Test
     fun nothingToBringBackByDefault() {
@@ -54,62 +57,137 @@ class ViewerMemoryTest {
     }
 
     @Test
-    fun aSessionParkedByTheSystemClosingTheViewerComesBackWithItsState() {
-        ViewerMemory.opened("content://docs/1", "house.ifc")
-        val p = parked("content://docs/1")
-        assertTrue(ViewerMemory.park(p))
-        assertNull(ViewerMemory.takeParked("content://docs/2")) // another file takes nothing
-        val back = ViewerMemory.takeParked("content://docs/1")
+    fun aViewerThatTheSystemClosedLeavesItsSessionForTheOneThatComesBack() {
+        ViewerMemory.opened(a, "house.ifc")
+        val old = ViewerMemory.newOwner()
+        val p = parked(a)
+        ViewerMemory.publish(old, p)
+        assertTrue(ViewerMemory.leave(a, old, 7L, keep = true)) // destroyed first: the session stays open
+        assertNull(ViewerMemory.claim(b, ViewerMemory.newOwner())) // another file takes nothing
+        val back = ViewerMemory.claim(a, ViewerMemory.newOwner())
         assertSame(p, back)
         assertEquals("guid-1", back!!.state.selectedGuid)
-        assertNull(ViewerMemory.takeParked("content://docs/1")) // taken once
     }
 
     @Test
-    fun aViewerTheUserLeftParksNothing() {
-        ViewerMemory.opened("content://docs/1", "house.ifc")
-        ViewerMemory.closedByUser()
-        assertFalse(ViewerMemory.park(parked("content://docs/1"))) // the caller closes the session itself
-        assertNull(ViewerMemory.takeParked("content://docs/1"))
+    fun theNewViewerMayStartBeforeTheOldOneIsDestroyed() {
+        // The order that the system does not promise: the new viewer asks first, the old one is destroyed afterwards.
+        ViewerMemory.opened(a, "house.ifc")
+        val old = ViewerMemory.newOwner()
+        val fresh = ViewerMemory.newOwner()
+        ViewerMemory.publish(old, parked(a))
+        val got = ViewerMemory.claim(a, fresh)
+        assertEquals(7L, got!!.session)
+        assertTrue("the old viewer must leave the session to its successor", ViewerMemory.leave(a, old, 7L, keep = true))
+        // the successor goes out of sight and is destroyed: now it is parked for the next one
+        ViewerMemory.publish(fresh, parked(a))
+        assertTrue(ViewerMemory.leave(a, fresh, 7L, keep = true))
+        assertEquals(7L, ViewerMemory.claim(a, ViewerMemory.newOwner())!!.session)
     }
 
     @Test
-    fun aViewerOfAnotherFileParksNothing() {
-        ViewerMemory.opened("content://docs/2", "b.ifc")
-        assertFalse(ViewerMemory.park(parked("content://docs/1")))
+    fun aLateWordOfTheOldViewerDoesNotUndoWhatTheNewOneHolds() {
+        ViewerMemory.opened(a, "house.ifc")
+        val old = ViewerMemory.newOwner()
+        val fresh = ViewerMemory.newOwner()
+        ViewerMemory.publish(old, parked(a))
+        ViewerMemory.claim(a, fresh)
+        ViewerMemory.publish(fresh, parked(a, filter = ViewFilter(highlight = listOf("w1"))))
+        ViewerMemory.publish(old, parked(a)) // the old viewer, late
+        val after = ViewerMemory.claim(a, ViewerMemory.newOwner())!!
+        assertEquals(listOf("w1"), after.state.filter.highlight)
     }
 
     @Test
-    fun onlyOneSessionIsParkedAtATime() {
-        ViewerMemory.opened("content://docs/1", "a.ifc")
-        assertTrue(ViewerMemory.park(parked("content://docs/1", 7L)))
-        assertFalse(ViewerMemory.park(parked("content://docs/1", 8L)))
-        assertEquals(7L, ViewerMemory.takeParked("content://docs/1")!!.session)
+    fun theHighlightComesBackWithTheView() {
+        ViewerMemory.opened(a, "house.ifc")
+        val o = ViewerMemory.newOwner()
+        ViewerMemory.publish(o, parked(a, filter = ViewFilter(highlight = listOf("w1", "w2"), isolate = listOf("w3"))))
+        ViewerMemory.leave(a, o, 7L, keep = true)
+        val f = ViewerMemory.claim(a, ViewerMemory.newOwner())!!.state.filter
+        assertEquals(listOf("w1", "w2"), f.highlight)
+        assertEquals(listOf("w3"), f.isolate)
+        assertFalse(f.isEmpty)
     }
 
     @Test
-    fun aParkedSessionNobodyTakesIsReleased() {
+    fun aViewerTheUserLeftKeepsNothing() {
+        ViewerMemory.opened(a, "house.ifc")
+        val o = ViewerMemory.newOwner()
+        ViewerMemory.publish(o, parked(a))
+        ViewerMemory.closedByUser() // "Back": the viewer closes its own session when it is destroyed
+        assertFalse(ViewerMemory.leave(a, o, 7L, keep = false))
+        assertNull(ViewerMemory.claim(a, ViewerMemory.newOwner()))
+    }
+
+    @Test
+    fun noOneIsComingWhenTheViewerIsLeftForAnotherFile() {
+        ViewerMemory.opened(a, "a.ifc")
+        val o = ViewerMemory.newOwner()
+        ViewerMemory.publish(o, parked(a))
+        ViewerMemory.opened(b, "b.ifc")
+        assertFalse(ViewerMemory.leave(a, o, 7L, keep = true))
+        assertNull(ViewerMemory.claim(a, ViewerMemory.newOwner()))
+    }
+
+    @Test
+    fun aViewerThatWasNotToldOfKeepsNothingEither() {
+        ViewerMemory.opened(a, "a.ifc")
+        val o = ViewerMemory.newOwner()
+        ViewerMemory.publish(o, parked(a))
+        assertFalse(ViewerMemory.leave(a, o, 99L, keep = true)) // another session: not this one to keep
+        ViewerMemory.opened(a, "a.ifc")
+        assertFalse(ViewerMemory.leave(a, o, 7L, keep = false)) // the user left: nobody is coming
+        assertNull(ViewerMemory.claim(a, ViewerMemory.newOwner()))
+    }
+
+    @Test
+    fun aViewerOfAnotherFileTellsNothing() {
+        ViewerMemory.opened(b, "b.ifc")
+        ViewerMemory.publish(ViewerMemory.newOwner(), parked(a))
+        assertNull(ViewerMemory.claim(a, ViewerMemory.newOwner()))
+    }
+
+    @Test
+    fun aSessionNobodyClaimsIsReleased() {
         val released = ArrayList<Long>()
         ViewerMemory.releaser = { released.add(it.session) }
-        ViewerMemory.opened("content://docs/1", "a.ifc")
-        ViewerMemory.park(parked("content://docs/1", 7L))
-        ViewerMemory.opened("content://docs/2", "b.ifc") // another file is opened: the parked one is let go
+        ViewerMemory.opened(a, "a.ifc")
+        val o = ViewerMemory.newOwner()
+        ViewerMemory.publish(o, parked(a, 7L))
+        ViewerMemory.leave(a, o, 7L, keep = true) // parked
+        ViewerMemory.opened(b, "b.ifc") // another file is opened: the parked one is let go
         assertEquals(listOf(7L), released)
-        assertNull(ViewerMemory.takeParked("content://docs/1"))
+        assertNull(ViewerMemory.claim(a, ViewerMemory.newOwner()))
 
-        ViewerMemory.park(parked("content://docs/2", 9L))
+        val o2 = ViewerMemory.newOwner()
+        ViewerMemory.publish(o2, parked(b, 9L))
+        ViewerMemory.leave(b, o2, 9L, keep = true)
         ViewerMemory.closedByUser() // the user opens a file on the main screen
         assertEquals(listOf(7L, 9L), released)
     }
 
     @Test
-    fun aParkedSessionOfTheSameFileSurvivesAnotherStart() {
+    fun aSessionThatAViewerStillOwnsIsNotReleasedFromUnderIt() {
         val released = ArrayList<Long>()
         ViewerMemory.releaser = { released.add(it.session) }
-        ViewerMemory.opened("content://docs/1", "a.ifc")
-        ViewerMemory.park(parked("content://docs/1", 7L))
-        ViewerMemory.opened("content://docs/1", "a.ifc") // the launcher start brings the same viewer back
+        ViewerMemory.opened(a, "a.ifc")
+        val o = ViewerMemory.newOwner()
+        ViewerMemory.publish(o, parked(a, 7L))
+        ViewerMemory.closedByUser() // the viewer is alive and closes its own session
         assertTrue(released.isEmpty())
-        assertEquals(7L, ViewerMemory.takeParked("content://docs/1")!!.session)
+    }
+
+    @Test
+    fun aRecordOfTheSameFileSurvivesAnotherStart() {
+        val released = ArrayList<Long>()
+        ViewerMemory.releaser = { released.add(it.session) }
+        ViewerMemory.opened(a, "a.ifc")
+        val o = ViewerMemory.newOwner()
+        ViewerMemory.publish(o, parked(a, 7L))
+        ViewerMemory.leave(a, o, 7L, keep = true)
+        ViewerMemory.opened(a, "a.ifc") // the launcher start brings the same viewer back
+        assertTrue(released.isEmpty())
+        assertEquals(7L, ViewerMemory.claim(a, ViewerMemory.newOwner())!!.session)
     }
 }
