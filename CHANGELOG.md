@@ -3,7 +3,7 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
-## Unreleased
+## 1.3.3
 
 ### IFC models
 
@@ -141,6 +141,9 @@ Everything listed under a version is new since the version below it. The short t
 - **The tools of Edit as a strip on the right**, if the person wants them at hand: "Strip on the right" in the Edit
   panel puts them in a narrow column of icons without labels (a long press shows what a button does); the Edit
   button shows and hides it, "Panel with labels" at its top brings the panel back. The choice is kept.
+
+- **The README in the app** describes the IFC tools as they are now (walls, rooms, stairs, runs, openings and
+  sleeves, palette, notes, checks, measuring, ghost and Z), in English, Russian and Chinese.
 
 ### Drawings
 

@@ -1,0 +1,6 @@
+• IFC: walls of material layers that join at corners; rooms, slabs, stairs by the norms, copy of a storey
+• Openings and sleeves for runs, table of openings, wall sheets for the factory (DXF)
+• Standard property sets edited in place; Check model; BCF notes
+• Move, copy, turn with a ghost and live numbers; lift with a finger along the Z axis
+• Measuring in 3D; live numbers at the finger in 2D too
+• Edits kept when coming back by the app icon; Save in Files

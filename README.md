@@ -15,7 +15,7 @@ Interface: English / Russian / Chinese.
 - **Open and view** construction drawings (facades, plans, sections), 2D and 3D;
 - **Select** an object by tap and see its properties (layer, colour, linetype, lineweight, geometry, and length,
   perimeter or area); any object, text, block, dimension and hatch included, is outlined;
-- **Edit**: move, rotate, scale, copy (also as a row of copies), mirror, explode, delete;
+- **Edit**: move (the object stays as a ghost where it goes, the shift is shown live and can be typed), rotate, scale, copy (also as a row of copies), mirror, explode, delete;
   change layer, colour, linetype and lineweight; edit text; edit coordinates, radius, angles and polyline vertices;
 - **Draw** (live: the shape is previewed under your finger before it is added): line, polyline, rectangle,
   polygon, circle (also by 2 or 3 points), arc (also by 3 points), ellipse, text, multiline text, point, dimension,
@@ -29,20 +29,32 @@ Interface: English / Russian / Chinese.
 - **Translate text labels** (TEXT / MTEXT / ATTRIB) between **any languages** (add any target languages in the panel):
   export texts to JSON → translate → import back into the drawing;
 - **Measurements**: distance, angle, area, with snapping to end points, midpoints, centres, nodes, intersections and the
-  nearest point (the kind is named on the screen); auto-dimensioning; PNG view export;
+  nearest point (the kind is named on the screen); a finger aims, a small window beside it shows the numbers live,
+  lifting the finger puts the point down; auto-dimensioning; PNG view export;
+- **Text in any script**: the text of drawings and models is shaped for every script the device has fonts for (Thai
+  and the scripts of Europe, the Caucasus and the Middle East are built in);
 - **Undo / redo** and **save** as DXF (reliable) or DWG (experimental).
 - **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
   the full README is readable in the app (EN / RU / ZH).
 
 ### IFC models
 
-- **Open and view in 3D** (OpenGL ES 3.0): orbit, pan and zoom, fit view ("All"), section by height, tap an element to see its properties;
+- **Open and view in 3D** (OpenGL ES 3.0): orbit, pan and zoom, fit view ("All"), section by height (walls show their layers in the colours of their materials), tap an element to see its properties; "Details" gives its numbers (length, area, volume, layers of a wall; area and volume of a room; the length of a run);
+- **New 3D model** from scratch, with storeys: it is a file in `Drawings/` and is saved after every change;
 - **Translate texts**: the names, descriptions and text properties of the elements go to a translation file and back (the same flow as for drawings), and a copy of the model is saved per language; **Settings** are in the bar of this screen too;
-- **Edit**: change attributes and properties, move, rotate, copy, delete, change the type (for example IfcWall → IfcWallStandardCase), assign to a storey;
-- **Doors, windows and openings**: slide along the wall, change the size of an opening, shift a wall across its axis together with its openings and fillings;
-- **Add**: storeys, walls, slabs, columns, beams, openings, doors and windows;
+- **Edit**: change attributes and properties right in the property panel (with the standard property sets and quantities of IFC2X3, IFC4 and IFC4X3 and their allowed values), move, rotate, copy, delete, change the type (for example IfcWall → IfcWallStandardCase), assign to a storey;
+- **Move, copy and turn with a ghost**: a translucent ghost shows where the element goes, and a card shows the numbers live and takes them typed; one finger carries the ghost along the floor or up and down its Z axis, which is drawn on the screen; nothing is written before "Apply";
+- **Walls**: walls join at their ends and sides with mitred corners; a wall is drawn on its middle line or on a face and is made of layers of materials in millimetres (ready wall types or your own); a wall can be split; walls joined to a moved wall follow it;
+- **Rooms, slabs and stairs**: rooms found from the walls, with number, name, area, perimeter and volume; slab, floor and ceiling by a room; copy of a storey; straight, L and U stairs by the norms of Thailand or Russia, with the opening in the slab above;
+- **Doors, windows and openings**: slide along the wall, change the size of an opening and the way a door opens, shift a wall across its axis together with its openings and fillings;
+- **Add**: storeys, walls, slabs, columns, beams, openings, doors, windows and elements of any IFC4 class; a **palette of ready elements** with pictures (equipment, pipes, ducts, sanitary, electric, furniture, wall types) and a palette of your own from a file; units hang on walls or under ceilings and move with them;
+- **Pipes, ducts and cable trays**: runs laid with taps, turning only by the bends the system really has, from the "+" at a free port or from a tee put into a pipe; systems, "Show network" and "Check networks";
+- **Openings and sleeves for runs**: openings are cut where runs pass walls and slabs and follow the run when it moves; sleeves for water, sewage and refrigerant lines; the table of openings (CSV); **wall sheets for the factory** (DXF) with the openings, sleeves, marks and dimensions;
+- **Check model**: crossing walls, short gaps, overlaps, runs without openings, the headroom of stairs, rooms that cannot be reached, a door blocked by furniture; a tap on a finding lights its elements up;
+- **Notes** (BCF 2.1) on an element, with a picture of the view, which other BIM programs read; markers over the elements of open notes;
 - **Highlight and isolate**: elements that another program asked to show are painted and the rest dimmed, or only they are kept; the button "Whole" returns the whole model;
 - **Measure in space**: distance (with the shift in X, Y and Z, the length in plan and the slope), angle and area; a finger aims at the model, a small window beside it shows the numbers, lifting the finger puts the point down;
+- **Tools at hand**: the tools of Edit can stand as a strip of icons on the right;
 - **Undo / redo** and **save** as IFC.
 
 ### Exchange with other programs
@@ -65,7 +77,8 @@ Interface: English / Russian / Chinese.
   an Intent or HTTP on `127.0.0.1`, with a token. There is no built-in MCP server: the API is plain JSON and
   is described in [docs/API.md](docs/API.md).
 - The same API covers exchange folders (`FOLDER/NAME`) with file hashes, the edit passport, `show` (open, select,
-  highlight, isolate) and operations that find and snap to points of a drawing (`pick_at`, `snap_at`, `measure_points`).
+  highlight, isolate) and operations that find and snap to points of a drawing (`pick_at`, `snap_at`, `measure_points`);
+  a model in short for an agent (`summary`), `model_check`, and a whole model built in one request.
 
 ```bash
 cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
