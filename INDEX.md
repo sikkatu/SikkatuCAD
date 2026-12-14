@@ -7,6 +7,7 @@
 | [build-apk/live-ghost-dock](build-apk/live-ghost-dock/SUMMARY.md) | Build APK | success | `49b762b` | 2026-12-12T20:19:49Z |
 | [build-apk/main](build-apk/main/SUMMARY.md) | Build APK | success | `9ef80f1` | 2026-12-14T06:16:48Z |
 | [build-apk/readme-samples](build-apk/readme-samples/SUMMARY.md) | Build APK | success | `601f299` | 2026-12-12T13:20:34Z |
+| [build-apk/release-1.3.3](build-apk/release-1.3.3/SUMMARY.md) | Build APK | success | `cdb10bc` | 2026-12-14T06:28:57Z |
 | [build-apk/t28](build-apk/t28/SUMMARY.md) | Build APK | success | `fc84dd6` | 2026-12-14T05:22:00Z |
 | [build-apk/tz3-c14](build-apk/tz3-c14/SUMMARY.md) | Build APK | success | `cd888b1` | 2026-12-13T13:04:30Z |
 | [build-apk/tz3-final](build-apk/tz3-final/SUMMARY.md) | Build APK | success | `48389a2` | 2026-12-13T18:18:18Z |
