@@ -9,6 +9,7 @@
 | [build-apk/readme-samples](build-apk/readme-samples/SUMMARY.md) | Build APK | success | `601f299` | 2026-12-12T13:20:34Z |
 | [build-apk/tz3-c14](build-apk/tz3-c14/SUMMARY.md) | Build APK | success | `cd888b1` | 2026-12-13T13:04:30Z |
 | [build-apk/tz3-final](build-apk/tz3-final/SUMMARY.md) | Build APK | success | `48389a2` | 2026-12-13T18:18:18Z |
+| [build-apk/tz3-last](build-apk/tz3-last/SUMMARY.md) | Build APK | success | `31d637d` | 2026-12-14T03:44:15Z |
 | [build-apk/tz3-more](build-apk/tz3-more/SUMMARY.md) | Build APK | success | `7a90c51` | 2026-12-13T21:10:31Z |
 | [build-apk/tz3-rest](build-apk/tz3-rest/SUMMARY.md) | Build APK | success | `049b131` | 2026-12-12T22:38:11Z |
 | [build-apk/tz4-ci-evidence-pins](build-apk/tz4-ci-evidence-pins/SUMMARY.md) | Build APK | success | `e0f5a7c` | 2026-12-12T09:39:55Z |
