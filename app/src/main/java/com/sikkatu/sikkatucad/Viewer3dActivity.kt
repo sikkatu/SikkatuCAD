@@ -2507,11 +2507,22 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
      * A move, a copy or a turn of the element [id] that is being set: nothing is written before "Apply". [origin] is
      * where the element stands (world metres, the origin of its placement, or the middle of its box), [middle] the
      * middle of its box (centre-relative, the plane a finger carries it on). [shift] is the shift so far (lifted
-     * fingers, typed numbers), [drag] the one of the finger that is down; [deg] and [pivot] (world) the turn.
+     * fingers, typed numbers), [drag] the one of the finger that is down; [deg] and [pivot] (world) the turn. [lo] and
+     * [hi] are the box of the element (centre-relative): the Z axis drawn through it reaches past its bottom and top.
+     * [alongZ]: the finger carries it up and down that axis instead of along the floor.
      */
-    private class Live(val kind: LiveKind, val guid: String, val id: Int, val origin: DoubleArray, val middle: DoubleArray) {
+    private class Live(
+        val kind: LiveKind,
+        val guid: String,
+        val id: Int,
+        val origin: DoubleArray,
+        val middle: DoubleArray,
+        val lo: FloatArray,
+        val hi: FloatArray,
+    ) {
         val shift = DoubleArray(3)
-        val drag = DoubleArray(2)
+        val drag = DoubleArray(3)
+        var alongZ = false
         var deg = 0.0
         val pivot = doubleArrayOf(origin[0], origin[1])
         var count = 1
@@ -2538,7 +2549,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         endLive()
         endLaying()
         hideEditPanel()
-        return Live(kind, guid, selectedId, origin, middle).also { live = it }
+        return Live(kind, guid, selectedId, origin, middle, e.lo, e.hi).also { live = it }
     }
 
     /**
@@ -2555,7 +2566,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 LivePanel.Field("y", getString(R.string.live_y), s.origin[1]),
                 LivePanel.Field("z", getString(R.string.live_z), s.origin[2]),
             ),
-            emptyList(), getString(R.string.ed_apply), getString(R.string.s0134), liveBottom(), liveEnd(),
+            axisSteps(s), getString(R.string.ed_apply), getString(R.string.s0134), liveBottom(), liveEnd(),
             onTyped = { key, v ->
                 val k = "xyz".indexOf(key)
                 if (v != null && k >= 0) {
@@ -2570,6 +2581,51 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         showLive(s)
     }
 
+    /**
+     * The switch of a move and a copy: the finger carries the ghost along the floor, or up and down the Z axis of the
+     * element (the axis is drawn all the while, lit when it is the way the finger carries).
+     */
+    private fun axisSteps(s: Live): List<LivePanel.Step> {
+        fun pick(up: Boolean) {
+            if (live !== s || s.alongZ == up) return
+            s.alongZ = up
+            s.drag.fill(0.0)
+            livePanel?.setSteps(axisSteps(s))
+            showLive(s)
+        }
+        return listOf(
+            LivePanel.Step(getString(R.string.live_axis_floor), R.string.live_axis_floor, if (s.alongZ) CadUi.Look.NORMAL else CadUi.Look.PRIMARY) { pick(false) },
+            LivePanel.Step(getString(R.string.live_axis_z), R.string.live_axis_z, if (s.alongZ) CadUi.Look.PRIMARY else CadUi.Look.NORMAL) { pick(true) },
+        )
+    }
+
+    /**
+     * What is drawn over the model while a move, copy or turn is set: the Z axis through the middle of the element where
+     * it would stand (from under its bottom to over its top, with a "Z" at the end; lit while the finger carries along
+     * it) and the way from where it stands; for a turn, the vertical line it turns about.
+     */
+    private fun liveGuides(s: Live, tx: Double, ty: Double, tz: Double): List<OverlayItem> {
+        val c = loaded?.mesh?.centre ?: return emptyList()
+        val items = ArrayList<OverlayItem>()
+        val height = maxOf((s.hi[2] - s.lo[2]).toDouble(), 1.0)
+        if (s.kind == LiveKind.TURN) {
+            val px = s.pivot[0] + s.drag[0] - c[0]
+            val py = s.pivot[1] + s.drag[1] - c[1]
+            items.add(OverlayItem.Poly(listOf(doubleArrayOf(px, py, s.lo[2] - 0.5 * height), doubleArrayOf(px, py, s.hi[2] + 0.5 * height)), OverlayStyle.GUIDE))
+            return items
+        }
+        val cx = s.middle[0] + tx
+        val cy = s.middle[1] + ty
+        val top = s.hi[2] + tz + 0.5 * height
+        val style = if (s.alongZ) OverlayStyle.AIM else OverlayStyle.GUIDE
+        items.add(OverlayItem.Poly(listOf(doubleArrayOf(cx, cy, s.lo[2] + tz - 0.5 * height), doubleArrayOf(cx, cy, top)), style))
+        items.add(OverlayItem.Label(doubleArrayOf(cx, cy, top), "Z", style))
+        if (tx != 0.0 || ty != 0.0 || tz != 0.0) {
+            items.add(OverlayItem.Poly(listOf(s.middle.copyOf(), doubleArrayOf(cx, cy, s.middle[2] + tz)), OverlayStyle.GUIDE))
+        }
+        return items
+    }
+
     /** "Copy": the same ghost as a move, one per copy; the shift and the number of copies can be typed. */
     private fun startCopy(guid: String) {
         val s = newLive(LiveKind.COPY, guid) ?: return askClone(guid)
@@ -2582,7 +2638,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 LivePanel.Field("dz", getString(R.string.ifc_f_dz), 0.0),
                 LivePanel.Field("count", getString(R.string.live_count), 1.0, decimals = 0),
             ),
-            emptyList(), getString(R.string.ed_apply), getString(R.string.s0134), liveBottom(), liveEnd(),
+            axisSteps(s), getString(R.string.ed_apply), getString(R.string.s0134), liveBottom(), liveEnd(),
             onTyped = { key, v ->
                 when (key) {
                     "count" -> v?.let { s.count = it.toInt().coerceIn(1, 500) }
@@ -2662,6 +2718,27 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 showLive(s)
             }
 
+            override fun alongZ(): Boolean = s.alongZ && s.kind != LiveKind.TURN
+
+            override fun onLiftProgress(dz: Double) {
+                if (live !== s) return
+                livePanel?.stopTyping()
+                s.drag[2] = dz
+                showLive(s)
+            }
+
+            override fun onLiftBy(dz: Double) {
+                if (live !== s) return
+                livePanel?.stopTyping()
+                s.drag[2] = 0.0
+                s.shift[2] += dz
+                showLive(s)
+            }
+
+            override fun onLiftBlocked() {
+                if (live === s) showBanner(getString(R.string.live_z_from_side))
+            }
+
             override fun onMoveBy(dx: Double, dy: Double) {
                 if (live !== s) return
                 livePanel?.stopTyping()
@@ -2688,8 +2765,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val c = l.mesh.centre
         val tx = s.shift[0] + s.drag[0]
         val ty = s.shift[1] + s.drag[1]
-        val tz = s.shift[2]
+        val tz = s.shift[2] + s.drag[2]
         fun m(v: Double) = LivePanel.format(v, 3)
+        binding.glView.setOverlay(liveGuides(s, tx, ty, tz))
         when (s.kind) {
             LiveKind.MOVE -> {
                 p.setValue("x", s.origin[0] + tx)
@@ -2739,9 +2817,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     /** Ends a move, copy or turn that is being set, writing nothing: the ghost and the card go. */
     private fun endLive() {
+        val had = live != null
         live = null
         binding.glView.stopMove()
         binding.glView.setGhost(null)
+        if (had) binding.glView.setOverlay(emptyList()) // the Z axis and the way; a measurement draws its own again
         livePanel?.hide()
         binding.bannerText.visibility = View.GONE
     }

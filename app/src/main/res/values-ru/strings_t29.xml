@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_axis_floor">По полу</string>
+    <string name="tip_live_axis_floor">Палец несёт элемент по полу</string>
+    <string name="live_axis_z">Вверх и вниз</string>
+    <string name="tip_live_axis_z">Палец несёт элемент вверх и вниз по его оси Z</string>
+    <string name="live_z_from_side">Поверните вид сбоку: строго сверху подъём не виден</string>
+</resources>

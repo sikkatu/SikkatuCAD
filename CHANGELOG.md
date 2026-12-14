@@ -115,6 +115,11 @@ Everything listed under a version is new since the version below it. The short t
   segment cut it in two and put a tee there (or "Numbers": the distance from the start of the segment). A new run
   starts from the tee's free port ("Start from the selected element" with the tee selected).
 
+- **Up and down with a finger**: the card of a move or a copy has "Along the floor" and "Up and down"; with the
+  second, one finger carries the ghost up and down the Z axis of the element. The axis (a dashed line through the
+  middle of the element, from under its bottom to over its top, with a "Z" at its end) is drawn from the start of the
+  move, lit while the finger carries along it, together with the way from where the element stands; a turn shows the
+  vertical line it turns about. Seen from straight above, up and down cannot be told: the app asks to turn the view.
 - **Move, copy and turn with a ghost and live numbers**: while an element is moved, copied or turned, a translucent
   ghost in the accent colour shows where it goes (through walls too), before anything is written. A card at the
   bottom shows the numbers live and takes them typed: for a move X, Y, Z of where the element will stand and the

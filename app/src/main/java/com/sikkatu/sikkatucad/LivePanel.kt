@@ -27,13 +27,21 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
     /** A number of the card: [key] for the callbacks, its caption, the value it starts with, how it is written. */
     class Field(val key: String, val label: String, val initial: Double, val decimals: Int = 3)
 
-    /** A small button under the numbers (a step of a turn). */
-    class Step(val label: String, val onClick: () -> Unit)
+    /**
+     * A small button under the numbers (a step of a turn, the switch between carrying along the floor and up and down).
+     * [glyph]: the string resource of the label, for its icon and tooltip ([ButtonGlyphs]); [look]: lit when it is on.
+     */
+    class Step(val label: String, val glyph: Int? = null, val look: CadUi.Look = CadUi.Look.NORMAL, val onClick: () -> Unit)
 
     private var card: LinearLayout? = null
     private val boxes = LinkedHashMap<String, EditText>()
     private val formats = HashMap<String, Int>()
     private var info: TextView? = null
+    private var buttons: FlowLayout? = null
+    private var cancel: (() -> Unit)? = null
+    private var apply: (() -> Unit)? = null
+    private var cancelText = ""
+    private var applyText = ""
     /** True while the card writes a number itself: a box changed by a finger is no typing. */
     private var writing = false
 
@@ -126,9 +134,12 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
         }
         root.addView(info)
         val buttons = FlowLayout(c)
-        for (s in steps) buttons.addView(CadUi.pill(c, s.label, CadUi.Look.NORMAL, null, s.onClick))
-        buttons.addView(CadUi.pill(c, cancelLabel, CadUi.Look.DANGER, ButtonGlyphs.of(R.string.s0134)) { onCancel() })
-        buttons.addView(CadUi.pill(c, applyLabel, CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.ed_apply)) { onApply() })
+        this.buttons = buttons
+        cancel = onCancel
+        apply = onApply
+        cancelText = cancelLabel
+        applyText = applyLabel
+        fillButtons(c, steps)
         root.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = CadUi.dp(c, 8)
         })
@@ -139,6 +150,20 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
         lp.rightMargin = endMarginPx / 2 // centred in the room the strip leaves
         host.addView(root, lp)
         card = root
+    }
+
+    private fun fillButtons(c: Context, steps: List<Step>) {
+        val row = buttons ?: return
+        row.removeAllViews()
+        for (s in steps) row.addView(CadUi.pill(c, s.label, s.look, s.glyph?.let { ButtonGlyphs.of(it) }, s.onClick))
+        row.addView(CadUi.pill(c, cancelText, CadUi.Look.DANGER, ButtonGlyphs.of(R.string.s0134)) { cancel?.invoke() })
+        row.addView(CadUi.pill(c, applyText, CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.ed_apply)) { apply?.invoke() })
+    }
+
+    /** New buttons under the numbers (a switch that was touched shows its new state); the numbers stay as they are. */
+    fun setSteps(steps: List<Step>) {
+        if (card == null) return
+        fillButtons(CadUi.dialogContext(context), steps)
     }
 
     /** Writes [value] into the box [key] without counting it as typing (a finger carries the element). */
@@ -178,6 +203,9 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
         card = null
         boxes.clear()
         info = null
+        buttons = null
+        cancel = null
+        apply = null
     }
 
     companion object {

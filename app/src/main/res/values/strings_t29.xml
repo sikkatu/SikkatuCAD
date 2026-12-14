@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_axis_floor">Along the floor</string>
+    <string name="tip_live_axis_floor">The finger carries the element along the floor</string>
+    <string name="live_axis_z">Up and down</string>
+    <string name="tip_live_axis_z">The finger carries the element up and down its Z axis</string>
+    <string name="live_z_from_side">Turn the view to the side: from straight above, up and down cannot be told</string>
+</resources>

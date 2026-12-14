@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_axis_floor">沿地面</string>
+    <string name="tip_live_axis_floor">手指沿地面移动构件</string>
+    <string name="live_axis_z">上下</string>
+    <string name="tip_live_axis_z">手指沿构件的 Z 轴上下移动构件</string>
+    <string name="live_z_from_side">请把视图转到侧面：从正上方无法看出上下移动</string>
+</resources>
