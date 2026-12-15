@@ -74,15 +74,19 @@ data class DxfArc(
     override val dash: List<Double>? = null
 ) : DxfEntity
 data class DxfText(
+    /** С22: the left end of the baseline of this row, the alignment of the file already applied by the core. */
     val position: Point2,
     val text: String,
+    /** The height of a capital, in drawing units. */
     val height: Double,
     override val layer: String?,
     val rotationDegrees: Double = 0.0,
     val dxfType: String = "TEXT",
     override val handle: String? = null,
     override val guid: String? = null,
-    override val color: Int? = null
+    override val color: Int? = null,
+    /** С22: the width the core laid the row out with (`w` of the scene); null when the row is left on its baseline. */
+    val width: Double? = null
 ) : DxfEntity
 /** 3D point (scene coordinate, WCS, spec 5.3). */
 data class Point3(val x: Double, val y: Double, val z: Double)

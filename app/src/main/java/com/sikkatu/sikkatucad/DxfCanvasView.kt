@@ -31,6 +31,8 @@ private const val MAX_ZOOM = 100f
 
 /** Live drawing: a finger this near (dp) to a placed point takes it, a finger that goes this far (dp) is dragging. */
 private const val GRAB_DP = 28f
+/** С25/С26: how much of an object that steps back is still seen (of 255). */
+private const val FAINT_ALPHA = 70
 private const val SLOP_DP = 10f
 
 class DxfCanvasView @JvmOverloads constructor(
@@ -326,6 +328,15 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        val t0 = System.nanoTime()
+        try {
+            drawAll(canvas)
+        } finally {
+            frameTimes.since(t0)
+        }
+    }
+
+    private fun drawAll(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
         val doc = document
@@ -340,106 +351,25 @@ class DxfCanvasView @JvmOverloads constructor(
         drawGrid(canvas, cell, viewBounds, baseScale)
         scaleCorner?.update(cell)
         drawSelectionHalo(canvas, viewBounds, baseScale)
-        doc.entities.forEach { entity ->
-            if (isLayerHidden(entity.layer)) {
-                return@forEach
-            }
-            when (entity) {
-                is DxfLine -> {
-                    val a = mapPoint(entity.start, viewBounds, baseScale)
-                    val b = mapPoint(entity.end, viewBounds, baseScale)
-                        canvas.drawLine(a.first, a.second, b.first, b.second, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
-                }
-
-                is DxfPolyline -> {
-                    drawPolylineEntity(canvas, entity, viewBounds, baseScale)
-                }
-
-                is DxfCircle -> {
-                    val center = mapPoint(entity.center, viewBounds, baseScale)
-                    canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
-                }
-
-                is DxfArc -> {
-                    val sweep = normalizeSweep(entity.startAngle, entity.endAngle)
-                    val center = mapPoint(entity.center, viewBounds, baseScale)
-                    val radius = (entity.radius * baseScale * zoom).toFloat()
-                    val rect = RectF(
-                        center.first - radius,
-                        center.second - radius,
-                        center.first + radius,
-                        center.second + radius
-                    )
-                    val screenStart = cadAngleToCanvasAngle(entity.startAngle)
-                    val screenSweep = cadSweepToCanvasSweep(sweep)
-                    canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
-                }
-
-                is DxfText -> {
-                    val p = mapPoint(entity.position, viewBounds, baseScale)
-                    val size = if (isPdfTextEntity(doc, entity)) {
-                        max(10f, (entity.height * baseScale * zoom * 0.22f).toFloat())
-                    } else {
-                        max(18f, (entity.height * baseScale * zoom * 0.45f).toFloat())
-                    }
-                    textPaint.textSize = size
-                    textPaint.color = EntityColors.display(entity.color) ?: textColorForLayer(entity.layer)
-                    drawOrientedText(canvas, entity, p.first, p.second)
-                }
-                // Spec 5.3.5: DxfPoint — 6px cross; DxfFace — XY polygon,
-                // layer color with alpha when filled, outline minus the
-                // invisible edges otherwise.
-                is DxfPoint -> {
-                    val (cx, cy) = mapPoint(Point2(entity.position.x, entity.position.y), viewBounds, baseScale)
-                    val paint = paintForLayer(entity.layer)
-                    canvas.drawLine(cx - 3f, cy, cx + 3f, cy, paint)
-                    canvas.drawLine(cx, cy - 3f, cx, cy + 3f, paint)
-                }
-                is DxfFill -> {
-                    // One path for all loops: even-odd leaves holes and islands as the file says.
-                    val path = android.graphics.Path().apply { fillType = android.graphics.Path.FillType.EVEN_ODD }
-                    for (loop in entity.loops) {
-                        val first = mapPoint(loop.first(), viewBounds, baseScale)
-                        path.moveTo(first.first, first.second)
-                        for (i in 1 until loop.size) {
-                            val q = mapPoint(loop[i], viewBounds, baseScale)
-                            path.lineTo(q.first, q.second)
-                        }
-                        path.close()
-                    }
-                    val fillPaint = android.graphics.Paint(paintForLayer(entity.layer)).apply {
-                        alpha = (alpha * 0.5f).toInt().coerceIn(0, 255)
-                        style = android.graphics.Paint.Style.FILL
-                    }
-                    canvas.drawPath(path, fillPaint)
-                }
-                is DxfFace -> {
-                    val paint = paintForLayer(entity.layer)
-                    if (entity.points.isEmpty()) return@forEach
-                    val mapped = entity.points.map { mapPoint(Point2(it.x, it.y), viewBounds, baseScale) }
-                    val path = android.graphics.Path().apply {
-                        moveTo(mapped.first().first, mapped.first().second)
-                        for (i in 1 until mapped.size) lineTo(mapped[i].first, mapped[i].second)
-                        close()
-                    }
-                    if (entity.filled) {
-                        val fillPaint = android.graphics.Paint(paint).apply {
-                            alpha = (alpha * 0.5f).toInt().coerceIn(0, 255)
-                            style = android.graphics.Paint.Style.FILL
-                        }
-                        canvas.drawPath(path, fillPaint)
-                    } else {
-                        val edgeCount = entity.points.size.coerceAtMost(4)
-                        for (edge in 0 until edgeCount) {
-                            if ((entity.invisibleMask shr edge) and 1 == 1) continue
-                            val a = mapped[edge]
-                            val b = mapped[(edge + 1) % mapped.size]
-                            canvas.drawLine(a.first, a.second, b.first, b.second, paint)
-                        }
-                    }
-                }
-            }
+        val marks = emphasis
+        val faintOf = faintLayer
+        val faint = { e: DxfEntity -> faintOf?.invoke(e.layer) == true || (marks != null && !marks.isolate && !marks.has(e)) }
+        val shown = { e: DxfEntity -> !isLayerHidden(e.layer) && (marks == null || !marks.isolate || marks.has(e)) }
+        // С25/С26: what steps back (the other storeys of a sketch, the rest when something is highlighted) is drawn
+        // first, through one translucent layer
+        if (faintOf != null || (marks != null && !marks.isolate)) {
+            val saved = canvas.saveLayerAlpha(null, FAINT_ALPHA)
+            doc.entities.forEach { if (shown(it) && faint(it)) drawEntity(canvas, it, viewBounds, baseScale) }
+            canvas.restoreToCount(saved)
         }
+        // what is highlighted gets a halo under it
+        if (marks != null && marks.handles.isNotEmpty()) {
+            haloPass = true
+            doc.entities.forEach { if (!isLayerHidden(it.layer) && marks.has(it)) drawEntity(canvas, it, viewBounds, baseScale) }
+            haloPass = false
+        }
+        doc.entities.forEach { if (shown(it) && !faint(it)) drawEntity(canvas, it, viewBounds, baseScale) }
+        drawNotes(canvas, viewBounds, baseScale)
         drawSelectionOverlay(canvas, viewBounds, baseScale)
         drawSnapOverlay(canvas, viewBounds, baseScale)
         drawDimensionOverlay(canvas, viewBounds, baseScale)
@@ -448,12 +378,243 @@ class DxfCanvasView @JvmOverloads constructor(
         drawMoveGhost(canvas, viewBounds, baseScale)
     }
 
-    private fun isPdfTextEntity(document: DxfDocument, entity: DxfText): Boolean {
-        return document.metadata["source_type"] == "pdf" ||
-            entity.layer.orEmpty().uppercase().startsWith("PDF_TEXT")
+    /** One entity of the drawing, in its own colour, weight and pattern (or the halo colour in [haloPass]). */
+    private fun drawEntity(canvas: Canvas, entity: DxfEntity, viewBounds: RectBounds, baseScale: Double) {
+        when (entity) {
+            is DxfLine -> {
+                val a = mapPoint(entity.start, viewBounds, baseScale)
+                val b = mapPoint(entity.end, viewBounds, baseScale)
+                    canvas.drawLine(a.first, a.second, b.first, b.second, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
+            }
+
+            is DxfPolyline -> {
+                drawPolylineEntity(canvas, entity, viewBounds, baseScale)
+            }
+
+            is DxfCircle -> {
+                val center = mapPoint(entity.center, viewBounds, baseScale)
+                canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
+            }
+
+            is DxfArc -> {
+                val sweep = normalizeSweep(entity.startAngle, entity.endAngle)
+                val center = mapPoint(entity.center, viewBounds, baseScale)
+                val radius = (entity.radius * baseScale * zoom).toFloat()
+                val rect = RectF(
+                    center.first - radius,
+                    center.second - radius,
+                    center.first + radius,
+                    center.second + radius
+                )
+                val screenStart = cadAngleToCanvasAngle(entity.startAngle)
+                val screenSweep = cadSweepToCanvasSweep(sweep)
+                canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
+            }
+
+            is DxfText -> {
+                textPaint.color = EntityColors.display(entity.color) ?: textColorForLayer(entity.layer)
+                drawDrawingText(canvas, entity, viewBounds, baseScale)
+            }
+            // Spec 5.3.5: DxfPoint — 6px cross; DxfFace — XY polygon,
+            // layer color with alpha when filled, outline minus the
+            // invisible edges otherwise.
+            is DxfPoint -> {
+                val (cx, cy) = mapPoint(Point2(entity.position.x, entity.position.y), viewBounds, baseScale)
+                val paint = paintForLayer(entity.layer)
+                canvas.drawLine(cx - 3f, cy, cx + 3f, cy, paint)
+                canvas.drawLine(cx, cy - 3f, cx, cy + 3f, paint)
+            }
+            is DxfFill -> {
+                // One path for all loops: even-odd leaves holes and islands as the file says.
+                val path = android.graphics.Path().apply { fillType = android.graphics.Path.FillType.EVEN_ODD }
+                for (loop in entity.loops) {
+                    val first = mapPoint(loop.first(), viewBounds, baseScale)
+                    path.moveTo(first.first, first.second)
+                    for (i in 1 until loop.size) {
+                        val q = mapPoint(loop[i], viewBounds, baseScale)
+                        path.lineTo(q.first, q.second)
+                    }
+                    path.close()
+                }
+                val fillPaint = android.graphics.Paint(paintForLayer(entity.layer)).apply {
+                    alpha = (alpha * 0.5f).toInt().coerceIn(0, 255)
+                    style = android.graphics.Paint.Style.FILL
+                }
+                canvas.drawPath(path, fillPaint)
+            }
+            is DxfFace -> {
+                val paint = paintForLayer(entity.layer)
+                if (entity.points.isEmpty()) return
+                val mapped = entity.points.map { mapPoint(Point2(it.x, it.y), viewBounds, baseScale) }
+                val path = android.graphics.Path().apply {
+                    moveTo(mapped.first().first, mapped.first().second)
+                    for (i in 1 until mapped.size) lineTo(mapped[i].first, mapped[i].second)
+                    close()
+                }
+                if (entity.filled) {
+                    val fillPaint = android.graphics.Paint(paint).apply {
+                        alpha = (alpha * 0.5f).toInt().coerceIn(0, 255)
+                        style = android.graphics.Paint.Style.FILL
+                    }
+                    canvas.drawPath(path, fillPaint)
+                } else {
+                    val edgeCount = entity.points.size.coerceAtMost(4)
+                    for (edge in 0 until edgeCount) {
+                        if ((entity.invisibleMask shr edge) and 1 == 1) continue
+                        val a = mapped[edge]
+                        val b = mapped[(edge + 1) % mapped.size]
+                        canvas.drawLine(a.first, a.second, b.first, b.second, paint)
+                    }
+                }
+            }
+        }
     }
 
+    /**
+     * С26: the objects shown on purpose (a request `show` of an outside program, a finding of the sketch): their handles
+     * or GUIDs. [isolate]: only they are drawn; otherwise the rest steps back.
+     */
+    data class Emphasis(val handles: Set<String>, val isolate: Boolean) {
+        fun has(e: DxfEntity): Boolean {
+            val h = e.handle
+            val g = e.guid
+            return (h != null && (h in handles || h.substringBefore('/') in handles)) || (g != null && g in handles)
+        }
+    }
+
+    /** What is highlighted or isolated now; null: everything as it is. */
+    var emphasis: Emphasis? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** С25: layers whose objects step back (the other storeys of a house sketch); null: none. */
+    var faintLayer: ((String?) -> Boolean)? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** С25: numbers written over the drawing (the areas of a sketch), in drawing units; they are not part of the file. */
+    var notes: List<HouseSketch.Note> = emptyList()
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** The pass that draws the halo of highlighted objects: every line in the halo paint. */
+    private var haloPass = false
+
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 10f
+        strokeCap = Paint.Cap.ROUND
+        color = Color.argb(150, 0xff, 0xc1, 0x07)
+    }
+
+    private val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#ffd54f")
+        textSize = 26f
+        textAlign = Paint.Align.CENTER
+    }
+
+    private fun drawNotes(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
+        if (notes.isEmpty()) return
+        val back = Paint(dimensionTextBgPaint)
+        for (n in notes) {
+            val (x, y) = mapPoint(n.at, bounds, baseScale)
+            if (x < -200 || y < -50 || x > width + 200 || y > height + 50) continue
+            val w = notePaint.measureText(n.text)
+            canvas.drawRoundRect(RectF(x - w / 2 - 8f, y - 24f, x + w / 2 + 8f, y + 8f), 10f, 10f, back)
+            canvas.drawText(n.text, x, y, notePaint)
+        }
+    }
+
+    /** Capitals of the screen's font over its em, measured once (С22: a row's capitals are as high as the file says). */
+    private val capRatio: Double by lazy {
+        val probe = Paint(textPaint).apply { textSize = 200f; textScaleX = 1f }
+        val r = android.graphics.Rect()
+        probe.getTextBounds("H", 0, 1, r)
+        (r.height() / 200.0).takeIf { it > 0.3 && it < 1.0 } ?: DrawingText.DEFAULT_CAP_RATIO
+    }
+
+    /**
+     * One row of a drawing's text (С22). The core gives the left end of its baseline with the alignment of the file
+     * applied, the height of a capital and, when the place depended on it, its width: the capitals are drawn as high as
+     * the file says at any zoom and the row is stretched to the core's width, so it sits where the file puts it.
+     * Capitals under 3 px are a thin frame; under a pixel, nothing.
+     */
+    private fun drawDrawingText(canvas: Canvas, entity: DxfText, bounds: RectBounds, baseScale: Double) {
+        if (entity.text.isEmpty()) return
+        val k = baseScale * zoom
+        val capPx = entity.height * k
+        val look = DrawingText.look(capPx)
+        if (look == DrawingText.Look.NONE) return
+        val p = mapPoint(entity.position, bounds, baseScale)
+        canvas.save()
+        if (abs(entity.rotationDegrees) >= 0.01) canvas.rotate((-entity.rotationDegrees).toFloat(), p.first, p.second)
+        if (look == DrawingText.Look.FRAME) {
+            val w = (DrawingText.frameWidth(entity.text, entity.height, entity.width) * k).toFloat()
+            val framePaint = Paint(textPaint).apply { style = Paint.Style.STROKE; strokeWidth = 1f; alpha = 140 }
+            canvas.drawRect(p.first, p.second - capPx.toFloat(), p.first + w, p.second, framePaint)
+        } else {
+            textPaint.textSize = DrawingText.textSize(capPx, capRatio)
+            textPaint.textScaleX = 1f
+            val own = textPaint.measureText(entity.text).toDouble()
+            textPaint.textScaleX = DrawingText.scaleX(entity.width?.times(k), own)
+            canvas.drawText(entity.text, p.first, p.second, textPaint)
+            textPaint.textScaleX = 1f
+        }
+        canvas.restore()
+    }
+
+    /** С28: how long each touch, each snap (the core included) and each frame of the canvas took. */
+    val touchTimes = Timings()
+    val snapTimes = Timings()
+    val frameTimes = Timings()
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        val t0 = System.nanoTime()
+        try {
+            return handleTouch(event)
+        } finally {
+            touchTimes.since(t0)
+        }
+    }
+
+    /**
+     * С28: the sheet goes round in a small circle for [ms] milliseconds, one frame after another: the times of the
+     * frames (drawing the whole sheet) are the frame numbers of the drawing. [done] gets them on the UI thread.
+     */
+    fun runBenchmark(ms: Long, done: (Timings) -> Unit) {
+        val times = Timings()
+        val start = System.nanoTime()
+        val (x0, y0) = panX to panY
+        var last = 0L
+        val step = object : Runnable {
+            override fun run() {
+                val now = System.nanoTime()
+                if (last != 0L) times.add((now - last) / 1e6)
+                last = now
+                val t = (now - start) / 1e9
+                if (t * 1000 >= ms) {
+                    panX = x0
+                    panY = y0
+                    invalidate()
+                    done(times)
+                    return
+                }
+                panX = x0 + (40.0 * kotlin.math.cos(t * 3.0)).toFloat()
+                panY = y0 + (40.0 * kotlin.math.sin(t * 3.0)).toFloat()
+                invalidate()
+                postOnAnimation(this)
+            }
+        }
+        postOnAnimation(step)
+    }
+
+    private fun handleTouch(event: MotionEvent): Boolean {
         drawTool?.let { return handleDrawTouch(it, event) }
         moveListener?.let { return handleMoveTouch(it, event) }
         if (measureMode != MeasureMode.NONE) return handleMeasureTouch(event)
@@ -695,6 +856,9 @@ class DxfCanvasView @JvmOverloads constructor(
         }
     }
 
+    /** How many drawing units [px] screen pixels are at the current zoom. */
+    fun pxToModelUnits(px: Float): Double = pxToModel(px)
+
     private fun pxToModel(px: Float): Double {
         val doc = document ?: return px.toDouble()
         return px / (baseScale(activeBounds(doc)) * zoom)
@@ -829,7 +993,8 @@ class DxfCanvasView @JvmOverloads constructor(
 
                 is DrawTool.Prim.Text -> {
                     val m = mapPoint(prim.at, bounds, baseScale)
-                    textPaint.textSize = max(18f, (prim.height * baseScale * zoom * 0.45f).toFloat())
+                    // the text being placed: as high as it will be, but readable while it is tiny
+                    textPaint.textSize = max(14f, DrawingText.textSize(prim.height * baseScale * zoom, capRatio))
                     textPaint.color = toolRingPaint.color
                     canvas.save()
                     canvas.rotate((-prim.rotation).toFloat(), m.first, m.second)
@@ -1011,28 +1176,14 @@ class DxfCanvasView @JvmOverloads constructor(
                 canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
             }
             is DxfText -> {
-                val p = mapPoint(entity.position, bounds, baseScale)
-                val size = max(18f, (entity.height * baseScale * zoom * 0.45f).toFloat())
-                textPaint.textSize = size
                 textPaint.color = EntityColors.display(entity.color) ?: textColorForLayer(entity.layer)
-                drawOrientedText(canvas, entity, p.first, p.second)
+                drawDrawingText(canvas, entity, bounds, baseScale)
             }
             // Spec 5.3.5: DxfPoint/DxfFace render only in onDraw; this is the
             // legacy preview path.
             else -> Unit
         }
     }
-    private fun drawOrientedText(canvas: Canvas, entity: DxfText, x: Float, y: Float) {
-        if (abs(entity.rotationDegrees) < 0.1) {
-            canvas.drawText(entity.text, x, y, textPaint)
-            return
-        }
-        canvas.save()
-        canvas.rotate((-entity.rotationDegrees).toFloat(), x, y)
-        canvas.drawText(entity.text, x, y, textPaint)
-        canvas.restore()
-    }
-
     private fun normalizeSweep(start: Double, end: Double): Double {
         var sweep = end - start
         if (sweep < 0) {
@@ -1270,6 +1421,7 @@ class DxfCanvasView @JvmOverloads constructor(
      * something of its own.
      */
     private fun paintFor(entity: DxfEntity, weight: Int, geomWidth: Double, pxPerUnit: Double): Paint {
+        if (haloPass) return haloPaint
         val base = paintFor(entity.layer, weight, geomWidth, pxPerUnit)
         val shown = EntityColors.display(entity.color)
         val dash = dashEffect(entity.dash, pxPerUnit)
@@ -1642,6 +1794,15 @@ class DxfCanvasView @JvmOverloads constructor(
 
     /** Where the core draws a point to (`snap_at`); a point that nothing is near stays where it is. */
     private fun snapMeasurementPoint(rawPoint: Point2): SnapPreview {
+        val t0 = System.nanoTime()
+        try {
+            return snapMeasurementPointTimed(rawPoint)
+        } finally {
+            snapTimes.since(t0)
+        }
+    }
+
+    private fun snapMeasurementPointTimed(rawPoint: Point2): SnapPreview {
         val free = SnapPreview(rawPoint, context.getString(R.string.s0017))
         val ed = core ?: return free
         val hit = ed.snapAt(rawPoint.x, rawPoint.y, selectionTolerance() * 1.25).getOrNull()?.optJSONObject("snap") ?: return free

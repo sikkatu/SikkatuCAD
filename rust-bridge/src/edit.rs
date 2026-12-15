@@ -869,10 +869,12 @@ const CAD_ACTIONS: &[&str] = &[
     "set_layer_props",
     "delete_layer",
     "make_block",
+    // С25: a part of the house sketch (sketch.rs)
+    "sketch_add",
 ];
 
 /// Actions that name no entity: they create one, or work on the layer table, or name many entities themselves.
-const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block"];
+const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block", "sketch_add"];
 
 fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
     let action = e
@@ -911,6 +913,15 @@ fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
                 for (k, v) in info {
                     t.info.insert(k, v);
                 }
+            }
+            "sketch_add" => {
+                let (made, gone, info) = crate::sketch::op_add(doc, &p)?;
+                t.info = info;
+                if let Some(h) = made.first() {
+                    t.info.insert("h".into(), json!(h));
+                }
+                t.created = made;
+                t.deleted = gone;
             }
             "add_layer" => t.info = crate::draw_ops::add_layer(doc, &p)?,
             "set_layer_props" => t.info = crate::draw_ops::set_layer_props(doc, &p)?,

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_axis_floor">Sobre el piso</string>
+    <string name="tip_live_axis_floor">El dedo lleva el elemento sobre el piso</string>
+    <string name="live_axis_z">Arriba y abajo</string>
+    <string name="tip_live_axis_z">El dedo lleva el elemento hacia arriba y abajo por su eje Z</string>
+    <string name="live_z_from_side">Gira la vista de lado: desde arriba no se distingue arriba de abajo</string>
+</resources>

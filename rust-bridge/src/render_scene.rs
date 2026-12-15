@@ -37,6 +37,9 @@ pub struct Draw {
     pub lw: u16,
     /// C14.2: the layers of a wall, seen where a section cuts it: bands between planes square to `normal` (world).
     pub bands: Option<Bands>,
+    /// С24: the linetype of the lines of a drawing (positive dash, negative gap, zero dot), in drawing units, scaled
+    /// by LTSCALE and the entity's own scale: the raster dashes `segs` by it as the screen does. `None`: solid.
+    pub dash: Option<std::sync::Arc<[f64]>>,
 }
 
 /// The layers of a wall as bands of colour on its cut face: a point `p` of the cut is in band `k` when
@@ -136,6 +139,7 @@ impl Draw {
             bbox: BBox::EMPTY,
             lw: 0,
             bands: None,
+            dash: None,
         };
         let mut bb = BBox::EMPTY;
         let used: Vec<bool> = {
@@ -317,11 +321,11 @@ impl RenderScene {
                     }
                     (meta, vec![], pos, t)
                 }
-                Prim::Text { p, s, h, rot, meta } => {
+                Prim::Text { p, s, h, rot, w, meta } => {
                     if text_budget == 0 {
                         continue;
                     }
-                    let (pos, idx) = text_mesh(*p, s, *h, *rot, origin);
+                    let (pos, idx) = text_mesh(*p, s, *h, *rot, *w, origin);
                     text_budget = text_budget.saturating_sub(idx.len() / 3);
                     (meta, vec![], pos, idx)
                 }
@@ -366,6 +370,10 @@ fn push_cad_draw(draws: &mut Vec<Draw>, infos: &mut Vec<Info>, basis: [V3; 3], o
     let (r, g, b) = if lum > 215.0 { (40.0, 40.0, 40.0) } else { (r, g, b) };
     let mut draw = Draw::new(Some([r / 255.0, g / 255.0, b / 255.0, 1.0]), false, basis, origin, pos, idx, segs);
     draw.lw = meta.lw.max(0) as u16;
+    // С24: the pattern of a dashed line goes with its segments (a hatch's pattern lines are already its dashes)
+    if !meta.lt.is_empty() && meta.ty != "HATCH" && !draw.segs.is_empty() {
+        draw.dash = Some(std::sync::Arc::from(meta.lt.as_slice()));
+    }
     draws.push(draw);
     infos.push(Info {
         guid: meta.g.clone().unwrap_or_else(|| meta.h.clone()),
@@ -407,9 +415,10 @@ fn prim_points(p: &Prim, f: &mut dyn FnMut(V3)) {
             f([c[0] + r, c[1] + r, c[2]]);
         }
         Prim::Point { p, .. } => f(*p),
-        Prim::Text { p, s, h, rot, .. } => {
-            // the box of the text, by its real width
-            let (w, hh) = (crate::font::text_width(s.lines().next().unwrap_or(""), *h), *h * (1.0 + 1.6 * s.lines().count().saturating_sub(1) as f64));
+        Prim::Text { p, s, h, rot, w, .. } => {
+            // the box of the text, by its real width (the width it was laid out with, when the scene has it)
+            let w = w.filter(|w| w.is_finite() && *w > 0.0).unwrap_or_else(|| crate::font::text_width(s.lines().next().unwrap_or(""), *h));
+            let (w, hh) = (w, *h * (1.0 + LINE_STEP * s.lines().count().saturating_sub(1) as f64));
             let (sn, cs) = rot.to_radians().sin_cos();
             for (u, v) in [(0.0, 0.0), (w, -hh + *h), (w, *h), (0.0, *h)] {
                 f([p[0] + u * cs - v * sn, p[1] + u * sn + v * cs, p[2]]);
@@ -428,11 +437,12 @@ fn prim_points(p: &Prim, f: &mut dyn FnMut(V3)) {
 /// Triangles drawn for all notes of one drawing.
 const TEXT_TRIANGLES: usize = 600_000;
 /// The distance between the baselines of two lines, in capital heights.
-pub const LINE_STEP: f64 = 1.6;
+pub use crate::font::LINE_STEP;
 
 /// The letters of a text as triangles (x, y, z relative to `origin`, flat) and indices. `p` is the left end of
-/// the baseline of the first line; further lines go down; `rot` is in degrees.
-fn text_mesh(p: [f64; 3], s: &str, h: f64, rot: f64, origin: V3) -> (Vec<f32>, Vec<u32>) {
+/// the baseline of the first line; further lines go down; `rot` is in degrees. `w`: the width of the row as the scene
+/// laid it out (С22: a width factor, a fitted text): the letters are stretched along the row to it.
+fn text_mesh(p: [f64; 3], s: &str, h: f64, rot: f64, w: Option<f64>, origin: V3) -> (Vec<f32>, Vec<u32>) {
     let mut pos: Vec<f32> = Vec::new();
     let mut idx: Vec<u32> = Vec::new();
     if !(h.is_finite() && h > 0.0) || !p.iter().all(|v| v.is_finite()) {
@@ -442,10 +452,18 @@ fn text_mesh(p: [f64; 3], s: &str, h: f64, rot: f64, origin: V3) -> (Vec<f32>, V
     for (n, line) in s.lines().take(200).enumerate() {
         let line: String = line.chars().take(1000).collect();
         let (v, t) = crate::font::text_triangles(&line, h);
+        // a one-row text with a width of its own is stretched to it (the width factor of a TEXT, "fit")
+        let sx = match w {
+            Some(w) if n == 0 && w.is_finite() && w > 0.0 => {
+                let natural = crate::font::text_width(&line, h);
+                if natural > 1e-12 { w / natural } else { 1.0 }
+            }
+            _ => 1.0,
+        };
         let dy = -(n as f64) * LINE_STEP * h;
         let base = (pos.len() / 3) as u32;
         for q in &v {
-            let (u, w) = (q[0], q[1] + dy);
+            let (u, w) = (q[0] * sx, q[1] + dy);
             pos.extend_from_slice(&[
                 (p[0] + u * cs - w * sn - origin[0] as f64) as f32,
                 (p[1] + u * sn + w * cs - origin[1] as f64) as f32,

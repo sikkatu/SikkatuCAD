@@ -196,6 +196,45 @@ fn session_cap_drops_the_oldest_auto_session_but_never_an_opened_one() {
     data_of(json!({"op": "open", "file": "plain.dxf"}));
 }
 
+/// С23 (S-DXF finding 10): requests that name files from many threads at once never lose their session. The file
+/// is opened (or found) and the op runs under one hold of the session table, so another request cannot drop the session
+/// in between; before, 8 threads on 8 files gave about 5 `no_session` answers in 320 calls.
+#[test]
+fn many_threads_on_more_files_than_the_cap_never_lose_their_session() {
+    let _g = setup();
+    let dir = DIR.get().unwrap();
+    const FILES: usize = 8;
+    const CALLS: usize = 40;
+    assert!(FILES > MAX_API_SESSIONS);
+    for k in 0..FILES {
+        std::fs::copy(data("dxf_features/dimension-linear.dxf"), dir.join(format!("busy-{k}.dxf"))).unwrap();
+    }
+    let threads: Vec<_> = (0..FILES)
+        .map(|k| {
+            std::thread::spawn(move || {
+                let mut bad = Vec::new();
+                for n in 0..CALLS {
+                    // every thread goes round all the files, so every call may open one and push another out
+                    let f = format!("busy-{}.dxf", (k + n) % FILES);
+                    let req = json!({"op": "info", "file": f}).to_string();
+                    let (status, body) = call(&req, false);
+                    if status != 200 {
+                        bad.push(body);
+                    }
+                }
+                bad
+            })
+        })
+        .collect();
+    let bad: Vec<String> = threads.into_iter().flat_map(|t| t.join().unwrap()).collect();
+    assert!(bad.is_empty(), "{} of {} calls failed, e.g. {}", bad.len(), FILES * CALLS, bad[0]);
+    let open = data_of(json!({"op": "sessions"}))["sessions"].as_array().unwrap().len();
+    assert!(open <= MAX_API_SESSIONS, "the cap still holds: {open}");
+    for k in 0..FILES {
+        let _ = std::fs::remove_file(dir.join(format!("busy-{k}.dxf")));
+    }
+}
+
 #[test]
 fn drawings_have_info_bbox_and_units() {
     let _g = setup();

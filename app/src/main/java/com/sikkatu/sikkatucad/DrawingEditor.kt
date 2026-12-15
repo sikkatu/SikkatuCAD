@@ -104,6 +104,12 @@ class DrawingEditor(val session: Long) {
     fun makeBlock(name: String, handles: List<String>): Result<JSONObject> =
         editLayerTable("make_block", JSONObject().put("name", name).put("handles", JSONArray(handles)))
 
+    /** С25: one part of the house sketch, one step of the history (`edit` `sketch_add`; see [HouseSketch.params]). */
+    fun sketchAdd(params: JSONObject): Result<JSONObject> = editLayerTable("sketch_add", params)
+
+    /** С25: what the house sketch holds, its numbers and its findings (`sketch`). */
+    fun sketch(): Result<JSONObject> = request("sketch")
+
     fun undo(): Result<JSONObject> = request("undo")
 
     fun redo(): Result<JSONObject> = request("redo")
@@ -136,10 +142,15 @@ class DrawingEditor(val session: Long) {
             diskChanged = optBoolean("disk_changed", false),
         )
 
-        /** A drawing from nothing (`new_dxf`); returns the session. The caller owns it and closes it. */
-        fun newDrawing(units: String = "mm"): Result<Long> = runCatching {
+        /**
+         * A drawing from nothing (`new_dxf`); returns the session. The caller owns it and closes it. [template]
+         * `house_sketch` makes the house sketch for Sikkatu (С25).
+         */
+        fun newDrawing(units: String = "mm", template: String? = null): Result<Long> = runCatching {
+            val req = JSONObject().put("op", "new_dxf").put("units", units)
+            template?.let { req.put("template", it) }
             // the reply of the global entry is `200 {json}`, not JSON: see ApiReply
-            ApiReply.session(CadBridge.api(JSONObject().put("op", "new_dxf").put("units", units).toString(), false))
+            ApiReply.session(CadBridge.api(req.toString(), false))
         }
 
         /**

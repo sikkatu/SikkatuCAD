@@ -534,6 +534,8 @@ fn room_word(lang: &str) -> &'static str {
     match lang {
         "ru" => "Помещение",
         "zh" => "房间",
+        // С31: the Spanish of Mexico
+        "es" => "Espacio",
         _ => "Room",
     }
 }

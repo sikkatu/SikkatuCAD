@@ -413,6 +413,8 @@ fn build(ty: &str, g: &Value) -> Result<EntityType, ApiErr> {
                 let mut m = MText::with_value(s, at);
                 m.height = h;
                 m.rotation = rot;
+                // no width unless one is asked for: the library's default (10) would make every program wrap the note
+                m.rectangle_width = 0.0;
                 if let Some(w) = num(g, "width")? {
                     if w <= 0.0 {
                         return Err(bad("\"width\" must be greater than zero"));
@@ -523,17 +525,19 @@ fn leader_note(g: &Value) -> Option<&str> {
 }
 
 /// Where the note of a leader stands: at the far end of the path, on the side the path is heading to. The note is
-/// attached by its middle left, so a note on the left of the path starts one text width before the end.
+/// attached by its middle left (or its middle right on the left of the path), so every program puts it there whatever
+/// its font.
 fn leader_note_entity(l: &Leader, text: &str) -> MText {
     let n = l.vertices.len();
     let (last, prev) = (l.vertices[n - 1], l.vertices[n - 2]);
     let h = l.text_height;
     let gap = h * 0.4;
-    let longest = text.lines().map(|s| s.chars().count()).max().unwrap_or(1) as f64;
-    let x = if last.x >= prev.x { last.x + gap } else { last.x - gap - longest * h * 0.6 };
+    let right = last.x >= prev.x;
+    let x = if right { last.x + gap } else { last.x - gap };
     let mut m = MText::with_value(text, Vector3::new(x, last.y, last.z));
     m.height = h;
-    m.attachment_point = AttachmentPoint::MiddleLeft;
+    m.rectangle_width = 0.0;
+    m.attachment_point = if right { AttachmentPoint::MiddleLeft } else { AttachmentPoint::MiddleRight };
     m
 }
 
@@ -1055,9 +1059,10 @@ fn flat_dist(x: f64, y: f64, p: &[f64], closed: bool, tol: f64, chunks: &[[f64; 
     best
 }
 
-/// The four corners of a text's box: the width is estimated (0.6 of the height per character).
-fn text_corners(p: &[f64; 3], s: &str, h: f64, rot: f64) -> [(f64, f64); 4] {
-    let w = (s.chars().count().max(1) as f64) * h * 0.6;
+/// The four corners of a text's box: the width the row was laid out with when the scene has it (С22), else
+/// estimated (0.6 of the height per character).
+fn text_corners(p: &[f64; 3], s: &str, h: f64, rot: f64, w: Option<f64>) -> [(f64, f64); 4] {
+    let w = w.filter(|w| w.is_finite() && *w > 0.0).unwrap_or_else(|| (s.chars().count().max(1) as f64) * h * 0.6);
     let (sn, cs) = rot.to_radians().sin_cos();
     let local = |u: f64, v: f64| (p[0] + u * cs - v * sn, p[1] + u * sn + v * cs);
     [local(0.0, 0.0), local(w, 0.0), local(w, h), local(0.0, h)]
@@ -1079,7 +1084,7 @@ pub(crate) fn prim_bbox(prim: &Prim) -> [f64; 4] {
         }
         Prim::Poly { p, .. } | Prim::Face { p, .. } => p.chunks_exact(3).for_each(|c| grow(&mut b, c[0], c[1])),
         Prim::Circle { c, r, .. } | Prim::Arc { c, r, .. } => b = [c[0] - r, c[1] - r, c[0] + r, c[1] + r],
-        Prim::Text { p, s, h, rot, .. } => text_corners(p, s, *h, *rot).iter().for_each(|q| grow(&mut b, q.0, q.1)),
+        Prim::Text { p, s, h, rot, w, .. } => text_corners(p, s, *h, *rot, *w).iter().for_each(|q| grow(&mut b, q.0, q.1)),
         Prim::Point { p, .. } => b = [p[0], p[1], p[0], p[1]],
         Prim::Fill { loops, .. } => loops.iter().flat_map(|l| l.chunks_exact(3)).for_each(|c| grow(&mut b, c[0], c[1])),
     }
@@ -1103,8 +1108,8 @@ fn prim_dist(prim: &Prim, x: f64, y: f64, tol: f64, chunks: &[[f64; 4]]) -> f64 
                 ((x - e0.0).hypot(y - e0.1)).min((x - e1.0).hypot(y - e1.1))
             }
         }
-        Prim::Text { p, s, h, rot, .. } => {
-            let corners = text_corners(p, s, *h, *rot);
+        Prim::Text { p, s, h, rot, w, .. } => {
+            let corners = text_corners(p, s, *h, *rot, *w);
             if inside(x, y, &corners) {
                 0.0
             } else {
@@ -1169,8 +1174,8 @@ fn push_shapes(prim: &Prim, out: &mut Vec<Value>, budget: &mut usize) -> bool {
         }
         Prim::Poly { p, closed, .. } => poly(flat(p), *closed, out),
         Prim::Face { p, .. } => poly(flat(p), true, out),
-        Prim::Text { p, s, h, rot, .. } => {
-            poly(text_corners(p, s, *h, *rot).iter().flat_map(|q| [q.0, q.1]).collect(), true, out)
+        Prim::Text { p, s, h, rot, w, .. } => {
+            poly(text_corners(p, s, *h, *rot, *w).iter().flat_map(|q| [q.0, q.1]).collect(), true, out)
         }
         Prim::Circle { c, r, .. } => {
             if *budget < 1 {
@@ -1342,6 +1347,12 @@ pub(crate) fn new_document(v: &Value) -> Result<CadDocument, ApiErr> {
         other => return Err(bad(format!("units: mm, cm, m, km, in, ft or unitless, not {other}"))),
     };
     doc.header.insertion_units = code;
+    match v.get("template").and_then(|x| x.as_str()) {
+        None | Some("") => {}
+        // С25: the house sketch for Sikkatu (always millimetres)
+        Some("house_sketch") => crate::sketch::make(&mut doc)?,
+        Some(other) => return Err(bad(format!("template: house_sketch, not {other}"))),
+    }
     Ok(doc)
 }
 

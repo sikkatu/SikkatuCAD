@@ -709,8 +709,10 @@ fn pick_at_text() {
     let m = add(s, "MTEXT", "0", json!({"at":[300,100],"height":10,"width":80,"text":"Two\\Plines"}));
     let h = pick(s, 305.0, 5.0, 0.5);
     assert_eq!((h.len(), h[0]["h"].as_str(), h[0]["ty"].as_str()), (1, Some(t.as_str()), Some("TEXT")), "{h:?}");
-    let h = pick(s, 305.0, 105.0, 0.5);
+    // an MTEXT hangs from its point (attached by its top left): its first row is under it (С22)
+    let h = pick(s, 305.0, 95.0, 0.5);
     assert_eq!(h[0]["h"].as_str(), Some(m.as_str()), "{h:?}");
+    assert!(pick(s, 305.0, 105.0, 0.5).is_empty(), "nothing above the point of the MTEXT");
     assert_eq!(h[0]["ty"].as_str(), Some("MTEXT"));
     // the box of the answer is what the app highlights
     assert!(h[0]["bbox"].as_array().is_some_and(|b| b.len() == 4), "{h:?}");
@@ -1294,6 +1296,27 @@ fn status_tells_when_the_file_under_the_session_changed() {
     assert_eq!(st["disk_changed"], json!(false), "{st}");
     assert_eq!(st["source_sha256"], first, "{st}");
     close(s);
+
+    // С26: a model under an open session gives the same signal as a drawing (the 3D viewer watches it the same way)
+    let model = d.join("watched.ifc");
+    std::fs::copy(d.join("fzk.ifc"), &model).unwrap();
+    let first = sha(&model);
+    let m = open("watched.ifc");
+    let st = ok(json!({"op":"status","session":m}));
+    assert_eq!((st["format"].as_str(), st["disk_changed"].as_bool()), (Some("ifc"), Some(false)), "{st}");
+    assert_eq!(st["source_sha256"], json!(first), "{st}");
+    // a new release of the outside program is written over it: one more line, a newer time
+    let mut bytes = std::fs::read(&model).unwrap();
+    bytes.extend_from_slice(b"\n");
+    std::fs::write(&model, &bytes).unwrap();
+    let f = std::fs::OpenOptions::new().write(true).open(&model).unwrap();
+    f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(120)).unwrap();
+    drop(f);
+    let st = ok(json!({"op":"status","session":m}));
+    assert_eq!(st["disk_changed"], json!(true), "{st}");
+    assert_eq!(st["source_sha256"], json!(first), "the session still holds what it read: {st}");
+    assert_ne!(sha(&model), first, "the file is another one: the viewer offers the new version");
+    close(m);
 
     // a drawing made from nothing has no file
     let n = new_doc();

@@ -11,7 +11,6 @@ use acadrust::types::Vector3;
 
 use super::scene::{LayerInfo, Meta, Prim, Scene, DEFAULT_LINE_WEIGHT};
 use super::scene::{cross, normalize};
-use super::scene_build::plain_text;
 use super::scene_src::{EmitCtx, SrcMeta};
 
 /// Handle of a whole spec: DXF code 5 uppercase hex without 0x prefix.
@@ -343,25 +342,16 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_co
                 meta,
             }])
         }
+        // С22: the rows of a text where the file puts them (alignment, attachment, wrapping), one primitive per row
         EntityType::Text(text) => {
-            let p = to_wcs(text.insertion_point, text.normal);
-            Some(vec![Prim::Text {
-                p: [p.x, p.y, p.z],
-                s: plain_text(&text.value),
-                h: text.height,
-                rot: dir_angle_wcs(text.rotation.to_degrees(), text.normal),
-                meta,
-            }])
+            let lay = crate::text_layout::text(text);
+            let z = text.insertion_point.z;
+            Some(text_prims(lay, z, text.normal, meta))
         }
         EntityType::MText(mtext) => {
-            let p = to_wcs(mtext.insertion_point, mtext.normal);
-            Some(vec![Prim::Text {
-                p: [p.x, p.y, p.z],
-                s: plain_text(&mtext.value),
-                h: mtext.height,
-                rot: dir_angle_wcs(mtext.rotation.to_degrees(), mtext.normal),
-                meta,
-            }])
+            let lay = crate::text_layout::mtext(mtext);
+            let z = mtext.insertion_point.z;
+            Some(text_prims(lay, z, mtext.normal, meta))
         }
         EntityType::Solid(solid) => {
             let corners = Solid::boundary_corners(solid);
@@ -412,6 +402,28 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_co
         _ => None,
     }
 }
+/// The rows of a laid-out text as primitives in WCS. Empty rows draw nothing and are left out; a text with no letters
+/// at all stays one empty primitive at its first row, so it can still be picked and its count stays.
+fn text_prims(lay: crate::text_layout::Layout, z: f64, normal: Vector3, meta: Meta) -> Vec<Prim> {
+    let rot = dir_angle_wcs(lay.rot, normal);
+    let mut out: Vec<Prim> = Vec::with_capacity(lay.lines.len());
+    let first = lay.lines.first().cloned();
+    for l in lay.lines {
+        if l.s.trim().is_empty() {
+            continue;
+        }
+        let p = to_wcs(Vector3::new(l.at[0], l.at[1], z), normal);
+        out.push(Prim::Text { p: [p.x, p.y, p.z], s: l.s, h: l.h, rot, w: l.w, meta: meta.clone() });
+    }
+    if out.is_empty() {
+        if let Some(l) = first {
+            let p = to_wcs(Vector3::new(l.at[0], l.at[1], z), normal);
+            out.push(Prim::Text { p: [p.x, p.y, p.z], s: String::new(), h: l.h, rot, w: None, meta });
+        }
+    }
+    out
+}
+
 fn face_prim(corners: &[Vector3], fill: bool, inv: u32, meta: Meta) -> Vec<Prim> {
     // 3 or 4 corners expected; pad to 4 identical for triangles.
     let pts: Vec<f64> = corners.iter().flat_map(|c| [c.x, c.y, c.z]).collect();
@@ -837,7 +849,7 @@ pub fn emit_walk(
                         .map(|p| match p {
                             crate::dim_build::Part::Line(p) => Prim::Line { p, meta: meta.clone() },
                             crate::dim_build::Part::Poly(p, closed) => Prim::Poly { p, closed, meta: meta.clone() },
-                            crate::dim_build::Part::Text { p, s, h, rot } => Prim::Text { p, s, h, rot, meta: meta.clone() },
+                            crate::dim_build::Part::Text { p, s, h, rot, w } => Prim::Text { p, s, h, rot, w, meta: meta.clone() },
                         })
                         .collect();
                     emit_with_limit(out, prims, ctx);
@@ -931,7 +943,11 @@ pub fn emit_walk(
                     return;
                 }
             }
-            let parts = crate::table_build::parts(table);
+            let style = table.table_style_handle.and_then(|h| match doc.objects.get(&h) {
+                Some(acadrust::objects::ObjectType::TableStyle(st)) => Some(st),
+                _ => None,
+            });
+            let parts = crate::table_build::parts_in(table, style);
             if parts.is_empty() {
                 *unsupported.entry(type_tag(e)).or_insert(0) += 1;
                 return;
@@ -941,7 +957,7 @@ pub fn emit_walk(
                 .into_iter()
                 .map(|p| match p {
                     crate::table_build::Part::Line(p) => Prim::Line { p, meta: meta.clone() },
-                    crate::table_build::Part::Text { p, s, h, rot } => Prim::Text { p, s, h, rot, meta: meta.clone() },
+                    crate::table_build::Part::Text { p, s, h, rot, w } => Prim::Text { p, s, h, rot, w, meta: meta.clone() },
                 })
                 .collect();
             emit_with_limit(out, prims, ctx);

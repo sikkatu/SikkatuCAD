@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ifc_palette">Elementos</string>
+    <string name="tip_ifc_palette">Elementos listos por sección: equipos, tuberías y ductos, muebles de baño, muebles</string>
+    <string name="ifc_palette_title">Agregar un elemento</string>
+    <string name="ifc_palette_loading">Cargando los elementos</string>
+    <string name="ifc_all_classes">Cualquier clase IFC</string>
+    <string name="tip_ifc_all_classes">Elegir cualquier clase de elemento IFC y colocarla como una caja</string>
+    <string name="ifc_systems">Sistemas</string>
+    <string name="tip_ifc_systems">Los sistemas del modelo: resaltar uno, crear uno, meter el elemento seleccionado en uno</string>
+    <string name="ifc_network">Mostrar red</string>
+    <string name="tip_ifc_network">Resaltar todo lo que está conectado al elemento seleccionado</string>
+    <string name="ifc_mep_check">Revisar redes</string>
+    <string name="tip_ifc_mep_check">Buscar extremos abiertos, separaciones entre puertos conectados y cambios de medida</string>
+    <string name="ifc_new_model">Modelo 3D nuevo (IFC)</string>
+    <string name="tip_ifc_new_model">Un modelo IFC4 vacío con sus niveles, listo para muros, equipos y tuberías</string>
+    <string name="ifc_new_name_default">Casa</string>
+    <string name="ifc_storey_n">Nivel %1$d</string>
+    <string name="ifc_f_storeys">Niveles</string>
+    <string name="ifc_f_storey_height">Altura del nivel (m)</string>
+    <string name="ifc_storey_pick">Nivel: %1$s</string>
+    <string name="ifc_place">Colocar</string>
+    <string name="ifc_route_done">Listo</string>
+    <string name="tip_ifc_route_done">Trazar la ruta: tramos, codos, puertos, conexiones</string>
+    <string name="ifc_route_undo">Quitar punto</string>
+    <string name="tip_ifc_route_undo">Quitar el último punto tocado</string>
+    <string name="ifc_route_from">Empezar en el elemento seleccionado</string>
+    <string name="ifc_points_needed">Toca al menos dos puntos (uno si la ruta empieza en un elemento)</string>
+    <string name="ifc_classes_search">Buscar una clase</string>
+    <string name="ifc_f_predefined">Tipo predefinido</string>
+    <string name="ifc_f_object_type">Qué es (para USERDEFINED)</string>
+    <string name="ifc_f_size">Medida x, y, z (m)</string>
+    <string name="ifc_f_above_floor">Altura sobre el piso (m)</string>
+    <string name="ifc_new_system">Sistema nuevo</string>
+    <string name="ifc_f_system_type">Tipo de sistema</string>
+    <string name="ifc_f_long_name">Nombre largo</string>
+    <string name="ifc_systems_none">El modelo todavía no tiene sistemas</string>
+    <string name="ifc_system_row">%1$s · %2$s · %3$d elementos</string>
+    <string name="ifc_add_to_system">¿Meter el elemento seleccionado en %1$s?</string>
+    <string name="ifc_network_shown">Red: %1$d elementos, %2$d extremos abiertos</string>
+    <string name="ifc_check_result">Redes: separaciones %1$d, extremos abiertos %2$d, cambios de medida %3$d, fuera de un sistema %4$d</string>
+    <string name="ifc_check_clean">Redes: sin separaciones, todos los extremos conectados</string>
+    <string name="ifc_empty_model">El modelo está vacío por ahora. Agrega el primer elemento: Editar y luego Elementos o Agregar muro</string>
+</resources>

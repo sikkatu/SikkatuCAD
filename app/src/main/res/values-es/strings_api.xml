@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="api_menu_row">API para agentes</string>
+    <string name="api_title">API para agentes</string>
+    <string name="api_intro">Permite que un programa en este teléfono (un agente de IA en Termux o PRoot, un script, adb) use las funciones CAD: leer un IFC o un dibujo, buscar elementos, generar una vista. Todo está apagado hasta que lo enciendas, nada sale del teléfono y cada llamada necesita el token de abajo.</string>
+    <string name="api_http_title">Servidor HTTP</string>
+    <string name="api_http_switch">HTTP en 127.0.0.1:%1$d</string>
+    <string name="api_http_hint">Escucha solo en este teléfono (no se puede alcanzar desde la red). Sigue funcionando con la pantalla apagada mientras se muestra una notificación; apágalo cuando no lo necesites.</string>
+    <string name="api_port_change">Cambiar puerto</string>
+    <string name="api_port_range">Un número de %1$d a %2$d.</string>
+    <string name="api_port_bad">No es un puerto válido.</string>
+    <string name="api_intent_title">Intent</string>
+    <string name="api_intent_switch">Aceptar llamadas por Intent</string>
+    <string name="api_intent_hint">Para adb y Termux (am broadcast). El token va en un extra de la llamada.</string>
+    <string name="api_token_title">Token</string>
+    <string name="api_copy">Copiar</string>
+    <string name="api_copied">Copiado</string>
+    <string name="api_regenerate">Token nuevo</string>
+    <string name="api_regenerate_confirm">El token anterior deja de funcionar al instante. Los programas que lo usan deben recibir el nuevo.</string>
+    <string name="api_example_title">Ejemplos</string>
+    <string name="api_dir_line">Archivos para la API: %1$s</string>
+    <string name="api_start_failed">El servidor HTTP no arrancó: %1$s</string>
+    <string name="api_channel">Servidor de la API</string>
+    <string name="api_notification_title">La API de SikkatuCAD está encendida</string>
+    <string name="api_notification_text">HTTP en 127.0.0.1:%1$d</string>
+    <string name="api_stop">Detener</string>
+</resources>

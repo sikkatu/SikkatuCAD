@@ -161,7 +161,9 @@ object SceneLoader {
                         dxfType = p.str("ty") ?: "TEXT",
                         handle = handle,
                         guid = guid,
-                        color = color
+                        color = color,
+                        // С22: the width the core placed the row by (centred, right, fitted); absent for a plain row
+                        width = if (p.has("w") && !p.isNull("w")) p.optDouble("w").takeIf { it.isFinite() && it > 0.0 } else null
                     )
                 }
                 "POINT" -> {

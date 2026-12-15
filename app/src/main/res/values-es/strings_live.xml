@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ed_dock">Franja a la derecha</string>
+    <string name="tip_ed_dock">Las herramientas de Editar quedan a la derecha como una franja angosta de íconos; una pulsación larga en una dice qué hace, Editar muestra y oculta la franja</string>
+    <string name="ed_undock">Panel con etiquetas</string>
+    <string name="tip_ed_undock">Las herramientas de Editar regresan al panel lateral, con sus etiquetas</string>
+    <string name="live_move_hint">Arrastra con un dedo (sobre el piso, o arriba y abajo) o toca el lugar; se pueden escribir X, Y, Z. Nada cambia antes de Aplicar.</string>
+    <string name="live_x">X, m</string>
+    <string name="live_y">Y, m</string>
+    <string name="live_z">Z, m</string>
+    <string name="live_shift">Desplazamiento %1$s, %2$s, %3$s m</string>
+    <string name="live_copy_hint">Arrastra o toca dónde va la primera copia; se pueden escribir el desplazamiento y el número de copias. Nada cambia antes de Aplicar.</string>
+    <string name="live_count">Copias</string>
+    <string name="live_copy_info">%1$d copias, a %2$s m entre sí</string>
+    <string name="live_turn_hint">Escribe el ángulo (en sentido antihorario) o usa los pasos; un toque en el modelo pone ahí el eje del giro. Nada cambia antes de Aplicar.</string>
+    <string name="live_deg">Ángulo, °</string>
+    <string name="live_axis_x">Eje X, m</string>
+    <string name="live_axis_y">Eje Y, m</string>
+    <string name="live_turn_info">Giro %1$s°: el elemento quedará a %2$s°</string>
+    <string name="ifc_save_here">Guardar</string>
+    <string name="tip_ifc_save_here">Escribir los cambios en este modelo (es de la app, en su carpeta Dibujos); también se escriben cuando el visor se cierra o pasa a segundo plano</string>
+    <string name="ifc_saved_here">Guardado en %1$s</string>
+    <string name="live_place_hint">La caja es donde quedará el elemento: arrástrala con un dedo o toca el lugar; se pueden escribir X, Y, Z y el giro. Nada se agrega antes de Colocar.</string>
+    <string name="live_place_info">Medida %1$s × %2$s × %3$s m</string>
+    <string name="live_route_hint">Un toque es una esquina de la ruta; un dedo mueve la siguiente esquina y la sombra de la siguiente pieza la sigue; X, Y se pueden escribir y agregar. Nada se agrega antes de Listo.</string>
+    <string name="live_route_add">Agregar punto</string>
+    <string name="live_route_info">Puntos: %1$d, siguiente pieza %2$s m, en total %3$s m</string>
+    <string name="live_2d_hint">Arrastra el objeto con un dedo, o toca desde dónde y hasta dónde; el desplazamiento se puede escribir. Nada cambia antes de Aplicar.</string>
+    <string name="live_2d_info">Distancia %1$s (unidades del dibujo)</string>
+</resources>

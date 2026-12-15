@@ -53,7 +53,9 @@ names are never read as lengths.
 * `"file": "NAME"` or `"file": "FOLDER/NAME"`: a file name in the **API directory** (see §5; a folder is one level
   down, see *Exchange folders*). The first request that names a file
   opens it; the next ones reuse it. At most **4** files stay open; the least recently used one that was opened
-  this way is closed to make room. A file that changed on disk is opened again.
+  this way is closed to make room. A file that changed on disk is opened again. The file is opened and the operation
+  runs under one hold of the table of sessions (stage C23), so requests in parallel threads never lose the session that
+  another request opened for them, however many files they name.
 * `"session": N`: a session made by `{"op":"open","file":"NAME"}`. Sessions made by `open` are never closed
   behind your back; close them with `{"op":"close","session":N}` (or `{"op":"close_all"}`).
 * `"path": "/absolute/path"`: only the **Intent** transport accepts it (and only a path the app is allowed to
@@ -141,9 +143,9 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `guide` | | `{format: "markdown", text, reference}`: how an agent works with this API, the text of [AGENT.md](AGENT.md); needs no file and no session | yes | yes |
 | `open` | `file` | `{session, format, file, auto, reused}` | yes | yes |
 | `sessions` | | `{sessions: [{session, format, file, auto, rev, unsaved}]}` | yes | yes |
-| `new_dxf` | `units` (`mm` by default; `cm`, `m`, `in`, `ft`, `unitless` ...) | `{session, format: "dxf", rev: 0, unsaved: true}`: a drawing from nothing, save it with `save_as_dxf` or `save_as_dwg` | no | yes |
+| `new_dxf` | `units` (`mm` by default; `cm`, `m`, `in`, `ft`, `unitless` ...), `template?` (`house_sketch`) | `{session, format: "dxf", rev: 0, unsaved: true}`: a drawing from nothing, save it with `save_as_dxf` or `save_as_dwg`. `template: "house_sketch"` (stage C25) makes the house sketch for Sikkatu: millimetres, the layers of *House sketch* below with their colours, the application `SKT` and a snap and grid of 100 mm; another template is `bad_args` | no | yes |
 | `new_ifc` | `name?`, `units?` (`m` by default, or `mm`), `storeys?` (`[{name, elevation}]`, metres; one storey at 0 by default) | `{session, format: "ifc", schema: "IFC4", storeys: [GlobalIds], rev: 0, unsaved: true}`: an IFC4 model from nothing (project, units, the Body and Axis contexts, site, building, storeys); save it with `save` and a `path` or a `file` | yes | no |
-| `palette` | `lang?` (`en`, `ru`, `zh`) | the ready elements by section, with their forms: see *Elements of any class* below; needs no file | yes | yes |
+| `palette` | `lang?` (`en`, `ru`, `zh`, `es`; `es` is the Spanish of Mexico, stage C31) | the ready elements by section, with their forms: see *Elements of any class* below; needs no file | yes | yes |
 | `classes` | `schema?` (`IFC4` by default, `IFC4X3`, `IFC2X3`), `root?` (`IfcElement`), `q?` (part of the name) | `{schema, root, total, classes: [{class, group, predefined_types, type_class}]}`: the classes `add_element` can make; needs no file | yes | yes |
 | `status` | `session` | `{session, format, rev, unsaved, can_undo, can_redo, source_sha256, disk_changed}`: the cheap poll (does not read the document). `source_sha256` is the hash of the file as the session read it (null for a drawing made from nothing); `disk_changed` says that the length or the time of that file is not what it was when it was read, so it may be another file: compare `source_sha256` with the hash of the file. A save over the source is not a change | yes | yes |
 | `share` | `session` | `{session, shared: true, rev}`: makes a session that the app opened for its own screen visible to the API (`sessions`) | yes | yes |
@@ -225,6 +227,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `penetration_table` | `system?`, `storey?`, `format?` (`json`, `csv`) | C17.4: one row per opening for a run, in the columns of `mep_openings.csv` of SIKKATU, whole millimetres: `id` (the opening), `wall` (the host, a wall or a slab), `level`, `kind` (`sewer`, `condensate`, `water`, `refrig`, `vent_out`, `vent_in`, `cable`, `riser` for a pipe through a slab), `device` (the segments), `shape` (`circle`, `rect`), `w_mm`, `h_mm`, `d_mm`; in a wall `offset_mm` (from the start of its line) and `axis_z_mm` (from the floor of its storey), in a slab `x_mm`, `y_mm` (from the origin of the storey); `z_mm`, `depth_mm`, `slope_deg` (through a wall: the slope of the run from the horizontal; through a slab: from the vertical), `sleeve`, `source`; in JSON also `host_class`, `host_name`, `systems`, `segments` with their sizes. Rows by host, then by `offset_mm`. `csv` gives the 18 columns as `text` (`,` between cells) | yes | no |
 | `spaces_detect` | `storey` (GlobalId or name) | C14.4: the rooms the walls of the storey enclose: `{storey, total, spaces, derived, rooms:[{outline, holes, area, perimeter, height, height_from, volume, walls, label_at}]}`. The middle lines of the walls (and of the boundaries `add_boundary`) make a plane graph; its faces less the wall bodies are the rooms, in whole millimetres. `height` is from the top of the floor slab to the bottom of the slab above (`height_from: slab`), else to the top of the walls round it (`walls`); `label_at` the point inside farthest from the edges. `spaces` and `derived` count the `IfcSpace` of the storey and those made by `add_spaces` | yes | no |
 | `quick_report` | `guid` | C14.6, "Сведения": the numbers of one element. A wall: `length`, `thickness`, `height`, `area_gross`, `area_net` (less its openings), `volume`, `openings`, `justify`, `layers:[{material, thickness}]`; a room: `area`, `perimeter`, `height`, `volume`, `walls`; a slab: `area`, `perimeter`, `thickness`, `volume`; a segment or fitting of a run: `length`, `diameter`, `systems`, `run: {elements, length, length_by_class, open_ends}`. Always `guid`, `class`, `name`, `storey`, `kind`. The volume is that of the body's closed mesh | yes | no |
+| `sketch` | | C25: the house sketch read back with the checks of Sikkatu (see *House sketch* below): `{sketch, ok, issues, plot, rooms, storeys, openings, stairs, entries, north}` | `not_supported_for_format` | yes |
 | `bbox` | filters (below) | `{bbox:[x0,y0,z0,x1,y1,z1], size, center, count, unit, core_bbox?, far_elements?}` | yes | yes |
 | `pick` | the `view` parameters, `at:[x,y]`, `tolerance` (pixels, default 3, at most 20) | `{at, size, hit, near:[...]}`: the element under that pixel | yes | yes |
 
@@ -252,6 +255,26 @@ The pattern data in a file is **already** scaled and turned, so it is not scaled
 lines for one hatch and 400 000 for a scene; what is left out is named in `warnings` (`hatch_without_boundary`,
 `hatch_too_many_loops`, `hatch_pattern_missing`, `hatch_pattern_too_dense`). `view` paints a `FILL` and writes
 text with a vector font (DejaVu Sans, a subset); the size of a `TEXT` is its capital height.
+
+**Text where the file puts it (stage C22).** The core places every `TEXT` and `MTEXT` by the rules of DXF before it
+gives the scene, so `p` of a `TEXT` primitive is always the **left end of the baseline** of one row, turned by `rot`,
+and every program draws it from there:
+* TEXT: the horizontal (72: left, centre, right, aligned, middle, fit) and vertical (73: baseline, bottom, middle,
+  top) alignment and the alignment point; *middle* (72 = 4) is the centre in both directions. *Aligned* and *fit* run
+  from the insertion point to the alignment point: *aligned* scales the height, *fit* keeps the height and stretches
+  the letters.
+* MTEXT: the attachment point (71), the line spacing factor (44) and the width (41). The top of the block is the top of
+  the capitals of the first row, its bottom the baseline of the last; rows are `LINE_STEP` = 1.6 × factor × height
+  apart and each row is aligned by its own width, so a text of several rows gives one `TEXT` primitive per row. A row
+  wider than the width is wrapped at spaces (a word is never cut); a width of 0, or the 10 that a reader gives to an
+  MTEXT without one, does not wrap.
+* `w` (optional): the width the row must have on the screen, in drawing units. It is there when the letters are
+  stretched (*fit*, *aligned*, the width factor of the style) or when the core measured the row (dimensions, cells of
+  tables); a screen with its own font stretches the row to this width.
+* The height of a cell of a `TABLE` with no height of its own is that of its cell style, then that of the table style
+  (title, header, data), then the height of the content.
+
+The file is not changed: the bytes of an open and save without edits are those of the source.
 
 ### Check
 
@@ -359,11 +382,11 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `retype` | `type_guid` | gives the element another type (`IfcRelDefinesByType`) |
 | `assign_storey` | `storey_guid` | puts the element on another storey (`IfcRelContainedInSpatialStructure`); the placement is **not** changed |
 | `add_storey` | `name`, `elevation`, `building`? | a new `IfcBuildingStorey` (no `target`) |
-| `add_wall` | `start:[x,y]`, `end:[x,y]`, `thickness` or `layers:[{material, thickness, ventilated?}]` or `type` (a wall type of `palette`, built-in or one's own), `height`, `justify`? (`axis`, `left`, `right`), `lang`? (`en`, `ru`, `zh`: the names of palette materials), `layers_name`?, `z`?, `name`?, `storey`? | stage C14: a straight wall in world coordinates (no `target`); `storey` is a GlobalId, default the first storey. The line drawn is its `Axis`; `justify` says whether it is the middle (default), the left face or the right face (seen from start to end). With `layers` or `type` the wall gets `IfcMaterialLayerSet` and `IfcMaterialLayerSetUsage` (layers from the right face to the left: for an outer wall drawn counter-clockwise round the house, from the outside in), its thickness their sum. A layer's `material` is an id of `palette.materials` (written under its name in `lang`) or any name of one's own (written as it is; one `IfcMaterial` per name in the model); `thickness` is metres (or a text with its unit, `"160 мм"`), above 0 and up to 2; `ventilated: true` (and every layer of a ventilated material such as `air_gap`) writes `IsVentilated`. An unknown type is `wall_type_unknown`. `SKT_Wall` keeps `Thickness`, `Height`, `Justify`, `Offset`. After every edit that makes, moves or deletes such walls the joins are made again in the same step: an end within 80 mm of another wall's end or line goes onto it, corners are mitred (nearly in line: a butt joint), an end on the middle of another wall stops at its face, `IfcRelConnectsPathElements` says which (`ATSTART`, `ATEND`, `ATPATH`); the reply has `joins`. Two walls crossing in their middles are not cut: the reply names them in `crossing:[{wall, at}]`. Walls of other programs are not rebuilt |
+| `add_wall` | `start:[x,y]`, `end:[x,y]`, `thickness` or `layers:[{material, thickness, ventilated?}]` or `type` (a wall type of `palette`, built-in or one's own), `height`, `justify`? (`axis`, `left`, `right`), `lang`? (`en`, `ru`, `zh`, `es`: the names of palette materials), `layers_name`?, `z`?, `name`?, `storey`? | stage C14: a straight wall in world coordinates (no `target`); `storey` is a GlobalId, default the first storey. The line drawn is its `Axis`; `justify` says whether it is the middle (default), the left face or the right face (seen from start to end). With `layers` or `type` the wall gets `IfcMaterialLayerSet` and `IfcMaterialLayerSetUsage` (layers from the right face to the left: for an outer wall drawn counter-clockwise round the house, from the outside in), its thickness their sum. A layer's `material` is an id of `palette.materials` (written under its name in `lang`) or any name of one's own (written as it is; one `IfcMaterial` per name in the model); `thickness` is metres (or a text with its unit, `"160 мм"`), above 0 and up to 2; `ventilated: true` (and every layer of a ventilated material such as `air_gap`) writes `IsVentilated`. An unknown type is `wall_type_unknown`. `SKT_Wall` keeps `Thickness`, `Height`, `Justify`, `Offset`. After every edit that makes, moves or deletes such walls the joins are made again in the same step: an end within 80 mm of another wall's end or line goes onto it, corners are mitred (nearly in line: a butt joint), an end on the middle of another wall stops at its face, `IfcRelConnectsPathElements` says which (`ATSTART`, `ATEND`, `ATPATH`); the reply has `joins`. Two walls crossing in their middles are not cut: the reply names them in `crossing:[{wall, at}]`. Walls of other programs are not rebuilt |
 | `set_wall_layers` | `layers` or `type` (as `add_wall`) or `thickness` (one thickness, no layers), `justify`?, `lang`? | `target` is a wall made by SikkatuCAD: its build-up changes, the drawn line stays. The old `IfcMaterialLayerSet` goes (a set shared with another wall stays with it), `SKT_Wall` gets the new `Thickness` and `Offset`, the body and the joins are made again in the same step, and the openings for runs through it are made again for the new thickness (`resized`, `penetrations_remade`). A wall of another program: `not_supported_for_format` |
 | `split_wall` | `at` (metres along the wall from its start, or a point `[x, y]`) | `target` is a wall made by SikkatuCAD: cut in two; the new half (its GlobalId is `guid`) keeps the height, thickness, line, layers and name, the doors and windows past the cut go with it (`openings_moved`), `lengths`. A cut through an opening is refused (`opening_at_split`) |
 | `add_boundary` | `start:[x,y]`, `end:[x,y]`, `storey`? | a line between rooms where there is no wall (an open kitchen): an `IfcVirtualElement` with an axis; rooms treat it as a wall of no thickness and `space_unreachable` as open |
-| `add_spaces` | `storey` (GlobalId or name), `adopt`?, `lang`? (`en`, `ru`, `zh`) | the rooms of `spaces_detect` as `IfcSpace` (parts of the storey), their bodies the outlines extruded to the height; derived (`SKT_Auto.Source = spaces`, `From` = the walls round them). `Name` is a number, `LongName` "Room N" ("Помещение N", "房间 N"). After an edit of the walls of the storey they are made again in the same step (`spaces_updated`): a room keeps its GlobalId and names when its outline matches the old one by 90 % (intersection over union) or when most of each lies in the other; rooms that became one take the GlobalId of the larger and are named in `merged:[{into, names}]`. Spaces of another program are left alone (`spaces_exist`); `adopt: true` takes over those whose outline matches a found room by 90 %, keeping their GlobalIds and names |
+| `add_spaces` | `storey` (GlobalId or name), `adopt`?, `lang`? (`en`, `ru`, `zh`, `es`) | the rooms of `spaces_detect` as `IfcSpace` (parts of the storey), their bodies the outlines extruded to the height; derived (`SKT_Auto.Source = spaces`, `From` = the walls round them). `Name` is a number, `LongName` "Room N" ("Помещение N", "房间 N", "Espacio N"). After an edit of the walls of the storey they are made again in the same step (`spaces_updated`): a room keeps its GlobalId and names when its outline matches the old one by 90 % (intersection over union) or when most of each lies in the other; rooms that became one take the GlobalId of the larger and are named in `merged:[{into, names}]`. Spaces of another program are left alone (`spaces_exist`); `adopt: true` takes over those whose outline matches a found room by 90 %, keeping their GlobalIds and names |
 | `add_slab` | `points:[[x,y],...]`, `thickness`, `z`?, `name`?, `storey`? | a slab over the outline (no `target`) |
 | `add_column` | `at:[x,y]`, `width`, `depth`, `height`, `z`?, `round`?, `name`?, `storey`? | a column; `round: true` makes a circle of diameter `width` (no `target`) |
 | `add_beam` | `start:[x,y,z]`, `end:[x,y,z]`, `width`, `depth`, `name`?, `storey`? | a beam between two points (no `target`) |
@@ -411,19 +434,73 @@ and the saved file is the same as before it.
 | `RECT` | `p1:[x,y]`, `p2:[x,y]` (opposite corners; a closed polyline) |
 | `POLYGON` | `center:[x,y]`, `radius`, `sides` (3..360), `rot`? |
 | `ELLIPSE` | `center`, `major:[x,y]` (vector of the major semi-axis), `ratio` (minor / major, greater than 0 and at most 1) |
-| `TEXT`, `MTEXT` | `at:[x,y]`, `height`, `text`, `rot`? |
+| `TEXT`, `MTEXT` | `at:[x,y]`, `height`, `text`, `rot`?; MTEXT also `width`? (the width to wrap at; without it the note does not wrap) |
 | `POINT` | `at:[x,y]` |
 | `DIMENSION` | `p1`, `p2`, `offset`, `kind`? (`aligned` by default, `horizontal`, `vertical`), `text`? |
 | `LEADER` | `pts:[[x,y],...]` (2 or more points, the arrow point first), `height`? (text height, default 2.5), `text`? (a note) |
 | `INSERT` | `block` (the name of a block the drawing has, see `blocks`), `at:[x,y]`, `scale`? (default 1), `rot`? |
 
-A `LEADER` with a `text` gets the note as an `MTEXT` next to its far end; the file format does not tie the two
+A `LEADER` with a `text` gets the note as an `MTEXT` next to its far end, its middle at the height of the end, on the
+side the leader comes from; the file format does not tie the two
 together, so moving the leader later does not move the note. Angles of the API are degrees (the library keeps radians). A bad number, a missing parameter or a layer name with
 `/` is `bad_args` and nothing changes. A drawing step costs a copy of the document (see the history limits above).
 
 A `DIMENSION` made by this API or the app gets a dimension style named `SKT_` and the text height (for example `SKT_2_5e0`), whose text height and arrow size are about a thirtieth of the length being measured, so the figure is readable at any scale; one that names a style the drawing already has keeps that style. The scene of a dimension without a block of its own is drawn from `dim_build`: two extension lines, the dimension line with two arrow heads and the number (`dimdec`, `dimzin` and `dimtxt` of the style; the text of the dimension overrides it). Angular, ordinate and arc dimensions are drawn as before.
 
 The target of `edit` must be an element the `scene` or `find` shows; another handle is `not_found`.
+
+### House sketch for Sikkatu (stage C25)
+
+Sikkatu takes the plan a person drew (decision 23 of Sikkatu): closed outlines on agreed layers with a name inside
+each room. `new_dxf {"template": "house_sketch"}` makes such a drawing, `edit` with the action `sketch_add` (no
+`target`) adds one part of it in one step of the history, and `sketch` reads it back with the checks of Sikkatu's
+`sketch.read`. Anything else of the API works on it as on any drawing (`undo`, `save_as_dxf`, `view`).
+
+| layer | entities | meaning |
+| --- | --- | --- |
+| `SKT_PLOT` | one closed LWPOLYLINE | the plot |
+| `SKT_ROOM` | closed LWPOLYLINEs | rooms, along the axes of their walls |
+| `SKT_LABEL` | TEXT or MTEXT inside an outline | the name of a room; XDATA `SKT` `kind:<kind>` |
+| `SKT_ENTRY` | POINT or short LINE | the entrance |
+| `SKT_NORTH` | LINE | towards north (without it north is +Y) |
+| `SKT_DOOR`, `SKT_WINDOW` | LINE along a side of a room | its middle is the place, its length the width |
+| `SKT_STAIR` | closed LWPOLYLINE | a stair from this storey to the next |
+
+A storey is a suffix: `SKT_ROOM-2` is the second storey, a layer without one the first. The plot, the entrance and
+the north belong to the site and have no suffix. `kind` is one of `living`, `kitchen`, `bedroom`, `bathroom`,
+`toilet`, `hall`, `corridor`, `office`, `storage`, `utility`, `terrace`, `carport`, `other`; a label without XDATA
+gets its kind from its words (English, Russian, Chinese, Mexican Spanish: *Recámara*, *Medio baño*, *Cochera* ...).
+
+`sketch_add` `params` (lengths in drawing units, the millimetres of the template):
+
+| `item` | `params` | What it does |
+|---|---|---|
+| `plot` | `pts:[[x,y],...]` | the plot; a plot that was there is replaced (`deleted`) |
+| `room` | `storey`? (1 by default), `pts`, `kind`, `name`? (the kind by default) | the outline and its name as an MTEXT in the middle of it (the point inside farthest from its sides), 250 mm high, with XDATA `kind:<kind>`; the reply has `label`, `kind`, `name`, `area_m2` |
+| `door`, `window` | `storey`?, `at:[x,y]`, `width`, `reach`? (1000 mm) | a line along the side of a room of the storey nearest to `at`, `width` long, its middle at the foot of `at` (moved along the side so the whole opening is on it). No room: `not_found`; no side within `reach`: `not_found`; a side shorter than `width`: `bad_args` |
+| `stair` | `storey`?, `pts` | a stair from this storey to the next |
+| `entry` | `at` | the entrance (a POINT) |
+| `north` | `from`, `to` | the direction to north; a north that was there is replaced |
+
+`sketch` answers `{sketch, ok, issues:[{code, level, handles, storey?, data?}], plot: {h, area_m2, built_m2,
+built_share, at}, rooms:[{h, storey, area_m2, closed, label: {h, text, kind}, at}], storeys, openings, stairs,
+entries, north}`. `sketch` is `false` for a drawing that has none of the layers (then nothing else is judged); `ok`
+is `true` when no issue is an `error`. The codes are those of Sikkatu, with its thresholds (`data/sketch.json`):
+
+| code | level | what |
+| --- | --- | --- |
+| `sketch-units-suspect` | error | the long side of the plot is shorter than 3 m or longer than 2 km: the unit of the drawing is probably wrong; nothing else is judged then |
+| `sketch-open-contour` | error | an outline of a room is open by more than 50 mm (a smaller gap counts as closed) |
+| `sketch-self-intersect` | error | an outline crosses itself |
+| `sketch-room-outside-plot` | warning | a room has more than 0.01 m² outside the plot |
+| `sketch-room-overlap` | warning | two rooms of one storey overlap by more than 5 % of the smaller |
+| `sketch-label-unknown` | warning | the kind of a room is not known (`other`) |
+| `sketch-label-missing` | warning | a room has no name inside |
+| `sketch-label-many` | warning | a room has more than one name inside |
+| `sketch-opening-off-wall` | warning | a door or window is not on a side of a room of its storey |
+| `sketch-stair-missing` | warning | a storey above the first has no stair coming to it |
+| `sketch-plot-missing` | warning | there is no plot |
+| `sketch-plot-many` | warning | there is more than one plot |
 
 ### Openings for runs (stage C17), kinds of door (C15.2), a palette of one's own (C13.3)
 
@@ -484,8 +561,9 @@ The target of `edit` must be an element the `scene` or `find` shows; another han
   inside, a plain one crossed) with marks, chains of dimensions under the wall (centres of the openings for runs,
   edges of doors and windows, the length), from the floor to each centre and to sills and heads, the overall height,
   and the table of the marks on this wall (`Mark`, element, size, number, systems) with notes. A mark is one sleeve
-  (outside, wall, length, material) or one size of opening, across the drawing (`S1`…, `O1`…; Russian `Г1`…, `О1`…);
-  the reply lists them (`marks`: `mark`, `sleeve`, `element`, `size`, `count`). Words in `en`, `ru`, `th`, `zh`; text
+  (outside, wall, length, material) or one size of opening, across the drawing (`S1`…, `O1`…; Russian `Г1`…, `О1`…; Spanish
+  `C1`…, `V1`…); the reply lists them (`marks`: `mark`, `sleeve`, `element`, `size`, `count`). Words in `en`, `es`
+  (Mexico: *Alzado del muro*, *Camisa*, *Vano*), `ru`, `th`, `zh`; text
   style TrueType Tahoma (Latin, Cyrillic, Greek, Thai); every dimension has its block (`*D…`). Nothing to draw:
   `reason: nothing_to_draw`.
 * Standard property sets (C13). `standard_sets {guid}`: the sets of the IFC standard that apply to the element (by
@@ -648,7 +726,13 @@ against the PSD catalogue, which this build does not carry; `ports` reads both.
 `view` parameters (all optional): `size` `[w,h]`; `camera` `{preset | eye,target,fov}` (presets `top front back
 left right iso_ne iso_nw iso_se iso_sw walk`); `section` `{axis,at,keep}`; `filter` `{storey, classes, selector,
 hide_guids, isolate_guids}`; `highlight` `[{guids,color}]`; `color_by` (`class`, `storey`, `model`, `none`,
-`property:Pset.Name`); `labels`; `want` (`["png"]`, `["ids"]`, both); `fit` (see §4). `lineweights` (a drawing: `true` draws the lines with their weight, one pixel per 0.25 mm, up to eight; default `false`, a line is one pixel).
+`property:Pset.Name`); `labels`; `want` (`["png"]`, `["ids"]`, both); `fit` (see §4). `lineweights` (a drawing: `true` draws the lines with their weight, one pixel per 0.25 mm, up to eight; `false`, a line is one pixel; default `true` since stage C24, as the screen of the app draws them).
+
+**Linetypes (stage C24).** A line of a drawing is drawn with the dashes of its linetype, as the screen of the app draws
+it: the lengths of the pattern (drawing units × `$LTSCALE` × the linetype scale of the entity) on the screen, a dot two
+pixels long. The dashes run on across the corners of a polyline. A pattern whose period would be shorter than 14 pixels
+at the scale of the picture is drawn solid (it would be a grey line), and so is a line that would need more than 20 000
+dashes. Hatch lines are always solid.
 
 The binary reply is a **bundle**: repeated `[u32 length, little endian][bytes]`. Part 0 is JSON, then the PNG,
 then (when asked for) the raw id buffer: one `u32` per pixel, `0` = background, otherwise index + 1 into the
@@ -825,7 +909,10 @@ that it is on); they are `forbidden` on HTTP, and `cadtool` and the Intent trans
 file of the newest request in the main screen or the 3D viewer, with `select` selected (a GlobalId in a model, a handle
 in a drawing). In the 3D viewer `isolate` keeps only those elements and `highlight` paints them (red by default) and
 dims the rest; both go into `mesh_buffers` as `filter.isolate_guids` and `highlight`, and the button "Whole" removes
-them and returns the whole model. In a drawing `highlight` and `isolate` are accepted and ignored: only `select` acts.
+them and returns the whole model. In a drawing (stage C26) `highlight` and `isolate` name GlobalIds that the entities carry in the extended data of `SKT`
+(`guid:<GlobalId>`, rule 9 of the sheets of Sikkatu), or handles: `isolate` keeps only those entities bright and makes
+the rest faint, `highlight` draws them with a coloured halo; a bar names how many and its button "Show all" returns the
+whole drawing. `select` still selects one.
 The screen "Inbox" (Settings, and a small button with the number of marked files in the header while there are any)
 lists the folders, newest first, and marks what is new, what changed since it was opened, and
 what a program asked to show while the screen was off. A file of a folder is opened where it lies, not copied, so the
@@ -837,8 +924,10 @@ main screen. The app watches that file (`status`: `source_sha256`, `disk_changed
 person has no unsaved edits, it reads the file again quietly (zoom, pan, layers and the selected element stay); when
 there are edits, a bar asks "Open new version" (the edits are lost) or "Keep mine" (the passport of the later save
 keeps the `source.sha256` of what the session read at the start). A file younger than 0.7 s is left alone (it may still
-be written), and an unreadable file leaves the old session open. The 3D viewer works on a copy and does not watch the
-file.
+be written), and an unreadable file leaves the old session open. The 3D viewer (stage C26) watches the file it was
+opened from in the same way: a new version is read again quietly when there are no unsaved edits, otherwise a dialog
+asks "Open new version" (the edits are lost) or "Keep mine" (the passport of the next save says which version the edit
+started from).
 
 **Show in model.** For an element of a drawing from an exchange folder that carries a GlobalId, the panel offers "Show in
 model" when an `.ifc` of the same folder contains that GlobalId; it opens the 3D viewer on that element.

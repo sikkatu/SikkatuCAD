@@ -291,6 +291,29 @@ fn the_palette_offers_materials_and_wall_types_in_the_language_asked() {
     assert_eq!(gap["name"], "Вентилируемый зазор");
 }
 
+/// С31: Spanish (of Mexico) names of the palette, of a new wall and of the rooms found from walls.
+#[test]
+fn the_palette_and_a_new_wall_speak_spanish() {
+    let _g = setup();
+    let p = ok(json!({"op":"palette","lang":"es"}));
+    let panel = p["wall_types"].as_array().unwrap().iter().find(|t| t["id"] == "precast_panel").unwrap();
+    assert_eq!(panel["name"], "Panel de concreto prefabricado");
+    assert_eq!(panel["layers"][0]["name"], "Concreto prefabricado");
+    let s = model();
+    let d = edit(s, "add_wall", None, json!({"start":[0,0],"end":[5,0],"height":3.0,"lang":"es","layers":[
+        {"material":"aac_block","thickness":0.2},
+        {"material":"cement_plaster","thickness":0.02}]}));
+    let q = report(s, d["guid"].as_str().unwrap());
+    assert_eq!(q["layers"][0]["material"], "Block de concreto celular", "{q}");
+    assert_eq!(q["layers"][1]["material"], "Aplanado de cemento", "{q}");
+    // the rooms found from walls are "Espacio 1", "Espacio 2" ...
+    let s = model();
+    ring(s);
+    let made = edit(s, "add_spaces", None, json!({"storey":"Level 1","lang":"es"}));
+    let first = made["spaces"][0].as_str().unwrap().to_string();
+    assert_eq!(attr_of(s, &first, "LongName"), "Espacio 1");
+}
+
 #[test]
 fn layers_in_millimetres_of_any_material_and_a_ventilated_gap() {
     let _g = setup();

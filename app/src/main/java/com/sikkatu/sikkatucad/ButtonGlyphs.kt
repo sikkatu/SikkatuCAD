@@ -161,7 +161,23 @@ object ButtonGlyphs {
         // the property panel and the tee into a segment
         R.string.prop_add to g(R.drawable.ic_plus, R.string.tip_prop_add),
         R.string.ifc_split_run to g(R.drawable.ic_p_refnet, R.string.tip_ifc_split_run),
-        R.string.save_next to g(R.drawable.ic_download, R.string.tip_save_next)
+        R.string.save_next to g(R.drawable.ic_download, R.string.tip_save_next),
+        // С25: the house sketch for Sikkatu
+        R.string.sk_plot to g(R.drawable.ic_i_boundary, R.string.tip_sk_plot),
+        R.string.sk_plot_poly to g(R.drawable.ic_i_boundary, R.string.tip_sk_plot_poly),
+        R.string.sk_room to g(R.drawable.ic_i_rooms, R.string.tip_sk_room),
+        R.string.sk_room_poly to g(R.drawable.ic_i_rooms, R.string.tip_sk_room_poly),
+        R.string.sk_door to g(R.drawable.ic_i_door, R.string.tip_sk_door),
+        R.string.sk_window to g(R.drawable.ic_i_window, R.string.tip_sk_window),
+        R.string.sk_stair to g(R.drawable.ic_p_stair, R.string.tip_sk_stair),
+        R.string.sk_entry to g(R.drawable.ic_t_point, R.string.tip_sk_entry),
+        R.string.sk_north to g(R.drawable.ic_axis_z, R.string.tip_sk_north),
+        R.string.sk_storey_n to g(R.drawable.ic_i_storey, R.string.tip_sk_storey),
+        R.string.sk_check to g(R.drawable.ic_check, R.string.tip_sk_check),
+        R.string.sk_show_all to g(R.drawable.ic_eye, R.string.tip_sk_show_all),
+        R.string.sk_send to g(R.drawable.ic_send, R.string.tip_sk_send),
+        // С28: the FPS test of the drawing screen
+        R.string.viewer_fps_test to g(R.drawable.ic_history, R.string.tip_bar_fps),
     )
 
     /** The glyph of the button whose label is the string [label]; null when none was drawn for it. */

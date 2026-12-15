@@ -18,7 +18,7 @@ object AppLanguageContext {
     private const val PREFS_NAME = "cad_prefs"
     private const val KEY_LANGUAGE = "app_language"
 
-    /** "" = system default, "ru", "en", "zh". */
+    /** "" = system default, "ru", "en", "zh", "es" (Spanish of Mexico). */
     fun saved(context: Context): String =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_LANGUAGE, "").orEmpty()
 

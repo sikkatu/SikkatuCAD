@@ -69,6 +69,11 @@ class DrawTool(val kind: String, private val origin: Point2, private val span: D
         private set
 
     var layer: String = "0"
+
+    /** С25: the grid the points go on (the house sketch: 100 mm); 0 = none. */
+    var grid: Double = 0.0
+
+    private fun onGrid(p: Point2): Point2 = if (grid > 0.0 && !freehand) HouseSketch.onGrid(p, grid) else p
     var sides: Int = 6
     var closed: Boolean = false
     var text: String = ""
@@ -113,7 +118,8 @@ class DrawTool(val kind: String, private val origin: Point2, private val span: D
     private var grabbed: Int? = null
 
     /** A finger touches the canvas at [p]. [grab]: how near a placed point must be to be picked up and moved. */
-    fun down(p: Point2, grab: Double) {
+    fun down(at: Point2, grab: Double) {
+        val p = onGrid(at)
         grabbed = null
         moved = false
         down = p
@@ -134,7 +140,8 @@ class DrawTool(val kind: String, private val origin: Point2, private val span: D
     }
 
     /** The finger is at [p]; [slop] is how far it must go to count as a drag and not a tap. */
-    fun move(p: Point2, slop: Double) {
+    fun move(at: Point2, slop: Double) {
+        val p = onGrid(at)
         if (freehand) {
             if (down != null && (stroke.isEmpty() || dist(stroke.last(), p) > slop * 0.25)) stroke += p
             if (down != null) cursor = p
@@ -152,7 +159,8 @@ class DrawTool(val kind: String, private val origin: Point2, private val span: D
     }
 
     /** The finger lifts at [p]: the point is placed (a drag with the first point already placed: the end of the drag). */
-    fun up(p: Point2) {
+    fun up(at: Point2) {
+        val p = onGrid(at)
         if (freehand) {
             if (down != null) {
                 stroke += p

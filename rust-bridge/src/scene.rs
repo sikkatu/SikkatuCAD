@@ -42,7 +42,11 @@ pub enum Prim {
     Poly { p: Vec<f64>, closed: bool, meta: Meta },
     Circle { c: [f64; 3], r: f64, meta: Meta },
     Arc { c: [f64; 3], r: f64, a0: f64, a1: f64, meta: Meta },
-    Text { p: [f64; 3], s: String, h: f64, rot: f64, meta: Meta },
+    /// One row of letters: `p` is the left end of its baseline (С22: the alignment of the file is already applied),
+    /// `h` the height of a capital, `rot` degrees, `w` the width the row was laid out with when its place depended on
+    /// it (centred, right, fitted, a width factor): a drawer with another font stretches its row to it, so the text
+    /// stays where the file put it. `None`: left on its baseline, any width will do.
+    Text { p: [f64; 3], s: String, h: f64, rot: f64, w: Option<f64>, meta: Meta },
     Point { p: [f64; 3], meta: Meta },
     Face { p: Vec<f64>, fill: bool, inv: u32, meta: Meta },
     /// A filled region (hatch): closed loops as flat x, y, z lists; the even-odd rule decides what is inside.
@@ -88,9 +92,14 @@ impl Prim {
             Prim::Arc { c, r, a0, a1, meta } => {
                 merge(json!({"k":"ARC","c":c.to_vec(),"r":r,"a0":a0,"a1":a1}), meta)
             }
-            Prim::Text { p, s, h, rot, meta } => {
+            Prim::Text { p, s, h, rot, w, meta } => {
                 // Fix H1: text height is `ht` — `h` is the common handle field.
-                merge(json!({"k":"TEXT","p":p.to_vec(),"s":s,"ht":h,"rot":rot}), meta)
+                let mut v = json!({"k":"TEXT","p":p.to_vec(),"s":s,"ht":h,"rot":rot});
+                // С22: only where the place of the row depended on its width, so plain texts stay as they were
+                if let Some(w) = w.filter(|w| w.is_finite()) {
+                    v["w"] = json!(w);
+                }
+                merge(v, meta)
             }
             Prim::Point { p, meta } => merge(json!({"k":"POINT","p":p.to_vec()}), meta),
             Prim::Face { p, fill, inv, meta } => {

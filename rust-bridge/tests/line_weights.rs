@@ -47,14 +47,18 @@ fn the_scene_tells_the_weight_a_line_is_drawn_with() {
     ok(json!({"op":"close","session":s}));
 }
 
-/// The picture: a line of 1 mm is one pixel wide as long as `lineweights` is not asked for, several when it is.
+/// The picture: a line of 1 mm is several pixels wide, as on the screen (С24: the default), and one pixel with
+/// `lineweights: false`.
 #[test]
-fn a_view_draws_the_weights_only_when_asked() {
+fn a_view_draws_the_weights_as_the_screen_unless_told_not_to() {
     let s = ok(json!({"op":"new_dxf","units":"mm"}))["session"].as_u64().unwrap();
     ok(json!({"op":"edit","session":s,"action":"add_layer","params":{"name":"THICK","lineweight":100}}));
     line(s, "THICK", 0.0);
-    let ink = |want_weights: bool| -> usize {
-        let req = json!({"op":"view","session":s,"size":[200,100],"camera":{"preset":"top"},"want":["ids"],"lineweights":want_weights});
+    let ink = |want_weights: Option<bool>| -> usize {
+        let mut req = json!({"op":"view","session":s,"size":[200,100],"camera":{"preset":"top"},"want":["ids"]});
+        if let Some(w) = want_weights {
+            req["lineweights"] = json!(w);
+        }
         let bytes = cadbridge::api_global::call_bytes(&req.to_string(), true);
         // the bundle: repeated [u32 length, little endian][bytes]; part 0 is JSON, the last is the id buffer
         let mut parts: Vec<&[u8]> = Vec::new();
@@ -67,9 +71,10 @@ fn a_view_draws_the_weights_only_when_asked() {
         let ids = parts.last().expect("the id buffer");
         ids.chunks_exact(4).filter(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]) != 0).count()
     };
-    let thin = ink(false);
-    let thick = ink(true);
+    let thin = ink(Some(false));
+    let thick = ink(Some(true));
     assert!(thin > 50, "the line is drawn: {thin} pixels");
     assert!(thick >= thin * 3, "a 1 mm line is about four pixels wide: {thick} against {thin}");
+    assert_eq!(ink(None), thick, "the default is the screen's: with weights");
     ok(json!({"op":"close","session":s}));
 }

@@ -345,6 +345,20 @@ fn shape_line(s: &str) -> Arc<Line> {
     line
 }
 
+/// The distance between the baselines of two lines of a text, in capital heights (an MTEXT of spacing factor 1).
+pub const LINE_STEP: f64 = 1.6;
+
+/// How far the letters hang below the baseline (the descender of the first font), in capital heights: the baseline of
+/// a TEXT aligned at its "bottom" is this much above its point (С22).
+pub fn descent() -> f64 {
+    static D: OnceLock<f64> = OnceLock::new();
+    *D.get_or_init(|| {
+        let f = &font(0).face;
+        let d = -(f.descender() as f64) / cap_units() as f64;
+        if d.is_finite() && d > 0.0 { d } else { 0.3 }
+    })
+}
+
 /// Width of a one-line text whose capital letters are `cap_height` high.
 pub fn text_width(s: &str, cap_height: f64) -> f64 {
     shape_line(s).width * cap_height
@@ -448,6 +462,16 @@ mod tests {
             .sum();
         let (w, h) = (text_width("O", 10.0), 10.0 * 1.04);
         assert!(area > 0.3 * w * h && area < 0.8 * w * h, "{area} of {}", w * h);
+    }
+
+    #[test]
+    fn the_descent_is_a_third_of_a_capital_or_so() {
+        let d = descent();
+        assert!(d > 0.2 && d < 0.45, "{d}");
+        // a "p" hangs about that far under the baseline
+        let (v, _) = text_triangles("p", 10.0);
+        let low = v.iter().map(|q| q[1]).fold(f64::MAX, f64::min);
+        assert!((low + d * 10.0).abs() < 0.8, "{low} vs {}", -d * 10.0);
     }
 
     #[test]

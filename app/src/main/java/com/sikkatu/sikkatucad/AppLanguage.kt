@@ -14,20 +14,55 @@ import java.util.Locale
  */
 object AppLanguage {
 
-    /** Language code of the screen that was set up last: "en", "ru", "zh" or whatever the system language is. */
+    /** Language code of the screen that was set up last: "en", "ru", "zh", "es" or whatever the system language is. */
     @Volatile
     var current: String = Locale.getDefault().language
         private set
 
-    /** The locale for a saved choice: "en", "ru" or "zh"; anything else (the empty string) is the system language. */
+    /**
+     * The locale for a saved choice: "en", "ru", "zh" or "es"; anything else (the empty string) is the system language.
+     * С31: Spanish is the Spanish of Mexico (`es-MX`), chosen or from the system in any region: its words are in
+     * `values-es` (no region, so every Spanish device gets them) and its region writes numbers with a decimal point
+     * (CLDR: 1,234.5), which `Locale("es")` alone would write with a comma.
+     */
     fun localeFor(code: String, system: Locale): Locale = when (code) {
         "ru" -> Locale("ru")
         "zh" -> Locale("zh")
         "en" -> Locale("en")
-        else -> system
+        "es" -> MEXICO
+        else -> if (system.language == "es") MEXICO else system
     }
+
+    /** The Spanish of the app (С31). */
+    val MEXICO: Locale = Locale("es", "MX")
 
     fun remember(locale: Locale) {
         current = locale.language
+        currentLocale = locale
+    }
+
+    /** The locale of the screen that was set up last (its region decides how numbers are written). */
+    @Volatile
+    var currentLocale: Locale = Locale.getDefault()
+        private set
+
+    /** A number as the language of the app writes it (the decimal sign and the grouping of its locale). */
+    fun formatNumber(value: Double, decimals: Int, locale: Locale = currentLocale): String {
+        if (!value.isFinite()) return value.toString()
+        val f = java.text.NumberFormat.getNumberInstance(locale)
+        f.minimumFractionDigits = decimals
+        f.maximumFractionDigits = decimals
+        return f.format(value)
+    }
+
+    /**
+     * A moment of the file history as the language of the app writes it. Spanish (es-MX, С31) has the day first
+     * and the full year, DD/MM/YYYY (CLDR); the other languages keep the short month-day of earlier releases.
+     */
+    fun formatHistoryTime(ms: Long, locale: Locale = currentLocale, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
+        val pattern = if (locale.language == "es") "dd/MM/yyyy HH:mm" else "MM-dd HH:mm"
+        val f = java.text.SimpleDateFormat(pattern, locale)
+        f.timeZone = zone
+        return f.format(java.util.Date(ms))
     }
 }
