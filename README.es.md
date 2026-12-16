@@ -25,7 +25,7 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Empezar un dibujo nuevo**: es un archivo `.dxf` de verdad en `Drawings/` (aparece en Archivos → Recientes y se guarda solo mientras dibujas);
 - **Croquis de casa para Sikkatu**: un dibujo nuevo puede ser el croquis de tu casa: el terreno, los cuartos con sus nombres,
   puertas, ventanas, la escalera, la entrada y el norte, nivel por nivel en las capas acordadas; las áreas se escriben en la
-  pantalla, "Revisar croquis" dice lo que Sikkatu no podría leer y "Enviar a Sikkatu" lo pone en la carpeta del proyecto como `sketch.dxf`;
+  pantalla, "Revisar croquis" dice lo que Sikkatu no podría leer y "Enviar a Sikkatu" primero lo revisa y lo pone en la carpeta del proyecto como `sketch.dxf`, o lo pasa a cualquier app con "Compartir…"; espacios de 15 tipos, entre ellos el comedor y la escalera;
 - **Capas**: crear, mostrar / ocultar, congelar, cambiar de color, borrar una capa vacía; la capa de los objetos nuevos se elige en el panel de dibujo;
 - Se dibujan **sombreados** (relleno y líneas de patrón), **tablas** y cotas con flechas y números;
 - **Grosores de línea**: las líneas se dibujan con el grosor que les da el archivo (se cambia en el panel Vista);

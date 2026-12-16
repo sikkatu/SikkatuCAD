@@ -97,12 +97,10 @@ fn check_or_update(name: &str, actual: &str) {
     let expected = std::fs::read_to_string(&path).unwrap();
     if expected != actual {
         // Keep the failure readable: point at the first diverging line.
-        let mut line = 1usize;
-        for (a, b) in expected.lines().zip(actual.lines()) {
+        for (line, (a, b)) in (1usize..).zip(expected.lines().zip(actual.lines())) {
             if a != b {
                 panic!("golden {name} diverged at line {line}:\n  expected: {a}\n  actual:   {b}");
             }
-            line += 1;
         }
         panic!("golden {name} diverged after common prefix (length mismatch)");
     }

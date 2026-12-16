@@ -47,6 +47,8 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   fix, then `save_as_dxf`. Rooms go along the axes of their walls; a door or window goes on the nearest side of a room.
 * Pictures of drawings (`view`) show linetypes with their dashes and the lineweights, as the screen of the app does;
   text stands where the file puts it.
+* Saving: `save_as_dxf` / `save` to another name is a copy (`copy: true`): `unsaved` stays `true` while the source
+  file lacks the edits. Before closing a session, save over the source (`"overwrite": true`) or keep the copy's name.
 * A model from Sikkatu or another program: `{"op":"take_over_walls"}` first, then walls join, follow a moved wall
   (`move` with `"drag_joined": true`) and take `set_wall_layers` and `split_wall`; read `left` for the walls that
   stay as they were and why.

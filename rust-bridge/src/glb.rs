@@ -50,7 +50,7 @@ fn finite(x: f64) -> f64 {
 }
 
 fn pad4(buf: &mut Vec<u8>, fill: u8) {
-    while buf.len() % 4 != 0 {
+    while !buf.len().is_multiple_of(4) {
         buf.push(fill);
     }
 }

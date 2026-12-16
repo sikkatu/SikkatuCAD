@@ -65,4 +65,7 @@ object AppLanguage {
         f.timeZone = zone
         return f.format(java.util.Date(ms))
     }
+
+    /** "Язык интерфейса / Interface language"; the English alone when the interface is English. */
+    fun withEnglish(local: String, english: String): String = if (local == english) english else "$local / $english"
 }

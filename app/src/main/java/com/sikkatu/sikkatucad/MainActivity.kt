@@ -162,12 +162,14 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     }
     /** Interface language picker. */
     private fun showLanguageDialog() {
-        val labels = arrayOf("English", "Русский", "中文", "Español (México)", "System default")
+        // 1.3.5 (А5): the names of the languages each in its own words; the rest in the language of the interface and,
+        // second, in English, so a person who switched to a language by mistake finds the way back
+        val labels = arrayOf("English", "Русский", "中文", "Español (México)", AppLanguage.withEnglish(getString(R.string.lang_system), "System default"))
         val codes = arrayOf("en", "ru", "zh", "es", "")
         val current = savedLanguage(this)
         val checked = codes.indexOf(current).coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("Interface language")
+            .setTitle(AppLanguage.withEnglish(getString(R.string.lang_title), "Interface language"))
             .setSingleChoiceItems(CadUi.dialogChoices(this, labels.toList()), checked) { dialog, which ->
                 val code = codes[which]
                 if (code != current) {
@@ -179,7 +181,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                     dialog.dismiss()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(AppLanguage.withEnglish(getString(R.string.lang_cancel), "Cancel"), null)
             .show()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1034,7 +1036,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 }
             }.onFailure { error ->
                 runOnUiThread {
-                    binding.statusText.text = "JSON error: ${error.message ?: "unknown"}"
+                    binding.statusText.text = getString(R.string.tr_json_error, error.message ?: "—")
                 }
             }
         }
@@ -1074,7 +1076,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 }
             }.onFailure { error ->
                 runOnUiThread {
-                    binding.statusText.text = "Extraction failed: ${error.message ?: "unknown"}"
+                    binding.statusText.text = getString(R.string.tr_extract_failed, error.message ?: "—")
                 }
             }
         }
@@ -1194,15 +1196,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 pendingExportBytes = bytes
                 runOnUiThread {
                     val base = (currentFileName ?: "drawing").substringBeforeLast('.')
-                    val suffix = if (format == "dwg") "DWG (experimental)" else "DXF"
                     exportDocument.launch("${base}_${lang}.${format}")
                     binding.statusText.text =
-                        "Done ($suffix, ${lang.uppercase()}): check the result" +
-                            if (format == "dwg") " in AutoCAD — DWG writing is experimental." else "."
+                        if (format == "dwg") getString(R.string.tr_done_dwg, lang.uppercase()) else getString(R.string.tr_done_dxf, lang.uppercase())
                 }
             }.onFailure { error ->
                 runOnUiThread {
-                    binding.statusText.text = "Save failed: ${error.message ?: "unknown"}"
+                    binding.statusText.text = getString(R.string.tr_save_failed, error.message ?: "—")
                 }
             }
         }
@@ -1276,7 +1276,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun showReadmeDialog() = AppInfoUi.showReadme(this)
 
     private fun openWebLink(url: String) {
-        if (!AppInfoUi.openLink(this, url)) binding.statusText.text = "Cannot open link: " + url
+        if (!AppInfoUi.openLink(this, url)) binding.statusText.text = getString(R.string.ui_cannot_open_link, url)
     }
     /** Dialog to add a target translation language code (any language). */
     private fun showAddLanguageDialog() {
@@ -2815,6 +2815,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         when (kind) {
             "living" -> R.string.sk_kind_living
             "kitchen" -> R.string.sk_kind_kitchen
+            "dining" -> R.string.sk_kind_dining
+            "stair" -> R.string.sk_kind_stair
             "bedroom" -> R.string.sk_kind_bedroom
             "bathroom" -> R.string.sk_kind_bathroom
             "toilet" -> R.string.sk_kind_toilet
@@ -2889,10 +2891,37 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
      * "Send to Sikkatu": the sketch goes as `sketch.dxf` into a project folder of the API directory (where the releases
      * come, "Inbox"), which Sikkatu takes it from (its PR 3.7). Without a project folder it is shared like any file.
      */
+    /**
+     * "Send to Sikkatu" (1.3.5 Б4): the sketch is checked first, and a sketch Sikkatu would refuse goes only when the
+     * person says so; then a project folder of the API or "Share…" (always offered). What is written is a copy: the
+     * drawing stays unsaved if it was.
+     */
     private fun sendSketch() {
         val ed = editor ?: return
+        worker.execute {
+            val reply = ed.sketch().map { HouseSketch.read(it, sketchStorey) }
+            runOnUiThread {
+                reply.onSuccess { info ->
+                    val errors = HouseSketch.blocking(info.issues)
+                    if (errors.isEmpty()) {
+                        chooseSketchTarget(ed)
+                        return@onSuccess
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.sk_send_errors_title, errors.size))
+                        .setAdapter(CadUi.dialogItems(this, errors.map { "⛔ " + issueText(it) }), null)
+                        .setPositiveButton(getString(R.string.sk_send_anyway)) { _, _ -> chooseSketchTarget(ed) }
+                        .setNeutralButton(getString(R.string.sk_check)) { _, _ -> checkSketch() }
+                        .setNegativeButton(getString(R.string.s0134), null)
+                        .show()
+                }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+            }
+        }
+    }
+
+    private fun chooseSketchTarget(ed: DrawingEditor) {
         val dir = ApiRuntime.apiDir(this)
-        val folders = ExchangeInbox.projectFolders(dir)
+        val targets = HouseSketch.sendTargets(ExchangeInbox.projectFolders(dir))
         val write = { target: File, then: (File) -> Unit ->
             worker.execute {
                 val done = ed.saveAs("dxf", target.absolutePath, allowLoss = false)
@@ -2901,7 +2930,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 }
             }
         }
-        if (folders.isEmpty()) {
+        val share = {
             val out = File(File(cacheDir, "share").apply { mkdirs() }, HouseSketch.FILE_NAME)
             write(out) { f ->
                 val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
@@ -2911,14 +2940,25 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 startActivity(Intent.createChooser(send, getString(R.string.sk_send)))
             }
+        }
+        if (targets.size == 1) {
+            share() // no project folders: straight to the share sheet, as before
             return
+        }
+        val labels = targets.map {
+            when (it) {
+                is HouseSketch.SendTarget.Folder -> it.label
+                HouseSketch.SendTarget.Share -> getString(R.string.sk_share)
+            }
         }
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.sk_send_where))
-            .setAdapter(CadUi.dialogItems(this, folders.map { it.second })) { _, i ->
-                val folder = File(dir, folders[i].first)
-                write(File(folder, HouseSketch.FILE_NAME)) { f ->
-                    binding.statusText.text = getString(R.string.sk_sent, "${folders[i].first}/${f.name}")
+            .setAdapter(CadUi.dialogItems(this, labels)) { _, i ->
+                when (val t = targets[i]) {
+                    is HouseSketch.SendTarget.Folder -> write(File(File(dir, t.dir), HouseSketch.FILE_NAME)) { f ->
+                        binding.statusText.text = getString(R.string.sk_sent, "${t.dir}/${f.name}")
+                    }
+                    HouseSketch.SendTarget.Share -> share()
                 }
             }
             .setNegativeButton(getString(R.string.s0134), null)
@@ -2998,7 +3038,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                         currentFileName = file.name
                         binding.fileNameText.text = file.name
                         render(ParsedCadFile.Dxf(doc, session))
-                        binding.statusText.text = getString(R.string.ed_new_created, file.name)
+                        // a new house sketch says where to begin: its tools are in the panel that opens now
+                        binding.statusText.text =
+                            getString(if (template == "house_sketch") R.string.sk_created else R.string.ed_new_created, file.name)
                         showCadEditPanel()
                     }.onFailure { showFailure(getString(R.string.ed_new_title), it) }
                 }.onFailure { showFailure(getString(R.string.ed_new_title), it) }
@@ -3017,7 +3059,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun blankSheet(parsed: ParsedCadFile): ParsedCadFile {
         if (parsed !is ParsedCadFile.Dxf || parsed.document.entities.isNotEmpty() || ownDrawingFile() == null) return parsed
         val doc = parsed.document
-        return parsed.copy(document = doc.copy(declaredBounds = doc.declaredBounds ?: RectBounds(0.0, 0.0, 1000.0, 700.0)))
+        // a house sketch opens on 40 × 28 m: a plot drawn across the screen is then a plot, not 1 m
+        return parsed.copy(document = doc.copy(declaredBounds = doc.declaredBounds ?: HouseSketch.emptySheet(doc.layers)))
     }
 
     /** Write the session back to the drawing's own file after a change; a failure keeps [dirty] set and says so. */

@@ -46,6 +46,8 @@ use acadrust::io::dwg::{DwgReader, DwgReadOptions, DwgWriter};
 use acadrust::io::dxf::{DxfReader, DxfWriter};
 
 /// What a session holds: a drawing (DWG/DXF through acadrust) or an IFC model.
+// A few sessions at most, each holding one: the size of the drawing in place costs nothing worth a box.
+#[allow(clippy::large_enum_variant)]
 enum Doc {
     Cad(CadDocument),
     Ifc(Box<ifc_doc::IfcDoc>),
@@ -184,14 +186,22 @@ fn cstr_to_string(p: *const c_char) -> Result<String, String> {
 /// speak JSON so the HTTP layer of phase 5 can parse every reply (A3).
 fn err_envelope(code: &str, msg: &str) -> *mut c_char {
     let json = serde_json::json!({"ok": false, "error": {"code": code, "msg": msg}}).to_string();
-    CString::new(json).unwrap().into_raw()
+    c_string(json)
 }
+/// 1.3.5 (А2): a string for the C side. A NUL byte inside (a broken file can put one into the text of an error)
+/// becomes a space: `CString::new` would refuse it, and a panic inside `extern "C"` ends the process.
+pub(crate) fn c_string(s: String) -> *mut c_char {
+    CString::new(s.replace('\0', " ")).unwrap_or_default().into_raw()
+}
+
 fn make_err(msg: &str) -> *mut c_char {
-    CString::new(format!("ERR:{msg}")).unwrap().into_raw()
+    c_string(format!("ERR:{msg}"))
 }
 
 /// Release a string previously returned by the bridge.
 #[no_mangle]
+// The pointer comes from `c_string` of this library (the contract of every `cb_*`), so it is ours to free.
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn cb_free_string(ptr: *mut c_char) {
     if !ptr.is_null() {
         unsafe { drop(CString::from_raw(ptr)); }
@@ -233,7 +243,7 @@ pub extern "C" fn cb_open(path: *const c_char) -> *mut c_char {
         open_path(&path).map(|id| id.to_string())
     }));
     match result {
-        Ok(Ok(id)) => CString::new(id).unwrap().into_raw(),
+        Ok(Ok(id)) => c_string(id),
         Ok(Err(msg)) => make_err(&msg),
         Err(_) => make_err("panic in cb_open"),
     }
@@ -335,7 +345,7 @@ pub extern "C" fn cb_source_format(session_id: u64) -> *mut c_char {
         })
     }));
     match result {
-        Ok(Ok(s)) => CString::new(s).unwrap().into_raw(),
+        Ok(Ok(s)) => c_string(s),
         Ok(Err(msg)) => make_err(&msg),
         Err(_) => make_err("panic"),
     }
@@ -374,7 +384,7 @@ pub extern "C" fn cb_extract_texts(session_id: u64) -> *mut c_char {
         })
     }));
     match result {
-        Ok(Ok(json)) => CString::new(json).unwrap().into_raw(),
+        Ok(Ok(json)) => c_string(json),
         Ok(Err(msg)) => make_err(&msg),
         Err(_) => make_err("panic in cb_extract_texts"),
     }
@@ -422,12 +432,11 @@ pub extern "C" fn cb_apply_texts(session_id: u64, json: *const c_char) -> *mut c
                             changed += 1;
                         }
                     }
-                    EntityType::AttributeDefinition(a) => {
-                        if a.default_value != *new_text {
+                    EntityType::AttributeDefinition(a)
+                        if a.default_value != *new_text => {
                             a.default_value = new_text.clone();
                             changed += 1;
                         }
-                    }
                     _ => {}
                 }
             }
@@ -435,7 +444,7 @@ pub extern "C" fn cb_apply_texts(session_id: u64, json: *const c_char) -> *mut c
         })
     }));
     match result {
-        Ok(Ok(s)) => CString::new(s).unwrap().into_raw(),
+        Ok(Ok(s)) => c_string(s),
         Ok(Err(msg)) => make_err(&msg),
         Err(_) => make_err("panic in cb_apply_texts"),
     }
@@ -490,9 +499,64 @@ fn normalize_blocks(doc: &mut CadDocument) {
         }
     }
 }
+/// 1.3.5 (А1): every record of the tables gets a handle of its own before the drawing is written. The DXF writer of
+/// `acadrust` gives a spare handle to LAYER records only; any other record made without one (an APPID, a LTYPE ...)
+/// would be written with handle 0, and strict readers (ezdxf) refuse such a file. Handles that are there stay.
+pub(crate) fn assign_missing_handles(doc: &mut CadDocument) {
+    use acadrust::tables::TableEntry;
+    fn missing<T: TableEntry>(t: &acadrust::tables::Table<T>) -> usize {
+        t.iter().filter(|e| e.handle().value() == 0).count()
+    }
+    fn fill<T: TableEntry>(t: &mut acadrust::tables::Table<T>, spare: &mut Vec<acadrust::types::Handle>) {
+        for e in t.iter_mut().filter(|e| e.handle().value() == 0) {
+            if let Some(h) = spare.pop() {
+                e.set_handle(h);
+            }
+        }
+    }
+    let ends = doc.block_records.iter().map(|b| usize::from(b.block_entity_handle.value() == 0) + usize::from(b.block_end_handle.value() == 0)).sum::<usize>();
+    let n = missing(&doc.line_types)
+        + missing(&doc.layers)
+        + missing(&doc.text_styles)
+        + missing(&doc.app_ids)
+        + missing(&doc.dim_styles)
+        + missing(&doc.ucss)
+        + missing(&doc.views)
+        + missing(&doc.vports)
+        + missing(&doc.block_records)
+        + ends;
+    if n == 0 {
+        return;
+    }
+    let mut spare: Vec<acadrust::types::Handle> = (0..n).map(|_| doc.allocate_handle()).collect();
+    spare.reverse(); // the first record gets the lowest
+    fill(&mut doc.line_types, &mut spare);
+    fill(&mut doc.layers, &mut spare);
+    fill(&mut doc.text_styles, &mut spare);
+    fill(&mut doc.app_ids, &mut spare);
+    fill(&mut doc.dim_styles, &mut spare);
+    fill(&mut doc.ucss, &mut spare);
+    fill(&mut doc.views, &mut spare);
+    fill(&mut doc.vports, &mut spare);
+    fill(&mut doc.block_records, &mut spare);
+    for b in doc.block_records.iter_mut() {
+        if b.block_entity_handle.value() == 0 {
+            if let Some(h) = spare.pop() {
+                b.block_entity_handle = h;
+            }
+        }
+        if b.block_end_handle.value() == 0 {
+            if let Some(h) = spare.pop() {
+                b.block_end_handle = h;
+            }
+        }
+    }
+}
+
 /// Write a drawing as DXF or DWG (what `cb_save_*` and the API ops `save_as_*` do).
 pub(crate) fn save_drawing(doc: &mut CadDocument, path: &str, as_dwg: bool) -> Result<(), String> {
     normalize_blocks(doc);
+    assign_missing_handles(doc);
     if as_dwg {
         // Keep the source DWG version so raw blobs stay compatible.
         let version = doc.version;
@@ -517,7 +581,7 @@ fn save_impl(session_id: u64, path: *const c_char, as_dwg: bool) -> *mut c_char 
         })
     }));
     match result {
-        Ok(Ok(s)) => CString::new(s).unwrap().into_raw(),
+        Ok(Ok(s)) => c_string(s),
         Ok(Err(msg)) => make_err(&msg),
         Err(_) => make_err("panic in save"),
     }
@@ -546,7 +610,7 @@ pub extern "C" fn cb_probe_dump(session_id: u64) -> *mut c_char {
         })
     }));
     match result {
-        Ok(Ok(json)) => CString::new(json).unwrap().into_raw(),
+        Ok(Ok(json)) => c_string(json),
         Ok(Err(msg)) => make_err(&msg),
         Err(_) => make_err("panic in cb_probe_dump"),
     }
@@ -629,7 +693,7 @@ pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_cha
                 .to_string()
         }
     };
-    CString::new(json).unwrap().into_raw()
+    c_string(json)
 }
 
 #[no_mangle]

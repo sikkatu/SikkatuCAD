@@ -268,9 +268,7 @@ pub(super) fn sleeve_set_name(id: &str, lang: &str) -> String {
         .as_array()
         .into_iter()
         .flatten()
-        .chain(own.and_then(|o| o.as_array()).into_iter().flatten())
-        .filter(|s| s["id"].as_str() == Some(id))
-        .last()
+        .chain(own.and_then(|o| o.as_array()).into_iter().flatten()).rfind(|s| s["id"].as_str() == Some(id))
         .map(|s| said(&s["name"], lang))
         .filter(|n| !n.is_empty());
     found.unwrap_or_else(|| id.to_string())

@@ -594,7 +594,7 @@ pub fn spline_poly_prim(
     } else if sp.control_points.len() >= 2 {
         let n = sp.control_points.len();
         let degree = sp.degree.clamp(1, (n - 1) as i32) as usize;
-        let knots: Vec<f64> = if sp.knots.len() >= n + degree + 1 {
+        let knots: Vec<f64> = if sp.knots.len() > n + degree {
             sp.knots.clone()
         } else {
             acadrust::entities::Spline::generate_clamped_knots(degree, n)

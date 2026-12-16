@@ -79,7 +79,7 @@ fn insert_cycle_is_detected_not_recursed() {
     doc.add_entity(EntityType::Insert(top)).expect("add top");
     let scene = build_scene(&doc);
     assert!(scene.unsupported.keys().any(|k| k.starts_with("CYCLE::")) ||
-        scene.prims.len() == 0 || scene.truncated,
+        scene.prims.is_empty() || scene.truncated,
         "cycle must be detected or prims empty: {:?}", scene.unsupported);
 }
 

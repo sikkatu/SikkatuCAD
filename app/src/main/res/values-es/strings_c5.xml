@@ -92,4 +92,19 @@
     <string name="tip_c30_show_in_model">Regresa al modelo con este objeto seleccionado</string>
     <string name="c30_where">Dónde</string>
     <string name="c30_on_sheet">En la hoja misma</string>
+    <string name="sk_kind_dining">Comedor</string>
+    <string name="sk_kind_stair">Escalera</string>
+    <string name="sk_share">Compartir…</string>
+    <string name="sk_send_errors_title">Sikkatu no podrá leer este croquis: %1$d errores</string>
+    <string name="sk_send_anyway">Enviar de todos modos</string>
+    <string name="tr_json_error">Error de JSON: %1$s</string>
+    <string name="tr_extract_failed">No se pudieron extraer los textos: %1$s</string>
+    <string name="tr_done_dxf">Listo (DXF, %1$s): revisa el resultado.</string>
+    <string name="tr_done_dwg">Listo (DWG, experimental, %1$s): revisa el resultado en AutoCAD; la escritura de DWG es experimental.</string>
+    <string name="tr_save_failed">No se pudo guardar: %1$s</string>
+    <string name="ui_cannot_open_link">No se pudo abrir el enlace: %1$s</string>
+    <string name="lang_title">Idioma de la interfaz</string>
+    <string name="lang_system">Predeterminado del sistema</string>
+    <string name="lang_cancel">Cancelar</string>
+    <string name="sk_created">Croquis de casa guardado: Drawings/%1$s. Empieza por «Terreno» y luego «Cuarto»</string>
 </resources>

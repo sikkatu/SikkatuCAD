@@ -707,7 +707,7 @@ fn system_type(schema: &Schema, v: Option<&str>) -> Result<Option<String>, ApiEr
     };
     let v = v.to_ascii_uppercase();
     let allowed = enum_values(schema, "IfcDistributionSystem", "PredefinedType");
-    if allowed.iter().any(|a| *a == v) {
+    if allowed.contains(&v) {
         Ok(Some(v))
     } else {
         Err(bad(format!(

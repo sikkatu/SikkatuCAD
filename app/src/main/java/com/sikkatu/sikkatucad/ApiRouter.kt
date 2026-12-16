@@ -75,6 +75,12 @@ class ApiRouter(
     private val maxFiles: Int = MAX_FILES,
     private val maxTotalBytes: Long = MAX_TOTAL_BYTES,
     private val readToken: () -> String? = { null },
+    /**
+     * 1.3.5 (Г2): an absolute `reply_path` / `reply_png` may not lie in these (the app's own data: its settings with
+     * the token, its databases), except in the API directory and in [openRoots].
+     */
+    private val privateRoots: List<File> = emptyList(),
+    private val openRoots: List<File> = emptyList(),
     private val token: () -> String,
 ) {
     /** What a token may do. */
@@ -378,8 +384,8 @@ class ApiRouter(
         }
         val callJson = { req: String -> if (access == Access.READ) backend.callRead(req, true) else backend.call(req, true) }
         if (op.isNullOrBlank()) return fail(400, "bad_args", "extra op (the JSON request) is missing")
-        val pngTarget = replyPng?.let { resolveOut(it) ?: return fail(400, "bad_args", "reply_png: bad file name") }
-        val jsonTarget = replyPath?.let { resolveOut(it) ?: return fail(400, "bad_args", "reply_path: bad file name") }
+        val pngTarget = replyPng?.let { resolveOut(it) ?: return fail(400, "bad_args", "reply_png: bad file name, or a path in the app's own data") }
+        val jsonTarget = replyPath?.let { resolveOut(it) ?: return fail(400, "bad_args", "reply_path: bad file name, or a path in the app's own data") }
 
         var status: Int
         var text: String
@@ -429,9 +435,20 @@ class ApiRouter(
 
     /** A relative name is a file of the API directory, an absolute path is taken as it is. */
     private fun resolveOut(p: String): File? = when {
-        p.startsWith("/") -> File(p)
+        p.startsWith("/") -> File(p).takeIf { outsidePrivate(it) }
         isSafeName(p) -> File(dir, p)
         else -> null
+    }
+
+    /** Whether the app may write a reply there for a caller: not into its own data, but into the API directory. */
+    private fun outsidePrivate(f: File): Boolean {
+        val target = runCatching { f.canonicalFile }.getOrNull() ?: return false
+        fun under(root: File): Boolean {
+            val r = runCatching { root.canonicalFile }.getOrNull() ?: return false
+            return target.path == r.path || target.path.startsWith(r.path + File.separator)
+        }
+        if (under(dir) || openRoots.any { under(it) }) return true
+        return privateRoots.none { under(it) }
     }
 
     private fun writeAtomic(target: File, bytes: ByteArray) {

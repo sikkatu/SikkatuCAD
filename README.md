@@ -25,7 +25,7 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Start a new drawing** — it is a real `.dxf` file in `Drawings/` (shows up in Files → Recent, auto-saved as you draw);
 - **House sketch for Sikkatu**: a new drawing can be a sketch of your house: the plot, rooms with their names, doors,
   windows, the stair, the entrance and north, storey by storey on the agreed layers; the areas are written on the screen,
-  "Check sketch" says what Sikkatu would not read, and "Send to Sikkatu" puts it into the project folder as `sketch.dxf`;
+  "Check sketch" says what Sikkatu would not read, and "Send to Sikkatu" checks it first and puts it into the project folder as `sketch.dxf`, or hands it to any app with "Share…"; rooms of 15 kinds, the dining room and the stair among them;
 - **Layers**: create, show / hide, freeze, change colour, delete an empty layer; the layer for new objects is chosen in the draw panel;
 - **Hatches** (fill and pattern lines), **tables** and dimensions with arrows and numbers are drawn;
 - **Line weights**: lines are drawn with the weight the file gives them (the View panel switches it);

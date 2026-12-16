@@ -73,6 +73,8 @@ fn solids_fixture_gives_bbox_faces_and_warnings() {
 }
 
 #[test]
+// the body is made field by field, as a reader of a file fills it
+#[allow(clippy::field_reassign_with_default)]
 fn solid_with_wires_gives_poly_not_box() {
     let mut body = Solid3D::default();
     body.common.handle = acadrust::types::Handle::new(0x77);

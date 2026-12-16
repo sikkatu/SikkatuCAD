@@ -24,7 +24,8 @@ fn setup() -> (MutexGuard<'static, ()>, PathBuf) {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         cadbridge::api_global::set_dir(d.to_str().unwrap()).unwrap();
-        for (name, rel) in [("fzk.ifc", "ref_ifc/AC20-FZK-Haus.ifc")] {
+        {
+            let (name, rel) = ("fzk.ifc", "ref_ifc/AC20-FZK-Haus.ifc");
             let src = data(rel);
             assert!(src.exists(), "fixture missing: {rel} (run tests/data/fetch_samples.py)");
             std::fs::copy(&src, d.join(name)).unwrap();

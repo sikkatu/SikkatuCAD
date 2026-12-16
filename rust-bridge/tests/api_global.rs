@@ -205,7 +205,7 @@ fn many_threads_on_more_files_than_the_cap_never_lose_their_session() {
     let dir = DIR.get().unwrap();
     const FILES: usize = 8;
     const CALLS: usize = 40;
-    assert!(FILES > MAX_API_SESSIONS);
+    const { assert!(FILES > MAX_API_SESSIONS) };
     for k in 0..FILES {
         std::fs::copy(data("dxf_features/dimension-linear.dxf"), dir.join(format!("busy-{k}.dxf"))).unwrap();
     }

@@ -330,8 +330,8 @@ fn member_op(m: &Model, schema: &Schema, ops: &mut Vec<AuthorOp>, p: &PropDef, v
             });
         }
         Kind::Bounded => {
-            let lo = value.get("lower").filter(|v| !v.is_null()).map(&one).transpose()?;
-            let hi = value.get("upper").filter(|v| !v.is_null()).map(&one).transpose()?;
+            let lo = value.get("lower").filter(|v| !v.is_null()).map(one).transpose()?;
+            let hi = value.get("upper").filter(|v| !v.is_null()).map(one).transpose()?;
             if lo.is_none() && hi.is_none() {
                 return Err(Refusal::bad("param_bad_value", format!("{} is a range: a lower and an upper value", p.name)).param("value").into());
             }

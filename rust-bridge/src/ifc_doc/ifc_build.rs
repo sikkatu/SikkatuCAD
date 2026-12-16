@@ -203,7 +203,7 @@ pub(super) fn build(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touch
     };
     // openings
     for (i, o) in list(payload, "openings").into_iter().enumerate() {
-        let Some(wg) = o.get("wall").and_then(&wall_ref) else {
+        let Some(wg) = o.get("wall").and_then(wall_ref) else {
             rep.defects.push(json!({"item": "openings", "index": i, "reason": "wall_not_built", "msg": "the wall of the opening was not built or is not named"}));
             continue;
         };
@@ -301,7 +301,7 @@ pub(super) fn build(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touch
                 }
             }
             for k in ["host", "wall"] {
-                if let Some(w) = e.get(k).and_then(&wall_ref) {
+                if let Some(w) = e.get(k).and_then(wall_ref) {
                     q[k] = json!(w);
                 }
             }

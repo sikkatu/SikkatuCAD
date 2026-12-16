@@ -203,7 +203,7 @@ impl RenderScene {
         // Every element counts once, by the two corners of its box, whatever its vertex count: one dense
         // tessellated solid must not outweigh a hundred plain lines (example_2018.dwg has 180 000 mesh vertices
         // in a corner and the drawing proper in lines and small shapes).
-        let step = ((which.len() + OUTLIER_SAMPLES - 1) / OUTLIER_SAMPLES).max(1);
+        let step = which.len().div_ceil(OUTLIER_SAMPLES).max(1);
         let mut pts: Vec<V3> = Vec::with_capacity(which.len() / step * 2 + 4);
         for (k, &i) in which.iter().enumerate() {
             if k % step != 0 {
@@ -311,9 +311,9 @@ impl RenderScene {
                 Prim::Fill { loops, meta } => {
                     let rings: Vec<crate::fill::Loop> = loops
                         .iter()
-                        .map(|l| l.chunks_exact(3).map(|c| [c[0] - origin[0] as f64, c[1] - origin[1] as f64]).collect())
+                        .map(|l| l.chunks_exact(3).map(|c| [c[0] - origin[0], c[1] - origin[1]]).collect())
                         .collect();
-                    let z = loops.iter().find_map(|l| l.get(2)).map_or(0.0, |z| z - origin[2] as f64) as f32;
+                    let z = loops.iter().find_map(|l| l.get(2)).map_or(0.0, |z| z - origin[2]) as f32;
                     let Some((v, t)) = crate::fill::triangulate(&rings) else { continue };
                     let mut pos = Vec::with_capacity(v.len() * 3);
                     for q in &v {
@@ -465,9 +465,9 @@ fn text_mesh(p: [f64; 3], s: &str, h: f64, rot: f64, w: Option<f64>, origin: V3)
         for q in &v {
             let (u, w) = (q[0] * sx, q[1] + dy);
             pos.extend_from_slice(&[
-                (p[0] + u * cs - w * sn - origin[0] as f64) as f32,
-                (p[1] + u * sn + w * cs - origin[1] as f64) as f32,
-                (p[2] - origin[2] as f64) as f32,
+                (p[0] + u * cs - w * sn - origin[0]) as f32,
+                (p[1] + u * sn + w * cs - origin[1]) as f32,
+                (p[2] - origin[2]) as f32,
             ]);
         }
         idx.extend(t.iter().map(|i| base + i));

@@ -841,7 +841,6 @@ fn quantity_slot(type_name: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 /// A value of a set named `Pset_*` or `Qto_*`: a standard set of IFC is written by its definition
 /// (`ifc_standard::put`); a set of that name IFC does not define (written by another program) only where the element
 /// already holds the value.

@@ -1370,7 +1370,7 @@ pub(crate) fn blocks(doc: &CadDocument) -> Value {
         .filter(|b| !b.name.starts_with('*') && !b.name.is_empty())
         .map(|b| (b.name.clone(), doc.entities_in_block(&b.name).count()))
         .collect();
-    rows.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    rows.sort_by_key(|a| a.0.to_lowercase());
     json!({"blocks": rows.iter().map(|(n, c)| json!({"name": n, "entities": c})).collect::<Vec<_>>()})
 }
 

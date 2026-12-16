@@ -443,6 +443,22 @@ class ApiRouterTest {
         assertTrue(noFile.text.contains("reply_path"))
     }
 
+    /** 1.3.5 (Г2): a reply may not be written into the app's own data (its settings hold the token). */
+    @Test
+    fun anIntentReplyDoesNotGoIntoTheAppsOwnData() {
+        val data = ApiTestSupport.tempDir()
+        val api = File(data, "files/api").apply { mkdirs() }
+        val open = File(data.parentFile, "external-" + data.name).apply { mkdirs() }
+        val r = ApiRouter(backend, api, "9.9.9", privateRoots = listOf(data), openRoots = listOf(open)) { TOKEN }
+        backend.reply = "200 {\"data\":{},\"ok\":true}"
+        val prefs = File(data, "shared_prefs/api_prefs.xml").absolutePath
+        assertEquals(400, r.handleIntent(true, "{\"op\":\"ping\"}", TOKEN, prefs, null).status)
+        assertEquals(400, r.handleIntent(true, "{\"op\":\"ping\"}", TOKEN, File(data, "files/api/../../databases/x").path, null).status)
+        assertEquals(200, r.handleIntent(true, "{\"op\":\"ping\"}", TOKEN, File(api, "reply.json").absolutePath, null).status)
+        assertEquals(200, r.handleIntent(true, "{\"op\":\"ping\"}", TOKEN, File(open, "reply.json").absolutePath, null).status)
+        assertEquals(200, r.handleIntent(true, "{\"op\":\"ping\"}", TOKEN, "plain.json", null).status)
+    }
+
     @Test
     fun errorJsonEscapes() {
         val j = ApiRouter.errorJson("bad_args", "a \"quote\"\n\\ and \u0001")

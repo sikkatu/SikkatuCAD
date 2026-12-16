@@ -62,7 +62,13 @@ object ApiRuntime {
         val app = ctx.applicationContext
         val dir = apiDir(app)
         CadBridge.apiSetDir(dir.absolutePath)
-        val r = ApiRouter(NativeApiBackend, dir, appVersion(app), readToken = { settings(app).readToken }) { settings(app).token }
+        val r = ApiRouter(
+            NativeApiBackend, dir, appVersion(app),
+            readToken = { settings(app).readToken },
+            // 1.3.5 (Г2): replies of the Intent transport never go into the app's own data
+            privateRoots = listOf(File(app.applicationInfo.dataDir)),
+            openRoots = listOfNotNull(app.getExternalFilesDir(null)),
+        ) { settings(app).token }
         r.sweep()
         router = r
         return r

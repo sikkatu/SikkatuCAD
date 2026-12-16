@@ -1115,8 +1115,13 @@ fn an_edited_session_is_not_dropped_to_make_room() {
         1,
         "the unsaved edit is still there: {h}"
     );
-    // once it is written it is a session like the others, and `open` of the same file finds it
-    ok(json!({"op":"save","session":sid,"file":"pinned_out.dxf"}));
+    // a copy elsewhere keeps it unsaved (1.3.5, А4): the source file has not got the edit
+    let copy = ok(json!({"op":"save","session":sid,"file":"pinned_out.dxf"}));
+    assert_eq!(copy["copy"], true, "{copy}");
+    let h = ok(json!({"op":"history","session":sid}));
+    assert_eq!(h["unsaved"], true, "{h}");
+    // once it is written over its source it is a session like the others
+    ok(json!({"op":"save","session":sid,"overwrite":true}));
     let h = ok(json!({"op":"history","session":sid}));
     assert_eq!(h["unsaved"], false, "{h}");
 }

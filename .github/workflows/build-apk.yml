@@ -21,7 +21,7 @@ jobs:
           fi
       - name: Fastlane metadata for the release (a changelog for every versionCode)
         run: python3 tools/check_fdroid_metadata.py --release
-      - name: The README shown in the app is made from README.md, README.ru.md and README.zh.md
+      - name: The README shown in the app is made from README.md, README.ru.md, README.zh.md and README.es.md
         run: python3 tools/sync_readme.py --check
       - uses: actions/setup-java@v4
         with:
@@ -34,6 +34,7 @@ jobs:
         with:
           toolchain: 1.99.0
           targets: aarch64-linux-android
+          components: clippy
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
@@ -47,7 +48,10 @@ jobs:
       - name: Fetch test fixtures (SHA-256 hard-fail)
         run: python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
       - name: Rust host tests
-        run: cd rust-bridge && cargo test --release --locked --features cli
+        # the profile `ci` is `release` without LTO: the same optimised code, linked in minutes instead of hours
+        run: cd rust-bridge && cargo test --profile ci --locked --features cli
+      - name: Clippy (warnings are errors)
+        run: cd rust-bridge && cargo clippy --release --locked --features cli --all-targets -- -D warnings
 
       - name: Build Rust bridge for Android
         run: cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release --locked

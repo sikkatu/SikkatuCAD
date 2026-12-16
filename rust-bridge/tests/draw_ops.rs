@@ -1040,7 +1040,7 @@ fn the_shapes_of_the_live_drawing_are_what_the_core_adds() {
             Some("down") => assert!(bb[1] < -2.5 && bb[3] < 1.0, "{name}: {bb:?}"),
             _ => {}
         }
-        assert_eq!(ask_scene_prims(s) > 0, true, "{name}: nothing to draw");
+        assert!(ask_scene_prims(s) > 0, "{name}: nothing to draw");
         close(s);
     }
 }

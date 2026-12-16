@@ -146,7 +146,7 @@ fn names_for(script: Script) -> Vec<String> {
 }
 
 /// A regular face before bold, italic and the rest.
-fn plain_first(p: &PathBuf) -> u8 {
+fn plain_first(p: &std::path::Path) -> u8 {
     let n = p.file_name().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
     let styled = ["bold", "italic", "oblique", "light", "thin", "black", "medium", "semi", "extra", "condensed", "mono", "ui-"];
     if n.contains("regular") {

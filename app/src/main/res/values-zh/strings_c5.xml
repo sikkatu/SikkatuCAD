@@ -92,4 +92,19 @@
     <string name="tip_c30_show_in_model">返回模型并选中此对象</string>
     <string name="c30_where">位置</string>
     <string name="c30_on_sheet">在布局本身上</string>
+    <string name="sk_kind_dining">餐厅</string>
+    <string name="sk_kind_stair">楼梯</string>
+    <string name="sk_share">分享…</string>
+    <string name="sk_send_errors_title">Sikkatu 无法读取此草图：%1$d 个错误</string>
+    <string name="sk_send_anyway">仍然发送</string>
+    <string name="tr_json_error">JSON 错误：%1$s</string>
+    <string name="tr_extract_failed">提取失败：%1$s</string>
+    <string name="tr_done_dxf">完成（DXF，%1$s）：请检查结果。</string>
+    <string name="tr_done_dwg">完成（DWG，实验性，%1$s）：请在 AutoCAD 中检查结果——DWG 写入为实验功能。</string>
+    <string name="tr_save_failed">保存失败：%1$s</string>
+    <string name="ui_cannot_open_link">无法打开链接：%1$s</string>
+    <string name="lang_title">界面语言</string>
+    <string name="lang_system">跟随系统</string>
+    <string name="lang_cancel">取消</string>
+    <string name="sk_created">房屋草图已保存：Drawings/%1$s。先画“地块”，再画“房间”</string>
 </resources>

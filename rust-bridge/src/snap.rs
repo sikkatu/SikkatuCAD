@@ -324,7 +324,7 @@ struct Best {
 }
 
 fn offer(slot: &mut Option<Best>, d2: f64, p: P, h: &str) {
-    if slot.as_ref().map_or(true, |b| d2 < b.d2) {
+    if slot.as_ref().is_none_or(|b| d2 < b.d2) {
         *slot = Some(Best { d2, d: d2.sqrt(), p, h: base_handle(h).to_string() });
     }
 }

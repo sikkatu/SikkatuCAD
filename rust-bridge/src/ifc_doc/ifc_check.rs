@@ -215,7 +215,7 @@ fn walls(f: &mut Findings, m: &Model, schema: &Schema, list: &[Wall], want: &dyn
                         let kink = c.acos().to_degrees();
                         // the far end of w off the line of o
                         let off = ((fw[0] - fo[0]) * dop[1] - (fw[1] - fo[1]) * dop[0]).abs() / lo;
-                        if kink >= KINK_MIN_DEG && kink <= KINK_MAX_DEG && off >= KINK_OFF_LINE {
+                        if (KINK_MIN_DEG..=KINK_MAX_DEG).contains(&kink) && off >= KINK_OFF_LINE {
                             f.add(
                                 "wall_nearly_aligned",
                                 vec![g(w.id), g(o.id)],
@@ -452,10 +452,36 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J) -> Result<J, Api
     // a gap in the walls around a room: a free end of a wall that stops short of another by more than a joint
     if want("space_not_closed") {
         let all = super::ifc_walls::walls_of(m, schema, None, true);
+        // 1.3.5 (А3): an end that stops at a column is joined (Sikkatu and structural models stop walls at the faces
+        // of columns): the boxes of the columns in plan with their heights
+        let tol = super::ifc_walls::JOIN_TOL;
+        let columns: Vec<([f64; 4], [f64; 2])> = {
+            let ids = super::ifc_penetration::ids_of(m, schema, "IfcColumn");
+            super::ifc_penetration::bodies(m, &ids, false).into_iter().map(|b| ([b.lo[0], b.lo[1], b.hi[0], b.hi[1]], [b.lo[2], b.hi[2]])).collect()
+        };
+        let at_column = |w: &super::ifc_walls::Wall, p: [f64; 2]| -> Option<[f64; 4]> {
+            columns
+                .iter()
+                .find(|(r, z)| p[0] >= r[0] - tol && p[0] <= r[2] + tol && p[1] >= r[1] - tol && p[1] <= r[3] + tol && z[0] < w.z1 - 0.01 && z[1] > w.z0 + 0.01)
+                .map(|(r, _)| *r)
+        };
         for w in all.iter().filter(|w| on_storey(w.id)) {
             for p in [w.a, w.b] {
-                let joined = all.iter().any(|o| o.id != w.id && o.storey == w.storey && super::ifc_walls::to_segment(p, o.a, o.b).0 < super::ifc_walls::JOIN_TOL + o.t / 2.0);
-                if joined {
+                let joined = all.iter().any(|o| o.id != w.id && o.storey == w.storey && super::ifc_walls::to_segment(p, o.a, o.b).0 < tol + o.t / 2.0);
+                if joined || at_column(w, p).is_some() {
+                    continue;
+                }
+                // or a wall on the same line goes on from the other face of a column between them
+                let d = w.dir();
+                let through = all.iter().filter(|o| o.id != w.id && o.storey == w.storey && (o.dir()[0] * d[1] - o.dir()[1] * d[0]).abs() < 0.035).any(|o| {
+                    [o.a, o.b].iter().any(|q| {
+                        let mid = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0];
+                        let gap = ((q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2)).sqrt();
+                        let off = ((q[0] - p[0]) * d[1] - (q[1] - p[1]) * d[0]).abs();
+                        gap <= 1.5 && off < tol && at_column(w, mid).is_some()
+                    })
+                });
+                if through {
                     continue;
                 }
                 let near = all

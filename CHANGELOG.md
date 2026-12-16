@@ -3,6 +3,56 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## 1.3.5
+
+Fixes after checking 1.3.4 and comparing it with Sikkatu (`main` `ab8b066`).
+
+### Drawings (DXF / DWG)
+
+- **Every record of a saved drawing has a handle of its own**: the application `SKT` of a house sketch, standard
+  linetypes and the identity of `set_xdata_guid` were written with handle 0, and strict readers (ezdxf) refused the
+  file. Every save now gives a handle to any record of the tables that has none; handles that are there stay.
+- **A broken file is an error, not a crash**: a file whose error message held a NUL byte closed the app (the
+  translation of texts and the 3D viewer open files this way). The message now comes back as an error.
+- **House sketch as Sikkatu reads it**: a door or a window is judged by its middle, up to 300 mm from a side of a room
+  of its storey (Sikkatu's `opening_reach_mm`), so a sketch of another program with openings between the rooms passes;
+  a label the person set to "Other" is a choice, not an unknown kind; two new kinds, **Dining room** and **Stair** (a
+  room of a stair counts as the stair to the storey above).
+- **"Send to Sikkatu"** checks the sketch first and asks before sending one Sikkatu would refuse; "Share…" is always
+  offered after the project folders; what it writes is a copy and the drawing stays unsaved if it was.
+- **A new house sketch opens on a sheet of 40 × 28 m** and says to begin with "Plot", then "Room": it opened on the
+  1 × 0.7 m sheet of an empty drawing, where a plot drawn across the screen was too small for the check ("the units of
+  the drawing are suspect").
+
+### IFC models
+
+- **Walls stopped at columns are not gaps**: `space_not_closed` no longer warns where walls stop at the faces of a
+  column (as Sikkatu and structural models draw them), or go on along the same line across one. A wall stopped in the
+  open is still found (53 warnings on the house of Sikkatu before, none now).
+- **A raft written as `IfcFooting` carries a floor**: `space_no_slab` takes a footing whose top is at the floor, and
+  looks under the point of the room farthest from its sides (the middle of the box of an L-shaped room can be
+  outside it).
+
+### Interface
+
+- The messages of the translation of texts, of saving and of links are in the four languages; the language list
+  says its title, "System default" and "Cancel" in the language of the interface and in English, so a person who
+  picked a language by mistake finds the way back.
+- The splash screen is WebP: the APK is about 1.9 MB lighter.
+
+### Local API and library
+
+- **A copy is not a save**: `save_as_dxf` / `save_as_dwg` / `save` of a session opened from a file to another name
+  answers `copy: true` and leaves `unsaved` as it was; a save over the source, or of a new session, saves it.
+- `docs/API.md` has a row for every operation and every action (`ping`, `notes`, `add_note`, `resolve_note`,
+  `delete_note`, `standard_sets`, `wall_elevations`, `wall_sheets`, `stair_measure`, `section_bands`, `show` and its
+  queue, `palette_add`, `run_directions`, `add_covering`, `add_penetrations`, `duplicate_storey`, `stair_fit`,
+  `build`, `sketch_add`); a test keeps it so.
+- The Intent transport writes a reply only outside the app's own data (its settings and databases), into the API
+  directory or any other place.
+- CI runs `cargo clippy ... -- -D warnings`, and the host tests are built without LTO (the same optimised code, in a
+  fraction of the time).
+
 ## 1.3.4
 
 ### Drawings (DXF / DWG)

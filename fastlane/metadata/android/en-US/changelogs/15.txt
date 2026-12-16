@@ -1,0 +1,7 @@
+• A house sketch saved by the app opens in every CAD program (no handle 0)
+• "Send to Sikkatu" checks the sketch first and can always share it
+• The sketch is judged as Sikkatu reads it; dining room and stair rooms
+• Walls stopped at columns are not gaps; a raft written as a footing carries the floor
+• Saving a copy no longer marks the drawing saved
+• A broken file shows an error instead of closing the app
+• Lighter APK; texts in four languages

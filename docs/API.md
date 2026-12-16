@@ -140,6 +140,11 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `op` | Parameters | Reply (`data`) | IFC | DWG |
 |---|---|---|---|---|
 | `health` | | `{api, version, sessions, max_sessions}` | yes | yes |
+| `ping` | `session` or `file` | `{pong: true, session}`: the session is there (opens the file when it is named) | yes | yes |
+| `palette_add` | `file` | C13.3, no session: the ready elements of a palette file of one's own join the palette (`palette.user.json`); see *Elements of any class* | yes | – |
+| `run_directions` | `from`, `dir?`, `first?`, `system?`, `ray: {origin, dir}`, `min_length?`, `prev?`, `px_per_degree?` | C12.8, no session: where the next piece of a run goes for a touch (see *Networks*) | yes | – |
+| `show` | `file` (`FOLDER/NAME`), `select?`, `highlight?`, `isolate?` | С4.4, for an outside program: asks the app to open a file of the API directory and show elements in it (see *Exchange with the app*) | yes | yes |
+| `show_pending`, `show_take`, `ui_state` | `show_take {file?, foreground?}`, `ui_state {foreground}` | the app's own side of the `show` queue: what waits, taking it, whether the screen is in front. Over a transport for agents: `403 forbidden` | yes | yes |
 | `guide` | | `{format: "markdown", text, reference}`: how an agent works with this API, the text of [AGENT.md](AGENT.md); needs no file and no session | yes | yes |
 | `open` | `file` | `{session, format, file, auto, reused}` | yes | yes |
 | `sessions` | | `{sessions: [{session, format, file, auto, rev, unsaved}]}` | yes | yes |
@@ -172,7 +177,10 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
   (`acis_check`); fewer bodies than before is `lossy_save` unless the request has `"allow_loss": true`.
   `warnings` lists what the writer cannot keep (OLE objects, unknown entities). DXF and DWG of version R2000 and
   older keep no true colour: `set_color` with `rgb` is saved as the nearest ACI colour.
-* The reply has `saved` (the path written), `bytes`, `overwrote_source`, `unsaved: false`.
+* The reply has `saved` (the path written), `bytes`, `overwrote_source`, `unsaved`. A save over the source file, or
+  of a session that has no source file (`new_dxf`, `new_ifc`), saves the session: `unsaved: false`. A save of a
+  session opened from a file to another name is a copy (1.3.5): `copy: true`, and `unsaved` stays as it was — the
+  source file has not got the edits, so an agent that closes on `unsaved: false` does not lose them.
 * **Passport.** `"passport": true` (IFC and drawings) writes the passport of the edit next to the saved file
   (`model.edited.ifc` gives `model.edited.json`: written to a temporary file and renamed, every save writes it
   again) and returns it as `passport`, with the path as `passport_file`. `"app_version"` (optional) is the version
@@ -183,7 +191,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 {"format": "sikkatucad-edit", "version": 1,
  "source": {"name": "model.ifc", "sha256": "…", "bytes": 1234567},
  "saved":  {"name": "model.edited.ifc", "sha256": "…", "bytes": 1240000, "at": "2026-12-08T12:34:56Z"},
- "app":    {"name": "SikkatuCAD", "version": "1.3.4"},
+ "app":    {"name": "SikkatuCAD", "version": "1.3.5"},
  "sessions": 1,
  "journal": [{"rev": 1, "session": 1, "action": "move", "target": "<GlobalId or handle>", "params": {"dx": 0, "dy": 0.6}, "at": "…"}]}
 ```
@@ -212,6 +220,12 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 |---|---|---|---|---|
 | `scene` | `layout?` (a drawing: the name of a paper layout, stage C30) | the flat list of drawable elements; with `layout` the sheet (see *Paper sheets* below), plus `layout` and `paper_handles` | yes | yes |
 | `tree` | | spatial tree: project, site, building, storeys, elements | yes | no |
+| `notes` | `status?` | C19: the notes of the model (BCF 2.1, `NAME.bcf` beside the model file): `{notes, total, file}` | yes | no |
+| `standard_sets` | `guid` | C13: the property sets of the IFC standard that apply to the element: `{guid, edition, sets}` | yes | no |
+| `wall_elevations` | `walls?`, `storey?`, `all?`, `lang?` | C16: each wall seen from its right, with its openings, sleeves and runs, in millimetres: `{walls, total, units: "mm"}` | yes | no |
+| `wall_sheets` | the same, and `lang?` (`en`, `es`, `ru`, `th`, `zh`) | C16: the elevations of the walls with openings as one DXF sheet for the factory: `{text, marks, ...}` (see *Walls*); no wall with an opening: `nothing_to_draw` | yes | no |
+| `stair_measure` | `target` (a stair), `norms?` (`th`, `ru`) | C15.3: what the stair measures and what the norms miss (`risers`, `treads`, `riser_heights`, `riser_spread` ...) | yes | no |
+| `section_bands` | | C14.2: the layers of the walls as bands of a cut, for a section of the screen: `{bands: [{guid, normal, edges, rgb}], total}` | yes | no |
 | `get` | `guid` (IFC) or `handle` (drawing) | IFC: all attributes, properties and quantities of one element, and for a product `placement: {origin: [x, y, z], angle}` (where it stands, world metres; the turn of its x axis, degrees counter-clockwise; `rotate` turns about this origin when it gets no `about`). Drawing: `{h, g, ty, layer, color, linetype, lineweight, geom, geom_editable, bbox}`; `geom` has the keys that `set_geom` takes | yes | yes |
 | `pick_at` | `x`, `y`, `tol` (drawing units, greater than 0), `skip_layers?`, `geom?` | `{hits:[{h, g, ty, layer, dist, bbox}]}`: the entities within `tol` of the point, nearest first, at most 10; a block's content answers as its INSERT. With `"geom": true` each hit also has `geom`, the shapes to outline (`{k: line\|poly\|circle\|arc\|point, ...}` in drawing units; a hatch gives its boundary), and `geom_truncated` when a very big entity was cut short (outline its `bbox` then). (`pick` is the pixel pick of a view; `pick_at` works in drawing units) | no | yes |
 | `snap_at` | `x`, `y`, `tol` (drawing units, greater than 0), `kinds?` (any of `end`, `intersection`, `mid`, `center`, `node`, `nearest`; all by default), `skip_layers?` | `{snap: {x, y, kind, h, dist} \| null}`: the one point of the drawing that a point near `(x, y)` is drawn to. The kinds win in the order given here when several are within `tol`; within one kind the nearest point wins. `intersection` is of two different entities (lines, circles and arcs) | no | yes |
@@ -302,7 +316,7 @@ The file is not changed: the bytes of an open and save without edits are those o
 | `penetration_edge` | warning | an opening for a run is too near a door or window opening or the end of its wall | 300 mm (palette `openings.edge_distance`, the rule of SIKKATU) |
 | `penetration_spacing` | warning | two openings for runs in one host are too near each other, edge to edge | twice the larger of the two |
 | `wall_layers_mismatch` | warning | the layers of a wall add up to another thickness than its body | 2 mm |
-| `space_no_slab` | warning | a room (`IfcSpace`) has no slab under it; a model without any slab (of the networks alone) is not judged | 50 mm above to 600 mm below its floor |
+| `space_no_slab` | warning | a room (`IfcSpace`) has no slab under it: an `IfcSlab`, or an `IfcFooting` (a raft written so, 1.3.5), whose top is in the range and whose box in plan covers the point of the floor farthest from the sides of the room; a model without any slab or footing (of the networks alone) is not judged | 50 mm above to 600 mm below its floor |
 | `no_entrance` | warning | the lowest storey with rooms has no door between a room and the outside | |
 | `space_unreachable` | warning | a room cannot be reached through doors (or boundaries without a wall) from an entrance or a stair of its storey; a storey with neither is not judged | |
 | `door_blocked` | warning | furniture or equipment stands in front of a door, on either side, up to 1.5 m above its sill | `door_approach` deep (0.9 m), as wide as the door; `wheelchair: true`: 1.5 × 1.5 m on both sides (СП 59 asks 1.2 m on the side the door opens away from and 1.5 m on the side it opens to; the side is not told by every program, so both get 1.5) |
@@ -328,6 +342,8 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 |---|---|---|
 | `edit` | `target`, `action`, `params`, `validate` (default `true`), `dry_run`?, `check`?, `allow_empty`?, `request_id`? | `{applied, changed, created, deleted, rev, unsaved, validate?, warning_level?, checks?}` and what the action reports |
 | `add` | `type`, `layer?`, `params` | a new entity (drawing): `{h, created, layer, type, rev, unsaved}`; see *Drawing actions* below. The same as `edit` with `action: "add"` and `params: {type, layer?, geom}` | no | yes |
+| `add_note` | `text`, `title?`, `author?`, `guids?`, `camera?`, `snapshot?` | C19: a note on elements (BCF 2.1 beside the model): `{note, total, file}` |
+| `resolve_note`, `delete_note` | `guid` (of the note), `author?` | C19: closes a note, or takes it away: `{guid, done, total}` |
 | `edit_batch` | `edits: [{target, action, params}, ...]` (at most 1000), `atomic` (default `true`), `validate`, `dry_run`?, `check`?, `allow_empty`?, `request_id`? | the same, plus `results: [{ok, ...}]`, one per edit |
 | `undo` | | `{rev, undone, changed, created, deleted, unsaved, can_undo, can_redo}` |
 | `redo` | | the same with `redone` |
@@ -389,6 +405,11 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `split_wall` | `at` (metres along the wall from its start, or a point `[x, y]`) | `target` is a wall made by SikkatuCAD (a wall with a sloping top is refused for now): cut in two; the new half (its GlobalId is `guid`) keeps the height, thickness, line, layers and name, the doors and windows past the cut go with it (`openings_moved`), `lengths`. A cut through an opening is refused (`opening_at_split`) |
 | `add_boundary` | `start:[x,y]`, `end:[x,y]`, `storey`? | a line between rooms where there is no wall (an open kitchen): an `IfcVirtualElement` with an axis; rooms treat it as a wall of no thickness and `space_unreachable` as open |
 | `add_spaces` | `storey` (GlobalId or name), `adopt`?, `lang`? (`en`, `ru`, `zh`, `es`) | the rooms of `spaces_detect` as `IfcSpace` (parts of the storey), their bodies the outlines extruded to the height; derived (`SKT_Auto.Source = spaces`, `From` = the walls round them). `Name` is a number, `LongName` "Room N" ("Помещение N", "房间 N", "Espacio N"). After an edit of the walls of the storey they are made again in the same step (`spaces_updated`): a room keeps its GlobalId and names when its outline matches the old one by 90 % (intersection over union) or when most of each lies in the other; rooms that became one take the GlobalId of the larger and are named in `merged:[{into, names}]`. Spaces of another program are left alone (`spaces_exist`); `adopt: true` takes over those whose outline matches a found room by 90 %, keeping their GlobalIds and names |
+| `add_covering` | `space`, `kind` (`FLOORING`, `CEILING`), `thickness?` | C14, no `target`: an `IfcCovering` by the room, tied with `IfcRelCoversSpaces`; derived, it follows the room (see *Rooms*) |
+| `add_penetrations` | `clearance?`, `system?`, `storey?`, `shape?`, `merge?`, `merge_gap?` | C16, no `target`: openings (and sleeves) where the runs cross walls and slabs without one (see *Openings for the networks*) |
+| `duplicate_storey` | `above?`, `systems?` (`same`, `new`), `shift_above?`, `height?`, `name?` | C15, `target` is a storey: the storey once more with all it contains (see *Storeys*) |
+| `stair_fit` | the parameters of the `stair` preset | C15.3, `target` is a stair: a new layout that meets the norms, or `stair_does_not_fit` with alternatives |
+| `build` | `payload` or `payload_file` (a JSON file of the API directory), `replace?` | C18, no `target`: the whole model in one request (storeys, walls, openings, rooms, slabs, stairs, elements, runs), built by the ordinary actions in one step |
 | `add_slab` | `points:[[x,y],...]`, `thickness`, `z`?, `name`?, `storey`? | a slab over the outline (no `target`) |
 | `add_column` | `at:[x,y]`, `width`, `depth`, `height`, `z`?, `round`?, `name`?, `storey`? | a column; `round: true` makes a circle of diameter `width` (no `target`) |
 | `add_beam` | `start:[x,y,z]`, `end:[x,y,z]`, `width`, `depth`, `name`?, `storey`? | a beam between two points (no `target`) |
@@ -423,6 +444,7 @@ and the saved file is the same as before it.
 | `add_layer` | `name`, `aci` or `rgb`?, `linetype`?, `lineweight`? | makes a layer (no `target`); `linetype` follows the rule of `set_linetype` |
 | `set_layer_props` | `name`, `visible`?, `frozen`?, `locked`?, `aci`/`rgb`?, `linetype`?, `lineweight`? | changes a layer (no `target`); `linetype` follows the rule of `set_linetype` |
 | `delete_layer` | `name` | removes an **empty** layer (no `target`); layer `0` and a layer that still holds entities are refused |
+| `sketch_add` | `item` (`plot`, `room`, `door`, `window`, `stair`, `entry`, `north`) and its parameters | C25, no `target`: one part of the house sketch for Sikkatu in one step of the history (see *House sketch for Sikkatu*) |
 | `make_block` | `name`, `handles:[...]`, `base`? `[x,y]`, `insert`? (default `true`) | turns entities into the block `name` (no `target`): they leave the drawing, `base` (default the lower left corner of their box) becomes the origin of the block, and one `INSERT` stands where they were (`insert: false` only defines the block). `created` lists the `INSERT`, `deleted` the entities. An existing name is `already_exists`; a name with `*` first or with one of `<>/\":;?*|=` and the comma is `bad_args` |
 
 **`add`** makes a new entity, in drawing units, in the XY plane. `type` and what `params` takes:
@@ -502,8 +524,9 @@ each room. `new_dxf {"template": "house_sketch"}` makes such a drawing, `edit` w
 | `SKT_STAIR` | closed LWPOLYLINE | a stair from this storey to the next |
 
 A storey is a suffix: `SKT_ROOM-2` is the second storey, a layer without one the first. The plot, the entrance and
-the north belong to the site and have no suffix. `kind` is one of `living`, `kitchen`, `bedroom`, `bathroom`,
-`toilet`, `hall`, `corridor`, `office`, `storage`, `utility`, `terrace`, `carport`, `other`; a label without XDATA
+the north belong to the site and have no suffix. `kind` is one of the 15 of Sikkatu: `living`, `kitchen`, `dining`,
+`bedroom`, `bathroom`, `toilet`, `hall`, `corridor`, `stair` (a room of a stair: Sikkatu takes its outline as the
+stair), `office`, `storage`, `utility`, `terrace`, `carport`, `other`; a label without XDATA
 gets its kind from its words (English, Russian, Chinese, Mexican Spanish: *Recámara*, *Medio baño*, *Cochera* ...).
 
 `sketch_add` `params` (lengths in drawing units, the millimetres of the template):
@@ -520,7 +543,10 @@ gets its kind from its words (English, Russian, Chinese, Mexican Spanish: *Recá
 `sketch` answers `{sketch, ok, issues:[{code, level, handles, storey?, data?}], plot: {h, area_m2, built_m2,
 built_share, at}, rooms:[{h, storey, area_m2, closed, label: {h, text, kind}, at}], storeys, openings, stairs,
 entries, north}`. `sketch` is `false` for a drawing that has none of the layers (then nothing else is judged); `ok`
-is `true` when no issue is an `error`. The codes are those of Sikkatu, with its thresholds (`data/sketch.json`):
+is `true` when no issue is an `error`. The codes and thresholds are those of Sikkatu (`data/sketch.json`,
+`opening_reach_mm` of `data/sketch_plan.json`), except two of SikkatuCAD that help while drawing:
+`sketch-label-missing` (Sikkatu gives `sketch-label-unknown`: a room of the kind `other`) and `sketch-label-many`
+(Sikkatu takes the first label of the storey inside the outline, in the order of the file, without a remark):
 
 | code | level | what |
 | --- | --- | --- |
@@ -529,11 +555,11 @@ is `true` when no issue is an `error`. The codes are those of Sikkatu, with its 
 | `sketch-self-intersect` | error | an outline crosses itself |
 | `sketch-room-outside-plot` | warning | a room has more than 0.01 m² outside the plot |
 | `sketch-room-overlap` | warning | two rooms of one storey overlap by more than 5 % of the smaller |
-| `sketch-label-unknown` | warning | the kind of a room is not known (`other`) |
+| `sketch-label-unknown` | warning | a label without XDATA whose words say no kind (a label with `kind:other` is the person's own choice: no remark) |
 | `sketch-label-missing` | warning | a room has no name inside |
 | `sketch-label-many` | warning | a room has more than one name inside |
-| `sketch-opening-off-wall` | warning | a door or window is not on a side of a room of its storey |
-| `sketch-stair-missing` | warning | a storey above the first has no stair coming to it |
+| `sketch-opening-off-wall` | warning | the middle of a door or window is more than 300 mm from every side of the rooms of its storey: Sikkatu does not put it (`sketch_add` puts it on the side exactly) |
+| `sketch-stair-missing` | warning | a storey above the first has no stair coming to it: a `SKT_STAIR`, or a room of the kind `stair` on the storey below |
 | `sketch-plot-missing` | warning | there is no plot |
 | `sketch-plot-many` | warning | there is more than one plot |
 
@@ -659,7 +685,9 @@ is `true` when no issue is an `error`. The codes are those of Sikkatu, with its 
   membrane blue, air and ventilated gaps white, finishes light. `section_bands` (read, no target) gives them for the
   screen: per such wall `guid`, `normal` (world), `edges` and `rgb` — a point `p` of the cut is in layer `k` when
   `edges[k] <= normal · p < edges[k + 1]`; the 3D viewer paints its live section with them.
-* `model_check` codes: `space_not_closed` (a free wall end 0.25–1.5 m short of another wall: the width in `msg`),
+* `model_check` codes: `space_not_closed` (a free wall end 0.25–1.5 m short of another wall: the width in `msg`; an end
+  that stops at a column (its box in plan, `JOIN_TOL`), or that a wall on the same line goes on from across a column,
+  is joined: 1.3.5),
   `stair_headroom` (error), `stair_arrival_blocked` (error).
 * `build {payload, replace?}` (no target): the whole model in one request — `storeys`, `walls` (`id`), `openings`
   (`wall`: an id or the index of a wall), `rooms` (`point`, `name`), `slabs` (`room` or `points`), `stairs`,
