@@ -467,13 +467,20 @@ fn spaces_without_slab(f: &mut Findings, m: &Model, schema: &Schema, storey: Opt
     if spaces.is_empty() {
         return;
     }
-    let slab_ids = ids_of(m, schema, "IfcSlab");
+    // 1.3.5 (Б5): a raft written as IfcFooting (as Sikkatu does now) carries a floor as an IfcSlab BASESLAB does
+    let mut slab_ids = ids_of(m, schema, "IfcSlab");
+    slab_ids.extend(ids_of(m, schema, "IfcFooting"));
     if slab_ids.is_empty() {
         return; // a model of the networks alone (its building is in another file): nothing to judge by
     }
     let slabs = bodies(m, &slab_ids, false);
-    for b in bodies(m, &spaces, false) {
-        let c = b.centre();
+    for b in bodies(m, &spaces, true) {
+        // a point inside the room, the farthest from its sides (the middle of the box of an L-shaped room can be
+        // outside it)
+        let c = inner_point(&b.tris, b.lo[2]).unwrap_or_else(|| {
+            let c = b.centre();
+            [c[0], c[1]]
+        });
         let floor = b.lo[2];
         let under = slabs.iter().any(|s| c[0] >= s.lo[0] && c[0] <= s.hi[0] && c[1] >= s.lo[1] && c[1] <= s.hi[1] && s.hi[2] <= floor + 0.05 && s.hi[2] >= floor - 0.6);
         if !under {
@@ -486,6 +493,50 @@ fn spaces_without_slab(f: &mut Findings, m: &Model, schema: &Schema, storey: Opt
             );
         }
     }
+}
+
+/// A point of the floor of a room farthest from its sides: the floor is the triangles of the body at its bottom, its
+/// sides the edges of those triangles that no other one shares; the best of a grid over the floor and the middles of
+/// the triangles.
+fn inner_point(tris: &[[[f64; 3]; 3]], z: f64) -> Option<[f64; 2]> {
+    let floor: Vec<[[f64; 2]; 3]> = tris.iter().filter(|t| t.iter().all(|p| (p[2] - z).abs() < 1e-3)).map(|t| [[t[0][0], t[0][1]], [t[1][0], t[1][1]], [t[2][0], t[2][1]]]).collect();
+    if floor.is_empty() {
+        return None;
+    }
+    let key = |p: [f64; 2]| ((p[0] * 1e4).round() as i64, (p[1] * 1e4).round() as i64);
+    let mut count: std::collections::HashMap<((i64, i64), (i64, i64)), (usize, [f64; 2], [f64; 2])> = std::collections::HashMap::new();
+    for t in &floor {
+        for i in 0..3 {
+            let (a, b) = (t[i], t[(i + 1) % 3]);
+            let (ka, kb) = (key(a), key(b));
+            let k = if ka <= kb { (ka, kb) } else { (kb, ka) };
+            count.entry(k).or_insert((0, a, b)).0 += 1;
+        }
+    }
+    let sides: Vec<([f64; 2], [f64; 2])> = count.values().filter(|v| v.0 == 1).map(|v| (v.1, v.2)).collect();
+    let inside = |p: [f64; 2]| {
+        floor.iter().any(|t| {
+            let s = |a: [f64; 2], b: [f64; 2]| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+            let (d0, d1, d2) = (s(t[0], t[1]), s(t[1], t[2]), s(t[2], t[0]));
+            (d0 >= -1e-9 && d1 >= -1e-9 && d2 >= -1e-9) || (d0 <= 1e-9 && d1 <= 1e-9 && d2 <= 1e-9)
+        })
+    };
+    let dist = |p: [f64; 2]| sides.iter().map(|(a, b)| super::ifc_walls::to_segment(p, *a, *b).0).fold(f64::INFINITY, f64::min);
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for t in &floor {
+        for p in t {
+            lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+            hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+        }
+    }
+    const N: usize = 24;
+    let mut candidates: Vec<[f64; 2]> = floor.iter().map(|t| [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0]).collect();
+    for i in 0..=N {
+        for j in 0..=N {
+            candidates.push([lo[0] + (hi[0] - lo[0]) * i as f64 / N as f64, lo[1] + (hi[1] - lo[1]) * j as f64 / N as f64]);
+        }
+    }
+    candidates.into_iter().filter(|p| inside(*p)).map(|p| (dist(p), p)).max_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1)
 }
 
 /// The codes of this module, run by `op_model_check`.

@@ -353,7 +353,7 @@ impl IfcDoc {
             }
             match self.storey_of(id) {
                 Some(s) => {
-                    let e = per.entry(s.0 as u64).or_insert_with(|| (s, BTreeMap::new()));
+                    let e = per.entry(s.0).or_insert_with(|| (s, BTreeMap::new()));
                     *e.1.entry(class).or_insert(0) += 1;
                 }
                 None => *loose.entry(class).or_insert(0) += 1,

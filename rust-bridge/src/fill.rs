@@ -20,7 +20,7 @@ pub fn cleaned(l: &[[f64; 2]]) -> Loop {
         if !p[0].is_finite() || !p[1].is_finite() {
             continue;
         }
-        if out.last().map_or(true, |q| (q[0] - p[0]).abs() > 1e-12 || (q[1] - p[1]).abs() > 1e-12) {
+        if out.last().is_none_or(|q| (q[0] - p[0]).abs() > 1e-12 || (q[1] - p[1]).abs() > 1e-12) {
             out.push(*p);
         }
     }
@@ -87,7 +87,7 @@ pub fn triangulate(loops: &[Loop]) -> Option<(Vec<[f64; 2]>, Vec<u32>)> {
     let mut verts: Vec<[f64; 2]> = Vec::new();
     let mut tris: Vec<u32> = Vec::new();
     for (i, outer) in loops.iter().enumerate() {
-        if depth[i] % 2 != 0 {
+        if !depth[i].is_multiple_of(2) {
             continue;
         }
         // the holes of this outer loop: loops one level deeper that lie inside it (the nearest outer one)
@@ -136,7 +136,7 @@ pub fn region_area(loops: &[Loop]) -> f64 {
     loops
         .iter()
         .enumerate()
-        .map(|(i, l)| if depth[i] % 2 == 0 { signed_area(l).abs() } else { -signed_area(l).abs() })
+        .map(|(i, l)| if depth[i].is_multiple_of(2) { signed_area(l).abs() } else { -signed_area(l).abs() })
         .sum()
 }
 

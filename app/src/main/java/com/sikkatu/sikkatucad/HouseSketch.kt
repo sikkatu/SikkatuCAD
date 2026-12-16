@@ -35,8 +35,8 @@ object HouseSketch {
 
     /** The kinds of rooms, in the order of the list the person picks from (`kind:` of the label, as the core knows them). */
     val KINDS = listOf(
-        "living", "kitchen", "bedroom", "bathroom", "toilet", "hall", "corridor", "office", "storage", "utility",
-        "terrace", "carport",
+        "living", "kitchen", "dining", "bedroom", "bathroom", "toilet", "hall", "corridor", "stair", "office",
+        "storage", "utility", "terrace", "carport",
     )
 
     /** The kind of a name the person typed instead of picking one. */
@@ -118,6 +118,22 @@ object HouseSketch {
 
     /** A finding of `sketch`: its code, its objects and its storey. */
     data class Issue(val code: String, val error: Boolean, val handles: List<String>, val storey: Int?, val data: JSONObject?)
+
+    /** 1.3.5 (Б4): where "Send to Sikkatu" can put the sketch. */
+    sealed class SendTarget {
+        /** A project folder of the API: its name in the API directory and how the list shows it. */
+        data class Folder(val dir: String, val label: String) : SendTarget()
+
+        /** Any app (the terminal of Operit, a message to a person): the share sheet of Android. */
+        object Share : SendTarget()
+    }
+
+    /** The places offered: the project folders, then "Share…" always last. */
+    fun sendTargets(folders: List<Pair<String, String>>): List<SendTarget> =
+        folders.map { SendTarget.Folder(it.first, it.second) } + SendTarget.Share
+
+    /** The findings that stop a send unless the person says to send anyway: those Sikkatu refuses (`error`). */
+    fun blocking(issues: List<Issue>): List<Issue> = issues.filter { it.error }
 
     /** A number the screen writes over the sketch, in drawing units. */
     data class Note(val at: Point2, val text: String)

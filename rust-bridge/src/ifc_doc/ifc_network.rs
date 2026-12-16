@@ -386,7 +386,7 @@ fn split_run(m: &mut Model, schema: &'static Schema, seg: EntityId, p: &J, t: &m
     t.info.insert("branch_port".into(), json!(g(ports[4])));
     t.info.insert("branch".into(), port_json(m, schema, &port_info(m, schema, &u3, ports[4])));
     for x in [mate_a, mate_b].into_iter().flatten() {
-        if let Some(o) = super::ifc_mep::owner_of_port(m, schema, x).and_then(|o| g(o)) {
+        if let Some(o) = super::ifc_mep::owner_of_port(m, schema, x).and_then(g) {
             t.changed.push(o);
         }
     }

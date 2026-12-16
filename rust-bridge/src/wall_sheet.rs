@@ -502,6 +502,7 @@ pub fn dxf(data: &Value, lang: &str, title: &str) -> Result<(String, Value), Str
     }
     // a CAD program draws a dimension from its block: each gets one
     crate::dim_build::add_blocks(&mut s.doc);
+    crate::assign_missing_handles(&mut s.doc);
     let bytes = DxfWriter::new(&s.doc).write_to_vec().map_err(|e| format!("dxf write: {e}"))?;
     let text = String::from_utf8(bytes).map_err(|e| format!("dxf is not UTF-8: {e}"))?;
     let list: Vec<Value> = marks

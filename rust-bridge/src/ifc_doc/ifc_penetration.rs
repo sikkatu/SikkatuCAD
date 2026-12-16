@@ -175,7 +175,7 @@ pub(super) fn bodies(m: &Model, ids: &[EntityId], tris: bool) -> Vec<Body> {
         };
         out.push(Body {
             id,
-            world: mesh.world.clone(),
+            world: mesh.world,
             local_lo: llo,
             local_hi: lhi,
             lo,
@@ -217,6 +217,9 @@ fn inside(b: &Body, p: V3) -> bool {
             return false;
         }
     }
+    // 1/√3 in each axis, moved a little apart so the ray never runs along an edge or a face; the first is not the
+    // constant of Euler, it only looks like it
+    #[allow(clippy::approx_constant)]
     let d = [0.577_215_664_9, 0.577_350_269_2, 0.577_484_841_5];
     b.tris.iter().filter(|t| ray_triangle(p, d, t).is_some_and(|x| x > 1e-12)).count() % 2 == 1
 }

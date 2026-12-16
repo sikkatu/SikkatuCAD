@@ -92,4 +92,18 @@
     <string name="tip_c30_show_in_model">Go back to the model with this object selected</string>
     <string name="c30_where">Where</string>
     <string name="c30_on_sheet">On the sheet itself</string>
+    <string name="sk_kind_dining">Dining room</string>
+    <string name="sk_kind_stair">Stair</string>
+    <string name="sk_share">Share…</string>
+    <string name="sk_send_errors_title">Sikkatu will not read this sketch: %1$d errors</string>
+    <string name="sk_send_anyway">Send anyway</string>
+    <string name="tr_json_error">JSON error: %1$s</string>
+    <string name="tr_extract_failed">Extraction failed: %1$s</string>
+    <string name="tr_done_dxf">Done (DXF, %1$s): check the result.</string>
+    <string name="tr_done_dwg">Done (DWG, experimental, %1$s): check the result in AutoCAD — DWG writing is experimental.</string>
+    <string name="tr_save_failed">Save failed: %1$s</string>
+    <string name="ui_cannot_open_link">Cannot open link: %1$s</string>
+    <string name="lang_title">Interface language</string>
+    <string name="lang_system">System default</string>
+    <string name="lang_cancel">Cancel</string>
 </resources>

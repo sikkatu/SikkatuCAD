@@ -207,7 +207,7 @@ fn an_mtext_with_a_width_wraps_at_its_spaces() {
     let three = font::text_width(&words.join(" "), HM);
     assert!(two <= width && three > width, "the words are chosen so that two fit: {two} {three}");
     let mut doc = CadDocument::new();
-    let mut m = MText::with_value(&words.join(" "), v3(0.0, 0.0));
+    let mut m = MText::with_value(words.join(" "), v3(0.0, 0.0));
     m.height = HM;
     m.rectangle_width = width;
     m.attachment_point = AttachmentPoint::TopLeft;
@@ -219,7 +219,7 @@ fn an_mtext_with_a_width_wraps_at_its_spaces() {
     assert!((rows[0].1[1] + HM).abs() < 1e-9 && (rows[1].1[1] + HM + font::LINE_STEP * HM).abs() < 1e-9, "{rows:?}");
     // without a width (Sikkatu writes 0) nothing wraps
     let mut doc = CadDocument::new();
-    let mut m = MText::with_value(&words.join(" "), v3(0.0, 0.0));
+    let mut m = MText::with_value(words.join(" "), v3(0.0, 0.0));
     m.height = HM;
     m.rectangle_width = 0.0;
     doc.add_entity(EntityType::MText(m)).unwrap();

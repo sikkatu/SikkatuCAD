@@ -1607,3 +1607,83 @@ S-DXF / S-IFC Sikkatu. В выпуск 1.3.4 его не смешиваю: см�
 `tools/check_fdroid_metadata.py --release`, `tools/sync_readme.py --check`.
 
 **Не проверено.** APK и экраны на планшете (листы, «Взять стены себе», испанский), замеры С28.
+
+## 2026-12-16 — выпуск 1.3.5: исправления после проверки 1.3.4 и сверки с Sikkatu
+
+База — `cd19ca3` (`v1.3.4`). ТЗ «SikkatuCAD 1.3.5» сделано одним патчем: все пункты А, Б, В и Г1–Г3. Файлы для тестов
+из архива ТЗ лежат в `rust-bridge/tests/fixtures` (источники — в `README.md` там); `sikkatu-house-b.ifc` заменён
+версией Sikkatu `ab8b066` (плита-ростверк как `IfcFooting`), `take_over_walls` берёт из неё те же 51 стену.
+
+**А1. Номер 0.** `ensure_app` (`sketch.rs`), `set_xdata_guid` (`edit.rs`) и `ensure_linetype` (`linetypes.rs`) дают
+записи номер `doc.allocate_handle()`. Страховка `assign_missing_handles` (`lib.rs`): перед каждой записью
+(`save_drawing`, лист стены `wall_sheet.rs`) номер получает каждая запись LTYPE, LAYER, STYLE, APPID, DIMSTYLE, UCS,
+VIEW, VPORT, BLOCK_RECORD с пустым номером, у BLOCK_RECORD ещё `block_entity_handle` и `block_end_handle`; номера,
+которые есть, не трогаются (байты правки без потерь те же: тесты `roundtrip` прошли). Тест: эскиз на двух этажах,
+`set_linetype` DASHED, `add_layer` с CENTER, `set_xdata_guid`, лист стены — нет кода 5/105 со значением 0 и двух
+одинаковых номеров. Сохранённый эскиз открыт ezdxf, команда `awk` из ТЗ ничего не печатает.
+
+**А2. NUL.** `c_string` (`lib.rs`) заменяет `\0` на пробел; ею отвечают `make_err` и все `cb_*`. Тест вызывает
+`cb_open` на `nul-in-group-code.dxf`: строка `ERR:…`, процесс жив, `cb_free_string` её освобождает.
+
+**А3. Колонны.** `space_not_closed` (`ifc_check.rs`): конец стены присоединён ещё, если он в прямоугольнике тела
+колонны (план, допуск `JOIN_TOL`, колонна по высоте пересекает стену — колонны Sikkatu первого этажа проходят и
+второй) или если соосная стена продолжается от другой грани колонны. Тест: комната 6 × 3 м с колонной в углу и
+колонной в узле перегородки и тавра — 0; без колонн — есть; стена, остановленная в 0,5 м от соседа, — ровно 1;
+`sikkatu-house-b.ifc` — 0 (было 53).
+
+**А4. Копия.** `save` (`edit.rs`): у сессии с исходным файлом цель — не он → `copy: true`, `saved_rev` не меняется,
+`unsaved` как было; поверх исходного и у сессии без файла (`new_dxf`, `new_ifc`) — как раньше. Тест по шагам ТЗ.
+
+**А5.** Сообщения перевода текстов, сохранения и ссылки — в ресурсах (`tr_*`, `ui_cannot_open_link`) на четырёх
+языках. Выбор языка: названия языков по-своему, заголовок, «Как в системе» и «Отмена» — на языке интерфейса и
+вторым словом по-английски (`AppLanguage.withEnglish`).
+
+**Б1–Б3. Эскиз.** `sketch-opening-off-wall`: середина проёма дальше 300 мм (`OPENING_REACH_MM`) от всех сторон
+помещений своего этажа; `p01` и `p02` проходят без него, дверь в 400 мм от стены — одно предупреждение. Подпись с
+`kind:other` и раньше не давала `sketch-label-unknown` — теперь это закреплено тестом и описано. Виды `dining` и
+`stair` (15, как у Sikkatu) в ядре, приложении и строках; слова подписей на четырёх языках; помещение вида `stair`
+на нижнем этаже снимает `sketch-stair-missing`. `docs/API.md`: коды SikkatuCAD `sketch-label-missing` и
+`sketch-label-many` названы своими, с тем, что делает Sikkatu.
+
+**Б4. «Отправить в Sikkatu».** Сначала проверка (`sketch`); если есть ошибки уровня `error`, список и «Отправить всё
+равно» / «Проверить»; затем папки проектов и всегда последним «Поделиться…» (`HouseSketch.sendTargets`,
+`HouseSketch.blocking`, тест JVM). Пишется копия (А4).
+
+**Б5. Опора пола.** `space_no_slab`: опора — `IfcSlab` или `IfcFooting` с верхом в тех же пределах; точка — внутри
+помещения, дальняя от сторон (по треугольникам низа тела: стороны — рёбра без пары; сетка и середины треугольников).
+Тест: помещение без плиты — 1; над `IfcFooting` во всю площадь — 0; Г-образное над плитой своей формы — 0;
+`sikkatu-house-b.ifc` — 0 (было 7).
+
+**В1.** Строки таблиц `docs/API.md` для всех операций и действий из ТЗ; тест `tests/api_md.rs` читает `API_OPS`,
+`GLOBAL_OPS`, `CAD_ACTIONS` и `ACTIONS` IFC из исходников и ищет каждое имя в первом столбце таблиц.
+
+**В2.** `cargo clippy --locked --features cli --all-targets -- -D warnings` чист. Исправлено то, что исправляется
+без спора (приведения, `is_multiple_of`, `is_none_or`, `rfind`, `div_ceil`, `repeat_n`, `?`, `sort_by_key` и др.,
+частью `cargo clippy --fix`, затем вручную: `&Path`, `to_local(self)`, тесты); стилевые линты, где правка неуместна,
+выключены в `[lints.clippy]` `Cargo.toml` с причиной у каждого (`chunks_exact_to_as_chunks`,
+`needless_range_loop`, `type_complexity`, `too_many_arguments`, отступы списков в документации,
+`items_after_test_module`, `neg_cmp_op_on_partial_ord`), точечно — `approx_constant` (сдвинутое 1/√3),
+`if_same_then_else` (буфер глубины), `large_enum_variant` (`Doc`), `not_unsafe_ptr_arg_deref` (`cb_free_string`).
+CI: шаг clippy с `-D warnings` (`components: clippy`), тесты — профиль `ci` (`release` без LTO, 16 единиц
+кодогенерации) вместо часа сорока пяти с LTO. `rustfmt` не включён: необязательный пункт, 1 230 расхождений —
+отдельным коммитом одного форматирования, когда владелец решит.
+
+**Г1.** `splash_icon` во всех плотностях — WebP качества 90 (`Pillow`, `method=6`): 2 259 643 → 358 002 байт.
+Снимок заставки до и после на планшете — за кодером.
+
+**Г2.** `ApiRouter.resolveOut`: абсолютный `reply_path` / `reply_png` внутри `dataDir` приложения — `bad_args`, кроме
+каталога API и `getExternalFilesDir`; тест JVM.
+
+**Г3. Задача перед Google Play:** `targetSdk` 35 (Play с августа 2025 требует не ниже 35 и поднимает планку каждый
+год). При 35 Android 15 рисует под системными панелями (edge-to-edge): проверить все экраны, отступы от строки
+состояния и навигации. Для F-Droid не нужно; в 1.3.5 не делалось.
+
+**Выпуск.** versionName 1.3.5, versionCode 15, `changelogs/15.txt` на четырёх языках, рецепт F-Droid на `v1.3.5`,
+раздел 1.3.5 в `CHANGELOG.md`, README на четырёх языках (эскиз: проверка, «Поделиться…», 15 видов) и в приложении.
+
+**Проверено.** Ядро (`cargo test --locked --features cli`, debug, x86_64): 469 тестов в 60 прогонах, 0 падений (новые: `release_135` 7, `api_md` 1; `edit_api` поправлен под А4: копия оставляет `unsaved`, сохранение поверх исходного — нет); `cargo check --lib --no-default-features` чист. JVM: 292 теста,
+0 падений. `cargo clippy … -D warnings`, `tools/check_fdroid_metadata.py --release`, `tools/sync_readme.py --check`.
+
+**Не проверено.** Сборка APK и экраны на планшете: приёмка ТЗ, пункты 4 и 5 (эскиз на двух этажах → «Проверить»,
+«Отправить в Sikkatu» → «Поделиться» → `inputs/sketch.dxf`, `sikkatu sketch read` и `plan from_sketch`, перевод
+текстов на `nul-in-group-code.dxf`), снимок заставки.

@@ -278,7 +278,7 @@ fn overview_is_one_3x3_sheet_with_captions() {
         let drawn = f.chunks(3).filter(|p| [p[0], p[1], p[2]] != BACKGROUND).count() as f64 / (f.len() / 3) as f64;
         assert!(drawn > 0.08, "frame {i} ({}) is empty: {drawn}", labels[i]);
         // the caption: white letters on a dark plate in the top-left corner
-        let (x0, y0) = ((4 + (i % 3) * 484) as usize, (4 + (i / 3) * 364) as usize);
+        let (x0, y0) = (4 + (i % 3) * 484, 4 + (i / 3) * 364);
         let white = (y0..y0 + 30)
             .flat_map(|y| (x0..x0 + 160).map(move |x| (x, y)))
             .filter(|(x, y)| s.px(*x, *y) == [255, 255, 255])
@@ -396,7 +396,7 @@ fn highlight_shows_through_walls_and_unknown_guids_are_reported() {
     assert!(inner.len() >= 2, "{inner:?}");
     let hl = json!([{"guids": [inner[0], inner[1]], "color": "#ff3b30"}]);
     let p = view(id, json!({"camera": {"preset": "iso_se"}, "highlight": hl, "labels": true}));
-    let red = p.count(|c| reddish(c));
+    let red = p.count(reddish);
     assert!(red > 5000, "interior walls show through the roof as a red tint ({red} px)");
     assert!(p.json.get("unknown_guids").is_none());
 
@@ -407,7 +407,7 @@ fn highlight_shows_through_walls_and_unknown_guids_are_reported() {
 
     // x-ray off: the walls inside stay hidden
     let off = view(id, json!({"camera": {"preset": "iso_se"}, "highlight": [{"guids": [inner[0], inner[1]]}], "xray": false}));
-    assert!(off.count(|c| reddish(c)) < red / 4);
+    assert!(off.count(reddish) < red / 4);
     cb_close(id);
 }
 
@@ -641,7 +641,7 @@ fn drawings_render_through_the_same_operations() {
     assert!(p.json["visible_count"].as_u64().unwrap() > 100);
     let ids = p.json["ids"].as_array().unwrap();
     assert_eq!(ids[0], "");
-    assert!(ids[1].as_str().unwrap().len() >= 1, "drawings are named by handle");
+    assert!(!ids[1].as_str().unwrap().is_empty(), "drawings are named by handle");
     let sheet = view_set(id, json!({"set": "overview", "size": [200, 150]}));
     assert_eq!(sheet.json["frames"].as_array().unwrap().len(), 9);
 

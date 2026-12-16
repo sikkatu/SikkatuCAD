@@ -53,8 +53,12 @@ const STOREY_LAYERS: [&str; 5] = [ROOM, LABEL, DOOR, WINDOW, STAIR];
 
 /// The kinds of rooms the label of a room says in its XDATA (`kind:<kind>`), so Sikkatu knows the kind whatever the
 /// language of the name.
-pub const KINDS: [&str; 13] =
-    ["living", "kitchen", "bedroom", "bathroom", "toilet", "hall", "corridor", "office", "storage", "utility", "terrace", "carport", "other"];
+/// 1.3.5 (Б3): the 15 kinds of Sikkatu, with `dining` and `stair` (a room of a stair: Sikkatu takes its outline as the
+/// stair).
+pub const KINDS: [&str; 15] = [
+    "living", "kitchen", "dining", "bedroom", "bathroom", "toilet", "hall", "corridor", "stair", "office", "storage", "utility", "terrace",
+    "carport", "other",
+];
 
 /// The most storeys of a sketch (the app offers three).
 pub const MAX_STOREY: u8 = 9;
@@ -63,6 +67,9 @@ pub const MAX_STOREY: u8 = 9;
 pub const PLOT_MIN_MM: f64 = 3000.0;
 pub const PLOT_MAX_MM: f64 = 2_000_000.0;
 pub const GAP_MM: f64 = 50.0;
+/// 1.3.5 (Б1): how far the middle of a door or a window may be from a side of a room of its storey for Sikkatu to
+/// put it there (`opening_reach_mm` of Sikkatu's `data/sketch_plan.json`).
+pub const OPENING_REACH_MM: f64 = 300.0;
 pub const OUTSIDE_M2: f64 = 0.01;
 pub const OVERLAP_SHARE: f64 = 0.05;
 /// The height of the letters of a label (Sikkatu's `text_mm`).
@@ -133,8 +140,11 @@ fn ensure_layer(doc: &mut CadDocument, name: &str, aci: i16) -> Result<(), ApiEr
 
 fn ensure_app(doc: &mut CadDocument) -> Result<(), ApiErr> {
     if !doc.app_ids.contains("SKT") {
+        // 1.3.5 (А1): a handle of its own, or the writer puts 0 there
+        let mut app = AppId::new("SKT");
+        app.handle = doc.allocate_handle();
         doc.app_ids
-            .add(AppId::new("SKT"))
+            .add(app)
             .map_err(|m| err("edit_failed", format!("cannot register the XDATA application SKT: {m}")))?;
     }
     Ok(())
@@ -372,14 +382,16 @@ pub fn kind_of_name(name: &str) -> Option<&'static str> {
 }
 
 /// The names of the kinds as the app writes them (en, ru, zh, es-MX), lower case.
-const NAMES: [(&str, &[&str]); 12] = [
+const NAMES: [(&str, &[&str]); 14] = [
     ("living", &["living room", "гостиная", "客厅", "sala", "estancia"]),
     ("kitchen", &["kitchen", "кухня", "厨房", "cocina"]),
+    ("dining", &["dining room", "dining", "столовая", "餐厅", "comedor"]),
     ("bedroom", &["bedroom", "спальня", "卧室", "recámara", "recamara"]),
     ("bathroom", &["bathroom", "санузел", "ванная", "卫生间", "浴室", "baño completo", "baño"]),
     ("toilet", &["toilet", "туалет", "厕所", "medio baño"]),
     ("hall", &["hall", "холл", "прихожая", "门厅", "vestíbulo", "recibidor"]),
     ("corridor", &["corridor", "коридор", "走廊", "pasillo"]),
+    ("stair", &["staircase", "stairs", "stair", "лестница", "лестничная клетка", "楼梯", "escalera"]),
     ("office", &["office", "study", "кабинет", "书房", "estudio", "oficina"]),
     ("storage", &["storage", "кладовая", "储藏室", "bodega", "despensa"]),
     ("utility", &["utility room", "подсобная", "杂物间", "cuarto de servicio", "cuarto de lavado"]),
@@ -589,24 +601,29 @@ pub fn op_read(doc: &CadDocument) -> Value {
             "at": label.map(|l| l.at).unwrap_or_else(|| pole(&room.pts, 10.0 / mm)),
         }));
     }
-    // a door or a window lies on a side of a room of its storey
-    let tol = GAP_MM / mm;
+    // a door or a window Sikkatu can put on a wall: its middle near a side of a room of its storey (the rule of
+    // Sikkatu, 1.3.5 Б1; a sketch of another program draws rooms by their inner faces and openings in the gap)
+    let reach = OPENING_REACH_MM / mm;
     for o in &r.openings {
+        let middle = [(o.a[0] + o.b[0]) / 2.0, (o.a[1] + o.b[1]) / 2.0];
         let on_side = r.rooms.iter().filter(|room| room.storey == o.storey).any(|room| {
             let n = room.pts.len();
-            (0..n).any(|i| {
-                let (a, b) = (room.pts[i], room.pts[(i + 1) % n]);
-                to_segment(o.a, a, b).0 <= tol && to_segment(o.b, a, b).0 <= tol
-            })
+            (0..n).any(|i| to_segment(middle, room.pts[i], room.pts[(i + 1) % n]).0 <= reach)
         });
         if !on_side {
             issues.push(issue("sketch-opening-off-wall", "warning", vec![o.h.clone()], Some(o.storey), json!({"item": if o.door { "door" } else { "window" }})));
         }
     }
-    // a stair on every storey from which there is a next one
+    // a stair on every storey from which there is a next one: a SKT_STAIR, or a room of the kind `stair` (Sikkatu
+    // takes its outline as the stair)
     let storeys: BTreeSet<u8> = r.rooms.iter().map(|c| c.storey).collect();
+    let stair_room = |s: u8| {
+        r.rooms.iter().filter(|room| room.storey == s).any(|room| {
+            r.labels.iter().any(|l| l.storey == s && l.kind.as_deref() == Some("stair") && inside(l.at, &room.pts))
+        })
+    };
     for s in &storeys {
-        if storeys.contains(&(s + 1)) && !r.stairs.iter().any(|st| st.storey == *s) {
+        if storeys.contains(&(s + 1)) && !r.stairs.iter().any(|st| st.storey == *s) && !stair_room(*s) {
             issues.push(issue("sketch-stair-missing", "warning", vec![], Some(*s), json!({"to": s + 1})));
         }
     }
@@ -762,7 +779,7 @@ pub fn op_add(doc: &mut CadDocument, p: &Value) -> Result<(Vec<String>, Vec<Stri
             if !KINDS.contains(&kind.as_str()) {
                 return Err(bad(format!("\"kind\" is one of {}", KINDS.join(", "))));
             }
-            let name = p.get("name").and_then(|x| x.as_str()).map(|s| sanitize(s)).filter(|s| !s.is_empty()).unwrap_or_else(|| kind.clone());
+            let name = p.get("name").and_then(|x| x.as_str()).map(sanitize).filter(|s| !s.is_empty()).unwrap_or_else(|| kind.clone());
             made.push(add_entity(doc, closed_polyline(&pts), &layer(ROOM, storey), aci_of(ROOM))?);
             let at = pole(&pts, 10.0 / mm);
             let mut m = MText::with_value(mtext_escape(&name), Vector3::new(at[0], at[1], 0.0));
@@ -794,7 +811,7 @@ pub fn op_add(doc: &mut CadDocument, p: &Value) -> Result<(Vec<String>, Vec<Stri
                 for i in 0..n {
                     let (a, b) = (pts[i], pts[(i + 1) % n]);
                     let (d, t) = to_segment(at, a, b);
-                    if best.as_ref().map_or(true, |x| d < x.0) {
+                    if best.as_ref().is_none_or(|x| d < x.0) {
                         best = Some((d, a, b, t));
                     }
                 }

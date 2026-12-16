@@ -1,0 +1,7 @@
+• El croquis guardado por la app se abre en cualquier programa CAD (sin identificador 0)
+• "Enviar a Sikkatu" revisa el croquis primero y siempre puede compartirlo
+• El croquis se revisa como lo lee Sikkatu; comedor y escalera
+• Los muros que paran en columnas no son huecos; una losa de cimentación como zapata sostiene el piso
+• Guardar una copia ya no marca el dibujo como guardado
+• Un archivo dañado muestra un error en vez de cerrar la app
+• APK más ligero; textos en cuatro idiomas

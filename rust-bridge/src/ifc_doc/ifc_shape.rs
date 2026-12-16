@@ -69,7 +69,7 @@ impl Frame {
     }
 
     /// A world point in this frame.
-    pub(super) fn to_local(&self, p: V3) -> V3 {
+    pub(super) fn to_local(self, p: V3) -> V3 {
         let d = sub(p, self.o);
         [dot(d, self.x), dot(d, self.y), dot(d, self.z)]
     }

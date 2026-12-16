@@ -203,7 +203,7 @@ fn graph(walls: &[Wall]) -> (Vec<(Vec<P2>, Vec<usize>)>, HashSet<usize>) {
     let half = |e: usize, rev: bool| e * 2 + rev as usize;
     let ends_of = |h: usize| -> (usize, usize) {
         let (u, v, _) = edges[h / 2];
-        if h % 2 == 0 { (u, v) } else { (v, u) }
+        if h.is_multiple_of(2) { (u, v) } else { (v, u) }
     };
     for e in 0..edges.len() {
         for rev in [false, true] {

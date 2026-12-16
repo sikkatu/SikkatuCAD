@@ -95,3 +95,9 @@ pub fn admit(&mut self, n: usize) -> usize {
         self.block_path.pop();
     }
 }
+
+impl Default for EmitCtx {
+    fn default() -> Self {
+        Self::new()
+    }
+}

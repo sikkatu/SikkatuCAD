@@ -48,9 +48,6 @@ fn texts(s: u64) -> Vec<Value> {
     ok(json!({"op":"extract_texts","session":s}))["texts"].as_array().unwrap().clone()
 }
 
-fn find<'a>(all: &'a [Value], id: &str) -> Option<&'a Value> {
-    all.iter().find(|t| t["id"] == id)
-}
 
 #[test]
 fn the_texts_of_a_model_are_listed_with_places_that_name_them() {

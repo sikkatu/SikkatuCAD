@@ -78,8 +78,10 @@ pub(crate) fn ensure_linetype(doc: &mut CadDocument, name: &str) -> Result<Strin
         return Ok(t.name.clone());
     }
     if name.eq_ignore_ascii_case("continuous") {
+        let mut lt = LineType::continuous();
+        lt.handle = doc.allocate_handle(); // 1.3.5 (А1): not 0 in the file
         doc.line_types
-            .add(LineType::continuous())
+            .add(lt)
             .map_err(|m| ("edit_failed".to_string(), format!("cannot create linetype Continuous: {m}")))?;
         return Ok("Continuous".to_string());
     }
@@ -102,6 +104,7 @@ pub(crate) fn ensure_linetype(doc: &mut CadDocument, name: &str) -> Result<Strin
         });
     }
     lt.pattern_length = total;
+    lt.handle = doc.allocate_handle(); // 1.3.5 (А1)
     doc.line_types
         .add(lt)
         .map_err(|m| ("edit_failed".to_string(), format!("cannot create linetype {std_name}: {m}")))?;

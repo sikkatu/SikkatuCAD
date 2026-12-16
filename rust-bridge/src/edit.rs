@@ -1061,8 +1061,10 @@ fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
                 .filter(|s| !s.is_empty() && s.len() <= 64 && !s.contains(char::is_whitespace));
             let g = g.ok_or_else(|| bad("params need \"guid\" (no spaces, at most 64 characters)"))?;
             if !doc.app_ids.contains("SKT") {
+                let mut app = acadrust::tables::AppId::new("SKT");
+                app.handle = doc.allocate_handle(); // 1.3.5 (А1)
                 doc.app_ids
-                    .add(acadrust::tables::AppId::new("SKT"))
+                    .add(app)
                     .map_err(|m| err("edit_failed", format!("cannot register the XDATA application SKT: {m}")))?;
             }
             let mut rec = ExtendedDataRecord::new("SKT");
@@ -1215,8 +1217,15 @@ pub(crate) fn save(s: &mut Session, op: &str, v: &Value, allow_path: bool, has_s
         s.stamp = crate::file_stamp(&target);
     }
     reply["overwrote_source"] = json!(over_source);
-    s.edit.saved_rev = Some(s.edit.rev);
-    reply["unsaved"] = json!(false);
+    // 1.3.5 (А4): a copy elsewhere leaves the source file without the edits, so the session stays unsaved; a save
+    // over the source, or of a session that has no source file (new_dxf, new_ifc), saves it.
+    if !s.path.is_empty() && !over_source {
+        reply["copy"] = json!(true);
+        reply["unsaved"] = json!(s.edit.unsaved());
+    } else {
+        s.edit.saved_rev = Some(s.edit.rev);
+        reply["unsaved"] = json!(false);
+    }
     if v.get("passport").and_then(|x| x.as_bool()).unwrap_or(false) {
         let (passport, file) = write_passport(s, &target, v)?;
         reply["passport"] = passport;

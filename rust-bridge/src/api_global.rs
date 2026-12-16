@@ -182,10 +182,7 @@ fn with_named<R>(
     let path = resolve_input(v, allow_path)?;
     let stamp = file_stamp(&path);
     let mut f = Some(f);
-    let found = with_sessions(|m| match find_named(m, &path, stamp, auto) {
-        Some(id) => Some((f.take().expect("runs once"))(m, id, true)),
-        None => None,
-    });
+    let found = with_sessions(|m| find_named(m, &path, stamp, auto).map(|id| (f.take().expect("runs once"))(m, id, true)));
     if let Some(out) = found {
         return out;
     }
@@ -492,9 +489,9 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
     match op {
         // Exchange with an outside program (С4.4). `show` is for the outside program; the three others are the app's own.
         "show" => {
-            let exists = match resolve_path(&v, false) {
-                Ok(p) => std::path::Path::new(&p).is_file(),
-                Err(e) => return Err(e),
+            let exists = {
+                let p = resolve_path(&v, false)?;
+                std::path::Path::new(&p).is_file()
             };
             crate::exchange::show(&v, exists)
         }

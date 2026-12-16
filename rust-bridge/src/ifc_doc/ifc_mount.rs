@@ -104,7 +104,7 @@ pub(super) fn follow(m: &mut Model, schema: &'static Schema, snap: Snap, t: &mut
         if !m.contains(*e) {
             continue;
         }
-        place_delta(m, schema, *e, delta.clone(), t)?;
+        place_delta(m, schema, *e, delta, t)?;
         if let Some(g) = guid(m, schema, *e) {
             if !t.changed.contains(&g) {
                 t.changed.push(g.clone());

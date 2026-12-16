@@ -203,7 +203,7 @@ fn text_has_letters_in_the_picture_scene() {
     // the box of the letters is a little narrower than the advance, never wider
     assert!(w <= want + 1e-3 && w > want * 0.9, "{w} against {want}");
     // capitals 10 high, the tail of the comma and of "я" below the line, "²" above the x-height
-    assert!(h >= 10.0 && h < 16.0, "{h}");
+    assert!((10.0..16.0).contains(&h), "{h}");
     assert!(tris > 100, "{tris} triangles");
 }
 

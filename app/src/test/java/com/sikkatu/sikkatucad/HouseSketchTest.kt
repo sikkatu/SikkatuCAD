@@ -77,4 +77,25 @@ class HouseSketchTest {
         // the area stands under the name of the room
         assertEquals(5500.0 - 250.0 * 1.6, notes[0].at.y, 1e-9)
     }
+
+    /** 1.3.5 (Б4): the project folders first, "Share…" always last; errors stop a send, warnings do not. */
+    @Test
+    fun sendOffersTheFoldersAndAlwaysShare() {
+        val t = HouseSketch.sendTargets(listOf("p01" to "p01 (House)", "p02" to "p02"))
+        assertEquals(3, t.size)
+        assertEquals(HouseSketch.SendTarget.Folder("p01", "p01 (House)"), t[0])
+        assertEquals(HouseSketch.SendTarget.Share, t.last())
+        assertEquals(listOf(HouseSketch.SendTarget.Share), HouseSketch.sendTargets(emptyList()))
+        val warn = HouseSketch.Issue("sketch-label-many", false, emptyList(), 1, null)
+        val error = HouseSketch.Issue("sketch-open-contour", true, emptyList(), 1, null)
+        assertEquals(listOf(error), HouseSketch.blocking(listOf(warn, error)))
+    }
+
+    /** 1.3.5 (Б3): the 15 kinds of Sikkatu, "other" being a name of the person's own. */
+    @Test
+    fun theKindsAreThoseOfSikkatu() {
+        assertEquals(15, HouseSketch.KINDS.size + 1)
+        assertTrue(HouseSketch.KINDS.containsAll(listOf("dining", "stair")))
+        assertFalse(HouseSketch.KINDS.contains(HouseSketch.OTHER))
+    }
 }

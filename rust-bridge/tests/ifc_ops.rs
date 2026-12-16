@@ -196,7 +196,7 @@ fn find_and_get_agree_with_each_other() {
     assert_eq!(got["storey"]["name"], "Erdgeschoss");
     assert_eq!(got["container"]["class"], "IfcBuildingStorey");
     assert_eq!(got["type"]["class"], "IfcDoorType");
-    assert!(got["attributes"].as_array().map_or(false, |a| !a.is_empty()));
+    assert!(got["attributes"].as_array().is_some_and(|a| !a.is_empty()));
     assert!(got["property_sets"].is_array() && got["quantity_sets"].is_array());
 
     // The numeric id from `find` works as well.
@@ -481,7 +481,7 @@ fn glb_has_one_valid_node_per_meshed_product() {
     for n in &product_nodes {
         let name = n["name"].as_str().unwrap();
         assert!(guids.contains(name), "node name {name} is a GlobalId from the model");
-        assert_eq!(n["extras"]["id"].as_u64().is_some(), true);
+        assert!(n["extras"]["id"].as_u64().is_some());
         assert!(n["extras"]["class"].as_str().unwrap().starts_with("Ifc"));
         assert_eq!(n["matrix"].as_array().unwrap().len(), 16);
 

@@ -508,7 +508,10 @@ fn outline_pass(canvas: &mut Canvas, depth: &[f32], ids: &[u32], nrm: &[[i8; 3]]
                 if !edge {
                     continue;
                 }
-                // Background pair: mark the object pixel. Two objects: mark the farther one.
+                // Background pair: mark the object pixel. Two objects: mark the farther one. (The depth buffer keeps
+                // the larger value for the nearer object, so "i when it is not deeper" is right even though it reads
+                // like the branch before it.)
+                #[allow(clippy::if_same_then_else)]
                 let pick = if ids[i] == 0 {
                     j
                 } else if ids[j] == 0 {

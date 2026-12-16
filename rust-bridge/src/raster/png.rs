@@ -342,13 +342,13 @@ pub(crate) mod tests {
     fn text_has_a_geometry_that_grows_with_the_scale_and_draws_pixels() {
         assert_eq!(text_width("", 2), 0);
         let (w1, w2) = (text_width("Hi", 1), text_width("Hi", 2));
-        assert!(w1 >= 8 && w1 <= 16, "{w1}");
+        assert!((8..=16).contains(&w1), "{w1}");
         assert!(w2 >= 2 * w1 - 1 && w2 <= 2 * w1 + 1, "{w1} {w2}");
         assert_eq!(text_height(2), 2 * text_height(1));
         let mut c = Canvas::new(40, 14, [0, 0, 0]);
         c.draw_text(1, 1, "Hi", 1, [255, 255, 255], None);
         let lit = c.rgb.chunks(3).filter(|p| p[0] > 127).count();
-        assert!(lit >= 12 && lit <= 60, "{lit}");
+        assert!((12..=60).contains(&lit), "{lit}");
     }
 
     #[test]
@@ -360,7 +360,7 @@ pub(crate) mod tests {
             (lit.first().copied().unwrap_or(0), lit.last().copied().unwrap_or(0), lit.len())
         };
         let (top, bottom, n) = rows("H");
-        assert!(n >= 6 && n <= 8 && bottom - top <= 7, "{top} {bottom} {n}");
+        assert!((6..=8).contains(&n) && bottom - top <= 7, "{top} {bottom} {n}");
         let (_, _, ru) = rows("Спальня");
         assert!(ru >= 6, "{ru}");
         // lower case and upper case are different letters
@@ -379,7 +379,7 @@ pub(crate) mod tests {
         let s = contact_sheet(&frames, 3, 100, 80);
         assert_eq!((s.w, s.h), (3 * 100 + 4 * 4, 3 * 80 + 4 * 4));
         // pixel well inside frame 4 (row 1, col 1), away from its label
-        let (x, y) = (4 + 1 * 104 + 90, 4 + 1 * 84 + 70);
+        let (x, y) = (4 + 104 + 90, 4 + 84 + 70);
         let i = (y * s.w + x) * 3;
         assert_eq!(s.rgb[i], 80);
     }

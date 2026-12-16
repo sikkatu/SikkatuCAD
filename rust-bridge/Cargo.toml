@@ -53,6 +53,33 @@ openbim-ifc = { version = "=0.42.0", default-features = false, features = [
     "validate", "mesh", "colour",
 ] }
 
+# 1.3.5 (В2): CI runs `cargo clippy --release --locked --features cli --all-targets -- -D warnings`. These lints of
+# style stay off for the whole package (library, cadtool and the tests), each for its reason:
+[lints.clippy]
+# flat lists of coordinates are read three by three; `chunks_exact(3)` says so as clearly and costs the same
+chunks_exact_to_as_chunks = "allow"
+# geometry walks several arrays of the same length by one index
+needless_range_loop = "allow"
+# tuples of points, handles and values are the data of geometry and stay readable where they are used
+type_complexity = "allow"
+# builders of IFC entities take the model, the schema, the item and its sizes: grouping them adds nothing
+too_many_arguments = "allow"
+# lists in doc comments are laid out for reading as plain text
+doc_overindented_list_items = "allow"
+doc_lazy_continuation = "allow"
+# a module of tests sits next to the code it tests, helpers of the module may follow it
+items_after_test_module = "allow"
+# `!(a < b)` is meant: a NaN must take the other branch
+neg_cmp_op_on_partial_ord = "allow"
+
+# 1.3.5: the tests of CI. `release` links each of the ~60 test programs with LTO (close to two hours on two cores);
+# without LTO and with more codegen units the code is as optimised for the tests and builds in a fraction of that.
+# The library of the app and cadtool are still built with `release`.
+[profile.ci]
+inherits = "release"
+lto = false
+codegen-units = 16
+
 [profile.release]
 opt-level = "s"
 lto = true

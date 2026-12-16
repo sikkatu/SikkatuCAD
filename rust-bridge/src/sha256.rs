@@ -99,7 +99,7 @@ impl Sha256 {
         let bits = self.total.wrapping_mul(8);
         let mut pad = vec![0x80u8];
         let rest = (self.fill + 1) % 64;
-        pad.extend(std::iter::repeat(0u8).take(if rest <= 56 { 56 - rest } else { 120 - rest }));
+        pad.extend(std::iter::repeat_n(0u8, if rest <= 56 { 56 - rest } else { 120 - rest }));
         pad.extend_from_slice(&bits.to_be_bytes());
         let total = self.total;
         self.update(&pad);
