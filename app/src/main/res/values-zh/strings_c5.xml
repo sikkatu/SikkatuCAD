@@ -74,4 +74,22 @@
     <string name="c28_memory">内存峰值 %1$d MB</string>
     <string name="c28_written">已写入 %1$s</string>
     <string name="c28_not_written">无法写入文件</string>
+    <string name="ifc_take_over_walls">接管墙体</string>
+    <string name="tip_ifc_take_over_walls">把其他软件（Sikkatu、ArchiCAD …）的墙变成 SikkatuCAD 的墙：墙角相接，构造层和切分可用，相邻墙随移动的墙一起移动</string>
+    <string name="ifc_take_over_this">所选的墙</string>
+    <string name="ifc_take_over_all">其他软件的所有墙</string>
+    <string name="ifc_take_over_done">已接管墙体：%1$d；保持原样：%2$d</string>
+    <string name="ifc_take_over_left">%1$s：%2$s</string>
+    <string name="c30_sheets">模型 / 图纸</string>
+    <string name="tip_c30_sheets">显示图纸布局：图框、标题栏以及按视口比例显示的平面</string>
+    <string name="c30_model">模型</string>
+    <string name="tip_c30_model">返回模型（在模型中编辑图纸）</string>
+    <string name="c30_sheet_item">%1$s（%2$s）</string>
+    <string name="c30_no_sheets">此图纸没有布局</string>
+    <string name="c30_sheet_bar">布局 %1$s：仅查看和测量</string>
+    <string name="c30_view_only">布局仅用于查看和测量：请返回模型进行编辑</string>
+    <string name="c30_show_in_model">在模型中显示</string>
+    <string name="tip_c30_show_in_model">返回模型并选中此对象</string>
+    <string name="c30_where">位置</string>
+    <string name="c30_on_sheet">在布局本身上</string>
 </resources>

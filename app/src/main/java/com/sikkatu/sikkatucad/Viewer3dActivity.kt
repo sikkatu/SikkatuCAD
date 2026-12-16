@@ -957,7 +957,33 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         keep?.let { g -> l.mesh.idOf(g)?.let { select(it) } }
     }
 
-    private fun runEdit(label: String, block: (IfcEditor) -> Result<JSONObject>) {
+    /** C27: the walls of other programs become walls of SikkatuCAD: the selected one, or all of them. */
+    private fun askTakeOver() {
+        val wall = selectedGuid()?.takeIf { selectedClass?.startsWith("IfcWall") == true }
+        val run = { targets: String? ->
+            val p = JSONObject()
+            if (targets != null) p.put("targets", org.json.JSONArray().put(targets))
+            runEdit(getString(R.string.ifc_take_over_walls), describe = { reply -> takeOverText(reply) }) { it.edit(null, "take_over_walls", p) }
+        }
+        val items = if (wall != null) listOf(getString(R.string.ifc_take_over_this), getString(R.string.ifc_take_over_all)) else listOf(getString(R.string.ifc_take_over_all))
+        AlertDialog.Builder(this)
+            .setTitle(R.string.ifc_take_over_walls)
+            .setAdapter(CadUi.dialogItems(this, items)) { _, i -> run(if (wall != null && i == 0) wall else null) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** How many walls were taken and why the others were left (the first one named). */
+    private fun takeOverText(reply: JSONObject): String {
+        val taken = reply.optJSONArray("taken")?.length() ?: 0
+        val left = reply.optJSONArray("left") ?: org.json.JSONArray()
+        val head = getString(R.string.ifc_take_over_done, taken, left.length())
+        val first = left.optJSONObject(0) ?: return head
+        val why = CoreMessages.finding(first.optString("why"), AppLanguage.current)
+        return head + "\n" + getString(R.string.ifc_take_over_left, first.optString("name").ifEmpty { first.optString("guid") }, why)
+    }
+
+    private fun runEdit(label: String, describe: ((JSONObject) -> String)? = null, block: (IfcEditor) -> Result<JSONObject>) {
         val ed = ifcEditor ?: return
         setControlsEnabled(false)
         worker.execute {
@@ -965,7 +991,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             var orphans = 0
             var newGuid: String? = null // the element an edit made (a copy, a wall ...): it is selected, so the person sees it
             var sikkatuNotice = false // C12.6: the first new element in a model from SIKKATU does not go back into it
+            var said: String? = null // C27: what the edit itself says, in place of "done"
             val outcome = block(ed).mapCatching { reply ->
+                if (describe != null) said = describe(reply)
                 lastRev = reply.optLong("rev", lastRev)
                 orphans = reply.optJSONArray("orphaned_fillings")?.length() ?: 0
                 sikkatuNotice = reply.has("sikkatu_notice")
@@ -983,6 +1011,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     newGuid?.let { g -> model.mesh.idOf(g)?.let { select(it) } }
                     showBanner(
                         when {
+                            said != null -> said!!
                             sikkatuNotice -> getString(R.string.ifc_done_sikkatu, label)
                             orphans > 0 -> getString(R.string.ifc_done_orphans, label, orphans)
                             notes > 0 -> getString(R.string.ifc_done_notes, label)
@@ -1132,6 +1161,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             // C14: rooms from the walls, and a line between rooms where there is no wall
             EditTool(R.string.ifc_spaces) { guarded { askSpaces() } },
             EditTool(R.string.ifc_boundary) { askBoundary() },
+            // C27: walls of other programs become walls of SikkatuCAD
+            EditTool(R.string.ifc_take_over_walls) { guarded { askTakeOver() } },
             // C14.7: the storey once more, above or under
             EditTool(R.string.ifc_duplicate_storey) { guarded { askDuplicateStorey() } },
             // C19: notes beside the model (BCF)

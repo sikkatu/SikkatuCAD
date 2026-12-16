@@ -310,6 +310,18 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
             }
             return Ok(out);
         }
+        // Stage C27: `take_over_walls` is `edit` with the action of that name: {"op":"take_over_walls","targets":[...]}
+        "take_over_walls" => {
+            if !matches!(session.doc, Doc::Ifc(_)) {
+                return Err(err("not_supported_for_format", "take_over_walls is for IFC models"));
+            }
+            let mut params = json!({});
+            if let Some(t) = v.get("targets").or_else(|| v.get("params").and_then(|p| p.get("targets"))) {
+                params["targets"] = t.clone();
+            }
+            let req = json!({"op": "edit", "action": "take_over_walls", "params": params});
+            return crate::edit::run(session, "edit", &req);
+        }
         // Where a touch lands (С7): over the scene that the session keeps, so a touch is a scan and not a rebuild.
         "pick_at" | "snap_at" => {
             let sc = session.pick_scene().map_err(|m| err("internal", m))?;
@@ -406,6 +418,10 @@ pub const API_OPS: &[&str] = &[
     "blocks", "measure", "linetypes",
     // Stage С25: the house sketch for Sikkatu
     "sketch",
+    // Stage С30: the paper layouts of a drawing (and `scene` with `layout`)
+    "layouts",
+    // Stage C27: walls of other programs become walls of SikkatuCAD
+    "take_over_walls",
     // Stage С7: where a touch lands, and the numbers of a measurement
     "snap_at", "measure_points",
     // Stage C10: ports, networks and systems of a model; what can be made (these two need no file)
@@ -423,7 +439,7 @@ pub const API_OPS: &[&str] = &[
 /// global ops of `call_inner` (the test `every_op_is_read_or_write` checks it).
 pub const WRITE_OPS: &[&str] = &[
     "edit", "edit_batch", "undo", "redo", "apply_texts", "save", "save_as_dxf", "save_as_dwg", "add", "share",
-    "new_ifc", "new_dxf", "palette_add", "add_note", "resolve_note", "delete_note",
+    "new_ifc", "new_dxf", "palette_add", "add_note", "resolve_note", "delete_note", "take_over_walls",
 ];
 
 /// The ops of the global entry that need no session (besides [`API_OPS`]).

@@ -149,6 +149,7 @@ object ButtonGlyphs {
         R.string.ifc_quick_report to g(R.drawable.ic_i_info, R.string.tip_ifc_quick_report),
         R.string.ifc_split_wall to g(R.drawable.ic_i_split, R.string.tip_ifc_split_wall),
         R.string.ifc_wall_layers to g(R.drawable.ic_layers, R.string.tip_ifc_wall_layers),
+        R.string.ifc_take_over_walls to g(R.drawable.ic_i_wall, R.string.tip_ifc_take_over_walls),
         R.string.ifc_std_prop to g(R.drawable.ic_doc, R.string.tip_ifc_std_prop),
         R.string.ifc_palette_import to g(R.drawable.ic_upload, R.string.tip_ifc_palette_import),
         R.string.ifc_new_model to g(R.drawable.ic_i_new_model, R.string.tip_ifc_new_model),
@@ -178,6 +179,9 @@ object ButtonGlyphs {
         R.string.sk_send to g(R.drawable.ic_send, R.string.tip_sk_send),
         // С28: the FPS test of the drawing screen
         R.string.viewer_fps_test to g(R.drawable.ic_history, R.string.tip_bar_fps),
+        R.string.c30_sheets to g(R.drawable.ic_doc, R.string.tip_c30_sheets),
+        R.string.c30_model to g(R.drawable.ic_back, R.string.tip_c30_model),
+        R.string.c30_show_in_model to g(R.drawable.ic_search, R.string.tip_c30_show_in_model),
     )
 
     /** The glyph of the button whose label is the string [label]; null when none was drawn for it. */

@@ -38,6 +38,9 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
   and the scripts of Europe, the Caucasus and the Middle East are built in);
 - **Text where the file puts it**: centred and right-aligned text, multiline text by its attachment point and its
   width, as high as the file says at any zoom (a label too small to read is a thin frame);
+- **Paper sheets**: "Model / sheets" shows a layout of the drawing as AutoCAD does: its frame and title block, and the
+  model through each viewport at its scale, cut at the viewport (layers frozen there are left out); measure on the
+  sheet in paper units, pick an object and show it in the model;
 - **Undo / redo** and **save** as DXF (reliable) or DWG (experimental).
 - **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
   the full README is readable in the app (EN / RU / ZH / ES).
@@ -49,7 +52,7 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Translate texts**: the names, descriptions and text properties of the elements go to a translation file and back (the same flow as for drawings), and a copy of the model is saved per language; **Settings** are in the bar of this screen too;
 - **Edit**: change attributes and properties right in the property panel (with the standard property sets and quantities of IFC2X3, IFC4 and IFC4X3 and their allowed values), move, rotate, copy, delete, change the type (for example IfcWall → IfcWallStandardCase), assign to a storey;
 - **Move, copy and turn with a ghost**: a translucent ghost shows where the element goes, and a card shows the numbers live and takes them typed; one finger carries the ghost along the floor or up and down its Z axis, which is drawn on the screen; nothing is written before "Apply";
-- **Walls**: walls join at their ends and sides with mitred corners; a wall is drawn on its middle line or on a face and is made of layers of materials in millimetres (ready wall types or your own); a wall can be split; walls joined to a moved wall follow it;
+- **Walls**: walls join at their ends and sides with mitred corners; a wall is drawn on its middle line or on a face and is made of layers of materials in millimetres (ready wall types or your own); a wall can be split; walls joined to a moved wall follow it; walls of other programs (Sikkatu, ArchiCAD ...) can be taken over and then join and follow as your own;
 - **Rooms, slabs and stairs**: rooms found from the walls, with number, name, area, perimeter and volume; slab, floor and ceiling by a room; copy of a storey; straight, L and U stairs by the norms of Thailand or Russia, with the opening in the slab above;
 - **Doors, windows and openings**: slide along the wall, change the size of an opening and the way a door opens, shift a wall across its axis together with its openings and fillings;
 - **Add**: storeys, walls, slabs, columns, beams, openings, doors, windows and elements of any IFC4 class; a **palette of ready elements** with pictures (equipment, pipes, ducts, sanitary, electric, furniture, wall types) and a palette of your own from a file; units hang on walls or under ceilings and move with them;

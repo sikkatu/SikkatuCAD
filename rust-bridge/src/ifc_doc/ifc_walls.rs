@@ -124,20 +124,30 @@ pub(super) fn axis_of(m: &Model, schema: &Schema, wall: EntityId) -> Option<(V3,
 }
 
 /// The representation of a product with the identifier (`Body`, `Axis`).
-fn representation(m: &Model, schema: &Schema, product: EntityId, ident: &str) -> Option<EntityId> {
+pub(super) fn representation(m: &Model, schema: &Schema, product: EntityId, ident: &str) -> Option<EntityId> {
     let pds = attr_ref(m, schema, product, "Representation")?;
     attr_refs(m, schema, pds, "Representations").into_iter().find(|rep| {
         attr(m, schema, *rep, "RepresentationIdentifier").and_then(|v| v.as_text().map(|s| s.eq_ignore_ascii_case(ident))).unwrap_or(false)
     })
 }
 
-/// The extruded solid of the body of a wall made by SikkatuCAD.
+/// The extruded solid of the body of a wall made by SikkatuCAD; under the clipping of a sloping top (stage C27) it is
+/// the first operand.
 fn body_solid(m: &Model, schema: &Schema, wall: EntityId) -> Option<EntityId> {
     let rep = representation(m, schema, wall, "Body")?;
-    attr_refs(m, schema, rep, "Items").into_iter().find(|i| m.get(*i).is_some_and(|e| e.type_name.eq_ignore_ascii_case("IFCEXTRUDEDAREASOLID")))
+    let is = |i: EntityId, ty: &str| m.get(i).is_some_and(|e| e.type_name.eq_ignore_ascii_case(ty));
+    attr_refs(m, schema, rep, "Items").into_iter().find_map(|i| {
+        if is(i, "IFCEXTRUDEDAREASOLID") {
+            Some(i)
+        } else if is(i, "IFCBOOLEANCLIPPINGRESULT") {
+            attr_ref(m, schema, i, "FirstOperand").filter(|f| is(*f, "IFCEXTRUDEDAREASOLID"))
+        } else {
+            None
+        }
+    })
 }
 
-fn is_ours(m: &Model, schema: &Schema, id: EntityId) -> bool {
+pub(super) fn is_ours(m: &Model, schema: &Schema, id: EntityId) -> bool {
     prop_real(m, schema, id, WALL_SET, "Thickness").is_some()
 }
 
@@ -163,7 +173,8 @@ pub(super) fn walls_in(m: &Model, schema: &Schema, storey: Option<EntityId>, vir
             let (Some((a, b)), Ok(world)) = (axis_of(m, schema, id), ifc::product_world_transform(m, &units, id)) else { continue };
             let t = prop_real(m, schema, id, WALL_SET, "Thickness").unwrap_or(0.0) * k;
             let off = prop_real(m, schema, id, WALL_SET, "Offset").unwrap_or(0.0) * k;
-            let h = prop_real(m, schema, id, WALL_SET, "Height").unwrap_or(0.0) * k;
+            // C27: a wall taken from another program may have a sloping top (`HeightEnd` at the end of its axis)
+            let h = prop_real(m, schema, id, WALL_SET, "Height").unwrap_or(0.0).max(prop_real(m, schema, id, WALL_SET, "HeightEnd").unwrap_or(0.0)) * k;
             let wa = apply_pt(&world, [a[0], a[1] + off, 0.0]);
             let wb = apply_pt(&world, [b[0], b[1] + off, 0.0]);
             out.push(Wall { id, a: [wa[0], wa[1]], b: [wb[0], wb[1]], t, z0: world.origin[2], z1: world.origin[2] + h, ours: true, virt, storey: container_of(m, schema, id) });
@@ -226,7 +237,7 @@ pub(super) fn layers_of(p: &J) -> Result<Option<(String, Vec<Layer>)>, ApiErr> {
 
 /// The authoring ops of the layers of a wall: `IfcMaterialLayerSet` and its usage tied to `wall` (an op or an
 /// entity) by `IfcRelAssociatesMaterial`. Materials the model has are taken by name; a new name makes a material.
-fn layer_ops(m: &Model, schema: &Schema, ops: &mut Vec<AuthorOp>, to_m: f64, owner: Option<EntityId>, wall: IV, set_name: &str, list: &[Layer], start: f64) {
+pub(super) fn layer_ops(m: &Model, schema: &Schema, ops: &mut Vec<AuthorOp>, to_m: f64, owner: Option<EntityId>, wall: IV, set_name: &str, list: &[Layer], start: f64) {
     let mut mats: HashMap<String, IV> = HashMap::new();
     for id in m.ids_of_type("IFCMATERIAL") {
         if let Some(n) = attr(m, schema, *id, "Name").and_then(|v| v.as_text().map(str::to_string)) {
@@ -562,7 +573,7 @@ fn set_axis_len(m: &mut Model, schema: &Schema, wall: EntityId, len: f64, k: f64
 }
 
 /// Moves the ends of a wall of SikkatuCAD so that its middle line runs from `a` to `b` (world, metres).
-fn set_ends(m: &mut Model, schema: &'static Schema, w: &Wall, a: P2, b: P2, t: &mut Touched) -> Result<(), ApiErr> {
+pub(super) fn set_ends(m: &mut Model, schema: &'static Schema, w: &Wall, a: P2, b: P2, t: &mut Touched) -> Result<(), ApiErr> {
     let k = ifc::geometry::units::resolve(m).map(|u| u.length_to_metres).unwrap_or(1.0);
     let (d0, d1) = (w.dir(), unit2(sub2(b, a)));
     let ang = d1[1].atan2(d1[0]) - d0[1].atan2(d0[0]);
@@ -758,7 +769,10 @@ pub(super) fn before(m: &Model, schema: &Schema) -> Before {
 /// The two halves keep the height, thickness, layers and name; the openings of the second half go with it.
 pub(super) fn split_wall(m: &mut Model, schema: &'static Schema, target: EntityId, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
     if !is_ours(m, schema, target) {
-        return Err(err("not_supported_for_format", "split_wall cuts walls made in SikkatuCAD (they have SKT_Wall); a wall of another program is not rebuilt"));
+        return Err(err("not_supported_for_format", "split_wall cuts walls made in SikkatuCAD (they have SKT_Wall); a wall of another program is not rebuilt (take_over_walls makes it one)"));
+    }
+    if prop_real(m, schema, target, WALL_SET, "HeightEnd").is_some() {
+        return Err(err("not_supported_for_format", "split_wall does not cut a wall with a sloping top yet"));
     }
     let k = ifc::geometry::units::resolve(m).map(|u| u.length_to_metres).unwrap_or(1.0);
     let all = walls_of(m, schema, None, false);
@@ -848,7 +862,7 @@ pub(super) fn split_wall(m: &mut Model, schema: &'static Schema, target: EntityI
 /// the same step, and the openings for runs through it are made again for the new thickness.
 pub(super) fn set_wall_layers(m: &mut Model, schema: &'static Schema, target: EntityId, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
     if !is_ours(m, schema, target) || !is_a(m, schema, target, "IfcWall") {
-        return Err(err("not_supported_for_format", "set_wall_layers changes walls made in SikkatuCAD (they have SKT_Wall); a wall of another program is not rebuilt"));
+        return Err(err("not_supported_for_format", "set_wall_layers changes walls made in SikkatuCAD (they have SKT_Wall); a wall of another program is not rebuilt (take_over_walls makes it one)"));
     }
     let k = ifc::geometry::units::resolve(m).map(|u| u.length_to_metres).unwrap_or(1.0);
     let layers = layers_of(p)?;

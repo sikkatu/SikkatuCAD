@@ -74,4 +74,22 @@
     <string name="c28_memory">пик памяти %1$d МБ</string>
     <string name="c28_written">Записано в %1$s</string>
     <string name="c28_not_written">Файл не удалось записать</string>
+    <string name="ifc_take_over_walls">Взять стены себе</string>
+    <string name="tip_ifc_take_over_walls">Сделать стены других программ (Sikkatu, ArchiCAD …) стенами SikkatuCAD: углы стыкуются, работают слои и разрезка, соседи идут за сдвинутой стеной</string>
+    <string name="ifc_take_over_this">Выбранную стену</string>
+    <string name="ifc_take_over_all">Все стены других программ</string>
+    <string name="ifc_take_over_done">Взято стен: %1$d; оставлено как есть: %2$d</string>
+    <string name="ifc_take_over_left">%1$s: %2$s</string>
+    <string name="c30_sheets">Модель / листы</string>
+    <string name="tip_c30_sheets">Показать лист чертежа: рамку, штамп и план через видовые экраны в их масштабе</string>
+    <string name="c30_model">Модель</string>
+    <string name="tip_c30_model">Вернуться в модель, где чертёж правится</string>
+    <string name="c30_sheet_item">%1$s (%2$s)</string>
+    <string name="c30_no_sheets">В этом чертеже нет листов</string>
+    <string name="c30_sheet_bar">Лист %1$s: только просмотр и измерения</string>
+    <string name="c30_view_only">Лист только для просмотра и измерений: для правки вернитесь в модель</string>
+    <string name="c30_show_in_model">Показать в модели</string>
+    <string name="tip_c30_show_in_model">Вернуться в модель с выбранным объектом</string>
+    <string name="c30_where">Где</string>
+    <string name="c30_on_sheet">На самом листе</string>
 </resources>

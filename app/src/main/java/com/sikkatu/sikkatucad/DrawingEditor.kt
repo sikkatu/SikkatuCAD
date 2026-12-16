@@ -117,6 +117,24 @@ class DrawingEditor(val session: Long) {
     /** The whole drawing as the canvas draws it. */
     fun scene(fileName: String): Result<DxfDocument> = request("scene").map { SceneLoader.fromSceneJson(fileName, it) }
 
+    /** С30: a paper layout of the drawing; [scales] are the model units per paper unit of its viewports (50 = 1:50). */
+    data class Sheet(val name: String, val scales: List<Double>)
+
+    /** С30: the paper layouts of the drawing, in the order of their tabs. */
+    fun sheets(): Result<List<Sheet>> = request("layouts").map { r ->
+        val list = r.optJSONArray("layouts") ?: org.json.JSONArray()
+        (0 until list.length()).mapNotNull { i -> list.optJSONObject(i) }.map { l ->
+            val vps = l.optJSONArray("viewports") ?: org.json.JSONArray()
+            Sheet(l.optString("name"), (0 until vps.length()).map { vps.optJSONObject(it)?.optDouble("scale", 1.0) ?: 1.0 })
+        }
+    }
+
+    /** С30: the scene of a layout and the handles of the sheet's own entities (the rest come from the model). */
+    fun sheetScene(fileName: String, name: String): Result<Pair<DxfDocument, Set<String>>> = request("scene") { put("layout", name) }.map { r ->
+        val own = r.optJSONArray("paper_handles") ?: org.json.JSONArray()
+        SceneLoader.fromSceneJson(fileName, r) to (0 until own.length()).map { own.optString(it) }.toSet()
+    }
+
     /** Write the drawing to [path] (`dxf` or `dwg`). The caller moves the file to where the user wants it. */
     fun saveAs(format: String, path: String, allowLoss: Boolean, passport: Boolean = false, appVersion: String? = null): Result<JSONObject> =
         request(if (format == "dwg") "save_as_dwg" else "save_as_dxf") {
@@ -133,6 +151,18 @@ class DrawingEditor(val session: Long) {
     fun share(): Result<JSONObject> = request("share")
 
     companion object {
+        /** "1:50" for 50 model units per unit of paper, "2:1" for 0.5. */
+        fun scaleText(scale: Double): String = when {
+            scale <= 0.0 || scale.isNaN() -> "?"
+            scale >= 1.0 -> "1:" + trim(scale)
+            else -> trim(1.0 / scale) + ":1"
+        }
+
+        private fun trim(x: Double): String {
+            val r = Math.round(x * 100.0) / 100.0
+            return if (r == Math.floor(r)) r.toLong().toString() else r.toString()
+        }
+
         fun JSONObject.toStatus() = Status(
             rev = optLong("rev", 0L),
             unsaved = optBoolean("unsaved", false),
