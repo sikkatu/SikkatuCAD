@@ -76,6 +76,9 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     var listener: Listener? = null
 
+    /** С28: told once on the UI thread when the first frame with a model is on the screen. */
+    var onFirstFrame: (() -> Unit)? = null
+
     /** Told on the UI thread when the scale at the orbit target changes: pixels per metre (the scale corner shows it). */
     var onScale: ((Double) -> Unit)? = null
 
@@ -847,7 +850,14 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             drawScene(0)
             reportScale()
             projectOverlay()
+            // С28: the first frame that shows a model, told once (the time to the first frame of the FPS test)
+            if (!firstFrameTold && model?.isEmpty == false) {
+                firstFrameTold = true
+                main.post { onFirstFrame?.invoke() }
+            }
         }
+
+        private var firstFrameTold = false
 
         /** The overlay as pixels for the camera of this frame, to the view that draws it (it follows every orbit and zoom). */
         private fun projectOverlay() {

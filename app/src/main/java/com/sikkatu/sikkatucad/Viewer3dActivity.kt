@@ -55,6 +55,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private val worker = Executors.newSingleThreadExecutor()
 
     @Volatile private var session = 0L
+
+    /** С28: when the viewer was made, and how long after it the first frame of the model was on the screen (-1: not yet). */
+    private val createdNs = System.nanoTime()
+    @Volatile private var firstFrameMs = -1L
     private var tempFile: File? = null
     /** The file when it lies in the API directory (opened in place, no copy): "Save" goes next to it. */
     private var apiFile: File? = null
@@ -148,6 +152,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         )
         binding.btnAgentView.setOnClickListener { showAgentView() }
         binding.btnFps.setOnClickListener { runFpsTest() }
+        binding.glView.onFirstFrame = { if (firstFrameMs < 0) firstFrameMs = (System.nanoTime() - createdNs) / 1_000_000L }
         CadUi.tooltipsIn(binding.root)
         CadUi.tip(binding.btnFit, getString(R.string.tip_bar_fit))
         CadUi.tip(binding.btnFitAll, getString(R.string.tip_bar_fit_all))
@@ -782,6 +787,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val ed = ifcEditor ?: return
             worker.execute {
                 val st = ed.status().getOrNull()
+                if (st != null && ifcEditor === ed) checkSourceFile(ed, st)
                 if (st != null && ifcEditor === ed && st.rev != lastRev) {
                     lastRev = st.rev
                     val fresh = Viewer3dLoader.load(session, viewFilter).getOrNull()
@@ -798,6 +804,82 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 }
             }
             pollHandler.postDelayed(this, 1000)
+        }
+    }
+
+    // ---- С26: the file of an exchange folder was replaced under the viewer (a new release of the outside program)
+
+    /** The hash of a version of the file the person chose to keep working beside ("keep mine"): not asked about again. */
+    @Volatile private var ignoredSha: String? = null
+    @Volatile private var rereading = false
+    private var changedDialog: AlertDialog? = null
+
+    /**
+     * The poll's look at the file of the exchange folder the model was read from, as the drawing screen does it
+     * (С4.5): the core says its length or time changed, the hash says whether it is another file. Worker thread.
+     */
+    private fun checkSourceFile(ed: IfcEditor, st: DrawingEditor.Status) {
+        if (!st.diskChanged || rereading || changedDialog != null) return
+        val file = apiFile ?: return
+        if (System.currentTimeMillis() - file.lastModified() < 700L) return // still being written: look again next second
+        val sha = runCatching { ApiRouter.sha256(file) }.getOrNull() ?: return
+        if (sha == st.sourceSha256 || sha == ignoredSha) return
+        runOnUiThread {
+            if (isDestroyed || ifcEditor !== ed || rereading || changedDialog != null) return@runOnUiThread
+            if (dirty || st.unsaved) askAboutNewVersion(sha) else rereadSource(sha)
+        }
+    }
+
+    /** The model has edits: nothing happens until the person chooses the new version or their own. */
+    private fun askAboutNewVersion(sha: String) {
+        changedDialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ext_changed))
+            .setMessage(getString(R.string.c26_new_version_text))
+            .setPositiveButton(getString(R.string.ext_open_new)) { _, _ -> changedDialog = null; rereadSource(sha) }
+            .setNegativeButton(getString(R.string.ext_keep_mine)) { _, _ -> changedDialog = null; ignoredSha = sha }
+            .setOnCancelListener { changedDialog = null; ignoredSha = sha }
+            .show()
+    }
+
+    /**
+     * The file is read again into a new session that takes the place of the old one; the camera and the highlight stay.
+     * With edits this is "open the new version": they are dropped. A file that cannot be read leaves the old session as
+     * it is and is not tried again until it changes once more.
+     */
+    private fun rereadSource(sha: String) {
+        val file = apiFile ?: return
+        rereading = true
+        val old = session
+        worker.execute {
+            val fresh = runCatching {
+                val sid = CadBridge.open(file.absolutePath).getOrThrow()
+                try {
+                    sid to Viewer3dLoader.load(sid, viewFilter).getOrThrow()
+                } catch (t: Throwable) {
+                    CadBridge.close(sid)
+                    throw t
+                }
+            }
+            runOnUiThread {
+                rereading = false
+                if (isDestroyed) {
+                    fresh.getOrNull()?.let { CadBridge.close(it.first) }
+                    return@runOnUiThread
+                }
+                fresh.onSuccess { (sid, l) ->
+                    pollHandler.removeCallbacks(pollAgent)
+                    session = sid
+                    if (old > 0L && old != sid) worker.execute { CadBridge.close(old) }
+                    dirty = false
+                    textsOutOfDate()
+                    applyEdited(l)
+                    attachEditor()
+                    showBanner(getString(R.string.ext_reread))
+                }.onFailure {
+                    ignoredSha = sha
+                    showBanner(getString(R.string.ext_unreadable))
+                }
+            }
         }
     }
 
@@ -2116,7 +2198,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
      * The words of the sheet are in the language picked here, which may differ from the app's (a factory in Thailand).
      */
     private fun askWallSheets() {
-        val langs = listOf("English" to "en", "Русский" to "ru", "ไทย" to "th", "中文" to "zh")
+        val langs = listOf("English" to "en", "Русский" to "ru", "ไทย" to "th", "中文" to "zh", "Español" to "es")
         val first = langs.firstOrNull { it.second == AppLanguage.current }?.first ?: langs[0].first
         askIfc(
             getString(R.string.ifc_wall_sheets),
@@ -2831,8 +2913,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val sc = binding.sideContent
         sc.removeAllViews()
         sc.newGroup()
-        val codes = arrayOf("en", "ru", "zh", "")
-        val names = arrayOf("English", "Русский", "中文", "System")
+        val codes = arrayOf("en", "ru", "zh", "es", "")
+        val names = arrayOf("English", "Русский", "中文", "Español (México)", "System")
         val current = AppLanguageContext.saved(this)
         val currentIndex = codes.indexOf(current).coerceAtLeast(0)
         names.forEachIndexed { index, label ->
@@ -3838,7 +3920,22 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             updateStats()
             val device = "${Build.MANUFACTURER} ${Build.MODEL} - Android ${Build.VERSION.RELEASE}"
             val model = "${l.mesh.elements.size} el / ${l.mesh.triangleCount} tri / load ${l.loadMs} ms"
-            val text = getString(R.string.fps_result, r.averageFps, r.p95Ms, r.worstMs, r.frames) + "\n\n" + device + "\n" + model
+            // С28: the time to the first frame and the peak of memory go with the frames, into a file for NOTES.md
+            val firstFrameMs = firstFrameMs
+            val peak = Measurements.peakMemoryMb()
+            val data = org.json.JSONObject()
+                .put("file", intent.getStringExtra(EXTRA_TITLE) ?: "")
+                .put("elements", l.mesh.elements.size)
+                .put("triangles", l.mesh.triangleCount)
+                .put("load_ms", l.loadMs)
+                .put("first_frame_ms", firstFrameMs)
+                .put("peak_memory_mb", peak)
+                .put("frames", org.json.JSONObject().put("n", r.frames).put("avg_fps", Math.round(r.averageFps * 10.0) / 10.0)
+                    .put("p95_ms", Math.round(r.p95Ms * 10.0) / 10.0).put("max_ms", Math.round(r.worstMs * 10.0) / 10.0))
+            val file = runCatching { Measurements.write(File(getExternalFilesDir(null) ?: filesDir, "measurements"), "model", data, device) }
+            val text = getString(R.string.fps_result, r.averageFps, r.p95Ms, r.worstMs, r.frames) + "\n" +
+                getString(R.string.c28_first_frame, firstFrameMs) + "\n" + getString(R.string.c28_memory, peak) + "\n\n" + device + "\n" + model + "\n" +
+                (file.getOrNull()?.let { getString(R.string.c28_written, it.absolutePath) } ?: getString(R.string.c28_not_written))
             AlertDialog.Builder(this)
                 .setTitle(R.string.viewer_fps_test)
                 .setMessage(text)

@@ -238,6 +238,7 @@ impl IfcDoc {
             "extract_texts" => Ok(self.op_extract_texts()),
             // an edit: the session runs it (`api_global::run_op`), so that it is one step of the history
             "apply_texts" => Err(err("bad_args", "apply_texts changes the model: call it on a session")),
+            "sketch" => Err(err("not_supported_for_format", "not a drawing: a house sketch is a DXF drawing (new_dxf with \"template\": \"house_sketch\")")),
             "blocks" | "measure" => Err(err(
                 "not_supported_for_format",
                 "not a drawing: an IFC model has no blocks, and its elements are measured by their properties (get)",

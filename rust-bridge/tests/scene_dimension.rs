@@ -230,9 +230,10 @@ fn dim_is_drawn_with_offset_arrows_and_text() {
         assert!((((arrow[3] + arrow[6]) / 2.0 - 5.0).abs() - ((arrow[0] - 5.0).abs() - 0.5)).abs() < 1e-9, "{arrow:?}");
     }
     let t = texts(&doc);
-    // above the line, about the middle
+    // above the line, its middle on the middle of the line (stage C22: the row starts half its width to the left)
     assert_eq!(t[0].0, "10");
-    assert!(t[0].2[1] > 2.0 && (t[0].2[0] - 4.7).abs() < 1e-9, "{t:?}");
+    let half = cadbridge::font::text_width("10", 0.5) / 2.0;
+    assert!(t[0].2[1] > 2.0 && (t[0].2[0] + half - 5.0).abs() < 1e-9, "{t:?}");
     assert!((t[0].1 - 0.5).abs() < 1e-9);
 }
 

@@ -1,0 +1,6 @@
+• Los textos de los dibujos quedan donde el archivo los pone: alineación, ajuste de línea y altura real en pantalla
+• Croquis de casa para Sikkatu: terreno, espacios, puertas, ventanas, escaleras; revisión antes de enviar
+• Interfaz en español (México)
+• La vista 3D detecta una versión nueva de su archivo; resaltar y aislar en dibujos
+• Líneas punteadas en las imágenes de la API; sin sesiones perdidas con muchas solicitudes
+• La prueba de FPS guarda sus mediciones en un archivo

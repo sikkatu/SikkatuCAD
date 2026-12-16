@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ifc_done_sikkatu">Listo: %1$s. El elemento nuevo no regresa al proyecto de SIKKATU: SIKKATU lo lee como agregado o sin correspondencia.</string>
+</resources>

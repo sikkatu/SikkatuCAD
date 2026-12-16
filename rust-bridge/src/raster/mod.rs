@@ -176,6 +176,85 @@ impl Target<'_> {
     }
 }
 
+/// The shortest period of a dash pattern that is drawn, in pixels: a pattern that would come out smaller is enlarged,
+/// so a dashed line never looks solid (the screen's `LinePattern.MIN_PERIOD_PX`).
+pub const MIN_DASH_PERIOD_PX: f64 = 14.0;
+/// A dot of a pattern, in pixels.
+pub const DOT_PX: f64 = 2.0;
+
+/// С24: a linetype pattern in drawing units (positive dash, negative gap, zero dot) as (on, length in pixels) runs at
+/// `per_unit` pixels a unit, by the rule of the screen (`LinePattern.intervals`): neighbours of the same kind join, a
+/// period under [`MIN_DASH_PERIOD_PX`] is enlarged, a dot is [`DOT_PX`]. `None`: the line is solid (no pattern, no
+/// gap or no dash in it, or no length).
+pub fn dash_px(pattern: &[f64], per_unit: f64) -> Option<Vec<(bool, f64)>> {
+    if pattern.is_empty() || !per_unit.is_finite() || per_unit <= 0.0 {
+        return None;
+    }
+    let total: f64 = pattern.iter().map(|e| e.abs()).sum();
+    if !total.is_finite() || total <= 0.0 {
+        return None;
+    }
+    let k = per_unit.max(MIN_DASH_PERIOD_PX / total);
+    let mut parts: Vec<(bool, f64)> = Vec::new();
+    for e in pattern {
+        let on = *e >= 0.0;
+        let len = if *e == 0.0 { DOT_PX } else { e.abs() * k };
+        if !(len > 0.0) || !len.is_finite() {
+            continue;
+        }
+        match parts.last_mut() {
+            Some(last) if last.0 == on => last.1 += len,
+            _ => parts.push((on, len)),
+        }
+    }
+    if !parts.iter().any(|p| p.0) || !parts.iter().any(|p| !p.0) {
+        return None;
+    }
+    Some(parts)
+}
+
+/// The dashes of a segment `len` pixels long: `(from, to)` along it, the pattern going on from `phase` (pixels into
+/// the pattern) and `phase` left where the segment ends, for the next segment of the same line.
+pub fn dash_runs(len: f64, runs: &[(bool, f64)], phase: &mut f64) -> Vec<(f64, f64)> {
+    let period: f64 = runs.iter().map(|r| r.1).sum();
+    let mut out = Vec::new();
+    if !(period > 0.0) || !len.is_finite() || len <= 0.0 {
+        return out;
+    }
+    // a very long segment of a very fine pattern: past this many dashes it is drawn solid
+    if len / period > 20_000.0 {
+        out.push((0.0, len));
+        *phase = (*phase + len) % period;
+        return out;
+    }
+    let mut p = phase.rem_euclid(period);
+    let mut i = 0;
+    while p >= runs[i].1 {
+        p -= runs[i].1;
+        i = (i + 1) % runs.len();
+    }
+    let mut u = 0.0;
+    while u < len {
+        let left = runs[i].1 - p;
+        let end = (u + left).min(len);
+        if runs[i].0 {
+            out.push((u, end));
+        }
+        if u + left > len {
+            p += len - u;
+            u = len;
+        } else {
+            u += left;
+            p = 0.0;
+            i = (i + 1) % runs.len();
+        }
+    }
+    let mut acc: f64 = runs[..i].iter().map(|r| r.1).sum();
+    acc += p;
+    *phase = acc;
+    out
+}
+
 /// Pixels a line of weight `lw` (1/100 mm) is drawn with: the default 0.25 mm and anything lighter is one pixel, every
 /// further 0.25 mm adds one, up to eight.
 pub fn line_width_px(lw: u16) -> usize {
@@ -335,8 +414,19 @@ pub fn render(scene: &RenderScene, styles: &[Style], cam: &Camera, opt: &RenderO
             }
             if d.segment_count() > 0 {
                 let paint = Paint { rgb: st.rgb, alpha: 1.0, id, normal: [0, 0, 0] };
+                // С24: a dashed line runs its pattern on across the corners of its segments, as a path on the screen
+                let mut phase = 0.0f64;
+                let mut last_end: Option<V3> = None;
                 for sidx in 0..d.segment_count() {
                     let (mut a, mut b) = d.world_segment(sidx);
+                    let joined = last_end.is_some_and(|e| {
+                        let g = [e[0] - a[0], e[1] - a[1], e[2] - a[2]];
+                        dot(g, g) <= 1e-12 * (1.0 + dot(a, a))
+                    });
+                    if !joined {
+                        phase = 0.0;
+                    }
+                    last_end = Some(b);
                     if let Some(sec) = &opt.section {
                         match clip_segment(a, b, |p| sec.depth(p)) {
                             Some((x, y)) => {
@@ -349,7 +439,30 @@ pub fn render(scene: &RenderScene, styles: &[Style], cam: &Camera, opt: &RenderO
                     let (ca, cb) = (proj.to_cam(a), proj.to_cam(b));
                     let Some((ca, cb)) = clip_segment(ca, cb, |q| q[2] - near) else { continue };
                     let width = if opt.lineweights { line_width_px(d.lw) } else { 1 };
-                    t.thick_line(proj.to_screen(ca), proj.to_screen(cb), width, &paint);
+                    let (sa, sb) = (proj.to_screen(ca), proj.to_screen(cb));
+                    match d.dash.as_deref() {
+                        None => t.thick_line(sa, sb, width, &paint),
+                        Some(pattern) => {
+                            let world = {
+                                let g = [cb[0] - ca[0], cb[1] - ca[1], cb[2] - ca[2]];
+                                dot(g, g).sqrt()
+                            };
+                            let px = ((sb.0 - sa.0).powi(2) + (sb.1 - sa.1).powi(2)).sqrt();
+                            let per_unit = if world > 1e-12 { px / world } else { 0.0 };
+                            match dash_px(pattern, per_unit) {
+                                None => t.thick_line(sa, sb, width, &paint),
+                                Some(runs) => {
+                                    let at = |u: f64| {
+                                        let k = if px > 1e-12 { u / px } else { 0.0 };
+                                        (sa.0 + (sb.0 - sa.0) * k, sa.1 + (sb.1 - sa.1) * k, sa.2 + (sb.2 - sa.2) * k)
+                                    };
+                                    for (u0, u1) in dash_runs(px, &runs, &mut phase) {
+                                        t.thick_line(at(u0), at(u1), width, &paint);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -623,6 +736,57 @@ mod tests {
         let cam2 = Camera { eye: [0.0, 0.0, 0.5], target: [10.0, 0.0, 0.5], up: [0.0, 0.0, 1.0], fov_deg: 60.0, ortho_height: None, near: 0.1, far: 100.0 };
         let f2 = render(&s, &styles(1, [10, 10, 10]), &cam2, &RenderOpt::new(100, 50));
         assert_eq!(f2.visible, 1);
+    }
+
+    #[test]
+    fn dash_patterns_follow_the_rule_of_the_screen() {
+        // SKT_DASHDOT of Sikkatu: 600 dash, 150 gap, a dot, 150 gap; at 0.1 px a millimetre
+        let runs = dash_px(&[600.0, -150.0, 0.0, -150.0], 0.1).unwrap();
+        assert_eq!(runs, vec![(true, 60.0), (false, 15.0), (true, DOT_PX), (false, 15.0)]);
+        // far out the period would be under 14 px: it is enlarged to 14
+        let runs = dash_px(&[600.0, -150.0, 0.0, -150.0], 0.001).unwrap();
+        let period: f64 = runs.iter().filter(|r| !(r.0 && r.1 == DOT_PX)).map(|r| r.1).sum();
+        assert!((period - 14.0).abs() < 1e-9, "{runs:?}");
+        // no gap or no dash: solid
+        assert!(dash_px(&[5.0], 1.0).is_none());
+        assert!(dash_px(&[-5.0], 1.0).is_none());
+        assert!(dash_px(&[], 1.0).is_none());
+    }
+
+    #[test]
+    fn dashes_run_on_across_the_corners() {
+        let runs = vec![(true, 10.0), (false, 5.0)];
+        let mut phase = 0.0;
+        assert_eq!(dash_runs(32.0, &runs, &mut phase), vec![(0.0, 10.0), (15.0, 25.0), (30.0, 32.0)]);
+        assert!((phase - 2.0).abs() < 1e-9);
+        // the next segment goes on with the 8 px left of that dash
+        assert_eq!(dash_runs(20.0, &runs, &mut phase), vec![(0.0, 8.0), (13.0, 20.0)]);
+        assert!((phase - 7.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_dashed_line_leaves_gaps_where_its_pattern_says() {
+        // a line 100 px long with dashes of 20 and gaps of 10 (in pixels at 1 unit = 1 px, top view)
+        let ident = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let mut seg = Draw::new(None, false, ident, [0.0; 3], vec![], vec![], vec![-50.0, 0.0, 0.0, 50.0, 0.0, 0.0]);
+        seg.dash = Some(std::sync::Arc::from(&[20.0, -10.0][..]));
+        let scene = scene_of(vec![seg]);
+        let cam = Camera::preset("top", &scene.bbox, 6.0).unwrap();
+        let mut opt = RenderOpt::new(120, 20);
+        opt.outlines = false;
+        let f = render(&scene, &styles(1, [0, 0, 0]), &cam, &opt);
+        let row = (0..20).find(|y| (0..120).any(|x| f.ids[y * 120 + x] == 1)).expect("the line is drawn");
+        let on: Vec<bool> = (0..120).map(|x| f.ids[row * 120 + x] == 1).collect();
+        let runs: Vec<(bool, usize)> = on.iter().fold(Vec::new(), |mut acc: Vec<(bool, usize)>, b| {
+            match acc.last_mut() {
+                Some(l) if l.0 == *b => l.1 += 1,
+                _ => acc.push((*b, 1)),
+            }
+            acc
+        });
+        let dashes = runs.iter().filter(|r| r.0).count();
+        let gaps = runs.iter().filter(|r| !r.0).count();
+        assert!(dashes >= 3 && gaps >= 2, "dashes and gaps along the line: {runs:?}");
     }
 
     #[test]

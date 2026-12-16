@@ -94,6 +94,16 @@ object ExchangeInbox {
         return out
     }
 
+    /**
+     * С25: the project folders of [dir] for "Send to Sikkatu": every folder a program made (a safe name, not hidden),
+     * with its title, the newest first. A folder with no file the app opens counts too: a new project may be empty.
+     */
+    fun projectFolders(dir: File): List<Pair<String, String>> =
+        (dir.listFiles() ?: emptyArray())
+            .filter { it.isDirectory && !it.name.startsWith(".") && ApiRouter.isSafePart(it.name) }
+            .sortedWith(compareByDescending<File> { it.lastModified() }.thenBy { it.name })
+            .map { it.name to folderTitle(it) }
+
     /** How many files carry a mark (new, updated, asked to show): the number on the button of the main screen. */
     fun markedCount(folders: List<InboxFolder>): Int =
         folders.sumOf { f -> f.files.count { it.mark != InboxMark.NONE || it.asked } }

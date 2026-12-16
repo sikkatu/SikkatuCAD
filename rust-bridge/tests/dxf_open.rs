@@ -100,7 +100,8 @@ fn every_dxf_feature_fixture_yields_a_drawing() {
     // (file, primitive count). Before block D the Kotlin parser showed
     // "no displayable entities" for several of these (e.g. 3dsolids.dxf).
     let table = [
-        ("3dface", 71),
+        // С22: an MTEXT gives one primitive per row (16 notes of two or three rows)
+        ("3dface", 95),
         ("3dsolids", 24),
         ("block-instanced", 8),
         ("dimension-aligned", 6),
@@ -125,8 +126,9 @@ fn roundtrip_dxf_pair_matches_and_gets_the_h2_viewport() {
     // the DXF path must get `view_bounds` just like the DWG path.
     let dxf2000 = scene_of_path(&data("roundtrip/example_2000.dxf")).unwrap();
     let dxf2018 = scene_of_path(&data("roundtrip/example_2018.dxf")).unwrap();
-    assert_eq!(prims(&dxf2000).len(), 1560);
-    assert_eq!(prims(&dxf2018).len(), 1560);
+    // С22: three MTEXTs of two rows give a primitive per row
+    assert_eq!(prims(&dxf2000).len(), 1563);
+    assert_eq!(prims(&dxf2018).len(), 1563);
     let vb = dxf2000["view_bounds"].as_array().expect("view_bounds for example_2000.dxf");
     assert!(vb[2].as_f64().unwrap() - vb[0].as_f64().unwrap() < 100_000.0);
 }

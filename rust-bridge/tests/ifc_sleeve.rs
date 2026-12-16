@@ -208,6 +208,12 @@ fn the_factory_gets_a_sheet_of_each_wall_with_its_openings_and_sleeves() {
     let ru = ok(json!({"op":"wall_sheets","session":s,"lang":"ru"}));
     assert_eq!(ru["marks"][0]["mark"], "Г1");
     assert!(ru["text"].as_str().unwrap().contains("Развёртка стены"));
+    // С31: the sheet in the Spanish of Mexico
+    let es = ok(json!({"op":"wall_sheets","session":s,"lang":"es"}));
+    assert_eq!(es["marks"][0]["mark"], "C1");
+    for want in ["Alzado del muro", "Camisa", "Cotas en milímetros."] {
+        assert!(es["text"].as_str().unwrap().contains(want), "the Spanish sheet has {want}");
+    }
     // nothing to draw: refused with the way out
     let s2 = model();
     edit(s2, "add_wall", None, json!({"start":[0,0],"end":[6,0],"thickness":0.2,"height":3.0}));

@@ -10,7 +10,7 @@
 //! opening without a sleeve, wherever it is. A sleeve is drawn by its outside (the opening) and its inside; an opening
 //! without one by its outline crossed.
 //!
-//! Text is in the language asked for (en, ru, th, zh). The text style is TrueType Tahoma, which has Latin, Cyrillic,
+//! Text is in the language asked for (en, es, ru, th, zh). The text style is TrueType Tahoma, which has Latin, Cyrillic,
 //! Greek and Thai, so that a CAD program shows the Thai words.
 
 use std::collections::BTreeMap;
@@ -71,6 +71,31 @@ fn words(lang: &str) -> &'static [(&'static str, &'static str)] {
             ("n4", "ฝังปลอกท่อก่อนเทคอนกรีต ช่องเจาะเท่ากับเส้นผ่านศูนย์กลางภายนอกของปลอกท่อ"),
             ("ps", "S"),
             ("po", "O"),
+        ],
+        // С31: the Spanish of Mexico (muro, vano, camisa, cota)
+        "es" => &[
+            ("title", "Alzado del muro"),
+            ("view", "Visto desde la derecha del eje del muro (por fuera en un muro exterior)"),
+            ("mark", "Marca"),
+            ("element", "Elemento"),
+            ("size", "Medida, mm"),
+            ("qty", "Cant."),
+            ("note", "Nota"),
+            ("sleeve", "Camisa"),
+            ("round", "Vano redondo"),
+            ("rect", "Vano rectangular"),
+            ("door", "Vano de puerta"),
+            ("window", "Vano de ventana"),
+            ("opening", "Vano"),
+            ("length", "longitud"),
+            ("thickness", "espesor"),
+            ("systems", "Sistemas: "),
+            ("n1", "Cotas en milímetros."),
+            ("n2", "En horizontal: desde el inicio del eje del muro; en vertical: desde el piso del nivel."),
+            ("n3", "Vanos redondos y camisas: al centro."),
+            ("n4", "Las camisas se colocan antes de colar el concreto; el vano es el diámetro exterior de la camisa."),
+            ("ps", "C"),
+            ("po", "V"),
         ],
         "zh" => &[
             ("title", "墙体立面图"),

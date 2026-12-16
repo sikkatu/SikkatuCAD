@@ -19,6 +19,23 @@ class AppLanguageTest {
     }
 
     @Test
+    fun spanishIsTheSpanishOfMexico() {
+        // С31: the choice "es" and a Spanish system in any region are es-MX
+        assertEquals(Locale("es", "MX"), AppLanguage.localeFor("es", system))
+        assertEquals(Locale("es", "MX"), AppLanguage.localeFor("", Locale("es", "ES")))
+        assertEquals(Locale("es", "MX"), AppLanguage.localeFor("", Locale("es", "US")))
+        // its numbers: a decimal point and a comma between thousands (CLDR es-MX), not the comma of Spain
+        assertEquals("1,234.5", AppLanguage.formatNumber(1234.5, 1, AppLanguage.localeFor("es", system)))
+        assertEquals("1.234,5", AppLanguage.formatNumber(1234.5, 1, Locale("es", "ES")))
+        assertEquals("1234.5", String.format(AppLanguage.MEXICO, "%.1f", 1234.5))
+        // its dates: DD/MM/YYYY
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val ms = 1_765_800_000_000L // 2025-12-15 12:00 UTC
+        assertEquals("15/12/2025 12:00", AppLanguage.formatHistoryTime(ms, AppLanguage.MEXICO, utc))
+        assertEquals("12-15 12:00", AppLanguage.formatHistoryTime(ms, Locale.ENGLISH, utc))
+    }
+
+    @Test
     fun noChoiceMeansTheSystemLanguage() {
         assertEquals("de", AppLanguage.localeFor("", system).language)
         assertEquals("de", AppLanguage.localeFor("xx", system).language)

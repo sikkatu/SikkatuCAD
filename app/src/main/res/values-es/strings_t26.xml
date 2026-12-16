@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pick_by_layer">Por capa</string>
+    <string name="pick_by_block">Por bloque</string>
+    <string name="color_custom">Color propio</string>
+    <string name="color_aci_line">Índice %1$d, %2$s</string>
+    <string name="color_rgb_line">RGB %1$s</string>
+    <string name="tip_color_by_layer">Tomar el color de la capa</string>
+    <string name="tip_color_by_block">Tomar el color del bloque</string>
+    <string name="tip_color_custom">Mezclar cualquier color con rojo, verde y azul</string>
+    <string name="lt_solid">Continua</string>
+    <string name="lt_in_drawing">En el dibujo</string>
+    <string name="lt_standard">Estándar</string>
+    <string name="ed_layer_color">Color de la capa</string>
+    <string name="ed_layer_ltype">Tipo de línea de la capa</string>
+    <string name="tip_layer_color">Cambiar el color de una capa</string>
+    <string name="tip_layer_ltype">Cambiar el tipo de línea de una capa</string>
+    <string name="ed_move_numbers">Números</string>
+    <string name="tip_move_numbers">Escribir el desplazamiento con números</string>
+    <string name="tip_cancel_action">Cancelar sin cambiar nada</string>
+    <string name="scale_unit_mm">mm</string>
+    <string name="scale_unit_cm">cm</string>
+    <string name="scale_unit_m">m</string>
+    <string name="scale_unit_km">km</string>
+    <string name="scale_unit_units">unidades</string>
+    <string name="ui_scale_corner">Escala</string>
+    <string name="tip_scale_corner">Mostrar u ocultar la esquina de escala: cuánto son una y dos celdas de la cuadrícula en mm, cm o m</string>
+    <string name="ifc_open_file">Abrir archivo</string>
+    <string name="tip_ifc_open_file">Elegir un archivo IFC, DXF o DWG del dispositivo y abrirlo</string>
+    <string name="tip_bar_files">Abrir un archivo o uno reciente</string>
+    <string name="viewer_edits_lost">El sistema sacó la app de la memoria: se perdieron los cambios que no se guardaron</string>
+</resources>

@@ -150,7 +150,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         const val EXTRA_OPEN_STORED = "com.sikkatu.sikkatucad.OPEN_STORED"
         private const val PREFS_NAME = "cad_prefs"
         private const val KEY_LINE_WEIGHTS = "line_weights_on"
-        /** "" = system default, "ru", "en", "zh" */
+        /** "" = system default, "ru", "en", "zh", "es" */
         fun savedLanguage(context: Context): String = AppLanguageContext.saved(context)
         /** File URI to reopen after language change (recreate). */
         @Volatile private var pendingReopenUri: Uri? = null
@@ -162,8 +162,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     }
     /** Interface language picker. */
     private fun showLanguageDialog() {
-        val labels = arrayOf("English", "Русский", "中文", "System default")
-        val codes = arrayOf("en", "ru", "zh", "")
+        val labels = arrayOf("English", "Русский", "中文", "Español (México)", "System default")
+        val codes = arrayOf("en", "ru", "zh", "es", "")
         val current = savedLanguage(this)
         val checked = codes.indexOf(current).coerceAtLeast(0)
         AlertDialog.Builder(this)
@@ -497,7 +497,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             start3dViewer(uri, fileName)
             return
         }
-        pendingFilter = ViewFilter.NONE // highlight and isolation are for the 3D view
+        // С26: highlight and isolation of a drawing go by the GlobalIds of XDATA `SKT` (rule 9 of Sikkatu's sheets)
+        pendingEmphasis = emphasisOf(pendingFilter)
+        pendingFilter = ViewFilter.NONE
         currentUri = uri
         currentFileName = fileName
         if (apiNameOf(uri) == null) libraryStore.addRecentFile(uri, fileName)
@@ -632,8 +634,56 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         applyPendingSelect()
     }
 
+    /** С26: what a `show` asked to highlight or isolate on the drawing that opens; set once it is on the screen. */
+    private var pendingEmphasis: DxfCanvasView.Emphasis? = null
+    private var emphasisBar: View? = null
+
+    /** Isolation wins (the highlighted ones that are isolated too stay), else the highlight; null for none. */
+    private fun emphasisOf(f: ViewFilter): DxfCanvasView.Emphasis? = when {
+        f.isolate.isNotEmpty() -> DxfCanvasView.Emphasis((f.isolate + f.highlight).toSet(), isolate = true)
+        f.highlight.isNotEmpty() -> DxfCanvasView.Emphasis(f.highlight.toSet(), isolate = false)
+        else -> null
+    }
+
+    /** The highlight or isolation of a `show` on the drawing, with a strip whose "Show all" takes it away. */
+    private fun applyPendingEmphasis() {
+        val e = pendingEmphasis ?: return
+        pendingEmphasis = null
+        binding.dxfCanvasView.emphasis = e
+        emphasisBar?.let { binding.viewerHost.removeView(it) }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_warning)
+            setPadding(14.dp, 8.dp, 10.dp, 8.dp)
+            addView(TextView(context).apply {
+                text = getString(if (e.isolate) R.string.c26_isolated else R.string.c26_highlighted, e.handles.size)
+                textSize = 13f
+                setTextColor(context.getColor(R.color.textPrimary))
+            })
+            addView(
+                CadUi.pill(context, getString(R.string.sk_show_all), CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.sk_show_all)) {
+                    binding.dxfCanvasView.emphasis = null
+                    emphasisBar?.let { binding.viewerHost.removeView(it) }
+                    emphasisBar = null
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = 12.dp }
+            )
+        }
+        binding.viewerHost.addView(
+            bar,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply { bottomMargin = 12.dp }
+        )
+        emphasisBar = bar
+    }
+
     /** The element a program asked to show (`show`): outlined on the canvas and opened in the side panel. */
     private fun applyPendingSelect() {
+        applyPendingEmphasis()
         val handle = DrawingEditor.targetOf(pendingSelect) ?: return
         pendingSelect = null
         val ed = editor ?: return
@@ -1071,8 +1121,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun showSettingsPanel() {
         showSidePanel(binding.actionSettings, getString(R.string.action_settings))
         binding.sideContent.removeAllViews()
-        val langLabels = arrayOf("English", "Русский", "中文", "System")
-        val langCodes = arrayOf("en", "ru", "zh", "")
+        val langLabels = arrayOf("English", "Русский", "中文", "Español (México)", "System")
+        val langCodes = arrayOf("en", "ru", "zh", "es", "")
         val current = savedLanguage(this)
         val currentIndex = langCodes.indexOf(current).coerceAtLeast(0)
         langLabels.forEachIndexed { index, label ->
@@ -1280,7 +1330,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 is DxfPolyline -> entity.copy(points = entity.points.map(::scalePoint))
                 is DxfCircle -> entity.copy(center = scalePoint(entity.center), radius = entity.radius * scale)
                 is DxfArc -> entity.copy(center = scalePoint(entity.center), radius = entity.radius * scale)
-                is DxfText -> entity.copy(position = scalePoint(entity.position), height = entity.height * scale)
+                is DxfText -> entity.copy(position = scalePoint(entity.position), height = entity.height * scale, width = entity.width?.times(scale))
                 // Spec 5.3.5: DxfPoint/DxfFace are not manually edited yet.
                 else -> entity
             }
@@ -1471,6 +1521,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             prefs(this).edit().putBoolean(KEY_LINE_WEIGHTS, on).apply()
             showLayerPanel()
         })
+        // С28: the numbers of the drawing screen (frames, touches, snapping) into a file
+        binding.sideContent.addView(actionRow(R.string.viewer_fps_test) { runDrawingFpsTest() })
         binding.sideContent.addView(actionRow(R.string.s0172) {
             hiddenLayers.clear()
             binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
@@ -1757,9 +1809,16 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         binding.dxfCanvasView.core = editor
         ignoredSha = null
         hideFileChangedBar()
+        // С25/С26: a new drawing starts with nothing highlighted, on the first storey of a sketch
+        binding.dxfCanvasView.emphasis = null
+        emphasisBar?.let { binding.viewerHost.removeView(it) }
+        emphasisBar = null
+        sketchStorey = 1
+        binding.dxfCanvasView.faintLayer = null
         val ed = editor ?: return
         worker.execute { ed.share() }
         uiHandler.postDelayed(pollAgent, 1000)
+        binding.dxfCanvasView.post { refreshSketch() }
     }
 
     /** An edit made the scene new: it replaces the old one in place, the zoom and the move of the sheet stay. */
@@ -1779,6 +1838,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
         binding.dxfCanvasView.clearSelection(notify = false)
         updateChips()
+        refreshSketch()
     }
 
     /**
@@ -2251,6 +2311,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.addView(primaryActionRow(R.string.ed_new_title) { showNewDrawingDialog() })
         sc.addView(actionRow(R.string.ed_save_dxf) { saveDrawing("dxf") })
         sc.addView(actionRow(R.string.ed_save_dwg) { saveDrawing("dwg") })
+        if (isSketch()) addSketchTools(sc)
 
         // the drawing tools, grouped by what they make: free hand and straight shapes, round shapes, notes, blocks
         val groups = listOf(
@@ -2363,12 +2424,20 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     }
 
     override fun onDrawCancel() {
+        sketchTool = null
         stopDrawing()
         showCadEditPanel()
     }
 
     override fun onDrawConfirm() {
         val tool = drawing ?: return
+        sketchTool?.let { st ->
+            val pts = ArrayList(tool.points)
+            sketchTool = null
+            stopDrawing()
+            confirmSketch(st, pts)
+            return
+        }
         val params = tool.params() ?: return
         val type = tool.type
         val layer = tool.layer
@@ -2408,16 +2477,326 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     private fun redoStep() = runEdit(getString(R.string.ed_redo), reselect = false) { it.redo() }
 
+    // ---- С28: the numbers of the drawing screen
+
+    /**
+     * The sheet goes round for 5 s (the times of its frames); with them go the times of every touch and every snap since
+     * the drawing opened (the person moves a finger over it first). Everything is written to a file and shown.
+     */
+    private fun runDrawingFpsTest() {
+        val canvas = binding.dxfCanvasView
+        val doc = currentPreviewDocument ?: return
+        hideSidePanel()
+        binding.statusText.text = getString(R.string.c28_running)
+        canvas.runBenchmark(5000L) { frames ->
+            val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} - Android ${android.os.Build.VERSION.RELEASE}"
+            val data = JSONObject()
+                .put("file", currentFileName ?: "")
+                .put("entities", doc.entities.size)
+                .put("frames", frames.json())
+                .put("draw", canvas.frameTimes.json())
+                .put("touch", canvas.touchTimes.json())
+                .put("snap", canvas.snapTimes.json())
+                .put("peak_memory_mb", Measurements.peakMemoryMb())
+            val file = runCatching { Measurements.write(File(getExternalFilesDir(null) ?: filesDir, "measurements"), "drawing", data, device) }
+            val fps = frames.average().let { if (it > 0.0) 1000.0 / it else 0.0 }
+            val text = getString(R.string.fps_result, fps, frames.percentile(0.95), frames.worst(), frames.size) + "\n" +
+                getString(R.string.c28_touch, canvas.touchTimes.percentile(0.95), canvas.touchTimes.size, canvas.snapTimes.percentile(0.95), canvas.snapTimes.size) + "\n" +
+                getString(R.string.c28_memory, Measurements.peakMemoryMb()) + "\n\n" + device + "\n" +
+                (file.getOrNull()?.let { getString(R.string.c28_written, it.absolutePath) } ?: getString(R.string.c28_not_written))
+            binding.statusText.text = getString(R.string.viewer_fps_test)
+            AlertDialog.Builder(this)
+                .setTitle(R.string.viewer_fps_test)
+                .setMessage(text)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
+    }
+
+    // ---- С25: the house sketch for Sikkatu
+
+    /** The storey the sketch tools draw on (1..[HouseSketch.STOREYS]); the others are drawn faint. */
+    private var sketchStorey = 1
+
+    /** The sketch tool whose shape a finger is drawing now, or null. */
+    private var sketchTool: HouseSketch.Tool? = null
+
+    /** The findings of the last check of the sketch. */
+    private var sketchIssues: List<HouseSketch.Issue> = emptyList()
+
+    private fun isSketch(): Boolean = HouseSketch.isSketch(currentPreviewDocument?.layers.orEmpty())
+
+    private fun addSketchTools(sc: SideColumn) {
+        sc.newGroup()
+        val tools = listOf(
+            HouseSketch.Tool.PLOT to R.string.sk_plot,
+            HouseSketch.Tool.PLOT_POLY to R.string.sk_plot_poly,
+            HouseSketch.Tool.ROOM to R.string.sk_room,
+            HouseSketch.Tool.ROOM_POLY to R.string.sk_room_poly,
+            HouseSketch.Tool.DOOR to R.string.sk_door,
+            HouseSketch.Tool.WINDOW to R.string.sk_window,
+            HouseSketch.Tool.STAIR to R.string.sk_stair,
+            HouseSketch.Tool.ENTRY to R.string.sk_entry,
+            HouseSketch.Tool.NORTH to R.string.sk_north,
+        )
+        tools.forEach { (tool, label) -> sc.addView(primaryActionRow(label) { startSketchTool(tool) }) }
+        sc.newGroup()
+        for (n in 1..HouseSketch.STOREYS) {
+            val pill = CadUi.pill(this, getString(R.string.sk_storey_n, n), CadUi.Look.NORMAL, ButtonGlyphs.of(R.string.sk_storey_n)) {
+                sketchStorey = n
+                applySketchStorey()
+                showCadEditPanel()
+            }
+            pill.isSelected = n == sketchStorey
+            sc.addView(pill)
+        }
+        sc.newGroup()
+        sc.addView(actionRow(R.string.sk_check) { checkSketch() })
+        sc.addView(actionRow(R.string.sk_show_all) { binding.dxfCanvasView.emphasis = null })
+        sc.addView(primaryActionRow(R.string.sk_send) { sendSketch() })
+    }
+
+    /** The other storeys step back; the numbers are those of the storey on the screen. */
+    private fun applySketchStorey() {
+        val canvas = binding.dxfCanvasView
+        if (!isSketch()) {
+            canvas.faintLayer = null
+            canvas.notes = emptyList()
+            return
+        }
+        val storey = sketchStorey
+        canvas.faintLayer = { layer -> HouseSketch.storeyOf(layer)?.let { it != storey } ?: false }
+        refreshSketch()
+    }
+
+    /** The numbers of the sketch (`sketch`): the area of every room of the storey and of the plot with its share. */
+    private fun refreshSketch() {
+        val ed = editor
+        if (ed == null || !isSketch()) {
+            binding.dxfCanvasView.notes = emptyList()
+            binding.dxfCanvasView.faintLayer = null
+            return
+        }
+        val storey = sketchStorey
+        if (binding.dxfCanvasView.faintLayer == null) {
+            binding.dxfCanvasView.faintLayer = { layer -> HouseSketch.storeyOf(layer)?.let { it != storey } ?: false }
+        }
+        worker.execute {
+            val info = ed.sketch().map { HouseSketch.read(it, storey) }
+            runOnUiThread {
+                info.onSuccess { i ->
+                    sketchIssues = i.issues
+                    binding.dxfCanvasView.notes = i.notes(sketchLang)
+                }
+            }
+        }
+    }
+
+    private val sketchLang = object : HouseSketch.Lang {
+        override fun area(m2: Double) = getString(R.string.sk_area, AppLanguage.formatNumber(m2, 1))
+        override fun plot(m2: Double, share: Double) =
+            getString(R.string.sk_plot_area, AppLanguage.formatNumber(m2, 1), AppLanguage.formatNumber(share * 100.0, 0))
+    }
+
+    private fun startSketchTool(tool: HouseSketch.Tool) {
+        if (editor == null) return
+        beginDrawing(tool.drawKind, null)
+        val t = drawing ?: return
+        sketchTool = tool
+        // the drawing is in millimetres: the points go on the grid of the sketch
+        t.grid = HouseSketch.GRID_MM
+        if (tool.drawKind == "LWPOLYLINE") t.closed = true
+        binding.statusText.text = getString(R.string.sk_drawing, getString(sketchLabel(tool)), sketchStorey)
+    }
+
+    @StringRes
+    private fun sketchLabel(tool: HouseSketch.Tool): Int = when (tool) {
+        HouseSketch.Tool.PLOT, HouseSketch.Tool.PLOT_POLY -> R.string.sk_plot
+        HouseSketch.Tool.ROOM, HouseSketch.Tool.ROOM_POLY -> R.string.sk_room
+        HouseSketch.Tool.DOOR -> R.string.sk_door
+        HouseSketch.Tool.WINDOW -> R.string.sk_window
+        HouseSketch.Tool.STAIR -> R.string.sk_stair
+        HouseSketch.Tool.ENTRY -> R.string.sk_entry
+        HouseSketch.Tool.NORTH -> R.string.sk_north
+    }
+
+    /** The shape of a sketch tool is done: a room asks its name, a door or a window its width; then one edit. */
+    private fun confirmSketch(tool: HouseSketch.Tool, pts: List<Point2>) {
+        val storey = sketchStorey
+        val send = { params: JSONObject? ->
+            if (params == null) {
+                binding.statusText.text = getString(R.string.sk_shape_bad)
+                showCadEditPanel()
+            } else {
+                runEdit(getString(sketchLabel(tool)), reselect = false, syncLayers = true) { it.sketchAdd(params) }
+            }
+        }
+        when (tool.item) {
+            "room" -> askRoomName { kind, name -> send(HouseSketch.params(tool, storey, pts, kind, name)) }
+            "door", "window" -> askForm(
+                getString(sketchLabel(tool)),
+                // a plain number in the field: grouping ("1,200") would be read back as a decimal comma
+                listOf(numField("width", R.string.sk_width_mm, (if (tool.item == "door") HouseSketch.DOOR_MM else HouseSketch.WINDOW_MM).toLong().toString())),
+                getString(R.string.ed_add)
+            ) { p ->
+                val reach = binding.dxfCanvasView.pxToModelUnits(48f * resources.displayMetrics.density)
+                send(HouseSketch.params(tool, storey, pts, width = p.optDouble("width"), reach = reach.coerceAtLeast(300.0)))
+            }
+            else -> send(HouseSketch.params(tool, storey, pts))
+        }
+    }
+
+    /** The name of a room: one of the kinds in the language of the app, or a name of its own (kind "other"). */
+    private fun askRoomName(onPicked: (String, String) -> Unit) {
+        val names = HouseSketch.KINDS.map { kindName(it) }
+        val items = names + getString(R.string.sk_kind_own)
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.sk_room_name))
+            .setAdapter(CadUi.dialogItems(this, items)) { _, i ->
+                if (i < HouseSketch.KINDS.size) {
+                    onPicked(HouseSketch.KINDS[i], names[i])
+                } else {
+                    askForm(getString(R.string.sk_room_name), listOf(textField("name", R.string.ed_f_name, "")), getString(R.string.ed_add)) { p ->
+                        val own = p.optString("name").trim()
+                        if (own.isEmpty()) showCadEditPanel() else onPicked(HouseSketch.OTHER, own)
+                    }
+                }
+            }
+            .setNegativeButton(getString(R.string.s0134)) { _, _ -> showCadEditPanel() }
+            .show()
+    }
+
+    private fun kindName(kind: String): String = getString(
+        when (kind) {
+            "living" -> R.string.sk_kind_living
+            "kitchen" -> R.string.sk_kind_kitchen
+            "bedroom" -> R.string.sk_kind_bedroom
+            "bathroom" -> R.string.sk_kind_bathroom
+            "toilet" -> R.string.sk_kind_toilet
+            "hall" -> R.string.sk_kind_hall
+            "corridor" -> R.string.sk_kind_corridor
+            "office" -> R.string.sk_kind_office
+            "storage" -> R.string.sk_kind_storage
+            "utility" -> R.string.sk_kind_utility
+            "terrace" -> R.string.sk_kind_terrace
+            "carport" -> R.string.sk_kind_carport
+            else -> R.string.sk_kind_other
+        }
+    )
+
+    /** The words of a finding of `sketch`. */
+    private fun issueText(i: HouseSketch.Issue): String {
+        val where = i.storey?.let { getString(R.string.sk_on_storey, it) } ?: ""
+        val text = when (i.code) {
+            "sketch-units-suspect" -> getString(R.string.sk_i_units)
+            "sketch-open-contour" -> getString(R.string.sk_i_open, AppLanguage.formatNumber(i.data?.optDouble("gap_mm") ?: 0.0, 0))
+            "sketch-self-intersect" -> getString(R.string.sk_i_cross)
+            "sketch-room-outside-plot" -> getString(R.string.sk_i_outside, AppLanguage.formatNumber(i.data?.optDouble("outside_m2") ?: 0.0, 2))
+            "sketch-room-overlap" -> getString(R.string.sk_i_overlap, AppLanguage.formatNumber(i.data?.optDouble("common_m2") ?: 0.0, 2))
+            "sketch-label-missing" -> getString(R.string.sk_i_no_label)
+            "sketch-label-many" -> getString(R.string.sk_i_many_labels)
+            "sketch-label-unknown" -> getString(R.string.sk_i_unknown_label, i.data?.optString("text").orEmpty())
+            "sketch-opening-off-wall" -> getString(R.string.sk_i_off_wall)
+            "sketch-stair-missing" -> getString(R.string.sk_i_no_stair, i.data?.optInt("to") ?: ((i.storey ?: 1) + 1))
+            "sketch-plot-missing" -> getString(R.string.sk_i_no_plot)
+            "sketch-plot-many" -> getString(R.string.sk_i_many_plots)
+            else -> i.code
+        }
+        return if (where.isEmpty()) text else "$text ($where)"
+    }
+
+    /** The check of the sketch, as Sikkatu checks it: a tap on a finding shows its objects. */
+    private fun checkSketch() {
+        val ed = editor ?: return
+        worker.execute {
+            val reply = ed.sketch().map { HouseSketch.read(it, sketchStorey) }
+            runOnUiThread {
+                reply.onSuccess { info ->
+                    sketchIssues = info.issues
+                    if (info.issues.isEmpty()) {
+                        binding.dxfCanvasView.emphasis = null
+                        AlertDialog.Builder(this)
+                            .setTitle(getString(R.string.sk_check))
+                            .setMessage(getString(R.string.sk_check_ok))
+                            .setPositiveButton(getString(R.string.ed_apply), null)
+                            .show()
+                        return@onSuccess
+                    }
+                    val lines = info.issues.map { (if (it.error) "⛔ " else "⚠ ") + issueText(it) }
+                    AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.sk_check_found, info.issues.size))
+                        .setAdapter(CadUi.dialogItems(this, lines)) { _, k ->
+                            val issue = info.issues[k]
+                            issue.storey?.let { if (it != sketchStorey) { sketchStorey = it; applySketchStorey() } }
+                            binding.dxfCanvasView.emphasis =
+                                if (issue.handles.isEmpty()) null else DxfCanvasView.Emphasis(issue.handles.toSet(), isolate = false)
+                            binding.statusText.text = issueText(issue)
+                            showCadEditPanel()
+                        }
+                        .setNegativeButton(getString(R.string.s0134), null)
+                        .show()
+                }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+            }
+        }
+    }
+
+    /**
+     * "Send to Sikkatu": the sketch goes as `sketch.dxf` into a project folder of the API directory (where the releases
+     * come, "Inbox"), which Sikkatu takes it from (its PR 3.7). Without a project folder it is shared like any file.
+     */
+    private fun sendSketch() {
+        val ed = editor ?: return
+        val dir = ApiRuntime.apiDir(this)
+        val folders = ExchangeInbox.projectFolders(dir)
+        val write = { target: File, then: (File) -> Unit ->
+            worker.execute {
+                val done = ed.saveAs("dxf", target.absolutePath, allowLoss = false)
+                runOnUiThread {
+                    done.onSuccess { then(target) }.onFailure { showFailure(getString(R.string.sk_send), it) }
+                }
+            }
+        }
+        if (folders.isEmpty()) {
+            val out = File(File(cacheDir, "share").apply { mkdirs() }, HouseSketch.FILE_NAME)
+            write(out) { f ->
+                val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("application/dxf")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(send, getString(R.string.sk_send)))
+            }
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.sk_send_where))
+            .setAdapter(CadUi.dialogItems(this, folders.map { it.second })) { _, i ->
+                val folder = File(dir, folders[i].first)
+                write(File(folder, HouseSketch.FILE_NAME)) { f ->
+                    binding.statusText.text = getString(R.string.sk_sent, "${folders[i].first}/${f.name}")
+                }
+            }
+            .setNegativeButton(getString(R.string.s0134), null)
+            .show()
+    }
+
     // ---- new drawing and save
 
     private fun showNewDrawingDialog() {
         askForm(
             getString(R.string.ed_new_title),
-            listOf(textField("name", R.string.ed_new_name, getString(R.string.ed_new_default))),
+            listOf(
+                textField("name", R.string.ed_new_name, getString(R.string.ed_new_default)),
+                // С25: a house sketch for Sikkatu (its layers, millimetres, a grid of 100 mm)
+                flagField("sketch", R.string.sk_new_sketch, false),
+            ),
             getString(R.string.ed_new_create)
         ) { p ->
-            val name = p.optString("name").trim().ifBlank { getString(R.string.ed_new_default) }
-            guardUnsaved { createDrawing(name) }
+            val sketch = p.optBoolean("sketch", false)
+            val fallback = getString(if (sketch) R.string.sk_new_default else R.string.ed_new_default)
+            val name = p.optString("name").trim().ifBlank { fallback }
+                .let { if (sketch && it == getString(R.string.ed_new_default)) fallback else it }
+            guardUnsaved { createDrawing(name, if (sketch) "house_sketch" else null) }
         }
     }
 
@@ -2451,10 +2830,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
      * A new drawing is a real file from the first second: a session in the core, a `.dxf` in the app's Drawings
      * folder, an entry in the recent list. Every later change is written back to that file ([autosaveOwnDrawing]).
      */
-    private fun createDrawing(name: String) {
+    private fun createDrawing(name: String, template: String? = null) {
         worker.execute {
             val made = runCatching {
-                val session = DrawingEditor.newDrawing().getOrThrow()
+                val session = DrawingEditor.newDrawing(template = template).getOrThrow()
                 try {
                     val ed = DrawingEditor(session)
                     val file = libraryStore.newDrawingFile("$name.dxf")
@@ -3045,9 +3424,7 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         return root
     }
 
-    private fun formatHistoryTime(timestamp: Long): String {
-        return SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
-    }
+    private fun formatHistoryTime(timestamp: Long): String = AppLanguage.formatHistoryTime(timestamp)
 
     private fun infoLine(key: String, value: String): LinearLayout = entryView(key, value)
 

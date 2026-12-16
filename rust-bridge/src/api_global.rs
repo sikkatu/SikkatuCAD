@@ -20,7 +20,7 @@ use std::sync::Mutex;
 use serde_json::{json, Value};
 
 use crate::view::ApiErr;
-use crate::{cstr_to_string, file_stamp, open_path, tick, with_sessions, ByteBuf, Doc, Session};
+use crate::{cstr_to_string, file_stamp, next_session_id, read_session, tick, with_sessions, ByteBuf, Doc, Session};
 
 /// Version of the request/reply contract (docs/API.md). `health` reports it.
 pub const API_LEVEL: u32 = 1;
@@ -131,56 +131,83 @@ fn api_session_count() -> usize {
 
 /// Free a slot for one more session: drop the least recently used auto-opened one when the cap is reached.
 fn make_room() -> Result<(), ApiErr> {
+    with_sessions(make_room_in)
+}
+
+/// [`make_room`] on the table the caller already holds.
+fn make_room_in(m: &mut std::collections::HashMap<u64, Session>) -> Result<(), ApiErr> {
+    let api: Vec<(u64, bool, u64)> = m.iter().filter(|(_, s)| s.api).map(|(i, s)| (*i, s.auto, s.used)).collect();
+    if api.len() < MAX_API_SESSIONS {
+        return Ok(());
+    }
+    match api.iter().filter(|x| x.1).min_by_key(|x| x.2) {
+        Some(oldest) => {
+            m.remove(&oldest.0);
+            Ok(())
+        }
+        None => Err(err(
+            "bad_args",
+            format!("{MAX_API_SESSIONS} sessions are open and all were opened by \"open\": close one (op close) first"),
+        )),
+    }
+}
+
+/// The session of `path` in the table the caller holds: a session of a file that changed on disk is dropped first.
+/// The one found is marked used (and kept for good when `auto` is false).
+fn find_named(m: &mut std::collections::HashMap<u64, Session>, path: &str, stamp: (u64, u128), auto: bool) -> Option<u64> {
+    let stale: Vec<u64> = m.iter().filter(|(_, s)| s.api && s.path == path && s.stamp != stamp).map(|(i, _)| *i).collect();
+    for id in stale {
+        m.remove(&id);
+    }
+    let hit = m.iter().find(|(_, s)| s.api && s.path == path).map(|(i, _)| *i)?;
+    if let Some(s) = m.get_mut(&hit) {
+        s.used = tick();
+        if !auto {
+            s.auto = false; // an explicit open promotes it: never dropped behind the caller's back
+        }
+    }
+    Some(hit)
+}
+
+/// С23: runs `f` on the session of the file a request names, opening the file first when no session has it. The
+/// session is found (or put into the table) and `f` runs under ONE hold of the table, so another request cannot drop
+/// it in between (that answered `no_session` to two requests at once). Only the reading of the file happens without
+/// the table held: other requests go on while a large model is parsed. `f` gets `(table, id, reused)`.
+fn with_named<R>(
+    v: &Value,
+    allow_path: bool,
+    auto: bool,
+    f: impl FnOnce(&mut std::collections::HashMap<u64, Session>, u64, bool) -> Result<R, ApiErr>,
+) -> Result<R, ApiErr> {
+    let path = resolve_input(v, allow_path)?;
+    let stamp = file_stamp(&path);
+    let mut f = Some(f);
+    let found = with_sessions(|m| match find_named(m, &path, stamp, auto) {
+        Some(id) => Some((f.take().expect("runs once"))(m, id, true)),
+        None => None,
+    });
+    if let Some(out) = found {
+        return out;
+    }
+    let mut fresh = read_session(&path).map_err(open_error)?;
+    fresh.api = true;
+    fresh.auto = auto;
+    let f = f.take().expect("runs once");
     with_sessions(|m| {
-        let api: Vec<(u64, bool, u64)> = m.iter().filter(|(_, s)| s.api).map(|(i, s)| (*i, s.auto, s.used)).collect();
-        if api.len() < MAX_API_SESSIONS {
-            return Ok(());
+        // another request may have opened the same file while this one read it: that session is the one
+        if let Some(id) = find_named(m, &path, stamp, auto) {
+            return f(m, id, true);
         }
-        match api.iter().filter(|x| x.1).min_by_key(|x| x.2) {
-            Some(oldest) => {
-                m.remove(&oldest.0);
-                Ok(())
-            }
-            None => Err(err(
-                "bad_args",
-                format!("{MAX_API_SESSIONS} sessions are open and all were opened by \"open\": close one (op close) first"),
-            )),
-        }
+        make_room_in(m)?;
+        let id = next_session_id();
+        m.insert(id, fresh);
+        f(m, id, false)
     })
 }
 
 /// Open (or find) the session of a file. Returns `(session id, reused)`.
 fn open_named(v: &Value, allow_path: bool, auto: bool) -> Result<(u64, bool), ApiErr> {
-    let path = resolve_input(v, allow_path)?;
-    let stamp = file_stamp(&path);
-    let hit = with_sessions(|m| {
-        let stale: Vec<u64> = m.iter().filter(|(_, s)| s.api && s.path == path && s.stamp != stamp).map(|(i, _)| *i).collect();
-        for id in stale {
-            m.remove(&id);
-        }
-        let hit = m.iter().find(|(_, s)| s.api && s.path == path).map(|(i, _)| *i);
-        if let Some(id) = hit {
-            if let Some(s) = m.get_mut(&id) {
-                s.used = tick();
-                if !auto {
-                    s.auto = false; // an explicit open promotes it: never dropped behind the caller's back
-                }
-            }
-        }
-        hit
-    });
-    if let Some(id) = hit {
-        return Ok((id, true));
-    }
-    make_room()?;
-    let id = open_path(&path).map_err(open_error)?;
-    with_sessions(|m| {
-        if let Some(s) = m.get_mut(&id) {
-            s.api = true;
-            s.auto = auto;
-        }
-    });
-    Ok((id, false))
+    with_named(v, allow_path, auto, |_, id, reused| Ok((id, reused)))
 }
 
 fn parse_session(v: &Value) -> Result<Option<u64>, ApiErr> {
@@ -377,6 +404,8 @@ pub const API_OPS: &[&str] = &[
     "add", "pick_at", "status", "share",
     // Blocks and measuring
     "blocks", "measure", "linetypes",
+    // Stage С25: the house sketch for Sikkatu
+    "sketch",
     // Stage С7: where a touch lands, and the numbers of a measurement
     "snap_at", "measure_points",
     // Stage C10: ports, networks and systems of a model; what can be made (these two need no file)
@@ -518,10 +547,11 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
             Ok(json!({"session": id, "format": "dxf", "rev": 0, "unsaved": true}))
         }
         "open" => {
-            let (id, reused) = open_named(&v, allow_path, false)?;
-            let mut out = with_sessions(|m| m.get(&id).map(|s| session_json(id, s))).unwrap_or_else(|| json!({"session": id}));
-            out["reused"] = json!(reused);
-            Ok(out)
+            with_named(&v, allow_path, false, |m, id, reused| {
+                let mut out = m.get(&id).map(|s| session_json(id, s)).unwrap_or_else(|| json!({"session": id}));
+                out["reused"] = json!(reused);
+                Ok(out)
+            })
         }
         "close" => {
             let id = parse_session(&v)?.ok_or_else(|| err("bad_args", "close needs \"session\""))?;
@@ -547,6 +577,13 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
             // first, so that `{"op":"nonsense"}` is `bad_args` and not `no_session`.
             if !API_OPS.contains(&op) {
                 return Err(err("bad_args", format!("unknown op: {op}")));
+            }
+            if parse_session(&v)?.is_none() && (v.get("file").is_some() || v.get("path").is_some()) {
+                // С23: the file is opened (or found) and the op runs under one hold of the session table
+                return with_named(&v, allow_path, true, |m, id, _| {
+                    let s = m.get_mut(&id).ok_or_else(|| err("no_session", format!("unknown session {id}")))?;
+                    run_op(s, id, request, allow_path)
+                });
             }
             let id = resolve_session(&v, allow_path)?;
             with_sessions(|m| {
@@ -667,15 +704,20 @@ pub fn error_object(code: &str, msg: &str) -> Value {
 pub fn call_bytes(request: &str, allow_path: bool) -> Vec<u8> {
     catch_unwind(AssertUnwindSafe(|| -> Option<Vec<u8>> {
         let v: Value = serde_json::from_str(request).ok()?;
-        let id = resolve_session(&v, allow_path).ok()?;
-        with_sessions(|m| {
+        let run = |m: &mut std::collections::HashMap<u64, Session>, id: u64| -> Option<Vec<u8>> {
             let s = m.get_mut(&id)?;
             s.used = tick();
             match &s.doc {
                 Doc::Ifc(d) => d.dispatch_bytes(request).ok(),
                 Doc::Cad(d) => crate::api::dispatch_bytes(request, d).ok(),
             }
-        })
+        };
+        if parse_session(&v).ok()?.is_none() && (v.get("file").is_some() || v.get("path").is_some()) {
+            // С23: found or opened, and drawn, under one hold of the table
+            return with_named(&v, allow_path, true, |m, id, _| Ok(run(m, id))).ok().flatten();
+        }
+        let id = resolve_session(&v, allow_path).ok()?;
+        with_sessions(|m| run(m, id))
     }))
     .ok()
     .flatten()

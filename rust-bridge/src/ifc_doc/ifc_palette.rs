@@ -53,7 +53,7 @@ pub(super) struct Item {
     pub id: String,
     pub icon: String,
     pub category: String,
-    pub label: [String; 3],
+    pub label: [String; 4],
     pub label_en: String,
     pub kind: Kind,
     pub class: String,
@@ -94,11 +94,12 @@ pub(super) struct Palette {
     pub items: Vec<Item>,
 }
 
-fn label3(v: &J) -> [String; 3] {
+/// A text of the palette in the four languages of the app (en, ru, zh, es); a missing one is the English.
+fn label4(v: &J) -> [String; 4] {
     let get = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
     let en = get("en");
     let or_en = |s: String| if s.is_empty() { en.clone() } else { s };
-    [en.clone(), or_en(get("ru")), or_en(get("zh"))]
+    [en.clone(), or_en(get("ru")), or_en(get("zh")), or_en(get("es"))]
 }
 
 fn v3(v: Option<&J>) -> V3 {
@@ -141,7 +142,7 @@ fn parse(raw: J) -> Palette {
                     diameter: p["d"].as_f64(),
                 })
                 .collect();
-            let label = label3(&it["label"]);
+            let label = label4(&it["label"]);
             items.push(Item {
                 id: s("id").unwrap_or_default(),
                 icon: s("icon").unwrap_or_default(),
@@ -283,14 +284,14 @@ pub(super) fn sleeve_material(id: &str, lang: &str) -> (String, String) {
     (ifc.clone(), if shown.is_empty() { ifc } else { shown })
 }
 
-/// A text of the palette in a language: `{"en", "ru", "zh"}` or a plain string.
+/// A text of the palette in a language: `{"en", "ru", "zh", "es"}` or a plain string.
 fn said(v: &J, lang: &str) -> String {
     match v {
         J::String(s) => s.clone(),
         J::Object(o) => {
-            // a language the palette names exactly (th), else that of the app (en, ru, zh), else English
+            // a language the palette names exactly (th), else that of the app (en, ru, zh, es), else English
             let exact = lang.get(..2).map(str::to_ascii_lowercase).unwrap_or_default();
-            let key = ["en", "ru", "zh"][lang_index(lang)];
+            let key = LANGS[lang_index(lang)];
             o.get(exact.as_str()).or_else(|| o.get(key)).or_else(|| o.get("en")).and_then(|x| x.as_str()).unwrap_or("").to_string()
         }
         _ => String::new(),
@@ -504,46 +505,50 @@ pub(crate) fn op_palette_add(path: &str) -> Result<J, ApiErr> {
 
 // ------------------------------------------------------------------------------------------------ the op `palette`
 
-/// Which of the three languages: 0 English, 1 Russian, 2 Chinese.
+/// Which of the four languages: 0 English, 1 Russian, 2 Chinese, 3 Spanish (of Mexico, С31).
 fn lang_index(lang: &str) -> usize {
     match lang.get(..2).unwrap_or("").to_ascii_lowercase().as_str() {
         "ru" => 1,
         "zh" => 2,
+        "es" => 3,
         _ => 0,
     }
 }
 
 /// The words of the form fields, in the three languages.
 fn field_label(key: &str, l: usize) -> &'static str {
-    let t: [&str; 3] = match key {
-        "name" => ["Name", "Имя", "名称"],
-        "size" => ["Size x, y, z (m)", "Размеры x, y, z (м)", "尺寸 x, y, z（米）"],
-        "elevation" => ["Height above the floor (m)", "Высота над полом (м)", "离地高度（米）"],
-        "rotation" => ["Turn (degrees)", "Поворот (градусы)", "旋转（度）"],
-        "diameter" => ["Diameter (m)", "Диаметр (м)", "直径（米）"],
-        "width" => ["Width (m)", "Ширина (м)", "宽度（米）"],
-        "height" => ["Height (m)", "Высота (м)", "高度（米）"],
-        "slope" => ["Slope (m per m)", "Уклон (м на м)", "坡度（米/米）"],
+    let t: [&str; 4] = match key {
+        "name" => ["Name", "Имя", "名称", "Nombre"],
+        "size" => ["Size x, y, z (m)", "Размеры x, y, z (м)", "尺寸 x, y, z（米）", "Medida x, y, z (m)"],
+        "elevation" => ["Height above the floor (m)", "Высота над полом (м)", "离地高度（米）", "Altura sobre el piso (m)"],
+        "rotation" => ["Turn (degrees)", "Поворот (градусы)", "旋转（度）", "Giro (grados)"],
+        "diameter" => ["Diameter (m)", "Диаметр (м)", "直径（米）", "Diámetro (m)"],
+        "width" => ["Width (m)", "Ширина (м)", "宽度（米）", "Ancho (m)"],
+        "height" => ["Height (m)", "Высота (м)", "高度（米）", "Alto (m)"],
+        "slope" => ["Slope (m per m)", "Уклон (м на м)", "坡度（米/米）", "Pendiente (m por m)"],
         "bend_radius" => [
             "Bend radius (m, 0: automatic)",
             "Радиус отвода (м, 0 — сам)",
             "弯头半径（米，0为自动）",
+            "Radio del codo (m, 0: automático)",
         ],
-        "start" => ["Start x, y (m)", "Начало x, y (м)", "起点 x, y（米）"],
-        "end" => ["End x, y (m)", "Конец x, y (м)", "终点 x, y（米）"],
+        "start" => ["Start x, y (m)", "Начало x, y (м)", "起点 x, y（米）", "Inicio x, y (m)"],
+        "end" => ["End x, y (m)", "Конец x, y (м)", "终点 x, y（米）", "Fin x, y (m)"],
         "base" => [
             "Bottom against the floor (m)",
             "Низ относительно пола (м)",
             "底部相对地面（米）",
+            "Fondo respecto al piso (m)",
         ],
         "points" => [
             "Corners x, y (m), one per line",
             "Углы x, y (м), по одному в строке",
             "角点 x, y（米），每行一个",
+            "Esquinas x, y (m), una por línea",
         ],
-        "thickness" => ["Thickness (m)", "Толщина (м)", "厚度（米）"],
-        "steps" => ["Steps", "Ступеней", "踏步数"],
-        _ => ["", "", ""],
+        "thickness" => ["Thickness (m)", "Толщина (м)", "厚度（米）", "Espesor (m)"],
+        "steps" => ["Steps", "Ступеней", "踏步数", "Escalones"],
+        _ => ["", "", "", ""],
     };
     t[l]
 }
@@ -625,7 +630,7 @@ fn kind_name(k: Kind) -> &'static str {
     }
 }
 
-const LANGS: [&str; 3] = ["en", "ru", "zh"];
+const LANGS: [&str; 4] = ["en", "ru", "zh", "es"];
 
 /// `palette {lang?}`.
 pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
@@ -678,7 +683,7 @@ pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
                 o
             })
             .collect();
-        cats.push(json!({"id": id, "label": label3(&cat["label"])[l], "items": items}));
+        cats.push(json!({"id": id, "label": label4(&cat["label"])[l], "items": items}));
     }
     Ok(json!({
         "version": pal.raw["version"],
@@ -867,6 +872,39 @@ mod tests {
         assert_eq!(keys, ["diameter", "elevation", "slope", "bend_radius", "name"]);
         let zh = op_palette(&json!({"lang": "zh"})).unwrap();
         assert_eq!(zh["categories"][1]["label"], "空调");
+        // С31: the Spanish of Mexico, the words of the forms too
+        let es = op_palette(&json!({"lang": "es"})).unwrap();
+        assert_eq!(es["lang"], "es");
+        assert_eq!(es["categories"][1]["label"], "Aire acondicionado");
+        let first = &es["categories"][1]["items"][0];
+        assert!(first["fields"].as_array().unwrap().iter().all(|f| !f["label"].as_str().unwrap().is_empty()), "{first}");
+    }
+
+    #[test]
+    fn every_text_of_the_palette_is_in_every_language_of_the_app() {
+        // С31: en, ru, zh and es for each of the texts (the names of items, categories, materials, wall types, sleeves)
+        fn walk(v: &J, n: &mut usize) {
+            match v {
+                J::Object(o) if o.get("en").is_some_and(|x| x.is_string()) && o.contains_key("ru") => {
+                    for k in ["en", "ru", "zh", "es"] {
+                        assert!(o.get(k).and_then(|x| x.as_str()).is_some_and(|s| !s.is_empty()), "no {k} in {v}");
+                    }
+                    *n += 1;
+                }
+                J::Object(o) => o.values().for_each(|x| walk(x, n)),
+                J::Array(a) => a.iter().for_each(|x| walk(x, n)),
+                _ => {}
+            }
+        }
+        let raw: J = serde_json::from_str(include_str!("../../assets/palette.json")).unwrap();
+        let mut n = 0;
+        walk(&raw, &mut n);
+        assert!(n >= 106, "{n} texts");
+        for key in ["name", "size", "elevation", "rotation", "diameter", "width", "height", "slope", "bend_radius", "start", "end", "base", "points", "thickness", "steps"] {
+            for l in 0..4 {
+                assert!(!field_label(key, l).is_empty(), "{key} in language {l}");
+            }
+        }
     }
 
     #[test]

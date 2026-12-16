@@ -1,0 +1,6 @@
+• Text of drawings where the file puts it: alignment, wrapping, the real height on the screen
+• House sketch for Sikkatu: plot, rooms, doors, windows, stairs; a check before sending
+• Interface in Spanish (Mexico)
+• The 3D view notices a new version of its file; highlight and isolate on drawings
+• Dashed lines in the pictures of the API; no lost sessions under many requests
+• FPS test writes its measurements to a file

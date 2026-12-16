@@ -21,6 +21,8 @@ pub mod scene_build;
 pub mod scene_emit;
 pub mod sha256;
 pub mod table_build;
+pub mod text_layout;
+pub mod sketch;
 pub mod view;
 pub mod wall_sheet;
 pub mod notes;
@@ -72,12 +74,7 @@ struct Session {
 
 /// A session over a drawing that has no file yet (`new_dxf`). Its `saved_rev` is `None`: it holds nothing a file has.
 pub(crate) fn new_cad_session(doc: CadDocument) -> u64 {
-    let id = {
-        let mut next = NEXT_ID.lock().unwrap_or_else(|e| e.into_inner());
-        let id = *next;
-        *next += 1;
-        id
-    };
+    let id = next_session_id();
     let used = tick();
     let mut edit = edit::EditState::default();
     edit.mark_unsaved();
@@ -89,12 +86,7 @@ pub(crate) fn new_cad_session(doc: CadDocument) -> u64 {
 
 /// A session over a model that has no file yet (`new_ifc`, stage C10): unsaved until a `save` with a target.
 pub(crate) fn new_ifc_session(doc: ifc_doc::IfcDoc) -> u64 {
-    let id = {
-        let mut next = NEXT_ID.lock().unwrap_or_else(|e| e.into_inner());
-        let id = *next;
-        *next += 1;
-        id
-    };
+    let id = next_session_id();
     let used = tick();
     let mut edit = edit::EditState::default();
     edit.mark_unsaved();
@@ -271,47 +263,56 @@ pub(crate) fn read_cad_bytes(bytes: Vec<u8>, is_dwg: bool) -> Result<CadDocument
 
 /// The body of `cb_open` as a Rust function (the global API uses it too): read, recognise by content, register.
 pub(crate) fn open_path(path: &str) -> Result<u64, String> {
-    {
-        let bytes = std::fs::read(path).map_err(|e| format!("read: {e}"))?;
-        let stamp = file_stamp(path);
-        // 6.3: the format is decided by content, not by file name. ISO-10303-21
-        // in the first bytes = IFC (STEP); "AC" = DWG; anything else = DXF.
-        if let Some(why) = ifc_doc::unsupported_ifc_container(&bytes) {
-            return Err(why.to_string());
-        }
-        let source = Some((sha256::hex_of(&bytes), bytes.len() as u64));
-        let is_ifc = ifc_doc::looks_like_ifc(&bytes);
-        let is_dwg = !is_ifc && bytes.len() >= 6 && &bytes[..2] == b"AC";
-        let doc = if is_ifc {
-            Doc::Ifc(Box::new(ifc_doc::IfcDoc::open(bytes)?))
-        } else {
-            Doc::Cad(read_cad_bytes(bytes, is_dwg)?)
-        };
-        let source_format = if is_ifc {
-            "ifc"
-        } else if is_dwg {
-            "dwg"
-        } else {
-            "dxf"
-        };
-        let id = {
-            let mut next = NEXT_ID.lock().unwrap_or_else(|e| e.into_inner());
-            let id = *next;
-            *next += 1;
-            id
-        };
-        let used = tick();
-        let path = path.to_string();
-        // the passport next to the file, when it describes exactly these bytes, carries the chain of edits on
-        let mut edit = edit::EditState::default();
-        if let Some((hash, _)) = &source {
-            edit.prior = edit::read_prior(&path, hash);
-        }
-        with_sessions(|m| {
-            m.insert(id, Session { doc, source_format, path, stamp, api: false, auto: false, used, edit, source, pick: None });
-        });
-        Ok(id)
+    let session = read_session(path)?;
+    let id = next_session_id();
+    with_sessions(|m| {
+        m.insert(id, session);
+    });
+    Ok(id)
+}
+
+/// A new session number (never given twice in one process).
+pub(crate) fn next_session_id() -> u64 {
+    let mut next = NEXT_ID.lock().unwrap_or_else(|e| e.into_inner());
+    let id = *next;
+    *next += 1;
+    id
+}
+
+/// Reads and parses a file into a session that is not yet in the table: the slow part of opening, done without
+/// holding the table, so that other requests go on meanwhile (С23: the global API inserts it and runs its operation
+/// under one hold of the table).
+pub(crate) fn read_session(path: &str) -> Result<Session, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("read: {e}"))?;
+    let stamp = file_stamp(path);
+    // 6.3: the format is decided by content, not by file name. ISO-10303-21
+    // in the first bytes = IFC (STEP); "AC" = DWG; anything else = DXF.
+    if let Some(why) = ifc_doc::unsupported_ifc_container(&bytes) {
+        return Err(why.to_string());
     }
+    let source = Some((sha256::hex_of(&bytes), bytes.len() as u64));
+    let is_ifc = ifc_doc::looks_like_ifc(&bytes);
+    let is_dwg = !is_ifc && bytes.len() >= 6 && &bytes[..2] == b"AC";
+    let doc = if is_ifc {
+        Doc::Ifc(Box::new(ifc_doc::IfcDoc::open(bytes)?))
+    } else {
+        Doc::Cad(read_cad_bytes(bytes, is_dwg)?)
+    };
+    let source_format = if is_ifc {
+        "ifc"
+    } else if is_dwg {
+        "dwg"
+    } else {
+        "dxf"
+    };
+    let used = tick();
+    let path = path.to_string();
+    // the passport next to the file, when it describes exactly these bytes, carries the chain of edits on
+    let mut edit = edit::EditState::default();
+    if let Some((hash, _)) = &source {
+        edit.prior = edit::read_prior(&path, hash);
+    }
+    Ok(Session { doc, source_format, path, stamp, api: false, auto: false, used, edit, source, pick: None })
 }
 
 #[no_mangle]

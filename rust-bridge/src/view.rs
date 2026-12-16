@@ -303,7 +303,8 @@ struct Plan {
     isolated: bool,
     /// How the frame was chosen (`apply_fit`).
     fit: FitInfo,
-    /// `lineweights: true`: the lines of a drawing are drawn with their weights (see `RenderOpt::lineweights`).
+    /// `lineweights` (default true, С24): the lines of a drawing are drawn with their weights, as on the screen (see
+    /// `RenderOpt::lineweights`); `false`: every line one pixel.
     lineweights: bool,
 }
 
@@ -586,7 +587,8 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
     unknown.sort();
     unknown.dedup();
     let fit = FitInfo { mode: "all", full: bbox, hidden: 0 };
-    let lineweights = req.get("lineweights").and_then(|v| v.as_bool()).unwrap_or(false);
+    // С24: the lines of a drawing are as thick as on the screen unless the request says `lineweights: false`
+    let lineweights = req.get("lineweights").and_then(|v| v.as_bool()).unwrap_or(true);
     Ok(Plan { styles, legend, filtered_out, unknown_guids: unknown, highlighted, bbox, storey_elevation, isolated, fit, lineweights })
 }
 

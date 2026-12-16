@@ -16,7 +16,7 @@ fn meta() -> Meta {
 
 #[test]
 fn text_height_does_not_collide_with_handle() {
-    let j = Prim::Text { p: [1.0, 2.0, 0.0], s: "A".into(), h: 0.18, rot: 0.0, meta: meta() }.to_json();
+    let j = Prim::Text { p: [1.0, 2.0, 0.0], s: "A".into(), h: 0.18, rot: 0.0, w: None, meta: meta() }.to_json();
     // an all-digit handle is exactly the case that used to explode
     assert_eq!(j["h"], serde_json::json!("1814"), "h must stay the handle string");
     assert_eq!(j["ht"], serde_json::json!(0.18), "ht must carry the text height");
@@ -30,7 +30,7 @@ fn every_prim_kind_keeps_h_as_string_and_has_no_extra_collision() {
         Prim::Poly { p: vec![0.0; 6], closed: false, meta: m.clone() },
         Prim::Circle { c: [0.0; 3], r: 1.0, meta: m.clone() },
         Prim::Arc { c: [0.0; 3], r: 1.0, a0: 0.0, a1: 90.0, meta: m.clone() },
-        Prim::Text { p: [0.0; 3], s: "x".into(), h: 2.5, rot: 0.0, meta: m.clone() },
+        Prim::Text { p: [0.0; 3], s: "x".into(), h: 2.5, rot: 0.0, w: Some(3.0), meta: m.clone() },
         Prim::Point { p: [0.0; 3], meta: m.clone() },
         Prim::Face { p: vec![0.0; 9], fill: false, inv: 0, meta: m.clone() },
         Prim::Fill { loops: vec![vec![0.0; 9]], meta: m.clone() },

@@ -6,6 +6,7 @@
 //! A table that points at an anonymous block is drawn from the same numbers: the block of a table in a file made
 //! by another program is the same grid, and the numbers are what this reader is sure of.
 use acadrust::entities::Table;
+use acadrust::objects::TableStyle;
 use acadrust::types::Vector3;
 
 use crate::font;
@@ -14,7 +15,8 @@ use crate::scene_build::plain_text;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Part {
     Line([f64; 6]),
-    Text { p: [f64; 3], s: String, h: f64, rot: f64 },
+    /// The left end of the baseline, the text, its height, its angle in degrees and the width it was placed by.
+    Text { p: [f64; 3], s: String, h: f64, rot: f64, w: Option<f64> },
 }
 
 fn unit(v: Vector3) -> Option<Vector3> {
@@ -40,8 +42,40 @@ fn alignment(code: i32) -> Option<(u8, u8)> {
     }
 }
 
+/// The text height the reader gives a cell, a cell style or a row style that says nothing (`acadrust` 0.5.5).
+const READER_DEFAULT_HEIGHT: f64 = 0.18;
+
+/// Bit "text height" of the property flags of a cell style or of the content of a cell.
+const TEXT_HEIGHT_FLAG: i64 = 128;
+
+/// A height the file really gives: flagged as set, or other than what the reader puts where nothing is written.
+fn own_height(h: f64, flags: i64) -> Option<f64> {
+    let real = h.is_finite() && h > 1e-9;
+    (real && ((flags & TEXT_HEIGHT_FLAG) != 0 || (h - READER_DEFAULT_HEIGHT).abs() > 1e-12)).then_some(h)
+}
+
+/// The height of the letters of the TABLESTYLE for row `r`: the title row, the header row, then the data rows, as the
+/// style lays a table out (a suppressed row is skipped).
+fn style_height(st: &TableStyle, r: usize) -> Option<f64> {
+    let mut kinds: Vec<&acadrust::objects::RowCellStyle> = Vec::new();
+    if !st.title_suppressed {
+        kinds.push(&st.title_row_style);
+    }
+    if !st.header_suppressed {
+        kinds.push(&st.header_row_style);
+    }
+    let row = kinds.get(r).copied().unwrap_or(&st.data_row_style);
+    Some(row.text_height).filter(|h| h.is_finite() && *h > 1e-9)
+}
+
 /// Lines and texts of a table; empty when it has no rows or no columns.
 pub fn parts(t: &Table) -> Vec<Part> {
+    parts_in(t, None)
+}
+
+/// [`parts`] with the TABLESTYLE the table names (С22: a cell that has no height of its own takes the height of its
+/// cell style, then of the table style).
+pub fn parts_in(t: &Table, table_style: Option<&TableStyle>) -> Vec<Part> {
     let (nr, nc) = (t.rows.len(), t.columns.len());
     if nr == 0 || nc == 0 || nr > 5000 || nc > 500 {
         return vec![];
@@ -127,10 +161,14 @@ pub fn parts(t: &Table) -> Vec<Part> {
             let content = cell.content();
             let style = cell.style.as_ref().or(row.style.as_ref()).or(t.columns[c].style.as_ref()).or(t.base_style.as_ref());
             let row_h = ys[r] - ys[r1 + 1];
-            let h = [content.map(|x| x.text_height), style.map(|s| s.text_height)]
-                .into_iter()
-                .flatten()
-                .find(|h| h.is_finite() && *h > 1e-9)
+            // С22: the cell's own height, then that of its style (cell, row, column, the table's base style), then
+            // the TABLESTYLE; only then what the content says anyway (the reader's 0.18 where nothing is written)
+            let styles = [cell.style.as_ref(), row.style.as_ref(), t.columns[c].style.as_ref(), t.base_style.as_ref()];
+            let h = content
+                .and_then(|x| own_height(x.text_height, (x.format_override_flags | x.format_property_flags) as i64))
+                .or_else(|| styles.iter().flatten().find_map(|s| own_height(s.text_height, s.property_flags.bits() as i64)))
+                .or_else(|| table_style.and_then(|st| style_height(st, r)))
+                .or_else(|| content.map(|x| x.text_height).filter(|h| h.is_finite() && *h > 1e-9))
                 .unwrap_or(row_h * 0.4);
             let (ha, va) = style
                 .and_then(|s| alignment(s.alignment))
@@ -158,7 +196,7 @@ pub fn parts(t: &Table) -> Vec<Part> {
                     _ => x1 - w,
                 };
                 let y = y_first - i as f64 * h * 1.5;
-                out.push(Part::Text { p: at(x, y), s: line.clone(), h, rot });
+                out.push(Part::Text { p: at(x, y), s: line.clone(), h, rot, w: Some(w) });
             }
         }
     }

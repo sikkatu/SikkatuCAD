@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox_title">Bandeja de entrada</string>
+    <string name="inbox_none">No hay carpetas</string>
+    <string name="inbox_mark_new">nuevo</string>
+    <string name="inbox_mark_updated">actualizado</string>
+    <string name="inbox_mark_asked">piden mostrarlo</string>
+    <string name="inbox_folder_line">%1$d archivos, %2$s</string>
+    <string name="inbox_file_line">%1$s, %2$s</string>
+    <string name="inbox_missing">El archivo ya no está</string>
+    <string name="save_next">Guardar</string>
+    <string name="save_next_done">Guardado junto al original: %1$s</string>
+    <string name="tip_save_next">Guardar la edición junto al archivo original, con su pasaporte</string>
+    <string name="tip_inbox">Archivos que otros programas dejaron para la app, por carpeta</string>
+    <string name="tip_inbox_new">Archivos nuevos en la bandeja: ábrela</string>
+</resources>

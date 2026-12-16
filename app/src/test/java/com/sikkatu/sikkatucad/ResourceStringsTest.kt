@@ -64,7 +64,7 @@ class ResourceStringsTest {
 
     @Test
     fun noStringHasARawLineBreak() {
-        for (folder in listOf("values", "values-ru", "values-zh")) {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
             val bad = rawStrings(folder).filter { it.value.contains('\n') }.keys
             assertTrue("raw line breaks (write \\n) in $folder: $bad", bad.isEmpty())
         }
@@ -73,7 +73,7 @@ class ResourceStringsTest {
     @Test
     fun theReadmeIsHeadingsBulletsAndParagraphsInEveryLanguage() {
         val shapes = HashMap<String, List<Int>>()
-        for (folder in listOf("values", "values-ru", "values-zh")) {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
             val text = compiled(rawStrings(folder).getValue("ui_readme_full"))
             val blocks = MiniMarkdown.parse(text)
             val headings = blocks.filterIsInstance<Block.Heading>()
@@ -86,9 +86,10 @@ class ResourceStringsTest {
             assertFalse("$folder: a stray asterisk", text.replace("**", "").contains('*'))
             shapes[folder] = headings.map { it.level }
         }
-        // the three READMEs are the same document: the same headings of the same levels in the same order
+        // the four READMEs are the same document: the same headings of the same levels in the same order
         assertEquals(shapes["values"], shapes["values-ru"])
         assertEquals(shapes["values"], shapes["values-zh"])
+        assertEquals(shapes["values"], shapes["values-es"])
     }
 
     private fun sourceDir(): File =
@@ -110,12 +111,12 @@ class ResourceStringsTest {
     fun everyTooltipIsTranslatedAndNoButtonLabelEndsInDots() {
         val tips = rawStrings("values").keys.filter { it.startsWith("tip_") }
         assertTrue(tips.size > 60)
-        for (folder in listOf("values-ru", "values-zh")) {
+        for (folder in listOf("values-ru", "values-zh", "values-es")) {
             val other = rawStrings(folder)
             assertTrue("untranslated tips in $folder: ${tips - other.keys}", (tips - other.keys).isEmpty())
         }
         // a button says what it does, without trailing dots; "…" is for texts that tell of a running job
-        for (folder in listOf("values", "values-ru", "values-zh")) {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
             val labels = rawStrings(folder).filterKeys { (it.startsWith("ed_") || it.startsWith("ifc_")) && it != "ed_ltype" }
             val dotted = labels.filter { it.value.contains("…") || it.value.contains("...") }.keys
             assertTrue("button labels with dots in $folder: $dotted", dotted.isEmpty())
@@ -140,7 +141,7 @@ class ResourceStringsTest {
             }
         }
         listOf("dr_numbers", "dr_undo_point", "dr_cancel", "tip_draw_add", "tip_draw_undo", "tip_draw_cancel", "tip_draw_numbers").forEach { names += it }
-        for (folder in listOf("values", "values-ru", "values-zh")) {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
             val have = rawStrings(folder)
             for (n in names) assertTrue("$folder has no $n", have.containsKey(n) && compiled(have.getValue(n)).isNotBlank())
         }
@@ -161,9 +162,34 @@ class ResourceStringsTest {
             val icon = Regex("\"$kind\"[A-Z\", 0-9]* -> R\\.drawable\\.(ic_[a-z0-9_]+)").find(glyphs)
             assertTrue("ButtonGlyphs.forObjectType has no icon for $kind", icon != null)
             assertTrue("the icon ${icon!!.groupValues[1]} of $kind is missing", File(resDir(), "drawable/${icon.groupValues[1]}.xml").isFile)
-            for (folder in listOf("values", "values-ru", "values-zh")) {
+            for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
                 assertTrue("$folder has no ed_type_$kind", rawStrings(folder).containsKey("ed_type_$kind"))
             }
+        }
+    }
+
+    /** С31: what may stay as in English in Spanish: names of formats and programs, units, marks and symbols, and the few
+     *  words that are spelt the same. */
+    private val sameInSpanish = setOf(
+        "app_name", "file_type_unknown", "open_3d", "prop_guid", "prop_no_value", "api_intent_title", "api_token_title",
+        "ui_about_title", "ui_guid", "color_rgb_line", "meas_xy", "meas_xyz", "meas_shift", "meas_shift3", "meas_angle",
+        "ifc_layer_mm", "scale_unit_mm", "scale_unit_cm", "scale_unit_m", "scale_unit_km", "live_x", "live_y", "live_z",
+        "s0109", "inbox_file_line", "sk_area",
+        // words that are the same in Spanish
+        "panel_default", "ifc_layer_material", "ifc_layers_total", "ed_factor", "ed_f_visible",
+    )
+
+    @Test
+    fun spanishHasEveryStringWithItsPlaceholdersAndNothingLeftInEnglish() {
+        val en = rawStrings("values")
+        val es = rawStrings("values-es")
+        assertEquals("keys of values-es", en.keys, es.keys)
+        val holes = Regex("""%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[sdfx%]""")
+        for ((k, v) in en) {
+            val e = es.getValue(k)
+            assertTrue("empty in values-es: $k", compiled(e).isNotBlank())
+            assertEquals("placeholders of $k", holes.findAll(v).map { it.value }.sorted().toList(), holes.findAll(e).map { it.value }.sorted().toList())
+            if (k !in sameInSpanish) assertTrue("$k is English in values-es: $v", e != v)
         }
     }
 

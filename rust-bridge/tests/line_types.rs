@@ -138,3 +138,70 @@ fn an_entity_colour_is_what_the_scene_reports_after_each_edit() {
     ask(json!({"op":"edit","session":s,"target":h,"action":"set_color","params":{"rgb":[0,200,50]}}));
     assert_eq!(prim(s, &h)["col"], 0x00C832);
 }
+
+/// С24: the picture of `view` dashes a line by its linetype as the screen does. A line of Sikkatu's sheets on the layer
+/// of axes (SKT_DASHDOT: 600 dash, 150 gap, a dot, 150 gap) 6000 mm long, seen at about 0.1 px a millimetre: along it
+/// long dashes of about 60 px and dots of 2 px alternate, with gaps of about 15 px between them.
+#[test]
+fn a_view_dashes_a_dash_dot_axis_where_its_pattern_says() {
+    use acadrust::entities::{EntityType, Line};
+    use acadrust::tables::{Layer, LineType, LineTypeElement};
+    use acadrust::types::Color;
+    let _g = setup("dashdot");
+    let mut doc = acadrust::CadDocument::new();
+    doc.header.insertion_units = 4;
+    let mut lt = LineType::new("SKT_DASHDOT");
+    for len in [600.0, -150.0, 0.0, -150.0] {
+        lt.add_element(if len < 0.0 { LineTypeElement::space(len) } else { LineTypeElement::dash(len) });
+    }
+    lt.pattern_length = 900.0;
+    lt.handle = doc.allocate_handle();
+    doc.line_types.add(lt).unwrap();
+    let mut layer = Layer::new("AXIS");
+    layer.color = Color::MAGENTA;
+    layer.line_type = "SKT_DASHDOT".into();
+    layer.handle = doc.allocate_handle();
+    doc.layers.add(layer).unwrap();
+    let mut e = EntityType::Line(Line::from_coords(0.0, 0.0, 0.0, 6000.0, 0.0, 0.0));
+    e.common_mut().layer = "AXIS".into();
+    doc.add_entity(e).unwrap();
+    let bytes = acadrust::io::dxf::DxfWriter::new(&doc).write_to_vec().unwrap();
+    let dir = std::env::temp_dir().join(format!("skt_line_types_{}", std::process::id()));
+    std::fs::write(dir.join("axis.dxf"), bytes).unwrap();
+    let (w, h) = (700usize, 60usize);
+    let req = json!({"op":"view","file":"axis.dxf","size":[w,h],"camera":{"preset":"top"},"want":["ids"],"lineweights":false});
+    let bytes = cadbridge::api_global::call_bytes(&req.to_string(), false);
+    let mut parts: Vec<&[u8]> = Vec::new();
+    let mut at = 0;
+    while at + 4 <= bytes.len() {
+        let n = u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        parts.push(&bytes[at + 4..at + 4 + n]);
+        at += 4 + n;
+    }
+    let ids: Vec<u32> = parts.last().expect("ids").chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let row = (0..h).max_by_key(|y| (0..w).filter(|x| ids[y * w + x] != 0).count()).unwrap();
+    let ink: Vec<bool> = (0..w).map(|x| ids[row * w + x] != 0).collect();
+    let first = ink.iter().position(|b| *b).expect("the axis is drawn");
+    let last = ink.iter().rposition(|b| *b).unwrap();
+    let mut runs: Vec<(bool, usize)> = Vec::new();
+    for b in &ink[first..=last] {
+        match runs.last_mut() {
+            Some(r) if r.0 == *b => r.1 += 1,
+            _ => runs.push((*b, 1)),
+        }
+    }
+    let per_unit = (last - first) as f64 / 6000.0;
+    assert!(per_unit > 0.07 && per_unit < 0.12, "{per_unit} px a millimetre");
+    let dashes: Vec<usize> = runs.iter().filter(|r| r.0).map(|r| r.1).collect();
+    let gaps: Vec<usize> = runs.iter().filter(|r| !r.0).map(|r| r.1).collect();
+    assert!(dashes.len() >= 12, "dashes and dots along the axis: {runs:?}");
+    let (long, dot) = (600.0 * per_unit, 2.0);
+    for (k, d) in dashes.iter().enumerate().skip(1).take(dashes.len() - 2) {
+        let want = if k % 2 == 0 { long } else { dot };
+        assert!((*d as f64 - want).abs() <= 2.0, "run {k}: {d} px instead of {want:.1} ({runs:?})");
+    }
+    for g in &gaps {
+        assert!((*g as f64 - 150.0 * per_unit).abs() <= 2.0, "a gap of {g} px instead of {:.1} ({runs:?})", 150.0 * per_unit);
+    }
+    let _ = std::fs::remove_file(dir.join("axis.dxf"));
+}

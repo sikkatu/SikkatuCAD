@@ -38,6 +38,15 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   the norms miss; `stair_fit` changes the layout. Elements on a wall: `add_preset {host, at}`. Runs along a wall:
   `add_run {wall}`. Copy a storey with `duplicate_storey`.
 * Leave notes for the people with `add_note {text, guids}` (BCF beside the model).
+* Words for people (`palette`, `add_wall`, `add_spaces`, `wall_sheets`) come in the language of `lang`: `en`, `ru`,
+  `zh` or `es` (the Spanish of Mexico: *Espacio 1*, *Alzado del muro*). The replies of the API, its refusals and codes
+  stay in English: they are the contract.
+* A house sketch for Sikkatu (a drawing, not a model): `{"op":"new_dxf","template":"house_sketch"}`, then one `edit`
+  with `"action":"sketch_add"` per part (`item`: `plot`, `room` with `kind` and `name`, `door`, `window`, `stair`,
+  `entry`, `north`; millimetres), then `{"op":"sketch"}` until `ok` is `true` and `issues` hold no warnings you can
+  fix, then `save_as_dxf`. Rooms go along the axes of their walls; a door or window goes on the nearest side of a room.
+* Pictures of drawings (`view`) show linetypes with their dashes and the lineweights, as the screen of the app does;
+  text stands where the file puts it.
 
 ## 3. Before and after an edit
 

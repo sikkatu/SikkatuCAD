@@ -1,12 +1,12 @@
 # SikkatuCAD
 
-[Русский](README.ru.md) | [中文](README.zh.md)
+[Русский](README.ru.md) | [中文](README.zh.md) | [Español](README.es.md)
 
 ![SikkatuCAD](docs/readme-image.jpg)
 
 CAD and BIM editor for Android. Opens, draws and edits **DXF**, **DWG** and **IFC** files: select an object by tap, change it, add new ones, undo, save.
 It also has a local API, so an AI agent on the same device can edit the file you have open.
-Interface: English / Russian / Chinese.
+Interface: English / Russian / Chinese / Spanish (Mexico).
 
 ## Features
 
@@ -23,6 +23,9 @@ Interface: English / Russian / Chinese.
 - **Smart pen**: a freehand stroke turns into a line, circle, rectangle or polyline;
 - **Blocks**: insert a block, or make one from the selected object;
 - **Start a new drawing** — it is a real `.dxf` file in `Drawings/` (shows up in Files → Recent, auto-saved as you draw);
+- **House sketch for Sikkatu**: a new drawing can be a sketch of your house: the plot, rooms with their names, doors,
+  windows, the stair, the entrance and north, storey by storey on the agreed layers; the areas are written on the screen,
+  "Check sketch" says what Sikkatu would not read, and "Send to Sikkatu" puts it into the project folder as `sketch.dxf`;
 - **Layers**: create, show / hide, freeze, change colour, delete an empty layer; the layer for new objects is chosen in the draw panel;
 - **Hatches** (fill and pattern lines), **tables** and dimensions with arrows and numbers are drawn;
 - **Line weights**: lines are drawn with the weight the file gives them (the View panel switches it);
@@ -33,9 +36,11 @@ Interface: English / Russian / Chinese.
   lifting the finger puts the point down; auto-dimensioning; PNG view export;
 - **Text in any script**: the text of drawings and models is shaped for every script the device has fonts for (Thai
   and the scripts of Europe, the Caucasus and the Middle East are built in);
+- **Text where the file puts it**: centred and right-aligned text, multiline text by its attachment point and its
+  width, as high as the file says at any zoom (a label too small to read is a thin frame);
 - **Undo / redo** and **save** as DXF (reliable) or DWG (experimental).
 - **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
-  the full README is readable in the app (EN / RU / ZH).
+  the full README is readable in the app (EN / RU / ZH / ES).
 
 ### IFC models
 
@@ -65,10 +70,11 @@ Interface: English / Russian / Chinese.
 - **Save** a file of a folder: the result is written next to it as `NAME.edited.EXT` with an **edit passport**
   `NAME.edited.json` (what was changed, step by step; the journal continues when you open the saved file again);
   the source is not touched;
-- **File changed by another program while it is open**: without your edits it is read again quietly;
-  with edits a bar asks "Open new version" or "Keep mine";
+- **File changed by another program while it is open** (a drawing or an IFC model): without your edits it is read
+  again quietly; with edits the app asks "Open new version" or "Keep mine";
 - **Show in model**: from a drawing element with a GlobalId to the same element in the IFC model of the same folder;
-- a program can ask the app to show an element: the app opens the file and selects it.
+- a program can ask the app to show an element: the app opens the file and selects it; it can also highlight or
+  isolate elements by their GlobalId, in an IFC model and on a drawing sheet ("Show all" returns everything).
 
 ### For AI agents
 

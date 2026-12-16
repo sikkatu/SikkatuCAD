@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Sikkatu
-"""Make the README that the app shows (the string `ui_readme_full`) from README.md, README.ru.md and README.zh.md.
+"""Make the README that the app shows (the string `ui_readme_full`) from README.md, README.ru.md, README.zh.md and
+README.es.md.
 
-    python3 tools/sync_readme.py           rewrite the string in the three strings_i18n.xml files
+    python3 tools/sync_readme.py           rewrite the string in the four strings_i18n.xml files
     python3 tools/sync_readme.py --check   change nothing, exit 1 if a file is out of date (the CI runs this)
 
 The app shows the same README as GitHub, in the little Markdown of `MiniMarkdown` (headings, `- ` bullets, paragraphs,
@@ -21,8 +22,9 @@ TARGETS = {
     "README.md": RES / "values" / "strings_i18n.xml",
     "README.ru.md": RES / "values-ru" / "strings_i18n.xml",
     "README.zh.md": RES / "values-zh" / "strings_i18n.xml",
+    "README.es.md": RES / "values-es" / "strings_i18n.xml",
 }
-SKIPPED_SECTIONS = {"Building", "Сборка", "编译"}
+SKIPPED_SECTIONS = {"Building", "Сборка", "编译", "Compilación"}
 STRING = re.compile(r'(<string name="ui_readme_full">)(.*?)(</string>)', re.S)
 CJK = re.compile(r"[　-鿿＀-￯]")
 

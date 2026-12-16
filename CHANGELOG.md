@@ -3,6 +3,68 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## Unreleased (1.3.4)
+
+### Drawings (DXF / DWG)
+
+- **Text where the file puts it**: TEXT follows its horizontal and vertical alignment and its alignment point (centre,
+  right, middle, top, bottom, aligned, fit); MTEXT its attachment point, line spacing and width. Axis marks stand in
+  the middle of their circles, names and areas in the middle of their rooms, as in AutoCAD and ezdxf. A note wider
+  than the width of its MTEXT is wrapped at spaces, a word is never cut. Each row of a text of several rows is aligned
+  by its own width.
+- **The real height on the screen**: capitals are as high as in the file at any zoom (they were a third of it, and
+  never smaller than 18 pixels, so labels ran into each other on a whole sheet). A label smaller than 3 pixels is drawn
+  as a thin frame, as other CAD programs do. Stretched text (fit, aligned, the width factor of the style) keeps its
+  width.
+- **Tables written by other programs** get the text height of their cell style or table style when a cell has none of
+  its own (a table of acadrust came with 0.18 mm letters).
+- **New notes do not wrap**: an MTEXT made in the app or by a leader has no width unless one is given (the library put
+  10 units there, so a note of a few words wrapped after each word in other programs).
+- **Highlight and isolate on drawings**: a program that asks to `show` elements of a sheet with `highlight` or
+  `isolate` now gets them: the entities with those GlobalIds glow, the rest fade; "Show all" brings everything back.
+- **House sketch for Sikkatu**: "New drawing" → "House sketch" makes a drawing on the layers Sikkatu reads, with tools
+  for the plot, rooms (by two corners or by points, with a name from a list of kinds or your own), doors, windows,
+  stairs, the entrance and north, on a grid of 10 cm, for up to three storeys. "Check" shows what Sikkatu would refuse
+  or warn about (an open outline, a room outside the plot or over another, a room without a name ...) and marks the
+  places on the sheet; "Send to Sikkatu" puts the file in the API folder of a project or shares it.
+- **Tablet measurements**: "FPS test" on the drawing writes the time of each frame, of each touch and of each snap
+  (average, p95, worst) and the peak memory to a JSON file.
+
+### IFC models
+
+- **A new version of the model**: the 3D view notices that a program replaced the file it was opened from. Without
+  edits it reads it again quietly; with edits it asks "Open new version" (the edits are lost) or "Keep mine". Its FPS
+  test also writes the time to the first frame and the peak memory.
+
+### Interface
+
+- **Spanish (Mexico)**: the whole interface, the messages of the core, the palette, the names of rooms
+  ("Espacio 1"), the wall sheets for the factory and the README in Spanish of Mexico (*recámara*, *trabe*, *losa*,
+  *plafón*, *contacto*, *apagador*; «tú»). "Español (México)" in the settings, and a Spanish system in any region,
+  give numbers with a decimal point (1,234.5) and dates as DD/MM/YYYY. Fields take a decimal point or a comma.
+
+### Local API and library
+
+- **One lock for opening and the operation**: a request that names a `file` opens it and runs under one hold of the
+  table of sessions, so requests in parallel threads on more files than the four kept open never answer
+  `no_session` (8 threads × 40 calls on 8 files lost 5 of 320 before).
+- **`view` and `view_set` draw linetypes with their dashes** (the pattern × `$LTSCALE` × the scale of the entity, as
+  the screen does) **and the lineweights by default** (`"lineweights": false` for the old one-pixel lines).
+- **Scene**: a `TEXT` primitive is one row from the left end of its baseline after the alignment; `w` is the width a
+  row must have when its letters are stretched or measured.
+- **`new_dxf {"template":"house_sketch"}`, the action `sketch_add` and the operation `sketch`**: the house sketch
+  for Sikkatu through the API, with the checks of Sikkatu's `sketch.read`.
+- **`lang: "es"`** for `palette`, `add_wall`, `set_wall_layers`, `add_spaces`, `wall_elevations` and `wall_sheets`.
+- **`add` of an MTEXT** takes `width` (the width to wrap at).
+- `tools/export_translation_csv.py`: every text of the app with its English and its translation, for a native
+  speaker to review.
+
+### Known limits
+
+- Paper space layouts and their viewports are not shown yet (only the model space); walls of other programs are not
+  taken over yet (C27, C30).
+- The house sketch has no arcs; a room is a polygon.
+
 ## 1.3.3
 
 ### IFC models

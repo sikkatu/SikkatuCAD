@@ -81,7 +81,7 @@ object PaletteModel {
     /** C13.3: where the person's own palette is kept (`palette.user.json`, the format of `assets/palette.json`). */
     fun userFile(ctx: Context): File = File(ctx.filesDir, "palette.user.json")
 
-    /** The palette in [lang] ("en", "ru", "zh"), with the person's own items. Blocks: call it from a worker thread. */
+    /** The palette in [lang] ("en", "ru", "zh", "es"), with the person's own items. Blocks: call it from a worker thread. */
     @Synchronized
     fun load(ctx: Context, lang: String): Result<List<PaletteCategory>> = runCatching {
         if (!userAdded) {

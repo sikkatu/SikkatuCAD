@@ -146,8 +146,9 @@ pub enum Part {
     Line([f64; 6]),
     /// Flat x, y, z triples.
     Poly(Vec<f64>, bool),
-    /// Where the text starts (its baseline), the text, its height and its angle in degrees.
-    Text { p: [f64; 3], s: String, h: f64, rot: f64 },
+    /// Where the text starts (the left end of its baseline), the text, its height, its angle in degrees and its width
+    /// (the font of the core): the row is centred on its place by that width (С22).
+    Text { p: [f64; 3], s: String, h: f64, rot: f64, w: Option<f64> },
 }
 
 type V2 = [f64; 2];
@@ -262,13 +263,15 @@ pub fn parts(dim: &Dimension, st: &Style) -> Option<Vec<Part>> {
         } else {
             add(mul(add(a, b), 0.5), mul(up, st.gap * sc + h / 2.0))
         };
-        let width = text.chars().count() as f64 * h * 0.6;
-        let start = sub(sub(centre, mul(r, width / 2.0)), mul(up, h * 0.35));
+        // С22: the real width of the row and its capitals centred on the place
+        let width = crate::font::text_width(&text, h);
+        let start = sub(sub(centre, mul(r, width / 2.0)), mul(up, h / 2.0));
         out.push(Part::Text {
             p: [start[0], start[1], z],
             s: text,
             h,
             rot,
+            w: Some(width),
         });
     }
     Some(out)
@@ -377,7 +380,18 @@ pub fn add_blocks(doc: &mut CadDocument) -> usize {
                         EntityType::LwPolyline(pl)
                     }
                 }
-                Part::Text { p, s, h, rot } => EntityType::Text(Text::with_value(&s, v3(p[0], p[1], p[2])).with_height(h).with_rotation(rot.to_radians())),
+                Part::Text { p, s, h, rot, w } => {
+                    let mut t = Text::with_value(&s, v3(p[0], p[1], p[2])).with_height(h).with_rotation(rot.to_radians());
+                    // С22: centred on its place (72 = 1, 73 = 2), so a program with another font centres it too
+                    if let Some(w) = w {
+                        let (sn, cs) = rot.to_radians().sin_cos();
+                        let (u, v) = (w / 2.0, h / 2.0);
+                        t.alignment_point = Some(v3(p[0] + u * cs - v * sn, p[1] + u * sn + v * cs, p[2]));
+                        t.horizontal_alignment = acadrust::entities::TextHorizontalAlignment::Center;
+                        t.vertical_alignment = acadrust::entities::TextVerticalAlignment::Middle;
+                    }
+                    EntityType::Text(t)
+                }
             };
             let cm = e.common_mut();
             cm.handle = Handle::NULL;

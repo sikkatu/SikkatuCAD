@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+package com.sikkatu.sikkatucad
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** С25: the house sketch on the screen: the tools, their requests, the numbers and the findings of `sketch`. */
+class HouseSketchTest {
+    @Test
+    fun aDrawingIsASketchByItsLayersAndALayerSaysItsStorey() {
+        assertTrue(HouseSketch.isSketch(listOf("0", "SKT_PLOT")))
+        assertTrue(HouseSketch.isSketch(listOf("skt_room")))
+        assertFalse(HouseSketch.isSketch(listOf("0", "WALL", "SKT_LABEL")))
+        assertEquals(1, HouseSketch.storeyOf("SKT_ROOM"))
+        assertEquals(2, HouseSketch.storeyOf("SKT_LABEL-2"))
+        assertNull(HouseSketch.storeyOf("SKT_PLOT"))
+        assertNull(HouseSketch.storeyOf("WALL"))
+    }
+
+    @Test
+    fun pointsGoOnTheGridOf100Mm() {
+        assertEquals(Point2(1200.0, -300.0), HouseSketch.onGrid(Point2(1234.0, -251.0)))
+    }
+
+    @Test
+    fun aRoomDrawnAsARectangleIsFourCornersWithItsKindAndName() {
+        val p = HouseSketch.params(HouseSketch.Tool.ROOM, 2, listOf(Point2(0.0, 0.0), Point2(4000.0, 3000.0)), "kitchen", " Cocina ")!!
+        assertEquals("room", p.getString("item"))
+        assertEquals(2, p.getInt("storey"))
+        assertEquals("kitchen", p.getString("kind"))
+        assertEquals("Cocina", p.getString("name"))
+        val pts = p.getJSONArray("pts")
+        assertEquals(4, pts.length())
+        assertEquals(4000.0, pts.getJSONArray(2).getDouble(0), 0.0)
+        // a rectangle of no height is not a room
+        assertNull(HouseSketch.params(HouseSketch.Tool.ROOM, 1, listOf(Point2(0.0, 0.0), Point2(4000.0, 0.0)), "hall"))
+    }
+
+    @Test
+    fun aDoorIsAPointAndAWidthAndTheSiteHasNoStorey() {
+        val d = HouseSketch.params(HouseSketch.Tool.DOOR, 1, listOf(Point2(10.0, 20.0)), reach = 500.0)!!
+        assertEquals(HouseSketch.DOOR_MM, d.getDouble("width"), 0.0)
+        assertEquals(500.0, d.getDouble("reach"), 0.0)
+        val e = HouseSketch.params(HouseSketch.Tool.ENTRY, 3, listOf(Point2(1.0, 2.0)))!!
+        assertFalse(e.has("storey"))
+        assertNull(HouseSketch.params(HouseSketch.Tool.NORTH, 1, listOf(Point2(1.0, 2.0), Point2(1.0, 2.0))))
+    }
+
+    private val lang = object : HouseSketch.Lang {
+        override fun area(m2: Double) = "$m2 m²"
+        override fun plot(m2: Double, share: Double) = "$m2 m² / ${share * 100} %"
+    }
+
+    @Test
+    fun theAnswerOfSketchGivesNumbersForTheStoreyOnTheScreenAndTheFindings() {
+        val reply = JSONObject(
+            """{"ok":false,
+              "issues":[{"code":"sketch-open-contour","level":"error","handles":["2A"],"storey":1,"data":{"gap_mm":120}},
+                        {"code":"sketch-stair-missing","level":"warning","handles":[],"storey":1}],
+              "rooms":[{"h":"2A","storey":1,"area_m2":30.0,"at":[6000,5500]},{"h":"3B","storey":2,"area_m2":25.0,"at":[1,1]}],
+              "plot":{"h":"1F","area_m2":300.0,"built_share":0.25,"at":[1600,14200]}}"""
+        )
+        val info = HouseSketch.read(reply, storey = 1)
+        assertFalse(info.ok)
+        assertEquals(listOf("sketch-open-contour", "sketch-stair-missing"), info.issues.map { it.code })
+        assertTrue(info.issues[0].error)
+        assertEquals(listOf("2A"), info.issues[0].handles)
+        assertEquals(120, info.issues[0].data!!.getInt("gap_mm"))
+        val notes = info.notes(lang)
+        assertEquals(listOf("30.0 m²", "300.0 m² / 25.0 %"), notes.map { it.text })
+        // the area stands under the name of the room
+        assertEquals(5500.0 - 250.0 * 1.6, notes[0].at.y, 1e-9)
+    }
+}
