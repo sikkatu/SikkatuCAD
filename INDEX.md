@@ -32,5 +32,6 @@
 | [cadtool/v1.3.2](cadtool/v1.3.2/SUMMARY.md) | cadtool | success | `9dc2cfd` | 2026-12-12T10:07:36Z |
 | [cadtool/v1.3.3](cadtool/v1.3.3/SUMMARY.md) | cadtool | success | `fbd39d1` | 2026-12-14T06:36:30Z |
 | [f-droid-build-check/release-1.3.3](f-droid-build-check/release-1.3.3/SUMMARY.md) | F-Droid build check | success | `cdb10bc` | 2026-12-14T06:02:27Z |
+| [f-droid-build-check/release-1.3.4](f-droid-build-check/release-1.3.4/SUMMARY.md) | F-Droid build check | success | `f1db706` | 2026-12-16T06:12:17Z |
 | [f-droid-build-check/v1.3.2](f-droid-build-check/v1.3.2/SUMMARY.md) | F-Droid build check | success | `9dc2cfd` | 2026-12-12T10:08:39Z |
 | [f-droid-build-check/v1.3.3](f-droid-build-check/v1.3.3/SUMMARY.md) | F-Droid build check | success | `fbd39d1` | 2026-12-14T06:41:19Z |
