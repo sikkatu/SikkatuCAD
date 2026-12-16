@@ -106,4 +106,5 @@
     <string name="lang_title">界面语言</string>
     <string name="lang_system">跟随系统</string>
     <string name="lang_cancel">取消</string>
+    <string name="sk_created">房屋草图已保存：Drawings/%1$s。先画“地块”，再画“房间”</string>
 </resources>

@@ -98,4 +98,17 @@ class HouseSketchTest {
         assertTrue(HouseSketch.KINDS.containsAll(listOf("dining", "stair")))
         assertFalse(HouseSketch.KINDS.contains(HouseSketch.OTHER))
     }
+
+    /**
+     * 1.3.5: an empty sketch opens on 40 × 28 m. On the 1000 × 700 mm sheet of an empty drawing a plot drawn across the
+     * screen is under the 3 m of the check (`sketch-units-suspect`); here even a fifth of the screen is a plot.
+     */
+    @Test
+    fun anEmptySketchOpensOnASheetAPlotFitsOn() {
+        val sketch = listOf("0", "SKT_PLOT", "SKT_ROOM", "SKT_LABEL", "SKT_ENTRY", "SKT_NORTH", "SKT_DOOR", "SKT_WINDOW", "SKT_STAIR")
+        val sheet = HouseSketch.emptySheet(sketch)
+        assertEquals(HouseSketch.SHEET, sheet)
+        assertTrue(sheet.width / 5.0 >= 3000.0 && sheet.height / 5.0 >= 3000.0)
+        assertEquals(RectBounds(0.0, 0.0, 1000.0, 700.0), HouseSketch.emptySheet(listOf("0")))
+    }
 }

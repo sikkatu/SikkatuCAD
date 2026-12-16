@@ -106,4 +106,5 @@
     <string name="lang_title">Interface language</string>
     <string name="lang_system">System default</string>
     <string name="lang_cancel">Cancel</string>
+    <string name="sk_created">House sketch saved: Drawings/%1$s. Start with Plot, then Room</string>
 </resources>

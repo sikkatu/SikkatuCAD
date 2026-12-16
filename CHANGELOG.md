@@ -20,6 +20,9 @@ Fixes after checking 1.3.4 and comparing it with Sikkatu (`main` `ab8b066`).
   room of a stair counts as the stair to the storey above).
 - **"Send to Sikkatu"** checks the sketch first and asks before sending one Sikkatu would refuse; "Share…" is always
   offered after the project folders; what it writes is a copy and the drawing stays unsaved if it was.
+- **A new house sketch opens on a sheet of 40 × 28 m** and says to begin with "Plot", then "Room": it opened on the
+  1 × 0.7 m sheet of an empty drawing, where a plot drawn across the screen was too small for the check ("the units of
+  the drawing are suspect").
 
 ### IFC models
 

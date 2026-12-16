@@ -106,4 +106,5 @@
     <string name="lang_title">Idioma de la interfaz</string>
     <string name="lang_system">Predeterminado del sistema</string>
     <string name="lang_cancel">Cancelar</string>
+    <string name="sk_created">Croquis de casa guardado: Drawings/%1$s. Empieza por «Terreno» y luego «Cuarto»</string>
 </resources>

@@ -3038,7 +3038,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                         currentFileName = file.name
                         binding.fileNameText.text = file.name
                         render(ParsedCadFile.Dxf(doc, session))
-                        binding.statusText.text = getString(R.string.ed_new_created, file.name)
+                        // a new house sketch says where to begin: its tools are in the panel that opens now
+                        binding.statusText.text =
+                            getString(if (template == "house_sketch") R.string.sk_created else R.string.ed_new_created, file.name)
                         showCadEditPanel()
                     }.onFailure { showFailure(getString(R.string.ed_new_title), it) }
                 }.onFailure { showFailure(getString(R.string.ed_new_title), it) }
@@ -3057,7 +3059,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun blankSheet(parsed: ParsedCadFile): ParsedCadFile {
         if (parsed !is ParsedCadFile.Dxf || parsed.document.entities.isNotEmpty() || ownDrawingFile() == null) return parsed
         val doc = parsed.document
-        return parsed.copy(document = doc.copy(declaredBounds = doc.declaredBounds ?: RectBounds(0.0, 0.0, 1000.0, 700.0)))
+        // a house sketch opens on 40 × 28 m: a plot drawn across the screen is then a plot, not 1 m
+        return parsed.copy(document = doc.copy(declaredBounds = doc.declaredBounds ?: HouseSketch.emptySheet(doc.layers)))
     }
 
     /** Write the session back to the drawing's own file after a change; a failure keeps [dirty] set and says so. */
