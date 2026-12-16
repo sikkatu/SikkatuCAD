@@ -183,7 +183,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 {"format": "sikkatucad-edit", "version": 1,
  "source": {"name": "model.ifc", "sha256": "…", "bytes": 1234567},
  "saved":  {"name": "model.edited.ifc", "sha256": "…", "bytes": 1240000, "at": "2026-12-08T12:34:56Z"},
- "app":    {"name": "SikkatuCAD", "version": "1.3.3"},
+ "app":    {"name": "SikkatuCAD", "version": "1.3.4"},
  "sessions": 1,
  "journal": [{"rev": 1, "session": 1, "action": "move", "target": "<GlobalId or handle>", "params": {"dx": 0, "dy": 0.6}, "at": "…"}]}
 ```
@@ -210,7 +210,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 
 | `op` | Parameters | Reply | IFC | DWG |
 |---|---|---|---|---|
-| `scene` | | the flat list of drawable elements | yes | yes |
+| `scene` | `layout?` (a drawing: the name of a paper layout, stage C30) | the flat list of drawable elements; with `layout` the sheet (see *Paper sheets* below), plus `layout` and `paper_handles` | yes | yes |
 | `tree` | | spatial tree: project, site, building, storeys, elements | yes | no |
 | `get` | `guid` (IFC) or `handle` (drawing) | IFC: all attributes, properties and quantities of one element, and for a product `placement: {origin: [x, y, z], angle}` (where it stands, world metres; the turn of its x axis, degrees counter-clockwise; `rotate` turns about this origin when it gets no `about`). Drawing: `{h, g, ty, layer, color, linetype, lineweight, geom, geom_editable, bbox}`; `geom` has the keys that `set_geom` takes | yes | yes |
 | `pick_at` | `x`, `y`, `tol` (drawing units, greater than 0), `skip_layers?`, `geom?` | `{hits:[{h, g, ty, layer, dist, bbox}]}`: the entities within `tol` of the point, nearest first, at most 10; a block's content answers as its INSERT. With `"geom": true` each hit also has `geom`, the shapes to outline (`{k: line\|poly\|circle\|arc\|point, ...}` in drawing units; a hatch gives its boundary), and `geom_truncated` when a very big entity was cut short (outline its `bbox` then). (`pick` is the pixel pick of a view; `pick_at` works in drawing units) | no | yes |
@@ -227,6 +227,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `penetration_table` | `system?`, `storey?`, `format?` (`json`, `csv`) | C17.4: one row per opening for a run, in the columns of `mep_openings.csv` of SIKKATU, whole millimetres: `id` (the opening), `wall` (the host, a wall or a slab), `level`, `kind` (`sewer`, `condensate`, `water`, `refrig`, `vent_out`, `vent_in`, `cable`, `riser` for a pipe through a slab), `device` (the segments), `shape` (`circle`, `rect`), `w_mm`, `h_mm`, `d_mm`; in a wall `offset_mm` (from the start of its line) and `axis_z_mm` (from the floor of its storey), in a slab `x_mm`, `y_mm` (from the origin of the storey); `z_mm`, `depth_mm`, `slope_deg` (through a wall: the slope of the run from the horizontal; through a slab: from the vertical), `sleeve`, `source`; in JSON also `host_class`, `host_name`, `systems`, `segments` with their sizes. Rows by host, then by `offset_mm`. `csv` gives the 18 columns as `text` (`,` between cells) | yes | no |
 | `spaces_detect` | `storey` (GlobalId or name) | C14.4: the rooms the walls of the storey enclose: `{storey, total, spaces, derived, rooms:[{outline, holes, area, perimeter, height, height_from, volume, walls, label_at}]}`. The middle lines of the walls (and of the boundaries `add_boundary`) make a plane graph; its faces less the wall bodies are the rooms, in whole millimetres. `height` is from the top of the floor slab to the bottom of the slab above (`height_from: slab`), else to the top of the walls round it (`walls`); `label_at` the point inside farthest from the edges. `spaces` and `derived` count the `IfcSpace` of the storey and those made by `add_spaces` | yes | no |
 | `quick_report` | `guid` | C14.6, "Сведения": the numbers of one element. A wall: `length`, `thickness`, `height`, `area_gross`, `area_net` (less its openings), `volume`, `openings`, `justify`, `layers:[{material, thickness}]`; a room: `area`, `perimeter`, `height`, `volume`, `walls`; a slab: `area`, `perimeter`, `thickness`, `volume`; a segment or fitting of a run: `length`, `diameter`, `systems`, `run: {elements, length, length_by_class, open_ends}`. Always `guid`, `class`, `name`, `storey`, `kind`. The volume is that of the body's closed mesh | yes | no |
+| `layouts` | | C30: the paper layouts of a drawing in the order of their tabs: `{layouts: [{name, tab, paper: [w, h], viewports: [{h, center, size, scale, frozen}]}]}`; `scale` is model units per paper unit (50 for 1:50), `frozen` the layers frozen in the viewport | `not_supported_for_format` | yes |
 | `sketch` | | C25: the house sketch read back with the checks of Sikkatu (see *House sketch* below): `{sketch, ok, issues, plot, rooms, storeys, openings, stairs, entries, north}` | `not_supported_for_format` | yes |
 | `bbox` | filters (below) | `{bbox:[x0,y0,z0,x1,y1,z1], size, center, count, unit, core_bbox?, far_elements?}` | yes | yes |
 | `pick` | the `view` parameters, `at:[x,y]`, `tolerance` (pixels, default 3, at most 20) | `{at, size, hit, near:[...]}`: the element under that pixel | yes | yes |
@@ -384,7 +385,8 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `add_storey` | `name`, `elevation`, `building`? | a new `IfcBuildingStorey` (no `target`) |
 | `add_wall` | `start:[x,y]`, `end:[x,y]`, `thickness` or `layers:[{material, thickness, ventilated?}]` or `type` (a wall type of `palette`, built-in or one's own), `height`, `justify`? (`axis`, `left`, `right`), `lang`? (`en`, `ru`, `zh`, `es`: the names of palette materials), `layers_name`?, `z`?, `name`?, `storey`? | stage C14: a straight wall in world coordinates (no `target`); `storey` is a GlobalId, default the first storey. The line drawn is its `Axis`; `justify` says whether it is the middle (default), the left face or the right face (seen from start to end). With `layers` or `type` the wall gets `IfcMaterialLayerSet` and `IfcMaterialLayerSetUsage` (layers from the right face to the left: for an outer wall drawn counter-clockwise round the house, from the outside in), its thickness their sum. A layer's `material` is an id of `palette.materials` (written under its name in `lang`) or any name of one's own (written as it is; one `IfcMaterial` per name in the model); `thickness` is metres (or a text with its unit, `"160 мм"`), above 0 and up to 2; `ventilated: true` (and every layer of a ventilated material such as `air_gap`) writes `IsVentilated`. An unknown type is `wall_type_unknown`. `SKT_Wall` keeps `Thickness`, `Height`, `Justify`, `Offset`. After every edit that makes, moves or deletes such walls the joins are made again in the same step: an end within 80 mm of another wall's end or line goes onto it, corners are mitred (nearly in line: a butt joint), an end on the middle of another wall stops at its face, `IfcRelConnectsPathElements` says which (`ATSTART`, `ATEND`, `ATPATH`); the reply has `joins`. Two walls crossing in their middles are not cut: the reply names them in `crossing:[{wall, at}]`. Walls of other programs are not rebuilt |
 | `set_wall_layers` | `layers` or `type` (as `add_wall`) or `thickness` (one thickness, no layers), `justify`?, `lang`? | `target` is a wall made by SikkatuCAD: its build-up changes, the drawn line stays. The old `IfcMaterialLayerSet` goes (a set shared with another wall stays with it), `SKT_Wall` gets the new `Thickness` and `Offset`, the body and the joins are made again in the same step, and the openings for runs through it are made again for the new thickness (`resized`, `penetrations_remade`). A wall of another program: `not_supported_for_format` |
-| `split_wall` | `at` (metres along the wall from its start, or a point `[x, y]`) | `target` is a wall made by SikkatuCAD: cut in two; the new half (its GlobalId is `guid`) keeps the height, thickness, line, layers and name, the doors and windows past the cut go with it (`openings_moved`), `lengths`. A cut through an opening is refused (`opening_at_split`) |
+| `take_over_walls` | `targets?` (GlobalIds of walls; all the walls of other programs when left out) | C27, no `target`: walls of other programs become walls of SikkatuCAD in place (see *Walls of other programs* below); `taken: [{guid, name, thickness, height, height_end?, justify, layers}]`, `left: [{guid, name, why}]`, `ends_met`, `joins`. Also an operation: `{"op":"take_over_walls","targets":[...]}` is this edit |
+| `split_wall` | `at` (metres along the wall from its start, or a point `[x, y]`) | `target` is a wall made by SikkatuCAD (a wall with a sloping top is refused for now): cut in two; the new half (its GlobalId is `guid`) keeps the height, thickness, line, layers and name, the doors and windows past the cut go with it (`openings_moved`), `lengths`. A cut through an opening is refused (`opening_at_split`) |
 | `add_boundary` | `start:[x,y]`, `end:[x,y]`, `storey`? | a line between rooms where there is no wall (an open kitchen): an `IfcVirtualElement` with an axis; rooms treat it as a wall of no thickness and `space_unreachable` as open |
 | `add_spaces` | `storey` (GlobalId or name), `adopt`?, `lang`? (`en`, `ru`, `zh`, `es`) | the rooms of `spaces_detect` as `IfcSpace` (parts of the storey), their bodies the outlines extruded to the height; derived (`SKT_Auto.Source = spaces`, `From` = the walls round them). `Name` is a number, `LongName` "Room N" ("Помещение N", "房间 N", "Espacio N"). After an edit of the walls of the storey they are made again in the same step (`spaces_updated`): a room keeps its GlobalId and names when its outline matches the old one by 90 % (intersection over union) or when most of each lies in the other; rooms that became one take the GlobalId of the larger and are named in `merged:[{into, names}]`. Spaces of another program are left alone (`spaces_exist`); `adopt: true` takes over those whose outline matches a found room by 90 %, keeping their GlobalIds and names |
 | `add_slab` | `points:[[x,y],...]`, `thickness`, `z`?, `name`?, `storey`? | a slab over the outline (no `target`) |
@@ -448,6 +450,39 @@ together, so moving the leader later does not move the note. Angles of the API a
 A `DIMENSION` made by this API or the app gets a dimension style named `SKT_` and the text height (for example `SKT_2_5e0`), whose text height and arrow size are about a thirtieth of the length being measured, so the figure is readable at any scale; one that names a style the drawing already has keeps that style. The scene of a dimension without a block of its own is drawn from `dim_build`: two extension lines, the dimension line with two arrow heads and the number (`dimdec`, `dimzin` and `dimtxt` of the style; the text of the dimension overrides it). Angular, ordinate and arc dimensions are drawn as before.
 
 The target of `edit` must be an element the `scene` or `find` shows; another handle is `not_found`.
+
+### Paper sheets (stage C30)
+
+`layouts` names the paper layouts of a drawing; `{"op":"scene","layout":"A3"}` gives one as AutoCAD draws it: the
+entities of the sheet (frame, title block, notes) and, through each viewport, the model at the scale of the viewport
+(`paper = centre + R(twist) · (model − target − view centre) / scale`), cut at the rectangle of the viewport, without
+the layers frozen in it. Lines, polylines, arcs and hatches are cut at the frame (an arc that the frame cuts comes as
+a polyline); a text or a point is shown when its anchor is inside. The viewport of the whole sheet (id 1) and
+viewports that are off draw nothing; the frame of a viewport is a closed polyline of type `VIEWPORT` on its layer.
+Widths and dashes are scaled with the viewport, so they look on paper as in the model at that scale. The primitives
+keep the handles of the model, so a pick on the sheet names the entity in the model; `paper_handles` lists the
+entities of the sheet itself. A sheet is only looked at: edits go to the model. Not yet: viewports clipped by a
+polygon (their rectangle is used), `view` and `view_set` of a sheet.
+
+### Walls of other programs (stage C27)
+
+`take_over_walls` makes a wall of another program (Sikkatu, ArchiCAD, Revit ...) a wall of SikkatuCAD in place, so
+joins, `set_wall_layers`, `split_wall` and walls that follow a moved wall work on it. A wall is taken when:
+
+* it has a straight `Axis` (an `IfcPolyline` on one line, or an `IfcTrimmedCurve` of an `IfcLine`);
+* its body has one thickness along the wall (every face is one of two sides), a level bottom and a top that is one
+  straight line: level, or sloping from one end to the other (under the slope of a roof);
+* the sum of its layers (`IfcMaterialLayerSetUsage`) is the thickness of the body (5 mm).
+
+It keeps its GlobalId, name, property sets (`SKT_Element` of Sikkatu among them), openings and what fills them; its
+placement moves onto the start of its line (what is placed in the wall stays where it is in the world), its axis and
+body are written as SikkatuCAD writes a wall, its layers go in the order of SikkatuCAD (from the right face to the
+left) and `SKT_Wall` gets `Thickness`, `Height`, `Justify` (`axis`, `left`, `right`: from the body; a line elsewhere
+becomes the middle line) and `Offset`. A sloping top is the level body clipped by the plane of the top
+(`IfcBooleanClippingResult` with an `IfcHalfSpaceSolid`) and `HeightEnd` (the height at the end of the line). Ends
+that stop on the face of a neighbour (a corner of faces, a tee) or at a column where walls meet (as Sikkatu stops
+them) go onto the middle line of the neighbour, and the joins are made in the same step. Everything else is `left`
+with `why` (a gable, a body that changes thickness, no axis ...).
 
 ### House sketch for Sikkatu (stage C25)
 

@@ -1,6 +1,7 @@
-• Text of drawings where the file puts it: alignment, wrapping, the real height on the screen
-• House sketch for Sikkatu: plot, rooms, doors, windows, stairs; a check before sending
+• Paper sheets: frame, title block and the plan through viewports at their scale
+• Take walls over: walls of Sikkatu and other programs join and follow like your own
+• Text where the file puts it: alignment, wrapping, real height
+• House sketch for Sikkatu with a check before sending
 • Interface in Spanish (Mexico)
-• The 3D view notices a new version of its file; highlight and isolate on drawings
-• Dashed lines in the pictures of the API; no lost sessions under many requests
-• FPS test writes its measurements to a file
+• The 3D view notices a new version of its file; highlight on drawings
+• Dashed lines in API pictures; FPS test writes a file

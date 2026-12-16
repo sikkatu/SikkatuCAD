@@ -38,6 +38,9 @@ Interfaz: English / Русский / 中文 / Español (México).
   tenga fuentes (el tailandés y las escrituras de Europa, el Cáucaso y Medio Oriente vienen integrados);
 - **El texto donde lo pone el archivo**: texto centrado y alineado a la derecha, texto de varias líneas por su punto de
   inserción y su ancho, con la altura que dice el archivo en cualquier zoom (un texto demasiado chico para leerse es un marco delgado);
+- **Hojas**: «Modelo / hojas» muestra una hoja del dibujo como AutoCAD: su marco y cuadro de datos, y el modelo a través
+  de cada ventana gráfica a su escala, recortado en la ventana (sin las capas congeladas en ella); en la hoja puedes medir
+  en unidades de papel, elegir un objeto y mostrarlo en el modelo;
 - **Deshacer / rehacer** y **guardar** como DXF (confiable) o DWG (experimental).
 - **Íconos y sugerencias**: cada botón tiene un ícono (sin puntos suspensivos en las etiquetas) y una sugerencia al mantenerlo presionado;
   el README completo se puede leer en la app (EN / RU / ZH / ES).
@@ -49,7 +52,7 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Traducir textos**: los nombres, descripciones y propiedades de texto de los elementos van a un archivo de traducción y regresan (igual que en los dibujos), y se guarda una copia del modelo por idioma; los **Ajustes** también están en la barra de esta pantalla;
 - **Editar**: cambiar atributos y propiedades directamente en el panel de propiedades (con los conjuntos de propiedades y cantidades estándar de IFC2X3, IFC4 e IFC4X3 y sus valores permitidos), mover, girar, copiar, borrar, cambiar el tipo (por ejemplo IfcWall → IfcWallStandardCase), asignar a un nivel;
 - **Mover, copiar y girar con sombra**: una sombra translúcida muestra a dónde va el elemento y una tarjeta muestra los números en vivo y los acepta escritos; un dedo lleva la sombra sobre el piso o hacia arriba y abajo por su eje Z, que se dibuja en la pantalla; no se escribe nada antes de "Aplicar";
-- **Muros**: los muros se unen en sus extremos y costados con esquinas a inglete; un muro se dibuja por su línea central o por una cara y está hecho de capas de materiales en milímetros (tipos de muro listos o propios); un muro se puede dividir; los muros unidos a un muro que se mueve lo siguen;
+- **Muros**: los muros se unen en sus extremos y costados con esquinas a inglete; un muro se dibuja por su línea central o por una cara y está hecho de capas de materiales en milímetros (tipos de muro listos o propios); un muro se puede dividir; los muros unidos a un muro que se mueve lo siguen; los muros de otros programas (Sikkatu, ArchiCAD …) se pueden adoptar y luego se unen y siguen como los propios;
 - **Cuartos, losas y escaleras**: cuartos encontrados a partir de los muros, con número, nombre, área, perímetro y volumen; losa, piso y plafón por cuarto; copia de un nivel; escaleras rectas, en L y en U según las normas de Tailandia o Rusia, con el vano en la losa de arriba;
 - **Puertas, ventanas y vanos**: deslizarlos por el muro, cambiar la medida de un vano y cómo abre una puerta, mover un muro de lado respecto a su eje junto con sus vanos y lo que los llena;
 - **Agregar**: niveles, muros, losas, castillos, trabes, vanos, puertas, ventanas y elementos de cualquier clase IFC4; una **paleta de elementos listos** con imágenes (equipos, tuberías, ductos, muebles de baño, eléctricos, muebles, tipos de muro) y una paleta propia desde un archivo; los equipos se cuelgan en los muros o bajo los plafones y se mueven con ellos;

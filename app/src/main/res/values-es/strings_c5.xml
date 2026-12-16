@@ -74,4 +74,22 @@
     <string name="c28_memory">memoria máxima %1$d MB</string>
     <string name="c28_written">Guardado en %1$s</string>
     <string name="c28_not_written">No se pudo guardar el archivo</string>
+    <string name="ifc_take_over_walls">Adoptar muros</string>
+    <string name="tip_ifc_take_over_walls">Convierte muros de otros programas (Sikkatu, ArchiCAD …) en muros de SikkatuCAD: las esquinas se unen, funcionan las capas y el corte, y los muros vecinos siguen al que se mueve</string>
+    <string name="ifc_take_over_this">El muro seleccionado</string>
+    <string name="ifc_take_over_all">Todos los muros de otros programas</string>
+    <string name="ifc_take_over_done">Muros adoptados: %1$d; sin cambios: %2$d</string>
+    <string name="ifc_take_over_left">%1$s: %2$s</string>
+    <string name="c30_sheets">Modelo / hojas</string>
+    <string name="tip_c30_sheets">Muestra una hoja del dibujo: su marco, el cuadro de datos y la planta en sus ventanas gráficas a su escala</string>
+    <string name="c30_model">Modelo</string>
+    <string name="tip_c30_model">Regresa al modelo, donde se edita el dibujo</string>
+    <string name="c30_sheet_item">%1$s (%2$s)</string>
+    <string name="c30_no_sheets">Este dibujo no tiene hojas</string>
+    <string name="c30_sheet_bar">Hoja %1$s: solo ver y medir</string>
+    <string name="c30_view_only">Una hoja es solo para ver y medir: regresa al modelo para editar</string>
+    <string name="c30_show_in_model">Mostrar en el modelo</string>
+    <string name="tip_c30_show_in_model">Regresa al modelo con este objeto seleccionado</string>
+    <string name="c30_where">Dónde</string>
+    <string name="c30_on_sheet">En la hoja misma</string>
 </resources>

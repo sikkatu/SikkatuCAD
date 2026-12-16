@@ -1,0 +1,2 @@
+# DXF test files keep their CRLF line ends byte for byte (the sheets are read as written): diffed and patched as binary.
+rust-bridge/tests/fixtures/*.dxf binary

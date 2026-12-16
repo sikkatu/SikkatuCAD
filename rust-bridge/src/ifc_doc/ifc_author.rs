@@ -61,7 +61,7 @@ pub(crate) fn is_author_action(a: &str) -> bool {
 
 /// The authoring actions that name no element (`clone` and the openings name one).
 pub(crate) fn needs_no_target(a: &str) -> bool {
-    matches!(a, "add_storey" | "add_wall" | "add_slab" | "add_covering" | "add_column" | "add_beam" | "add_boundary" | "add_spaces")
+    matches!(a, "add_storey" | "add_wall" | "add_slab" | "add_covering" | "add_column" | "add_beam" | "add_boundary" | "add_spaces" | "take_over_walls")
 }
 
 pub(super) fn pos_num(p: &J, key: &str) -> Result<f64, ApiErr> {
@@ -373,6 +373,8 @@ pub(crate) fn run(
         "add_wall" => super::ifc_walls::add_wall(m, schema, p, t),
         "add_boundary" => super::ifc_walls::add_boundary(m, schema, p, t),
         "add_spaces" => super::ifc_spaces::add_spaces(m, schema, p, t),
+        // C27: walls of other programs become walls of SikkatuCAD
+        "take_over_walls" => super::ifc_take_over::take_over_walls(m, schema, p, t),
         "add_slab" => add_slab(m, schema, p, t),
         "add_covering" => super::ifc_room_parts::covering(m, schema, p, t),
         "add_column" => add_column(m, schema, p, t),

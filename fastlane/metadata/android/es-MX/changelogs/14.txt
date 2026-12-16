@@ -1,6 +1,7 @@
-• Los textos de los dibujos quedan donde el archivo los pone: alineación, ajuste de línea y altura real en pantalla
-• Croquis de casa para Sikkatu: terreno, espacios, puertas, ventanas, escaleras; revisión antes de enviar
+• Hojas: marco, cuadro de datos y la planta en sus ventanas gráficas a escala
+• Adoptar muros: los muros de Sikkatu y de otros programas se unen y siguen al que se mueve
+• Textos donde el archivo los pone: alineación, ajuste y altura real
+• Croquis de casa para Sikkatu con revisión antes de enviar
 • Interfaz en español (México)
-• La vista 3D detecta una versión nueva de su archivo; resaltar y aislar en dibujos
-• Líneas punteadas en las imágenes de la API; sin sesiones perdidas con muchas solicitudes
-• La prueba de FPS guarda sus mediciones en un archivo
+• La vista 3D detecta una versión nueva; resaltar en dibujos
+• Líneas punteadas en imágenes de la API; la prueba de FPS guarda un archivo

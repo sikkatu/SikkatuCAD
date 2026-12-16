@@ -14,8 +14,8 @@ android {
         applicationId = "com.sikkatu.sikkatucad"
         minSdk = 24
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.3.3"
+        versionCode = 14
+        versionName = "1.3.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

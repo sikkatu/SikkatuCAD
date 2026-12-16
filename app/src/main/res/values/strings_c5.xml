@@ -74,4 +74,22 @@
     <string name="c28_memory">peak memory %1$d MB</string>
     <string name="c28_written">Written to %1$s</string>
     <string name="c28_not_written">The file could not be written</string>
+    <string name="ifc_take_over_walls">Take walls over</string>
+    <string name="tip_ifc_take_over_walls">Make walls of other programs (Sikkatu, ArchiCAD …) walls of SikkatuCAD: corners join, layers and cutting work, the neighbours follow a moved wall</string>
+    <string name="ifc_take_over_this">The selected wall</string>
+    <string name="ifc_take_over_all">All walls of other programs</string>
+    <string name="ifc_take_over_done">Walls taken: %1$d; left as they were: %2$d</string>
+    <string name="ifc_take_over_left">%1$s: %2$s</string>
+    <string name="c30_sheets">Model / sheets</string>
+    <string name="tip_c30_sheets">Show a paper sheet of the drawing: its frame, title block and the plan through its viewports at their scale</string>
+    <string name="c30_model">Model</string>
+    <string name="tip_c30_model">Back to the model, where the drawing is edited</string>
+    <string name="c30_sheet_item">%1$s (%2$s)</string>
+    <string name="c30_no_sheets">This drawing has no paper sheets</string>
+    <string name="c30_sheet_bar">Sheet %1$s: view and measure only</string>
+    <string name="c30_view_only">A sheet is for viewing and measuring: go back to the model to edit</string>
+    <string name="c30_show_in_model">Show in the model</string>
+    <string name="tip_c30_show_in_model">Go back to the model with this object selected</string>
+    <string name="c30_where">Where</string>
+    <string name="c30_on_sheet">On the sheet itself</string>
 </resources>

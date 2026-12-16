@@ -1116,7 +1116,7 @@ fn prim_meta(p: &Prim) -> &Meta {
     }
 }
 
-fn prim_meta_mut(p: &mut Prim) -> &mut Meta {
+pub(crate) fn prim_meta_mut(p: &mut Prim) -> &mut Meta {
     match p {
         Prim::Line { meta, .. }
         | Prim::Poly { meta, .. }
@@ -1232,6 +1232,11 @@ pub fn build_scene(doc: &CadDocument) -> Scene {
 /// the global limit (review item 3) without allocating two million prims;
 /// production code always uses the spec's 2,000,000.
 pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
+    build_scene_of(doc, doc.model_space_entities(), max_prims)
+}
+
+/// The scene of the given top-level entities: model space, or (С30) the entities of a paper layout.
+pub fn build_scene_of<'a>(doc: &'a CadDocument, entities: impl Iterator<Item = &'a EntityType>, max_prims: usize) -> Scene {
     let mut prims = Vec::new();
     let mut counts = std::collections::HashMap::new();
     let mut unsupported = std::collections::HashMap::new();
@@ -1242,7 +1247,7 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
     let layer_colors: std::collections::HashMap<String, u32> =
         layers.iter().map(|l| (l.name.clone(), l.color)).collect();
 
-    for e in doc.model_space_entities() {
+    for e in entities {
         if ctx.truncated {
             break;
         }
@@ -1420,7 +1425,7 @@ pub fn view_bounds(prims: &[Prim]) -> Option<[f64; 4]> {
 }
 
 /// All coordinate triplets covered by one primitive (for bounds math).
-fn prim_points(p: &Prim) -> Vec<[f64; 3]> {
+pub(crate) fn prim_points(p: &Prim) -> Vec<[f64; 3]> {
     match p {
         Prim::Line { p, .. } => vec![[p[0], p[1], p[2]], [p[3], p[4], p[5]]],
         Prim::Poly { p, .. } => p

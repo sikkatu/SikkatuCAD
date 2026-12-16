@@ -45,6 +45,7 @@ pub(crate) mod ifc_storey_copy;
 pub(crate) mod ifc_stairs;
 pub(crate) mod ifc_build;
 pub(crate) mod ifc_walls;
+pub(crate) mod ifc_take_over;
 pub(crate) mod ifc_spaces;
 pub(crate) mod ifc_report;
 pub(crate) mod ifc_check_rooms;
@@ -239,6 +240,7 @@ impl IfcDoc {
             // an edit: the session runs it (`api_global::run_op`), so that it is one step of the history
             "apply_texts" => Err(err("bad_args", "apply_texts changes the model: call it on a session")),
             "sketch" => Err(err("not_supported_for_format", "not a drawing: a house sketch is a DXF drawing (new_dxf with \"template\": \"house_sketch\")")),
+            "layouts" => Err(err("not_supported_for_format", "not a drawing: an IFC model has no paper layouts")),
             "blocks" | "measure" => Err(err(
                 "not_supported_for_format",
                 "not a drawing: an IFC model has no blocks, and its elements are measured by their properties (get)",

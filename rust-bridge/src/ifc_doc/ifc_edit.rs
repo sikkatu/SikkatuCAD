@@ -460,6 +460,8 @@ pub(crate) const ACTIONS: &[&str] = &[
     "add_penetrations",
     // Stage C14 (ifc_walls.rs, ifc_spaces.rs)
     "split_wall", "set_wall_layers", "add_boundary", "add_spaces",
+    // C27 (ifc_take_over.rs)
+    "take_over_walls",
     // C14.5, C14.7, C15, C18.8
     "add_covering", "duplicate_storey", "stair_fit", "build",
 ];

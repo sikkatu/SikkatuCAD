@@ -72,7 +72,19 @@ pub fn dispatch(
         .and_then(|x| x.as_str())
         .ok_or_else(|| ("bad_args".to_string(), "missing \"op\" field".to_string()))?;
     match op {
-        "scene" => Ok(build_scene(doc).to_json()),
+        // С30: `layout` asks for a paper layout instead of the model
+        "scene" => match v.get("layout").and_then(|x| x.as_str()) {
+            Some(name) => crate::layout::layout_scene(doc, name)
+                .map(|(sc, own)| {
+                    let mut out = sc.to_json();
+                    out["layout"] = json!(name);
+                    out["paper_handles"] = json!(own);
+                    out
+                })
+                .map_err(|m| ("not_found".to_string(), m)),
+            None => Ok(build_scene(doc).to_json()),
+        },
+        "layouts" => Ok(crate::layout::layouts_json(doc)),
         "ping" => Ok(json!({"pong": true, "session": session_id})),
         // Phase 4 (spec 7.3): the reply JSON; the picture comes through dispatch_bytes.
         "view" => view::view(&CadView::of(doc), &v).map(|o| o.reply()),

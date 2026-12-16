@@ -3,10 +3,15 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
-## Unreleased (1.3.4)
+## 1.3.4
 
 ### Drawings (DXF / DWG)
 
+- **Paper sheets**: "Model / sheets" in the view panel lists the layouts of the drawing with the scales of their
+  viewports. A sheet is drawn as AutoCAD draws it: its frame, title block and notes, and the model through each
+  viewport at its scale, cut at the frame of the viewport, without the layers frozen in it. On a sheet you look,
+  measure in paper units and pick: an object of the model seen through a viewport opens in the model with "Show in
+  the model". Edits are made in the model.
 - **Text where the file puts it**: TEXT follows its horizontal and vertical alignment and its alignment point (centre,
   right, middle, top, bottom, aligned, fit); MTEXT its attachment point, line spacing and width. Axis marks stand in
   the middle of their circles, names and areas in the middle of their rooms, as in AutoCAD and ezdxf. A note wider
@@ -32,6 +37,11 @@ Everything listed under a version is new since the version below it. The short t
 
 ### IFC models
 
+- **Take walls over**: walls of other programs (a house of Sikkatu, ArchiCAD, Revit ...) become walls of SikkatuCAD
+  in one step: corners and tees join, "Wall layers" and "Split wall" work on them, and the walls that stand on a moved
+  wall follow it. A wall keeps its GlobalId, name, property sets, openings and layers; a top under the slope of a roof
+  is kept with both heights. A wall that cannot be taken (no straight axis, a body that changes thickness, a gable) is
+  left as it is, and the reply says why.
 - **A new version of the model**: the 3D view notices that a program replaced the file it was opened from. Without
   edits it reads it again quietly; with edits it asks "Open new version" (the edits are lost) or "Keep mine". Its FPS
   test also writes the time to the first frame and the peak memory.
@@ -56,13 +66,19 @@ Everything listed under a version is new since the version below it. The short t
   for Sikkatu through the API, with the checks of Sikkatu's `sketch.read`.
 - **`lang: "es"`** for `palette`, `add_wall`, `set_wall_layers`, `add_spaces`, `wall_elevations` and `wall_sheets`.
 - **`add` of an MTEXT** takes `width` (the width to wrap at).
+- **`layouts`** lists the paper layouts of a drawing; **`scene` with `"layout"`** gives the scene of one, with
+  `paper_handles` (the entities of the sheet itself).
+- **`take_over_walls {targets?}`** (an operation and an action of `edit`): the reply has `taken` and `left` (with
+  `why`); `SKT_Wall` gets `HeightEnd` for a sloping top.
 - `tools/export_translation_csv.py`: every text of the app with its English and its translation, for a native
   speaker to review.
 
 ### Known limits
 
-- Paper space layouts and their viewports are not shown yet (only the model space); walls of other programs are not
-  taken over yet (C27, C30).
+- A viewport is cut by its rectangle (a viewport clipped by a polygon shows its rectangle); a text is shown or left
+  out whole. `view` and `view_set` draw the model only.
+- A gable wall (a top of two slopes) and a wall whose body changes along its length stay walls of the other
+  program; a wall with a sloping top is not split yet.
 - The house sketch has no arcs; a room is a polygon.
 
 ## 1.3.3

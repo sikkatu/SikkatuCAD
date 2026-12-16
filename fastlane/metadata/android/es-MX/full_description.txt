@@ -3,12 +3,12 @@ SikkatuCAD es un editor CAD y BIM para Android. Abre, dibuja y edita archivos DX
 La app no envía nada a ningún lado ni abre conexiones de red: todo se hace en tu dispositivo. Los enlaces a las páginas del proyecto se abren en tu navegador solo cuando los tocas. La «API para agentes» opcional (apagada de fábrica) escucha solo en este dispositivo (127.0.0.1); Android lo permite solo con el permiso INTERNET, por eso la app lo declara.
 
 Funciones
-• Abre dibujos DXF / DWG y modelos IFC (vista 2D, vista 3D con OpenGL ES 3.0)
+• Abre dibujos DXF / DWG y modelos IFC (vista 2D, vista 3D con OpenGL ES 3.0); hojas con marco, cuadro de datos y ventanas gráficas a escala
 • Selecciona un objeto con un toque; mueve, gira, escala, copia, refleja, haz matrices, descompón, borra; cambia capa, color, tipo y grosor de línea; edita textos y coordenadas
 • Dibuja línea, polilínea, rectángulo, polígono, círculo (también por 2 o 3 puntos), arco (también por 3 puntos), elipse, texto, punto, cota y directriz; la pluma inteligente convierte un trazo a mano en una figura; inserta bloques o créalos desde objetos; empieza un dibujo nuevo vacío; administra capas
 • Se dibujan sombreados, tablas y cotas con flechas y números; los textos quedan donde el archivo los pone, con su alineación y altura reales
 • Edita modelos IFC: cambia atributos y propiedades (con los conjuntos de propiedades estándar de IFC2X3, IFC4 e IFC4X3); mueve, copia y gira con una vista previa y números en vivo, sobre el piso o en el eje Z; borra; cambia el tipo; asigna a un nivel; desliza una puerta o ventana en su muro, cambia el tamaño de un vano, recorre un muro con sus vanos; empieza un modelo nuevo desde cero
-• Construye: niveles, muros de capas de material que se unen en sus esquinas, losas, columnas, trabes, vanos, puertas y ventanas, espacios encontrados a partir de los muros, escaleras según las normas de Tailandia o Rusia, elementos de cualquier clase IFC4; una paleta de elementos listos con imágenes y una paleta propia
+• Construye: niveles, muros de capas de material que se unen en sus esquinas (también los de otros programas, adoptados), losas, columnas, trabes, vanos, puertas y ventanas, espacios encontrados a partir de los muros, escaleras según las normas de Tailandia o Rusia, elementos de cualquier clase IFC4; una paleta de elementos listos con imágenes y una paleta propia
 • Tuberías, ductos y charolas portacables trazados con toques, con los codos del sistema, puertos, tes y sistemas; vanos y camisas donde los trazos cruzan muros y losas; una tabla de vanos y alzados de muro para la fábrica (DXF)
 • Revisa el modelo y las redes; notas en BCF 2.1 que leen otros programas BIM; mide distancia, ángulo y área en 3D
 • Deshacer y rehacer; guarda como DXF (confiable), DWG (experimental) o IFC

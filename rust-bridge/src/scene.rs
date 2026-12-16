@@ -11,7 +11,7 @@ use std::collections::HashMap;
 /// Common metadata carried by every primitive (spec 5.1): handle (DXF code 5,
 /// uppercase hex without 0x; INSERT descendants get "<insert>/<inner>"),
 /// layer, resolved color (0xRRGGBB int), GUID from XDATA SKT, source type.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Meta {
     pub h: String,
     pub l: String,

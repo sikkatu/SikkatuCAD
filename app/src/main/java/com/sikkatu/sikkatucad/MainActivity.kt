@@ -638,6 +638,126 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private var pendingEmphasis: DxfCanvasView.Emphasis? = null
     private var emphasisBar: View? = null
 
+    // С30: a paper sheet shown in place of the model (view, measure, pick; edits only in the model)
+    private var sheet: String? = null
+    private var sheetOwn: Set<String> = emptySet()
+    private var sheetModel: DxfDocument? = null
+    private var sheetBar: View? = null
+
+    /** С30: the list of the sheets of the drawing, the model first. */
+    private fun askSheet() {
+        val ed = editor ?: run {
+            binding.statusText.text = getString(R.string.ed_no_doc)
+            return
+        }
+        worker.execute {
+            val list = ed.sheets()
+            runOnUiThread {
+                list.onSuccess { sheets ->
+                    if (sheets.isEmpty()) {
+                        binding.statusText.text = getString(R.string.c30_no_sheets)
+                        return@onSuccess
+                    }
+                    val names = listOf(getString(R.string.c30_model)) + sheets.map { s ->
+                        if (s.scales.isEmpty()) s.name else getString(R.string.c30_sheet_item, s.name, s.scales.joinToString(", ") { DrawingEditor.scaleText(it) })
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.c30_sheets)
+                        .setAdapter(CadUi.dialogItems(this, names)) { _, i -> if (i == 0) leaveSheet() else openSheet(sheets[i - 1].name) }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+            }
+        }
+    }
+
+    private fun openSheet(name: String) {
+        val ed = editor ?: return
+        worker.execute {
+            val got = ed.sheetScene(currentFileName ?: "drawing", name)
+            runOnUiThread {
+                if (editor !== ed) return@runOnUiThread
+                got.onSuccess { (doc, own) ->
+                    if (sheet == null) sheetModel = currentPreviewDocument
+                    sheet = name
+                    sheetOwn = own
+                    // picks and snaps go by what the canvas shows, not by the model of the session
+                    binding.dxfCanvasView.core = null
+                    binding.dxfCanvasView.emphasis = null
+                    binding.dxfCanvasView.setDocument(doc, keepView = false)
+                    binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
+                    binding.dxfCanvasView.clearSelection(notify = false)
+                    hideSidePanel()
+                    showSheetBar(name)
+                    binding.statusText.text = getString(R.string.c30_sheet_bar, name)
+                }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+            }
+        }
+    }
+
+    /** Back to the model; [select] is an entity of the model to show there (picked on the sheet). */
+    private fun leaveSheet(select: String? = null) {
+        if (sheet == null) return
+        sheet = null
+        sheetOwn = emptySet()
+        sheetBar?.let { binding.viewerHost.removeView(it) }
+        sheetBar = null
+        binding.dxfCanvasView.core = editor
+        sheetModel?.let {
+            binding.dxfCanvasView.setDocument(it, keepView = false)
+            binding.dxfCanvasView.setHiddenLayers(hiddenLayers)
+        }
+        sheetModel = null
+        binding.dxfCanvasView.clearSelection(notify = false)
+        binding.statusText.text = getString(R.string.c30_model)
+        if (select != null) {
+            pendingSelect = select
+            applyPendingSelect()
+        }
+    }
+
+    private fun showSheetBar(name: String) {
+        sheetBar?.let { binding.viewerHost.removeView(it) }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_warning)
+            setPadding(14.dp, 8.dp, 10.dp, 8.dp)
+            addView(TextView(context).apply {
+                text = getString(R.string.c30_sheet_bar, name)
+                textSize = 13f
+                setTextColor(context.getColor(R.color.textPrimary))
+            })
+            addView(
+                CadUi.pill(context, getString(R.string.c30_model), CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.c30_model)) { leaveSheet() },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = 12.dp }
+            )
+        }
+        binding.viewerHost.addView(
+            bar,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+                .apply { topMargin = 12.dp }
+        )
+        sheetBar = bar
+    }
+
+    /** What was picked on a sheet: its own entity, or one of the model seen through a viewport (it can be shown there). */
+    private fun showSheetPick(selection: Picked) {
+        showSidePanel(null, getString(R.string.ed_selected))
+        val sc = binding.sideContent
+        sc.removeAllViews()
+        sc.addView(infoLine(getString(R.string.s0213), selection.kind))
+        sc.addView(infoLine(getString(R.string.s0214), selection.layer ?: getString(R.string.s0215)))
+        val top = selection.handle.substringBefore('/')
+        sc.addView(infoLine(getString(R.string.ui_handle), top))
+        if (top in sheetOwn || selection.kind == "VIEWPORT") {
+            sc.addView(infoLine(getString(R.string.c30_where), getString(R.string.c30_on_sheet)))
+        } else {
+            sc.newGroup()
+            sc.addView(actionRow(R.string.c30_show_in_model) { leaveSheet(top) })
+        }
+    }
+
     /** Isolation wins (the highlighted ones that are isolated too stay), else the highlight; null for none. */
     private fun emphasisOf(f: ViewFilter): DxfCanvasView.Emphasis? = when {
         f.isolate.isNotEmpty() -> DxfCanvasView.Emphasis((f.isolate + f.highlight).toSet(), isolate = true)
@@ -1514,6 +1634,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 hideSidePanel()
             })
         }
+        // С30: the paper sheets of the drawing (layouts with their viewports), to look at
+        if (editor != null) binding.sideContent.addView(actionRow(R.string.c30_sheets) { askSheet() })
         // Line weights: the lines are drawn with the weight the file gives them (on by default, remembered).
         binding.sideContent.addView(modeRow(R.string.ui_lineweights, binding.dxfCanvasView.lineWeightsOn) {
             val on = !binding.dxfCanvasView.lineWeightsOn
@@ -1809,6 +1931,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         binding.dxfCanvasView.core = editor
         ignoredSha = null
         hideFileChangedBar()
+        // С30: a new drawing opens on its model
+        sheet = null
+        sheetOwn = emptySet()
+        sheetModel = null
+        sheetBar?.let { binding.viewerHost.removeView(it) }
+        sheetBar = null
         // С25/С26: a new drawing starts with nothing highlighted, on the first storey of a sketch
         binding.dxfCanvasView.emphasis = null
         emphasisBar?.let { binding.viewerHost.removeView(it) }
@@ -1823,6 +1951,15 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     /** An edit made the scene new: it replaces the old one in place, the zoom and the move of the sheet stay. */
     private fun applyScene(doc: DxfDocument, syncLayers: Boolean = false) {
+        if (sheet != null) {
+            // the model changed (an edit, a new version of the file): the sheet gives way to it
+            sheet = null
+            sheetOwn = emptySet()
+            sheetModel = null
+            sheetBar?.let { binding.viewerHost.removeView(it) }
+            sheetBar = null
+            binding.dxfCanvasView.core = editor
+        }
         currentPreviewDocument = doc
         currentParsed = when (val parsed = currentParsed) {
             is ParsedCadFile.Dxf -> ParsedCadFile.Dxf(doc, parsed.sessionId)
@@ -1989,6 +2126,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         if (selection == null) {
             selectedHandle = null
             clearSelectionBaseView()
+            return
+        }
+        if (sheet != null) {
+            showSheetPick(selection)
             return
         }
         val target = DrawingEditor.targetOf(selection.handle)
@@ -2303,6 +2444,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun showCadEditPanel() {
         if (editor == null) {
             binding.statusText.text = getString(R.string.ed_no_doc)
+            return
+        }
+        if (sheet != null) {
+            binding.statusText.text = getString(R.string.c30_view_only)
             return
         }
         showSidePanel(binding.actionMeasure, getString(R.string.s0198))
