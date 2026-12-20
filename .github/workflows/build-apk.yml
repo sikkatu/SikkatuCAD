@@ -2,6 +2,11 @@ name: Build APK
 
 on:
   workflow_dispatch:
+    inputs:
+      include_armv7:
+        description: Include the 32-bit ARM library alongside arm64-v8a
+        type: boolean
+        default: false
   push:
     # ci-evidence holds only CI results (.github/ci-evidence.sh), there is nothing to build on it.
     branches: ["**", "!ci-evidence"]
@@ -9,6 +14,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      APK_ABIS: ${{ inputs.include_armv7 && 'arm64-v8a armeabi-v7a' || 'arm64-v8a' }}
     steps:
       - uses: actions/checkout@v4
       - name: Check SPDX headers
@@ -56,14 +63,24 @@ jobs:
       - name: Build Rust bridge for Android
         run: cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release --locked
 
+      - name: Build the optional ARMv7 bridge
+        if: inputs.include_armv7
+        working-directory: rust-bridge
+        run: |
+          rustup target add armv7-linux-androideabi
+          cargo ndk -t armeabi-v7a -p 24 -o ../app/src/main/jniLibs build --release --locked
+
       - name: JNI symbols of the library are the ones the app binds to
+        shell: bash
         run: |
           ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
           nm="$(ls "$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-nm | head -1)"
-          "$nm" -D --defined-only app/src/main/jniLibs/arm64-v8a/libcadbridge.so \
-            | awk '$3 ~ /^Java_/ { print $3 }' | LC_ALL=C sort > /tmp/jni_symbols.txt
-          cat /tmp/jni_symbols.txt
-          diff -u rust-bridge/tests/golden/jni_symbols.txt /tmp/jni_symbols.txt
+          for abi in $APK_ABIS; do
+            echo "Checking JNI exports for $abi"
+            "$nm" -D --defined-only "app/src/main/jniLibs/$abi/libcadbridge.so" \
+              | awk '$3 ~ /^Java_/ { print $3 }' | LC_ALL=C sort > "$RUNNER_TEMP/jni-$abi.txt"
+            diff -u rust-bridge/tests/golden/jni_symbols.txt "$RUNNER_TEMP/jni-$abi.txt"
+          done
 
       - name: Link the IFC probe for Android and report native sizes
         run: |
@@ -79,6 +96,12 @@ jobs:
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Check packaged native libraries
+        run: |
+          for abi in $APK_ABIS; do
+            unzip -t app/build/outputs/apk/debug/app-debug.apk "lib/$abi/libcadbridge.so"
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
