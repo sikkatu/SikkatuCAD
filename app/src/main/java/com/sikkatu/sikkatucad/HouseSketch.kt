@@ -130,6 +130,31 @@ object HouseSketch {
     /** A finding of `sketch`: its code, its objects and its storey. */
     data class Issue(val code: String, val error: Boolean, val handles: List<String>, val storey: Int?, val data: JSONObject?)
 
+    /** PR 3.13 of Sikkatu: how many of the objects not read the words of `sketch-entity-unused` name (the rest: a number). */
+    const val UNUSED_SHOWN = 5
+
+    /** An object of the layers SKT the reading does not take: its DXF type, its layer, its handle. */
+    data class Unused(val type: String, val layer: String, val handle: String)
+
+    /** The objects the words of `sketch-entity-unused` name (`data.items`, in the order of the file), and how many more. */
+    fun unused(data: JSONObject?): Pair<List<Unused>, Int> {
+        val items = data?.optJSONArray("items") ?: return Pair(emptyList(), 0)
+        val all = (0 until items.length()).mapNotNull { items.optJSONObject(it) }
+            .map { Unused(it.optString("type"), it.optString("layer"), it.optString("h")) }
+        return Pair(all.take(UNUSED_SHOWN), maxOf(0, all.size - UNUSED_SHOWN))
+    }
+
+    /** `sketch-origin-moved`: the corner Sikkatu reads the sketch from (`data.origin_mm`), whole metres; null without it. */
+    fun originMetres(data: JSONObject?): Pair<Long, Long>? {
+        val o = data?.optJSONArray("origin_mm") ?: return null
+        if (o.length() < 2) return null
+        return Pair(o.optLong(0) / 1000L, o.optLong(1) / 1000L)
+    }
+
+    /** `sketch-units-suspect`: the `$INSUNITS` code the sizes fit (`data.suggest_insunits`), or null. */
+    fun suggestedUnits(data: JSONObject?): Int? =
+        data?.optInt("suggest_insunits", -1)?.takeIf { it in setOf(1, 2, 4, 5, 6) }
+
     /** 1.3.5 (Б4): where "Send to Sikkatu" can put the sketch. */
     sealed class SendTarget {
         /** A project folder of the API: its name in the API directory and how the list shows it. */

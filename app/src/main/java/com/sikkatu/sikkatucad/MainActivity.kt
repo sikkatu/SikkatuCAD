@@ -2831,17 +2831,48 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
     )
 
-    /** The words of a finding of `sketch`. */
+    /** The name of the units of a `$INSUNITS` code Sikkatu suggests for a sketch. */
+    private fun sketchUnitsName(code: Int): String = getString(
+        when (code) {
+            1 -> R.string.sk_unit_in
+            2 -> R.string.sk_unit_ft
+            5 -> R.string.sk_unit_cm
+            6 -> R.string.sk_unit_m
+            else -> R.string.sk_unit_mm
+        }
+    )
+
+    /** The words of a finding of `sketch`. A finding about a room names it by its caption (`data.room`, PR 3.13 of Sikkatu). */
     private fun issueText(i: HouseSketch.Issue): String {
         val where = i.storey?.let { getString(R.string.sk_on_storey, it) } ?: ""
+        val room = i.data?.optString("room").orEmpty()
+        val other = i.data?.optString("other").orEmpty()
         val text = when (i.code) {
-            "sketch-units-suspect" -> getString(R.string.sk_i_units)
-            "sketch-open-contour" -> getString(R.string.sk_i_open, AppLanguage.formatNumber(i.data?.optDouble("gap_mm") ?: 0.0, 0))
-            "sketch-self-intersect" -> getString(R.string.sk_i_cross)
-            "sketch-room-outside-plot" -> getString(R.string.sk_i_outside, AppLanguage.formatNumber(i.data?.optDouble("outside_m2") ?: 0.0, 2))
-            "sketch-room-overlap" -> getString(R.string.sk_i_overlap, AppLanguage.formatNumber(i.data?.optDouble("common_m2") ?: 0.0, 2))
-            "sketch-label-missing" -> getString(R.string.sk_i_no_label)
-            "sketch-label-many" -> getString(R.string.sk_i_many_labels)
+            "sketch-units-suspect" -> HouseSketch.suggestedUnits(i.data)
+                ?.let { getString(R.string.sk_i_units_suggest, sketchUnitsName(it)) } ?: getString(R.string.sk_i_units)
+            "sketch-open-contour" -> {
+                val gap = AppLanguage.formatNumber(i.data?.optDouble("gap_mm") ?: 0.0, 0)
+                if (room.isEmpty()) getString(R.string.sk_i_open, gap) else getString(R.string.sk_i_open_room, room, gap)
+            }
+            "sketch-self-intersect" -> if (room.isEmpty()) getString(R.string.sk_i_cross) else getString(R.string.sk_i_cross_room, room)
+            "sketch-room-outside-plot" -> {
+                val m2 = AppLanguage.formatNumber(i.data?.optDouble("outside_m2") ?: 0.0, 2)
+                if (room.isEmpty()) getString(R.string.sk_i_outside, m2) else getString(R.string.sk_i_outside_room, room, m2)
+            }
+            "sketch-room-overlap" -> {
+                val m2 = AppLanguage.formatNumber(i.data?.optDouble("common_m2") ?: 0.0, 2)
+                if (room.isEmpty() || other.isEmpty()) getString(R.string.sk_i_overlap, m2) else getString(R.string.sk_i_overlap_rooms, room, other, m2)
+            }
+            "sketch-label-missing" -> i.data?.optDouble("area_m2")?.takeIf { it.isFinite() && it > 0.0 }
+                ?.let { getString(R.string.sk_i_no_label_area, AppLanguage.formatNumber(it, 1)) } ?: getString(R.string.sk_i_no_label)
+            "sketch-label-many" -> if (room.isEmpty()) getString(R.string.sk_i_many_labels) else getString(R.string.sk_i_many_labels_room, room)
+            "sketch-entity-unused" -> {
+                val (shown, more) = HouseSketch.unused(i.data)
+                val list = shown.joinToString(", ") { getString(R.string.sk_i_unused_item, it.type, it.layer, it.handle) }
+                getString(R.string.sk_i_unused, if (more > 0) getString(R.string.sk_i_unused_more, list, more) else list)
+            }
+            "sketch-origin-moved" -> HouseSketch.originMetres(i.data)
+                ?.let { getString(R.string.sk_i_origin, it.first.toString(), it.second.toString()) } ?: i.code
             "sketch-label-unknown" -> getString(R.string.sk_i_unknown_label, i.data?.optString("text").orEmpty())
             "sketch-opening-off-wall" -> getString(R.string.sk_i_off_wall)
             "sketch-stair-missing" -> getString(R.string.sk_i_no_stair, i.data?.optInt("to") ?: ((i.storey ?: 1) + 1))
@@ -2877,7 +2908,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                             issue.storey?.let { if (it != sketchStorey) { sketchStorey = it; applySketchStorey() } }
                             binding.dxfCanvasView.emphasis =
                                 if (issue.handles.isEmpty()) null else DxfCanvasView.Emphasis(issue.handles.toSet(), isolate = false)
-                            binding.statusText.text = issueText(issue)
+                            // the objects not read: where each one is read, under the words of the finding
+                            val hint = if (issue.code == "sketch-entity-unused") " " + getString(R.string.sk_i_unused_hint) else ""
+                            binding.statusText.text = issueText(issue) + hint
                             showCadEditPanel()
                         }
                         .setNegativeButton(getString(R.string.s0134), null)

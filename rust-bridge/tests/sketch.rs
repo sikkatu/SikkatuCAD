@@ -216,6 +216,226 @@ fn a_plot_in_metres_is_suspected_of_wrong_units() {
     add(s, json!({"item":"plot","pts": rect(0.0, 0.0, 20.0, 15.0)}));
     let r = ok(json!({"op":"sketch","session":s}));
     assert_eq!(r["issues"][0]["code"], "sketch-units-suspect", "{r}");
+    assert_eq!(r["issues"][0]["data"]["suggest_insunits"], 6, "{r}");
     assert_eq!(r["ok"], false);
+    ok(json!({"op":"close","session":s}));
+}
+
+// ---------------------------------------------------------------- the reading of the sketch as Sikkatu PR 3.13 reads it
+
+/// A sketch of Sikkatu (`tests/fixtures/sikkatu-<name>.dxf`, see its README), opened as the app opens a file.
+fn open_sikkatu(dir: &std::path::Path, name: &str) -> u64 {
+    let file = format!("sikkatu-{name}.dxf");
+    let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(&file);
+    std::fs::copy(from, dir.join(&file)).unwrap();
+    ok(json!({"op":"open","file":file}))["session"].as_u64().unwrap()
+}
+
+fn issue_of<'a>(r: &'a Value, code: &str) -> &'a Value {
+    r["issues"].as_array().unwrap().iter().find(|i| i["code"] == code).unwrap_or_else(|| panic!("no {code}: {r}"))
+}
+
+fn areas(r: &Value) -> Vec<(String, f64)> {
+    r["rooms"].as_array().unwrap().iter().map(|x| (x["h"].as_str().unwrap().to_string(), x["area_m2"].as_f64().unwrap())).collect()
+}
+
+/// The sketches of Sikkatu give the codes Sikkatu gives them (its `sketch.read` after PR 3.13): s01-s06 and p01-p05 as
+/// before, s07 drawn by hand reads as s01 with its bay, s08 names what it does not take, s09 is told to be in metres,
+/// s10 in metres of UTM is read from the corner of its plot.
+#[test]
+fn the_sketches_of_sikkatu_give_the_codes_of_sikkatu() {
+    let (_g, dir) = setup();
+    let table: [(&str, &[&str]); 15] = [
+        ("s01", &[]),
+        ("s02", &["sketch-units-suspect"]),
+        ("s03", &["sketch-open-contour"]),
+        ("s04", &["sketch-self-intersect"]),
+        ("s05", &["sketch-room-outside-plot"]),
+        ("s06", &["sketch-label-unknown"]),
+        ("s07", &[]),
+        ("s08", &["sketch-entity-unused"]),
+        ("s09", &["sketch-units-suspect"]),
+        ("s10", &["sketch-origin-moved"]),
+        ("p01", &[]),
+        ("p02", &[]),
+        ("p03", &[]),
+        ("p04", &["sketch-room-overlap", "sketch-room-overlap"]),
+        ("p05", &[]),
+    ];
+    let mut read = std::collections::HashMap::new();
+    for (name, want) in table {
+        let s = open_sikkatu(&dir, name);
+        assert_eq!(codes(s), want, "{name}");
+        read.insert(name, ok(json!({"op":"sketch","session":s})));
+        ok(json!({"op":"close","session":s}));
+    }
+    let s01 = &read["s01"];
+    // s02 drawn in metres without units, s09 in metres in a drawing of millimetres (no plot: by its rooms)
+    assert_eq!(read["s02"]["issues"][0]["data"]["suggest_insunits"], 6);
+    let s09 = &read["s09"]["issues"][0];
+    assert_eq!((&s09["data"]["suggest_insunits"], &s09["data"]["insunits"]), (&json!(6), &json!(4)), "{s09}");
+    assert!(s09["data"]["room_side_mm"].as_f64().unwrap() < 1000.0, "{s09}");
+    assert_eq!(s09["handles"], json!([]));
+    // the findings name the room by its caption
+    assert_eq!(issue_of(&read["s03"], "sketch-open-contour")["data"]["room"], "Кухня");
+    assert_eq!(issue_of(&read["s04"], "sketch-self-intersect")["data"]["room"], "Кухня");
+    assert_eq!(issue_of(&read["s05"], "sketch-room-outside-plot")["data"]["room"], "Терраса");
+    let overlap = issue_of(&read["p04"], "sketch-room-overlap");
+    assert_eq!((&overlap["data"]["room"], &overlap["data"]["other"]), (&json!("Гостиная"), &json!("Холл")), "{overlap}");
+    // s07: the kitchen closed by the click (four points: 19 m², with the fifth 18.95), the bay along its arc (+2.38 m²,
+    // by its chord nothing), the kitchen from the escapes of an old code page, the bedroom without its area line
+    let s07 = &read["s07"];
+    let (a07, a01) = (areas(s07), areas(s01));
+    assert_eq!(a07.len(), a01.len());
+    for ((h, a), (h1, b)) in a07.iter().zip(&a01) {
+        assert_eq!(h, h1);
+        let want = if h == "31" { b + 2.38 } else { *b };
+        assert!((a - want).abs() < 0.006, "{h}: {a} {want}");
+    }
+    let label = |r: &Value, h: &str| r["rooms"].as_array().unwrap().iter().find(|x| x["h"] == h).unwrap()["label"].clone();
+    assert_eq!(label(s07, "33")["text"], "Кухня");
+    assert_eq!(label(s07, "33")["kind"], "kitchen");
+    assert_eq!(label(s07, "37")["text"], "Спальня 1");
+    // s08: the three objects in the order of the file, the rest read as s01
+    let s08 = issue_of(&read["s08"], "sketch-entity-unused");
+    let items: Vec<(String, String)> = s08["data"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| (i["type"].as_str().unwrap().to_string(), i["layer"].as_str().unwrap().to_string()))
+        .collect();
+    let want: Vec<(String, String)> =
+        [("CIRCLE", "SKT_ROOM"), ("LINE", "SKT_PLOT"), ("TEXT", "SKT_TREE")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    assert_eq!(items, want, "{s08}");
+    assert_eq!(s08["handles"].as_array().unwrap().len(), 3);
+    assert_eq!(s08["data"]["items"][0]["h"], s08["handles"][0]);
+    assert_eq!(areas(&read["s08"]), a01);
+    // s10: read from the corner of the plot floored to a whole metre; the areas of s01, the coordinates of the drawing
+    let s10 = issue_of(&read["s10"], "sketch-origin-moved");
+    assert_eq!(s10["data"]["origin_mm"], json!([412_345_000_i64, 6_012_345_000_i64]), "{s10}");
+    assert_eq!(s10["level"], "warning");
+    assert_eq!(areas(&read["s10"]), a01);
+    let at = read["s10"]["rooms"][0]["at"][0].as_f64().unwrap();
+    assert!(at > 412_345.0, "the drawing keeps its coordinates: {at}");
+}
+
+/// Objects of the layers SKT the reading does not take are one finding: a LINE where a room is a closed polyline, a
+/// CIRCLE on the plot, a layer it does not know and a storey beyond 9; a layer of another name is no part of the sketch.
+#[test]
+fn objects_the_reading_does_not_take_are_named() {
+    let _g = setup();
+    let s = ok(json!({"op":"new_dxf","template":"house_sketch"}))["session"].as_u64().unwrap();
+    add(s, json!({"item":"plot","pts": rect(0.0, 0.0, 20000.0, 30000.0)}));
+    add(s, json!({"item":"room","kind":"kitchen","pts": rect(1000.0, 1000.0, 5000.0, 5000.0)}));
+    let mut made = Vec::new();
+    for (ty, layer, params) in [
+        ("LINE", "SKT_ROOM", json!({"start":[1000,9000],"end":[5000,9000]})),
+        ("CIRCLE", "SKT_PLOT", json!({"center":[3000,3000],"radius":200})),
+        ("POINT", "SKT_ROOMS", json!({"at":[100,100]})),
+        ("TEXT", "SKT_LABEL-12", json!({"at":[3000,3000],"height":250,"text":"x"})),
+    ] {
+        made.push(ok(json!({"op":"add","session":s,"type":ty,"layer":layer,"params":params}))["h"].clone());
+    }
+    ok(json!({"op":"add","session":s,"type":"LINE","layer":"0","params":{"start":[0,0],"end":[1,1]}}));
+    let r = ok(json!({"op":"sketch","session":s}));
+    let un = issue_of(&r, "sketch-entity-unused");
+    assert_eq!(un["level"], "warning");
+    assert_eq!(un["handles"], json!(made), "{un}");
+    let kinds: Vec<&str> = un["data"]["items"].as_array().unwrap().iter().map(|i| i["type"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["LINE", "CIRCLE", "POINT", "TEXT"]);
+    assert_eq!(un["data"]["items"][3]["layer"], "SKT_LABEL-12");
+    assert_eq!(codes(s), vec!["sketch-entity-unused"], "one finding for all of them");
+    ok(json!({"op":"close","session":s}));
+}
+
+/// Units that do not fit the sizes are named with the units that do: by the plot, by the rooms of a sketch without a
+/// plot, by the extent of the objects (beyond 10 km nothing else is judged).
+#[test]
+fn units_that_do_not_fit_are_named_with_the_units_that_do() {
+    let _g = setup();
+    let room = |s: u64, x: f64| {
+        ok(json!({"op":"add","session":s,"type":"LWPOLYLINE","layer":"SKT_ROOM",
+            "params":{"pts":[[x,0],[x+3000.0,0],[x+3000.0,3000],[x,3000]],"closed":true}}));
+    };
+    // a plot of 20 x 30 "metres": the objects spread over 30 km, millimetres fit
+    let s = ok(json!({"op":"new_dxf","units":"m"}))["session"].as_u64().unwrap();
+    ok(json!({"op":"add","session":s,"type":"LWPOLYLINE","layer":"SKT_PLOT","params":{"pts":[[0,0],[20000,0],[20000,30000],[0,30000]],"closed":true}}));
+    room(s, 1000.0);
+    let r = ok(json!({"op":"sketch","session":s}));
+    assert_eq!(r["issues"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["issues"][0]["data"]["suggest_insunits"], 4, "{r}");
+    assert_eq!(r["issues"][0]["data"]["extent_mm"], 30_000_000.0, "{r}");
+    // rooms of 3000 "metres" without a plot
+    let t = ok(json!({"op":"new_dxf","units":"m"}))["session"].as_u64().unwrap();
+    room(t, 0.0);
+    room(t, 5000.0);
+    let r = ok(json!({"op":"sketch","session":t}));
+    assert_eq!(r["issues"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["issues"][0]["code"], "sketch-units-suspect");
+    assert_eq!(r["issues"][0]["data"]["room_side_mm"], 3_000_000.0, "{r}");
+    assert_eq!(r["issues"][0]["data"]["suggest_insunits"], 4, "{r}");
+    // the usual rooms fit: a store of 900 mm among them is no matter
+    let u = ok(json!({"op":"new_dxf","template":"house_sketch"}))["session"].as_u64().unwrap();
+    room(u, 0.0);
+    room(u, 4000.0);
+    ok(json!({"op":"add","session":u,"type":"LWPOLYLINE","layer":"SKT_ROOM","params":{"pts":[[8000,0],[8900,0],[8900,900],[8000,900]],"closed":true}}));
+    assert!(!codes(u).contains(&"sketch-units-suspect".to_string()));
+    // objects 20 km apart: the extent says the units are wrong, no units fit it
+    room(u, 20_000_000.0);
+    let r = ok(json!({"op":"sketch","session":u}));
+    assert_eq!(r["issues"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["issues"][0]["code"], "sketch-units-suspect");
+    assert!(r["issues"][0]["data"]["extent_mm"].as_f64().unwrap() > 10_000_000.0, "{r}");
+    assert!(r["issues"][0]["data"].get("suggest_insunits").is_none(), "{r}");
+    for x in [s, t, u] {
+        ok(json!({"op":"close","session":x}));
+    }
+}
+
+/// A sketch drawn in metres of UTM is read by Sikkatu from the corner of its plot floored to a whole metre: one warning,
+/// and the drawing keeps its coordinates.
+#[test]
+fn a_sketch_far_from_the_origin_says_so_and_keeps_its_coordinates() {
+    let _g = setup();
+    let (e, n) = (650_123.4, 1_512_345.6);
+    let s = ok(json!({"op":"new_dxf","units":"m"}))["session"].as_u64().unwrap();
+    let poly = |layer: &str, pts: Value| {
+        ok(json!({"op":"add","session":s,"type":"LWPOLYLINE","layer":layer,"params":{"pts":pts,"closed":true}}));
+    };
+    poly("SKT_PLOT", json!([[e, n], [e + 20.0, n], [e + 20.0, n + 30.0], [e, n + 30.0]]));
+    poly("SKT_ROOM", json!([[e + 2.0, n + 2.0], [e + 6.0, n + 2.0], [e + 6.0, n + 6.0], [e + 2.0, n + 6.0]]));
+    ok(json!({"op":"add","session":s,"type":"TEXT","layer":"SKT_LABEL","params":{"at":[e + 3.0, n + 3.0],"height":0.25,"text":"Kitchen"}}));
+    let r = ok(json!({"op":"sketch","session":s}));
+    assert_eq!(codes(s), vec!["sketch-origin-moved"], "{r}");
+    assert_eq!(r["issues"][0]["data"]["origin_mm"], json!([650_123_000_i64, 1_512_345_000_i64]));
+    assert_eq!(r["rooms"][0]["area_m2"], 16.0);
+    assert_eq!(r["rooms"][0]["at"], json!([e + 3.0, n + 3.0]), "the drawing keeps its coordinates");
+    // near the origin nothing is said
+    let t = ok(json!({"op":"new_dxf","template":"house_sketch"}))["session"].as_u64().unwrap();
+    add(t, json!({"item":"plot","pts": rect(-500_000.0, 0.0, -480_000.0, 30_000.0)}));
+    assert!(!codes(t).contains(&"sketch-origin-moved".to_string()));
+    ok(json!({"op":"close","session":s}));
+    ok(json!({"op":"close","session":t}));
+}
+
+/// A finding names the room by its caption (`data.room`, `data.other` of an overlap); a room without one by its area.
+#[test]
+fn findings_name_rooms_by_their_captions() {
+    let _g = setup();
+    let s = ok(json!({"op":"new_dxf","template":"house_sketch"}))["session"].as_u64().unwrap();
+    add(s, json!({"item":"plot","pts": rect(0.0, 0.0, 20000.0, 15000.0)}));
+    add(s, json!({"item":"room","kind":"living","name":"Sala","pts": rect(1000.0, 1000.0, 6000.0, 6000.0)}));
+    add(s, json!({"item":"room","kind":"kitchen","name":"Cocina","pts": rect(4000.0, 1000.0, 9000.0, 6000.0)}));
+    // an outline drawn by hand without a name, and an open one with a name
+    ok(json!({"op":"add","session":s,"type":"LWPOLYLINE","layer":"SKT_ROOM","params":{"pts":[[10000,7000],[13500,7000],[13500,11000],[10000,11000]],"closed":true}}));
+    ok(json!({"op":"add","session":s,"type":"LWPOLYLINE","layer":"SKT_ROOM","params":{"pts":[[14000,1000],[18000,1000],[18000,5000],[14000,5000]],"closed":false}}));
+    ok(json!({"op":"add","session":s,"type":"MTEXT","layer":"SKT_LABEL","params":{"at":[15000,3000],"height":250,"text":"Baño\\P4 m2"}}));
+    let r = ok(json!({"op":"sketch","session":s}));
+    let overlap = issue_of(&r, "sketch-room-overlap");
+    assert_eq!((&overlap["data"]["room"], &overlap["data"]["other"]), (&json!("Sala"), &json!("Cocina")), "{overlap}");
+    assert_eq!(issue_of(&r, "sketch-label-missing")["data"]["area_m2"], 14.0);
+    let open = issue_of(&r, "sketch-open-contour");
+    assert_eq!(open["data"]["room"], "Baño", "{open}");
+    assert_eq!(open["data"]["gap_mm"], 4000.0);
     ok(json!({"op":"close","session":s}));
 }
