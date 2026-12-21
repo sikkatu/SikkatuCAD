@@ -543,15 +543,42 @@ gets its kind from its words (English, Russian, Chinese, Mexican Spanish: *Recá
 `sketch` answers `{sketch, ok, issues:[{code, level, handles, storey?, data?}], plot: {h, area_m2, built_m2,
 built_share, at}, rooms:[{h, storey, area_m2, closed, label: {h, text, kind}, at}], storeys, openings, stairs,
 entries, north}`. `sketch` is `false` for a drawing that has none of the layers (then nothing else is judged); `ok`
-is `true` when no issue is an `error`. The codes and thresholds are those of Sikkatu (`data/sketch.json`,
-`opening_reach_mm` of `data/sketch_plan.json`), except two of SikkatuCAD that help while drawing:
-`sketch-label-missing` (Sikkatu gives `sketch-label-unknown`: a room of the kind `other`) and `sketch-label-many`
-(Sikkatu takes the first label of the storey inside the outline, in the order of the file, without a remark):
+is `true` when no issue is an `error`. The codes, thresholds and rules are those of Sikkatu's `sketch.read` after its
+PR 3.13 (`data/sketch.json`, `opening_reach_mm` of `data/sketch_plan.json`); the sketches of Sikkatu
+`tests/sketch/s01`–`s10`, `p01`–`p05` give the codes Sikkatu gives them (`tests/fixtures/sikkatu-*.dxf`).
+
+How the sketch is read (PR 3.13 of Sikkatu):
+
+* **Outline.** Repeated points go. A last point on the first one, or not farther than 50 mm from it (in millimetres by
+  `$INSUNITS`), goes while more than three are left, and the outline is closed (gap 0): the click that closes it. A
+  side with a `bulge` (to the next vertex; of a closed polyline also from the last to the first) is read along its arc,
+  halved until the sagitta of a piece (`|b| × chord / 2`) is at most 20 mm, 16 halvings at most; the middle of an arc
+  is the middle of its chord plus `(dy, −dx) × b / 2`, a half of it has the bulge `b / (1 + √(1 + b²))`.
+* **Name.** A TEXT or an MTEXT decodes `\U+XXXX`, then loses its markup. Its first line is always the name; a later
+  line that is a number (digits, a point or a comma) and one of the units `м²`, `м2`, `m²`, `m2`, `кв.м`, `кв.м.`,
+  `квм`, `sq.m`, `sqm` (spaces aside, any case) is no part of it ("Спальня 1\P14,2 м²" is "Спальня 1"). No control
+  characters, braces or angle brackets, single spaces, at most 60 characters.
+* **Units.** In this order, the first that does not fit is the only finding: the objects of the known layers spread
+  over more than 10 km (`data.extent_mm`); the long side of the plot is shorter than 3 m or longer than 2 km
+  (`data.side_mm`); the median of the long sides of the rooms (the upper one of an even count) is shorter than 1 m or
+  longer than 40 m (`data.room_side_mm`: a sketch without its plot drawn in metres in a drawing of millimetres).
+  `data.suggest_insunits` is the first of 4 (mm), 6 (m), 5 (cm), 1 (inch), 2 (foot), other than the units of the
+  drawing, in which the size fits; `data.insunits` those of the drawing.
+* **Far from the origin.** When the objects of the known layers lie farther than 1 km from the origin of the drawing
+  and spread over at most 10 km (UTM coordinates, metres from a far point), Sikkatu reads the sketch from the corner of
+  the box of the plot (without a plot, of all the objects) floored to a whole metre: `data.origin_mm` `[x, y]`. The
+  drawing keeps its coordinates, and so do the points of this answer.
+* **Rooms named.** A finding about a room carries its caption, the first label of its storey inside it in the order of
+  the file: `data.room` (`sketch-open-contour`, `sketch-self-intersect`, `sketch-room-outside-plot`,
+  `sketch-label-many`; `data.room` and `data.other` of `sketch-room-overlap`); `sketch-label-missing` has
+  `data.area_m2` of the room (to 0.1 m²).
 
 | code | level | what |
 | --- | --- | --- |
-| `sketch-units-suspect` | error | the long side of the plot is shorter than 3 m or longer than 2 km: the unit of the drawing is probably wrong; nothing else is judged then |
-| `sketch-open-contour` | error | an outline of a room is open by more than 50 mm (a smaller gap counts as closed) |
+| `sketch-units-suspect` | error | the sizes do not fit the units of the drawing (the extent of the objects, the plot, the usual room: see above), with the units that would fit; nothing else is judged then |
+| `sketch-origin-moved` | warning | the sketch lies farther than 1 km from the origin of the drawing: Sikkatu reads it from the corner of the plot (`data.origin_mm`); nothing needs fixing |
+| `sketch-entity-unused` | warning | objects of layers whose names start with `SKT_` that the reading does not take: a type it does not read on that layer (a CIRCLE on `SKT_ROOM`, a LINE on `SKT_PLOT`, a TEXT on `SKT_ROOM`), a layer it does not know (`SKT_TREE`), a storey beyond 9. One finding for the sketch: `handles` all of them, `data.items` `[{h, layer, type}]` in the order of the file, `type` the DXF type |
+| `sketch-open-contour` | error | an outline of a room is open by more than 50 mm (a smaller gap counts as closed, a last point that near the first goes) |
 | `sketch-self-intersect` | error | an outline crosses itself |
 | `sketch-room-outside-plot` | warning | a room has more than 0.01 m² outside the plot |
 | `sketch-room-overlap` | warning | two rooms of one storey overlap by more than 5 % of the smaller |

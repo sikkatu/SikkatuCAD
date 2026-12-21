@@ -40,7 +40,7 @@
     <string name="sk_on_storey">nivel %1$d</string>
     <string name="sk_check_ok">El croquis está listo para Sikkatu: no hay nada que corregir.</string>
     <string name="sk_check_found">Por corregir: %1$d</string>
-    <string name="sk_i_units">El terreno es demasiado chico o grande para milímetros: revisa las unidades del dibujo</string>
+    <string name="sk_i_units">Las medidas del croquis no cuadran con las unidades del dibujo: revisa las unidades</string>
     <string name="sk_i_open">El contorno no está cerrado: abertura de %1$s mm</string>
     <string name="sk_i_cross">Los lados del contorno se cruzan</string>
     <string name="sk_i_outside">El cuarto se sale del terreno %1$s m²</string>
@@ -52,6 +52,24 @@
     <string name="sk_i_no_stair">Falta la escalera al nivel %1$d</string>
     <string name="sk_i_no_plot">El terreno no está dibujado</string>
     <string name="sk_i_many_plots">Hay más de un terreno: Sikkatu toma el primero</string>
+    <!-- PR 3.13 of Sikkatu: the units that fit, rooms named in findings, objects not read, a sketch far from the origin -->
+    <string name="sk_i_units_suggest">Las medidas del croquis no cuadran con las unidades del dibujo. Parece que el dibujo está en %1$s</string>
+    <string name="sk_unit_mm">milímetros</string>
+    <string name="sk_unit_cm">centímetros</string>
+    <string name="sk_unit_m">metros</string>
+    <string name="sk_unit_in">pulgadas</string>
+    <string name="sk_unit_ft">pies</string>
+    <string name="sk_i_open_room">El contorno de «%1$s» no está cerrado: abertura de %2$s mm</string>
+    <string name="sk_i_cross_room">Los lados del contorno de «%1$s» se cruzan</string>
+    <string name="sk_i_outside_room">«%1$s» se sale del terreno %2$s m²</string>
+    <string name="sk_i_overlap_rooms">«%1$s» y «%2$s» se enciman %3$s m²</string>
+    <string name="sk_i_no_label_area">El cuarto de unos %1$s m² no tiene nombre adentro</string>
+    <string name="sk_i_many_labels_room">«%1$s» tiene más de un nombre adentro</string>
+    <string name="sk_i_unused">No se leyeron objetos de las capas SKT: %1$s</string>
+    <string name="sk_i_unused_item">%1$s en la capa %2$s (%3$s)</string>
+    <string name="sk_i_unused_more">%1$s y %2$d más</string>
+    <string name="sk_i_unused_hint">Qué se lee dónde: contornos, LWPOLYLINE cerradas; nombre, TEXT o MTEXT; entrada, POINT o LINE; norte, puerta y ventana, LINE; niveles, el sufijo -2…-9</string>
+    <string name="sk_i_origin">El croquis está dibujado lejos del origen del dibujo (parecen coordenadas UTM): el programa lo lee desde la esquina del terreno, x %1$s m, y %2$s m. No hay nada que corregir</string>
     <string name="tip_sk_plot">Dibujar el terreno como rectángulo</string>
     <string name="tip_sk_plot_poly">Dibujar el terreno punto por punto</string>
     <string name="tip_sk_room">Dibujar un cuarto como rectángulo por los ejes de sus muros y luego elegir su nombre</string>

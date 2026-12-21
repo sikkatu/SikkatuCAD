@@ -74,6 +74,26 @@ pub const OUTSIDE_M2: f64 = 0.01;
 pub const OVERLAP_SHARE: f64 = 0.05;
 /// The height of the letters of a label (Sikkatu's `text_mm`).
 pub const TEXT_MM: f64 = 250.0;
+/// PR 3.13 of Sikkatu: an arc of a polyline (`bulge`) is halved until the sagitta of a piece is at most this (`arc_mm`).
+pub const ARC_MM: f64 = 20.0;
+/// The most halvings of one arc.
+const ARC_DEPTH: u8 = 16;
+/// PR 3.13 of Sikkatu: objects farther than this from the origin of the drawing are read from the corner of the plot
+/// (`far_mm`: UTM coordinates, metres from a far point).
+pub const FAR_MM: f64 = 1_000_000.0;
+/// PR 3.13 of Sikkatu: objects of the layers spread over more than this (the range of Sikkatu's geometry, 10 km) are
+/// in wrong units.
+pub const EXTENT_MAX_MM: f64 = 10_000_000.0;
+/// PR 3.13 of Sikkatu: the bounds of the usual larger side of a room (`room_side_min_mm`, `room_side_max_mm`).
+pub const ROOM_SIDE_MIN_MM: f64 = 1000.0;
+pub const ROOM_SIDE_MAX_MM: f64 = 40_000.0;
+/// PR 3.13 of Sikkatu: the units of an area written under the name of a room (`area_units`), lower case, no spaces.
+pub const AREA_UNITS: [&str; 9] = ["м²", "м2", "m²", "m2", "кв.м", "кв.м.", "квм", "sq.m", "sqm"];
+/// The longest name of a room (Sikkatu's `label_max_chars`).
+pub const LABEL_MAX_CHARS: usize = 60;
+/// The units Sikkatu tries, in its order, when the sizes do not fit those of the drawing: millimetres, metres,
+/// centimetres, inches, feet.
+const UNITS_TRIED: [i16; 5] = [4, 6, 5, 1, 2];
 /// The grid the sketch tools put points on.
 pub const GRID_MM: f64 = 100.0;
 
@@ -338,24 +358,146 @@ fn key_of(e: &EntityType) -> String {
     format!("{:X}", e.common().handle.value())
 }
 
-fn outline(pl: &LwPolyline) -> (Vec<P>, f64) {
+/// The inner points of the arc from `a` to `b` whose bulge is `bulge` (the tangent of a quarter of its angle, positive
+/// anticlockwise), the arc halved until the sagitta of a piece is at most `sagitta` (PR 3.13 of Sikkatu). Square roots
+/// only, as Sikkatu computes it, so the points are the same: the middle of an arc stands off the middle of its chord by
+/// `(dy, -dx) * bulge / 2`, and a half of an arc has the bulge `b / (1 + sqrt(1 + b^2))`.
+fn arc_points(a: P, b: P, bulge: f64, sagitta: f64, depth: u8, out: &mut Vec<P>) {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let chord = (dx * dx + dy * dy).sqrt();
+    if depth == 0 || chord == 0.0 || (bulge * chord / 2.0).abs() <= sagitta {
+        return;
+    }
+    let mid = [(a[0] + b[0]) / 2.0 + dy * bulge / 2.0, (a[1] + b[1]) / 2.0 - dx * bulge / 2.0];
+    let half = bulge / (1.0 + (1.0 + bulge * bulge).sqrt());
+    arc_points(a, mid, half, sagitta, depth - 1, out);
+    out.push(mid);
+    arc_points(mid, b, half, sagitta, depth - 1, out);
+}
+
+/// The points of a polyline as Sikkatu reads them (PR 3.13), and the gap between its ends (0 when closed). A side with
+/// a bulge goes along its arc (to the next vertex; of a closed polyline also from the last to the first). Repeated
+/// points go; a last point on the first one or not farther than [`GAP_MM`] from it goes while more than three are left,
+/// and the outline is closed: the click that closes an outline on its first point, or just beside it. `mm` is
+/// millimetres per unit.
+fn outline(pl: &LwPolyline, mm: f64) -> (Vec<P>, f64) {
+    let n = pl.vertices.len();
+    let mut raw: Vec<P> = Vec::new();
+    for (i, v) in pl.vertices.iter().enumerate() {
+        let a = [v.location.x, v.location.y];
+        raw.push(a);
+        if v.bulge.is_finite() && v.bulge != 0.0 && (i + 1 < n || pl.is_closed) {
+            let w = &pl.vertices[(i + 1) % n];
+            arc_points(a, [w.location.x, w.location.y], v.bulge, ARC_MM / mm, ARC_DEPTH, &mut raw);
+        }
+    }
     let mut pts: Vec<P> = Vec::new();
-    for v in &pl.vertices {
-        let p = [v.location.x, v.location.y];
+    for p in raw {
         if pts.last() != Some(&p) {
             pts.push(p);
         }
     }
-    if pts.len() >= 2 && pts.first() == pts.last() {
-        pts.pop();
-    }
-    let gap = if pl.is_closed || pts.len() < 2 {
-        0.0
-    } else {
+    let ends = |pts: &[P]| {
         let (a, b) = (pts[0], pts[pts.len() - 1]);
         ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()
     };
+    let mut clicked = false;
+    if pts.len() >= 2 && pts.first() == pts.last() {
+        pts.pop();
+        clicked = true;
+    }
+    while pts.len() > 3 && ends(&pts) * mm <= GAP_MM {
+        pts.pop();
+        clicked = true;
+    }
+    let gap = if pl.is_closed || clicked || pts.len() < 2 { 0.0 } else { ends(&pts) };
     (pts, gap)
+}
+
+/// The text of a label as a name, as Sikkatu cleans it: no control characters, braces or angle brackets, single
+/// spaces, at most [`LABEL_MAX_CHARS`] characters.
+fn clean_label(text: &str) -> String {
+    let kept: String = text.chars().map(|c| if c.is_control() || matches!(c, '<' | '>' | '{' | '}') { ' ' } else { c }).collect();
+    kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(LABEL_MAX_CHARS).collect()
+}
+
+/// The name a caption gives (PR 3.13 of Sikkatu): its first line, and the lines after it that are not an area ("14,2
+/// м²": digits with a point or a comma, then one of [`AREA_UNITS`], spaces aside), cleaned.
+pub fn caption_name(plain: &str) -> String {
+    let is_area = |l: &str| {
+        let t: String = l.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
+        let end = t.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',')).unwrap_or(t.len());
+        t.starts_with(|c: char| c.is_ascii_digit()) && AREA_UNITS.contains(&&t[end..])
+    };
+    let lines: Vec<&str> = plain.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let kept: Vec<&str> = lines.iter().enumerate().filter(|(i, l)| *i == 0 || !is_area(l)).map(|(_, l)| *l).collect();
+    clean_label(&kept.join(" "))
+}
+
+/// The text of a TEXT or an MTEXT of a label: a letter beyond the code page of the file stays `\U+XXXX` in it (PR 3.13
+/// of Sikkatu), then the markup goes (`\P` is a new line).
+fn label_plain(value: &str) -> String {
+    crate::scene_build::plain_text(&acadrust::io::dxf::code_page::decode_mif_escapes(value))
+}
+
+/// Whether a layer is one of the sketch by its name (`SKT_...`, any case), known or not.
+fn sketch_layer(name: &str) -> bool {
+    name.trim().to_ascii_uppercase().starts_with("SKT_")
+}
+
+/// Where the objects of the layers lie (PR 3.13 of Sikkatu), in millimetres of the drawing.
+#[derive(Clone, Copy, Debug, Default)]
+struct Frame {
+    /// The larger side of the box of the objects of the known layers.
+    extent_mm: f64,
+    /// The corner Sikkatu reads the sketch from when it lies farther than [`FAR_MM`] from the origin: the corner of the
+    /// box of the plot (without one, of all the objects), floored to a whole metre.
+    origin_mm: Option<[i64; 2]>,
+}
+
+/// The [`Frame`] of the objects of the layers the reading knows, by their points: the vertices of a polyline, the
+/// insertion point of a text, a point, the ends of a line. The plot is the first object of `SKT_PLOT` that has points.
+fn frame_of(doc: &CadDocument, mm: f64) -> Frame {
+    let mut all: Vec<P> = Vec::new();
+    let mut plot: Vec<P> = Vec::new();
+    for e in doc.entities() {
+        let Some((base, _)) = split_layer(&e.common().layer) else { continue };
+        let pts: Vec<P> = match e {
+            EntityType::LwPolyline(pl) => pl.vertices.iter().map(|v| [v.location.x, v.location.y]).collect(),
+            EntityType::Text(t) => vec![[t.insertion_point.x, t.insertion_point.y]],
+            EntityType::MText(t) => vec![[t.insertion_point.x, t.insertion_point.y]],
+            EntityType::Point(p) => vec![[p.location.x, p.location.y]],
+            EntityType::Line(l) => vec![[l.start.x, l.start.y], [l.end.x, l.end.y]],
+            _ => Vec::new(),
+        };
+        let pts: Vec<P> = pts.into_iter().map(|p| [p[0] * mm, p[1] * mm]).filter(|p| p[0].is_finite() && p[1].is_finite()).collect();
+        if base == PLOT && plot.is_empty() {
+            plot.clone_from(&pts);
+        }
+        all.extend(pts);
+    }
+    let bounds = |v: &[P]| {
+        v.iter().fold([f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY], |b, p| {
+            [b[0].min(p[0]), b[1].max(p[0]), b[2].min(p[1]), b[3].max(p[1])]
+        })
+    };
+    if all.is_empty() {
+        return Frame::default();
+    }
+    let [x0, x1, y0, y1] = bounds(&all);
+    let extent_mm = (x1 - x0).max(y1 - y0);
+    let far = x0.abs().max(x1.abs()).max(y0.abs()).max(y1.abs());
+    if extent_mm > EXTENT_MAX_MM || far <= FAR_MM {
+        return Frame { extent_mm, origin_mm: None };
+    }
+    let corner = if plot.is_empty() {
+        [x0, y0]
+    } else {
+        let b = bounds(&plot);
+        [b[0], b[2]]
+    };
+    let metre = |v: f64| (v / 1000.0).floor() as i64 * 1000;
+    Frame { extent_mm, origin_mm: Some([metre(corner[0]), metre(corner[1])]) }
 }
 
 /// The kind an XDATA `SKT` record of a label says (`kind:<kind>`).
@@ -444,33 +586,45 @@ struct Read {
     openings: Vec<Opening>,
     entries: Vec<(String, P)>,
     norths: Vec<(String, P, P)>,
+    /// The objects of the layers `SKT_*` the reading does not take, in the order of the file: handle, layer, DXF type
+    /// (PR 3.13 of Sikkatu).
+    unused: Vec<(String, String, String)>,
+    frame: Frame,
 }
 
 fn read_doc(doc: &CadDocument) -> Read {
-    let mut r = Read { mm: mm_per_unit(doc.header.insertion_units), ..Read::default() };
+    let mm = mm_per_unit(doc.header.insertion_units);
+    let mut r = Read { mm, frame: frame_of(doc, mm), ..Read::default() };
     for e in doc.entities() {
-        let Some((base, storey)) = split_layer(&e.common().layer) else { continue };
         let h = key_of(e);
+        let unused = |e: &EntityType| (h.clone(), e.common().layer.clone(), e.as_entity().entity_type().to_string());
+        let Some((base, storey)) = split_layer(&e.common().layer) else {
+            // a layer of the sketch the reading does not know (`SKT_TREE`, a storey beyond 9, the plot of a storey)
+            if sketch_layer(&e.common().layer) {
+                r.unused.push(unused(e));
+            }
+            continue;
+        };
         match (base, e) {
             (PLOT, EntityType::LwPolyline(pl)) => {
-                let (pts, gap) = outline(pl);
+                let (pts, gap) = outline(pl, mm);
                 r.plots.push(Outline { h, storey: 1, pts, gap });
             }
             (ROOM, EntityType::LwPolyline(pl)) => {
-                let (pts, gap) = outline(pl);
+                let (pts, gap) = outline(pl, mm);
                 r.rooms.push(Outline { h, storey, pts, gap });
             }
             (STAIR, EntityType::LwPolyline(pl)) => {
-                let (pts, gap) = outline(pl);
+                let (pts, gap) = outline(pl, mm);
                 r.stairs.push(Outline { h, storey, pts, gap });
             }
             (LABEL, EntityType::Text(t)) => {
-                let text = crate::scene_build::plain_text(&t.value);
+                let text = caption_name(&label_plain(&t.value));
                 let kind = kind_of_xdata(e).or_else(|| kind_of_name(&text).map(str::to_string));
                 r.labels.push(Label { h, storey, text, at: [t.insertion_point.x, t.insertion_point.y], kind });
             }
             (LABEL, EntityType::MText(t)) => {
-                let text = crate::scene_build::plain_text(&t.value).replace('\n', " ");
+                let text = caption_name(&label_plain(&t.value));
                 let kind = kind_of_xdata(e).or_else(|| kind_of_name(&text).map(str::to_string));
                 r.labels.push(Label { h, storey, text, at: [t.insertion_point.x, t.insertion_point.y], kind });
             }
@@ -480,7 +634,8 @@ fn read_doc(doc: &CadDocument) -> Read {
             (ENTRY, EntityType::Point(p)) => r.entries.push((h, [p.location.x, p.location.y])),
             (ENTRY, EntityType::Line(l)) => r.entries.push((h, [(l.start.x + l.end.x) / 2.0, (l.start.y + l.end.y) / 2.0])),
             (NORTH, EntityType::Line(l)) => r.norths.push((h, [l.start.x, l.start.y], [l.end.x, l.end.y])),
-            _ => {}
+            // a type the reading does not take on this layer: a CIRCLE on SKT_ROOM, a LINE on SKT_PLOT ...
+            _ => r.unused.push(unused(e)),
         }
     }
     r
@@ -501,6 +656,47 @@ fn round2(x: f64) -> f64 {
     (x * 100.0).round() / 100.0
 }
 
+/// The larger side of the box of an outline, in its units.
+fn larger_side(c: &[P]) -> f64 {
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for p in c {
+        for i in 0..2 {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+    }
+    (hi[0] - lo[0]).max(hi[1] - lo[1])
+}
+
+/// `sketch-units-suspect` (PR 3.13 of Sikkatu): a size, millimetres as `$INSUNITS` says, outside `lo..=hi`. `key` names
+/// the size in `data` (`extent_mm`, `side_mm` of the plot, `room_side_mm`); `suggest_insunits` is the first of the
+/// units Sikkatu tries (millimetres, metres, centimetres, inches, feet), other than those of the drawing, in which the
+/// size fits.
+fn units_issue(insunits: i16, mm: f64, size: f64, (lo, hi): (f64, f64), handles: Vec<String>, key: &str) -> Value {
+    let mut data = Map::new();
+    data.insert(key.into(), json!(size.round()));
+    data.insert("insunits".into(), json!(insunits));
+    let fits = |u: i16| {
+        let k = mm_per_unit(u) / mm;
+        (k - 1.0).abs() > 1e-9 && (lo..=hi).contains(&(size * k))
+    };
+    if let Some(u) = UNITS_TRIED.into_iter().find(|&u| fits(u)) {
+        data.insert("suggest_insunits".into(), json!(u));
+    }
+    issue("sketch-units-suspect", "error", handles, None, Value::Object(data))
+}
+
+/// `data` with the name of a room under `key` when the room has a caption (PR 3.13 of Sikkatu: findings name rooms).
+fn named(mut data: Value, key: &str, label: Option<&Label>) -> Value {
+    if let Some(l) = label {
+        if !data.is_object() {
+            data = json!({});
+        }
+        data[key] = json!(l.text);
+    }
+    data
+}
+
 /// `sketch`: what the sketch holds and what is wrong with it, by the checks of Sikkatu's `sketch.read` and those of
 /// this agreement (`docs/API.md`). Areas are m² (the drawing's units by `$INSUNITS`).
 pub fn op_read(doc: &CadDocument) -> Value {
@@ -508,38 +704,50 @@ pub fn op_read(doc: &CadDocument) -> Value {
     let mm = r.mm;
     let m2 = mm * mm / 1e6;
     let k = mm; // units -> whole millimetres for the polygon operations
+    let insunits = doc.header.insertion_units;
     let mut issues: Vec<Value> = Vec::new();
-    // the size of the plot: in wrong units every measure is wrong, so this one is the only finding
-    if let Some(plot) = r.plots.first() {
-        if !plot.pts.is_empty() {
-            let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-            for p in &plot.pts {
-                for i in 0..2 {
-                    lo[i] = lo[i].min(p[i]);
-                    hi[i] = hi[i].max(p[i]);
-                }
-            }
-            let side = (hi[0] - lo[0]).max(hi[1] - lo[1]) * mm;
-            if !(PLOT_MIN_MM..=PLOT_MAX_MM).contains(&side) {
-                issues.push(issue(
-                    "sketch-units-suspect",
-                    "error",
-                    vec![plot.h.clone()],
-                    None,
-                    json!({"side_mm": side.round(), "insunits": doc.header.insertion_units}),
-                ));
-                return json!({"sketch": is_sketch(doc), "issues": issues, "ok": false, "rooms": [], "plot": Value::Null, "storeys": []});
-            }
-        }
+    // The units (PR 3.13 of Sikkatu): the extent of the objects, the size of the plot, the usual larger side of a room.
+    // In wrong units every measure is wrong, so the first that does not fit is the only finding.
+    let units = if r.frame.extent_mm > EXTENT_MAX_MM {
+        Some(units_issue(insunits, mm, r.frame.extent_mm, (PLOT_MIN_MM, PLOT_MAX_MM), vec![], "extent_mm"))
+    } else if let Some(side) = r.plots.first().filter(|p| !p.pts.is_empty()).map(|p| larger_side(&p.pts) * mm).filter(|s| !(PLOT_MIN_MM..=PLOT_MAX_MM).contains(s)) {
+        Some(units_issue(insunits, mm, side, (PLOT_MIN_MM, PLOT_MAX_MM), vec![r.plots[0].h.clone()], "side_mm"))
+    } else {
+        // the median of the larger sides of the rooms (the upper one of an even count): a sketch without its plot,
+        // drawn in metres in a drawing of millimetres
+        let mut sides: Vec<f64> = r.rooms.iter().filter(|c| c.pts.len() >= 3).map(|c| larger_side(&c.pts) * mm).collect();
+        sides.sort_by(f64::total_cmp);
+        sides
+            .get(sides.len() / 2)
+            .filter(|s| !(ROOM_SIDE_MIN_MM..=ROOM_SIDE_MAX_MM).contains(*s))
+            .map(|&s| units_issue(insunits, mm, s, (ROOM_SIDE_MIN_MM, ROOM_SIDE_MAX_MM), vec![], "room_side_mm"))
+    };
+    if let Some(u) = units {
+        issues.push(u);
+        return json!({"sketch": is_sketch(doc), "issues": issues, "ok": false, "rooms": [], "plot": Value::Null, "storeys": []});
+    }
+    // Far from the origin of the drawing (UTM coordinates): Sikkatu reads the sketch from the corner of the plot; the
+    // drawing keeps its coordinates (PR 3.13 of Sikkatu).
+    if let Some(o) = r.frame.origin_mm {
+        issues.push(issue("sketch-origin-moved", "warning", vec![], None, json!({"origin_mm": o})));
     }
     if r.plots.len() > 1 {
         issues.push(issue("sketch-plot-many", "warning", r.plots.iter().map(|p| p.h.clone()).collect(), None, Value::Null));
     }
-    for c in r.plots.iter().take(1).chain(r.rooms.iter()).chain(r.stairs.iter()) {
+    // What the reading does not take (PR 3.13 of Sikkatu): one finding for the whole sketch.
+    if !r.unused.is_empty() {
+        let items: Vec<Value> = r.unused.iter().map(|(h, layer, t)| json!({"h": h, "layer": layer, "type": t})).collect();
+        issues.push(issue("sketch-entity-unused", "warning", r.unused.iter().map(|u| u.0.clone()).collect(), None, json!({"items": items})));
+    }
+    // The caption of a room: the first label of its storey inside it, in the order of the file (as Sikkatu takes it).
+    let label_of = |room: &Outline| r.labels.iter().find(|l| l.storey == room.storey && inside(l.at, &room.pts));
+    let contours = r.plots.iter().take(1).map(|c| (c, false)).chain(r.rooms.iter().map(|c| (c, true))).chain(r.stairs.iter().map(|c| (c, false)));
+    for (c, is_room) in contours {
+        let label = if is_room { label_of(c) } else { None };
         if !c.closed(mm) {
-            issues.push(issue("sketch-open-contour", "error", vec![c.h.clone()], Some(c.storey), json!({"gap_mm": (c.gap * mm).round()})));
+            issues.push(issue("sketch-open-contour", "error", vec![c.h.clone()], Some(c.storey), named(json!({"gap_mm": (c.gap * mm).round()}), "room", label)));
         } else if self_intersects(&c.pts) {
-            issues.push(issue("sketch-self-intersect", "error", vec![c.h.clone()], Some(c.storey), Value::Null));
+            issues.push(issue("sketch-self-intersect", "error", vec![c.h.clone()], Some(c.storey), named(Value::Null, "room", label)));
         }
     }
     let plot = r.plots.first().filter(|c| c.good(mm));
@@ -551,7 +759,8 @@ pub fn op_read(doc: &CadDocument) -> Value {
         for room in &rooms {
             let outside = overlay_area(&room.pts, &plot.pts, OverlayRule::Difference, k) * m2;
             if outside > OUTSIDE_M2 {
-                issues.push(issue("sketch-room-outside-plot", "warning", vec![room.h.clone()], Some(room.storey), json!({"outside_m2": round2(outside)})));
+                let data = named(json!({"outside_m2": round2(outside)}), "room", label_of(room));
+                issues.push(issue("sketch-room-outside-plot", "warning", vec![room.h.clone()], Some(room.storey), data));
             }
         }
     }
@@ -563,7 +772,8 @@ pub fn op_read(doc: &CadDocument) -> Value {
             let common = overlay_area(&a.pts, &b.pts, OverlayRule::Intersect, k) * m2;
             let smaller = (area(&a.pts) * m2).min(area(&b.pts) * m2);
             if smaller > 0.0 && common > OVERLAP_SHARE * smaller {
-                issues.push(issue("sketch-room-overlap", "warning", vec![a.h.clone(), b.h.clone()], Some(a.storey), json!({"common_m2": round2(common)})));
+                let data = named(named(json!({"common_m2": round2(common)}), "room", label_of(a)), "other", label_of(b));
+                issues.push(issue("sketch-room-overlap", "warning", vec![a.h.clone(), b.h.clone()], Some(a.storey), data));
             }
         }
     }
@@ -573,7 +783,14 @@ pub fn op_read(doc: &CadDocument) -> Value {
         let inside_labels: Vec<&Label> = r.labels.iter().filter(|l| l.storey == room.storey && inside(l.at, &room.pts)).collect();
         if room.good(mm) {
             match inside_labels.as_slice() {
-                [] => issues.push(issue("sketch-label-missing", "warning", vec![room.h.clone()], Some(room.storey), Value::Null)),
+                // a room without a caption is named by its area (to 0.1 m², as Sikkatu names it)
+                [] => issues.push(issue(
+                    "sketch-label-missing",
+                    "warning",
+                    vec![room.h.clone()],
+                    Some(room.storey),
+                    json!({"area_m2": (area(&room.pts) * m2 * 10.0).round() / 10.0}),
+                )),
                 [one] if one.kind.is_none() => issues.push(issue(
                     "sketch-label-unknown",
                     "warning",
@@ -587,7 +804,7 @@ pub fn op_read(doc: &CadDocument) -> Value {
                     "warning",
                     std::iter::once(room.h.clone()).chain(many.iter().map(|l| l.h.clone())).collect(),
                     Some(room.storey),
-                    Value::Null,
+                    named(Value::Null, "room", many.first().copied()),
                 )),
             }
         }
@@ -806,7 +1023,7 @@ pub fn op_add(doc: &mut CadDocument, p: &Value) -> Result<(Vec<String>, Vec<Stri
                     continue;
                 }
                 let EntityType::LwPolyline(pl) = e else { continue };
-                let (pts, _) = outline(pl);
+                let (pts, _) = outline(pl, mm);
                 let n = pts.len();
                 for i in 0..n {
                     let (a, b) = (pts[i], pts[(i + 1) % n]);
@@ -913,5 +1130,99 @@ mod tests {
     fn crossing_sides_are_found() {
         assert!(self_intersects(&[[0.0, 0.0], [10.0, 10.0], [10.0, 0.0], [0.0, 10.0]]));
         assert!(!self_intersects(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]]));
+    }
+
+    fn polyline(pts: &[(f64, f64, f64)], closed: bool) -> LwPolyline {
+        let mut pl = LwPolyline::new();
+        for &(x, y, b) in pts {
+            let mut v = LwVertex::from_coords(x, y);
+            v.bulge = b;
+            pl.vertices.push(v);
+        }
+        pl.is_closed = closed;
+        pl
+    }
+
+    /// PR 3.13 of Sikkatu: a last point on the first one, or not farther than 50 mm from it, closes the outline and goes;
+    /// a wider gap stays an open outline.
+    #[test]
+    fn a_click_on_or_near_the_first_point_closes_an_outline() {
+        let square = |last: (f64, f64), closed: bool| {
+            let mut v = vec![(0.0, 0.0, 0.0), (4000.0, 0.0, 0.0), (4000.0, 4000.0, 0.0), (0.0, 4000.0, 0.0)];
+            v.push((last.0, last.1, 0.0));
+            outline(&polyline(&v, closed), 1.0)
+        };
+        for (last, closed) in [((0.0, 0.0), false), ((30.0, 20.0), true), ((0.0, 40.0), false), ((0.0, 50.0), false)] {
+            let (pts, gap) = square(last, closed);
+            assert_eq!((pts.len(), gap), (4, 0.0), "{last:?}");
+        }
+        let (pts, gap) = square((0.0, 200.0), false);
+        assert_eq!((pts.len(), gap), (5, 200.0));
+        // in metres the 50 mm are 0.05
+        let (pts, gap) = outline(&polyline(&[(0.0, 0.0, 0.0), (4.0, 0.0, 0.0), (4.0, 4.0, 0.0), (0.0, 4.0, 0.0), (0.03, 0.0, 0.0)], false), 1000.0);
+        assert_eq!((pts.len(), gap), (4, 0.0));
+        // a triangle keeps its three points whatever the gap
+        let (pts, _) = outline(&polyline(&[(0.0, 0.0, 0.0), (4000.0, 0.0, 0.0), (0.0, 20.0, 0.0)], false), 1.0);
+        assert_eq!(pts.len(), 3);
+    }
+
+    /// PR 3.13 of Sikkatu: a room of 4 x 4 m with a half circle of 2 m over its top side holds 16 m² and half of a
+    /// circle; every piece of the arc keeps within 20 mm of it.
+    #[test]
+    fn an_arc_is_read_along_the_arc() {
+        let pl = polyline(&[(2000.0, 2000.0, 0.0), (6000.0, 2000.0, 0.0), (6000.0, 6000.0, 1.0), (2000.0, 6000.0, 0.0)], true);
+        let (pts, gap) = outline(&pl, 1.0);
+        let want = (16.0 + std::f64::consts::PI * 2.0) * 1e6;
+        assert!((area(&pts) - want).abs() / want < 0.01, "{} {want}", area(&pts));
+        let top = pts.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max);
+        assert!((7980.0..=8000.0).contains(&top), "{top}");
+        assert_eq!(gap, 0.0);
+        assert!(!self_intersects(&pts));
+        // the arc of the last side of a closed polyline, from the last vertex to the first
+        let back = polyline(&[(2000.0, 6000.0, 0.0), (2000.0, 2000.0, 0.0), (6000.0, 2000.0, 0.0), (6000.0, 6000.0, 1.0)], true);
+        assert!((area(&outline(&back, 1.0).0) - want).abs() / want < 0.01);
+        // a half circle of 2 m in 16 pieces (the sagitta of a piece is 9.6 mm, of a half of it 38 mm)
+        let (arc, _) = outline(&polyline(&[(0.0, 0.0, 1.0), (4000.0, 0.0, 0.0)], false), 1.0);
+        assert_eq!(arc.len(), 2 + 15);
+        assert_eq!(arc.last(), Some(&[4000.0, 0.0]));
+        // an open polyline has no side after its last vertex: its bulge is nothing
+        assert_eq!(outline(&polyline(&[(0.0, 0.0, 0.0), (4000.0, 0.0, 1.0)], false), 1.0).0.len(), 2);
+        // a bulge that is not a number is no arc
+        assert_eq!(outline(&polyline(&[(0.0, 0.0, f64::NAN), (4000.0, 0.0, 0.0), (4000.0, 4000.0, 0.0)], true), 1.0).0.len(), 3);
+    }
+
+    /// PR 3.13 of Sikkatu: a TEXT keeps letters beyond its code page as `\U+XXXX`; an area under the name of a room is no
+    /// part of the name.
+    #[test]
+    fn captions_decode_escapes_and_drop_their_area_line() {
+        assert_eq!(caption_name(&label_plain("\\U+041A\\U+0443\\U+0445\\U+043D\\U+044F")), "Кухня");
+        assert_eq!(caption_name(&label_plain("{\\fArial|b0|i0;\\U+041A\\U+0443\\U+0445\\U+043D\\U+044F}")), "Кухня");
+        assert_eq!(kind_of_name(&caption_name(&label_plain("\\U+041A\\U+0443\\U+0445\\U+043D\\U+044F"))), Some("kitchen"));
+        for (text, name) in [
+            ("Спальня 1\\P14,2 м²", "Спальня 1"),
+            ("Спальня\\P14.2m2", "Спальня"),
+            ("Recámara\\P12,5 M2", "Recámara"),
+            ("Bedroom\\P12.5 sq.m", "Bedroom"),
+            ("Кладовая\\P4 кв.м.", "Кладовая"),
+            ("Спальня\\P2", "Спальня 2"),
+            ("12 m2", "12 m2"),
+            ("Холл  \\P  второго этажа", "Холл второго этажа"),
+        ] {
+            assert_eq!(caption_name(&label_plain(text)), name, "{text}");
+        }
+        let long = "Комната ".repeat(20);
+        assert_eq!(caption_name(&long).chars().count(), LABEL_MAX_CHARS);
+    }
+
+    /// The sketch of Sikkatu s07, drawn by hand: its kitchen has four points (the click 28 mm from the first went), the bay
+    /// of its living room is read in pieces of the arc (the same eleven points as Sikkatu reads).
+    #[test]
+    fn the_kitchen_of_s07_has_four_points_and_its_living_room_eleven() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sikkatu-s07.dxf");
+        let doc = acadrust::io::dxf::DxfReader::from_file(path).unwrap().read().unwrap();
+        let r = read_doc(&doc);
+        let n = |h: &str| r.rooms.iter().find(|c| c.h == h).map(|c| (c.pts.len(), c.gap)).unwrap();
+        assert_eq!(n("33"), (4, 0.0), "the kitchen");
+        assert_eq!(n("31"), (11, 0.0), "the living room with its bay");
     }
 }

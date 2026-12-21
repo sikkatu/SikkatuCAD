@@ -40,7 +40,7 @@
     <string name="sk_on_storey">этаж %1$d</string>
     <string name="sk_check_ok">Эскиз готов для Sikkatu: исправлять нечего.</string>
     <string name="sk_check_found">Исправить: %1$d</string>
-    <string name="sk_i_units">Участок слишком мал или велик для миллиметров: проверьте единицы чертежа</string>
+    <string name="sk_i_units">Размеры эскиза не сходятся с единицами чертежа: проверьте единицы</string>
     <string name="sk_i_open">Контур не замкнут: зазор %1$s мм</string>
     <string name="sk_i_cross">Стороны контура пересекаются</string>
     <string name="sk_i_outside">Помещение выходит за участок на %1$s м²</string>
@@ -52,6 +52,24 @@
     <string name="sk_i_no_stair">Нет лестницы на этаж %1$d</string>
     <string name="sk_i_no_plot">Участок не нарисован</string>
     <string name="sk_i_many_plots">Участков больше одного: Sikkatu возьмёт первый</string>
+    <!-- PR 3.13 of Sikkatu: the units that fit, rooms named in findings, objects not read, a sketch far from the origin -->
+    <string name="sk_i_units_suggest">Размеры эскиза не сходятся с единицами чертежа. Похоже, чертёж в единицах «%1$s»</string>
+    <string name="sk_unit_mm">миллиметры</string>
+    <string name="sk_unit_cm">сантиметры</string>
+    <string name="sk_unit_m">метры</string>
+    <string name="sk_unit_in">дюймы</string>
+    <string name="sk_unit_ft">футы</string>
+    <string name="sk_i_open_room">Контур помещения «%1$s» не замкнут: зазор %2$s мм</string>
+    <string name="sk_i_cross_room">Стороны контура помещения «%1$s» пересекаются</string>
+    <string name="sk_i_outside_room">Помещение «%1$s» выходит за участок на %2$s м²</string>
+    <string name="sk_i_overlap_rooms">Помещения «%1$s» и «%2$s» налезают друг на друга на %3$s м²</string>
+    <string name="sk_i_no_label_area">У помещения около %1$s м² нет названия внутри</string>
+    <string name="sk_i_many_labels_room">У помещения «%1$s» больше одного названия внутри</string>
+    <string name="sk_i_unused">На эскизе не прочитаны объекты слоёв SKT: %1$s</string>
+    <string name="sk_i_unused_item">%1$s на слое %2$s (%3$s)</string>
+    <string name="sk_i_unused_more">%1$s и ещё %2$d</string>
+    <string name="sk_i_unused_hint">Что где читается: контуры — замкнутые LWPOLYLINE; подпись — TEXT или MTEXT; вход — POINT или LINE; север, дверь, окно — LINE; этажи — суффикс -2…-9</string>
+    <string name="sk_i_origin">Эскиз нарисован далеко от начала чертежа (похоже на координаты UTM): программа читает его от угла участка, x %1$s м, y %2$s м. Исправлять ничего не нужно</string>
     <string name="tip_sk_plot">Нарисовать участок прямоугольником</string>
     <string name="tip_sk_plot_poly">Нарисовать участок по точкам</string>
     <string name="tip_sk_room">Нарисовать помещение прямоугольником по осям стен, затем выбрать название</string>

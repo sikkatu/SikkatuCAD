@@ -92,6 +92,24 @@ class HouseSketchTest {
     }
 
     /** 1.3.5 (Б3): the 15 kinds of Sikkatu, "other" being a name of the person's own. */
+    /** PR 3.13 of Sikkatu: the words of the new findings: five objects not read and the number of the rest, the corner. */
+    @Test
+    fun theNewFindingsOfTheSketchGiveTheirWords() {
+        val items = (0 until 8).joinToString(",") { """{"h":"${40 + it}","layer":"SKT_ROOM","type":"CIRCLE"}""" }
+        val (shown, more) = HouseSketch.unused(JSONObject("""{"items":[$items]}"""))
+        assertEquals(5, shown.size)
+        assertEquals(3, more)
+        assertEquals(HouseSketch.Unused("CIRCLE", "SKT_ROOM", "40"), shown[0])
+        assertEquals(Pair(emptyList<HouseSketch.Unused>(), 0), HouseSketch.unused(null))
+        val (two, none) = HouseSketch.unused(JSONObject("""{"items":[{"h":"47","layer":"SKT_ROOM","type":"CIRCLE"},{"h":"48","layer":"SKT_PLOT","type":"LINE"}]}"""))
+        assertEquals(listOf("47", "48"), two.map { it.handle })
+        assertEquals(0, none)
+        assertEquals(Pair(412345L, 6012345L), HouseSketch.originMetres(JSONObject("""{"origin_mm":[412345000,6012345000]}""")))
+        assertNull(HouseSketch.originMetres(JSONObject("{}")))
+        assertEquals(6, HouseSketch.suggestedUnits(JSONObject("""{"insunits":4,"suggest_insunits":6}""")))
+        assertNull(HouseSketch.suggestedUnits(JSONObject("""{"insunits":4}""")))
+    }
+
     @Test
     fun theKindsAreThoseOfSikkatu() {
         assertEquals(15, HouseSketch.KINDS.size + 1)
