@@ -445,6 +445,7 @@ and the saved file is the same as before it.
 | `set_layer_props` | `name`, `visible`?, `frozen`?, `locked`?, `aci`/`rgb`?, `linetype`?, `lineweight`? | changes a layer (no `target`); `linetype` follows the rule of `set_linetype` |
 | `delete_layer` | `name` | removes an **empty** layer (no `target`); layer `0` and a layer that still holds entities are refused |
 | `sketch_add` | `item` (`plot`, `room`, `door`, `window`, `stair`, `entry`, `north`) and its parameters | C25, no `target`: one part of the house sketch for Sikkatu in one step of the history (see *House sketch for Sikkatu*) |
+| `set_units` | `insunits` (the `$INSUNITS` code, 0..24: 4 mm, 5 cm, 6 m, 1 inch, 2 foot, 0 unitless ...) | no `target`: the units of the drawing in one step of the history; the numbers of the entities stay, what they mean changes. `info` has `old` and `new`. The units it already has are `bad_args`. A house sketch takes `data.suggest_insunits` of `sketch-units-suspect` here |
 | `make_block` | `name`, `handles:[...]`, `base`? `[x,y]`, `insert`? (default `true`) | turns entities into the block `name` (no `target`): they leave the drawing, `base` (default the lower left corner of their box) becomes the origin of the block, and one `INSERT` stands where they were (`insert: false` only defines the block). `created` lists the `INSERT`, `deleted` the entities. An existing name is `already_exists`; a name with `*` first or with one of `<>/\":;?*|=` and the comma is `bad_args` |
 
 **`add`** makes a new entity, in drawing units, in the XY plane. `type` and what `params` takes:
@@ -563,7 +564,8 @@ How the sketch is read (PR 3.13 of Sikkatu):
   (`data.side_mm`); the median of the long sides of the rooms (the upper one of an even count) is shorter than 1 m or
   longer than 40 m (`data.room_side_mm`: a sketch without its plot drawn in metres in a drawing of millimetres).
   `data.suggest_insunits` is the first of 4 (mm), 6 (m), 5 (cm), 1 (inch), 2 (foot), other than the units of the
-  drawing, in which the size fits; `data.insunits` those of the drawing.
+  drawing, in which the size fits; `data.insunits` those of the drawing. `edit` `set_units {insunits}` sets them in
+  one step of the history (the app offers it as a button of the check).
 * **Far from the origin.** When the objects of the known layers lie farther than 1 km from the origin of the drawing
   and spread over at most 10 km (UTM coordinates, metres from a far point), Sikkatu reads the sketch from the corner of
   the box of the plot (without a plot, of all the objects) floored to a whole metre: `data.origin_mm` `[x, y]`. The

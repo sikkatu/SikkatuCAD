@@ -439,3 +439,39 @@ fn findings_name_rooms_by_their_captions() {
     assert_eq!(open["data"]["gap_mm"], 4000.0);
     ok(json!({"op":"close","session":s}));
 }
+
+/// The units the check suggests, in one step of the history (`edit` `set_units`): s09, drawn in metres in a drawing of
+/// millimetres, reads as s01 without its plot once it is in metres; undo puts the millimetres back; a saved file keeps
+/// the metres. The units it already has, a code beyond DXF and no code are refused.
+#[test]
+fn the_units_the_check_suggests_are_set_in_one_step() {
+    let (_g, dir) = setup();
+    let s01 = open_sikkatu(&dir, "s01");
+    let rooms01 = areas(&ok(json!({"op":"sketch","session":s01})));
+    let s = open_sikkatu(&dir, "s09");
+    let found = ok(json!({"op":"sketch","session":s}));
+    let u = found["issues"][0]["data"]["suggest_insunits"].clone();
+    let e = ok(json!({"op":"edit","session":s,"action":"set_units","params":{"insunits": u}}));
+    assert_eq!((&e["old"], &e["new"]), (&json!(4), &json!(6)), "{e}");
+    let r = ok(json!({"op":"sketch","session":s}));
+    assert_eq!(codes(s), vec!["sketch-plot-missing"], "{r}");
+    assert_eq!(areas(&r), rooms01, "the rooms of s01");
+    // one step back: the millimetres and their finding again
+    ok(json!({"op":"undo","session":s}));
+    assert_eq!(codes(s), vec!["sketch-units-suspect"]);
+    ok(json!({"op":"redo","session":s}));
+    assert_eq!(codes(s), vec!["sketch-plot-missing"]);
+    // the saved file is in metres
+    let path = dir.join("s09-in-metres.dxf");
+    ok(json!({"op":"save_as_dxf","session":s,"path": path.to_str().unwrap(),"overwrite":true}));
+    let doc = DxfReader::from_file(&path).unwrap().read().unwrap();
+    assert_eq!(doc.header.insertion_units, 6);
+    // refused: the same units, a code beyond DXF, no code
+    for params in [json!({"insunits": 6}), json!({"insunits": 25}), json!({"insunits": -1}), json!({})] {
+        let v = ask(json!({"op":"edit","session":s,"action":"set_units","params":params}));
+        assert_eq!(v["error"]["code"], "bad_args", "{params} -> {v}");
+    }
+    for x in [s, s01] {
+        ok(json!({"op":"close","session":x}));
+    }
+}

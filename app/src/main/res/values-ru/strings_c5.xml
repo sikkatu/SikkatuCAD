@@ -70,6 +70,9 @@
     <string name="sk_i_unused_more">%1$s и ещё %2$d</string>
     <string name="sk_i_unused_hint">Что где читается: контуры — замкнутые LWPOLYLINE; подпись — TEXT или MTEXT; вход — POINT или LINE; север, дверь, окно — LINE; этажи — суффикс -2…-9</string>
     <string name="sk_i_origin">Эскиз нарисован далеко от начала чертежа (похоже на координаты UTM): программа читает его от угла участка, x %1$s м, y %2$s м. Исправлять ничего не нужно</string>
+    <!-- the units the check suggests, set with one tap (edit set_units) -->
+    <string name="sk_units_use">Единицы: %1$s</string>
+    <string name="sk_units_done">единицы чертежа — %1$s</string>
     <string name="tip_sk_plot">Нарисовать участок прямоугольником</string>
     <string name="tip_sk_plot_poly">Нарисовать участок по точкам</string>
     <string name="tip_sk_room">Нарисовать помещение прямоугольником по осям стен, затем выбрать название</string>

@@ -18,7 +18,6 @@
     <string name="panel_default">Panel</string>
     <string name="close_panel">Cerrar panel</string>
     <string name="chip_auto_dimension">Cota</string>
-    <string name="file_type_unknown">-</string>
     <string name="viewer_back">Atrás</string>
     <string name="open_3d">3D</string>
     <string name="viewer_loading">Construyendo el modelo 3D…</string>

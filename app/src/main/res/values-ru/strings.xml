@@ -19,7 +19,6 @@
     <string name="panel_default">Панель</string>
     <string name="close_panel">Закрыть панель</string>
     <string name="chip_auto_dimension">Размеры</string>
-    <string name="file_type_unknown">-</string>
     <!-- Phase 4B: 3D viewer -->
     <string name="viewer_back">Назад</string>
     <string name="open_3d">3D</string>

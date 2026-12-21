@@ -581,8 +581,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             is ParsedCadFile.Dxf -> {
                 if (parsed.document.entities.isEmpty() && ownDrawingFile() == null) {
                     binding.statusText.text = getString(R.string.s0071, 0)
-                    binding.fileTypeChip.text = "DXF"
-                    binding.metaChip.text = null
+                    binding.fileTypeChip.chip("DXF")
+                    binding.metaChip.chip(null)
                     renderMessageCard(
                         title = getString(R.string.s0067),
                         body = getString(R.string.s0503),
@@ -592,9 +592,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                     return
                 }
                 binding.statusText.text = getString(R.string.s0071, parsed.document.entities.size)
-                binding.fileTypeChip.text = "DXF"
-                binding.metaChip.text = parsed.document.units?.let { getString(R.string.s0072, parsed.document.layers.size, it) }
-                    ?: getString(R.string.s0073, parsed.document.layers.size)
+                binding.fileTypeChip.chip("DXF")
+                showFileMeta()
                 binding.emptyPanel.visibility = View.GONE
                 binding.infoScrollView.visibility = View.GONE
                 binding.dxfCanvasView.visibility = View.VISIBLE
@@ -610,8 +609,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 if (doc != null) {
                     // DWG was converted to DXF via the Rust bridge - render the full drawing.
                     binding.statusText.text = getString(R.string.s0071, doc.entities.size)
-                    binding.fileTypeChip.text = "DWG"
-                    binding.metaChip.text = parsed.preview.readableVersion
+                    binding.fileTypeChip.chip("DWG")
+                    binding.metaChip.chip(parsed.preview.readableVersion)
                     binding.emptyPanel.visibility = View.GONE
                     binding.infoScrollView.visibility = View.GONE
                     binding.dxfCanvasView.visibility = View.VISIBLE
@@ -623,8 +622,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 } else {
                     currentPreviewDocument = null
                     binding.statusText.text = getString(R.string.s0079, parsed.preview.readableVersion)
-                    binding.fileTypeChip.text = "DWG"
-                    binding.metaChip.text = parsed.preview.readableVersion
+                    binding.fileTypeChip.chip("DWG")
+                    binding.metaChip.chip(parsed.preview.readableVersion)
                     renderMessageCard(
                         title = getString(R.string.s0080),
                         body = getString(R.string.s0081, parsed.preview.versionCode, parsed.preview.readableVersion, parsed.preview.note)
@@ -855,8 +854,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         binding.emptyPanel.visibility = View.VISIBLE
         binding.sidePanel.visibility = View.GONE
         updateBottomNavState(null)
-        binding.fileTypeChip.text = "-"
-        binding.metaChip.text = "-"
+        // no file: the chips of its type and its facts are not there at all (they showed "-" next to "Scale")
+        binding.fileTypeChip.chip(null)
+        binding.metaChip.chip(null)
         updateChips()
         // Button to return to the last drawing
         val reopen = lastOpenedUri
@@ -1981,12 +1981,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     /**
      * One edit: [block] asks the session, then the scene is read again and shown. [label] is what the status line
      * says. After it the created object (or the same object, if it still exists) is shown; with [reselect] false the
-     * tools panel comes back instead.
+     * tools panel comes back instead. [onDone] runs after a successful edit.
      */
     private fun runEdit(
         label: String,
         reselect: Boolean = true,
         syncLayers: Boolean = false,
+        onDone: (() -> Unit)? = null,
         block: (DrawingEditor) -> Result<JSONObject>
     ) {
         val ed = editor ?: run {
@@ -2005,6 +2006,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                     binding.statusText.text = getString(R.string.ed_done, label)
                     autosaveOwnDrawing(ed)
                     afterEdit(reply, reselect)
+                    onDone?.invoke()
                 }.onFailure {
                     binding.statusText.text = DrawingEditor.message(it)
                 }
@@ -2831,6 +2833,18 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
     )
 
+    /**
+     * The units the sizes of the sketch fit ([code], `$INSUNITS`), as Sikkatu suggests them: one step of the history
+     * (`set_units`); the numbers of the drawing stay, the chip of the file shows the new units, and the sketch is
+     * checked again.
+     */
+    private fun setSketchUnits(code: Int) {
+        runEdit(getString(R.string.sk_units_done, sketchUnitsName(code)), reselect = false, onDone = {
+            showFileMeta()
+            checkSketch()
+        }) { it.setUnits(code) }
+    }
+
     /** The name of the units of a `$INSUNITS` code Sikkatu suggests for a sketch. */
     private fun sketchUnitsName(code: Int): String = getString(
         when (code) {
@@ -2901,7 +2915,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                         return@onSuccess
                     }
                     val lines = info.issues.map { (if (it.error) "⛔ " else "⚠ ") + issueText(it) }
-                    AlertDialog.Builder(this)
+                    val dialog = AlertDialog.Builder(this)
                         .setTitle(getString(R.string.sk_check_found, info.issues.size))
                         .setAdapter(CadUi.dialogItems(this, lines)) { _, k ->
                             val issue = info.issues[k]
@@ -2914,7 +2928,11 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                             showCadEditPanel()
                         }
                         .setNegativeButton(getString(R.string.s0134), null)
-                        .show()
+                    // the units the sizes fit (Sikkatu PR 3.13): one tap sets them, then the sketch is checked again
+                    HouseSketch.suggestedUnits(info.issues.firstOrNull { it.code == "sketch-units-suspect" }?.data)?.let { u ->
+                        dialog.setPositiveButton(getString(R.string.sk_units_use, sketchUnitsName(u))) { _, _ -> setSketchUnits(u) }
+                    }
+                    dialog.show()
                 }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
             }
         }
@@ -3706,17 +3724,25 @@ currentUri?.let { binding.sideContent.addView(infoLine("URI", it.toString())) }
         get() = (this * resources.displayMetrics.density).toInt()
 
     override fun onMeasureUpdated(text: String?) {
-        if (text != null) {
-            binding.metaChip.text = text
-        } else {
-            val parsed = currentParsed
-            binding.metaChip.text = when (parsed) {
+        if (text != null) binding.metaChip.chip(text) else showFileMeta()
+    }
+
+    /** A chip after "Scale": its text, or no chip at all when there is none. */
+    private fun TextView.chip(value: CharSequence?) {
+        text = value
+        visibility = if (value.isNullOrBlank()) View.GONE else View.VISIBLE
+    }
+
+    /** The chip of the file's facts: its layers and units (DXF) or its version (DWG); nothing without a file. */
+    private fun showFileMeta() {
+        binding.metaChip.chip(
+            when (val parsed = currentParsed) {
                 is ParsedCadFile.Dxf -> parsed.document.units?.let { getString(R.string.s0072, parsed.document.layers.size, it) }
                     ?: getString(R.string.s0073, parsed.document.layers.size)
                 is ParsedCadFile.Dwg -> parsed.preview.readableVersion
-                null -> "-"
+                null -> null
             }
-        }
+        )
     }
 
     /** A tap on the canvas: the core says what is under it (stage С7), the canvas outlines it and the panel shows it. */
