@@ -19,6 +19,7 @@
 | [build-apk/tz3-rest](build-apk/tz3-rest/SUMMARY.md) | Build APK | success | `049b131` | 2026-12-12T22:38:11Z |
 | [build-apk/tz4-ci-evidence-pins](build-apk/tz4-ci-evidence-pins/SUMMARY.md) | Build APK | success | `e0f5a7c` | 2026-12-12T09:39:55Z |
 | [build-apk/tz5-c22-c31](build-apk/tz5-c22-c31/SUMMARY.md) | Build APK | success | `ad3098b` | 2026-12-15T22:36:06Z |
+| [build-apk/units-button](build-apk/units-button/SUMMARY.md) | Build APK | success | `d6b8f0b` | 2026-12-21T14:01:20Z |
 | [cadtool/main](cadtool/main/SUMMARY.md) | cadtool | success | `7a482d5` | 2026-12-21T13:11:36Z |
 | [cadtool/pr-35](cadtool/pr-35/SUMMARY.md) | cadtool | success | `e0f5a7c` | 2026-12-12T09:13:00Z |
 | [cadtool/pr-36](cadtool/pr-36/SUMMARY.md) | cadtool | success | `aadd979` | 2026-12-12T10:52:07Z |
