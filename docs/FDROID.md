@@ -14,7 +14,7 @@ Everything it needs is in this repository; the build recipe for the F-Droid data
 | Rust | exactly the version in `rust-bridge/rust-toolchain.toml` (now 1.99.0; `openbim-ifc` needs >= 1.99) |
 | cargo-ndk | 4.1.2, installed from source with `--locked` |
 | NDK | r28c (`28.2.13676358`) |
-| Native ABI | `arm64-v8a` only (the only ABI that is tested) |
+| Native ABI | `arm64-v8a` only |
 | Permissions | `INTERNET` (the optional local API listens on `127.0.0.1`), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS`, `WAKE_LOCK`; no outgoing connections |
 | Network libraries, trackers, ads | none |
 
@@ -37,6 +37,22 @@ Run the two scripts locally (no Android SDK needed):
 ```bash
 python3 tools/check_fdroid_metadata.py --release
 python3 tools/check_licenses.py          # needs cargo and the pinned toolchain
+```
+
+## Testing on 32-bit ARM devices
+
+In **Actions → Build APK → Run workflow**, select **Include the 32-bit ARM library alongside arm64-v8a**.
+The debug APK includes both ABIs. CI checks the JNI exports and the packaged library for each ABI.
+Push builds and the F-Droid release recipe remain ARM64-only.
+
+For a local ARMv7 build, start in a clean checkout with the tools listed above:
+
+```bash
+cd rust-bridge
+rustup target add armv7-linux-androideabi
+cargo ndk -t armeabi-v7a -p 24 -o ../app/src/main/jniLibs build --release --locked
+cd ..
+./gradlew :app:assembleDebug
 ```
 
 ## Metadata
