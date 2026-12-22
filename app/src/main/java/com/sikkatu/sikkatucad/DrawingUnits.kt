@@ -3,6 +3,7 @@
 package com.sikkatu.sikkatucad
 
 import androidx.annotation.StringRes
+import kotlin.math.abs
 
 /** Turns a string id and its arguments into text: `getString` on a screen, any stand-in in a JVM test. */
 typealias Say = (Int, Array<Any>) -> String
@@ -35,6 +36,12 @@ object DrawingUnits {
 
     /** A number without the zeros at the end of its fraction. */
     fun number(v: Double, decimals: Int = 3): String = AppLanguage.formatNumber(v, decimals, minDecimals = 0)
+
+    /**
+     * A size written along a line of a drawing in [units], without their sign: whole millimetres from a hundred up, for
+     * nobody builds a wall to a tenth of one, and what a drawing in metres or without a unit needs to be as exact.
+     */
+    fun along(v: Double, units: String?): String = number(v, if (units != "Millimeters") 3 else if (abs(v) >= 100.0) 0 else 2)
 
     /** `20,000 mm`; the bare number when the drawing names no unit. */
     fun length(v: Double, units: String?, say: Say): String = withSign(number(v), sign(units), say)

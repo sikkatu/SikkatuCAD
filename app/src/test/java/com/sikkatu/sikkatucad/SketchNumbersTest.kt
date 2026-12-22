@@ -41,36 +41,58 @@ class SketchNumbersTest {
     fun nothingIsWrittenOverAnythingElseAtAnyZoom() {
         for (k in listOf(0.01, 0.02, 0.03, 0.04, 0.05, 0.08, 0.12, 0.2, 0.4)) {
             val (all, screen) = marks(k, picked = "2")
-            val boxes = all.map { MarkBox.of(it, screen) }
-            // the names of the rooms are in the drawing itself
-            val names = rooms.filter { it.label!!.box.height * k >= SketchNumbers.READABLE }.map { r ->
-                val (x0, y1) = screen.at(Point2(r.label!!.box.minX, r.label!!.box.minY))
-                val (x1, y0) = screen.at(Point2(r.label!!.box.maxX, r.label!!.box.maxY))
-                MarkBox(x0, y0, x1, y1)
-            }
-            for (i in boxes.indices) {
-                for (j in 0 until i) assertFalse("at $k: ${all[i].text} over ${all[j].text}", boxes[i].meets(boxes[j]))
-                assertTrue("at $k: ${all[i].text} over a name", names.none { it.meets(boxes[i]) })
+            val said = all.filter { it.text.isNotEmpty() }
+            val boxes = said.map { MarkBox.of(it, screen) }
+            for (i in boxes.indices) for (j in 0 until i) assertFalse("at $k: ${said[i].text} over ${said[j].text}", boxes[i].meets(boxes[j]))
+        }
+    }
+
+    /** The room [r] on the screen. */
+    private fun walls(r: SketchNumbers.Room, screen: SheetScreen): MarkBox {
+        val (x0, y1) = screen.at(r.pts[0])
+        val (x1, y0) = screen.at(r.pts[2])
+        return MarkBox(x0, y0, x1, y1)
+    }
+
+    @Test
+    fun aNameStaysInsideOfItsRoomAtAnyZoom() {
+        // the name begins at the left third of the room and runs over the wall into the next one
+        val guest = room("8", "Guest bedroom", 0.0, 0.0, 3600.0, 4000.0).let { it.copy(label = SketchNumbers.Label("L8", RectBounds(1100.0, 1900.0, 3900.0, 2150.0))) }
+        for (k in listOf(0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0)) {
+            val screen = screen(k, 1280, 800)
+            val all = SketchNumbers(listOf(guest), null).on(screen)
+            assertEquals("at $k the name of the drawing gives way", listOf("L8"), all.mapNotNull { it.instead })
+            val room = walls(guest, screen)
+            for (m in all.filter { it.text.isNotEmpty() }) {
+                val b = MarkBox.of(m, screen)
+                assertTrue("at $k: ${m.text}", b.left >= room.left && b.right <= room.right && b.top >= room.top && b.bottom <= room.bottom)
             }
         }
     }
 
     @Test
-    fun theAreaStandsUnderANameThatCanBeRead() {
-        val (all, screen) = marks(0.08)
-        val area = all.single { it.text == "20.0 m²" }
-        val name = rooms[1].label!!.box
-        assertEquals(screen.at(Point2(8000.0, 0.0)).first, area.x, 0.5f)
-        assertEquals("the name itself is seen", null, area.instead)
-        assertTrue("under it", MarkBox.of(area, screen).top >= screen.at(Point2(0.0, name.minY)).second)
+    fun aNameIsReadWithTheAreaAtAnyZoom() {
+        for (k in listOf(0.03, 0.08, 0.3)) {
+            val (all, _) = marks(k)
+            val kitchen = all.singleOrNull { it.text == "Kitchen\n20.0 m²" }
+            assertEquals("at $k the one in the drawing is not drawn: ${all.map { it.text }}", "L2", kitchen?.instead)
+            assertTrue("letters that can be read and cover no room: ${kitchen?.size}", kitchen!!.size in 9f..15f)
+        }
     }
 
     @Test
-    fun aNameTooSmallToReadIsWrittenWithTheArea() {
-        val (all, _) = marks(0.03)
-        val kitchen = all.singleOrNull { it.text == "Kitchen\n20.0 m²" }
-        assertEquals("and the small one under it is not drawn: ${all.map { it.text }}", "L2", kitchen?.instead)
-        assertTrue("no letters smaller than can be read", all.all { it.size >= 9f })
+    fun aTinyNameThatFitsItsRoomIsLeftInTheDrawing() {
+        val k = 0.008
+        val (all, _) = marks(k)
+        assertTrue("the bathroom is 16 px wide, its name is inside of it", all.none { it.instead == "L3" })
+    }
+
+    @Test
+    fun theSidesAreNotSaidTwiceWhenTheSizesAreOn() {
+        val screen = screen(0.08, 1280, 800, Point2(-4000.0, -4000.0), sized = true)
+        val all = SketchNumbers(rooms, plot, picked = "2").on(screen)
+        assertTrue("the areas are there", all.any { it.tone == SheetMark.Tone.AREA })
+        assertTrue("the sides are the sizes' to say", all.none { it.tone == SheetMark.Tone.SIDE })
     }
 
     @Test
@@ -102,7 +124,7 @@ class SketchNumbersTest {
         val screen = screen(0.1, 1000, 800)
         val area = SketchNumbers(listOf(loose), null).on(screen).first { it.tone == SheetMark.Tone.AREA }
         val wide = screen.measure("Kitchen", DrawingText.textSize(25.0, DrawingText.DEFAULT_CAP_RATIO))
-        assertEquals("under the middle of the name", screen.at(Point2(2000.0, 0.0)).first + wide / 2, area.x, 0.5f)
+        assertEquals("at the middle of the name", screen.at(Point2(2000.0, 0.0)).first + wide / 2, area.x, 0.5f)
     }
 
     @Test
@@ -126,10 +148,11 @@ class SketchNumbersTest {
 
     companion object {
         /** A sheet with [origin] in its lower left corner; a letter is 0.6 of its height wide. */
-        fun screen(pxPerUnit: Double, width: Int, height: Int, origin: Point2 = Point2(0.0, 0.0)) = SheetScreen(
+        fun screen(pxPerUnit: Double, width: Int, height: Int, origin: Point2 = Point2(0.0, 0.0), sized: Boolean = false) = SheetScreen(
             width, height, pxPerUnit, 1f,
             at = { p -> Pair(((p.x - origin.x) * pxPerUnit).toFloat(), (height - (p.y - origin.y) * pxPerUnit).toFloat()) },
             measure = { text, size -> text.length * size * 0.6f },
+            sized = sized,
         )
     }
 }

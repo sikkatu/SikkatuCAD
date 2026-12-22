@@ -295,6 +295,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         updateBottomNavState(binding.actionFile)
         onBackPressedDispatcher.addCallback(this) {
             when {
+                underlay.putBack != null -> underlay.putBack?.invoke()
                 binding.dxfCanvasView.isMoving -> endFingerMove()
                 placeAsked != null -> noPlace()
                 drawing != null -> onDrawCancel()
@@ -1924,6 +1925,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         })
         binding.sideContent.newGroup()
         binding.sideContent.addView(primaryActionRow(R.string.s0198) { showCadEditPanel() })
+        if (underlay.isThere) binding.sideContent.addView(actionRow(R.string.ul_title) { underlay.open() })
     }
 
     /** Turn the measuring tool [mode] on, or off when it is the one that is on already. */

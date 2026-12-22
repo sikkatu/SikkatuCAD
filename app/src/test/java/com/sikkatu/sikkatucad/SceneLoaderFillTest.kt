@@ -58,4 +58,14 @@ class SceneLoaderFillTest {
         )
         assertEquals(mapOf("IMAGE" to 3, "XREF" to 1), doc.notShown())
     }
+
+    @Test
+    fun anArcTakesWhatIsDrawnOfItAndNotItsWholeCircle() {
+        fun box(from: Double, to: Double) = RectBounds.fromEntities(listOf(DxfArc(Point2(180.0, 100.0), 30.0, from, to, "0")))
+            .let { b -> listOf(b.minX, b.minY, b.maxX, b.maxY).map { Math.round(it * 10) / 10.0 } }
+        assertEquals("the corner of a plate", listOf(150.0, 70.0, 180.0, 100.0), box(180.0, 270.0))
+        assertEquals("over the top", listOf(154.0, 115.0, 206.0, 130.0), box(30.0, 150.0))
+        assertEquals("through zero", listOf(201.2, 78.8, 210.0, 121.2), box(315.0, 45.0))
+        assertEquals("a whole one", listOf(150.0, 70.0, 210.0, 130.0), box(0.0, 360.0))
+    }
 }

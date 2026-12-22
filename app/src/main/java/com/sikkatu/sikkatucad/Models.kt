@@ -3,6 +3,9 @@
 
 package com.sikkatu.sikkatucad
 
+import kotlin.math.cos
+import kotlin.math.sin
+
 data class Point2(
     val x: Double,
     val y: Double
@@ -186,10 +189,13 @@ data class RectBounds(
                     }
 
                     is DxfArc -> {
-                        xs += entity.center.x - entity.radius
-                        xs += entity.center.x + entity.radius
-                        ys += entity.center.y - entity.radius
-                        ys += entity.center.y + entity.radius
+                        // its ends, and the four outermost points of its circle that it goes through
+                        val sweep = (entity.endAngle - entity.startAngle).let { if (it <= 0.0) it + 360.0 else it }
+                        val within = (0..3).map { it * 90.0 }.filter { (it - entity.startAngle).mod(360.0) <= sweep }
+                        for (deg in within + entity.startAngle + entity.endAngle) {
+                            xs += entity.center.x + entity.radius * cos(Math.toRadians(deg))
+                            ys += entity.center.y + entity.radius * sin(Math.toRadians(deg))
+                        }
                     }
 
                     is DxfText -> {

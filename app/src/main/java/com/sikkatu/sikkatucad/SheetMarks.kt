@@ -14,12 +14,20 @@ interface SheetMarks {
 
 /**
  * One of them: [text] (rows parted by a line break) with its middle at ([x], [y]), pixels. [instead]: the handle of a text
- * of the drawing that is too small to read here and gives its place to this one.
+ * of the drawing that gives its place to this one. Without words of its own it only takes that text off the sheet.
  */
 data class SheetMark(val x: Float, val y: Float, val text: String, val size: Float, val tone: Tone, val angle: Float = 0f, val instead: String? = null) {
-    enum class Tone { AREA, SIDE, ANSWER, PLACE }
+    enum class Tone { AREA, SIDE, SIZE, ANSWER, PLACE }
 
     val rows: List<String> get() = text.split('\n')
+
+    companion object {
+        /** The angle of words along a line that goes by ([dx], [dy]) pixels: read from left to right, a steep one from the bottom up. */
+        fun angle(dx: Float, dy: Float): Float {
+            val a = Math.toDegrees(Math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+            return if (a > 89f) a - 180f else if (a < -91f) a + 180f else a
+        }
+    }
 }
 
 /** The sheet on the screen: [at] says where a point of the drawing is, [measure] how wide a text of a size is, pixels. */
@@ -30,6 +38,8 @@ class SheetScreen(
     val dp: Float,
     val at: (Point2) -> Pair<Float, Float>,
     val measure: (String, Float) -> Float,
+    /** The sizes are written along the lines of the drawing ([SheetSizes]): nobody else has to say them. */
+    val sized: Boolean = false,
 ) {
     /** How wide, pixels, a row of the drawing itself is seen; [width] is what the core laid it out with, when it did. */
     fun rowWidth(text: String, height: Double, width: Double?): Float =

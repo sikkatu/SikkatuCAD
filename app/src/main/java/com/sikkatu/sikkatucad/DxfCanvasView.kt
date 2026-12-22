@@ -102,15 +102,8 @@ class DxfCanvasView @JvmOverloads constructor(
         strokeWidth = 3f
         style = Paint.Style.STROKE
     }
-    private val dimensionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#ffcf5a")
-        strokeWidth = 2.6f
-        style = Paint.Style.STROKE
-        pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
-    }
-    private val dimensionSolidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#ffcf5a")
-        strokeWidth = 3f
+    private val sizePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = SIZE_COLOR
         style = Paint.Style.STROKE
     }
     private val dimensionTextBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -181,6 +174,7 @@ class DxfCanvasView @JvmOverloads constructor(
     fun setDocument(document: DxfDocument, keepView: Boolean = false) {
         val kept = if (keepView) this.document?.let { frame ?: activeBounds(it) } else null
         this.document = document
+        sizes = null
         hiddenLayers = emptySet()
         selected = null
         clearMeasurement()
@@ -196,6 +190,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     fun setHiddenLayers(hiddenLayers: Set<String>) {
         this.hiddenLayers = hiddenLayers
+        sizes = null
         invalidate()
     }
 
@@ -240,7 +235,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     fun autoDimensionSummary(): String? {
         val doc = document ?: return null
-        val bounds = activeBounds(doc)
+        val bounds = extent(doc)
         return context.getString(R.string.s0008, length(bounds.width), length(bounds.height))
     }
 
@@ -316,6 +311,7 @@ class DxfCanvasView @JvmOverloads constructor(
     /** H3: switch between the robust viewport and the full extents; resets zoom/pan. */
     fun setFitAll(all: Boolean) {
         fitAll = all
+        sizes = null
         resetViewport()
         invalidate()
     }
@@ -345,6 +341,7 @@ class DxfCanvasView @JvmOverloads constructor(
         resetViewport()
         frame = view.frame
         fitAll = view.fitAll
+        sizes = null
         view.place?.let { goTo(it) }
         invalidate()
     }
@@ -437,7 +434,7 @@ class DxfCanvasView @JvmOverloads constructor(
         drawSelectionOverlay(canvas, viewBounds, baseScale)
         drawMarks(canvas, written, screen)
         drawSnapOverlay(canvas, viewBounds, baseScale)
-        drawDimensionOverlay(canvas, viewBounds, baseScale)
+        if (autoDimensionEnabled) drawSizes(canvas, doc, written, { shown(it) && !faint(it) }, screen)
         drawMeasureOverlay(canvas, viewBounds, baseScale)
         drawToolOverlay(canvas, viewBounds, baseScale)
         drawMoveGhost(canvas, viewBounds, baseScale)
@@ -551,6 +548,7 @@ class DxfCanvasView @JvmOverloads constructor(
     var emphasis: Emphasis? = null
         set(value) {
             field = value
+            sizes = null
             invalidate()
         }
 
@@ -558,6 +556,7 @@ class DxfCanvasView @JvmOverloads constructor(
     var faintLayer: ((String?) -> Boolean)? = null
         set(value) {
             field = value
+            sizes = null
             invalidate()
         }
 
@@ -611,6 +610,7 @@ class DxfCanvasView @JvmOverloads constructor(
     private fun colorOf(tone: SheetMark.Tone): Int = when (tone) {
         SheetMark.Tone.AREA -> Color.parseColor("#ffd54f")
         SheetMark.Tone.SIDE -> Color.parseColor("#cfe8ff")
+        SheetMark.Tone.SIZE -> SIZE_COLOR
         SheetMark.Tone.ANSWER -> Color.parseColor("#8ef0b0")
         SheetMark.Tone.PLACE -> Color.parseColor("#ffab91")
     }
@@ -619,10 +619,12 @@ class DxfCanvasView @JvmOverloads constructor(
         width, height, baseScale * zoom, resources.displayMetrics.density,
         at = { mapPoint(it, bounds, baseScale) },
         measure = { text, size -> markPaint.textSize = size; markPaint.measureText(text) },
+        sized = autoDimensionEnabled,
     )
 
     private fun drawMarks(canvas: Canvas, all: List<SheetMark>, screen: SheetScreen) {
         for (m in all) {
+            if (m.text.isEmpty()) continue
             val box = MarkBox.of(m.copy(angle = 0f), screen)
             val turned = maxOf(box.right - box.left, box.bottom - box.top)
             if (m.x < -turned || m.y < -turned || m.x > width + turned || m.y > height + turned) continue
@@ -1662,184 +1664,70 @@ class DxfCanvasView @JvmOverloads constructor(
         }
     }
 
-    private fun drawDimensionOverlay(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
-        if (autoDimensionEnabled) {
-            drawOverallBoundsDimension(canvas, bounds, baseScale)
-            drawDetailedAutoDimensions(canvas, bounds, baseScale)
+    /** The sides and the rounds that are measured, listed once; null: what they come from has changed. */
+    private var sizes: SheetSizes? = null
+
+    /**
+     * What the drawing takes: its objects as they are now, whatever part of them the screen shows and whatever the header
+     * of the file said when it was read. Stray objects far away count when the whole is looked at.
+     */
+    private fun extent(doc: DxfDocument): RectBounds = doc.viewBoundsOverride?.takeIf { !fitAll } ?: doc.entityBounds
+
+    private fun sizesOf(doc: DxfDocument): SheetSizes = sizes ?: run {
+        val b = extent(doc)
+        val marks = emphasis
+        val sketch = HouseSketch.isSketch(doc.entityCountByLayer.keys)
+        val measured = doc.entities.filter {
+            !isLayerHidden(it.layer) && faintLayer?.invoke(it.layer) != true && (marks == null || marks.has(it)) && (!sketch || HouseSketch.isMeasured(it.layer))
         }
-    }
-
-    private fun drawOverallBoundsDimension(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
-        val widthValue = bounds.width
-        val heightValue = bounds.height
-        if (!widthValue.isFinite() || !heightValue.isFinite()) return
-
-        val bottomLeft = mapPoint(Point2(bounds.minX, bounds.minY), bounds, baseScale)
-        val bottomRight = mapPoint(Point2(bounds.maxX, bounds.minY), bounds, baseScale)
-        val topLeft = mapPoint(Point2(bounds.minX, bounds.maxY), bounds, baseScale)
-        val topRight = mapPoint(Point2(bounds.maxX, bounds.maxY), bounds, baseScale)
-
-        val horizontalOffset = 36f
-        val verticalOffset = 42f
-        val tick = 14f
-        val labelPaddingX = 12f
-        val labelPaddingY = 7f
-        val screenLeft = minOf(bottomLeft.first, topLeft.first)
-        val screenRight = maxOf(bottomRight.first, topRight.first)
-        val screenTop = minOf(topLeft.second, topRight.second)
-        val screenBottom = maxOf(bottomLeft.second, bottomRight.second)
-        val hY = (screenBottom + horizontalOffset).coerceAtMost(height - 16f)
-        val vX = (screenRight + verticalOffset).coerceAtMost(width - 16f)
-
-        canvas.drawLine(bottomLeft.first, bottomLeft.second, bottomLeft.first, hY, dimensionPaint)
-        canvas.drawLine(bottomRight.first, bottomRight.second, bottomRight.first, hY, dimensionPaint)
-        canvas.drawLine(bottomLeft.first, hY, bottomRight.first, hY, dimensionSolidPaint)
-        canvas.drawLine(bottomLeft.first, hY - tick, bottomLeft.first, hY + tick, dimensionSolidPaint)
-        canvas.drawLine(bottomRight.first, hY - tick, bottomRight.first, hY + tick, dimensionSolidPaint)
-        drawDimensionLabel(canvas, context.getString(R.string.s0011, length(widthValue)), (screenLeft + screenRight) / 2f, hY - 10f, labelPaddingX, labelPaddingY)
-
-        canvas.drawLine(topRight.first, topRight.second, vX, topRight.second, dimensionPaint)
-        canvas.drawLine(bottomRight.first, bottomRight.second, vX, bottomRight.second, dimensionPaint)
-        canvas.drawLine(vX, screenTop, vX, screenBottom, dimensionSolidPaint)
-        canvas.drawLine(vX - tick, screenTop, vX + tick, screenTop, dimensionSolidPaint)
-        canvas.drawLine(vX - tick, screenBottom, vX + tick, screenBottom, dimensionSolidPaint)
-        drawDimensionLabel(canvas, context.getString(R.string.s0012, length(heightValue)), vX - 10f, (screenTop + screenBottom) / 2f, labelPaddingX, labelPaddingY, alignRight = true)
-    }
-
-    private fun drawDetailedAutoDimensions(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
-        val doc = document ?: return
-        var drawnCount = 0
-        val maxAutoLabels = 90
-        doc.entities.forEach { entity ->
-            if (drawnCount >= maxAutoLabels) return@forEach
-            if (entity.layer != null && hiddenLayers.contains(entity.layer)) return@forEach
-            if (!isSelectableLayer(entity.layer)) return@forEach
-            when (entity) {
-                is DxfLine -> {
-                    val len = distance(entity.start, entity.end)
-                    if (len > 0.0001) {
-                        drawLineDimension(canvas, bounds, baseScale, entity.start, entity.end, formatDimensionValue(len), 22f)
-                        drawnCount++
-                    }
-                }
-                is DxfPolyline -> {
-                    for (index in 0 until entity.points.lastIndex) {
-                        if (drawnCount >= maxAutoLabels) break
-                        val start = entity.points[index]
-                        val end = entity.points[index + 1]
-                        val len = distance(start, end)
-                        if (len > 0.0001) {
-                            drawLineDimension(canvas, bounds, baseScale, start, end, formatDimensionValue(len), 18f)
-                            drawnCount++
-                        }
-                    }
-                    if (entity.closed && entity.points.size > 2 && drawnCount < maxAutoLabels) {
-                        val start = entity.points.last()
-                        val end = entity.points.first()
-                        val len = distance(start, end)
-                        if (len > 0.0001) {
-                            drawLineDimension(canvas, bounds, baseScale, start, end, formatDimensionValue(len), 18f)
-                            drawnCount++
-                        }
-                    }
-                }
-                is DxfArc -> {
-                    val sweep = normalizeSweep(entity.startAngle, entity.endAngle)
-                    val arcLength = entity.radius * Math.toRadians(sweep)
-                    val label = context.getString(R.string.s0013, formatDimensionValue(entity.radius), formatDimensionValue(arcLength))
-                    drawRadialDimension(canvas, bounds, baseScale, entity.center, entity.radius, entity.startAngle + sweep / 2.0, label, 28f)
-                    drawnCount++
-                }
-                is DxfCircle -> {
-                    drawRadialDimension(canvas, bounds, baseScale, entity.center, entity.radius, 45.0, "Φ ${formatDimensionValue(entity.radius * 2.0)}", 28f)
-                    drawnCount++
-                }
-                else -> Unit
+        val number = { v: Double -> DrawingUnits.along(v, doc.units) }
+        val whole = if (doc.entities.isEmpty()) emptyList()
+        else SheetSizes.wholeOf(b, context.getString(R.string.s0011, length(b.width)), context.getString(R.string.s0012, length(b.height)))
+        val rounds = measured.mapNotNull {
+            when (it) {
+                is DxfArc -> SheetSizes.Round(it.center, it.radius, it.startAngle, normalizeSweep(it.startAngle, it.endAngle))
+                is DxfCircle -> SheetSizes.Round(it.center, it.radius, 0.0, 360.0)
+                else -> null
             }
         }
+        SheetSizes(SheetSizes.sidesOf(measured, Point2((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2)), rounds, whole, number) { r ->
+            if (r.sweep >= 359.9) "\u2300 ${number(r.radius * 2)}"
+            else context.getString(R.string.s0013, number(r.radius), number(r.radius * Math.toRadians(r.sweep)))
+        }.also { sizes = it }
     }
 
-
-    private fun drawLineDimension(
-        canvas: Canvas,
-        bounds: RectBounds,
-        baseScale: Double,
-        start: Point2,
-        end: Point2,
-        label: String,
-        offset: Float
-    ) {
-        val a = mapPoint(start, bounds, baseScale)
-        val b = mapPoint(end, bounds, baseScale)
-        val dx = b.first - a.first
-        val dy = b.second - a.second
-        val screenLength = sqrt((dx * dx + dy * dy).toDouble()).toFloat()
-        if (screenLength <= 1f) return
-        val nx = -dy / screenLength
-        val ny = dx / screenLength
-        val ax = a.first + nx * offset
-        val ay = a.second + ny * offset
-        val bx = b.first + nx * offset
-        val by = b.second + ny * offset
-        val tick = 10f
-        canvas.drawLine(a.first, a.second, ax, ay, dimensionPaint)
-        canvas.drawLine(b.first, b.second, bx, by, dimensionPaint)
-        canvas.drawLine(ax, ay, bx, by, dimensionSolidPaint)
-        canvas.drawLine(ax - nx * tick, ay - ny * tick, ax + nx * tick, ay + ny * tick, dimensionSolidPaint)
-        canvas.drawLine(bx - nx * tick, by - ny * tick, bx + nx * tick, by + ny * tick, dimensionSolidPaint)
-        drawDimensionLabel(canvas, label, (ax + bx) / 2f, (ay + by) / 2f - 8f, 10f, 6f)
+    /** The sizes along the lines, beside what is [written] already and beside the texts of the drawing that are [seen]. */
+    private fun drawSizes(canvas: Canvas, doc: DxfDocument, written: List<SheetMark>, seen: (DxfEntity) -> Boolean, screen: SheetScreen) {
+        // the scale in the corner lies over the sheet
+        val corner = scaleCorner?.takeIf { it.visibility == VISIBLE && it.width > 0 }?.let { MarkBox(it.x - x, it.y - y, it.x - x + it.width, it.y - y + it.height) }
+        val taken = written.filter { it.text.isNotEmpty() }.map { MarkBox.of(it, screen) } + textsOf(doc, seen, screen) + listOfNotNull(corner)
+        val all = sizesOf(doc).on(screen, taken)
+        fun draw(s: Stroke) = canvas.drawLine(s.x0, s.y0, s.x1, s.y1, sizePaint)
+        sizePaint.strokeWidth = 0.8f * screen.dp
+        sizePaint.alpha = 150
+        all.forEach { it.feet.forEach(::draw) }
+        sizePaint.strokeWidth = 1.2f * screen.dp
+        sizePaint.alpha = 255
+        all.forEach { s -> draw(s.line); s.ticks.forEach(::draw) }
+        drawMarks(canvas, all.map { it.mark }, screen)
     }
 
-    private fun drawRadialDimension(
-        canvas: Canvas,
-        bounds: RectBounds,
-        baseScale: Double,
-        center: Point2,
-        radius: Double,
-        angleDegrees: Double,
-        label: String,
-        extensionPx: Float
-    ) {
-        if (radius <= 0.0) return
-        val angle = Math.toRadians(angleDegrees)
-        val edge = Point2(center.x + radius * cos(angle), center.y + radius * sin(angle))
-        val c = mapPoint(center, bounds, baseScale)
-        val e = mapPoint(edge, bounds, baseScale)
-        val dx = e.first - c.first
-        val dy = e.second - c.second
-        val length = sqrt((dx * dx + dy * dy).toDouble()).toFloat()
-        if (length <= 1f) return
-        val ux = dx / length
-        val uy = dy / length
-        val lx = e.first + ux * extensionPx
-        val ly = e.second + uy * extensionPx
-        canvas.drawCircle(c.first, c.second, 5f, dimensionSolidPaint)
-        canvas.drawLine(c.first, c.second, e.first, e.second, dimensionSolidPaint)
-        canvas.drawLine(e.first, e.second, lx, ly, dimensionPaint)
-        drawDimensionLabel(canvas, label, lx + ux * 10f, ly + uy * 10f, 10f, 6f)
-    }
-
-
-    private fun drawDimensionLabel(
-        canvas: Canvas,
-        label: String,
-        anchorX: Float,
-        anchorY: Float,
-        paddingX: Float,
-        paddingY: Float,
-        alignRight: Boolean = false
-    ) {
-        textPaint.color = Color.parseColor("#ffcf5a")
-        textPaint.textSize = 24f
-        val metrics = textPaint.fontMetrics
-        val textWidth = textPaint.measureText(label)
-        val left = if (alignRight) anchorX - textWidth - paddingX * 2f else anchorX - textWidth / 2f - paddingX
-        val top = anchorY + metrics.ascent - paddingY
-        val right = left + textWidth + paddingX * 2f
-        val bottom = anchorY + metrics.descent + paddingY
-        canvas.drawRoundRect(RectF(left, top, right, bottom), 10f, 10f, dimensionTextBgPaint)
-        canvas.drawText(label, left + paddingX, anchorY, textPaint)
-    }
+    /** What the texts of the drawing that can be read take on the screen. */
+    private fun textsOf(doc: DxfDocument, seen: (DxfEntity) -> Boolean, screen: SheetScreen): List<MarkBox> = doc.entities.asSequence()
+        .filterIsInstance<DxfText>()
+        .filter { DrawingText.look(it.height * screen.pxPerUnit) == DrawingText.Look.LETTERS && seen(it) }
+        .map { t ->
+            val (x, y) = screen.at(t.position)
+            val w = screen.rowWidth(t.text, t.height, t.width)
+            val h = (t.height * screen.pxPerUnit).toFloat()
+            val a = Math.toRadians(-t.rotationDegrees)
+            val (c, s) = Pair(cos(a).toFloat(), sin(a).toFloat())
+            val xs = listOf(x, x + w * c, x + h * s, x + w * c + h * s)
+            val ys = listOf(y, y + w * s, y - h * c, y + w * s - h * c)
+            MarkBox(xs.min(), ys.min(), xs.max(), ys.max())
+        }
+        .filter { it.right > 0f && it.bottom > 0f && it.left < width && it.top < height }
+        .toList()
 
     /** The words for [DrawingUnits]. */
     private val say: Say = { id, args -> context.getString(id, *args) }
@@ -1848,9 +1736,6 @@ class DxfCanvasView @JvmOverloads constructor(
     private fun length(v: Double): String = DrawingUnits.length(v, document?.units, say)
 
     private fun area(v: Double): String = DrawingUnits.area(v, document?.units, say)
-
-    /** The number on a dimension line that the canvas adds by itself: there are many of them, so without the unit. */
-    private fun formatDimensionValue(value: Double): String = DrawingUnits.number(value, if (abs(value) >= 1000.0) 1 else 3)
 
     private val rubberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = context.getColor(R.color.entityAccent)
@@ -2147,10 +2032,6 @@ class DxfCanvasView @JvmOverloads constructor(
         return (40.0 / scale.coerceAtLeast(0.0001))
     }
 
-    private fun isSelectableLayer(layer: String?): Boolean {
-        return true
-    }
-
 
 
 
@@ -2191,6 +2072,9 @@ class DxfCanvasView @JvmOverloads constructor(
         }
     }
 }
+
+/** The sizes of the drawing: their lines and their numbers. */
+private const val SIZE_COLOR = 0xffffcf5a.toInt()
 
 private data class SnapPreview(
     val point: Point2,

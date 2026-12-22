@@ -33,6 +33,13 @@ class UnderlayPanel(private val host: SheetHost, private val store: UnderlayStor
     private var waiting: Uri? = null
     private var picture: Backdrop.Picture? = null
 
+    /** There is a picture under the sheet. */
+    val isThere: Boolean get() = picture != null
+
+    /** Puts the picture back where it was while a finger carries it; null: nothing is carried. */
+    var putBack: (() -> Unit)? = null
+        private set
+
     private fun say(@StringRes id: Int, vararg args: Any): String = host.screen.getString(id, *args)
 
     /** The sheet shows the storey [storey] of [drawing] now (null: a sheet with nothing under it). */
@@ -264,10 +271,9 @@ class UnderlayPanel(private val host: SheetHost, private val store: UnderlayStor
         )
         host.draw("LINE", words) { pts ->
             val u = picture?.place
-            if (pts == null || pts.size < 2 || u == null) {
-                open()
-                return@draw
-            }
+            // the panel is there again, whatever is answered to the question over it
+            open()
+            if (pts == null || pts.size < 2 || u == null) return@draw
             val (a, b) = pts
             val now = hypot(b.x - a.x, b.y - a.y)
             val fields = listOfNotNull(
@@ -278,7 +284,6 @@ class UnderlayPanel(private val host: SheetHost, private val store: UnderlayStor
                 val done = u.scaledBy(a, b, p.optDouble("length"), p.optBoolean("level", false))
                 if (done == null) {
                     host.say(say(R.string.ed_bad_number, p.optString("length")))
-                    open()
                     return@ask
                 }
                 // the corner that was pointed at comes on the grid of the sketch: the walls drawn over it start there
@@ -310,7 +315,9 @@ class UnderlayPanel(private val host: SheetHost, private val store: UnderlayStor
             host.live.hide()
             if (u != null) place(u)
             host.modeChanged()
+            open() // its scale may be the next thing to do
         }
+        putBack = { end(null) }
         host.live.show(
             say(R.string.ul_move), say(R.string.ul_move_hint),
             listOf(
@@ -343,6 +350,7 @@ class UnderlayPanel(private val host: SheetHost, private val store: UnderlayStor
             }
 
             override fun onMoveStopped() {
+                putBack = null
                 if (!kept) place(from, keep = false) // Cancel, Back, or another tool
             }
         })

@@ -114,7 +114,7 @@ class HouseSketchTest {
         val name = DxfText(Point2(5500.0, 5400.0), "Kitchen", 200.0, "SKT_LABEL", handle = "2B", width = 1000.0)
         val doc = DxfDocument("s", listOf(name), units = "Millimeters")
         val marks = HouseSketch.numbers(HouseSketch.read(answered), 1, doc, lang).on(SketchNumbersTest.screen(0.1, 2000, 1500))
-        assertEquals(setOf("30.0 m²", "4.0 m²", "6.0 m", "5.0 m", "2.0 m", "300.0 m² / 25.0 %"), marks.map { it.text }.toSet())
+        assertEquals(setOf("Kitchen\n30.0 m²", "4.0 m²", "6.0 m", "5.0 m", "2.0 m", "300.0 m² / 25.0 %"), marks.map { it.text }.toSet())
         assertTrue("the plot is on every storey", HouseSketch.numbers(HouseSketch.read(answered), 3, doc, lang).on(SketchNumbersTest.screen(0.1, 2000, 1500)).single().text.startsWith("300"))
     }
 
