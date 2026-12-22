@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drawing_opened">Открыто: %1$s</string>
+    <string name="drawing_empty">Чертёж пуст: можно рисовать</string>
+    <string name="save_left_out">В файл войдут не все объекты. Не войдут: %1$s. Исходный файл не удаляйте.</string>
+    <string name="save_stopped">Не сохранено</string>
+    <string name="pdf_not_opened">PDF пока не открывается. Сохраните чертёж в DXF или DWG в программе, где он сделан.</string>
+    <string name="files_remove">Убрать</string>
+    <string name="files_own">В приложении: это оригинал, другого нет</string>
+    <string name="files_delete">Удалить файл</string>
+    <string name="tip_files_delete">Удалить этот файл, сделанный в приложении</string>
+    <string name="files_delete_ask">Удалить «%1$s»? Файл сделан в приложении, другой копии нет.</string>
+    <string name="files_deleted">Удалено: %1$s</string>
+    <string name="export_mine">Мои чертежи в ZIP</string>
+    <string name="tip_export_mine">Сохранить все чертежи и модели, сделанные в приложении, одним архивом: вместе с приложением они удаляются</string>
+    <string name="export_mine_ready">Файлов в архиве: %1$d. Выберите, куда его сохранить</string>
+    <string name="dwg_read_failed">Не удалось прочитать этот DWG (%1$s). Файл может быть повреждён.</string>
+    <string name="drawing_not_shown">Объекты этого чертежа показать пока нельзя: %1$s</string>
+    <string name="texts_found">Текстов: %1$d</string>
+    <string name="point_xy">Точка X %1$s, Y %2$s</string>
+</resources>

@@ -62,14 +62,14 @@
     <string name="tip_ifc_stair_measure">按规范检查楼梯踏步、踏面、净空和出口</string>
     <string name="ifc_stair_fit">调整楼梯</string>
     <string name="tip_ifc_stair_fit">按泰国或俄罗斯规范为楼层生成等高踏步：直跑、L 形或 U 形</string>
-    <string name="ifc_f_above">在楼层上方</string>
+    <string name="ifc_f_above">副本放在上方（否则放在下方）</string>
     <string name="ifc_f_shift_above">抬高上方楼层</string>
     <string name="ifc_f_systems_copy">副本的系统</string>
     <string name="ifc_f_outline_pick">轮廓</string>
     <string name="ifc_f_slab_at">位置</string>
     <string name="ifc_f_covering_kind">类型</string>
     <string name="ifc_f_norms">规范</string>
-    <string name="ifc_f_layout">布置</string>
+    <string name="ifc_f_layout">楼梯形式</string>
     <string name="ifc_f_turn">转向</string>
     <string name="ifc_f_max_length">可用长度（米，留空为不限）</string>
     <string name="ifc_f_note_text">内容</string>

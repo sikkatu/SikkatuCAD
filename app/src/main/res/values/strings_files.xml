@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drawing_opened">Opened: %1$s</string>
+    <string name="drawing_empty">The drawing is empty: you can draw in it</string>
+    <string name="save_left_out">Not all objects go into this file. Left out: %1$s. Keep the original file.</string>
+    <string name="save_stopped">Not saved</string>
+    <string name="pdf_not_opened">PDF files do not open yet. Save the drawing as DXF or DWG in the program it comes from.</string>
+    <string name="files_remove">Remove</string>
+    <string name="files_own">In the app: this is the original, there is no other</string>
+    <string name="files_delete">Delete the file</string>
+    <string name="tip_files_delete">Delete this file made in the app</string>
+    <string name="files_delete_ask">Delete “%1$s”? It was made in the app and there is no other copy of it.</string>
+    <string name="files_deleted">Deleted: %1$s</string>
+    <string name="export_mine">My drawings as ZIP</string>
+    <string name="tip_export_mine">Save every drawing and model made in the app as one archive: they are deleted together with the app</string>
+    <string name="export_mine_ready">Files in the archive: %1$d. Choose where to save it</string>
+    <string name="dwg_read_failed">Could not read this DWG file (%1$s). The file may be damaged.</string>
+    <string name="drawing_not_shown">None of the objects of this drawing can be shown yet: %1$s</string>
+    <string name="texts_found">Texts: %1$d</string>
+    <string name="point_xy">Point X %1$s, Y %2$s</string>
+</resources>

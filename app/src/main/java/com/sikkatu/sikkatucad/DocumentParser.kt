@@ -21,12 +21,12 @@ class DocumentParser(private val activity: MainActivity) {
         val extension = fileName.substringAfterLast('.', "").lowercase()
         return when (extension) {
             "dxf" -> parseDxfByContent(uri, fileName)
-            "pdf" -> throw IOException(activity.getString(R.string.s0005))
+            "pdf" -> throw IOException(activity.getString(R.string.pdf_not_opened))
             "dwg" -> parsedDwg(uri, fileName)
             else -> {
                 val header = readHeader(uri, 6)
                 when {
-                    readHeader(uri, 4) == "%PDF" -> throw IOException(activity.getString(R.string.s0005))
+                    readHeader(uri, 4) == "%PDF" -> throw IOException(activity.getString(R.string.pdf_not_opened))
                     header.startsWith("AC10") -> parsedDwg(uri, fileName)
                     !looksLikeDxf(uri) -> throw IOException(
                         activity.getString(R.string.ui_unsupported_format, extension.ifBlank { "?" })
@@ -69,28 +69,23 @@ class DocumentParser(private val activity: MainActivity) {
      */
     private fun parsedDxf(uri: Uri, fileName: String): ParsedCadFile.Dxf {
         val scene = SceneLoader.load(activity, uri, fileName).getOrElse { cause ->
-            val why = whyNotOpened(cause) ?: activity.getString(R.string.ui_dxf_read_failed, cause.message ?: "?")
-            throw IOException(why, cause)
+            throw IOException(DrawingEditor.whyNotOpened(activity, cause, R.string.ui_dxf_read_failed), cause)
         }
         return ParsedCadFile.Dxf(document = scene.document, sessionId = scene.sessionId)
     }
 
     /** Open a DWG through the Rust scene pipeline (fix B1): preview + scene
      *  document + a live bridge session. When the bridge refuses the file
-     *  only the version card (preview) is shown, with the reason when the core
-     *  names one: a file that was not downloaded completely, a password. */
+     *  only a card is shown: why, and the version of the file (preview). */
     private fun parsedDwg(uri: Uri, fileName: String): ParsedCadFile.Dwg {
-        val preview = parseDwg(uri, fileName)
         val scene = SceneLoader.load(activity, uri, fileName).getOrElse { cause ->
-            return ParsedCadFile.Dwg(preview.copy(note = whyNotOpened(cause) ?: preview.note))
+            return ParsedCadFile.Dwg(parseDwg(uri, fileName, DrawingEditor.whyNotOpened(activity, cause, R.string.dwg_read_failed)))
         }
-        return ParsedCadFile.Dwg(preview, scene.document, scene.sessionId)
+        return ParsedCadFile.Dwg(parseDwg(uri, fileName, note = ""), scene.document, scene.sessionId)
     }
 
-    private fun whyNotOpened(cause: Throwable): String? =
-        cause.message?.let { CoreMessages.whyNotOpened(it, AppLanguage.current) }
-
-    private fun parseDwg(uri: Uri, fileName: String): DwgPreview {
+    /** What the header of a DWG says; [note] is why the drawing in it cannot be shown. */
+    private fun parseDwg(uri: Uri, fileName: String, note: String): DwgPreview {
         val versionCode = readHeader(uri, 6)
         val readable = when (versionCode) {
             "AC1015" -> "AutoCAD 2000"
@@ -105,7 +100,7 @@ class DocumentParser(private val activity: MainActivity) {
             fileName = fileName,
             versionCode = versionCode.ifBlank { activity.getString(R.string.s0006) },
             readableVersion = readable,
-            note = activity.getString(R.string.s0007)
+            note = note
         )
     }
 

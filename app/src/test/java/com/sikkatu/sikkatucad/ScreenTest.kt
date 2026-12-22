@@ -157,14 +157,17 @@ abstract class ScreenTest {
 
     protected val MainActivity.status: String get() = findViewById<TextView>(R.id.statusText).text.toString()
 
-    /** Asks for one edit, by the way that every tool of the panel "Edit" goes; the worker makes it. */
-    protected fun MainActivity.ask(what: (DrawingEditor) -> Result<JSONObject>) {
-        MainActivity::class.java.declaredMethods.single { it.name == "runEdit" }.apply { isAccessible = true }.invoke(this, "Edit", false, null, what)
+    /**
+     * Asks for one edit, by the way that every tool of the panel "Edit" goes; the worker makes it. With [show] the panel
+     * of the object that it made comes afterwards, as after drawing one.
+     */
+    protected fun MainActivity.ask(show: Boolean = false, what: (DrawingEditor) -> Result<JSONObject>) {
+        MainActivity::class.java.declaredMethods.single { it.name == "runEdit" }.apply { isAccessible = true }.invoke(this, "Edit", show, null, false, what)
     }
 
-    protected fun MainActivity.edit(what: (DrawingEditor) -> Result<JSONObject>) {
+    protected fun MainActivity.edit(show: Boolean = false, what: (DrawingEditor) -> Result<JSONObject>) {
         val before = OpenDrawing.lastRev
-        ask(what)
+        ask(show, what)
         until("the edit is made") { OpenDrawing.lastRev != before }
         worked()
     }
@@ -181,11 +184,14 @@ abstract class ScreenTest {
     // ---- the 3D viewer
 
     /** The 3D viewer with the model [file], as the main screen starts it. */
-    protected fun viewerWith(file: File): ActivityController<Viewer3dActivity> {
+    protected fun viewerWith(file: File): ActivityController<Viewer3dActivity> = viewerOf(file).also { ready(it.get()) }
+
+    /** The viewer on its way to [file], which may not open. */
+    protected fun viewerOf(file: File): ActivityController<Viewer3dActivity> {
         val uri = Uri.fromFile(file)
         ViewerMemory.opened(uri.toString(), file.name)
         val intent = Intent(app, Viewer3dActivity::class.java).setData(uri).putExtra(Viewer3dActivity.EXTRA_TITLE, file.name)
-        return Robolectric.buildActivity(Viewer3dActivity::class.java, intent).setup().also { ready(it.get()) }
+        return Robolectric.buildActivity(Viewer3dActivity::class.java, intent).setup()
     }
 
     /** The viewer has nothing under way: the model is loaded, an edit is made and shown, a file is written. */
@@ -216,7 +222,9 @@ abstract class ScreenTest {
     private fun everyView(root: View): List<View> =
         listOf(root) + if (root is ViewGroup) (0 until root.childCount).flatMap { everyView(root.getChildAt(it)) } else emptyList()
 
-    protected fun views(screen: Activity): List<View> = everyView(screen.window.decorView).filter { it.isShown }
+    protected fun views(screen: Activity): List<View> = views(screen.window.decorView)
+
+    protected fun views(root: View): List<View> = everyView(root).filter { it.isShown }
 
     /** Presses the button with these words. */
     protected fun press(screen: Activity, words: String) {

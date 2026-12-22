@@ -172,11 +172,12 @@ class ResourceStringsTest {
      *  words that are spelt the same. */
     private val sameInSpanish = setOf(
         "app_name", "open_3d", "prop_guid", "prop_no_value", "api_intent_title", "api_token_title",
-        "ui_about_title", "ui_guid", "color_rgb_line", "meas_xy", "meas_xyz", "meas_shift", "meas_shift3", "meas_angle",
+        "ui_guid", "color_rgb_line", "meas_xy", "meas_xyz", "meas_shift", "meas_shift3", "meas_angle",
         "ifc_layer_mm", "scale_unit_mm", "scale_unit_cm", "scale_unit_m", "scale_unit_km", "live_x", "live_y", "live_z",
+        "unit_dm", "unit_um", "unit_nm", "unit_yd", "unit_mi", "unit_squared", "unit_cubed",
         "s0109", "inbox_file_line", "sk_area", "ifc_take_over_left", "c30_sheet_item",
         // words that are the same in Spanish
-        "panel_default", "ifc_layer_material", "ifc_layers_total", "ed_factor", "ed_f_visible",
+        "panel_default", "ifc_layer_material", "ifc_layers_total", "ed_factor", "ed_f_visible", "sys_gas",
     )
 
     @Test
@@ -190,6 +191,74 @@ class ResourceStringsTest {
             assertTrue("empty in values-es: $k", compiled(e).isNotBlank())
             assertEquals("placeholders of $k", holes.findAll(v).map { it.value }.sorted().toList(), holes.findAll(e).map { it.value }.sorted().toList())
             if (k !in sameInSpanish) assertTrue("$k is English in values-es: $v", e != v)
+        }
+    }
+
+    /** "52 objects": the forms that each language has for a number; a form that is missing is a crash or a wrong word. */
+    @Test
+    fun everyCountHasTheFormsOfItsLanguage() {
+        val forms = mapOf(
+            "values" to setOf("one", "other"), "values-ru" to setOf("one", "few", "many", "other"),
+            "values-zh" to setOf("other"), "values-es" to setOf("one", "many", "other"),
+        )
+        val names = HashMap<String, Set<String>>()
+        for ((folder, expected) in forms) {
+            val text = File(resDir(), "$folder/strings_counts.xml").readText()
+            val counts = Regex("""<plurals name="([^"]+)">(.*?)</plurals>""", RegexOption.DOT_MATCHES_ALL).findAll(text).toList()
+            names[folder] = counts.map { it.groupValues[1] }.toSet()
+            for (count in counts) {
+                val items = Regex("""<item quantity="(\w+)">([^<]+)</item>""").findAll(count.groupValues[2]).toList()
+                assertEquals("$folder ${count.groupValues[1]}", expected, items.map { it.groupValues[1] }.toSet())
+                for (item in items) assertTrue("the number is in “${item.groupValues[2]}”", item.groupValues[2].contains("%1\$s"))
+            }
+        }
+        assertTrue(names.getValue("values").isNotEmpty())
+        for (folder in forms.keys) assertEquals("counts of $folder", names["values"], names[folder])
+    }
+
+    /**
+     * The first strings of the app came from a machine: "collect" stood for "favorites", "illustrate" for "explanation",
+     * "one-click annotation" for the overall size. None of these words comes back, and "experimental" does not either:
+     * other programs read the DWG files that the app writes.
+     */
+    @Test
+    fun noneOfTheOldWordsIsLeft() {
+        val words = mapOf(
+            "values" to listOf("managed", "escrow", "illustrate", "collected", "canceled collection", "compressed package", "dedicated directory",
+                "labeling", "one-click", "entities", "parse failed", "experimental"),
+            "values-ru" to listOf("управляем", "эскроу", "иллюстрир", "собирать", "собрано", "коллекци", "сущност", "размер границы", "рекордн",
+                "сжатом пакете", "маркировк", "аннотаци", "идентифицир", "каталог", "регенерац", "тапн", "рисунк", "эксперим"),
+            "values-zh" to listOf("托管", "边界尺寸", "一键标注", "管理模式", "专用目录", "工艺文件", "实验"),
+            "values-es" to listOf("administrad", "medida del marco", "con un toque", "ilustración", "entidades", "carpeta propia", "experimental"),
+        )
+        for ((folder, list) in words) {
+            for ((key, text) in rawStrings(folder)) {
+                if (key == "ui_readme_full") continue
+                for (word in list) assertFalse("$folder $key: $text", text.lowercase().contains(word))
+            }
+        }
+    }
+
+    /** On a phone only the beginning of a long label is seen: the two "Save" buttons differ there. */
+    @Test
+    fun theFormatStandsAtTheBeginningOfASaveButton() {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
+            val strings = rawStrings(folder)
+            for ((key, format) in listOf("ed_save_dxf" to "DXF", "ed_save_dwg" to "DWG", "ui_save_dxf_lang" to "DXF", "ui_save_dwg_lang" to "DWG")) {
+                val label = compiled(strings.getValue(key))
+                assertEquals("the second word of “$label” ($folder)", format, label.split(' ', '（', '(')[1])
+            }
+        }
+    }
+
+    /** The tab that the README names is on the screen under that name. */
+    @Test
+    fun theReadmeNamesTheTabsAsTheScreenDoes() {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
+            val strings = rawStrings(folder)
+            val path = strings.getValue("action_file") + " → " + strings.getValue("s0255")
+            assertTrue("“$path” in the README of $folder", compiled(strings.getValue("ui_readme_full")).contains(path))
+            assertTrue("the archive of one's own files in $folder", compiled(strings.getValue("ui_readme_full")).contains(strings.getValue("export_mine")))
         }
     }
 

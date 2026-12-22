@@ -2,245 +2,144 @@
 <resources>
     <string name="s0005">未知版本</string>
     <string name="s0006">未知</string>
-    <string name="s0007">内置转换器无法读取此 DWG 文件，因此无法显示或编辑。请尝试使用同一图纸的 DXF 导出文件。</string>
     <string name="s0008" formatted="true">宽 %1$s · 高 %2$s</string>
-    <string name="s0009" formatted="false">已选起点：%.2f, %.2f</string>
-    <string name="s0010" formatted="false">已选起点：%.2f, %.2f，可拖动/缩放视图后点击第二点</string>
+    <string name="s0009" formatted="false">第一点：%1$.2f, %2$.2f</string>
+    <string name="s0010" formatted="false">第一点：%1$.2f, %2$.2f。请点击第二点</string>
     <string name="s0011" formatted="true">宽 %1$s</string>
     <string name="s0012" formatted="true">高 %1$s</string>
     <string name="s0013" formatted="true">R %1$s / 弧 %2$s</string>
-    <string name="s0014" formatted="true">长 %1$s</string>
-    <string name="s0015" formatted="true">长 %1$s</string>
-    <string name="s0016" formatted="true">R %1$s  弧长 %2$s</string>
     <string name="s0017">自由点</string>
     <string name="s0018">端点</string>
     <string name="s0019">中点</string>
     <string name="s0020">最近点</string>
-    <string name="s0021" formatted="false">测量距离：%.2f</string>
-    <string name="s0022" formatted="false">角度点 1/3：%.2f, %.2f</string>
-    <string name="s0023">角度点 2/3：继续选择第三点</string>
+    <string name="s0021" formatted="false">距离：%.2f</string>
+    <string name="s0022" formatted="false">角度，第 1 点（共 3 点）：%1$.2f, %2$.2f</string>
+    <string name="s0023">角度，第 2 点（共 3 点）：请点击第三点</string>
     <string name="s0024" formatted="false">夹角：%.2f°</string>
-    <string name="s0025" formatted="true">面积点 %1$s/3：继续选点</string>
-    <string name="s0026" formatted="true">面积点 %1$s：继续选点或点击“完成面积”</string>
-    <string name="s0027" formatted="false">面积：%.2f  周长：%.2f</string>
-    <string name="s0028">距离测量：点击两次取点</string>
-    <string name="s0029">角度测量：依次点击三点</string>
-    <string name="s0030">面积测量：连续点击轮廓点</string>
-    <string name="s0031">压缩包内未发现支持的图纸文件</string>
-    <string name="s0032">无法读取文件路径</string>
+    <string name="s0025" formatted="true">面积，第 %1$s 点：至少需要 3 个点</string>
+    <string name="s0026" formatted="true">面积，第 %1$s 点：点击下一点，或点“完成面积”</string>
+    <string name="s0027" formatted="false">面积：%1$.2f，周长：%2$.2f</string>
+    <string name="s0028">距离：依次点击两点</string>
+    <string name="s0029">角度：依次点击三点，第二点为顶点</string>
+    <string name="s0030">面积：依次点击轮廓的各个角点</string>
+    <string name="s0031">此压缩包中没有 DXF、DWG 或 IFC 文件</string>
+    <string name="s0032">无法确定文件位置</string>
     <string name="s0033">未命名文件</string>
-    <string name="s0034">无法读取导入文件</string>
+    <string name="s0034">无法读取文件</string>
     <string name="s0035">无法读取压缩包</string>
-    <string name="s0036" formatted="true">%1$s\n已管理 %2$s 个文件 · %3$s</string>
-    <string name="s0038">无法写入目标文件</string>
-    <string name="s0039">导出完成</string>
-    <string name="s0040" formatted="true">导出失败：%1$s</string>
-    <string name="s0041">无法读取当前文件</string>
+    <string name="s0036" formatted="true">%1$s\n文件：%2$s · %3$s</string>
+    <string name="s0038">无法写入该位置</string>
+    <string name="s0039">文件已保存</string>
+    <string name="s0040" formatted="true">文件未保存：%1$s</string>
+    <string name="s0041">准备好的文件已丢失，请再保存一次</string>
     <string name="s0045">请先打开图纸</string>
-    <string name="s0046" formatted="true">自动标注已开启：%1$s</string>
-    <string name="s0047">自动标注已关闭</string>
-    <string name="s0056">取消标注</string>
-    <string name="s0057">一键标注</string>
+    <string name="s0046" formatted="true">总尺寸：%1$s</string>
+    <string name="s0047">已关闭总尺寸</string>
+    <string name="s0056">关闭总尺寸</string>
+    <string name="s0057">总尺寸</string>
     <string name="s0058" formatted="true">正在解压 %1$s</string>
-    <string name="s0059" formatted="true">正在导入 %1$s</string>
-    <string name="s0060">导入失败：压缩包内未发现支持的图纸文件</string>
-    <string name="s0061" formatted="true">，共导入 %1$s 个图纸</string>
-    <string name="s0062" formatted="true">已解压到专用目录：%1$s%2$s</string>
-    <string name="s0063" formatted="true">已导入到专用目录：%1$s</string>
-    <string name="s0064" formatted="true">导入失败：%1$s，尝试直接打开</string>
-    <string name="s0065" formatted="true">正在解析 %1$s</string>
-    <string name="s0066" formatted="true">解析失败：%1$s</string>
+    <string name="s0059" formatted="true">正在打开 %1$s</string>
+    <string name="s0060">没有可打开的文件：压缩包中没有 DXF、DWG 或 IFC</string>
+    <string name="s0061" formatted="true">，共 %1$s 个文件</string>
+    <string name="s0062" formatted="true">已解压：%1$s%2$s</string>
+    <string name="s0063" formatted="true">已复制到应用：%1$s</string>
+    <string name="s0064" formatted="true">未能创建副本（%1$s），直接打开原文件</string>
+    <string name="s0065" formatted="true">正在读取 %1$s</string>
+    <string name="s0066" formatted="true">未打开：%1$s</string>
     <string name="s0067">无法打开文件</string>
-    <string name="s0068">请确认文件可读且为 .dxf 或 .dwg 格式。</string>
-    <string name="s0070" formatted="true">正在重生成 %1$s</string>
-    <string name="s0071" formatted="true">对象数量：%1$s</string>
-    <string name="s0072" formatted="true">图层 %1$s · %2$s</string>
-    <string name="s0073" formatted="true">图层 %1$s</string>
-    <string name="s0079" formatted="true">DWG 文件已识别：%1$s</string>
-    <string name="s0080">DWG 预览信息</string>
-    <string name="s0081" formatted="true">版本码：%1$s\n识别版本：%2$s\n\n%3$s</string>
-    <string name="s0082">说明</string>
+    <string name="s0068">请重新下载该文件，或在原软件中打开并另存为 DXF 或 DWG。</string>
+    <string name="s0070" formatted="true">正在重新读取：%1$s</string>
+    <string name="s0081" formatted="true">文件版本：%1$s（%2$s）</string>
+    <string name="s0082">原因</string>
     <string name="s0083">文件</string>
     <string name="s0084">加入收藏</string>
-    <string name="s0085">还没有收藏文件。打开图纸后可在详情中收藏当前文件。</string>
-    <string name="s0086">导入文件</string>
-    <string name="s0087">导入会先复制到应用专用分类目录，再从副本打开；历史删除默认只移除记录，避免误删原始图纸。</string>
-    <string name="s0088">专用目录</string>
-    <string name="s0089">＋ 新建 CAD 图形</string>
-    <string name="s0090">＋ 导入本地图纸</string>
     <string name="s0092">打开文件夹</string>
     <string name="s0093">当前文件</string>
-    <string name="s0094">将文件从收藏中移除</string>
-    <string name="s0095">收藏当前文件</string>
-    <string name="s0096" formatted="true">已收藏 %1$s</string>
-    <string name="s0097" formatted="true">已取消收藏 %1$s</string>
-    <string name="s0098">历史文件</string>
-    <string name="s0099">状态</string>
-    <string name="s0100">暂无历史记录</string>
-    <string name="s0101">置顶 · </string>
-    <string name="s0102">已删除历史记录</string>
-    <string name="s0103">查看全部历史</string>
-    <string name="s0104">分组预览</string>
-    <string name="s0105">分组</string>
-    <string name="s0106">导入或打开图纸后，将按类型自动分组（DXF / DWG）。</string>
-    <string name="s0107">清空历史文件</string>
-    <string name="s0108">已清空历史文件</string>
+    <string name="s0094">从收藏中移除</string>
+    <string name="s0095">加入收藏</string>
+    <string name="s0096" formatted="true">已收藏：%1$s</string>
+    <string name="s0097" formatted="true">已取消收藏：%1$s</string>
+    <string name="s0099">列表中的位置</string>
+    <string name="s0102">已从列表中移除</string>
+    <string name="s0103">全部最近文件</string>
+    <string name="s0107">清空列表</string>
+    <string name="s0108">列表已清空</string>
     <string name="s0109" formatted="true">%1$s · %2$s 个</string>
-    <string name="s0110">已删除托管副本</string>
-    <string name="s0111">删除失败：文件不可写或不存在</string>
-    <string name="s0112">暂无记录</string>
-    <string name="s0125" formatted="true">当前识别尺寸: W %1$s / H %2$s mm</string>
-    <string name="s0126" formatted="true">原始PDF尺寸: W %1$s / H %2$s mm</string>
-    <string name="s0127" formatted="true">自动识别比例: 1:%1$s，当前套用 %2$sx</string>
-    <string name="s0128">自动识别比例: 未识别</string>
-    <string name="s0129">目标宽度(mm)，优先使用</string>
-    <string name="s0130">目标高度(mm)，留空则按宽度等比</string>
-    <string name="s0131">PDF 尺寸校准</string>
-    <string name="s0132">套用识别比例</string>
-    <string name="s0133">没有识别到图纸比例</string>
+    <string name="s0110">应用内的副本已删除</string>
+    <string name="s0111">未删除：文件受保护或已不存在</string>
     <string name="s0134">取消</string>
-    <string name="s0135">应用</string>
-    <string name="s0136">请输入有效的目标尺寸</string>
-    <string name="s0138">已按比例校准 PDF 尺寸</string>
-    <string name="s0139">文件库</string>
-    <string name="s0140">还没有选择目录。点击上面的“选择文件库根目录”后，就可以像原应用一样浏览所有文件。</string>
-    <string name="s0141">当前目录</string>
-    <string name="s0142">返回上一级</string>
-    <string name="s0143">目录</string>
-    <string name="s0144">当前目录没有可显示的文件</string>
-    <string name="s0145" formatted="true">[目录] %1$s</string>
-    <string name="s0146">搜索文件</string>
-    <string name="s0147">输入文件名关键字</string>
+    <string name="s0142">上一级文件夹</string>
+    <string name="s0145" formatted="true">文件夹 %1$s</string>
+    <string name="s0147">文件名的一部分</string>
     <string name="s0148">搜索</string>
-    <string name="s0149">提示</string>
-    <string name="s0150">搜索会在你选择的文件库根目录内递归查找 .dxf / .dwg 文件。</string>
-    <string name="s0151">请先选择文件库根目录</string>
-    <string name="s0152">请输入搜索关键字</string>
-    <string name="s0153" formatted="true">正在搜索 %1$s</string>
-    <string name="s0154">搜索结果</string>
-    <string name="s0155">结果</string>
-    <string name="s0156">没有找到匹配文件</string>
-    <string name="s0157" formatted="true">搜索完成：%1$s 个结果</string>
+    <string name="s0151">请先选择要搜索的文件夹</string>
+    <string name="s0152">请输入文件名的一部分</string>
+    <string name="s0153" formatted="true">正在搜索：%1$s</string>
+    <string name="s0157" formatted="true">找到：%1$s</string>
     <string name="s0158">已切换为横屏</string>
     <string name="s0159">已切换为竖屏</string>
     <string name="s0172">全部显示</string>
     <string name="s0173">全部隐藏</string>
-    <string name="s0174"> 个实体</string>
-    <string name="s0175">  ·  原文件关闭</string>
-    <string name="s0176">  ·  原文件冻结</string>
-    <string name="s0178">当前图形不支持测量</string>
-    <string name="s0179">测量 / 标注</string>
-    <string name="s0180">自动标注</string>
-    <string name="s0181">一键标注图纸宽高</string>
-    <string name="s0182">边界尺寸</string>
-    <string name="s0183">手动测量</string>
+    <string name="s0175">文件中已关闭</string>
+    <string name="s0176">文件中已冻结</string>
+    <string name="s0181">显示图纸的总尺寸</string>
+    <string name="s0182">总尺寸</string>
     <string name="s0184">测量距离</string>
-    <string name="s0185">距离测量已开启</string>
+    <string name="s0185">距离：依次点击两点</string>
     <string name="s0186">测量角度</string>
-    <string name="s0187">角度测量已开启</string>
+    <string name="s0187">角度：依次点击三点，第二点为顶点</string>
     <string name="s0188">测量面积</string>
-    <string name="s0189">面积测量已开启</string>
-    <string name="s0190">关闭测量</string>
-    <string name="s0191">测量已关闭</string>
+    <string name="s0189">面积：依次点击轮廓的各个角点</string>
+    <string name="s0190">结束测量</string>
+    <string name="s0191">测量已结束</string>
     <string name="s0192">自动闭合：开</string>
     <string name="s0193">自动闭合：关</string>
     <string name="s0194">完成面积</string>
     <string name="s0195">撤销上一个点</string>
-    <string name="s0196">清空测量</string>
-    <string name="s0197">CAD 编辑</string>
+    <string name="s0196">清除测量</string>
     <string name="s0198">绘图工具</string>
-    <string name="s0199">点击对象选中后，可移动、复制、旋转、修改或删除；下方按钮可添加新对象。</string>
-    <string name="s0200">当前模式</string>
-    <string name="s0201">未开启</string>
-    <string name="s0202">距离</string>
-    <string name="s0203">角度</string>
-    <string name="s0204">面积</string>
-    <string name="s0205">图层数</string>
     <string name="s0213">类型</string>
     <string name="s0214">图层</string>
-    <string name="s0215">默认</string>
-    <string name="s0249">编辑操作</string>
-    <string name="s0255">历史</string>
-    <string name="s0263">实体数</string>
-    <string name="s0330">范围</string>
-    <string name="s0331">单位</string>
-    <string name="s0332">未指定</string>
-    <string name="s0333">PDF比例</string>
-    <string name="s0334">当前缩放</string>
-    <string name="s0336">排版策略</string>
-    <string name="s0337">边界</string>
-    <string name="s0350">版本</string>
-    <string name="s0351">版本码</string>
-    <string name="s0352">未打开文件</string>
-    <string name="s0353">导入</string>
+    <string name="s0215">未指定</string>
+    <string name="s0255">最近</string>
+    <string name="s0353">主页</string>
     <string name="s0354">收藏</string>
-    <string name="s0355">所有</string>
-    <string name="s0356">无预览信息</string>
+    <string name="s0355">文件夹</string>
+    <string name="s0356">无详细信息</string>
     <string name="s0357">打开</string>
     <string name="s0358">详情</string>
     <string name="s0359">删除</string>
-    <string name="s0360" formatted="true">%1$s 个文件  ›</string>
     <string name="s0361">文件详情</string>
-    <string name="s0362">返回文件面板</string>
-    <string name="s0363">记录时间</string>
+    <string name="s0362">返回文件</string>
+    <string name="s0363">打开时间</string>
     <string name="s0364">已置顶</string>
-    <string name="s0365">普通</string>
-    <string name="s0366">管理模式</string>
-    <string name="s0367">托管副本，可安全删除</string>
-    <string name="s0368">外部引用，只移除记录</string>
-    <string name="s0369">本地路径</string>
-    <string name="s0370">来源</string>
-    <string name="s0371">显示名称</string>
+    <string name="s0365">按时间排列</string>
+    <string name="s0366">存放位置</string>
+    <string name="s0367">应用内的副本：原文件仍在原处</string>
+    <string name="s0368">在应用之外：这里只有列表中的记录</string>
+    <string name="s0369">路径</string>
+    <string name="s0370">打开来源</string>
     <string name="s0372">大小</string>
     <string name="s0373">修改时间</string>
     <string name="s0374">打开文件</string>
     <string name="s0375">取消置顶</string>
     <string name="s0376">置顶</string>
-    <string name="s0377">已更新历史记录</string>
-    <string name="s0378">从历史中移除</string>
-    <string name="s0379">删除托管副本</string>
-    <string name="s0380">当前文件详情</string>
-    <string name="s0381">返回导入页</string>
-    <string name="s0382">预览</string>
+    <string name="s0377">列表已更新</string>
+    <string name="s0378">从列表中移除</string>
+    <string name="s0379">删除副本</string>
+    <string name="s0380">文件详情</string>
+    <string name="s0381">返回文件</string>
+    <string name="s0382">内容</string>
     <string name="s0383">从收藏中移除</string>
-    <string name="s0384">重新导入文件</string>
+    <string name="s0384">打开其他文件</string>
     <string name="s0386">DXF 图纸</string>
-    <string name="s0387" formatted="true">%1$s · %2$s 个实体 · %3$s 个图层 · W %4$s / H %5$s</string>
-    <string name="s0390" formatted="true">DWG 图纸 · %1$s · %2$s</string>
-    <string name="s0391">已选择文件，尚未生成预览</string>
+    <string name="s0390" formatted="true">DWG 图纸（%1$s）</string>
+    <string name="s0391">文件尚未读取</string>
     <string name="s0392">置顶</string>
     <string name="s0475">未知错误</string>
-    <string name="s0476">无法读取 DXF 文件</string>
     <string name="s0477">无法读取文件</string>
-    <string name="s0478">未指定</string>
-    <string name="s0479">英寸</string>
-    <string name="s0480">英尺</string>
-    <string name="s0481">英里</string>
-    <string name="s0482">毫米</string>
-    <string name="s0483">厘米</string>
-    <string name="s0484">米</string>
-    <string name="s0485">千米</string>
-    <string name="s0486">微英寸</string>
-    <string name="s0487">密耳</string>
-    <string name="s0488">码</string>
-    <string name="s0489">埃</string>
-    <string name="s0490">纳米</string>
-    <string name="s0491">微米</string>
-    <string name="s0492">分米</string>
-    <string name="s0493">分米</string>
-    <string name="s0494">十米</string>
-    <string name="s0495">百米</string>
-    <string name="s0496">吉米</string>
-    <string name="s0497">天文单位</string>
-    <string name="s0498">光年</string>
-    <string name="s0499">秒差距</string>
-    <string name="s0500" formatted="true">单位代码 %1$s</string>
     <string name="s0502">该文件是二进制 DXF，暂不支持。请将图纸导出为 ASCII（文本）DXF 后重新打开。</string>
-    <string name="s0503">该文件不包含可显示的图形实体。如果它是从 AutoCAD 导出为 DWG 后仅改名为 .dxf，请另存为真正的 DXF 文件。</string>
-    <string name="ui_render_check">渲染检查</string>
     <string name="ui_save_png">保存图纸视图为 PNG</string>
-    <string name="ui_png_purpose">PNG 保存到下载目录，可用于检查图纸显示</string>
-    <string name="ui_about">关于</string>
     <string name="ui_translation_panel">文字翻译</string>
     <string name="ui_save_with">带翻译保存</string>
     <string name="ui_drawing_texts">图纸文本</string>
@@ -268,7 +167,6 @@
     <string name="ui_cannot_read">无法读取文件</string>
     <string name="ui_handle">句柄</string>
     <string name="ui_guid">GUID</string>
-    <string name="ui_pick_point">点击图纸选择一个点</string>
     <string name="ui_hint_distance">标尺：两点 — 线段长度</string>
     <string name="ui_fit_drawing">适应图纸</string>
     <string name="ui_fit_all">显示全部（完整范围）</string>
@@ -279,16 +177,11 @@
     <string name="ui_hint_exit">退出测量模式</string>
     <string name="ui_hint_undo">移除最后一个点</string>
     <string name="ui_hint_reset">重置当前测量</string>
-    <string name="ui_about_title">SikkatuCAD</string>
-    <string name="ui_about_text">Android 上的 CAD / BIM 编辑器。打开、绘制并编辑 DXF、DWG 和 IFC，翻译标注、测量、保存。完全本地运行 — 应用不会建立任何网络连接。</string>
-    <string name="ui_links_title">链接</string>
     <string name="ui_link_github">GitHub（源代码）</string>
     <string name="ui_link_tg_channel">Telegram 频道</string>
     <string name="ui_link_tg_chat">Telegram 聊天</string>
-    <string name="ui_license_title">许可证</string>
-    <string name="ui_license_text">自由软件，采用 AGPL-3.0-or-later 许可：可使用、修改和分发。修改版本必须以相同许可证保持开源。详见仓库中的 LICENSE。</string>
-    <string name="ui_view_readme">查看 README 与许可证（全文）</string>
-    <string name="ui_readme_full">Android 上的 CAD / BIM 编辑器。可打开、绘制并编辑 **DXF**、**DWG** 和 **IFC** 文件：点击选中对象、修改、添加新对象、撤销、保存。应用还提供本地 API，因此同一设备上的 AI 智能体可以编辑你正打开的文件。界面语言：English / Русский / 中文 / Español (México)。\n\n## 功能\n\n### 图纸（DXF / DWG）\n- **打开和查看**建筑图纸（立面图、平面图、剖面图），2D 和 3D；\n- 点击**选中**对象并查看其属性（图层、颜色、线型、线宽、几何，以及长度、周长或面积）；任何对象都会被描出轮廓，包括文字、块、标注和填充；\n- **编辑**：移动（对象以虚影显示在目标位置，位移实时显示并可输入）、旋转、缩放、复制（含按行阵列复制）、镜像、分解、删除；修改图层、颜色、线型和线宽；编辑文字；编辑坐标、半径、角度和多段线顶点；\n- **绘制**（实时：添加前图形会在手指下预览）：直线、多段线、矩形、多边形、圆（也可用两点或三点）、弧（也可用三点）、椭圆、文字、多行文字、点、标注、带注释的引线；精确坐标和尺寸可在 **“数字”** 面板中输入；\n- **智能笔**：徒手画的笔画会变成直线、圆、矩形或折线；\n- **块**：插入块，或把选中的对象制作成块；\n- **新建图纸** —— 是真实的 `.dxf` 文件（位于 `Drawings/`，在“文件 → 最近”中可见，绘制时自动保存）；\n- **Sikkatu 房屋草图**：新图纸可以是你家房屋的草图：地块、带名称的房间、门、窗、楼梯、入口和北向，按楼层画在约定的图层上；面积显示在屏幕上，“检查草图”会指出 Sikkatu 读不懂的地方，“发送到 Sikkatu”会先检查，再以 `sketch.dxf` 放入项目文件夹，或通过“分享…”交给任何应用；房间有 15 种，包括餐厅和楼梯；\n- **图层**：新建、显示 / 隐藏、冻结、修改颜色、删除空图层；新对象所在的图层在绘制面板中选择；\n- **填充**（实体填充和图案线）、**表格**以及带箭头和数字的标注都会绘制出来；\n- **线宽**：按文件中设定的线宽绘制线条（在“视图”面板中开关）；\n- **翻译文字标注**（TEXT / MTEXT / ATTRIB）：**任意语言互译**（目标语言可在面板中添加）：导出 JSON → 翻译 → 导入回图纸；\n- **测量**：距离、角度、面积，可捕捉端点、中点、圆心、节点、交点和最近点（屏幕上会标出捕捉类型）；手指瞄准，旁边的小窗口实时显示数值，抬起手指即落点；自动标注；导出 PNG；\n- **任意文字**：图纸和模型中的文字可按设备中有字体的任何文字排版（内置泰文以及欧洲、高加索和中东地区的文字）；\n- **文字在文件指定的位置**：居中和右对齐的文字、按附着点和宽度排版的多行文字，任何缩放下都与文件中的高度一致（太小看不清的标注显示为细框）；\n- **图纸布局**：“模型 / 图纸”像 AutoCAD 一样显示布局：图框和标题栏，以及通过各视口按其比例显示并在视口边界处裁剪的模型（视口中冻结的图层不显示）；可在布局上按图纸单位测量，选中对象并在模型中显示；\n- **撤销 / 重做**，**保存**为 DXF 或 DWG。\n- **图标和提示**：每个按钮都有图标（标签中没有省略号），长按显示提示；完整版 README 可在应用内阅读（EN / RU / ZH / ES）。\n\n### IFC 模型\n- **三维打开和查看**（OpenGL ES 3.0）：旋转、平移、缩放，适配视图（“全部”），按高度剖切（墙体按材料颜色显示各层），点击构件查看属性；“信息”给出其数值（墙的长度、面积、体积和构造层；房间的面积和体积；管线长度）；\n- **新建三维模型**：从零开始，含楼层；它是 `Drawings/` 中的文件，每次修改后自动保存；\n- **翻译文本**：构件的名称、描述和文本属性可导出为翻译文件并导回（与图纸流程相同），并按语言保存模型副本；本屏的底栏中也有**设置**；\n- **编辑**：直接在属性面板中修改属性和特性（含 IFC2X3、IFC4 和 IFC4X3 的标准属性集、数量集及其允许值）、移动、旋转、复制、删除、更改类型（例如 IfcWall → IfcWallStandardCase）、归入楼层；\n- **带虚影的移动、复制和旋转**：半透明虚影显示构件将去的位置，卡片实时显示数值并可输入；单指沿地面或沿屏幕上显示的构件 Z 轴上下拖动虚影；点击“应用”之前不写入任何内容；\n- **墙**：墙在端部和侧面自动连接并斜接转角；可按中线或一侧墙面绘制，由以毫米计的材料层组成（现成墙型或自定义墙型）；可拆分墙；移动墙时相连的墙随之延伸；其他软件（Sikkatu、ArchiCAD …）的墙可以接管，之后像自己的墙一样相接并随之移动；\n- **房间、楼板和楼梯**：根据墙体自动识别房间，含编号、名称、面积、周长和体积；按房间生成楼板、地面和吊顶；复制楼层；按泰国或俄罗斯规范生成直跑、L 形和 U 形楼梯，并在上层楼板开洞；\n- **门、窗和洞口**：沿墙滑动、调整洞口尺寸和门的开启方式、连同洞口和填充一起垂直于墙轴移动墙；\n- **添加**：楼层、墙、楼板、柱、梁、洞口、门、窗以及任意 IFC4 类别的构件；带图片的**现成构件面板**（设备、管道、风管、卫浴、电气、家具、墙型），也可从文件导入自定义构件库；设备可挂在墙上或吊顶下并随之移动；\n- **管道、风管和电缆桥架**：点按绘制管线，只按系统实际具有的弯头转弯，可从空闲端口的“+”或插入管道的三通开始；系统、“显示管网”和“检查管网”；\n- **管线洞口和套管**：管线穿过墙和楼板处自动开洞，并随管线移动；给水、排水和冷媒管的套管；洞口表（CSV）；带洞口、套管、编号和尺寸的**工厂墙板图**（DXF）；\n- **检查模型**：交叉的墙、短缝、重叠、没有洞口的管线、楼梯净空、无法到达的房间、被家具挡住的门；点击问题会高亮相关构件；\n- **备注**（BCF 2.1）：附在构件上并带视图截图，其他 BIM 程序可读取；未关闭备注的构件上方显示标记；\n- **高亮和仅显示**：其他程序请求显示的构件会被高亮、其余变淡，或只保留这些构件；“整体”按钮可恢复整个模型；\n- **空间测量**：距离（含 X、Y、Z 方向的位移、平面长度和坡度）、角度和面积；手指瞄准模型，旁边的小窗口显示数值，抬起手指即落点；\n- **常用工具**：“编辑”中的工具可以放在右侧工具栏中；\n- **撤销 / 重做**，**保存**为 IFC。\n\n### 与其他程序交换文件\n- **收件箱**（“设置”中；有新内容时，标题栏会出现带数字的小按钮）：程序和智能体放在应用交换目录中的文件夹，最新的在前，标记为新、已更新或请求显示；文件在原处打开，而不是复制；应用会在文件夹中最新文件满 30 天后删除该文件夹（其中有你保存的改动时除外），单个文件一天后删除；\n- **保存**文件夹中的文件：结果写在旁边，名为 `NAME.edited.EXT`，并附有**编辑记录** `NAME.edited.json`（逐步记录改了什么；再次打开保存的文件时，记录会接着写下去）；其他日子保存的改动保留在旁边（`NAME.edited-2.EXT`）；源文件不会被改动；\n- **文件打开期间被其他程序更改**（图纸或 IFC 模型）：如果你没有改动，会静默重新读取；如果有改动，应用会询问“打开新版本”或“保留我的”；\n- **在模型中显示**：从带 GlobalId 的图纸元素跳到同一文件夹中 IFC 模型里的同一构件；\n- 程序可以请求应用显示某个元素：应用会打开文件并选中它；还可以按 GlobalId 高亮或只显示这些元素，IFC 模型和图纸都可以（“全部显示”恢复全部）。\n\n### 面向 AI 智能体\n- **可选的 AI 智能体 API**（默认关闭）：Termux 或 PRoot 中的智能体、脚本或 `adb` 可以读取、搜索、测量、渲染并**编辑** IFC 模型和图纸，既可处理文件，也可处理应用中打开的文档。该 API 是 JSON，通过 `cadtool` 命令行、Intent 或 `127.0.0.1` 上的 HTTP 调用，需要令牌。没有内置 MCP 服务器：API 是普通 JSON，说明见 docs/API.md。\n- 同一 API 还提供交换文件夹（`FOLDER/NAME`）及文件哈希、编辑记录、`show`（打开、选中、高亮、仅显示），以及在图纸上查找点并捕捉的操作（`pick_at`、`snap_at`、`measure_points`）；面向智能体的模型摘要（`summary`）、`model_check`，以及一次请求建好整个模型。\n\n## 示例文件\n用于试用本应用的真实建筑模型（IFC）和图纸（DWG、DXF）位于仓库 samples_dxf_dwg_ifc (https://github.com/sikkatu/samples_dxf_dwg_ifc)：包含建筑、结构和机电系统的双拼住宅和诊所、FZK 住宅，以及含数十种对象类型的图纸。仓库中只有发布者允许传播的文件，每个文件夹都注明了来源和许可证。下载文件后即可在应用中打开。\n\n## 缺少某个功能？\n如果您在闭源竞品中看到收费功能，请告诉我们：我们会以开源且免费的方式把它做出来。请提交 issue (https://github.com/sikkatu/SikkatuCAD/issues)，或在 Telegram 群聊 (https://t.me/sikkatuCAD)中留言。\n\n## 隐私\n应用**不发送任何数据到互联网**。所有图纸操作都在设备本地完成。\n\n应用声明 `INTERNET` 权限只有一个原因：可选的**智能体 API**（默认关闭，见 docs/API.md）监听 `127.0.0.1`，而 Android 即使对此也要求该权限。应用不会发起任何对外连接，该服务也无法从网络访问。\n\n## 许可证\nSikkatuCAD 是自由软件，采用 GNU AGPL v3 或更高版本（AGPL-3.0-or-later）许可。可以使用、修改和分发。您分发或通过网络提供的修改版本，必须以相同许可证公开源代码。“Sikkatu”“SikkatuCAD”名称及锥形标志为商标，不在本许可证授权范围内（见 NOTICE.md）。第三方组件见 NOTICE.md。</string>
+    <string name="ui_view_readme">README 与许可证</string>
+    <string name="ui_readme_full">Android 上的 CAD / BIM 编辑器。可打开、绘制并编辑 **DXF**、**DWG** 和 **IFC** 文件：点击选中对象、修改、添加新对象、撤销、保存。应用还提供本地 API，因此同一设备上的 AI 智能体可以编辑你正打开的文件。界面语言：English / Русский / 中文 / Español (México)。\n\n## 功能\n\n### 图纸（DXF / DWG）\n- **打开和查看**建筑图纸（立面图、平面图、剖面图），2D 和 3D；\n- 点击**选中**对象并查看其属性（图层、颜色、线型、线宽、几何，以及长度、周长或面积）；任何对象都会被描出轮廓，包括文字、块、标注和填充；\n- **编辑**：移动（对象以虚影显示在目标位置，位移实时显示并可输入）、旋转、缩放、复制（含按行阵列复制）、镜像、分解、删除；修改图层、颜色、线型和线宽；编辑文字；编辑坐标、半径、角度和多段线顶点；\n- **绘制**（实时：添加前图形会在手指下预览）：直线、多段线、矩形、多边形、圆（也可用两点或三点）、弧（也可用三点）、椭圆、文字、多行文字、点、标注、带注释的引线；精确坐标和尺寸可在 **“数字”** 面板中输入；\n- **智能笔**：徒手画的笔画会变成直线、圆、矩形或折线；\n- **块**：插入块，或把选中的对象制作成块；\n- **新建图纸** —— 是真实的 `.dxf` 文件（位于 `Drawings/`，在“文件 → 最近”中可见，绘制时自动保存）；“我的图纸打包为 ZIP”把在应用中创建的全部文件存为一个压缩包：卸载应用时 Android 会一并删除这些文件；\n- **Sikkatu 房屋草图**：新图纸可以是你家房屋的草图：地块、带名称的房间、门、窗、楼梯、入口和北向，按楼层画在约定的图层上；面积显示在屏幕上，“检查草图”会指出 Sikkatu 读不懂的地方，“发送到 Sikkatu”会先检查，再以 `sketch.dxf` 放入项目文件夹，或通过“分享…”交给任何应用；房间有 15 种，包括餐厅和楼梯；\n- **图层**：新建、显示 / 隐藏、冻结、修改颜色、删除空图层；新对象所在的图层在绘制面板中选择；\n- **填充**（实体填充和图案线）、**表格**以及带箭头和数字的标注都会绘制出来；\n- **线宽**：按文件中设定的线宽绘制线条（在“视图”面板中开关）；\n- **翻译文字标注**（TEXT / MTEXT / ATTRIB）：**任意语言互译**（目标语言可在面板中添加）：导出 JSON → 翻译 → 导入回图纸；\n- **测量**：距离、角度、面积，可捕捉端点、中点、圆心、节点、交点和最近点（屏幕上会标出捕捉类型）；手指瞄准，旁边的小窗口实时显示数值，抬起手指即落点；图纸总尺寸；导出 PNG；\n- **任意文字**：图纸和模型中的文字可按设备中有字体的任何文字排版（内置泰文以及欧洲、高加索和中东地区的文字）；\n- **文字在文件指定的位置**：居中和右对齐的文字、按附着点和宽度排版的多行文字，任何缩放下都与文件中的高度一致（太小看不清的标注显示为细框）；\n- **图纸布局**：“模型 / 图纸”像 AutoCAD 一样显示布局：图框和标题栏，以及通过各视口按其比例显示并在视口边界处裁剪的模型（视口中冻结的图层不显示）；可在布局上按图纸单位测量，选中对象并在模型中显示；\n- **撤销 / 重做**（图纸上方的两个按钮），**保存**为 DXF 或 DWG。\n- **图标和提示**：每个按钮都有图标（标签中没有省略号），长按显示提示；完整版 README 可在应用内阅读（EN / RU / ZH / ES）。\n\n### IFC 模型\n- **三维打开和查看**（OpenGL ES 3.0）：旋转、平移、缩放，适配视图（“全部”），按高度剖切（墙体按材料颜色显示各层），点击构件查看属性；“信息”给出其数值（墙的长度、面积、体积和构造层；房间的面积和体积；管线长度）；\n- **新建三维模型**：从零开始，含楼层；它是 `Drawings/` 中的文件，每次修改后自动保存；\n- **翻译文本**：构件的名称、描述和文本属性可导出为翻译文件并导回（与图纸流程相同），并按语言保存模型副本；本屏的底栏中也有**设置**；\n- **编辑**：直接在属性面板中修改属性和特性（含 IFC2X3、IFC4 和 IFC4X3 的标准属性集、数量集及其允许值）、移动、旋转、复制、删除、从列表中选择其他类型或其他楼层；\n- **带虚影的移动、复制和旋转**：半透明虚影显示构件将去的位置，卡片实时显示数值并可输入；单指沿地面或沿屏幕上显示的构件 Z 轴上下拖动虚影；点击“应用”之前不写入任何内容；\n- **墙**：墙在端部和侧面自动连接并斜接转角；可按中线或一侧墙面绘制，由以毫米计的材料层组成（现成墙型或自定义墙型）；可拆分墙；移动墙时相连的墙随之延伸；其他软件（Sikkatu、ArchiCAD …）的墙可以接管，之后像自己的墙一样相接并随之移动；\n- **房间、楼板和楼梯**：根据墙体自动识别房间，含编号、名称、面积、周长和体积；按房间生成楼板、地面和吊顶；复制楼层；按泰国或俄罗斯规范生成直跑、L 形和 U 形楼梯，并在上层楼板开洞；\n- **门、窗和洞口**：沿墙滑动、调整洞口尺寸和门的开启方式、连同洞口和填充一起垂直于墙轴移动墙；\n- **添加**：楼层、墙、楼板、柱、梁、洞口、门、窗以及任意 IFC4 类别的构件；带图片的**现成构件面板**（设备、管道、风管、卫浴、电气、家具、墙型），也可从文件导入自定义构件库；设备可挂在墙上或吊顶下并随之移动；\n- **管道、风管和电缆桥架**：点按绘制管线，只按系统实际具有的弯头转弯，可从空闲端口的“+”或插入管道的三通开始；系统、“显示管网”和“检查管网”；\n- **管线洞口和套管**：管线穿过墙和楼板处自动开洞，并随管线移动；给水、排水和冷媒管的套管；洞口表（CSV）；带洞口、套管、编号和尺寸的**工厂墙板图**（DXF）；\n- **检查模型**：交叉的墙、短缝、重叠、没有洞口的管线、楼梯净空、无法到达的房间、被家具挡住的门；点击问题会高亮相关构件；\n- **备注**（BCF 2.1）：附在构件上并带视图截图，其他 BIM 程序可读取；未关闭备注的构件上方显示标记；\n- **高亮和仅显示**：其他程序请求显示的构件会被高亮、其余变淡，或只保留这些构件；“整体”按钮可恢复整个模型；\n- **空间测量**：距离（含 X、Y、Z 方向的位移、平面长度和坡度）、角度和面积；手指瞄准模型，旁边的小窗口显示数值，抬起手指即落点；\n- **常用工具**：“编辑”中的工具可以放在右侧工具栏中；\n- **撤销 / 重做**，**保存**为 IFC。\n\n### 与其他程序交换文件\n- **收件箱**（“设置”中；有新内容时，标题栏会出现带数字的小按钮）：程序和智能体放在应用交换目录中的文件夹，最新的在前，标记为新、已更新或请求显示；文件在原处打开，而不是复制；应用会在文件夹中最新文件满 30 天后删除该文件夹（其中有你保存的改动时除外），单个文件一天后删除；\n- **保存**文件夹中的文件：结果写在旁边，名为 `NAME.edited.EXT`，并附有**编辑记录** `NAME.edited.json`（逐步记录改了什么；再次打开保存的文件时，记录会接着写下去）；其他日子保存的改动保留在旁边（`NAME.edited-2.EXT`）；源文件不会被改动；\n- **文件打开期间被其他程序更改**（图纸或 IFC 模型）：如果你没有改动，会静默重新读取；如果有改动，应用会询问“打开新版本”或“保留我的”；\n- **在模型中显示**：从带 GlobalId 的图纸元素跳到同一文件夹中 IFC 模型里的同一构件；\n- 程序可以请求应用显示某个元素：应用会打开文件并选中它；还可以按 GlobalId 高亮或只显示这些元素，IFC 模型和图纸都可以（“全部显示”恢复全部）。\n\n### 面向 AI 智能体\n- **可选的 AI 智能体 API**（默认关闭）：Termux 或 PRoot 中的智能体、脚本或 `adb` 可以读取、搜索、测量、渲染并**编辑** IFC 模型和图纸，既可处理文件，也可处理应用中打开的文档。该 API 是 JSON，通过 `cadtool` 命令行、Intent 或 `127.0.0.1` 上的 HTTP 调用，需要令牌。没有内置 MCP 服务器：API 是普通 JSON，说明见 docs/API.md。\n- 同一 API 还提供交换文件夹（`FOLDER/NAME`）及文件哈希、编辑记录、`show`（打开、选中、高亮、仅显示），以及在图纸上查找点并捕捉的操作（`pick_at`、`snap_at`、`measure_points`）；面向智能体的模型摘要（`summary`）、`model_check`，以及一次请求建好整个模型。\n\n## 示例文件\n用于试用本应用的真实建筑模型（IFC）和图纸（DWG、DXF）位于仓库 samples_dxf_dwg_ifc (https://github.com/sikkatu/samples_dxf_dwg_ifc)：包含建筑、结构和机电系统的双拼住宅和诊所、FZK 住宅，以及含数十种对象类型的图纸。仓库中只有发布者允许传播的文件，每个文件夹都注明了来源和许可证。下载文件后即可在应用中打开。\n\n## 缺少某个功能？\n如果您在闭源竞品中看到收费功能，请告诉我们：我们会以开源且免费的方式把它做出来。请提交 issue (https://github.com/sikkatu/SikkatuCAD/issues)，或在 Telegram 群聊 (https://t.me/sikkatuCAD)中留言。\n\n## 隐私\n应用**不发送任何数据到互联网**。所有图纸操作都在设备本地完成。\n\n应用声明 `INTERNET` 权限只有一个原因：可选的**智能体 API**（默认关闭，见 docs/API.md）监听 `127.0.0.1`，而 Android 即使对此也要求该权限。应用不会发起任何对外连接，该服务也无法从网络访问。\n\n## 许可证\nSikkatuCAD 是自由软件，采用 GNU AGPL v3 或更高版本（AGPL-3.0-or-later）许可。可以使用、修改和分发。您分发或通过网络提供的修改版本，必须以相同许可证公开源代码。“Sikkatu”“SikkatuCAD”名称及锥形标志为商标，不在本许可证授权范围内（见 NOTICE.md）。第三方组件见 NOTICE.md。</string>
     <string name="ui_unsupported_format">不支持的文件格式：.%1$s。支持 DXF、DWG 和 IFC。</string>
     <string name="ui_dxf_read_failed" formatted="true">无法读取该 DXF 文件（%1$s）。文件可能已损坏、被截断，或不是真正的 DXF。</string>
 </resources>

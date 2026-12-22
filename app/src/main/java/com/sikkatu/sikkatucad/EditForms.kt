@@ -27,7 +27,9 @@ data class FormField(
     /** NUMBER and INT: the number; TEXT: the text; POINT: `x, y` or `x, y, z` (z is kept as it is); POINT3: `x, y, z` all three shown; POINTS: one `x, y[, bulge]` per line; FLAG: `true` / `false`; CHOICE: one of [options]. */
     val initial: String = "",
     /** CHOICE: the values offered (the first empty one means "leave it out"). */
-    val options: List<String> = emptyList()
+    val options: List<String> = emptyList(),
+    /** CHOICE: what the person reads in place of each of [options]; empty: the values are words already. */
+    val labels: List<String> = emptyList(),
 ) {
     enum class Kind { NUMBER, INT, TEXT, POINT, POINT3, POINTS, FLAG, CHOICE }
 }
@@ -85,7 +87,7 @@ class EditForm(base: Context, private val fields: List<FormField>, private val o
                     CadUi.darkCheck(this)
                 })
                 FormField.Kind.CHOICE -> listOf(Spinner(context).apply {
-                    CadUi.choiceBox(this, f.options)
+                    CadUi.choiceBox(this, f.labels.ifEmpty { f.options })
                     val at = f.options.indexOf(f.initial)
                     if (at >= 0) setSelection(at)
                 })
@@ -174,7 +176,7 @@ class EditForm(base: Context, private val fields: List<FormField>, private val o
                     out.put(f.key, JSONArray(nums))
                 }
                 FormField.Kind.CHOICE -> {
-                    val now = (views[0] as Spinner).selectedItem?.toString().orEmpty()
+                    val now = f.options.getOrElse((views[0] as Spinner).selectedItemPosition) { "" }
                     if (onlyChanged && now == f.initial) continue
                     if (now.isNotEmpty()) out.put(f.key, now)
                 }

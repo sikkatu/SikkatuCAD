@@ -135,8 +135,10 @@ data class DxfDocument(
             .distinct()
             .sorted()
     }
+    /** How many objects draw something on each layer: a block or a dimension is one, however many lines it is made of. */
     val entityCountByLayer: Map<String, Int> by lazy {
-        entities.groupingBy { it.layer?.takeIf(String::isNotBlank) ?: "0" }.eachCount()
+        entities.groupBy({ it.layer?.takeIf(String::isNotBlank) ?: "0" }, { it.handle?.substringBefore('/') })
+            .mapValues { (_, handles) -> handles.count { it == null } + handles.filterNotNull().toSet().size }
     }
 }
 

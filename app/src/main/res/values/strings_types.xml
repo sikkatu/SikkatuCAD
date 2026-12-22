@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ed_type_HATCH">Hatch</string>
+    <string name="ed_type_SPLINE">Spline</string>
+    <string name="ed_type_SOLID">Filled shape</string>
+    <string name="ed_type_3DFACE">3D face</string>
+    <string name="ed_type_3DSOLID">3D solid</string>
+    <string name="ed_type_ATTRIB">Attribute</string>
+    <string name="ed_type_TABLE">Table</string>
+    <string name="ed_type_IMAGE">Picture</string>
+    <string name="ed_type_WIPEOUT">Mask</string>
+    <string name="ed_type_TOLERANCE">Tolerance frame</string>
+    <string name="ed_type_XLINE">Endless line</string>
+    <string name="ed_type_VIEWPORT">Viewport</string>
+    <string name="ed_type_MLINE">Multiline</string>
+    <string name="ed_type_MESH">3D mesh</string>
+    <string name="ed_type_REGION">Region</string>
+    <string name="ed_type_HELIX">Helix</string>
+    <string name="ed_type_SHAPE">Shape</string>
+    <string name="ed_type_LIGHT">Light</string>
+    <string name="ed_type_SURFACE">3D surface</string>
+    <string name="ed_type_UNDERLAY">Underlay</string>
+    <string name="ed_type_SECTIONSYMBOL">Section mark</string>
+    <string name="ed_type_VIEWBORDER">View border</string>
+    <string name="ed_type_OLE2FRAME">Pasted OLE object</string>
+    <string name="ed_type_UNKNOWN">Object of another program</string>
+</resources>

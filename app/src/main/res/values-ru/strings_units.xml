@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unit_dm">дм</string>
+    <string name="unit_um">мкм</string>
+    <string name="unit_nm">нм</string>
+    <string name="unit_in">дюйм</string>
+    <string name="unit_ft">фут</string>
+    <string name="unit_yd">ярд</string>
+    <string name="unit_mi">миля</string>
+    <string name="unit_squared">%1$s²</string>
+    <string name="unit_cubed">%1$s³</string>
+</resources>

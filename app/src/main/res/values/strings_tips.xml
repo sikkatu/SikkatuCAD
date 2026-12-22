@@ -19,7 +19,7 @@
     <string name="tip_pin">Keep this file at the top of the list</string>
     <string name="tip_remove_history">Remove this file from the recent list; the file stays on the device</string>
     <string name="tip_delete_copy">Delete the copy of this file stored in the app</string>
-    <string name="tip_pick_again">Choose the file again with the system file picker</string>
+    <string name="tip_pick_again">Choose another file with the system file picker</string>
     <string name="tip_fit_drawing">Zoom to the area of the drawing itself</string>
     <string name="tip_fit_all">Zoom out to show everything, including far-away objects</string>
     <string name="tip_show_all">Show all layers</string>
@@ -58,7 +58,7 @@
     <string name="tip_delete">Delete the object</string>
     <string name="tip_close_panel">Close this panel</string>
     <string name="tip_layer_add">Add a new layer</string>
-    <string name="tip_layer_props">Change the name, colour or state of a layer</string>
+    <string name="tip_layer_props">Show, freeze or lock a layer</string>
     <string name="tip_layer_delete">Delete a layer that has no objects</string>
     <string name="tip_add_object">Add: %1$s</string>
     <string name="tip_ifc_storey">Add a storey to the model</string>

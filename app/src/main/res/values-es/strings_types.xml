@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ed_type_HATCH">Sombreado</string>
+    <string name="ed_type_SPLINE">Curva spline</string>
+    <string name="ed_type_SOLID">Figura rellena</string>
+    <string name="ed_type_3DFACE">Cara 3D</string>
+    <string name="ed_type_3DSOLID">Sólido 3D</string>
+    <string name="ed_type_ATTRIB">Atributo</string>
+    <string name="ed_type_TABLE">Tabla</string>
+    <string name="ed_type_IMAGE">Imagen</string>
+    <string name="ed_type_WIPEOUT">Máscara</string>
+    <string name="ed_type_TOLERANCE">Marco de tolerancia</string>
+    <string name="ed_type_XLINE">Línea infinita</string>
+    <string name="ed_type_VIEWPORT">Ventana gráfica</string>
+    <string name="ed_type_MLINE">Línea múltiple</string>
+    <string name="ed_type_MESH">Malla 3D</string>
+    <string name="ed_type_REGION">Región</string>
+    <string name="ed_type_HELIX">Hélice</string>
+    <string name="ed_type_SHAPE">Forma</string>
+    <string name="ed_type_LIGHT">Luz</string>
+    <string name="ed_type_SURFACE">Superficie 3D</string>
+    <string name="ed_type_UNDERLAY">Calco subyacente</string>
+    <string name="ed_type_SECTIONSYMBOL">Símbolo de sección</string>
+    <string name="ed_type_VIEWBORDER">Borde de vista</string>
+    <string name="ed_type_OLE2FRAME">Objeto OLE incrustado</string>
+    <string name="ed_type_UNKNOWN">Objeto de otro programa</string>
+</resources>

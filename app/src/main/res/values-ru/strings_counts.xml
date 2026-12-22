@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="objects_count">
+        <item quantity="one">%1$s объект</item>
+        <item quantity="few">%1$s объекта</item>
+        <item quantity="many">%1$s объектов</item>
+        <item quantity="other">%1$s объекта</item>
+    </plurals>
+    <plurals name="layers_count">
+        <item quantity="one">%1$s слой</item>
+        <item quantity="few">%1$s слоя</item>
+        <item quantity="many">%1$s слоёв</item>
+        <item quantity="other">%1$s слоя</item>
+    </plurals>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="objects_count">
+        <item quantity="other">%1$s 个对象</item>
+    </plurals>
+    <plurals name="layers_count">
+        <item quantity="other">%1$s 个图层</item>
+    </plurals>
+</resources>

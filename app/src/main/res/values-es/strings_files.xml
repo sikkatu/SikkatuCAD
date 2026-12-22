@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drawing_opened">Abierto: %1$s</string>
+    <string name="drawing_empty">El dibujo está vacío: ya puedes dibujar</string>
+    <string name="save_left_out">No todos los objetos caben en este archivo. Faltarán: %1$s. Conserva el archivo original.</string>
+    <string name="save_stopped">No se guardó</string>
+    <string name="pdf_not_opened">Los PDF todavía no se abren. Guarda el dibujo como DXF o DWG en el programa de origen.</string>
+    <string name="files_remove">Quitar</string>
+    <string name="files_own">En la app: es el original, no hay otro</string>
+    <string name="files_delete">Borrar el archivo</string>
+    <string name="tip_files_delete">Borrar este archivo hecho en la app</string>
+    <string name="files_delete_ask">¿Borrar “%1$s”? Se hizo en la app y no hay otra copia.</string>
+    <string name="files_deleted">Borrado: %1$s</string>
+    <string name="export_mine">Mis dibujos en ZIP</string>
+    <string name="tip_export_mine">Guardar en un solo archivo todos los dibujos y modelos hechos en la app: al desinstalarla se borran con ella</string>
+    <string name="export_mine_ready">Archivos en el ZIP: %1$d. Elige dónde guardarlo</string>
+    <string name="dwg_read_failed">No se pudo leer este archivo DWG (%1$s). El archivo puede estar dañado.</string>
+    <string name="drawing_not_shown">Los objetos de este dibujo todavía no se pueden mostrar: %1$s</string>
+    <string name="texts_found">Textos: %1$d</string>
+    <string name="point_xy">Punto X %1$s, Y %2$s</string>
+</resources>

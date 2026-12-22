@@ -46,21 +46,28 @@ object AppLanguage {
     var currentLocale: Locale = Locale.getDefault()
         private set
 
-    /** A number as the language of the app writes it (the decimal sign and the grouping of its locale). */
-    fun formatNumber(value: Double, decimals: Int, locale: Locale = currentLocale): String {
+    /**
+     * A number as the language of the app writes it (the decimal sign and the grouping of its locale), with [decimals]
+     * digits after the sign; with a smaller [minDecimals] the zeros at the end are left out down to that many.
+     */
+    fun formatNumber(value: Double, decimals: Int, locale: Locale = currentLocale, minDecimals: Int = decimals): String {
         if (!value.isFinite()) return value.toString()
         val f = java.text.NumberFormat.getNumberInstance(locale)
-        f.minimumFractionDigits = decimals
         f.maximumFractionDigits = decimals
+        f.minimumFractionDigits = minDecimals
         return f.format(value)
     }
 
     /**
-     * A moment of the file history as the language of the app writes it. Spanish (es-MX, С31) has the day first
-     * and the full year, DD/MM/YYYY (CLDR); the other languages keep the short month-day of earlier releases.
+     * A moment of the file history as the language of the app writes it. Spanish (es-MX, С31) and Russian have the day
+     * first and the full year (CLDR); English and Chinese keep the short month-day of earlier releases.
      */
     fun formatHistoryTime(ms: Long, locale: Locale = currentLocale, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
-        val pattern = if (locale.language == "es") "dd/MM/yyyy HH:mm" else "MM-dd HH:mm"
+        val pattern = when (locale.language) {
+            "es" -> "dd/MM/yyyy HH:mm"
+            "ru" -> "dd.MM.yyyy HH:mm"
+            else -> "MM-dd HH:mm"
+        }
         val f = java.text.SimpleDateFormat(pattern, locale)
         f.timeZone = zone
         return f.format(java.util.Date(ms))

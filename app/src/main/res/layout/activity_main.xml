@@ -41,87 +41,98 @@
                 android:padding="20dp" />
         </ScrollView>
 
-        <LinearLayout
+        <!-- the start screen: it scrolls where the canvas is lower than it is (a tablet on its side, a split screen) -->
+        <ScrollView
             android:id="@+id/emptyPanel"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="24dp">
+            android:fillViewport="true">
 
             <LinearLayout
+                android:id="@+id/emptyContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="4dp"
-                android:background="@drawable/bg_empty_panel"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="24dp"
-                android:paddingTop="34dp"
-                android:paddingEnd="24dp"
-                android:paddingBottom="34dp">
+                android:padding="24dp">
 
-                <ImageView
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="@string/app_name"
-                    android:src="@drawable/start_banner"
-                    android:scaleType="fitCenter" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_empty_panel"
                     android:gravity="center"
-                    android:text="@string/empty_hint"
-                    android:textColor="@color/textOnDark"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                    android:orientation="vertical"
+                    android:paddingStart="24dp"
+                    android:paddingTop="34dp"
+                    android:paddingEnd="24dp"
+                    android:paddingBottom="34dp">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center"
-                    android:lineSpacingExtra="2dp"
-                    android:text="@string/empty_subtitle"
-                    android:textColor="@color/textMutedOnDark"
-                    android:textSize="13sp" />
+                    <ImageView
+                        android:id="@+id/startPicture"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="@string/app_name"
+                        android:src="@drawable/start_banner"
+                        android:scaleType="fitCenter" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:gravity="center"
+                        android:text="@string/empty_hint"
+                        android:textColor="@color/textOnDark"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/empty_subtitle"
+                        android:textColor="@color/textMutedOnDark"
+                        android:textSize="13sp" />
+                        <com.google.android.material.button.MaterialButton
+                        android:id="@+id/reopenFileButton"
+                        style="@style/Cad.PrimaryActionButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="42dp"
+                        android:layout_marginTop="12dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="@string/reopen_last"
+                        android:textColor="@color/textOnDark"
+                        app:backgroundTint="@color/accentStrong"
+                        app:icon="@android:drawable/ic_menu_view"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:iconTint="@color/textOnDark"
+                        android:visibility="gone" />
                     <com.google.android.material.button.MaterialButton
-                    android:id="@+id/reopenFileButton"
-                    style="@style/Cad.PrimaryActionButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="42dp"
-                    android:layout_marginTop="12dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:text="@string/reopen_last"
-                    android:textColor="@color/textOnDark"
-                    app:backgroundTint="@color/accentStrong"
-                    app:icon="@android:drawable/ic_menu_view"
-                    app:iconGravity="textStart"
-                    app:iconPadding="6dp"
-                    app:iconTint="@color/textOnDark"
-                    android:visibility="gone" />
-                <com.google.android.material.button.MaterialButton
-                android:id="@+id/languageButton"
-                    style="@style/Cad.PrimaryActionButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="42dp"
-                    android:layout_marginTop="12dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:text="@string/language_picker"
-                    android:textColor="@color/textOnDark"
-                    app:backgroundTint="@color/navItemBg"
-                    app:icon="@android:drawable/ic_menu_mapmode"
-                    app:iconGravity="textStart"
-                    app:iconPadding="6dp"
-                    app:iconTint="@color/textOnDark" />
+                    android:id="@+id/languageButton"
+                        style="@style/Cad.PrimaryActionButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="42dp"
+                        android:layout_marginTop="12dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="@string/language_picker"
+                        android:textColor="@color/textOnDark"
+                        app:backgroundTint="@color/navItemBg"
+                        app:icon="@android:drawable/ic_menu_mapmode"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:iconTint="@color/textOnDark" />
+                </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
+        </ScrollView>
 
         <HorizontalScrollView
             android:id="@+id/overlayPanelScroll"
@@ -140,16 +151,38 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
+                <ImageView
+                    android:id="@+id/btnUndo"
+                    android:layout_width="46dp"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_overlay_chip"
+                    android:contentDescription="@string/ed_undo"
+                    android:scaleType="center"
+                    android:src="@drawable/ic_undo"
+                    app:tint="@color/textOnDark" />
+
+                <ImageView
+                    android:id="@+id/btnRedo"
+                    android:layout_width="46dp"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_overlay_chip"
+                    android:contentDescription="@string/ed_redo"
+                    android:scaleType="center"
+                    android:src="@drawable/ic_redo"
+                    app:tint="@color/textOnDark" />
+
                 <TextView
                     android:id="@+id/autoDimensionChip"
                     android:layout_width="wrap_content"
                     android:layout_height="34dp"
+                    android:layout_marginStart="8dp"
                     android:background="@drawable/bg_overlay_chip"
                     android:gravity="center"
                     android:minWidth="54dp"
                     android:paddingStart="14dp"
                     android:paddingEnd="14dp"
-                    android:text="@string/chip_auto_dimension"
+                    android:text="@string/s0057"
                     android:textColor="@color/textOnDark"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -191,7 +224,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="34dp"
                     android:layout_marginStart="8dp"
-                    android:background="@null"
+                    android:background="@drawable/bg_overlay_note"
                     android:gravity="center"
                     android:minWidth="44dp"
                     android:paddingStart="14dp"
@@ -206,7 +239,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="34dp"
                     android:layout_marginStart="8dp"
-                    android:background="@null"
+                    android:background="@drawable/bg_overlay_note"
                     android:gravity="center"
                     android:paddingStart="14dp"
                     android:paddingEnd="14dp"

@@ -84,8 +84,8 @@
     <string name="ed_done">完成：%1$s</string>
     <string name="ifc_done_notes">完成：%1$s。注意：门窗形状不变，相连的墙不会移动。</string>
     <string name="ifc_done_orphans">完成：%1$s。该墙的 %2$d 个门窗失去了墙：如不需要，请另行删除。</string>
-    <string name="ed_save_dxf">另存为 DXF</string>
-    <string name="ed_save_dwg">另存为 DWG</string>
+    <string name="ed_save_dxf">保存 DXF</string>
+    <string name="ed_save_dwg">保存 DWG</string>
     <string name="ed_save_failed">未保存：%1$s</string>
     <string name="save_cancelled">未保存：没有选择位置</string>
     <string name="ed_save_anyway">仍然保存</string>
@@ -120,8 +120,7 @@
     <string name="ifc_set_prop">设置特性</string>
     <string name="ifc_retype">更改类型</string>
     <string name="ifc_assign_storey">移至其他楼层</string>
-    <string name="ifc_f_storey">楼层 GlobalId</string>
-    <string name="ifc_f_type">类型 GlobalId</string>
+    <string name="ifc_f_storey">楼层</string>
     <string name="ifc_f_pset">特性集</string>
     <string name="ifc_f_value">值</string>
     <string name="ifc_f_elev">标高，米</string>
@@ -145,7 +144,7 @@
     <string name="ifc_f_round">圆形（宽度为直径）</string>
     <string name="ifc_f_prop">特性名称</string>
     <string name="ifc_save">另存为 IFC</string>
-    <string name="ifc_saved_ok">IFC 已保存。实体 %1$d，GlobalId %2$d</string>
+    <string name="ifc_saved_ok">模型已写出并校验（记录：%1$d，GlobalId：%2$d）。请选择保存位置</string>
     <string name="ifc_select_first">请先点击一个构件</string>
 
     <!-- Groups of buttons in the side panels (T15b) -->

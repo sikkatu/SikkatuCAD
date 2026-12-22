@@ -2,23 +2,21 @@
 <!-- Russian strings (second selectable language). -->
 <resources>
     <string name="app_name">SikkatuCAD</string>
-    <string name="status_idle">Ожидание открытия чертежа или технологического файла</string>
+    <string name="status_idle">Откройте чертёж или модель</string>
     <string name="no_file">Файл не выбран</string>
     <string name="open_file">Открыть</string>
     <string name="empty_hint">Редактор CAD и BIM</string>
     <string name="empty_subtitle">Открывайте, рисуйте и правьте DXF, DWG и IFC. Замеры, перевод надписей, экспорт.</string>
     <string name="action_file">Файлы</string>
     <string name="action_layers">Вид</string>
-    <string name="action_measure">Замеры</string>
+    <string name="action_measure">Инструменты</string>
     <string name="action_texts">Тексты</string>
     <string name="action_settings">Настройки</string>
     <string name="language_picker">Язык интерфейса</string>
-    <string name="reopen_last">Вернуть чертёж</string>
-    <string name="panel_layers">Управление слоями</string>
-    <string name="panel_info">О файле</string>
+    <string name="reopen_last">Вернуться к чертежу</string>
+    <string name="panel_layers">Вид и слои</string>
     <string name="panel_default">Панель</string>
     <string name="close_panel">Закрыть панель</string>
-    <string name="chip_auto_dimension">Размеры</string>
     <!-- Phase 4B: 3D viewer -->
     <string name="viewer_back">Назад</string>
     <string name="open_3d">3D</string>
@@ -57,7 +55,7 @@
     <string name="prop_storey">Этаж</string>
     <string name="prop_container">Контейнер</string>
     <string name="prop_type">Тип</string>
-    <string name="prop_handle">Handle</string>
+    <string name="prop_handle">Метка (handle)</string>
     <string name="prop_no_value">-</string>
     <string name="prop_rows">строк</string>
     <string name="prop_load_failed">Не удалось прочитать свойства: %1$s</string>

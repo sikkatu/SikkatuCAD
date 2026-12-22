@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ed_type_HATCH">Штриховка</string>
+    <string name="ed_type_SPLINE">Сплайн</string>
+    <string name="ed_type_SOLID">Закрашенная фигура</string>
+    <string name="ed_type_3DFACE">3D-грань</string>
+    <string name="ed_type_3DSOLID">3D-тело</string>
+    <string name="ed_type_ATTRIB">Атрибут</string>
+    <string name="ed_type_TABLE">Таблица</string>
+    <string name="ed_type_IMAGE">Картинка</string>
+    <string name="ed_type_WIPEOUT">Маска</string>
+    <string name="ed_type_TOLERANCE">Допуск</string>
+    <string name="ed_type_XLINE">Бесконечная линия</string>
+    <string name="ed_type_VIEWPORT">Видовой экран</string>
+    <string name="ed_type_MLINE">Мультилиния</string>
+    <string name="ed_type_MESH">3D-сетка</string>
+    <string name="ed_type_REGION">Область</string>
+    <string name="ed_type_HELIX">Спираль</string>
+    <string name="ed_type_SHAPE">Форма</string>
+    <string name="ed_type_LIGHT">Источник света</string>
+    <string name="ed_type_SURFACE">3D-поверхность</string>
+    <string name="ed_type_UNDERLAY">Подложка</string>
+    <string name="ed_type_SECTIONSYMBOL">Обозначение сечения</string>
+    <string name="ed_type_VIEWBORDER">Граница вида</string>
+    <string name="ed_type_OLE2FRAME">Вставка OLE</string>
+    <string name="ed_type_UNKNOWN">Объект другой программы</string>
+</resources>

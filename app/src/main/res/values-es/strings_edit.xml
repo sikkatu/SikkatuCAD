@@ -81,8 +81,8 @@
     <string name="ed_done">Listo: %1$s</string>
     <string name="ifc_done_notes">Listo: %1$s. Nota: una puerta o ventana conserva su forma y los muros unidos se quedan donde estaban.</string>
     <string name="ifc_done_orphans">Listo: %1$s. %2$d puertas o ventanas del muro quedaron sin muro: bórralas también si no las necesitas.</string>
-    <string name="ed_save_dxf">Guardar como DXF</string>
-    <string name="ed_save_dwg">Guardar como DWG</string>
+    <string name="ed_save_dxf">Guardar DXF</string>
+    <string name="ed_save_dwg">Guardar DWG</string>
     <string name="ed_save_failed">No se guardó: %1$s</string>
     <string name="save_cancelled">No se guardó: no elegiste un lugar</string>
     <string name="ed_save_anyway">Guardar de todos modos</string>
@@ -117,8 +117,7 @@
     <string name="ifc_set_prop">Poner propiedad</string>
     <string name="ifc_retype">Cambiar tipo</string>
     <string name="ifc_assign_storey">Mover a nivel</string>
-    <string name="ifc_f_storey">GlobalId del nivel</string>
-    <string name="ifc_f_type">GlobalId del tipo</string>
+    <string name="ifc_f_storey">Nivel</string>
     <string name="ifc_f_pset">Conjunto de propiedades</string>
     <string name="ifc_f_value">Valor</string>
     <string name="ifc_f_elev">Elevación, m</string>
@@ -142,7 +141,7 @@
     <string name="ifc_f_round">Redondo (el ancho es el diámetro)</string>
     <string name="ifc_f_prop">Nombre de la propiedad</string>
     <string name="ifc_save">Guardar como IFC</string>
-    <string name="ifc_saved_ok">IFC guardado. Entidades %1$d, GlobalIds %2$d</string>
+    <string name="ifc_saved_ok">El modelo está escrito y revisado (registros: %1$d, GlobalIds: %2$d). Elige dónde guardarlo</string>
     <string name="ifc_select_first">Primero toca un elemento</string>
     <string name="ed_type_CIRCLE2P">Círculo, 2 puntos</string>
     <string name="ed_type_CIRCLE3P">Círculo, 3 puntos</string>
