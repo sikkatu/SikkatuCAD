@@ -95,7 +95,8 @@ data class DxfPoint(
     val position: Point3,
     override val layer: String?,
     override val handle: String? = null,
-    override val guid: String? = null
+    override val guid: String? = null,
+    override val color: Int? = null
 ) : DxfEntity
 /** Scene FACE primitive (SOLID filled / 3DFACE / mesh faces; spec 5.3). */
 data class DxfFace(
@@ -104,7 +105,8 @@ data class DxfFace(
     val invisibleMask: Int,
     override val layer: String?,
     override val handle: String? = null,
-    override val guid: String? = null
+    override val guid: String? = null,
+    override val color: Int? = null
 ) : DxfEntity
 
 /** Scene FILL primitive (hatch regions, table cell fills): closed XY loops painted with the even-odd rule. */
@@ -112,7 +114,8 @@ data class DxfFill(
     val loops: List<List<Point2>>,
     override val layer: String?,
     override val handle: String? = null,
-    override val guid: String? = null
+    override val guid: String? = null,
+    override val color: Int? = null
 ) : DxfEntity
 
 data class DxfDocument(

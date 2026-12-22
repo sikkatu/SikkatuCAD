@@ -24,4 +24,5 @@
     <string name="ed_type_VIEWBORDER">视图边界</string>
     <string name="ed_type_OLE2FRAME">嵌入的 OLE 对象</string>
     <string name="ed_type_UNKNOWN">其他软件的对象</string>
+    <string name="ed_type_XREF">外部参照（另一个文件）</string>
 </resources>

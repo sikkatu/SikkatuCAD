@@ -29,7 +29,7 @@ use acadrust::xdata::{ExtendedDataRecord, XDataValue};
 use serde_json::{json, Map, Value};
 
 use crate::ifc_doc::ApiErr;
-use crate::scene::{Meta, Prim};
+use crate::scene::{Meta, Prim, Scene};
 use crate::scene_build::guid_from_xdata;
 
 fn err(code: &str, msg: impl Into<String>) -> ApiErr {
@@ -1217,7 +1217,16 @@ fn push_shapes(prim: &Prim, out: &mut Vec<Value>, budget: &mut usize) -> bool {
     }
 }
 
-/// `pick_at {x, y, tol, skip_layers?, geom?}`: the entities within `tol` drawing units of the point, nearest first,
+/// The layers whose objects do not answer a touch: those that are off or frozen in the drawing, or, for a screen that
+/// shows other ones, just the layers that the request names in `hidden_layers`.
+pub(crate) fn hidden_layers<'a>(sc: &'a Scene, v: &'a Value) -> Vec<&'a str> {
+    match v.get("hidden_layers").and_then(|a| a.as_array()) {
+        Some(named) => named.iter().filter_map(|n| n.as_str()).collect(),
+        None => sc.layers.iter().filter(|l| l.off || l.frozen).map(|l| l.name.as_str()).collect(),
+    }
+}
+
+/// `pick_at {x, y, tol, skip_layers?, hidden_layers?, geom?}`: the entities within `tol` drawing units of the point, nearest first,
 /// at most 10. A block's content answers as its INSERT (the part of the handle before the first `/`). With
 /// `"geom": true` each hit also carries `geom`, the shapes to outline (`{k: line|poly|circle|arc|point, ...}`), and
 /// `geom_truncated` when a very big entity was cut short (the caller then outlines the `bbox`).
@@ -1240,7 +1249,7 @@ pub(crate) fn pick_in(doc: &CadDocument, idx: &crate::snap::PickIndex, v: &Value
         .unwrap_or_default();
     let want_geom = v.get("geom").and_then(|g| g.as_bool()).unwrap_or(false);
     let sc = &idx.scene;
-    let hidden: Vec<&str> = sc.layers.iter().filter(|l| l.off || l.frozen).map(|l| l.name.as_str()).collect();
+    let hidden = hidden_layers(sc, v);
     let blocked = |m: &Meta| hidden.contains(&m.l.as_str()) || skip.contains(&m.l);
 
     // the entities that have something within `tol`: (run of primitives, nearest distance)

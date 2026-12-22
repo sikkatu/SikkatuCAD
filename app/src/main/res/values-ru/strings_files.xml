@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="drawing_opened">Открыто: %1$s</string>
+    <string name="drawing_opened_part">Открыто: %1$s. Пока не показано: %2$s</string>
     <string name="drawing_empty">Чертёж пуст: можно рисовать</string>
     <string name="save_left_out">В файл войдут не все объекты. Не войдут: %1$s. Исходный файл не удаляйте.</string>
     <string name="save_stopped">Не сохранено</string>

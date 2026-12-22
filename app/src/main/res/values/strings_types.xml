@@ -24,4 +24,5 @@
     <string name="ed_type_VIEWBORDER">View border</string>
     <string name="ed_type_OLE2FRAME">Pasted OLE object</string>
     <string name="ed_type_UNKNOWN">Object of another program</string>
+    <string name="ed_type_XREF">External reference (another file)</string>
 </resources>

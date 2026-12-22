@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="drawing_opened">已打开：%1$s</string>
+    <string name="drawing_opened_part">已打开：%1$s。暂未显示：%2$s</string>
     <string name="drawing_empty">图纸是空的：可以开始绘制</string>
     <string name="save_left_out">并非所有对象都能写入此文件。缺少：%1$s。请保留原文件。</string>
     <string name="save_stopped">未保存</string>

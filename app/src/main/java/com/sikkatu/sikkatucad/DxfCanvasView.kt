@@ -241,7 +241,7 @@ class DxfCanvasView @JvmOverloads constructor(
     fun autoDimensionSummary(): String? {
         val doc = document ?: return null
         val bounds = activeBounds(doc)
-        return context.getString(R.string.s0008, formatDimensionValue(bounds.width), formatDimensionValue(bounds.height))
+        return context.getString(R.string.s0008, length(bounds.width), length(bounds.height))
     }
 
 
@@ -270,7 +270,7 @@ class DxfCanvasView @JvmOverloads constructor(
                 }
                 listener?.onMeasureUpdated(
                     if (measureStart != null) {
-                        context.getString(R.string.s0009).format(measureStart!!.x, measureStart!!.y)
+                        context.getString(R.string.s0009, DrawingUnits.number(measureStart!!.x), DrawingUnits.number(measureStart!!.y))
                     } else {
                         measureHint(MeasureMode.DISTANCE)
                     }
@@ -485,7 +485,7 @@ class DxfCanvasView @JvmOverloads constructor(
             // invisible edges otherwise.
             is DxfPoint -> {
                 val (cx, cy) = mapPoint(Point2(entity.position.x, entity.position.y), viewBounds, baseScale)
-                val paint = paintForLayer(entity.layer)
+                val paint = paintOf(entity)
                 canvas.drawLine(cx - 3f, cy, cx + 3f, cy, paint)
                 canvas.drawLine(cx, cy - 3f, cx, cy + 3f, paint)
             }
@@ -501,14 +501,14 @@ class DxfCanvasView @JvmOverloads constructor(
                     }
                     path.close()
                 }
-                val fillPaint = android.graphics.Paint(paintForLayer(entity.layer)).apply {
+                val fillPaint = android.graphics.Paint(paintOf(entity)).apply {
                     alpha = (alpha * 0.5f).toInt().coerceIn(0, 255)
                     style = android.graphics.Paint.Style.FILL
                 }
                 canvas.drawPath(path, fillPaint)
             }
             is DxfFace -> {
-                val paint = paintForLayer(entity.layer)
+                val paint = paintOf(entity)
                 if (entity.points.isEmpty()) return
                 val mapped = entity.points.map { mapPoint(Point2(it.x, it.y), viewBounds, baseScale) }
                 val path = android.graphics.Path().apply {
@@ -890,21 +890,21 @@ class DxfCanvasView @JvmOverloads constructor(
 
     /** The numbers of the measurement as it would be if [p] were put down now: shift, angle or area, from the core. */
     private fun liveMeasureText(p: Point2): String? {
-        val n = fun(v: Double): String = String.format(java.util.Locale.ROOT, "%.2f", v)
+        val n = { v: Double -> DrawingUnits.number(v) }
         return when (measureMode) {
             MeasureMode.NONE -> null
             MeasureMode.DISTANCE -> {
                 val from = if (measureStart != null && measureEnd == null) measureStart else null
                 if (from == null) return context.getString(R.string.meas_xy, n(p.x), n(p.y))
                 val r = measured("distance", listOf(from, p)) ?: return null
-                context.getString(R.string.meas_shift, n(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
+                context.getString(R.string.meas_shift, length(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
             }
 
             MeasureMode.ANGLE -> when (anglePoints.size) {
                 0, 3 -> context.getString(R.string.meas_xy, n(p.x), n(p.y))
                 1 -> {
                     val r = measured("distance", listOf(anglePoints[0], p)) ?: return null
-                    context.getString(R.string.meas_shift, n(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
+                    context.getString(R.string.meas_shift, length(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
                 }
                 else -> {
                     val r = measured("angle", listOf(anglePoints[0], anglePoints[1], p)) ?: return null
@@ -916,11 +916,11 @@ class DxfCanvasView @JvmOverloads constructor(
                 0 -> context.getString(R.string.meas_xy, n(p.x), n(p.y))
                 1 -> {
                     val r = measured("distance", listOf(areaPoints[0], p)) ?: return null
-                    context.getString(R.string.meas_shift, n(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
+                    context.getString(R.string.meas_shift, length(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
                 }
                 else -> {
                     val r = measured("area", areaPoints + p) ?: return null
-                    context.getString(R.string.meas_area, n(r.optDouble("area")), n(r.optDouble("perimeter")))
+                    context.getString(R.string.meas_area, area(r.optDouble("area")), length(r.optDouble("perimeter")))
                 }
             }
         }
@@ -1139,7 +1139,7 @@ class DxfCanvasView @JvmOverloads constructor(
                 if (measureStart == null || measureEnd != null) {
                     measureStart = point
                     measureEnd = null
-                    listener?.onMeasureUpdated(context.getString(R.string.s0010).format(point.x, point.y))
+                    listener?.onMeasureUpdated(context.getString(R.string.s0010, DrawingUnits.number(point.x), DrawingUnits.number(point.y)))
                 } else {
                     measureEnd = point
                     listener?.onMeasureUpdated(formatDistance())
@@ -1638,6 +1638,15 @@ class DxfCanvasView @JvmOverloads constructor(
         return weightedPaint
     }
 
+    /** The paint of a fill, a face or a point: its own colour, without a weight or a pattern. */
+    private fun paintOf(entity: DxfEntity): Paint {
+        if (haloPass) return haloPaint
+        val shown = EntityColors.display(entity.color) ?: return paintForLayer(entity.layer)
+        entityPaint.set(paintForLayer(entity.layer))
+        entityPaint.color = shown
+        return entityPaint
+    }
+
     private fun paintForLayer(layer: String?): Paint {
         val value = layer.orEmpty().uppercase()
         return when {
@@ -1687,14 +1696,14 @@ class DxfCanvasView @JvmOverloads constructor(
         canvas.drawLine(bottomLeft.first, hY, bottomRight.first, hY, dimensionSolidPaint)
         canvas.drawLine(bottomLeft.first, hY - tick, bottomLeft.first, hY + tick, dimensionSolidPaint)
         canvas.drawLine(bottomRight.first, hY - tick, bottomRight.first, hY + tick, dimensionSolidPaint)
-        drawDimensionLabel(canvas, context.getString(R.string.s0011, formatDimensionValue(widthValue)), (screenLeft + screenRight) / 2f, hY - 10f, labelPaddingX, labelPaddingY)
+        drawDimensionLabel(canvas, context.getString(R.string.s0011, length(widthValue)), (screenLeft + screenRight) / 2f, hY - 10f, labelPaddingX, labelPaddingY)
 
         canvas.drawLine(topRight.first, topRight.second, vX, topRight.second, dimensionPaint)
         canvas.drawLine(bottomRight.first, bottomRight.second, vX, bottomRight.second, dimensionPaint)
         canvas.drawLine(vX, screenTop, vX, screenBottom, dimensionSolidPaint)
         canvas.drawLine(vX - tick, screenTop, vX + tick, screenTop, dimensionSolidPaint)
         canvas.drawLine(vX - tick, screenBottom, vX + tick, screenBottom, dimensionSolidPaint)
-        drawDimensionLabel(canvas, context.getString(R.string.s0012, formatDimensionValue(heightValue)), vX - 10f, (screenTop + screenBottom) / 2f, labelPaddingX, labelPaddingY, alignRight = true)
+        drawDimensionLabel(canvas, context.getString(R.string.s0012, length(heightValue)), vX - 10f, (screenTop + screenBottom) / 2f, labelPaddingX, labelPaddingY, alignRight = true)
     }
 
     private fun drawDetailedAutoDimensions(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
@@ -1832,13 +1841,16 @@ class DxfCanvasView @JvmOverloads constructor(
         canvas.drawText(label, left + paddingX, anchorY, textPaint)
     }
 
-    private fun formatDimensionValue(value: Double): String {
-        return if (abs(value) >= 1000.0) {
-            "%.1f".format(value)
-        } else {
-            "%.2f".format(value)
-        }
-    }
+    /** The words for [DrawingUnits]. */
+    private val say: Say = { id, args -> context.getString(id, *args) }
+
+    /** A length that was measured, in the unit of the drawing and to its thousandth: `2.354 m`. */
+    private fun length(v: Double): String = DrawingUnits.length(v, document?.units, say)
+
+    private fun area(v: Double): String = DrawingUnits.area(v, document?.units, say)
+
+    /** The number on a dimension line that the canvas adds by itself: there are many of them, so without the unit. */
+    private fun formatDimensionValue(value: Double): String = DrawingUnits.number(value, if (abs(value) >= 1000.0) 1 else 3)
 
     private val rubberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = context.getColor(R.color.entityAccent)
@@ -1964,7 +1976,7 @@ class DxfCanvasView @JvmOverloads constructor(
     private fun snapMeasurementPointTimed(rawPoint: Point2): SnapPreview {
         val free = SnapPreview(rawPoint, context.getString(R.string.s0017))
         val ed = core ?: return free
-        val hit = ed.snapAt(rawPoint.x, rawPoint.y, selectionTolerance() * 1.25).getOrNull()?.optJSONObject("snap") ?: return free
+        val hit = ed.snapAt(rawPoint.x, rawPoint.y, selectionTolerance() * 1.25, hiddenLayers).getOrNull()?.optJSONObject("snap") ?: return free
         val x = hit.optDouble("x")
         val y = hit.optDouble("y")
         if (!x.isFinite() || !y.isFinite()) return free
@@ -2082,13 +2094,13 @@ class DxfCanvasView @JvmOverloads constructor(
         val start = measureStart ?: return null
         val end = measureEnd ?: return null
         val d = measured("distance", listOf(start, end))?.optDouble("distance") ?: return measureFailed()
-        return context.getString(R.string.s0021).format(d)
+        return context.getString(R.string.s0021, length(d))
     }
 
     private fun formatAngleState(): String {
         return when (anglePoints.size) {
             0 -> measureHint(MeasureMode.ANGLE)
-            1 -> context.getString(R.string.s0022).format(anglePoints[0].x, anglePoints[0].y)
+            1 -> context.getString(R.string.s0022, DrawingUnits.number(anglePoints[0].x), DrawingUnits.number(anglePoints[0].y))
             2 -> context.getString(R.string.s0023)
             else -> {
                 val degrees = measured("angle", anglePoints)?.optDouble("degrees") ?: return measureFailed()
@@ -2105,7 +2117,7 @@ class DxfCanvasView @JvmOverloads constructor(
             return context.getString(R.string.s0026, areaPoints.size)
         }
         val numbers = measured("area", areaPoints) ?: return measureFailed()
-        return context.getString(R.string.s0027).format(numbers.optDouble("area"), numbers.optDouble("perimeter"))
+        return context.getString(R.string.s0027, area(numbers.optDouble("area")), length(numbers.optDouble("perimeter")))
     }
 
     private fun measureHint(mode: MeasureMode): String {

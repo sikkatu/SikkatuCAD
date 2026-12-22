@@ -172,7 +172,8 @@ object SceneLoader {
                         position = Point3(v.getDouble(0), v.getDouble(1), v.getDouble(2)),
                         layer = layer,
                         handle = handle,
-                        guid = guid
+                        guid = guid,
+                        color = color
                     )
                 }
                 "FILL" -> {
@@ -187,7 +188,7 @@ object SceneLoader {
                         loops += pts
                     }
                     if (loops.isNotEmpty()) {
-                        entities += DxfFill(loops = loops, layer = layer, handle = handle, guid = guid)
+                        entities += DxfFill(loops = loops, layer = layer, handle = handle, guid = guid, color = color)
                     }
                 }
                 "FACE" -> {
@@ -202,7 +203,8 @@ object SceneLoader {
                         invisibleMask = p.optInt("inv", 0),
                         layer = layer,
                         handle = handle,
-                        guid = guid
+                        guid = guid,
+                        color = color
                     )
                 }
             }
@@ -253,4 +255,23 @@ object SceneLoader {
      *  optString — decode nullable strings strictly (fix B4). */
     private fun JSONObject.str(key: String): String? =
         if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
+}
+
+/** The numbers by type of object that the core gave with the scene: [key] is `counts` or `unsupported`. */
+fun DxfDocument.numbersOf(key: String): Map<String, Int> {
+    val o = runCatching { JSONObject(metadata[key].orEmpty()) }.getOrNull() ?: return emptyMap()
+    return o.keys().asSequence().associateWith { o.optInt(it) }
+}
+
+/**
+ * How many objects of each type the drawing has that are not drawn (pictures, masks, references to other files), the
+ * ones inside blocks too. A type that the core gave up on stands behind a mark (`PANIC::LINE`); a block that holds itself
+ * (`CYCLE::NAME`) is not an object of the drawing.
+ */
+fun DxfDocument.notShown(): Map<String, Int> {
+    val out = LinkedHashMap<String, Int>()
+    for ((type, n) in numbersOf("unsupported").entries.sortedBy { it.key }) {
+        if (n > 0 && !type.startsWith("CYCLE::")) out.merge(type.substringAfter("::"), n, Int::plus)
+    }
+    return out
 }

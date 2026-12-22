@@ -39,11 +39,11 @@ class DrawingEditor(val session: Long) {
 
     /**
      * What is under a touch (`pick_at`): `{hits:[{h, g, ty, layer, dist, bbox:[x0,y0,x1,y1], geom}]}`, nearest first;
-     * [tolerance] is in drawing units. With [geom] each hit carries the shapes to outline (see [Picked]). What is on
-     * [skipLayers] is not touched.
+     * [tolerance] is in drawing units. With [geom] each hit carries the shapes to outline (see [Picked]). Nothing on
+     * the [hidden] layers answers, everything on the others does, whatever the file says of them: as on the screen.
      */
-    fun pickAt(x: Double, y: Double, tolerance: Double, geom: Boolean = false, skipLayers: List<String> = emptyList()): Result<JSONObject> = request("pick_at") {
-        if (skipLayers.isNotEmpty()) put("skip_layers", JSONArray(skipLayers))
+    fun pickAt(x: Double, y: Double, tolerance: Double, hidden: Set<String>, geom: Boolean = false): Result<JSONObject> = request("pick_at") {
+        put("hidden_layers", JSONArray(hidden))
         put("x", x)
         put("y", y)
         put("tol", tolerance)
@@ -53,8 +53,10 @@ class DrawingEditor(val session: Long) {
     /**
      * Where a point near `(x, y)` is drawn to (`snap_at`): `{snap: {x, y, kind, h, dist}}`, or `{snap: null}` when nothing
      * is within [tolerance] (drawing units). [kind] is one of `end`, `intersection`, `mid`, `center`, `node`, `nearest`.
+     * The [hidden] layers are those that the screen does not show, as in [pickAt].
      */
-    fun snapAt(x: Double, y: Double, tolerance: Double): Result<JSONObject> = request("snap_at") {
+    fun snapAt(x: Double, y: Double, tolerance: Double, hidden: Set<String>): Result<JSONObject> = request("snap_at") {
+        put("hidden_layers", JSONArray(hidden))
         put("x", x)
         put("y", y)
         put("tol", tolerance)

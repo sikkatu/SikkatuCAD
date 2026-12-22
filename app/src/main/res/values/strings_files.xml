@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="drawing_opened">Opened: %1$s</string>
+    <string name="drawing_opened_part">Opened: %1$s. Not shown yet: %2$s</string>
     <string name="drawing_empty">The drawing is empty: you can draw in it</string>
     <string name="save_left_out">Not all objects go into this file. Left out: %1$s. Keep the original file.</string>
     <string name="save_stopped">Not saved</string>

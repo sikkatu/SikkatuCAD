@@ -11,7 +11,7 @@ import java.io.IOException
  *
  * Geometry is no longer parsed here: DWG and DXF both go through the Rust
  * bridge (`SceneLoader`). What is left is the part that has no Rust twin:
- *  - routing by extension and file content (PDF / binary DXF / DWG / DXF),
+ *  - routing by extension and file content (PDF / DWG / DXF),
  *  - the DWG version preview card,
  *  - MTEXT -> plain text for the translation rows (`plainTextForDisplay`).
  */
@@ -46,15 +46,11 @@ class DocumentParser(private val activity: MainActivity) {
 
     /**
      * Dispatch .dxf files by their actual content, not just the extension:
-     * a binary DXF is refused with a clear message, a DWG renamed to .dxf is
-     * opened as DWG, everything else is a text DXF.
+     * a DWG renamed to .dxf is opened as DWG, everything else is a DXF, text or
+     * binary: the core reads both.
      */
     private fun parseDxfByContent(uri: Uri, fileName: String): ParsedCadFile {
-        val head = readHeadBytes(uri, 64)
-        val headAscii = head.toString(Charsets.ISO_8859_1)
         return when {
-            headAscii.startsWith("AutoCAD Binary DXF") ->
-                throw IOException(activity.getString(R.string.s0502))
             readHeader(uri, 6).startsWith("AC10") ->
                 parsedDwg(uri, fileName)
             else ->
@@ -63,7 +59,7 @@ class DocumentParser(private val activity: MainActivity) {
     }
 
     /**
-     * Open a text DXF through the Rust scene pipeline (block D). The bridge
+     * Open a DXF through the Rust scene pipeline (block D). The bridge
      * session stays open (the translation panel and the editor reuse it).
      * A file the bridge cannot read is an error, never an empty drawing.
      */

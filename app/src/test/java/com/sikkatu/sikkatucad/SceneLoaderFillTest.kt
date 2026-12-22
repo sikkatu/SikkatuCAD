@@ -41,4 +41,21 @@ class SceneLoaderFillTest {
         assertEquals(10.0, b.maxX, 0.0)
         assertEquals(10.0, b.maxY, 0.0)
     }
+
+    @Test
+    fun aFillAFaceAndAPointKeepTheirColour() {
+        val doc = load(
+            """[{"k":"FILL","loops":[[0,0,0,10,0,0,10,10,0]],"l":"H","col":16711680},
+                {"k":"FACE","p":[0,0,0,1,0,0,1,1,0],"l":"H","col":65280,"fill":true},{"k":"POINT","p":[1,1,0],"l":"H","col":255}]"""
+        )
+        assertEquals(listOf(0xFF0000, 0x00FF00, 0x0000FF), doc.entities.map { it.color })
+    }
+
+    @Test
+    fun whatIsNotDrawnIsCountedByType() {
+        val doc = SceneLoader.fromSceneJson(
+            "t.dxf", JSONObject("""{"prims":[],"layers":[],"unsupported":{"IMAGE":2,"PANIC::IMAGE":1,"CYCLE::DOOR":4,"XREF":1}}""")
+        )
+        assertEquals(mapOf("IMAGE" to 3, "XREF" to 1), doc.notShown())
+    }
 }

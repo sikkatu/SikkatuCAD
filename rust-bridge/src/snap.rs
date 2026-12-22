@@ -3,7 +3,7 @@
 
 //! What a finger or an agent needs to place a point on a drawing, and the numbers of a measurement (ТЗ 2, stage С7).
 //!
-//! - `snap_at {x, y, tol, kinds?, skip_layers?}`: the one point of the drawing that a point near `(x, y)` is drawn to,
+//! - `snap_at {x, y, tol, kinds?, skip_layers?, hidden_layers?}`: the one point of the drawing that a point near `(x, y)` is drawn to,
 //!   `{"snap": {x, y, kind, h, dist}}` or `{"snap": null}`. Kinds, in the order in which they win when several are
 //!   within `tol`: `end` (a vertex, the ends of a line and of an arc), `intersection` (two lines, a line and a circle
 //!   or an arc, two circles or arcs), `mid` (the middle of a segment or of an arc), `center` (of a circle or an arc),
@@ -354,7 +354,7 @@ pub(crate) fn snap_at(idx: &PickIndex, v: &Value) -> Result<Value, ApiErr> {
         .and_then(|a| a.as_array())
         .map(|a| a.iter().filter_map(|s| s.as_str()).collect())
         .unwrap_or_default();
-    let hidden: Vec<&str> = sc.layers.iter().filter(|l| l.off || l.frozen).map(|l| l.name.as_str()).collect();
+    let hidden = crate::draw_ops::hidden_layers(sc, v);
     let at: P = [x, y];
     let tol2 = tol * tol;
 

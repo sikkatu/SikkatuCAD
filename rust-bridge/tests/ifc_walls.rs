@@ -349,7 +349,8 @@ fn set_wall_layers_changes_a_drawn_wall_with_its_joins_and_openings() {
     assert_eq!(d["penetrations_remade"], 1, "{d}");
     let q = report(s, &w[0]);
     assert_eq!(q["layers"].as_array().unwrap().len(), 3);
-    assert!(near(q["volume"].as_f64().unwrap(), 6.0 * 0.23 * 3.0, 1e-6), "the mitres of a thicker wall: {q}");
+    assert!(near(q["volume_gross"].as_f64().unwrap(), 6.0 * 0.23 * 3.0, 1e-6), "the mitres of a thicker wall: {q}");
+    assert!(q["volume"].as_f64().unwrap() < q["volume_gross"].as_f64().unwrap(), "less the opening of the pipe: {q}");
     let t = ok(json!({"op":"penetration_table","session":s}));
     assert_eq!(t["rows"][0]["depth_mm"], 230, "{t}");
     // back to one thickness without layers

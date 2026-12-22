@@ -3,8 +3,8 @@
     <string name="s0005">未知版本</string>
     <string name="s0006">未知</string>
     <string name="s0008" formatted="true">宽 %1$s · 高 %2$s</string>
-    <string name="s0009" formatted="false">第一点：%1$.2f, %2$.2f</string>
-    <string name="s0010" formatted="false">第一点：%1$.2f, %2$.2f。请点击第二点</string>
+    <string name="s0009">第一点：%1$s, %2$s</string>
+    <string name="s0010">第一点：%1$s, %2$s。请点击第二点</string>
     <string name="s0011" formatted="true">宽 %1$s</string>
     <string name="s0012" formatted="true">高 %1$s</string>
     <string name="s0013" formatted="true">R %1$s / 弧 %2$s</string>
@@ -12,13 +12,13 @@
     <string name="s0018">端点</string>
     <string name="s0019">中点</string>
     <string name="s0020">最近点</string>
-    <string name="s0021" formatted="false">距离：%.2f</string>
-    <string name="s0022" formatted="false">角度，第 1 点（共 3 点）：%1$.2f, %2$.2f</string>
+    <string name="s0021">距离：%1$s</string>
+    <string name="s0022">角度，第 1 点（共 3 点）：%1$s, %2$s</string>
     <string name="s0023">角度，第 2 点（共 3 点）：请点击第三点</string>
     <string name="s0024" formatted="false">夹角：%.2f°</string>
     <string name="s0025" formatted="true">面积，第 %1$s 点：至少需要 3 个点</string>
     <string name="s0026" formatted="true">面积，第 %1$s 点：点击下一点，或点“完成面积”</string>
-    <string name="s0027" formatted="false">面积：%1$.2f，周长：%2$.2f</string>
+    <string name="s0027">面积：%1$s，周长：%2$s</string>
     <string name="s0028">距离：依次点击两点</string>
     <string name="s0029">角度：依次点击三点，第二点为顶点</string>
     <string name="s0030">面积：依次点击轮廓的各个角点</string>
@@ -138,7 +138,6 @@
     <string name="s0392">置顶</string>
     <string name="s0475">未知错误</string>
     <string name="s0477">无法读取文件</string>
-    <string name="s0502">该文件是二进制 DXF，暂不支持。请将图纸导出为 ASCII（文本）DXF 后重新打开。</string>
     <string name="ui_save_png">保存图纸视图为 PNG</string>
     <string name="ui_translation_panel">文字翻译</string>
     <string name="ui_save_with">带翻译保存</string>

@@ -3,8 +3,8 @@
     <string name="s0005">Versión desconocida</string>
     <string name="s0006">Desconocido</string>
     <string name="s0008">Ancho %1$s · Alto %2$s</string>
-    <string name="s0009">Primer punto: %1$.2f, %2$.2f</string>
-    <string name="s0010">Primer punto: %1$.2f, %2$.2f. Toca el segundo</string>
+    <string name="s0009">Primer punto: %1$s, %2$s</string>
+    <string name="s0010">Primer punto: %1$s, %2$s. Toca el segundo</string>
     <string name="s0011">Ancho %1$s</string>
     <string name="s0012">Alto %1$s</string>
     <string name="s0013">R %1$s / arco %2$s</string>
@@ -12,13 +12,13 @@
     <string name="s0018">extremo</string>
     <string name="s0019">punto medio</string>
     <string name="s0020">punto más cercano</string>
-    <string name="s0021">Distancia: %.2f</string>
-    <string name="s0022">Ángulo, punto 1 de 3: %1$.2f, %2$.2f</string>
+    <string name="s0021">Distancia: %1$s</string>
+    <string name="s0022">Ángulo, punto 1 de 3: %1$s, %2$s</string>
     <string name="s0023">Ángulo, punto 2 de 3: toca el tercero</string>
     <string name="s0024">Ángulo: %.2f°</string>
     <string name="s0025">Área, punto %1$s: se necesitan al menos 3</string>
     <string name="s0026">Área, punto %1$s: toca el siguiente o presiona “Terminar área”</string>
-    <string name="s0027">Área: %1$.2f, perímetro: %2$.2f</string>
+    <string name="s0027">Área: %1$s, perímetro: %2$s</string>
     <string name="s0028">Distancia: toca dos puntos</string>
     <string name="s0029">Ángulo: toca tres puntos, el vértice es el segundo</string>
     <string name="s0030">Área: toca las esquinas del contorno una tras otra</string>
@@ -138,7 +138,6 @@
     <string name="s0392">Fijar arriba</string>
     <string name="s0475">Error desconocido</string>
     <string name="s0477">No se puede leer el archivo</string>
-    <string name="s0502">Este archivo es un DXF binario, que todavía no se admite. Exporta el dibujo como DXF ASCII (texto) y ábrelo de nuevo.</string>
     <string name="ui_save_png">Guardar la vista del dibujo como PNG</string>
     <string name="ui_translation_panel">Traducción de textos</string>
     <string name="ui_save_with">Guardar con traducción</string>
