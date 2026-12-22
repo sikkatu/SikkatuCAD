@@ -3,9 +3,9 @@
 package com.sikkatu.sikkatucad
 
 /**
- * The AutoCAD colour index (ACI) as the core resolves it (`acadrust` `Color::from_index(i).rgb()`, dumped here so the
- * palette of the colour picker and the drawing agree to the digit). Index 0 is "by block" and 256 "by layer": neither
- * has a colour of its own, the table answers white for 0.
+ * The AutoCAD colour index (ACI) as the core resolves it (`rust-bridge/src/aci.rs`; `tests/aci_palette_sync.rs` holds the
+ * two together, so the palette of the colour picker and the drawing agree to the digit). Index 0 is "by block" and 256
+ * "by layer": neither has a colour of its own, the table answers white for 0.
  */
 object AciPalette {
     /** `0xRRGGBB` of index 0..255. */

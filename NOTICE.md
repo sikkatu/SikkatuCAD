@@ -9,7 +9,26 @@ License: Mozilla Public License 2.0
 The MPL-2.0 applies to the files of acadrust itself. This application's own
 source files are licensed under AGPL-3.0-or-later (see `LICENSE`). MPL-2.0
 allows combining acadrust with AGPL-3.0 code; acadrust is not modified here
-and its source is available on crates.io (crate `acadrust`, version 0.5.5).
+and its source is available on crates.io (crate `acadrust`, version 0.6.9).
+
+The DWG reader and writer of acadrust include code ported from ACadSharp:
+
+> MIT License
+>
+> Copyright (c) 2021 Albert Domenech
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+> rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+> Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+> WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+> COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+> OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## AndroidX / Material Components (Apache-2.0)
 
@@ -66,7 +85,7 @@ The application icon, the splash image and the cone logo are original works of t
 ## Rust crates linked into libcadbridge.so
 
 The native library is built from crates.io sources pinned in `rust-bridge/Cargo.lock`
-(146 crates in the Android build graph).
+(153 crates in the Android build graph).
 
 - Many crates of the openbim.rs and axiolid families are offered under
   `MPL-2.0 OR LicenseRef-Commercial` or `AGPL-3.0-or-later OR LicenseRef-Commercial`.

@@ -121,7 +121,7 @@
     <string name="tr_json_error">JSON error: %1$s</string>
     <string name="tr_extract_failed">Extraction failed: %1$s</string>
     <string name="tr_done_dxf">Done (DXF, %1$s): check the result.</string>
-    <string name="tr_done_dwg">Done (DWG, experimental, %1$s): check the result in AutoCAD — DWG writing is experimental.</string>
+    <string name="tr_done_dwg">Done (DWG, %1$s): check the result.</string>
     <string name="tr_save_failed">Save failed: %1$s</string>
     <string name="ui_cannot_open_link">Cannot open link: %1$s</string>
     <string name="lang_title">Interface language</string>

@@ -125,7 +125,7 @@ fn a_viewport_cuts_the_model_at_its_frame_and_leaves_out_its_frozen_layers() {
     vp.view_target = Vector3::new(500.0, 500.0, 0.0);
     vp.set_scale(0.1);
     vp.frozen_layers = vec![doc.layers.get("HIDDEN").unwrap().handle];
-    doc.add_entity_to_layout(EntityType::Viewport(vp), "Sheet").unwrap();
+    doc.add_entity_to_layout(EntityType::Viewport(Box::new(vp)), "Sheet").unwrap();
 
     let (sc, own) = layout_scene(&doc, "Sheet").unwrap();
     assert!(own.is_empty());

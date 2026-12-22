@@ -41,7 +41,7 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Hojas**: «Modelo / hojas» muestra una hoja del dibujo como AutoCAD: su marco y cuadro de datos, y el modelo a través
   de cada ventana gráfica a su escala, recortado en la ventana (sin las capas congeladas en ella); en la hoja puedes medir
   en unidades de papel, elegir un objeto y mostrarlo en el modelo;
-- **Deshacer / rehacer** y **guardar** como DXF (confiable) o DWG (experimental).
+- **Deshacer / rehacer** y **guardar** como DXF o DWG.
 - **Íconos y sugerencias**: cada botón tiene un ícono (sin puntos suspensivos en las etiquetas) y una sugerencia al mantenerlo presionado;
   el README completo se puede leer en la app (EN / RU / ZH / ES).
 

@@ -11,7 +11,7 @@ Funciones
 • Construye: niveles, muros de capas de material que se unen en sus esquinas (también los de otros programas, adoptados), losas, columnas, trabes, vanos, puertas y ventanas, espacios encontrados a partir de los muros, escaleras según las normas de Tailandia o Rusia, elementos de cualquier clase IFC4; una paleta de elementos listos con imágenes y una paleta propia
 • Tuberías, ductos y charolas portacables trazados con toques, con los codos del sistema, puertos, tes y sistemas; vanos y camisas donde los trazos cruzan muros y losas; una tabla de vanos y alzados de muro para la fábrica (DXF)
 • Revisa el modelo y las redes; notas en BCF 2.1 que leen otros programas BIM; mide distancia, ángulo y área en 3D
-• Deshacer y rehacer; guarda como DXF (confiable), DWG (experimental) o IFC
+• Deshacer y rehacer; guarda como DXF, DWG o IFC
 • Traduce etiquetas de texto (TEXT / MTEXT / ATTRIB) entre cualquier idioma: exporta los textos a JSON, tradúcelos e impórtalos de nuevo
 • Mediciones: distancia, ángulo, área, con referencia a extremos, puntos medios, centros, nodos, intersecciones y punto más cercano; los números se ven en una ventanita junto al dedo; acotado automático; exporta a PNG la vista actual
 • Bandeja de entrada para archivos que otros programas dejan para la app: se marcan los nuevos y los actualizados, un archivo se abre donde está, Guardar escribe el resultado junto al original con un pasaporte de edición; si otro programa cambia un archivo abierto, se vuelve a leer o eliges entre versiones; salta de un elemento del dibujo al modelo IFC de la misma carpeta; resalta y aísla elementos en 3D y en dibujos

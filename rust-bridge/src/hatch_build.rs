@@ -8,7 +8,8 @@
 //! The lines of a pattern (angle, base point, offset, dashes) are used as the file gives them: DXF and DWG store
 //! them already multiplied by the scale and turned by the angle of the hatch (checked on a file with scale 2: the
 //! offsets and dashes there are twice the ones of the pattern library), so the scale is not applied a second time.
-use acadrust::entities::{BoundaryEdge, BoundaryPath, Hatch, HatchStyleType};
+use acadrust::entities::{BoundaryEdge, BoundaryPath, Hatch, HatchStyleType, Spline, SplineEdge};
+use acadrust::types::{Vector2, Vector3};
 
 use crate::fill::{self, Loop};
 
@@ -32,38 +33,42 @@ pub struct Built {
 
 type P2 = [f64; 2];
 
-fn arc_points(c: P2, r: f64, a0: f64, a1: f64, ccw: bool) -> Vec<P2> {
+/// Where an edge starts and how far it turns, in radians. A clockwise edge is stored mirrored: it runs clockwise from
+/// `-a0` to `-a1`, so the clockwise arc from 90 to 270 degrees is kept as 270 and 90. Ends a whole turn apart are a
+/// full turn; the same number twice is one too when `same_is_full`, else nothing.
+fn turn_of(a0: f64, a1: f64, ccw: bool, same_is_full: bool) -> (f64, f64) {
     let tau = std::f64::consts::TAU;
-    let mut sweep = if ccw { (a1 - a0).rem_euclid(tau) } else { -((a0 - a1).rem_euclid(tau)) };
-    if sweep.abs() < 1e-12 && (a1 - a0).abs() > 1e-9 {
-        sweep = if ccw { tau } else { -tau };
+    let mut sweep = (a1 - a0).rem_euclid(tau);
+    if sweep < 1e-12 && (same_is_full || (a1 - a0).abs() > 1e-9) {
+        sweep = tau;
     }
+    if ccw {
+        (a0, sweep)
+    } else {
+        (-a0, -sweep)
+    }
+}
+
+fn arc_points(c: P2, r: f64, a0: f64, a1: f64, ccw: bool) -> Vec<P2> {
+    let (from, sweep) = turn_of(a0, a1, ccw, false);
     let steps = ((sweep.abs().to_degrees() / 5.0).ceil() as usize).clamp(1, 400);
     (0..=steps)
         .map(|i| {
-            let a = a0 + sweep * i as f64 / steps as f64;
+            let a = from + sweep * i as f64 / steps as f64;
             [c[0] + r * a.cos(), c[1] + r * a.sin()]
         })
         .collect()
 }
 
+/// `a0` and `a1` are parameters of the ellipse in radians, as DWG has them; the library brings the angles of a DXF to
+/// the same. They may lie on any turn (300 to 424 degrees is one edge), so a large number says nothing about its unit.
 fn ellipse_points(c: P2, major: P2, ratio: f64, a0: f64, a1: f64, ccw: bool) -> Vec<P2> {
-    let tau = std::f64::consts::TAU;
-    // Some readers keep these two numbers in degrees, others in radians: more than a full turn can only be degrees.
-    let (mut a0, mut a1) = (a0, a1);
-    if a0.abs() > tau + 1e-6 || a1.abs() > tau + 1e-6 {
-        a0 = a0.to_radians();
-        a1 = a1.to_radians();
-    }
-    let mut sweep = if ccw { (a1 - a0).rem_euclid(tau) } else { -((a0 - a1).rem_euclid(tau)) };
-    if sweep.abs() < 1e-12 {
-        sweep = if ccw { tau } else { -tau };
-    }
+    let (from, sweep) = turn_of(a0, a1, ccw, true);
     let steps = ((sweep.abs().to_degrees() / 5.0).ceil() as usize).clamp(2, 400);
     let minor = [-major[1] * ratio, major[0] * ratio];
     (0..=steps)
         .map(|i| {
-            let t = a0 + sweep * i as f64 / steps as f64;
+            let t = from + sweep * i as f64 / steps as f64;
             [c[0] + major[0] * t.cos() + minor[0] * t.sin(), c[1] + major[1] * t.cos() + minor[1] * t.sin()]
         })
         .collect()
@@ -95,54 +100,19 @@ fn bulge_points(a: P2, b: P2, bulge: f64, out: &mut Vec<P2>) {
     }
 }
 
-fn spline_points(degree: i32, knots: &[f64], cps: &[acadrust::types::Vector3], rational: bool, fit: &[acadrust::types::Vector2]) -> Vec<P2> {
-    let n = cps.len();
-    let p = degree.max(1) as usize;
-    if n < 2 {
-        return fit.iter().map(|q| [q.x, q.y]).collect();
+/// A curved edge: through its net, or through its fit points when it has no net.
+fn spline_points(e: &SplineEdge) -> Vec<P2> {
+    let flat = |v: &Vector2| Vector3::new(v.x, v.y, 0.0);
+    let net = e.control_points.iter().map(|p| Vector3::new(p.x, p.y, 0.0)).collect();
+    let mut curve = Spline::from_control_points(e.degree, net);
+    curve.knots = e.knots.clone();
+    // the third number of a net point is its weight
+    if e.rational {
+        curve.weights = e.control_points.iter().map(|p| if p.z.abs() > 1e-12 { p.z } else { 1.0 }).collect();
     }
-    if n <= p || knots.len() != n + p + 1 || knots.windows(2).any(|w| w[1] < w[0]) {
-        // not a spline we can evaluate: the control polygon
-        return cps.iter().map(|q| [q.x, q.y]).collect();
-    }
-    let (lo, hi) = (knots[p], knots[n]);
-    if !(hi > lo) {
-        return cps.iter().map(|q| [q.x, q.y]).collect();
-    }
-    let samples = (n * 8).clamp(16, 400);
-    let mut out = Vec::with_capacity(samples + 1);
-    for s in 0..=samples {
-        let u = if s == samples { hi } else { lo + (hi - lo) * s as f64 / samples as f64 };
-        // span: knots[k] <= u < knots[k+1], p <= k < n
-        let mut k = p;
-        while k + 1 < n && u >= knots[k + 1] {
-            k += 1;
-        }
-        // Cox-de Boor on the homogeneous points
-        let w_of = |i: usize| if rational && cps[i].z.abs() > 1e-12 { cps[i].z } else { 1.0 };
-        let mut d: Vec<[f64; 3]> = (0..=p)
-            .map(|j| {
-                let i = k + j - p;
-                let w = w_of(i);
-                [cps[i].x * w, cps[i].y * w, w]
-            })
-            .collect();
-        for r in 1..=p {
-            for j in (r..=p).rev() {
-                let i = k + j - p;
-                let den = knots[i + p + 1 - r] - knots[i];
-                let alpha = if den.abs() < 1e-14 { 0.0 } else { (u - knots[i]) / den };
-                for c in 0..3 {
-                    d[j][c] = (1.0 - alpha) * d[j - 1][c] + alpha * d[j][c];
-                }
-            }
-        }
-        let w = d[p][2];
-        if w.abs() > 1e-14 {
-            out.push([d[p][0] / w, d[p][1] / w]);
-        }
-    }
-    out
+    curve.fit_points = e.fit_points.iter().map(flat).collect();
+    (curve.begin_tangent, curve.end_tangent) = (flat(&e.start_tangent), flat(&e.end_tangent));
+    crate::curve::spline_points(&curve).iter().map(|p| [p.x, p.y]).collect()
 }
 
 fn edge_points(e: &BoundaryEdge) -> Vec<P2> {
@@ -157,7 +127,7 @@ fn edge_points(e: &BoundaryEdge) -> Vec<P2> {
             a.end_angle,
             a.counter_clockwise,
         ),
-        BoundaryEdge::Spline(s) => spline_points(s.degree, &s.knots, &s.control_points, s.rational, &s.fit_points),
+        BoundaryEdge::Spline(s) => spline_points(s),
         BoundaryEdge::Polyline(pl) => {
             // a vertex is (x, y, bulge); the bulge belongs to the segment that starts there
             let v = &pl.vertices;
@@ -320,7 +290,7 @@ pub fn build(h: &Hatch) -> Built {
     }
     if h.gradient_color.enabled {
         b.fill = true;
-        b.fill_rgb = h.gradient_color.colors.first().and_then(|e| e.color.rgb()).map(|(r, g, bl)| ((r as u32) << 16) | ((g as u32) << 8) | bl as u32);
+        b.fill_rgb = h.gradient_color.colors.first().and_then(|e| crate::aci::rgb(&e.color));
         return b;
     }
     let lines: Vec<PLine> = h
@@ -418,12 +388,29 @@ mod tests {
     }
 
     #[test]
-    fn spline_through_a_line_stays_on_it() {
-        use acadrust::types::Vector3;
-        let cps = [Vector3::new(0.0, 0.0, 1.0), Vector3::new(5.0, 5.0, 1.0), Vector3::new(10.0, 10.0, 1.0)];
-        let pts = spline_points(2, &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0], &cps, false, &[]);
+    fn a_curved_edge_goes_by_its_net_or_through_its_fit_points() {
+        let mut edge = SplineEdge {
+            degree: 2,
+            rational: false,
+            periodic: false,
+            knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            control_points: vec![Vector3::new(0.0, 0.0, 1.0), Vector3::new(5.0, 5.0, 1.0), Vector3::new(10.0, 10.0, 1.0)],
+            fit_points: vec![],
+            start_tangent: Vector2::new(0.0, 0.0),
+            end_tangent: Vector2::new(0.0, 0.0),
+        };
+        let pts = spline_points(&edge);
         assert!(pts.len() > 10);
         assert!(pts.iter().all(|p| (p[0] - p[1]).abs() < 1e-9));
         assert!((pts[0][0]).abs() < 1e-9 && (pts[pts.len() - 1][0] - 10.0).abs() < 1e-9);
+
+        // the edge of `HatchEdges.dxf` of LibreDWG: no net, a curve that rises above the points it goes through
+        edge.control_points.clear();
+        edge.fit_points = [(85.0, 0.0), (87.0, 6.0), (92.0, 7.0), (95.0, 0.0)].map(|(x, y)| Vector2::new(x, y)).to_vec();
+        let pts = spline_points(&edge);
+        for q in &edge.fit_points {
+            assert!(pts.iter().any(|p| dist2(*p, [q.x, q.y]) < 1e-18), "{q:?}");
+        }
+        assert!(pts.iter().any(|p| p[1] > 7.1), "{pts:?}");
     }
 }

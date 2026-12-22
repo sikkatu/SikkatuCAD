@@ -8,6 +8,7 @@
 //! holds the library's `Inverse` records (small, exact). A drawing keeps a copy of the document taken before
 //! each edit. Both live in the session, in memory only; a session that has been edited is never dropped from
 //! the API cache behind the caller's back.
+use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use acadrust::document::CadDocument;
@@ -1179,17 +1180,34 @@ fn acis_counts(doc: &CadDocument) -> (usize, usize, usize) {
     (solids, regions, bodies)
 }
 
-/// Entities acadrust cannot write: they are named before the file is written.
-fn unwritable(doc: &CadDocument) -> Vec<Value> {
-    doc.entities()
-        .filter_map(|e| match e {
-            EntityType::Ole2Frame(_) | EntityType::Unknown(_) => Some(json!({
-                "handle": format!("{:X}", e.common().handle.value()),
-                "type": e.as_entity().entity_type(),
-                "msg": "not written",
-            })),
-            _ => None,
-        })
+/// The types of which the written file has fewer objects than the drawing, with the numbers; empty when it has them all.
+/// `left_out` objects are known to stay behind (the warnings name them).
+fn fewer(doc: &CadDocument, back: &CadDocument, left_out: usize) -> String {
+    // what lies in the blocks, and the model and the sheets are blocks too
+    fn all(d: &CadDocument) -> impl Iterator<Item = &EntityType> {
+        d.block_records.iter().flat_map(|b| &b.entity_handles).filter_map(|h| d.get_entity(*h))
+    }
+    if all(back).count() + left_out >= all(doc).count() {
+        return String::new();
+    }
+    let by_type = |d: &CadDocument| {
+        let mut n: BTreeMap<String, usize> = BTreeMap::new();
+        all(d).for_each(|e| *n.entry(e.as_entity().entity_type().to_string()).or_default() += 1);
+        n
+    };
+    let after = by_type(back);
+    let short = |(t, n): (String, usize)| {
+        let m = after.get(&t).copied().unwrap_or(0);
+        (m < n).then(|| format!("{t} {n}->{m}"))
+    };
+    by_type(doc).into_iter().filter_map(short).collect::<Vec<_>>().join(", ")
+}
+
+/// What the file will not have: objects of other programs that its format cannot hold.
+fn unwritable(doc: &CadDocument, as_dwg: bool) -> Vec<Value> {
+    crate::cad_write::left_out(doc, as_dwg)
+        .iter()
+        .map(|(h, name)| json!({"handle": format!("{:X}", h.value()), "type": name, "msg": "not written"}))
         .collect()
 }
 
@@ -1403,26 +1421,39 @@ fn write_passport(s: &Session, saved: &str, v: &Value) -> Result<(Value, String)
 
 fn save_cad(doc: &mut CadDocument, target: &str, tmp: &str, as_dwg: bool, allow_loss: bool) -> Result<Value, ApiErr> {
     let before = acis_counts(doc);
-    let warnings = unwritable(doc);
+    let warnings = unwritable(doc, as_dwg);
+    let newer = as_dwg && crate::cad_write::dwg_version(doc.version) != doc.version;
+    let note = if newer { "a drawing of R12 or older is written as a DWG of AutoCAD 2000" } else { "" };
     let _ = std::fs::remove_file(tmp);
     crate::save_drawing(doc, tmp, as_dwg).map_err(|e| {
         let _ = std::fs::remove_file(tmp);
         err("io", e)
     })?;
     let mut verified = Value::Null;
-    if before != (0, 0, 0) {
-        // Solid bodies are the one thing a writer may lose in silence: read the file back and count them.
+    if as_dwg || before != (0, 0, 0) {
+        // Nothing may be lost in silence: the file is read back. A DWG must have as many objects as the drawing, and
+        // either format its solid bodies.
         let bytes = std::fs::read(tmp).map_err(|e| err("io", format!("read back {tmp}: {e}")))?;
         let back = crate::read_cad_bytes(bytes, as_dwg).map_err(|e| {
             let _ = std::fs::remove_file(tmp);
             err("lossy_save", format!("the written file does not read back: {e}"))
         })?;
         let after = acis_counts(&back);
-        verified = json!({
-            "solid3d": {"before": before.0, "after": after.0},
-            "region": {"before": before.1, "after": after.1},
-            "body": {"before": before.2, "after": after.2},
-        });
+        if before != (0, 0, 0) {
+            verified = json!({
+                "solid3d": {"before": before.0, "after": after.0},
+                "region": {"before": before.1, "after": after.1},
+                "body": {"before": before.2, "after": after.2},
+            });
+        }
+        let gone = if as_dwg { fewer(doc, &back, warnings.len()) } else { String::new() };
+        if !gone.is_empty() && !allow_loss {
+            let _ = std::fs::remove_file(tmp);
+            return Err(err(
+                "lossy_save",
+                format!("the file would lose objects ({gone}); nothing was written. Pass \"allow_loss\": true to write it anyway"),
+            ));
+        }
         if after != before && !allow_loss {
             let _ = std::fs::remove_file(tmp);
             return Err(err(
@@ -1444,7 +1475,7 @@ fn save_cad(doc: &mut CadDocument, target: &str, tmp: &str, as_dwg: bool, allow_
         "saved": target,
         "format": if as_dwg { "dwg" } else { "dxf" },
         "bytes": bytes,
-        "note": if as_dwg { "DWG writing is experimental: check the result in a CAD program" } else { "" },
+        "note": note,
         "warnings": warnings,
         "acis_check": verified,
     }))

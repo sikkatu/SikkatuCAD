@@ -67,7 +67,7 @@ fn hatch_solid_area() {
     let mut h = Hatch::solid();
     h.add_path(rect(0.0, 0.0, 100.0, 100.0));
     h.add_path(rect(40.0, 40.0, 60.0, 60.0));
-    let sc = scene_with(EntityType::Hatch(h));
+    let sc = scene_with(EntityType::Hatch(Box::new(h)));
     let fills: Vec<&Prim> = sc.prims.iter().filter(|p| matches!(p, Prim::Fill { .. })).collect();
     assert_eq!(fills.len(), 1, "{:?}", sc.prims.len());
     assert_eq!(sc.prims.len(), 1, "a solid hatch is one fill and nothing else");
@@ -95,7 +95,7 @@ fn hatch_solid_area() {
 fn hatch_ansi31_inside() {
     let mut h = Hatch::with_pattern(ansi31(1.0));
     h.add_path(rect(0.0, 0.0, 100.0, 100.0));
-    let sc = scene_with(EntityType::Hatch(h));
+    let sc = scene_with(EntityType::Hatch(Box::new(h)));
     let lines: Vec<[f64; 6]> = sc.prims.iter().filter_map(|p| if let Prim::Line { p, .. } = p { Some(*p) } else { None }).collect();
     // 100 * sqrt(2) across, 3.2 apart: about 44 lines
     assert!((40..=48).contains(&lines.len()), "{} lines", lines.len());
@@ -112,7 +112,7 @@ fn hatch_ansi31_inside() {
     let mut h2 = Hatch::with_pattern(ansi31(1.0));
     h2.pattern_scale = 2.0;
     h2.add_path(rect(0.0, 0.0, 100.0, 100.0));
-    let n2 = scene_with(EntityType::Hatch(h2)).prims.len();
+    let n2 = scene_with(EntityType::Hatch(Box::new(h2))).prims.len();
     assert_eq!(n2, lines.len());
 }
 
@@ -120,7 +120,7 @@ fn hatch_ansi31_inside() {
 fn a_pattern_too_dense_keeps_the_outline_and_a_light_fill_and_warns() {
     let mut h = Hatch::with_pattern(ansi31(0.0005));
     h.add_path(rect(0.0, 0.0, 100.0, 100.0));
-    let sc = scene_with(EntityType::Hatch(h));
+    let sc = scene_with(EntityType::Hatch(Box::new(h)));
     assert_eq!(sc.prims.iter().filter(|p| matches!(p, Prim::Fill { .. })).count(), 1);
     assert_eq!(sc.prims.iter().filter(|p| matches!(p, Prim::Poly { closed: true, .. })).count(), 1);
     assert!(sc.prims.len() < 10, "{} prims", sc.prims.len());
@@ -143,7 +143,7 @@ fn table_2x2() -> Table {
 
 #[test]
 fn table_grid_and_text() {
-    let sc = scene_with(EntityType::Table(table_2x2()));
+    let sc = scene_with(EntityType::Table(Box::new(table_2x2())));
     let lines: Vec<[f64; 6]> = sc.prims.iter().filter_map(|p| if let Prim::Line { p, .. } = p { Some(*p) } else { None }).collect();
     let texts: Vec<(&String, [f64; 3], f64)> =
         sc.prims.iter().filter_map(|p| if let Prim::Text { s, p, h, .. } = p { Some((s, *p, *h)) } else { None }).collect();
@@ -178,11 +178,12 @@ fn a_table_with_an_anonymous_block_is_drawn_from_the_block() {
     doc.add_entity(l).expect("line in block");
     let mut t = table_2x2();
     t.block_name = "*T1".into();
-    doc.add_entity(EntityType::Table(t)).expect("table");
+    doc.add_entity(EntityType::Table(Box::new(t))).expect("table");
     let sc = build_scene(&doc);
-    // the line of the block and nothing of the grid built from the numbers
+    // the line of the block and nothing of the grid built from the numbers; the block begins at the insertion point
     assert_eq!(sc.prims.len(), 1, "{:?}", sc.prims);
-    assert!(matches!(&sc.prims[0], Prim::Line { p, .. } if (p[3] - 7.0).abs() < 1e-9));
+    let Prim::Line { p, .. } = &sc.prims[0] else { panic!("{:?}", sc.prims) };
+    assert_eq!(*p, [1000.0, 2000.0, 0.0, 1007.0, 2000.0, 0.0]);
     assert_eq!(sc.prims[0].to_json()["ty"], "TABLE");
 }
 

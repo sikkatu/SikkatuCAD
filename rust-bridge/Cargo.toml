@@ -31,7 +31,7 @@ required-features = ["cli"]
 # The rest are lower bounds; Cargo.lock (built with --locked) keeps the app build exact. CI (cadtool.yml) refuses a
 # new exact pin.
 [dependencies]
-acadrust = { version = "=0.5.5", features = ["serde"] }
+acadrust = { version = "=0.6.9", features = ["serde"] }
 serde_json = "1.0.151"
 jni = { version = "=0.21.1", optional = true }
 # Deflate for the PNG writer (phase 4); the PNG container itself is hand-written.

@@ -69,20 +69,26 @@ class DocumentParser(private val activity: MainActivity) {
      */
     private fun parsedDxf(uri: Uri, fileName: String): ParsedCadFile.Dxf {
         val scene = SceneLoader.load(activity, uri, fileName).getOrElse { cause ->
-            throw IOException(activity.getString(R.string.ui_dxf_read_failed, cause.message ?: "?"), cause)
+            val why = whyNotOpened(cause) ?: activity.getString(R.string.ui_dxf_read_failed, cause.message ?: "?")
+            throw IOException(why, cause)
         }
         return ParsedCadFile.Dxf(document = scene.document, sessionId = scene.sessionId)
     }
 
     /** Open a DWG through the Rust scene pipeline (fix B1): preview + scene
      *  document + a live bridge session. When the bridge refuses the file
-     *  only the version card (preview) is shown. */
+     *  only the version card (preview) is shown, with the reason when the core
+     *  names one: a file that was not downloaded completely, a password. */
     private fun parsedDwg(uri: Uri, fileName: String): ParsedCadFile.Dwg {
         val preview = parseDwg(uri, fileName)
-        val scene = SceneLoader.load(activity, uri, fileName).getOrNull()
-            ?: return ParsedCadFile.Dwg(preview)
+        val scene = SceneLoader.load(activity, uri, fileName).getOrElse { cause ->
+            return ParsedCadFile.Dwg(preview.copy(note = whyNotOpened(cause) ?: preview.note))
+        }
         return ParsedCadFile.Dwg(preview, scene.document, scene.sessionId)
     }
+
+    private fun whyNotOpened(cause: Throwable): String? =
+        cause.message?.let { CoreMessages.whyNotOpened(it, AppLanguage.current) }
 
     private fun parseDwg(uri: Uri, fileName: String): DwgPreview {
         val versionCode = readHeader(uri, 6)
@@ -138,7 +144,8 @@ class DocumentParser(private val activity: MainActivity) {
  * this form) — change both together.
  */
 fun plainCadText(raw: String): String {
-    var t = raw
+    // \U+00B0 -> "°": letters outside of the code page of a drawing
+    var t = raw.replace(Regex("""\\U\+([0-9A-Fa-f]{4})""")) { it.groupValues[1].toInt(16).toChar().toString() }
     // Stacking \S top^bottom; -> top/bottom (empty bottom -> just top)
     t = t.replace(Regex("""\\S([^;{}]*);""")) { m ->
         val body = m.groupValues[1]

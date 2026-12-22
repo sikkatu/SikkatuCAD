@@ -43,7 +43,7 @@ fn dimension_with_block(block_name: &str, handle: u64) -> EntityType {
         ext_line_rotation: 0.0,
     };
     dl.base.common.handle = Handle::new(handle);
-    EntityType::Dimension(Dimension::Linear(dl))
+    EntityType::Dimension(Box::new(Dimension::Linear(dl)))
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn aligned(a: (f64, f64), b: (f64, f64), offset: f64, style: &str) -> EntityType
     d.set_offset(offset);
     d.base.style_name = style.to_string();
     d.base.common.handle = Handle::new(0x30);
-    EntityType::Dimension(Dimension::Aligned(d))
+    EntityType::Dimension(Box::new(Dimension::Aligned(d)))
 }
 
 fn doc_with_style(name: &str, edit: impl FnOnce(&mut DimStyle)) -> CadDocument {
@@ -259,7 +259,7 @@ fn dim_horizontal_runs_along_x_and_keeps_the_handle() {
     let mut d = DimensionLinear::horizontal(Vector3::new(0.0, 0.0, 0.0), Vector3::new(10.0, 5.0, 0.0));
     d.definition_point = Vector3::new(10.0, 8.0, 0.0);
     d.base.common.handle = Handle::new(0x31);
-    doc.add_entity(EntityType::Dimension(Dimension::Linear(d))).unwrap();
+    doc.add_entity(EntityType::Dimension(Box::new(Dimension::Linear(d)))).unwrap();
     let scene = build_scene(&doc);
     let dim_line = scene
         .prims
@@ -290,7 +290,7 @@ fn dim_radius_gets_the_text_of_the_style() {
     let mut d = DimensionRadius::new(Vector3::new(0.0, 0.0, 0.0), Vector3::new(5.0, 0.0, 0.0));
     d.base.style_name = "R1".to_string();
     d.base.common.handle = Handle::new(0x32);
-    doc.add_entity(EntityType::Dimension(Dimension::Radius(d))).unwrap();
+    doc.add_entity(EntityType::Dimension(Box::new(Dimension::Radius(d)))).unwrap();
     assert_eq!(texts(&doc)[0].0, "R5.0");
 }
 

@@ -4,6 +4,7 @@ package com.sikkatu.sikkatucad
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,6 +72,24 @@ class CoreMessagesTest {
         )
         // a code that is not listed: the English text, nothing invented
         assertEquals("x", CoreMessages.text(raw("unauthorized", "x"), "ru"))
+    }
+
+    @Test
+    fun aDrawingThatDidNotOpenSaysWhyInTheLanguageOfTheApp() {
+        val damaged = "the file is damaged or was not downloaded completely"
+        assertEquals("The file is damaged or was not downloaded completely.", CoreMessages.whyNotOpened(damaged, "en"))
+        assertEquals("Файл повреждён или скачан не до конца.", CoreMessages.whyNotOpened(damaged, "ru"))
+        assertEquals("文件已损坏或未下载完整。", CoreMessages.whyNotOpened(damaged, "zh"))
+        assertEquals("El archivo está dañado o no se descargó completo.", CoreMessages.whyNotOpened(damaged, "es"))
+        val old = "a DWG of version AC1.50 is not supported: save it as a newer DWG or as DXF"
+        assertEquals(
+            "DWG версии AC1.50 не поддерживается: сохраните его в более новом DWG или в DXF.",
+            CoreMessages.whyNotOpened(old, "ru")
+        )
+        // the same words where the API gives the message with its code
+        assertEquals("Файл повреждён или скачан не до конца", CoreMessages.text(raw("model_broken", damaged), "ru"))
+        // a reason that says nothing to a person stays with the text of the screen
+        assertNull(CoreMessages.whyNotOpened("dxf: Parse error: bad group code", "ru"))
     }
 
     @Test

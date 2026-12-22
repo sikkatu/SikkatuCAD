@@ -43,7 +43,7 @@ fn block_name_of(doc: &CadDocument, l: &acadrust::objects::Layout) -> Option<Str
 fn viewports<'a>(doc: &'a CadDocument, block: &str) -> Vec<&'a Viewport> {
     doc.entities_in_block(block)
         .filter_map(|e| match e {
-            EntityType::Viewport(v) if v.id != 1 && v.status.is_on && v.width > 0.0 && v.height > 0.0 && v.view_height > 0.0 => Some(v),
+            EntityType::Viewport(v) if v.id != 1 && v.status.is_on && v.width > 0.0 && v.height > 0.0 && v.view_height > 0.0 => Some(&**v),
             _ => None,
         })
         .collect()

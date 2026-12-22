@@ -2,11 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Sikkatu
 
 //! Scene export from a CadDocument — Part 2: primitive emission.
-//! Walks model-space entities, explodes composites through acadrust
-//! 0.5.5 (`EntityType::explode`, `Insert::explode`) and emits scene
+//! Walks model-space entities, takes composites apart through acadrust
+//! (`parts_of`, `Insert::explode`) and emits scene
 //! primitives per spec section 5.1 (LINE/POLY/CIRCLE/ARC/TEXT/POINT/FACE).
 use acadrust::document::CadDocument;
-use acadrust::entities::{AcisData, EntityType, Face3D, Solid, Wire};
+use acadrust::entities::{
+    AcisData, AttachmentPoint, EntityType, Face3D, Insert, LeaderPathType, Line, MLine, MLineFlags, Mesh, Solid,
+    Spline, Table, Wire,
+};
 use acadrust::types::Vector3;
 
 use super::scene::{LayerInfo, Meta, Prim, Scene, DEFAULT_LINE_WEIGHT};
@@ -254,7 +257,7 @@ fn acis_prims(acis: &AcisData, wires: &[Wire], por: Vector3, meta: Meta) -> Vec<
 }
 
 /// Resolve an entity's color to an integer 0xRRGGBB: `ByLayer` looks up the
-/// layer color map; `Index(i)` / `Rgb{..}` use `Color::rgb()`; `ByBlock`/
+/// layer color map; `Index(i)` / `Rgb{..}` use `aci::rgb`; `ByBlock`/
 /// `None` stay at white (0xFFFFFF) as a last-resort default per spec 5.1
 /// ("ByLayer разрешить в цвет слоя на стороне Rust").
 fn resolve_color(e: &EntityType, layer_colors: &std::collections::HashMap<String, u32>) -> u32 {
@@ -265,10 +268,7 @@ fn resolve_color(e: &EntityType, layer_colors: &std::collections::HashMap<String
             .get(&e.common().layer)
             .copied()
             .unwrap_or(0xFFFFFF),
-        _ => match c.rgb() {
-            Some((r, g, b)) => ((r as u32) << 16) | ((g as u32) << 8) | (b as u32),
-            None => 0xFFFFFF,
-        },
+        _ => crate::aci::rgb(c).unwrap_or(0xFFFFFF),
     }
 }
 
@@ -336,7 +336,8 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_co
             })
         }
         EntityType::Point(pt) => {
-            let p = to_wcs(pt.location, pt.normal);
+            // a POINT is in the WCS; its extrusion only carries the thickness
+            let p = pt.location;
             Some(vec![Prim::Point {
                 p: [p.x, p.y, p.z],
                 meta,
@@ -362,8 +363,10 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_co
             Some(face_prim(&w, true, 0, meta))
         }
         EntityType::Face3D(face) => {
-            // Face3D corners are already in WCS (no normal field).
-            let corners = Face3D::corners(face);
+            // Face3D corners are already in WCS (no normal field). `Face3D::corners` leaves out a corner that repeats
+            // the one before it, so a face folded into a line would not be drawn at all: the four are taken as the
+            // file has them, and `face_prim` makes a triangle of a repeated last corner.
+            let corners = [face.first_corner, face.second_corner, face.third_corner, face.fourth_corner];
             let mut inv = 0u32;
             if face.invisible_edges.is_first_invisible() {
                 inv |= 1;
@@ -514,8 +517,9 @@ fn lw_polyline_prim(pl: &acadrust::entities::LwPolyline, insert_parent: &str, sr
         let h = (r.abs()) * (theta / 2.0).cos();
         let nx = -dy / chord;
         let ny = dx / chord;
-        // sign so that center lies on correct side for CCW positive bulge
-        let side = if bulge > 0.0 { -1.0 } else { 1.0 };
+        // an arc that runs counter-clockwise (positive bulge) has its centre on the left of the chord while it is
+        // less than a half turn; past that `h` is negative and takes the centre over to the other side
+        let side = if bulge > 0.0 { 1.0 } else { -1.0 };
         let cx = mid_x + side * nx * h;
         let cy = mid_y + side * ny * h;
         let a0 = (y0 - cy).atan2(x0 - cx);
@@ -574,10 +578,8 @@ fn lw_polyline_prim(pl: &acadrust::entities::LwPolyline, insert_parent: &str, sr
         meta,
     })
 }
-/// Spline -> single POLY: sample the B-spline with de Boor's algorithm
-/// (review item 9 curve fidelity). acadrust's own `explode_spline` produces
-/// straight polyline segments through the control points which loses the
-/// curve; the spec requires SPLINE to become one continuous POLY with
+/// Spline -> single POLY: points on the curve itself (`curve.rs`). acadrust's own `explode` leaves a SPLINE as it is
+/// and `flatten` gives straight segments; the spec requires SPLINE to become one continuous POLY with
 /// <=0.1% radial deviation (same rule as Ellipse/Hatch borders).
 pub fn spline_poly_prim(
     sp: &acadrust::entities::Spline,
@@ -585,87 +587,14 @@ pub fn spline_poly_prim(
     src: &SrcMeta,
     layer_colors: &std::collections::HashMap<String, u32>,
 ) -> Option<Prim> {
-    use acadrust::types::Vector3 as V3;
     let meta = make_meta(&EntityType::Spline(sp.clone()), src, insert_parent, layer_colors);
-    // Prefer fit points (constraints the curve passes through) when present;
-    // otherwise evaluate the true NURBS from control points and knots.
-    let pts_wcs: Vec<V3> = if !sp.fit_points.is_empty() {
-        sp.fit_points.clone()
-    } else if sp.control_points.len() >= 2 {
-        let n = sp.control_points.len();
-        let degree = sp.degree.clamp(1, (n - 1) as i32) as usize;
-        let knots: Vec<f64> = if sp.knots.len() > n + degree {
-            sp.knots.clone()
-        } else {
-            acadrust::entities::Spline::generate_clamped_knots(degree, n)
-        };
-        let weights: Vec<f64> = if sp.weights.len() == n {
-            sp.weights.clone()
-        } else {
-            vec![1.0; n]
-        };
-        let t0 = knots[degree];
-        let t1 = knots[n];
-        if t1 - t0 < 1e-12 {
-            sp.control_points.clone()
-        } else {
-            // Deviation-guided sampling: one chord every ~5 degrees of local
-            // turning while never exceeding control-point resolution.
-            let steps = (24 * n.max(4)).min(2000);
-            let mut out = Vec::with_capacity(steps + 1);
-            for i in 0..=steps {
-                let t = t0 + (t1 - t0) * (i as f64 / steps as f64);
-                // de Boor on the homogeneous control net to handle weights.
-                let mut d: Vec<[f64; 4]> = Vec::with_capacity(degree + 1);
-                let mut k = 0usize;
-                for j in 0..n {
-                    if knots[j] <= t {
-                        k = j;
-                    }
-                }
-                k = k.min(n - degree - 1);
-                for j in 0..=degree {
-                    let c = sp.control_points[k + j];
-                    let w = weights[k + j];
-                    d.push([c.x * w, c.y * w, c.z * w, w]);
-                }
-                for r in 1..=degree {
-                    for j in (r..=degree).rev() {
-                        let i0 = k + j - r;
-                        let i1 = k + j;
-                        let den = knots[i1 + degree + 1 - r] - knots[i0];
-                        let a = if den.abs() < 1e-15 { 0.0 } else { (t - knots[i0]) / den };
-                        let prev = d[j - 1];
-                        let cur = d[j];
-                        d[j] = [
-                            (1.0 - a) * prev[0] + a * cur[0],
-                            (1.0 - a) * prev[1] + a * cur[1],
-                            (1.0 - a) * prev[2] + a * cur[2],
-                            (1.0 - a) * prev[3] + a * cur[3],
-                        ];
-                    }
-                }
-                let p = d[degree];
-                let w = if p[3].abs() < 1e-15 { 1.0 } else { p[3] };
-                out.push(V3::new(p[0] / w, p[1] / w, p[2] / w));
-            }
-            out
-        }
-    } else {
+    let pts = crate::curve::spline_points(sp);
+    if pts.len() < 2 {
         return None;
-    };
-    if pts_wcs.is_empty() {
-        return None;
-    }
-    let mut pts: Vec<f64> = Vec::with_capacity(pts_wcs.len() * 3);
-    for p in &pts_wcs {
-        let w = to_wcs(*p, sp.normal);
-        pts.push(w.x);
-        pts.push(w.y);
-        pts.push(w.z);
     }
     Some(Prim::Poly {
-        p: pts,
+        // the points of a SPLINE are in the WCS; its normal only says which plane they lie in
+        p: pts.iter().flat_map(|p| [p.x, p.y, p.z]).collect(),
         closed: sp.flags.closed,
         meta,
     })
@@ -744,15 +673,13 @@ fn emit_with_limit(out: &mut Vec<Prim>, prims: Vec<Prim>, ctx: &mut EmitCtx) {
 }
 /// Recursively walk one model-space entity:
 /// - elementary types -> `elementary_prims` (+ LwPolyline -> async POLY)
-/// - `Insert` -> `Insert::explode(&[entities_in_block])`, recursing up to
-///   `depth <= 16`; `src` stays the outermost source metadata (per spec all
-///   descendants keep the INSERT's own handle, so only the parent prefix
-///   grows: "<insert>/<inner>").
-/// - `Dimension` -> if `dimension.base().block_name` names a non-empty block
-///   in the doc, emit that block's entities (as if dimension==insert into
-///   it) with all their `meta.h` set to the dimension's handle per spec
-///   5.1; otherwise fall through to `explode()`.
-/// - everything else -> `e.explode()`; if that is also empty -> tally into
+/// - `Insert` -> `emit_reference`: the entities of its block in their places,
+///   recursing up to `depth <= 16`; only the parent prefix of the handles
+///   grows ("<insert>/<inner>").
+/// - `Dimension`, `Table` -> if the file has the finished drawing of it
+///   (`ready_block`), that is emitted with all `meta.h` set to the handle of
+///   the dimension or the table per spec 5.1; otherwise it is built here.
+/// - everything else -> `parts_of`; if that is empty -> tally into
 ///   `unsupported`.
 pub fn emit_walk(
     doc: &CadDocument,
@@ -778,63 +705,19 @@ pub fn emit_walk(
     }
     match e {
         EntityType::Insert(insert) => {
-            let h = entity_handle(e);
             // Spec 5.1: all descendants handle = "<handle INSERT>/<handle
             // inside block>"; nested inserts recurse so the prefix grows
-            // per level ("<a>/<b>/<inner>").
-            let parent = if insert_parent.is_empty() {
-                h
-            } else {
-                format!("{insert_parent}/{h}")
-            };
-            // Review item 5: cycle detection by block expansion path. A block
-            // already being expanded higher in this chain (A -> B -> A) is a
-            // reference cycle and must be cut; separate branches reusing the
-            // same block are fine because leave_block pops the name afterwards.
-            if !ctx.enter_block(&insert.block_name) {
-                *unsupported
-                    .entry(format!("CYCLE::{}", insert.block_name))
-                    .or_insert(0) += 1;
-                return;
-            }
-            let block_entities: Vec<EntityType> =
-                doc.entities_in_block(&insert.block_name).cloned().collect();
-            let n_block = block_entities.len();
-            // Review item 2: capture per-child source metadata BEFORE explode
-            // (`inherit_common()` nulls handles). Exploded children come back
-            // in insert.explode()'s nested loop order: outer `transform` x
-            // inner `block_entities`, so `i % n_block` maps each exploded
-            // entity to its original block entity deterministically even for
-            // MINSERT arrays (`transforms.len() > 1`).
-            let child_srcs: Vec<SrcMeta> = block_entities.iter().map(SrcMeta::of).collect();
-            let exploded_children = insert.explode(&block_entities);
-            for (i, child) in exploded_children.iter().enumerate() {
-                if n_block == 0 {
-                    break;
-                }
-                let child_src = &child_srcs[i % n_block];
-                emit_walk(
-                    doc,
-                    child,
-                    &parent,
-                    child_src,
-                    out,
-                    unsupported,
-                    depth + 1,
-                    layer_colors,
-                    ctx,
-                );
-            }
-            ctx.leave_block();
-}
+            // per level ("<a>/<b>/<inner>"). The handle comes from `src`:
+            // a reference taken out of a block has none of its own.
+            let path = combine_handle(&src.h, insert_parent);
+            emit_reference(doc, insert, Named::Path(&path), out, unsupported, depth, layer_colors, ctx);
+        }
         EntityType::Dimension(dimension) => {
             // Spec 5.1: prefer the ready-made anonymous block (e.g. *D12).
-            let block_name = &dimension.base().block_name;
-            let block_entities: Vec<EntityType> =
-                doc.entities_in_block(block_name).cloned().collect();
-            if !block_entities.is_empty() {
-                let dim_handle = entity_handle(e);
-                for child in &block_entities {
+            let ready = ready_block(doc, e);
+            if !ready.is_empty() {
+                let dim_handle = combine_handle(&src.h, insert_parent);
+                for child in &ready {
                     // All descendants get the dimension's own handle per spec
                     // so tapping any of them selects the whole dimension.
                     emit_walk_dim(doc, child, &dim_handle, src, out, unsupported, depth + 1, layer_colors, ctx);
@@ -855,25 +738,30 @@ pub fn emit_walk(
                     emit_with_limit(out, prims, ctx);
                     return;
                 }
-                let mut exploded = e.explode();
+                let mut exploded = parts_of(e);
                 if exploded.is_empty() {
                     *unsupported.entry(type_tag(e)).or_insert(0) += 1;
                     return;
                 }
-                // a radius or a diameter keeps the simple drawing of the library and gets the text of the style
-                let prefix = match dimension {
+                // The other kinds keep the simple drawing of the library. Its text goes to the place that the file gives,
+                // and a radius or a diameter gets the text of the style.
+                let base = dimension.base();
+                let prefix = match &**dimension {
                     acadrust::entities::Dimension::Radius(_) => Some("R"),
                     acadrust::entities::Dimension::Diameter(_) => Some("\u{D8}"),
                     _ => None,
                 };
-                if let Some(prefix) = prefix {
-                    let user = dimension.base().text_override().map(str::to_owned);
-                    let shown = crate::dim_build::text_of(dimension.measurement(), user.as_deref(), &style);
-                    for part in &mut exploded {
-                        if let EntityType::Text(t) = part {
-                            t.value = if user.is_some() { shown.clone() } else { format!("{prefix}{shown}") };
-                            t.height = style.txt * style.scale;
-                        }
+                for part in &mut exploded {
+                    let EntityType::MText(t) = part else { continue };
+                    if base.text_middle_point != Vector3::ZERO {
+                        t.insertion_point = base.text_middle_point;
+                        t.attachment_point = AttachmentPoint::MiddleCenter;
+                    }
+                    if let Some(prefix) = prefix {
+                        let user = base.text_override();
+                        let shown = crate::dim_build::text_of(dimension.measurement(), user, &style);
+                        t.value = if user.is_some() { shown } else { format!("{prefix}{shown}") };
+                        t.height = style.txt * style.scale;
                     }
                 }
                 for part in &exploded {
@@ -932,16 +820,14 @@ pub fn emit_walk(
             emit_with_limit(out, prims, ctx);
         }
         EntityType::Table(table) => {
-            // a table made by a drawing program has its anonymous block with the finished geometry: drawn as it is
-            if !table.block_name.is_empty() {
-                let block_entities: Vec<EntityType> = doc.entities_in_block(&table.block_name).cloned().collect();
-                if !block_entities.is_empty() {
-                    let handle = entity_handle(e);
-                    for child in &block_entities {
-                        emit_walk_dim(doc, child, &handle, src, out, unsupported, depth + 1, layer_colors, ctx);
-                    }
-                    return;
+            // a table made by a drawing program has its anonymous block with the finished geometry
+            let ready = ready_block(doc, e);
+            if !ready.is_empty() {
+                let handle = combine_handle(&src.h, insert_parent);
+                for child in &ready {
+                    emit_walk_dim(doc, child, &handle, src, out, unsupported, depth + 1, layer_colors, ctx);
                 }
+                return;
             }
             let style = table.table_style_handle.and_then(|h| match doc.objects.get(&h) {
                 Some(acadrust::objects::ObjectType::TableStyle(st)) => Some(st),
@@ -963,7 +849,7 @@ pub fn emit_walk(
             emit_with_limit(out, prims, ctx);
         }
         _ => {
-            let exploded = e.explode();
+            let exploded = parts_of(e);
             if exploded.is_empty() {
                 *unsupported.entry(type_tag(e)).or_insert(0) += 1;
                 return;
@@ -971,7 +857,7 @@ pub fn emit_walk(
             for part in &exploded {
                 emit_walk(doc, part, insert_parent, src, out, unsupported, depth + 1, layer_colors, ctx);
             }
-            // `explode` turns a leader into its line segments only: the arrow is drawn here, as the entity's own part.
+            // `parts_of` gives the path of a leader only: the arrow is drawn here, as the entity's own part.
             if let EntityType::Leader(leader) = e {
                 if let Some(p) = leader_arrowhead(leader) {
                     let meta = make_meta(e, src, insert_parent, layer_colors);
@@ -980,6 +866,220 @@ pub fn emit_walk(
             }
         }
     }
+}
+
+/// The simpler entities that a composite is drawn with.
+///
+/// `EntityType::explode` answers what the EXPLODE command of AutoCAD leaves behind, `EntityType::flatten` gives plain
+/// geometry. Neither is right on the screen for every type, so the exceptions are named here.
+fn parts_of(e: &EntityType) -> Vec<EntityType> {
+    match e {
+        // a curved leader is a curve through its points
+        EntityType::Leader(l) if l.path_type == LeaderPathType::Spline && l.vertices.len() > 2 => {
+            let mut curve = Spline::from_fit_points(l.vertices.clone());
+            curve.common = l.common.clone();
+            vec![EntityType::Spline(curve)]
+        }
+        // EXPLODE cuts the path short and puts an arrow of its own size there: the path is drawn whole, the arrow of a
+        // leader is `leader_arrowhead`, and the landing of a multileader stays
+        EntityType::Leader(_) | EntityType::MultiLeader(_) => e.flatten(),
+        // the frame of a mask without the mask, and a surface without a body, are not a drawing of it: they stay in
+        // the list of what is not drawn
+        EntityType::Wipeout(_) | EntityType::Surface(_) => Vec::new(),
+        EntityType::Mesh(mesh) => mesh_faces(mesh),
+        EntityType::MLine(mline) => mline_lines(mline).unwrap_or_else(|| e.explode()),
+        _ => e.explode(),
+    }
+}
+
+/// The faces of a MESH. A face of more than four corners is a fan of triangles whose inner edges are hidden, so its
+/// outline is what shows; EXPLODE leaves such faces out.
+fn mesh_faces(mesh: &Mesh) -> Vec<EntityType> {
+    let mut out = Vec::with_capacity(mesh.faces.len());
+    let mut add = |mut face: Face3D| {
+        face.common = mesh.common.clone();
+        out.push(EntityType::Face3D(face));
+    };
+    for face in &mesh.faces {
+        let p: Vec<Vector3> = face.vertices.iter().filter_map(|i| mesh.vertices.get(*i).copied()).collect();
+        if p.len() != face.vertices.len() {
+            continue; // a corner that the mesh does not have
+        }
+        match p.len() {
+            0..=2 => {}
+            3 => add(Face3D::triangle(p[0], p[1], p[2])),
+            4 => add(Face3D::new(p[0], p[1], p[2], p[3])),
+            n => {
+                for i in 1..n - 1 {
+                    let mut t = Face3D::triangle(p[0], p[i], p[i + 1]);
+                    // its edges are 0-i, i-(i+1) and (i+1)-0; the last one is the third of a triangle and the fourth of
+                    // a record whose last corner is repeated
+                    let inner = i + 2 < n;
+                    t.invisible_edges.set_first_invisible(i > 1);
+                    t.invisible_edges.set_third_invisible(inner);
+                    t.invisible_edges.set_fourth_invisible(inner);
+                    add(t);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The lines of a MLINE where the file has them: at each vertex, line by line of its style, it gives how far along the
+/// miter the line passes, with the justification and the scale in it. EXPLODE knows the vertices only and sets the two
+/// lines of the Standard style on both sides of them. `None` when a vertex does not give these numbers.
+fn mline_lines(m: &MLine) -> Option<Vec<EntityType>> {
+    let n = m.vertices.len();
+    let lines = m.vertices.iter().map(|v| v.segments.len()).min().filter(|l| *l > 0)?;
+    let mut out = Vec::with_capacity(lines * n);
+    for k in 0..lines {
+        let mut at = Vec::with_capacity(n + 1);
+        for v in &m.vertices {
+            at.push(v.position + v.miter * *v.segments[k].parameters.first()?);
+        }
+        if m.flags.contains(MLineFlags::CLOSED) && n > 2 {
+            at.push(at[0]);
+        }
+        for w in at.windows(2) {
+            let mut line = Line::from_points(w[0], w[1]);
+            line.common = m.common.clone();
+            out.push(EntityType::Line(line));
+        }
+    }
+    Some(out)
+}
+
+/// How the primitives of a block reference are named (spec 5.1).
+#[derive(Clone, Copy)]
+enum Named<'a> {
+    /// "<this path>/<handle of the entity in the block>"
+    Path(&'a str),
+    /// all of them by this handle: the reference is a part of a dimension or a table
+    Whole(&'a str),
+}
+
+/// Emits what a block reference shows, cell after cell of an array.
+///
+/// Each entity of the block is expanded by itself. The library gives the pieces of a whole block back without their
+/// handles, leaves some entities out and makes several pieces of a polyline with arcs under unequal scales: among
+/// them nothing says which piece belongs to which entity. An ATTDEF is the template of an attribute, a reference
+/// does not show it.
+fn emit_reference(
+    doc: &CadDocument,
+    insert: &Insert,
+    named: Named,
+    out: &mut Vec<Prim>,
+    unsupported: &mut std::collections::HashMap<String, usize>,
+    depth: usize,
+    layer_colors: &std::collections::HashMap<String, u32>,
+    ctx: &mut EmitCtx,
+) {
+    // Review item 5: cycle detection by block expansion path. A block
+    // already being expanded higher in this chain (A -> B -> A) is a
+    // reference cycle and must be cut; separate branches reusing the
+    // same block are fine because leave_block pops the name afterwards.
+    if !ctx.enter_block(&insert.block_name) {
+        *unsupported.entry(format!("CYCLE::{}", insert.block_name)).or_insert(0) += 1;
+        return;
+    }
+    // Review item 2: the source metadata of every entity, taken before it is expanded.
+    let content: Vec<(&EntityType, SrcMeta)> = doc
+        .entities_in_block(&insert.block_name)
+        .filter(|e| !matches!(e, EntityType::Block(_) | EntityType::BlockEnd(_) | EntityType::AttributeDefinition(_)))
+        .map(|e| (e, SrcMeta::of(e)))
+        .collect();
+    let cells = cells_of(doc, insert);
+    if cells.is_empty() && !content.is_empty() {
+        // an array of more cells than the library lays out
+        *unsupported.entry("INSERT".to_string()).or_insert(0) += 1;
+    }
+    'cells: for cell in &cells {
+        for (child, src) in &content {
+            if ctx.truncated {
+                break 'cells;
+            }
+            // the finished drawing of a dimension or a table stands in the coordinates of this block: it moves with it
+            let ready = ready_block(doc, child);
+            if !ready.is_empty() {
+                let handle = match named {
+                    Named::Path(p) => combine_handle(&src.h, p),
+                    Named::Whole(h) => h.to_string(),
+                };
+                for part in &ready {
+                    for piece in &cell.explode(std::slice::from_ref(part)) {
+                        emit_walk_dim(doc, piece, &handle, src, out, unsupported, depth + 1, layer_colors, ctx);
+                    }
+                }
+                continue;
+            }
+            for piece in &cell.explode(std::slice::from_ref(*child)) {
+                match named {
+                    Named::Path(p) => emit_walk(doc, piece, p, src, out, unsupported, depth + 1, layer_colors, ctx),
+                    Named::Whole(h) => emit_walk_dim(doc, piece, h, src, out, unsupported, depth + 1, layer_colors, ctx),
+                }
+            }
+        }
+    }
+    ctx.leave_block();
+}
+
+/// The single references that a block reference stands for: itself, or one for every cell of an array. The base point
+/// of the block is already taken off, because the library expands a block as if that point were the origin.
+fn cells_of(doc: &CadDocument, insert: &Insert) -> Vec<Insert> {
+    let base = doc.block_records.get(&insert.block_name).map_or(Vector3::ZERO, |b| b.base_point);
+    let (sin, cos) = insert.rotation.sin_cos();
+    let (x, y) = (base.x * insert.x_scale(), base.y * insert.y_scale());
+    let off = Vector3::new(cos * x - sin * y, sin * x + cos * y, base.z * insert.z_scale());
+    let points = if insert.is_array() { insert.array_points() } else { vec![insert.insert_point] };
+    points
+        .into_iter()
+        .map(|p| {
+            let mut one = Insert::new(insert.block_name.clone(), p - off);
+            one.common = insert.common.clone();
+            one.set_scale_unchecked(insert.x_scale(), insert.y_scale(), insert.z_scale());
+            one.rotation = insert.rotation;
+            one.normal = insert.normal;
+            one
+        })
+        .collect()
+}
+
+/// The finished drawing of a dimension or of a table that a program left in the file (an anonymous block), in the
+/// coordinates that the entity itself is in. Empty when the file has none.
+fn ready_block(doc: &CadDocument, e: &EntityType) -> Vec<EntityType> {
+    match e {
+        EntityType::Dimension(d) => doc.entities_in_block(&d.base().block_name).cloned().collect(),
+        EntityType::Table(t) => {
+            let Some(at) = table_reference(doc, t) else { return Vec::new() };
+            cells_of(doc, &at)
+                .iter()
+                .flat_map(|cell| {
+                    doc.entities_in_block(&at.block_name).flat_map(|c| cell.explode(std::slice::from_ref(c))).collect::<Vec<_>>()
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// A table is a reference of its block at its insertion point, turned to its direction. A DXF names the block, a DWG
+/// gives the handle of its record.
+fn table_reference(doc: &CadDocument, t: &Table) -> Option<Insert> {
+    let name = if doc.block_records.contains(&t.block_name) {
+        t.block_name.clone()
+    } else {
+        let h = t.block_record_handle?;
+        doc.block_records.iter().find(|b| b.handle == h)?.name.clone()
+    };
+    let mut at = Insert::new(name, t.insertion_point);
+    at.common = t.common.clone();
+    at.normal = t.normal;
+    let along = acadrust::types::Matrix3::arbitrary_axis(t.normal).transpose() * t.horizontal_direction;
+    if along.x != 0.0 || along.y != 0.0 {
+        at.rotation = along.y.atan2(along.x);
+    }
+    Some(at)
 }
 
 /// The arrow at the first vertex of a leader: a small triangle (flat x, y, z triples), as long as the text is high
@@ -1047,38 +1147,10 @@ fn emit_walk_dim(
     if let EntityType::Insert(insert) = e {
         // Nested INSERT inside a DIMENSION anonymous block (arrow heads,
         // marker circles) must be expanded, not treated as unsupported.
-        // Cycle guard identical to emit_walk's Insert branch (review item 5).
-        if !ctx.enter_block(&insert.block_name) {
-            *unsupported
-                .entry(format!("CYCLE::{}", insert.block_name))
-                .or_insert(0) += 1;
-            return;
-        }
-        let block_entities: Vec<EntityType> =
-            doc.entities_in_block(&insert.block_name).cloned().collect();
-        let n_block = block_entities.len();
-        let child_srcs: Vec<SrcMeta> = block_entities.iter().map(SrcMeta::of).collect();
-        let exploded_children = insert.explode(&block_entities);
-        for (i, child) in exploded_children.iter().enumerate() {
-            if n_block == 0 {
-                break;
-            }
-            emit_walk_dim(
-                doc,
-                child,
-                dim_handle,
-                &child_srcs[i % n_block],
-                out,
-                unsupported,
-                depth + 1,
-                layer_colors,
-                ctx,
-            );
-        }
-        ctx.leave_block();
+        emit_reference(doc, insert, Named::Whole(dim_handle), out, unsupported, depth, layer_colors, ctx);
         return;
     }
-    let exploded = e.explode();
+    let exploded = parts_of(e);
     if exploded.is_empty() {
         *unsupported.entry(type_tag(e)).or_insert(0) += 1;
         return;
@@ -1204,19 +1276,12 @@ fn resolve_line_types(doc: &CadDocument, prims: &mut [Prim]) {
 pub fn scene_layers(doc: &CadDocument) -> Vec<LayerInfo> {
     doc.layers
         .iter()
-        .map(|l| {
-            let color = l
-                .color
-                .rgb()
-                .map(|(r, g, b)| ((r as u32) << 16) | ((g as u32) << 8) | (b as u32))
-                .unwrap_or(0xFFFFFF);
-            LayerInfo {
-                name: l.name.clone(),
-                color,
-                ltype: l.line_type.clone(),
-                off: l.flags.off,
-                frozen: l.flags.frozen,
-            }
+        .map(|l| LayerInfo {
+            name: l.name.clone(),
+            color: crate::aci::rgb(&l.color).unwrap_or(0xFFFFFF),
+            ltype: l.line_type.clone(),
+            off: l.flags.off,
+            frozen: l.flags.frozen,
         })
         .collect()
 }

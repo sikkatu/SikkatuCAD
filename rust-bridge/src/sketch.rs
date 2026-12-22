@@ -435,9 +435,9 @@ pub fn caption_name(plain: &str) -> String {
 }
 
 /// The text of a TEXT or an MTEXT of a label: a letter beyond the code page of the file stays `\U+XXXX` in it (PR 3.13
-/// of Sikkatu), then the markup goes (`\P` is a new line).
+/// of Sikkatu) or `\M+nXXXX`, then the markup goes (`\P` is a new line).
 fn label_plain(value: &str) -> String {
-    crate::scene_build::plain_text(&acadrust::io::dxf::code_page::decode_mif_escapes(value))
+    crate::scene_build::plain_text(&acadrust::io::dxf::code_page::decode_legacy_escapes(value))
 }
 
 /// Whether a layer is one of the sketch by its name (`SKT_...`, any case), known or not.
@@ -1007,7 +1007,7 @@ pub fn op_add(doc: &mut CadDocument, p: &Value) -> Result<(Vec<String>, Vec<Stri
             let mut rec = ExtendedDataRecord::new("SKT");
             rec.add_value(XDataValue::String(format!("kind:{kind}")));
             m.common.extended_data.upsert_record(rec);
-            made.push(add_entity(doc, EntityType::MText(m), &layer(LABEL, storey), aci_of(LABEL))?);
+            made.push(add_entity(doc, EntityType::MText(Box::new(m)), &layer(LABEL, storey), aci_of(LABEL))?);
             info.insert("label".into(), json!(made[1]));
             info.insert("kind".into(), json!(kind));
             info.insert("name".into(), json!(name));

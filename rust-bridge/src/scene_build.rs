@@ -12,7 +12,7 @@ use acadrust::xdata::XDataValue;
 /// The Kotlin twin `plainCadText` (DocumentParser.kt) remains and must give the
 /// same result; tests/plain_text_parity.rs holds the shared table.
 pub fn plain_text(raw: &str) -> String {
-    let mut t = raw.to_string();
+    let mut t = unicode_escapes(raw);
     // Stacking \S top^bottom; -> top/bottom (empty bottom -> just top,
     // with the degree-sign exception on Cyrillic/Latin "o")
     t = replace_regex_simple(&t, r"\\S([^;{}]*);", |caps: &str| -> String {
@@ -47,6 +47,27 @@ pub fn plain_text(raw: &str) -> String {
         .replace("%%P", "±");
     let t = t.replace('~', " ");
     t.trim().to_string()
+}
+
+/// `\U+00B0` -> "°": AutoCAD writes the letters outside of the code page of a drawing this way, also into the MTEXT of
+/// a DXF in UTF-8. Two escapes in a row may be the halves of one letter.
+fn unicode_escapes(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut units: Vec<u16> = Vec::new();
+    let mut rest = raw;
+    loop {
+        let code = rest.strip_prefix("\\U+").and_then(|r| r.get(..4)).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()));
+        if let Some(u) = code.and_then(|h| u16::from_str_radix(h, 16).ok()) {
+            units.push(u);
+            rest = &rest[7..];
+            continue;
+        }
+        out.push_str(&String::from_utf16_lossy(&units));
+        units.clear();
+        let Some(c) = rest.chars().next() else { return out };
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+    }
 }
 
 // `replace_regex_simple` is kept only until the scanner port lands; it is a

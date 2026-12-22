@@ -3,6 +3,10 @@
 
 //! C-ABI bridge between Kotlin (Android) and the acadrust CAD library.
 //! Session-based: open once, extract texts, apply edits, save as DXF or DWG.
+pub mod aci;
+mod cad_read;
+mod cad_write;
+mod curve;
 pub mod dim_build;
 pub mod exchange;
 pub mod fill;
@@ -42,8 +46,8 @@ use std::sync::Mutex;
 use acadrust::document::CadDocument;
 use acadrust::entities::EntityType;
 use acadrust::types::Vector3;
-use acadrust::io::dwg::{DwgReader, DwgReadOptions, DwgWriter};
-use acadrust::io::dxf::{DxfReader, DxfWriter};
+use acadrust::io::dwg::DwgWriter;
+use acadrust::io::dxf::DxfWriter;
 
 /// What a session holds: a drawing (DWG/DXF through acadrust) or an IFC model.
 // A few sessions at most, each holding one: the size of the drawing in place costs nothing worth a box.
@@ -255,25 +259,7 @@ pub extern "C" fn cb_open(path: *const c_char) -> *mut c_char {
 
 /// Parse a DWG or DXF from memory (what `open_path` does for a drawing; `edit.rs` reads a saved file back with it).
 pub(crate) fn read_cad_bytes(bytes: Vec<u8>, is_dwg: bool) -> Result<CadDocument, String> {
-    if is_dwg {
-        let cursor = std::io::Cursor::new(bytes.as_slice());
-        let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::default());
-        Ok(match reader.read() {
-            Ok(d) => d,
-            Err(_) => {
-                let cursor = std::io::Cursor::new(bytes.as_slice());
-                let mut reader = DwgReader::from_stream_with_options(cursor, DwgReadOptions::failsafe());
-                reader.read().map_err(|e| format!("dwg: {e}"))?
-            }
-        })
-    } else {
-        // D0: BOM / UTF-16 text DXF -> plain UTF-8 before acadrust sees it.
-        let cursor = std::io::Cursor::new(normalize_dxf_bytes(bytes));
-        DxfReader::from_reader(cursor)
-            .map_err(|e| format!("dxf open: {e}"))?
-            .read()
-            .map_err(|e| format!("dxf: {e}"))
-    }
+    cad_read::read(bytes, is_dwg)
 }
 
 /// The body of `cb_open` as a Rust function (the global API uses it too): read, recognise by content, register.
@@ -452,7 +438,7 @@ pub extern "C" fn cb_save_dxf(session_id: u64, path: *const c_char) -> *mut c_ch
     save_impl(session_id, path, false)
 }
 
-/// Save the document as DWG (experimental). Returns "OK" or "ERR:...".
+/// Save the document as DWG. Returns "OK" or "ERR:...".
 #[no_mangle]
 pub extern "C" fn cb_save_dwg(session_id: u64, path: *const c_char) -> *mut c_char {
     save_impl(session_id, path, true)
@@ -479,11 +465,22 @@ fn normalize_blocks(doc: &mut CadDocument) {
     if jobs.is_empty() {
         return;
     }
+    // the library keeps the base point twice, in the record and in the BLOCK entity, and its R12 writer takes the second
+    // one: both go to zero, or the block would be moved once more
+    let mut begins = Vec::new();
     for br in doc.block_records.iter_mut() {
         if br.name.starts_with("*Model_Space") || br.name.starts_with("*Paper_Space") {
             continue;
         }
+        if br.base_point != Vector3::ZERO {
+            begins.push(br.block_entity_handle);
+        }
         br.base_point = Vector3::ZERO;
+    }
+    for h in begins {
+        if let Some(EntityType::Block(b)) = doc.get_entity_mut(h) {
+            b.base_point = Vector3::ZERO;
+        }
     }
     for (handles, base) in jobs {
         let offset = Vector3::new(-base.x, -base.y, -base.z);
@@ -553,17 +550,12 @@ pub(crate) fn assign_missing_handles(doc: &mut CadDocument) {
 pub(crate) fn save_drawing(doc: &mut CadDocument, path: &str, as_dwg: bool) -> Result<(), String> {
     normalize_blocks(doc);
     assign_missing_handles(doc);
+    let doc = cad_write::fit(doc, as_dwg);
     if as_dwg {
-        // Keep the source DWG version so raw blobs stay compatible.
-        let version = doc.version;
-        doc.dwg_source_version = Some(version);
-        DwgWriter::write_to_file(path, doc).map_err(|e| format!("dwg write: {e}"))?;
+        DwgWriter::write_to_file(path, &doc).map_err(|e| format!("dwg write: {e}"))
     } else {
-        DxfWriter::new(doc)
-            .write_to_file(path)
-            .map_err(|e| format!("dxf write: {e}"))?;
+        DxfWriter::new(&doc).write_to_file(path).map_err(|e| format!("dxf write: {e}"))
     }
-    Ok(())
 }
 
 fn save_impl(session_id: u64, path: *const c_char, as_dwg: bool) -> *mut c_char {

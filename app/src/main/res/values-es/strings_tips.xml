@@ -2,7 +2,7 @@
 <resources>
     <string name="tip_new_drawing">Crear un dibujo nuevo vacío; se guarda como archivo DXF en la carpeta Dibujos</string>
     <string name="tip_save_dxf">Guardar una copia del dibujo como archivo DXF donde elijas</string>
-    <string name="tip_save_dwg">Guardar una copia del dibujo como archivo DWG (experimental)</string>
+    <string name="tip_save_dwg">Guardar una copia del dibujo como archivo DWG donde elijas</string>
     <string name="tip_translate">Traducir los textos del dibujo a otros idiomas</string>
     <string name="tip_open_folder">Elegir una carpeta con dibujos y verla aquí</string>
     <string name="tip_fav_remove">Quitar el archivo actual de favoritos</string>

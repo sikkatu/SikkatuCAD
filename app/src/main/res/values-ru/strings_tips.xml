@@ -3,7 +3,7 @@
 <resources>
     <string name="tip_new_drawing">Создать новый пустой чертёж; он сохраняется как DXF-файл в папке Drawings</string>
     <string name="tip_save_dxf">Сохранить копию чертежа как DXF-файл в выбранное место</string>
-    <string name="tip_save_dwg">Сохранить копию чертежа как DWG-файл (экспериментально)</string>
+    <string name="tip_save_dwg">Сохранить копию чертежа как DWG-файл в выбранное место</string>
     <string name="tip_translate">Перевести тексты чертежа на другие языки</string>
     <string name="tip_open_folder">Выбрать папку с чертежами и просматривать её здесь</string>
     <string name="tip_fav_remove">Убрать текущий файл из избранного</string>
