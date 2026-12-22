@@ -15,7 +15,7 @@ import org.json.JSONObject
  */
 class DrawingEditor(val session: Long) {
 
-    /** `status`: the cheap poll. [rev] grows with every applied edit, undo and redo. */
+    /** `status`: the cheap poll. [rev] is the number of the state the drawing is in: another number, another state. */
     data class Status(
         val rev: Long,
         val unsaved: Boolean,
@@ -138,12 +138,23 @@ class DrawingEditor(val session: Long) {
         SceneLoader.fromSceneJson(fileName, r) to (0 until own.length()).map { own.optString(it) }.toSet()
     }
 
-    /** Write the drawing to [path] (`dxf` or `dwg`). The caller moves the file to where the user wants it. */
-    fun saveAs(format: String, path: String, allowLoss: Boolean, passport: Boolean = false, appVersion: String? = null): Result<JSONObject> =
+    /**
+     * Write the drawing to [path] (`dxf` or `dwg`). The caller moves the file to where the user wants it. With [texts] (id
+     * of a text to its new words) the file is a translated copy: the open drawing keeps its own words.
+     */
+    fun saveAs(
+        format: String,
+        path: String,
+        allowLoss: Boolean,
+        passport: Boolean = false,
+        appVersion: String? = null,
+        texts: Map<String, String>? = null,
+    ): Result<JSONObject> =
         request(if (format == "dwg") "save_as_dwg" else "save_as_dxf") {
             put("path", path)
             put("overwrite", true)
             if (allowLoss) put("allow_loss", true)
+            texts?.let { put("texts", textList(it)) }
             if (passport) {
                 put("passport", true) // the passport goes beside the file: NAME.json
                 appVersion?.let { put("app_version", it) }
@@ -154,6 +165,10 @@ class DrawingEditor(val session: Long) {
     fun share(): Result<JSONObject> = request("share")
 
     companion object {
+        /** The `texts` of a request: `[{id, text}]`. */
+        fun textList(texts: Map<String, String>): JSONArray =
+            JSONArray().apply { texts.forEach { (id, text) -> put(JSONObject().put("id", id).put("text", text)) } }
+
         /** "1:50" for 50 model units per unit of paper, "2:1" for 0.5. */
         fun scaleText(scale: Double): String = when {
             scale <= 0.0 || scale.isNaN() -> "?"
@@ -179,11 +194,10 @@ class DrawingEditor(val session: Long) {
          * A drawing from nothing (`new_dxf`); returns the session. The caller owns it and closes it. [template]
          * `house_sketch` makes the house sketch for Sikkatu (С25).
          */
-        fun newDrawing(units: String = "mm", template: String? = null): Result<Long> = runCatching {
+        fun newDrawing(units: String = "mm", template: String? = null): Result<Long> {
             val req = JSONObject().put("op", "new_dxf").put("units", units)
             template?.let { req.put("template", it) }
-            // the reply of the global entry is `200 {json}`, not JSON: see ApiReply
-            ApiReply.session(CadBridge.api(req.toString(), false))
+            return CadBridge.newForScreen(req)
         }
 
         /**

@@ -329,11 +329,38 @@ class ApiRouterTest {
     @Test
     fun aFolderWhoseNewestFileIsOlderThanThirtyDaysGoesWhole() {
         put("gone/model.ifc", "x")
-        put("gone/model.edited.ifc", "x")
+        put("gone/plan.dxf", "x")
         put("gone/folder.json", "{}")
-        for (n in listOf("gone/model.ifc", "gone/model.edited.ifc", "gone/folder.json")) ageDays(n, 31)
+        for (n in listOf("gone/model.ifc", "gone/plan.dxf", "gone/folder.json")) ageDays(n, 31)
         router.sweep()
         assertFalse(File(dir, "gone").exists())
+    }
+
+    @Test
+    fun aFolderWithThePersonsOwnWorkIsNotSwept() {
+        for (mine in listOf("model.edited.ifc", "plan.edited-2.dxf", HouseSketch.FILE_NAME, "model.bcf")) {
+            put("own/model.ifc", "x")
+            put("own/$mine", "x")
+            ageDays("own/model.ifc", 400)
+            ageDays("own/$mine", 400)
+            router.sweep()
+            assertTrue(mine, File(dir, "own/$mine").exists())
+            assertTrue("what it was made from stays too", File(dir, "own/model.ifc").exists())
+            File(dir, "own").deleteRecursively()
+        }
+    }
+
+    @Test
+    fun filesInFoldersOfAFolderCount() {
+        File(dir, "house/out/sheets").mkdirs()
+        File(dir, "house/out/sheets/plan.dxf").writeText("x")
+        put("house/old.ifc", "x")
+        ageDays("house/old.ifc", 90)
+        router.sweep()
+        assertTrue(File(dir, "house/out/sheets/plan.dxf").exists())
+        ageDays("house/out/sheets/plan.dxf", 31)
+        router.sweep()
+        assertFalse(File(dir, "house").exists())
     }
 
     @Test
@@ -347,11 +374,13 @@ class ApiRouterTest {
     }
 
     @Test
-    fun anEmptyFolderGoesAtOnce() {
-        File(dir, "empty").mkdirs()
-        assertTrue(File(dir, "empty").isDirectory)
+    fun anEmptyFolderIsAProjectThatHasJustBegun() {
+        File(dir, "new/out").mkdirs()
+        File(dir, "old").mkdirs()
+        ageDays("old", 31)
         router.sweep()
-        assertFalse(File(dir, "empty").exists())
+        assertTrue("a program has only made its folders", File(dir, "new/out").isDirectory)
+        assertFalse("nothing came for thirty days", File(dir, "old").exists())
     }
 
     // ------------------------------------------------------------------ Intent

@@ -62,14 +62,6 @@ class IfcEditor(val session: Long) {
         }
     }
 
-    /**
-     * Put texts in (`apply_texts`): [texts] maps the id of a text to its new words. The reply has `applied`, `failed`
-     * and `steps`, the number of history steps that the change took (`undo` that many times takes it back).
-     */
-    fun applyTexts(texts: Map<String, String>): Result<JSONObject> = request("apply_texts") {
-        put("texts", JSONArray().apply { texts.forEach { (id, text) -> put(JSONObject().put("id", id).put("text", text)) } })
-    }
-
     // ---- stage C10: what the model has for networks, and the storeys to place on
 
     /** Any read operation of the session (`ports`, `trace`, `systems`, `mep_check`, `storeys` ...). */
@@ -124,10 +116,19 @@ class IfcEditor(val session: Long) {
     /** Make the session visible to an agent (`sessions`). */
     fun share(): Result<JSONObject> = request("share")
 
-    /** Write the model to [path] as IFC. The library reads it back and compares entity counts and GlobalIds. */
-    fun save(path: String, passport: Boolean = false, appVersion: String? = null): Result<JSONObject> = request("save") {
+    /**
+     * Write the model to [path] as IFC. The library reads it back and compares entity counts and GlobalIds. With [texts]
+     * (id of a text to its new words) the file is a translated copy: the open model keeps its own words and its history.
+     */
+    fun save(
+        path: String,
+        passport: Boolean = false,
+        appVersion: String? = null,
+        texts: Map<String, String>? = null,
+    ): Result<JSONObject> = request("save") {
         put("path", path)
         put("overwrite", true)
+        texts?.let { put("texts", DrawingEditor.textList(it)) }
         if (passport) {
             put("passport", true) // the passport goes beside the file: NAME.json
             appVersion?.let { put("app_version", it) }

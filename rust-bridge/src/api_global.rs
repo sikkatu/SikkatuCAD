@@ -7,7 +7,8 @@
 //!  - files by NAME: `{"file":"FZK-Haus.ifc"}` is a file of the API directory (`cb_api_set_dir`), and a request
 //!    that names a file but no session opens it by itself and remembers it (at most [`MAX_API_SESSIONS`] sessions;
 //!    the least recently used of the auto-opened ones is dropped, a changed file is opened afresh);
-//!  - session management ops: `open`, `close`, `close_all`, `sessions`, `health`;
+//!  - session management ops: `open`, `close`, `close_all`, `sessions`, `health`. The drawing or the model on the app's
+//!    own screen is a session too (`Session::screen`): requests work in it, but none of them closes it;
 //!  - one table from error code to HTTP status, so that every transport answers alike.
 //!
 //! No JNI and no sockets here: it is plain Rust and testable on the host.
@@ -125,8 +126,13 @@ fn open_error(msg: String) -> ApiErr {
     }
 }
 
+/// Whether a session takes one of the [`MAX_API_SESSIONS`] places: what a request opened, not what the person has open.
+fn takes_place(s: &Session) -> bool {
+    s.api && !s.screen
+}
+
 fn api_session_count() -> usize {
-    with_sessions(|m| m.values().filter(|s| s.api).count())
+    with_sessions(|m| m.values().filter(|s| takes_place(s)).count())
 }
 
 /// Free a slot for one more session: drop the least recently used auto-opened one when the cap is reached.
@@ -136,7 +142,7 @@ fn make_room() -> Result<(), ApiErr> {
 
 /// [`make_room`] on the table the caller already holds.
 fn make_room_in(m: &mut std::collections::HashMap<u64, Session>) -> Result<(), ApiErr> {
-    let api: Vec<(u64, bool, u64)> = m.iter().filter(|(_, s)| s.api).map(|(i, s)| (*i, s.auto, s.used)).collect();
+    let api: Vec<(u64, bool, u64)> = m.iter().filter(|(_, s)| takes_place(s)).map(|(i, s)| (*i, s.auto, s.used)).collect();
     if api.len() < MAX_API_SESSIONS {
         return Ok(());
     }
@@ -152,14 +158,13 @@ fn make_room_in(m: &mut std::collections::HashMap<u64, Session>) -> Result<(), A
     }
 }
 
-/// The session of `path` in the table the caller holds: a session of a file that changed on disk is dropped first.
-/// The one found is marked used (and kept for good when `auto` is false).
+/// The session that read `path` as it is now (`stamp`), in the table the caller holds: the one on the app's screen before
+/// any other, then the oldest. A session of an earlier version of the file is dropped first, unless the person has it on
+/// the screen or it holds edits that no file has: that one stays open under its number, and the file is read afresh
+/// beside it. The one found is marked used (and kept for good when `auto` is false).
 fn find_named(m: &mut std::collections::HashMap<u64, Session>, path: &str, stamp: (u64, u128), auto: bool) -> Option<u64> {
-    let stale: Vec<u64> = m.iter().filter(|(_, s)| s.api && s.path == path && s.stamp != stamp).map(|(i, _)| *i).collect();
-    for id in stale {
-        m.remove(&id);
-    }
-    let hit = m.iter().find(|(_, s)| s.api && s.path == path).map(|(i, _)| *i)?;
+    m.retain(|_, s| !(s.api && s.path == path && s.stamp != stamp) || s.screen || s.edit.unsaved());
+    let hit = m.iter().filter(|(_, s)| s.api && s.path == path && s.stamp == stamp).map(|(i, s)| (!s.screen, *i)).min()?.1;
     if let Some(s) = m.get_mut(&hit) {
         s.used = tick();
         if !auto {
@@ -239,14 +244,60 @@ fn session_json(id: u64, s: &Session) -> Value {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    json!({"session": id, "format": s.source_format, "file": name, "auto": s.auto, "rev": s.edit.rev, "unsaved": s.edit.unsaved()})
+    json!({
+        "session": id, "format": s.source_format, "file": name, "auto": s.auto, "screen": s.screen,
+        "rev": s.edit.rev, "unsaved": s.edit.unsaved(),
+    })
+}
+
+/// A document from nothing and its session: `{"op":"new_dxf","units":"mm"}`, `{"op":"new_ifc","name":"House",
+/// "units":"m","storeys":[...]}`. It is saved with a `save*` that names a target. `screen`: see [`new_for_screen`].
+fn new_document(op: &str, v: &Value, screen: bool) -> Result<Value, ApiErr> {
+    let room = || if screen { Ok(()) } else { make_room() };
+    let (id, mut out) = if op == "new_ifc" {
+        let (doc, out) = crate::ifc_doc::ifc_new::op_new_ifc(v)?;
+        room()?;
+        (crate::new_ifc_session(doc), out)
+    } else {
+        let doc = crate::draw_ops::new_document(v)?;
+        room()?;
+        (crate::new_cad_session(doc), json!({"format": "dxf"}))
+    };
+    with_sessions(|m| {
+        if let Some(s) = m.get_mut(&id) {
+            s.api = true;
+            s.auto = false;
+            s.screen = screen;
+        }
+    });
+    out["session"] = json!(id);
+    out["rev"] = json!(0);
+    out["unsaved"] = json!(true);
+    Ok(out)
+}
+
+/// `new_dxf` and `new_ifc` that the app itself asks for (`cb_call` without a session): the document is the person's from
+/// its first moment, so it needs no free place of the API. Four files that agents had left open refused "New drawing".
+pub(crate) fn new_for_screen(request: &str) -> Result<Value, ApiErr> {
+    let v: Value = serde_json::from_str(request).map_err(|e| err("bad_args", e.to_string()))?;
+    match v.get("op").and_then(|x| x.as_str()) {
+        Some(op @ ("new_dxf" | "new_ifc")) => new_document(op, &v, true),
+        _ => Err(err("no_session", "unknown session 0")),
+    }
+}
+
+/// `close` and `close_all`: a request closes what requests opened. What is on the app's screen is closed there, and a
+/// token that only reads does not throw away the edits of another program.
+fn may_close(s: &Session, read_only: bool) -> bool {
+    takes_place(s) && !(read_only && s.edit.unsaved())
 }
 
 // ---------------------------------------------------------------- running one op
 
 /// One op against one open session (what `cb_call` and the global entry both run). `allow_path` tells whether
-/// an absolute `path` is accepted by the save ops (JNI and cadtool: yes; HTTP and Intent: no).
-pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allow_path: bool) -> Result<Value, ApiErr> {
+/// an absolute `path` is accepted by the save ops (JNI and cadtool: yes; HTTP and Intent: no). `own`: the app asks about
+/// a session of its own screen (`cb_call`).
+pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allow_path: bool, own: bool) -> Result<Value, ApiErr> {
     let mut v: Value = serde_json::from_str(request).map_err(|e| err("bad_args", e.to_string()))?;
     // C18.6: lengths of an IFC model may be given as text with a unit ("1800 мм"); the ops read metres
     let normalized;
@@ -346,7 +397,6 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
                 "disk_changed": disk_changed(session),
             }));
         }
-        // Make a session of the app's screen visible to the agent (`sessions`, `session` in requests).
         // C19: notes beside the model (BCF 2.1)
         "notes" | "add_note" | "resolve_note" | "delete_note" => {
             let shoot = |req: &Value| -> Option<Vec<u8>> {
@@ -363,9 +413,11 @@ pub(crate) fn run_op(session: &mut Session, session_id: u64, request: &str, allo
             };
             return crate::notes::op(&session.path, op, &v, Some(&shoot));
         }
+        // Make a session of the app's screen visible to the agent (`sessions`, `session` in requests).
         "share" => {
             session.api = true;
             session.auto = false;
+            session.screen |= own;
             return Ok(json!({"session": session_id, "shared": true, "rev": session.edit.rev}));
         }
         _ => {}
@@ -519,22 +571,8 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
         }
         // How an agent works with the API (C18.9): docs/AGENT.md; no file and no session needed.
         "guide" => Ok(guide()),
-        // A model from nothing (C10), like new_dxf: {"op":"new_ifc","name":"House","units":"m","storeys":[...]}
-        "new_ifc" => {
-            let (doc, mut out) = crate::ifc_doc::ifc_new::op_new_ifc(&v)?;
-            make_room()?;
-            let id = crate::new_ifc_session(doc);
-            with_sessions(|m| {
-                if let Some(s) = m.get_mut(&id) {
-                    s.api = true;
-                    s.auto = false;
-                }
-            });
-            out["session"] = json!(id);
-            out["rev"] = json!(0);
-            out["unsaved"] = json!(true);
-            Ok(out)
-        }
+        // A model (C10) or a drawing from nothing; the app and the agent save it with save / save_as_dxf / save_as_dwg.
+        "new_ifc" | "new_dxf" => new_document(op, &v, false),
         "health" => Ok(json!({
             "api": API_LEVEL,
             "version": env!("CARGO_PKG_VERSION"),
@@ -546,19 +584,6 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
             items.sort_by_key(|x| x.0);
             items.into_iter().map(|x| x.1).collect::<Vec<_>>()
         })})),
-        "new_dxf" => {
-            // a drawing from nothing: {"op":"new_dxf","units":"mm"}; the app and the agent save it with save_as_dxf / save_as_dwg
-            let doc = crate::draw_ops::new_document(&v)?;
-            make_room()?;
-            let id = crate::new_cad_session(doc);
-            with_sessions(|m| {
-                if let Some(s) = m.get_mut(&id) {
-                    s.api = true;
-                    s.auto = false;
-                }
-            });
-            Ok(json!({"session": id, "format": "dxf", "rev": 0, "unsaved": true}))
-        }
         "open" => {
             with_named(&v, allow_path, false, |m, id, reused| {
                 let mut out = m.get(&id).map(|s| session_json(id, s)).unwrap_or_else(|| json!({"session": id}));
@@ -568,22 +593,33 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
         }
         "close" => {
             let id = parse_session(&v)?.ok_or_else(|| err("bad_args", "close needs \"session\""))?;
-            let removed = with_sessions(|m| if m.get(&id).map(|s| s.api) == Some(true) { m.remove(&id).is_some() } else { false });
-            if removed {
-                Ok(json!({"closed": id}))
-            } else {
-                Err(err("no_session", format!("unknown session {id}")))
-            }
+            with_sessions(|m| match m.get(&id) {
+                Some(s) if may_close(s, read_only) => {
+                    m.remove(&id);
+                    Ok(json!({"closed": id}))
+                }
+                // the caller is done with it, the person is not
+                Some(s) if s.screen && s.api => Ok(json!({"closed": null, "kept": id, "screen": true})),
+                Some(s) if s.api => Err(crate::refusal::Refusal::new(
+                    "forbidden",
+                    "read_only_token",
+                    format!("session {id} has edits that no file has, and this token only reads: it does not throw them away"),
+                )
+                .into()),
+                _ => Err(err("no_session", format!("unknown session {id}"))),
+            })
         }
         "close_all" => {
-            let ids = with_sessions(|m| {
-                let ids: Vec<u64> = m.iter().filter(|(_, s)| s.api).map(|(i, _)| *i).collect();
-                for i in &ids {
-                    m.remove(i);
-                }
+            let ids = |m: &std::collections::HashMap<u64, Session>, close: bool| {
+                let mut ids: Vec<u64> = m.iter().filter(|(_, s)| s.api && may_close(s, read_only) == close).map(|(i, _)| *i).collect();
+                ids.sort_unstable();
                 ids
-            });
-            Ok(json!({"closed": ids}))
+            };
+            Ok(with_sessions(|m| {
+                let (closed, kept) = (ids(m, true), ids(m, false));
+                m.retain(|i, _| !closed.contains(i));
+                json!({"closed": closed, "kept": kept})
+            }))
         }
         _ => {
             // An op that exists nowhere is a bad request whatever else is missing (no file, no session): check it
@@ -595,13 +631,13 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
                 // С23: the file is opened (or found) and the op runs under one hold of the session table
                 return with_named(&v, allow_path, true, |m, id, _| {
                     let s = m.get_mut(&id).ok_or_else(|| err("no_session", format!("unknown session {id}")))?;
-                    run_op(s, id, request, allow_path)
+                    run_op(s, id, request, allow_path, false)
                 });
             }
             let id = resolve_session(&v, allow_path)?;
             with_sessions(|m| {
                 let s = m.get_mut(&id).ok_or_else(|| err("no_session", format!("unknown session {id}")))?;
-                run_op(s, id, request, allow_path)
+                run_op(s, id, request, allow_path, false)
             })
         }
     }

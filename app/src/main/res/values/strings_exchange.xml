@@ -10,6 +10,7 @@
     <string name="inbox_missing">The file is no longer there</string>
     <string name="save_next">Save</string>
     <string name="save_next_done">Saved next to the source: %1$s</string>
+    <string name="save_next_beside">Saved next to the source: %1$s. The earlier edits in %2$s stay</string>
     <string name="tip_save_next">Save the edit next to the source file, with its passport</string>
     <string name="tip_inbox">Files that other programs left for the app, by folder</string>
     <string name="tip_inbox_new">New files in the inbox: open it</string>

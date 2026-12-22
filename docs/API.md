@@ -53,11 +53,15 @@ names are never read as lengths.
 * `"file": "NAME"` or `"file": "FOLDER/NAME"`: a file name in the **API directory** (see §5; a folder is one level
   down, see *Exchange folders*). The first request that names a file
   opens it; the next ones reuse it. At most **4** files stay open; the least recently used one that was opened
-  this way is closed to make room. A file that changed on disk is opened again. The file is opened and the operation
+  this way is closed to make room. A file that changed on disk is opened again; a session of the earlier version that
+  holds unsaved edits stays open under its number beside the new one. The file is opened and the operation
   runs under one hold of the table of sessions (stage C23), so requests in parallel threads never lose the session that
   another request opened for them, however many files they name.
 * `"session": N`: a session made by `{"op":"open","file":"NAME"}`. Sessions made by `open` are never closed
   behind your back; close them with `{"op":"close","session":N}` (or `{"op":"close_all"}`).
+* What the person has open **on the screen of the app** is a session too, with `screen: true` in `sessions`. A request
+  that names its file or its number works in it, and the person sees the edit. It takes none of the 4 places, a new
+  version of its file does not end it, and no request closes it: that is up to the person.
 * `"path": "/absolute/path"`: only the **Intent** transport accepts it (and only a path the app is allowed to
   read). HTTP refuses it: upload the file instead.
 
@@ -139,23 +143,23 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 
 | `op` | Parameters | Reply (`data`) | IFC | DWG |
 |---|---|---|---|---|
-| `health` | | `{api, version, sessions, max_sessions}` | yes | yes |
+| `health` | | `{api, version, sessions, max_sessions}`; `sessions`: how many of the places are taken | yes | yes |
 | `ping` | `session` or `file` | `{pong: true, session}`: the session is there (opens the file when it is named) | yes | yes |
 | `palette_add` | `file` | C13.3, no session: the ready elements of a palette file of one's own join the palette (`palette.user.json`); see *Elements of any class* | yes | – |
 | `run_directions` | `from`, `dir?`, `first?`, `system?`, `ray: {origin, dir}`, `min_length?`, `prev?`, `px_per_degree?` | C12.8, no session: where the next piece of a run goes for a touch (see *Networks*) | yes | – |
 | `show` | `file` (`FOLDER/NAME`), `select?`, `highlight?`, `isolate?` | С4.4, for an outside program: asks the app to open a file of the API directory and show elements in it (see *Exchange with the app*) | yes | yes |
 | `show_pending`, `show_take`, `ui_state` | `show_take {file?, foreground?}`, `ui_state {foreground}` | the app's own side of the `show` queue: what waits, taking it, whether the screen is in front. Over a transport for agents: `403 forbidden` | yes | yes |
 | `guide` | | `{format: "markdown", text, reference}`: how an agent works with this API, the text of [AGENT.md](AGENT.md); needs no file and no session | yes | yes |
-| `open` | `file` | `{session, format, file, auto, reused}` | yes | yes |
-| `sessions` | | `{sessions: [{session, format, file, auto, rev, unsaved}]}` | yes | yes |
+| `open` | `file` | `{session, format, file, auto, screen, rev, unsaved, reused}` | yes | yes |
+| `sessions` | | `{sessions: [{session, format, file, auto, screen, rev, unsaved}]}` | yes | yes |
 | `new_dxf` | `units` (`mm` by default; `cm`, `m`, `in`, `ft`, `unitless` ...), `template?` (`house_sketch`) | `{session, format: "dxf", rev: 0, unsaved: true}`: a drawing from nothing, save it with `save_as_dxf` or `save_as_dwg`. `template: "house_sketch"` (stage C25) makes the house sketch for Sikkatu: millimetres, the layers of *House sketch* below with their colours, the application `SKT` and a snap and grid of 100 mm; another template is `bad_args` | no | yes |
 | `new_ifc` | `name?`, `units?` (`m` by default, or `mm`), `storeys?` (`[{name, elevation}]`, metres; one storey at 0 by default) | `{session, format: "ifc", schema: "IFC4", storeys: [GlobalIds], rev: 0, unsaved: true}`: an IFC4 model from nothing (project, units, the Body and Axis contexts, site, building, storeys); save it with `save` and a `path` or a `file` | yes | no |
 | `palette` | `lang?` (`en`, `ru`, `zh`, `es`; `es` is the Spanish of Mexico, stage C31) | the ready elements by section, with their forms: see *Elements of any class* below; needs no file | yes | yes |
 | `classes` | `schema?` (`IFC4` by default, `IFC4X3`, `IFC2X3`), `root?` (`IfcElement`), `q?` (part of the name) | `{schema, root, total, classes: [{class, group, predefined_types, type_class}]}`: the classes `add_element` can make; needs no file | yes | yes |
 | `status` | `session` | `{session, format, rev, unsaved, can_undo, can_redo, source_sha256, disk_changed}`: the cheap poll (does not read the document). `source_sha256` is the hash of the file as the session read it (null for a drawing made from nothing); `disk_changed` says that the length or the time of that file is not what it was when it was read, so it may be another file: compare `source_sha256` with the hash of the file. A save over the source is not a change | yes | yes |
 | `share` | `session` | `{session, shared: true, rev}`: makes a session that the app opened for its own screen visible to the API (`sessions`) | yes | yes |
-| `close` | `session` | `{closed}` | yes | yes |
-| `close_all` | | `{closed: [ids]}` | yes | yes |
+| `close` | `session` | `{closed}`; a session of the app's screen stays open: `{closed: null, kept, screen: true}` | yes | yes |
+| `close_all` | | `{closed: [ids], kept: [ids]}`: `kept` are those of the app's screen, and for the token that only reads those with unsaved edits | yes | yes |
 | `info` | | what is in the file (IFC: schema, classes, storeys, unit; drawing: units, layers, entity classes, bounds, warnings) | yes | yes |
 | `save` | see below | writes the file in its own format | yes | yes (DXF as DXF, DWG as DWG) |
 | `save_as_dxf` | see below | writes a DXF | no | yes |
@@ -181,6 +185,10 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
   of a session that has no source file (`new_dxf`, `new_ifc`), saves the session: `unsaved: false`. A save of a
   session opened from a file to another name is a copy (1.3.5): `copy: true`, and `unsaved` stays as it was — the
   source file has not got the edits, so an agent that closes on `unsaved: false` does not lose them.
+* **Translated copy.** With `"texts": [{"id", "text"}, ...]` (the ids of `extract_texts`) a save writes the file with
+  these words, and the open document keeps its own: its history, its `rev` and what is unsaved do not change. The reply
+  has `copy: true` and `texts: {applied, unchanged, unknown, failed}`. Such a copy goes to another file than the source
+  and has no passport, else `bad_args`.
 * **Passport.** `"passport": true` (IFC and drawings) writes the passport of the edit next to the saved file
   (`model.edited.ifc` gives `model.edited.json`: written to a temporary file and renamed, every save writes it
   again) and returns it as `passport`, with the path as `passport_file`. `"app_version"` (optional) is the version
@@ -198,7 +206,8 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 
   `source` is the file the session was **opened from**, as it was when it was read (a file replaced on disk since
   does not change it); a session made by `new_dxf` has no `source` (`null`). `journal` holds the edits in force, in
-  order; a batch gives several records with one `rev`; `undo` takes its records out and `redo` brings them back.
+  order; a batch gives several records with one `rev`; `undo` takes its records out and `redo` brings them back (so
+  the numbers grow from record to record, but some may be missing).
   It is kept apart from the undo history, so the 20-step limit does not cut it; it holds at most 10 000 records
   (the oldest go, and `journal_dropped` says how many). Units are those of `edit`: metres for IFC, drawing units
   for DXF and DWG.
@@ -349,8 +358,10 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `redo` | | the same with `redone` |
 | `history` | | `{rev, unsaved, can_undo, can_redo, entries:[{rev, action, target, params, at, ts}], redo:[...], limits:{steps, bytes}}` |
 
-* `rev` grows by one with every applied edit or batch; `undo` and `redo` move it back and forth. A batch is one
-  step. A new edit throws away what could be redone.
+* Every applied edit or batch gives `rev` the next number that the session has not had yet; `undo` and `redo` go back
+  and forth between the numbers of their states. So a number stands for one state only: after 1, 2 and an `undo` (1)
+  the next edit is 3. To see whether something changed, look whether `rev` is another one, not whether it is larger. A
+  batch is one step. A new edit throws away what could be redone.
 * The history keeps **20 steps** and about **200 MB** (drawings are kept as copies of the document, estimated at
   four times the file size per step; an IFC step is small and exact). A session that was edited is never closed
   to make room for another one: close it yourself.
@@ -899,7 +910,7 @@ the phone, so an agent inside PRoot reaches it at `http://127.0.0.1:8765`.
 |---|---|
 | `GET /health` | liveness check, `{"ok":true,"api":1,"version":"..."}`, **no token needed** |
 | `POST /call` | body = the JSON request, answer = the JSON reply |
-| `POST /call-bin[?part=json\|png\|ids]` | binary reply of `view`, `view_set`, `mesh_buffers`, `glb` |
+| `POST /call-bin[?part=json\|png\|ids]` | binary reply of `view`, `view_set`, `mesh_buffers`, `glb`; an operation that changes something is not carried out here (`bad_args`) |
 | `PUT /files/NAME`, `PUT /files/FOLDER/NAME` | upload a file (up to 64 MB) into the API directory |
 | `GET /files/NAME`, `GET /files[?folder=FOLDER]` | download, list (with `sha256`) |
 | `DELETE /files/NAME` | delete |
@@ -960,8 +971,10 @@ it. A request with `isolate_guids` is not fitted either: what you isolate is wha
   `A-Z a-z 0-9 . _ -`, starting with a letter or digit; there is **one** folder level. Anything else with a `/`,
   and `..`, is `bad_args`.
 * The app deletes **loose** files older than 24 hours from this directory when it starts the API. A **folder** goes
-  whole when its newest file is older than **30 days** (one new file keeps all the others), and an empty folder goes
-  at once. `DELETE` removes a file; the last file of a folder takes the folder with it.
+  whole when the newest file in it, in its own folders too, is older than **30 days** (one new file keeps all the
+  others); a folder without a file goes when it is that old itself. A folder with the person's own work stays: saved
+  edits (`NAME.edited.EXT`, `NAME.edited-2.EXT` ...), a sketch sent to Sikkatu (`sikkatu-sketch.dxf`), notes on a model
+  (`NAME.bcf`). `DELETE` removes a file; the last file of a folder takes the folder with it.
 * `save`, `save_as_dxf` and `save_as_dwg` write into this directory (see the save rules in §2); fetch the result
   with `GET /files/NAME` or `adb pull`. The app removes a `NAME.partial` that a failed save left behind with the
   other old files.
@@ -1009,7 +1022,10 @@ The screen "Inbox" (Settings, and a small button with the number of marked files
 lists the folders, newest first, and marks what is new, what changed since it was opened, and
 what a program asked to show while the screen was off. A file of a folder is opened where it lies, not copied, so the
 passport of an edit names the real file. The button "Save" writes `NAME.edited.EXT` and its passport `NAME.edited.json` into
-the same folder (the source stays as it was).
+the same folder (the source stays as it was). Edits saved there earlier, when the file was open another time, are not
+written over: the new ones go beside them as `NAME.edited-2.EXT`, `NAME.edited-3.EXT` ..., each with its passport. A
+program that takes the edits back looks at every passport `NAME.edited*.json` of the folder: `saved.at` says which is the
+newest, `source.sha256` which version of the file it was made from.
 
 **A file replaced while it is open.** A program may `PUT` a new version over a file that the person has open in the
 main screen. The app watches that file (`status`: `source_sha256`, `disk_changed`): when the hash differs and the
@@ -1033,8 +1049,8 @@ model" when an `.ifc` of the same folder contains that GlobalId; it opens the 3D
 * A second token, only for reading (C18.7), can be made and revoked in the settings. With it every op that changes
   something (`edit` and `edit_batch` without `dry_run: true`, `undo`, `redo`, `apply_texts`, `save*`, `new_ifc`,
   `new_dxf`, `palette_add`) answers `403 forbidden` (`reason: read_only_token`), and `PUT` and `DELETE` of files are
-  refused; reading, checks, pictures and downloads work. The list of write ops is `WRITE_OPS` in
-  `rust-bridge/src/api_global.rs`.
+  refused; reading, checks, pictures and downloads work. `close` refuses a session with unsaved edits in the same way,
+  and `close_all` leaves such sessions open. The list of write ops is `WRITE_OPS` in `rust-bridge/src/api_global.rs`.
 * The HTTP server binds `127.0.0.1` only. The token is compared in constant time. The `Host` header is checked.
 * A leaked token lets a program on the same phone read and write files in the API directory and read the models
   it opens. It cannot read other files: HTTP accepts no absolute paths, and the Intent transport reads only what

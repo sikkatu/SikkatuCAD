@@ -30,6 +30,21 @@ class ApiReadTokenTest {
     }
 
     @Test
+    fun theBinaryEntryNeverEdits() {
+        val edit = "{\"op\":\"edit\"}".toByteArray()
+        val refused = "403 {\"ok\":false,\"error\":{\"code\":\"forbidden\",\"msg\":\"\",\"why\":\"read_only_token\"}}"
+        for ((token, status, code) in listOf(Triple(readToken, 403, "forbidden"), Triple(TOKEN, 400, "bad_args"))) {
+            // an edit has no binary reply; the reason is asked, and asking must not carry it out
+            val b = FakeBackend().apply { reply = refused }
+            val r = router(b).handle(request("POST", "/call-bin", edit, token = token))
+            assertEquals(status, r.status)
+            assertTrue(String(r.body!!).contains("\"$code\""))
+            assertEquals("nothing reached the entry that edits", 0, b.calls.size)
+            assertEquals(1, b.readCalls.size)
+        }
+    }
+
+    @Test
     fun theReadTokenFetchesFilesButNeitherUploadsNorDeletes() {
         val r = router(FakeBackend())
         assertEquals(200, r.handle(request("GET", "/files", token = readToken)).status)

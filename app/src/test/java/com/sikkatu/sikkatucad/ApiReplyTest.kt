@@ -12,15 +12,9 @@ import org.junit.Test
 class ApiReplyTest {
 
     @Test
-    fun newDrawingReplyGivesTheSession() {
-        val raw = """200 {"data":{"session":7,"format":"dxf","rev":0,"unsaved":true},"ok":true}"""
-        assertEquals(7L, ApiReply.session(raw))
-    }
-
-    @Test
     fun theStatusPrefixIsNotPartOfTheJson() {
-        val d = ApiReply.data("""200 {"ok":true,"data":{"a":1}}""")
-        assertEquals(1, d.getInt("a"))
+        val d = ApiReply.data("""200 {"data":{"session":7,"format":"dxf","rev":0,"unsaved":true},"ok":true}""")
+        assertEquals(7L, d.getLong("session"))
     }
 
     @Test

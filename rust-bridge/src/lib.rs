@@ -63,6 +63,10 @@ struct Session {
     api: bool,
     /// Opened by a request that named a file (not by `open`): the oldest of these is dropped when the cap is hit.
     auto: bool,
+    /// Held by the app's own screen: the drawing or the model the person has open. The API works in it like in any other
+    /// session, but no request closes it, a new version of its file does not push it out, and it takes none of the places
+    /// of [`api_global::MAX_API_SESSIONS`]: only the app closes it (`cb_close`).
+    screen: bool,
     /// Logical clock of the last use.
     used: u64,
     /// Phase 6: revision counter and undo/redo history of this session (`edit.rs`).
@@ -82,7 +86,7 @@ pub(crate) fn new_cad_session(doc: CadDocument) -> u64 {
     let mut edit = edit::EditState::default();
     edit.mark_unsaved();
     with_sessions(|m| {
-        m.insert(id, Session { doc: Doc::Cad(doc), source_format: "dxf", path: String::new(), stamp: (0, 0), api: false, auto: false, used, edit, source: None, pick: None });
+        m.insert(id, Session { doc: Doc::Cad(doc), source_format: "dxf", path: String::new(), stamp: (0, 0), api: false, auto: false, screen: false, used, edit, source: None, pick: None });
     });
     id
 }
@@ -94,7 +98,7 @@ pub(crate) fn new_ifc_session(doc: ifc_doc::IfcDoc) -> u64 {
     let mut edit = edit::EditState::default();
     edit.mark_unsaved();
     with_sessions(|m| {
-        m.insert(id, Session { doc: Doc::Ifc(Box::new(doc)), source_format: "ifc", path: String::new(), stamp: (0, 0), api: false, auto: false, used, edit, source: None, pick: None });
+        m.insert(id, Session { doc: Doc::Ifc(Box::new(doc)), source_format: "ifc", path: String::new(), stamp: (0, 0), api: false, auto: false, screen: false, used, edit, source: None, pick: None });
     });
     id
 }
@@ -323,7 +327,7 @@ pub(crate) fn read_session(path: &str) -> Result<Session, String> {
     if let Some((hash, _)) = &source {
         edit.prior = edit::read_prior(&path, hash);
     }
-    Ok(Session { doc, source_format, path, stamp, api: false, auto: false, used, edit, source, pick: None })
+    Ok(Session { doc, source_format, path, stamp, api: false, auto: false, screen: false, used, edit, source, pick: None })
 }
 
 #[no_mangle]
@@ -390,6 +394,36 @@ pub extern "C" fn cb_extract_texts(session_id: u64) -> *mut c_char {
     }
 }
 
+/// Puts texts into a drawing: `texts` maps the id of a text, as `cb_extract_texts` names it (the handle), to its new
+/// words. Returns how many entities changed and how many had these words already.
+pub(crate) fn put_texts(doc: &mut CadDocument, texts: &HashMap<String, String>) -> (usize, usize) {
+    let (mut changed, mut same) = (0usize, 0usize);
+    for entity in doc.entities_mut() {
+        let handle_key = format!("{}", entity.common().handle);
+        let Some(new_text) = texts.get(&handle_key) else { continue };
+        let place = match entity {
+            EntityType::Text(t) => &mut t.value,
+            EntityType::MText(t) => &mut t.value,
+            EntityType::AttributeEntity(a) => &mut a.value,
+            EntityType::AttributeDefinition(a) => &mut a.default_value,
+            _ => continue,
+        };
+        if place == new_text {
+            same += 1;
+        } else {
+            place.clone_from(new_text);
+            changed += 1;
+        }
+    }
+    (changed, same)
+}
+
+/// The texts of a request, `[{"id":"...","text":"..."}, ...]`, by id; entries without an id are left out.
+pub(crate) fn texts_by_id(list: &[serde_json::Value]) -> HashMap<String, String> {
+    let word = |e: &serde_json::Value, key: &str| e.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    list.iter().map(|e| (word(e, "id"), word(e, "text"))).filter(|(id, _)| !id.is_empty()).collect()
+}
+
 /// Apply text edits from a JSON array: [{"id":"<handle>","text":"..."}, ...]
 /// Returns "OK:<n>" where n = number of entities actually modified.
 #[no_mangle]
@@ -398,48 +432,10 @@ pub extern "C" fn cb_apply_texts(session_id: u64, json: *const c_char) -> *mut c
         let json = cstr_to_string(json)?;
         let edits: Vec<serde_json::Value> =
             serde_json::from_str(&json).map_err(|e| format!("json: {e}"))?;
-        // map handle-string -> new text
-        let mut map: HashMap<String, String> = HashMap::new();
-        for e in edits {
-            let id = e.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let text = e.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            if !id.is_empty() {
-                map.insert(id, text);
-            }
-        }
+        let map = texts_by_id(&edits);
         with_sessions(|m| {
             let sess = m.get_mut(&session_id).ok_or_else(|| "no session".to_string())?;
-            let mut changed = 0usize;
-            for entity in sess.cad_mut()?.entities_mut() {
-                let handle_key = format!("{}", entity.common().handle);
-                let Some(new_text) = map.get(&handle_key) else { continue };
-                match entity {
-                    EntityType::Text(t) => {
-                        if t.value != *new_text {
-                            t.value = new_text.clone();
-                            changed += 1;
-                        }
-                    }
-                    EntityType::MText(t) => {
-                        if t.value != *new_text {
-                            t.value = new_text.clone();
-                            changed += 1;
-                        }
-                    }
-                    EntityType::AttributeEntity(a) => {
-                        if a.value != *new_text {
-                            a.value = new_text.clone();
-                            changed += 1;
-                        }
-                    }
-                    EntityType::AttributeDefinition(a)
-                        if a.default_value != *new_text => {
-                            a.default_value = new_text.clone();
-                            changed += 1;
-                        }
-                    _ => {}
-                }
-            }
+            let (changed, _) = put_texts(sess.cad_mut()?, &map);
             Ok(format!("OK:{changed}"))
         })
     }));
@@ -661,6 +657,8 @@ pub extern "C" fn cb_free_bytes(buf: ByteBuf) {
     }
 }
 
+/// One request on a session of the caller. Session 0 is "none yet": `new_dxf` and `new_ifc` make a document for the app's
+/// own screen ([`api_global::new_for_screen`]).
 #[no_mangle]
 pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_char {
     let req = match cstr_to_string(request) {
@@ -668,6 +666,9 @@ pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_cha
         Err(msg) => return err_envelope("bad_args", &msg),
     };
     let result = catch_unwind(AssertUnwindSafe(|| {
+        if session_id == 0 {
+            return api_global::new_for_screen(&req);
+        }
         with_sessions(|sessions| {
             let session = sessions
                 .get_mut(&session_id)
@@ -677,8 +678,9 @@ pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_cha
                         format!("unknown session {session_id}"),
                     )
                 })?;
-            // JNI and cadtool are trusted callers: absolute `path` in save ops is allowed here.
-            api_global::run_op(session, session_id, &req, true)
+            // JNI and cadtool are trusted callers: absolute `path` in save ops is allowed here. The transports for
+            // agents come through `cb_api_call*`, so a session that is shared here is one of the app's own screen.
+            api_global::run_op(session, session_id, &req, true, true)
         })
     }));
     // Response envelope (spec 5.2): {"ok":true,"data":...} or

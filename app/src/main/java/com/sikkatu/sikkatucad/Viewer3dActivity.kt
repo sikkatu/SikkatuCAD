@@ -85,6 +85,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** The revision of an adopted session: without it the first poll would take the old edits for an agent's change. */
     private var adoptedRev: Long? = null
 
+    /** The exchange file with these edits as this viewer read or saved it last (see [ExchangeInbox.saveName]). */
+    @Volatile private var known: ExchangeInbox.Known? = null
+
     private var selectedId = 0
     /** The selected element is pinned in the SIKKATU project (`SKT_Element.locked`): the editor warns before a change. */
     private var selectedLocked = false
@@ -210,6 +213,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         // The system closed the viewer of this very file (the launcher started the main screen again, or the screen was
         // recreated): its session, with the edits that were not saved yet, the view and the selection come back.
+        pendingExport = PendingExport.decode(savedInstanceState?.getString(STATE_EXPORT))
+        if (pendingExport == null) worker.execute { PendingExport.clean(this, EXPORT_NAME) }
         val parked = uriText?.let { ViewerMemory.claim(it, memoryOwner) }
         restore = parked?.state ?: savedInstanceState?.let { readViewState(it) }
         // the highlight or isolation that the viewer had comes back, unless a new `show` brings its own
@@ -217,9 +222,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (parked != null) {
             dirty = parked.dirty
             adoptedRev = parked.rev
+            known = parked.known
+            ignoredSha = parked.ignoredSha
+            texts = parked.texts
         } else if (savedInstanceState?.getBoolean(STATE_DIRTY) == true) {
             // the process was killed: the session is gone, the model is read from the file again
-            binding.root.post { showBanner(getString(R.string.viewer_edits_lost)) }
+            editsLost = true
+            // a file that waits for its place holds the edits: whether they are lost is known when the person has chosen
+            if (pendingExport?.holds == null) binding.root.post { showBanner(getString(R.string.viewer_edits_lost)) }
         }
         worker.execute {
             val result = runCatching {
@@ -257,13 +267,18 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val uri = uriText ?: return
         val sid = session
         if (sid <= 0L || leaving) return
-        ViewerMemory.publish(memoryOwner, ViewerMemory.Parked(uri, sid, tempFile?.absolutePath, lastRev, dirty, viewState()))
+        val rev = adoptedRev ?: lastRev // a viewer that is still loading an adopted session has not looked at it yet
+        ViewerMemory.publish(
+            memoryOwner,
+            ViewerMemory.Parked(uri, sid, tempFile?.absolutePath, rev, dirty, viewState(), known, ignoredSha, texts),
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         writeViewState(outState, viewState())
         outState.putBoolean(STATE_DIRTY, dirty)
+        pendingExport?.let { outState.putString(STATE_EXPORT, it.encode()) }
     }
 
     /** What the viewer shows apart from the model: the camera, the selected element, the section and the highlight. */
@@ -328,6 +343,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** Worker thread: copies the file into the cache and opens a session on it. */
     private fun openSession(uri: android.net.Uri, title: String): Long {
         apiFile?.let { f -> // an exchange file: opened where it lies, so the passport names the real file
+            known = knownFile(f)
             val sid = CadBridge.open(f.absolutePath).getOrThrow()
             session = sid
             return sid
@@ -342,6 +358,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         session = sid
         return sid
     }
+
+    /** An exchange file as it is now; asked before it is read, so that a change after that shows. */
+    private fun knownFile(f: File): ExchangeInbox.Known? =
+        ApiRuntime.apiDir(this).let { dir -> ExchangeInbox.nameOf(dir, f)?.let { ExchangeInbox.Known.of(dir, it) } }
 
     private fun onLoaded(result: Result<Viewer3dLoader.Loaded>) {
         binding.loadingPanel.visibility = View.GONE
@@ -777,9 +797,6 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** Changed here (or by an agent) and not yet written to a file the user chose. */
     private var dirty = false
 
-    /** The bytes written to the cache are the model: a successful write by the user clears [dirty]. */
-    private var savingModel = false
-
     @Volatile private var lastRev = 0L
     private val pollHandler = Handler(Looper.getMainLooper())
     private val pollAgent = object : Runnable {
@@ -790,11 +807,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 if (st != null && ifcEditor === ed) checkSourceFile(ed, st)
                 if (st != null && ifcEditor === ed && st.rev != lastRev) {
                     lastRev = st.rev
+                    runOnUiThread { dirty = true } // see [runEdit]
                     val fresh = Viewer3dLoader.load(session, viewFilter).getOrNull()
                     if (fresh != null) {
                         runOnUiThread {
                             if (!isDestroyed) {
-                                dirty = true
                                 textsOutOfDate()
                                 applyEdited(fresh)
                                 showBanner(getString(R.string.ed_agent_changed))
@@ -851,6 +868,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         rereading = true
         val old = session
         worker.execute {
+            val asRead = knownFile(file)
             val fresh = runCatching {
                 val sid = CadBridge.open(file.absolutePath).getOrThrow()
                 try {
@@ -870,6 +888,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     pollHandler.removeCallbacks(pollAgent)
                     session = sid
                     if (old > 0L && old != sid) worker.execute { CadBridge.close(old) }
+                    known = asRead
                     dirty = false
                     textsOutOfDate()
                     applyEdited(l)
@@ -883,30 +902,58 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
     }
 
+    /** A file that waits for the person to choose its place (see [PendingExport]). */
+    private var pendingExport: PendingExport? = null
+
+    /** The process was taken out of memory with edits that no file had. */
+    private var editsLost = false
+
     private val saveModel = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        val bytes = pendingModelBytes
-        if (uri == null || bytes == null) return@registerForActivityResult
+        val export = pendingExport
+        pendingExport = null
+        if (uri == null) {
+            export?.discard()
+            showBanner(getString(if (editsLost && export?.holds != null) R.string.viewer_edits_lost else R.string.save_cancelled))
+            return@registerForActivityResult
+        }
         worker.execute {
             val done = runCatching {
-                contentResolver.openOutputStream(uri).use { out ->
-                    requireNotNull(out) { getString(R.string.ui_cannot_read) }
-                    out.write(bytes)
+                if (export == null) {
+                    PendingExport.removeEmpty(this, uri)
+                    error(getString(R.string.s0041))
                 }
+                export.writeTo(this, uri)
             }
+            export?.discard()
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 done.onSuccess {
-                    if (savingModel) {
-                        dirty = false
-                        savingModel = false
-                    }
-                    pendingModelBytes = null
+                    // the model is saved when the file holds it as it is now (an agent may have gone on meanwhile)
+                    if (export?.holds == PendingExport.Revision(session, lastRev)) dirty = false
                     showBanner(getString(R.string.s0039))
                 }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
             }
         }
     }
-    private var pendingModelBytes: ByteArray? = null
+
+    /** Hands a finished file over to the person: the system asks where it goes, [saveModel] gets the answer. */
+    private fun askWhere(export: PendingExport, ending: String) {
+        pendingExport = export
+        saveModel.launch((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.') + ending)
+    }
+
+    /** A text made from the model (a table, a sheet, a translation file) on its way to the file that the person chooses. */
+    private fun export(text: String, extension: String, launch: (PendingExport) -> Unit) {
+        val out = PendingExport.file(this, "$EXPORT_NAME.$extension")
+        worker.execute {
+            val written = runCatching { out.writeText(text, Charsets.UTF_8) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                written.onSuccess { launch(PendingExport(out)) }
+                    .onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
+            }
+        }
+    }
 
     /** An IFC model is on the screen: the edit button appears, agents may see the session, their edits are watched. */
     private fun attachEditor() {
@@ -995,6 +1042,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val outcome = block(ed).mapCatching { reply ->
                 if (describe != null) said = describe(reply)
                 lastRev = reply.optLong("rev", lastRev)
+                // at once: a large model is read for seconds, and the viewer may be closed or the reading fail meanwhile
+                runOnUiThread { dirty = true }
                 orphans = reply.optJSONArray("orphaned_fillings")?.length() ?: 0
                 sikkatuNotice = reply.has("sikkatu_notice")
                 newGuid = reply.optString("new_guid").ifEmpty { null }
@@ -1003,7 +1052,6 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 outcome.onSuccess { (model, notes) ->
-                    dirty = true
                     saveOwn(quiet = true) // a model of the app's own is written back after every change, as a new drawing is
                     textsOutOfDate()
                     applyEdited(model)
@@ -1231,9 +1279,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun saveTools(ed: IfcEditor): List<EditTool> {
         val own = ownModel() != null
         return listOfNotNull(
-            if (apiFile != null) EditTool(R.string.save_next, CadUi.Look.PRIMARY) { saveIfcNext(ed) } else null,
+            if (known != null) EditTool(R.string.save_next, CadUi.Look.PRIMARY) { saveIfcNext(ed) } else null,
             if (own) EditTool(R.string.ifc_save_here, CadUi.Look.PRIMARY) { saveOwn(quiet = false) } else null,
-            EditTool(R.string.ifc_save, if (apiFile != null || own) CadUi.Look.NORMAL else CadUi.Look.PRIMARY) { saveIfc(ed) },
+            EditTool(R.string.ifc_save, if (known != null || own) CadUi.Look.NORMAL else CadUi.Look.PRIMARY) { saveIfc(ed) },
         )
     }
 
@@ -1345,8 +1393,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private var panelKind = PanelKind.EDIT
 
-    /** The texts of the model and the translations typed or loaded for them (see [TextTranslations]). */
-    private val texts = TextTranslations()
+    /**
+     * The texts of the model and the translations typed or loaded for them (see [TextTranslations]). A viewer that takes
+     * this one's place goes on with them ([ViewerMemory]).
+     */
+    private var texts = TextTranslations()
 
     private fun togglePanel(kind: PanelKind) {
         if (kind == PanelKind.EDIT && EditDockPrefs.isOn(this) && ifcEditor != null) {
@@ -2215,9 +2266,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                         showBanner(getString(R.string.ifc_penetration_table_empty, t.optInt("without_opening")))
                         return@onSuccess
                     }
-                    pendingModelBytes = t.optString("text").toByteArray(Charsets.UTF_8)
-                    savingModel = false
-                    saveModel.launch(((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) + "_openings.csv")
+                    export(t.optString("text"), "csv") { askWhere(it, "_openings.csv") }
                 }.onFailure { showBanner(DrawingEditor.message(it)) }
             }
         }
@@ -2255,11 +2304,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                got.onSuccess { t ->
-                    pendingModelBytes = t.optString("text").toByteArray(Charsets.UTF_8)
-                    savingModel = false
-                    saveModel.launch(((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) + "_walls.dxf")
-                }.onFailure { showBanner(DrawingEditor.message(it)) }
+                got.onSuccess { t -> export(t.optString("text"), "dxf") { askWhere(it, "_walls.dxf") } }
+                    .onFailure { showBanner(DrawingEditor.message(it)) }
             }
         }
     }
@@ -2953,11 +2999,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val glyph = if (selected) Glyph(R.drawable.ic_check, R.string.tip_language) else null
             val row = CadUi.pill(this, label, CadUi.Look.NORMAL, glyph) {
                 if (codes[index] != current) {
-                    // the screen is made again in the new language and reads the model again: unsaved changes would go
-                    guardLeave {
-                        AppLanguageContext.save(this, codes[index])
-                        recreate()
-                    }
+                    // the screen is made again in the new language and takes the open model over, edits and all (ViewerMemory)
+                    AppLanguageContext.save(this, codes[index])
+                    recreate()
                 }
             }
             row.isSelected = selected
@@ -3098,9 +3142,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val rows = texts.entries.map {
             CadBridge.TranslationRowJson(id = it.id, type = it.type, text = it.text, layer = it.layer, tr = texts.translationsOf(it.id))
         }
-        pendingModelBytes = CadBridge.buildTranslationJson(rows).toByteArray(Charsets.UTF_8)
-        savingModel = false // a translation file is not the model: saving it does not clear the changes
-        saveModel.launch("translations.json")
+        export(CadBridge.buildTranslationJson(rows), "json") {
+            pendingExport = it
+            saveModel.launch("translations.json")
+        }
     }
 
     private fun askLanguage() {
@@ -3132,9 +3177,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     /**
-     * A copy of the model with the texts in [lang]. The texts are put into the model of the session, the model is
-     * written to a file in the cache and the change is taken back, so the model on the screen keeps its own words;
-     * then the person chooses where the copy goes. An empty translation keeps the original words.
+     * A copy of the model with the texts in [lang]: they go into the file, the model on the screen keeps its own words and
+     * its history; then the person chooses where the copy goes. An empty translation keeps the original words.
      */
     private fun saveTranslatedIfc(lang: String) {
         val ed = ifcEditor ?: return
@@ -3142,33 +3186,22 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             showBanner(getString(R.string.ui_extract_first))
             return
         }
-        val edits = texts.edits(lang)
-        val out = File(cacheDir, "viewer3d_translated.ifc")
+        val words = texts.edits(lang)
+        val out = PendingExport.file(this, "$EXPORT_NAME.ifc")
         setControlsEnabled(false)
         worker.execute {
-            val done = runCatching {
-                val reply = ed.applyTexts(edits).getOrThrow()
-                val steps = reply.optInt("steps", 0)
-                try {
-                    ed.save(out.absolutePath).getOrThrow()
-                } finally {
-                    repeat(steps) { ed.undo() }
-                    // the poll must not take our own steps for an agent's edit
-                    ed.status().getOrNull()?.let { lastRev = it.rev }
-                }
-                Triple(reply.optInt("applied"), reply.optJSONArray("failed")?.length() ?: 0, out.readBytes())
-            }
+            val saved = ed.save(out.absolutePath, texts = words)
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 setControlsEnabled(true)
-                done.onSuccess { (applied, failed, bytes) ->
-                    pendingModelBytes = bytes
-                    savingModel = false // a translated copy is not the model on the screen: saving it does not clear the changes
+                saved.onSuccess { reply ->
+                    val put = reply.optJSONObject("texts")
+                    val failed = put?.optJSONArray("failed")?.length() ?: 0
                     showBanner(
                         if (failed > 0) getString(R.string.ifc_texts_failed_some, failed)
-                        else getString(R.string.ifc_texts_applied, lang.uppercase(), applied)
+                        else getString(R.string.ifc_texts_applied, lang.uppercase(), put?.optInt("applied") ?: 0)
                     )
-                    saveModel.launch(((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) + "_" + lang + ".ifc")
+                    askWhere(PendingExport(out), "_$lang.ifc")
                 }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
             }
         }
@@ -3767,24 +3800,27 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         listOf(txt("storey_guid", R.string.ifc_f_storey, ""))
     ) { p -> runEdit(getString(R.string.ifc_assign_storey)) { it.edit(guid, "assign_storey", p) } }
 
-    /** Write the model from the session to a cache file (the library reads it back and compares), then the user chooses where it goes. */
+    /** Write the model from the session to a file of the app (the library reads it back and compares), then the user chooses where it goes. */
     private fun saveIfc(ed: IfcEditor) {
-        val out = File(cacheDir, "viewer3d_out.ifc")
+        val out = PendingExport.file(this, "$EXPORT_NAME.ifc")
         setControlsEnabled(false)
         worker.execute {
-            val saved = ed.save(out.absolutePath).mapCatching { it to out.readBytes() }
+            val holds = revisionOf(ed)
+            val saved = ed.save(out.absolutePath)
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 setControlsEnabled(true)
-                saved.onSuccess { (reply, bytes) ->
-                    pendingModelBytes = bytes
-                    savingModel = true
+                saved.onSuccess { reply ->
                     showBanner(getString(R.string.ifc_saved_ok, reply.optInt("entities_after"), reply.optInt("guids")))
-                    saveModel.launch(((intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) + ".ifc")
+                    askWhere(PendingExport(out, holds), ".ifc")
                 }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
             }
         }
     }
+
+    /** The state that a file written next will hold. Asked before the file is: an edit that comes between is not taken for saved. */
+    private fun revisionOf(ed: IfcEditor): PendingExport.Revision? =
+        ed.status().getOrNull()?.let { PendingExport.Revision(ed.session, it.rev) }
 
     /**
      * The file of a model of the app's own: one that "New 3D model" made in the app's Drawings folder (opened from the
@@ -3834,23 +3870,31 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     /**
      * "Save" for a model that came from an exchange folder: next to the source as `NAME.edited.ifc`, with the passport
-     * `NAME.edited.json`. The source stays as it was.
+     * `NAME.edited.json`. The source stays as it was, and so do edits saved another day: these go beside them under the
+     * next number ([ExchangeInbox.saveName]).
      */
     private fun saveIfcNext(ed: IfcEditor) {
         val dir = ApiRuntime.apiDir(this)
-        val source = apiFile?.let { ExchangeInbox.nameOf(dir, it) } ?: return
-        val name = ExchangeInbox.editedName(source)
+        val before = known ?: return
         val version = ApiRuntime.appVersion(this)
         setControlsEnabled(false)
         worker.execute {
-            val saved = ed.save(File(dir, name).absolutePath, passport = true, appVersion = version)
+            val name = ExchangeInbox.saveName(dir, before)
+            val target = File(dir, name)
+            target.parentFile?.mkdirs() // the folder may be gone by now: the edits are not
+            val holds = revisionOf(ed)
+            val saved = ed.save(target.absolutePath, passport = true, appVersion = version)
+            if (saved.isSuccess) {
+                known = ExchangeInbox.Known.of(dir, name)
+                ExchangeInbox.markSeen(dir, name, ApiRuntime.seen(this)) // the person's own file is not "new"
+            }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 setControlsEnabled(true)
                 saved.onSuccess {
-                    dirty = false
-                    ExchangeInbox.markSeen(dir, name, ApiRuntime.seen(this)) // the person's own file is not "new"
-                    showBanner(getString(R.string.save_next_done, name))
+                    if (holds == PendingExport.Revision(session, lastRev)) dirty = false
+                    val earlier = ExchangeInbox.earlierEdits(dir, name, before)
+                    showBanner(if (earlier == null) getString(R.string.save_next_done, name) else getString(R.string.save_next_beside, name, earlier))
                 }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
             }
         }
@@ -4008,6 +4052,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         private const val STATE_SELECTED = "viewer3d.selected"
         private const val STATE_SECTION = "viewer3d.section"
         private const val STATE_DIRTY = "viewer3d.dirty"
+        private const val STATE_EXPORT = "viewer3d.export"
+
+        /** The name of the files that wait for "Save as" of this screen (see [PendingExport]). */
+        private const val EXPORT_NAME = "model"
         private const val STATE_HIGHLIGHT = "viewer3d.highlight"
         private const val STATE_ISOLATE = "viewer3d.isolate"
 

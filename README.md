@@ -69,9 +69,11 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 
 - **Inbox** (Settings; a small button with a number appears in the header while something is new): the folders that
   programs and agents leave in the exchange directory of the app, newest first, marked *new*, *updated* or *asked to show*;
-  a file opens where it lies, not as a copy; the app removes a folder 30 days after its newest file, loose files after a day;
+  a file opens where it lies, not as a copy; the app removes a folder 30 days after its newest file, unless you saved edits
+  in it, and loose files after a day;
 - **Save** a file of a folder: the result is written next to it as `NAME.edited.EXT` with an **edit passport**
-  `NAME.edited.json` (what was changed, step by step; the journal continues when you open the saved file again);
+  `NAME.edited.json` (what was changed, step by step; the journal continues when you open the saved file again); edits of
+  another day stay beside it (`NAME.edited-2.EXT`);
   the source is not touched;
 - **File changed by another program while it is open** (a drawing or an IFC model): without your edits it is read
   again quietly; with edits the app asks "Open new version" or "Keep mine";

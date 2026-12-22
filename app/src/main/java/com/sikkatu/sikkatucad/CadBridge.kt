@@ -115,6 +115,13 @@ object CadBridge {
         }
         reply.optJSONObject("data") ?: JSONObject()
     }
+
+    /**
+     * A new document for a screen of the app (`new_dxf`, `new_ifc`); returns its session. Asked without a session (0), and
+     * not through [api] as an agent does: the files that agents keep open take no place from the person.
+     */
+    fun newForScreen(request: JSONObject): Result<Long> = call(0L, request).mapCatching { it.getLong("session") }
+
     /** Binary payload variant (PNG/GLB) — same envelope, data are raw bytes. */
     fun callBytes(sessionId: Long, request: JSONObject): Result<ByteArray> = runCatching {
         cbCallBytes(sessionId, request.toString())

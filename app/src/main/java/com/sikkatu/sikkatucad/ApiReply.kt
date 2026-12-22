@@ -24,7 +24,4 @@ object ApiReply {
         }
         return reply.optJSONObject("data") ?: JSONObject()
     }
-
-    /** The `session` of the reply of `new_dxf` / `open`. */
-    fun session(raw: String): Long = data(raw).getLong("session")
 }

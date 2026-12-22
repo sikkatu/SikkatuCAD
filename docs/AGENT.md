@@ -11,6 +11,8 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 3. What is there: `summary` first (storeys with their elements by class, systems, the findings of the checks by
    code, the file), then `find` and `get`. Also `palette` (the ready elements), `classes` (every element class).
 4. A long reply comes in pages: `truncated: true` and `next` (send it as it is for the rest); `bytes` is the size.
+5. `sessions` with `screen: true` is what the person has open on the tablet: your edit there is on their screen at
+   once, and `close` leaves it open.
 
 ## 2. Edit with the actions that know the meaning
 
@@ -68,7 +70,8 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * After the edits: `validate` (structure), `mep_check` (networks), `model_check` (walls, openings, overlaps, runs
   through walls without an opening, openings for runs near doors and ends, layers, rooms without a slab, an
   entrance, rooms that cannot be reached, blocked doors), then
-  `{"op":"save","session":N,"file":"NAME.edited.ifc","passport":true}`.
+  `{"op":"save","session":N,"file":"NAME.edited.ifc","passport":true}`. When a `NAME.edited.ifc` is there already and
+  is not yours, it holds the person's own edits: take the next free name, `NAME.edited-2.ifc`.
 
 ## 4. The answer to the person
 

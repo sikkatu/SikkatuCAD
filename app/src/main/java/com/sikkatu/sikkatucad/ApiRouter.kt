@@ -204,7 +204,7 @@ class ApiRouter(
         return try {
             when {
                 r.path == "/call" -> if (r.method == "POST") call(r, access) else error(405, "bad_args", "use POST")
-                r.path == "/call-bin" -> if (r.method == "POST") callBin(r) else error(405, "bad_args", "use POST")
+                r.path == "/call-bin" -> if (r.method == "POST") callBin(r, access) else error(405, "bad_args", "use POST")
                 r.path == "/files" -> if (r.method == "GET") listFiles(r.query["folder"]) else error(405, "bad_args", "use GET")
                 r.path.startsWith("/files/") -> files(r, r.path.removePrefix("/files/"))
                 else -> error(404, "bad_args", "unknown endpoint ${r.path}")
@@ -237,13 +237,18 @@ class ApiRouter(
         return json(status, body)
     }
 
-    private fun callBin(r: HttpRequest): HttpReply {
+    private fun callBin(r: HttpRequest, access: Access): HttpReply {
         val req = readJsonBody(r) ?: return error(400, "bad_args", "body must be a JSON request of 1 byte to 1 MB")
         val bytes = backend.callBytes(req, false)
         if (bytes.isEmpty()) {
-            // the reason is what the JSON entry says to the same request
-            val (status, body) = splitStatus(backend.call(req, false))
-            return if (status == 200) error(500, "internal", "empty binary reply") else json(status, body)
+            // The reason is what the JSON entry says to the same request. It is asked as the token that only reads asks,
+            // whichever token came: an edit sent here by mistake (or on purpose, with the read token) is refused, not done.
+            val (status, body) = splitStatus(backend.callRead(req, false))
+            return when {
+                status == 200 -> error(500, "internal", "empty binary reply")
+                status == 403 && access == Access.FULL -> error(400, "bad_args", "this operation has no binary reply: send it to /call")
+                else -> json(status, body)
+            }
         }
         return when (r.query["part"]) {
             null -> HttpReply(200, "application/octet-stream", bytes, null, listOf("X-Sikkatu-Bundle" to "u32le-parts"))
@@ -351,9 +356,10 @@ class ApiRouter(
     }
 
     /**
-     * Called when the server starts. A loose file older than [maxAgeMs] is removed. A folder goes whole when its
-     * newest file is older than [folderAgeMs] (30 days); a folder with no file in it goes at once. One new file
-     * keeps the folder and everything in it, so a folder that is being worked on does not disappear.
+     * Called when the server starts. A loose file older than [maxAgeMs] is removed. A folder goes whole when the newest
+     * file in it, however deep, is older than [folderAgeMs] (30 days): one new file keeps everything, so a folder that is
+     * being worked on does not disappear. A folder with no file is a project that a program has only begun: its own age
+     * counts. A folder that holds the person's own work ([ExchangeInbox.isOwnWork]) stays: nobody can publish that again.
      */
     fun sweep(maxAgeMs: Long = 24L * 3600 * 1000, folderAgeMs: Long = 30L * 24 * 3600 * 1000) {
         val now = System.currentTimeMillis()
@@ -361,8 +367,10 @@ class ApiRouter(
             if (f.isFile) {
                 if (now - f.lastModified() > maxAgeMs) f.delete()
             } else if (f.isDirectory) {
-                val newest = f.listFiles()?.filter { it.isFile }?.maxOfOrNull { it.lastModified() }
-                if (newest == null || now - newest > folderAgeMs) f.deleteRecursively()
+                val (files, folders) = f.walkTopDown().partition { it.isFile }
+                if (files.any { ExchangeInbox.isOwnWork(it.name) }) continue
+                val newest = files.ifEmpty { folders }.maxOf { it.lastModified() }
+                if (now - newest > folderAgeMs) f.deleteRecursively()
             }
         }
     }
