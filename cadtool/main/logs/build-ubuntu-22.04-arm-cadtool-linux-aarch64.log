@@ -4,8 +4,8 @@ Hosted Compute Agent
 Version: 20261207.648
 Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
 Build Date: 2026-12-07T12:11:09Z
-Worker ID: {b637cd1d-0eb5-4aaf-9d22-8d5f55f05fce}
-Region: northcentralus
+Worker ID: {06fa43a3-cbcc-4139-8066-49b9c2bcb90d}
+Region: westus2
 Cloud: Azure
 ##[endgroup]
 ##[group]Operating System
@@ -57,7 +57,7 @@ Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
 [command]/usr/bin/git version
 git version 2.56.1
 ##[endgroup]
-Temporarily overriding HOME='/home/runner/work/_temp/11da710a-d543-4c4e-8114-cf19d3728b4d' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/c9c27121-84ff-47a3-b5ff-e21d07884cbd' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
@@ -92,9 +92,9 @@ Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git
 [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
 ##[endgroup]
 ##[group]Fetching the repository
-[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +ec19465b238ab266589f7f1a64385566848d4460:refs/remotes/origin/main
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +c02373a2e5a61813c30f93443d96382215d313e7:refs/remotes/origin/main
 From https://github.com/sikkatu/SikkatuCAD
- * [new ref]         ec19465b238ab266589f7f1a64385566848d4460 -> origin/main
+ * [new ref]         c02373a2e5a61813c30f93443d96382215d313e7 -> origin/main
 ##[endgroup]
 ##[group]Determining the checkout info
 ##[endgroup]
@@ -106,7 +106,7 @@ Switched to a new branch 'main'
 branch 'main' set up to track 'origin/main'.
 ##[endgroup]
 [command]/usr/bin/git log -1 --format=%H
-ec19465b238ab266589f7f1a64385566848d4460
+c02373a2e5a61813c30f93443d96382215d313e7
 ##[group]Run dtolnay/rust-toolchain@master
 with:
   toolchain: 1.99.0
@@ -136,7 +136,7 @@ shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
 env:
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=23]
+##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=16]
 ##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
 ##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
 echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
@@ -153,7 +153,7 @@ shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
 env:
   CARGO_HOME: /home/runner/.cargo
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=12]
+##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=8]
 ##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
 ##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
 ##[start-action display=rustup toolchain install 1.99.0;id=__dtolnay_rust-toolchain.__run_4]
@@ -192,7 +192,7 @@ info: downloading 3 components
 
   1.99.0-aarch64-unknown-linux-gnu installed - rustc 1.99.0 (b940084d7 2026-09-28)
 
-##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=5191]
+##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=4848]
 ##[start-action display=rustup default 1.99.0;id=__dtolnay_rust-toolchain.__run_5]
 ##[group]Run rustup default "$toolchain" --force-non-host
 rustup default "$toolchain" --force-non-host
@@ -206,7 +206,7 @@ info: default toolchain set to 1.99.0-aarch64-unknown-linux-gnu
 
   1.99.0-aarch64-unknown-linux-gnu unchanged - rustc 1.99.0 (b940084d7 2026-09-28)
 
-##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=22]
+##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=15]
 ##[start-action display=Create cachekey;id=__dtolnay_rust-toolchain.rustc-version]
 ##[group]Run DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
 DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
@@ -217,7 +217,7 @@ env:
   CARGO_HOME: /home/runner/.cargo
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=34]
+##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=25]
 ##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
 ##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
 if [ -z "${CARGO_INCREMENTAL+set}" ]; then
@@ -227,7 +227,7 @@ shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
 env:
   CARGO_HOME: /home/runner/.cargo
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=9]
+##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=15]
 ##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
 ##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
 if [ -z "${CARGO_TERM_COLOR+set}" ]; then
@@ -238,7 +238,7 @@ env:
   CARGO_HOME: /home/runner/.cargo
   CARGO_INCREMENTAL: 0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=9]
+##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=5]
 ##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
 ##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
 # implemented in 1.66, stabilized in 1.68, made default in 1.70
@@ -258,7 +258,7 @@ env:
   CARGO_TERM_COLOR: always
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=32]
+##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=22]
 ##[start-action display=Work around spurious network errors in curl 8.0;id=__dtolnay_rust-toolchain.__run_9]
 ##[group]Run # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
 # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
@@ -272,7 +272,7 @@ env:
   CARGO_TERM_COLOR: always
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=21]
+##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=13]
 ##[start-action display=rustc +1.99.0 --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
 ##[group]Run rustc +"$toolchain" --version --verbose
 rustc +"$toolchain" --version --verbose
@@ -290,7 +290,7 @@ commit-date: 2026-09-28
 host: aarch64-unknown-linux-gnu
 release: 1.99.0
 LLVM version: 23.1.1
-##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=20]
+##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=13]
 ##[group]Run Swatinem/rust-cache@v2
 with:
   workspaces: rust-bridge
@@ -326,7 +326,7 @@ Cache Paths:
 Restore Key:
     v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2
 Cache Key:
-    v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-c530fb4d
+    v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-489c3f10
 .. Prefix:
   - v0-rust-cadtool-linux-aarch64-build-Linux-arm64
 .. Environment considered:
@@ -343,14 +343,15 @@ Cache Key:
 ##[endgroup]
 
 ... Restoring cache ...
-Cache hit for: v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-c530fb4d
-Received 134217728 of 422912092 (31.7%), 128.0 MBs/sec
-Received 331350016 of 422912092 (78.3%), 157.9 MBs/sec
-Received 422912092 of 422912092 (100.0%), 165.0 MBs/sec
+Cache hit for restore-key: v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-c530fb4d
+Received 37748736 of 422912092 (8.9%), 36.0 MBs/sec
+Received 213909504 of 422912092 (50.6%), 101.9 MBs/sec
+Received 369098752 of 422912092 (87.3%), 117.3 MBs/sec
+Received 422912092 of 422912092 (100.0%), 115.9 MBs/sec
 Cache Size: ~403 MB (422912092 B)
-[command]/usr/bin/tar -xf /home/runner/work/_temp/4e97e471-8796-4363-b14c-1e498df31096/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+[command]/usr/bin/tar -xf /home/runner/work/_temp/737120ac-904b-4062-8057-5f428a5f9679/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
 Cache restored successfully
-Restored from cache key "v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-c530fb4d" full match: true.
+Restored from cache key "v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-c530fb4d" full match: false.
 ##[group]Run cd rust-bridge
 cd rust-bridge
 cargo build --release --locked --lib --no-default-features
@@ -367,8 +368,158 @@ env:
   CACHE_ON_FAILURE: false
 ##[endgroup]
     Updating crates.io index
+ Downloading crates ...
+  Downloaded foldhash v0.2.0
+  Downloaded acadrust v0.6.9
+  Downloaded oem_cp v2.1.2
+  Downloaded phf_shared v0.11.3
+  Downloaded phf v0.11.3
+  Downloaded serde_json v1.0.157
+  Downloaded siphasher v1.0.5
+  Downloaded whichever v0.7.3
+  Downloaded whichever-macros v0.7.3
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.26
+   Compiling glam v0.29.3
+   Compiling thiserror v2.0.21
+   Compiling axiolid-guarantees v0.3.3
+   Compiling libm v0.2.16
+   Compiling autocfg v1.5.1
+   Compiling num-traits v0.2.19
+   Compiling syn v3.0.6
+   Compiling cfg-if v1.0.5
+   Compiling libc v0.2.189
+   Compiling num-integer v0.1.47
+   Compiling num-bigint v0.5.1
+   Compiling version_check v0.9.5
+   Compiling getrandom v0.3.4
+   Compiling axiolid-core v0.3.5
+   Compiling axiolid-linear v0.3.5
+   Compiling axiolid-curve v0.3.12
+   Compiling axiolid-mesh v0.3.6
+   Compiling thiserror-impl v2.0.21
+   Compiling axiolid-contracts v0.3.7
+   Compiling axiolid-surface v0.3.6
+   Compiling axiolid-topology v0.3.4
+   Compiling zerocopy v0.8.59
+   Compiling axiolid-exact v0.1.4
+   Compiling ahash v0.8.12
+   Compiling i_float v1.16.0
+   Compiling once_cell v1.21.4
+   Compiling i_shape v1.18.0
+   Compiling axiolid-curve-evaluate-contract v0.3.9
+   Compiling axiolid-predicates v0.3.5
+   Compiling i_tree v0.18.0
+   Compiling i_key_sort v0.10.3
+   Compiling i_overlay v4.5.2
+   Compiling axiolid-evaluate v0.3.23
+   Compiling axiolid-brep v0.3.7
+   Compiling virtue v0.0.18
+   Compiling bincode_derive v2.0.1
+   Compiling axiolid-exact-arrangement v0.1.2
+   Compiling axiolid-primitive v0.3.5
+   Compiling unty v0.0.4
+   Compiling bincode v2.0.1
+   Compiling axiolid-overlay v0.4.2
+   Compiling ifc-model v0.4.8
+   Compiling axiolid-profile v0.3.4
+   Compiling axiolid-model v0.3.19
+   Compiling axiolid-measure v0.3.15
+   Compiling ifc-schema v0.3.7
+   Compiling axiolid-mesh-contracts v0.3.3
+   Compiling rustversion v1.0.23
+   Compiling axiolid-spatial v0.3.6
+   Compiling serde_core v1.0.229
+   Compiling axiolid-mesh-boolean-contract v0.3.5
+   Compiling axiolid-numeric v0.1.4
+   Compiling crossbeam-utils v0.8.23
+   Compiling encoding_rs v0.8.42
+   Compiling axiolid-nurbs v0.3.10
+   Compiling axiolid-mesh-section-contract v0.3.9
+   Compiling crossbeam-epoch v0.9.21
+   Compiling memchr v2.8.3
+   Compiling axiolid-reference v0.3.19
+   Compiling axiolid-tessellation-contract v0.3.4
+   Compiling axiolid-brep-audit v0.3.4
+   Compiling scopeguard v1.2.0
+   Compiling crossbeam-deque v0.8.8
+   Compiling simdutf8 v0.1.5
+   Compiling multiversion_no_op v1.0.0
+   Compiling axiolid-heal v0.3.4
+   Compiling either v1.18.0
+   Compiling rayon-core v1.13.0
+   Compiling crc32fast v1.5.2
+   Compiling siphasher v1.0.5
+   Compiling phf_shared v0.11.3
+   Compiling axiolid-inspect v0.3.10
+   Compiling axiolid-construct v0.4.0
+   Compiling axiolid-brep-boolean v0.1.15
+   Compiling axiolid-exact-compile-contract v0.3.3
+   Compiling axiolid-mesh-compile-contract v0.3.6
+   Compiling axiolid-overlay v0.3.22
+   Compiling memmap2 v0.9.11
+   Compiling serde v1.0.229
+   Compiling anyhow v1.0.104
+   Compiling glam v0.30.10
+   Compiling zmij v1.0.23
+   Compiling adler2 v2.0.1
+   Compiling simd-adler32 v0.3.10
+   Compiling miniz_oxide v0.9.1
+   Compiling axiolid-construct v0.3.29
+   Compiling axiolid-mesh-boolean-boolmesh v0.3.7
+   Compiling axiolid-mesh-compile v0.3.50
+   Compiling phf v0.11.3
+   Compiling openbim-step v0.11.4
+   Compiling bitflags v2.13.2
+   Compiling ifc-alignment v0.11.0
+   Compiling serde_derive v1.0.229
+   Compiling whichever-macros v0.7.3
+   Compiling i_float v5.0.0
+   Compiling core_maths v0.1.1
+   Compiling minimal-lexical v0.2.1
+   Compiling serde_json v1.0.157
+   Compiling itoa v1.0.18
+   Compiling hashbrown v0.17.1
+   Compiling equivalent v1.0.2
+   Compiling indexmap v2.14.2
+   Compiling nom v7.1.3
+   Compiling ttf-parser v0.25.1
+   Compiling whichever v0.7.3
+   Compiling i_shape v5.0.0
+   Compiling ifc-geometry v0.34.1
+   Compiling ifc-step v0.6.5
+   Compiling oem_cp v2.1.2
+   Compiling flate2 v1.1.10
+   Compiling rayon v1.12.0
+   Compiling itertools v0.14.0
+   Compiling ifc-validate v0.8.2
+   Compiling ifc-author v0.4.2
+   Compiling ifc-spatial v0.6.2
+   Compiling ifc-material v0.6.4
+   Compiling ifc-properties v0.10.7
+   Compiling ifc-style v0.7.0
+   Compiling smallvec v1.16.6
+   Compiling log v0.4.34
+   Compiling bytemuck v1.25.2
+   Compiling foldhash v0.2.0
+   Compiling unicode-properties v0.1.5
+   Compiling ryu v1.0.23
+   Compiling unicode-ccc v0.4.0
+   Compiling unicode-bidi-mirroring v0.4.0
+   Compiling i_tree v0.20.0
+   Compiling byteorder v1.5.0
+   Compiling web-time v1.1.0
+   Compiling i_key_sort v0.12.0
+   Compiling regex-lite v0.1.9
+   Compiling unicode-script v0.5.9
+   Compiling rustybuzz v0.20.1
+   Compiling openbim-ifc v0.42.0
+   Compiling i_overlay v9.2.1
+   Compiling acadrust v0.6.9
+   Compiling earcutr v0.5.0
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 28.84s
+    Finished `release` profile [optimized] target(s) in 2m 13s
 ##[group]Run cd rust-bridge
 cd rust-bridge
 cargo build --release --locked --features cli --bin cadtool
@@ -384,10 +535,20 @@ env:
   CARGO_TERM_COLOR: always
   CACHE_ON_FAILURE: false
 ##[endgroup]
+   Compiling syn v2.0.119
+   Compiling thiserror v1.0.69
+   Compiling jni-sys v0.3.1
+   Compiling bytes v1.12.1
+   Compiling cesu8 v1.1.0
+   Compiling combine v4.6.8
+   Compiling jni-sys-macros v0.4.1
+   Compiling thiserror-impl v1.0.69
+   Compiling jni-sys v0.4.1
+   Compiling jni v0.21.1
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 2m 31s
--rwxr-xr-x 1 runner runner 14986912 Dec 22 13:37 ../cadtool-linux-aarch64
-../cadtool-linux-aarch64: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=eb1a390b107f07727263c585efce96ab77bb8fb7, for GNU/Linux 3.7.0, stripped
+    Finished `release` profile [optimized] target(s) in 2m 00s
+-rwxr-xr-x 1 runner runner 16842400 Dec 22 15:59 ../cadtool-linux-aarch64
+../cadtool-linux-aarch64: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=31d66ade7be63f162eb388afdcfe309c0351faa4, for GNU/Linux 3.7.0, stripped
 GLIBC_2.35
 ##[group]Run v=$(sed 's/GLIBC_//' /tmp/glibc.txt)
 v=$(sed 's/GLIBC_//' /tmp/glibc.txt)
@@ -487,11 +648,11 @@ env:
       "id": 18465,
       "name": "Wand-Int-ERDG-1"
     },
-opened ref_ifc/AC20-FZK-Haus.ifc in 95 ms
+opened ref_ifc/AC20-FZK-Haus.ifc in 72 ms
 cadtool: bad_args: unknown op: no_such_op
-opened roundtrip/example_2018.dwg in 5 ms
-view done in 32 ms (493919 bytes)
-wrote /tmp/huge.png (6265 bytes)
+opened roundtrip/example_2018.dwg in 4 ms
+view done in 16 ms (493652 bytes)
+wrote /tmp/huge.png (5955 bytes)
 ##[group]Run actions/upload-artifact@v4
 with:
   name: cadtool-linux-aarch64
@@ -506,26 +667,66 @@ env:
   CARGO_TERM_COLOR: always
   CACHE_ON_FAILURE: false
 ##[endgroup]
-(node:2678) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:5049) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 With the provided path, there will be 1 file uploaded
 Artifact name is valid!
 Root directory input is valid!
 Beginning upload of artifact content to blob storage
-(node:2678) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
-Uploaded bytes 7579102
+(node:5049) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 8388608
+Uploaded bytes 8518897
 Finished uploading artifact content to blob storage!
-SHA256 digest of uploaded artifact zip is 024212bc059d11554212426d832aa12a666d4407e923ee5fa782817f366023b4
+SHA256 digest of uploaded artifact zip is 7b6e9da08f8e9fbefb2ee61ba136890b0e2cc1a00e644aeaceb7607b48da3fcb
 Finalizing artifact upload
-Artifact cadtool-linux-aarch64.zip successfully finalized. Artifact ID 17552232970
-Artifact cadtool-linux-aarch64 has been successfully uploaded! Final size is 7579102 bytes. Artifact ID is 17552232970
-Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51070673254/artifacts/17552232970
+Artifact cadtool-linux-aarch64.zip successfully finalized. Artifact ID 17565114540
+Artifact cadtool-linux-aarch64 has been successfully uploaded! Final size is 8518897 bytes. Artifact ID is 17565114540
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51101964544/artifacts/17565114540
 Post job cleanup.
-Cache up-to-date.
+##[group]Cache Configuration
+Cache Provider:
+    github
+Workspaces:
+    /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge
+Cache Paths:
+    /home/runner/.cargo/bin
+    /home/runner/.cargo/.crates.toml
+    /home/runner/.cargo/.crates2.json
+    /home/runner/.cargo/registry
+    /home/runner/.cargo/git
+    /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/target
+Restore Key:
+    v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2
+Cache Key:
+    v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-489c3f10
+.. Prefix:
+  - v0-rust-cadtool-linux-aarch64-build-Linux-arm64
+.. Environment considered:
+  - Rust Versions:
+    - 1.100.1 aarch64-unknown-linux-gnu 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+    - 1.99.0 aarch64-unknown-linux-gnu b940084d7eb6a299eb4bfeb8e34901bc051e7ac4
+  - CARGO_HOME
+  - CARGO_INCREMENTAL
+  - CARGO_TERM_COLOR
+.. Lockfiles considered:
+  - /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/Cargo.lock
+  - /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/Cargo.toml
+  - /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/rust-toolchain.toml
+##[endgroup]
+
+... Cleaning /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/target ...
+... Cleaning cargo registry (cache-all-crates: false) ...
+... Cleaning cargo/bin ...
+... Cleaning cargo git cache ...
+... Saving cache ...
+[command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --files-from manifest.txt --use-compress-program zstdmt
+Sent 0 of 287047244 (0.0%), 0.0 MBs/sec
+Sent 85720652 of 287047244 (29.9%), 40.9 MBs/sec
+Sent 287047244 of 287047244 (100.0%), 111.6 MBs/sec
 Post job cleanup.
 [command]/usr/bin/git version
 git version 2.56.1
-Temporarily overriding HOME='/home/runner/work/_temp/7b021eb8-e45c-4389-bf5e-a604ed49f905' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/759a29d9-e937-430f-9ebe-38ba43801d28' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
