@@ -625,8 +625,8 @@ class MainScreenTest : ScreenTest() {
         val pdf = File(folder.root, "note.pdf").apply { writeText("%PDF-1.4") }
         c.newIntent(viewOf(pdf))
         pass(50)
-        assertEquals(screen.getString(R.string.pdf_not_opened), question())
-        answer(BUTTON_POSITIVE)
+        assertEquals("it can only lie under a drawing", screen.getString(R.string.ul_not_a_drawing), question())
+        answer(BUTTON_NEGATIVE)
         assertNull("nothing else is asked", question())
         theEditIsThere(objects)
         assertTrue("no copy of it is made", library.getRecentFiles().none { it.name.endsWith(".pdf") })

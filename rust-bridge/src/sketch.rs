@@ -4,7 +4,8 @@
 //! С25: the house sketch for Sikkatu. The main way of Sikkatu to a plan is the plan the person drew (decision 23 of
 //! Sikkatu, PR 3.7, about 20 cm): closed outlines on agreed layers with a name inside each room. This module makes
 //! such a drawing (`new_dxf {"template": "house_sketch"}`), adds its parts in one step each (`edit` action
-//! `sketch_add`) and reads it back with the same checks as Sikkatu's `sketch.read` (`sketch`).
+//! `sketch_add`) and reads it back with the same checks as Sikkatu's `sketch.read` (`sketch`). The edits that keep a room
+//! together with its name and its doors are in `sketch_edit.rs`.
 //!
 //! The layers (DXF, `$INSUNITS` = 4, millimetres):
 //!
@@ -97,11 +98,11 @@ const UNITS_TRIED: [i16; 5] = [4, 6, 5, 1, 2];
 /// The grid the sketch tools put points on.
 pub const GRID_MM: f64 = 100.0;
 
-fn err(code: &str, msg: impl Into<String>) -> ApiErr {
+pub(crate) fn err(code: &str, msg: impl Into<String>) -> ApiErr {
     (code.to_string(), msg.into())
 }
 
-fn bad(msg: impl Into<String>) -> ApiErr {
+pub(crate) fn bad(msg: impl Into<String>) -> ApiErr {
     err("bad_args", msg)
 }
 
@@ -149,7 +150,7 @@ pub fn mm_per_unit(insunits: i16) -> f64 {
     }
 }
 
-fn ensure_layer(doc: &mut CadDocument, name: &str, aci: i16) -> Result<(), ApiErr> {
+pub(crate) fn ensure_layer(doc: &mut CadDocument, name: &str, aci: i16) -> Result<(), ApiErr> {
     if doc.layers.contains(name) {
         return Ok(());
     }
@@ -158,7 +159,7 @@ fn ensure_layer(doc: &mut CadDocument, name: &str, aci: i16) -> Result<(), ApiEr
     doc.layers.add(l).map_err(|m| err("edit_failed", format!("cannot create layer {name}: {m}")))
 }
 
-fn ensure_app(doc: &mut CadDocument) -> Result<(), ApiErr> {
+pub(crate) fn ensure_app(doc: &mut CadDocument) -> Result<(), ApiErr> {
     if !doc.app_ids.contains("SKT") {
         // 1.3.5 (А1): a handle of its own, or the writer puts 0 there
         let mut app = AppId::new("SKT");
@@ -189,7 +190,7 @@ pub fn make(doc: &mut CadDocument) -> Result<(), ApiErr> {
 
 // --------------------------------------------------------------------------------------------- geometry
 
-type P = [f64; 2];
+pub(crate) type P = [f64; 2];
 
 fn area2(c: &[P]) -> f64 {
     let n = c.len();
@@ -205,7 +206,7 @@ pub fn area(c: &[P]) -> f64 {
     (area2(c) / 2.0).abs()
 }
 
-fn inside(p: P, c: &[P]) -> bool {
+pub(crate) fn inside(p: P, c: &[P]) -> bool {
     let mut odd = false;
     let n = c.len();
     for i in 0..n {
@@ -436,7 +437,7 @@ pub fn caption_name(plain: &str) -> String {
 
 /// The text of a TEXT or an MTEXT of a label: a letter beyond the code page of the file stays `\U+XXXX` in it (PR 3.13
 /// of Sikkatu) or `\M+nXXXX`, then the markup goes (`\P` is a new line).
-fn label_plain(value: &str) -> String {
+pub(crate) fn label_plain(value: &str) -> String {
     crate::scene_build::plain_text(&acadrust::io::dxf::code_page::decode_legacy_escapes(value))
 }
 
@@ -447,7 +448,7 @@ fn sketch_layer(name: &str) -> bool {
 
 /// Where the objects of the layers lie (PR 3.13 of Sikkatu), in millimetres of the drawing.
 #[derive(Clone, Copy, Debug, Default)]
-struct Frame {
+pub(crate) struct Frame {
     /// The larger side of the box of the objects of the known layers.
     extent_mm: f64,
     /// The corner Sikkatu reads the sketch from when it lies farther than [`FAR_MM`] from the origin: the corner of the
@@ -542,11 +543,11 @@ const NAMES: [(&str, &[&str]); 14] = [
 ];
 
 #[derive(Clone, Debug)]
-struct Outline {
-    h: String,
-    storey: u8,
-    pts: Vec<P>,
-    gap: f64,
+pub(crate) struct Outline {
+    pub(crate) h: String,
+    pub(crate) storey: u8,
+    pub(crate) pts: Vec<P>,
+    pub(crate) gap: f64,
 }
 
 impl Outline {
@@ -559,40 +560,40 @@ impl Outline {
 }
 
 #[derive(Clone, Debug)]
-struct Label {
-    h: String,
-    storey: u8,
-    text: String,
-    at: P,
-    kind: Option<String>,
+pub(crate) struct Label {
+    pub(crate) h: String,
+    pub(crate) storey: u8,
+    pub(crate) text: String,
+    pub(crate) at: P,
+    pub(crate) kind: Option<String>,
 }
 
 #[derive(Clone, Debug)]
-struct Opening {
-    h: String,
-    storey: u8,
-    door: bool,
-    a: P,
-    b: P,
+pub(crate) struct Opening {
+    pub(crate) h: String,
+    pub(crate) storey: u8,
+    pub(crate) door: bool,
+    pub(crate) a: P,
+    pub(crate) b: P,
 }
 
 #[derive(Default)]
-struct Read {
-    mm: f64,
-    plots: Vec<Outline>,
-    rooms: Vec<Outline>,
-    stairs: Vec<Outline>,
-    labels: Vec<Label>,
-    openings: Vec<Opening>,
-    entries: Vec<(String, P)>,
-    norths: Vec<(String, P, P)>,
+pub(crate) struct Read {
+    pub(crate) mm: f64,
+    pub(crate) plots: Vec<Outline>,
+    pub(crate) rooms: Vec<Outline>,
+    pub(crate) stairs: Vec<Outline>,
+    pub(crate) labels: Vec<Label>,
+    pub(crate) openings: Vec<Opening>,
+    pub(crate) entries: Vec<(String, P)>,
+    pub(crate) norths: Vec<(String, P, P)>,
     /// The objects of the layers `SKT_*` the reading does not take, in the order of the file: handle, layer, DXF type
     /// (PR 3.13 of Sikkatu).
-    unused: Vec<(String, String, String)>,
-    frame: Frame,
+    pub(crate) unused: Vec<(String, String, String)>,
+    pub(crate) frame: Frame,
 }
 
-fn read_doc(doc: &CadDocument) -> Read {
+pub(crate) fn read_doc(doc: &CadDocument) -> Read {
     let mm = mm_per_unit(doc.header.insertion_units);
     let mut r = Read { mm, frame: frame_of(doc, mm), ..Read::default() };
     for e in doc.entities() {
@@ -816,6 +817,8 @@ pub fn op_read(doc: &CadDocument) -> Value {
             "closed": room.closed(mm),
             "label": label.map(|l| json!({"h": l.h, "text": l.text, "kind": l.kind})),
             "at": label.map(|l| l.at).unwrap_or_else(|| pole(&room.pts, 10.0 / mm)),
+            "pts": room.pts,
+            "parts": crate::sketch_edit::parts(&r, room),
         }));
     }
     // a door or a window Sikkatu can put on a wall: its middle near a side of a room of its storey (the rule of
@@ -850,6 +853,7 @@ pub fn op_read(doc: &CadDocument) -> Value {
         let built = union_inside_area(&ground, &p.pts, k) * m2;
         json!({
             "h": p.h,
+            "pts": p.pts,
             "area_m2": round2(plot_m2),
             "built_m2": round2(built),
             "built_share": if plot_m2 > 0.0 { (built / plot_m2 * 1000.0).round() / 1000.0 } else { 0.0 },
@@ -894,7 +898,7 @@ fn point(v: &Value, what: &str) -> Result<P, ApiErr> {
     }
 }
 
-fn need_point(p: &Value, key: &str) -> Result<P, ApiErr> {
+pub(crate) fn need_point(p: &Value, key: &str) -> Result<P, ApiErr> {
     point(p.get(key).ok_or_else(|| bad(format!("params need \"{key}\": [x, y]")))?, &format!("\"{key}\""))
 }
 
@@ -941,7 +945,22 @@ fn add_entity(doc: &mut CadDocument, mut e: EntityType, layer_name: &str, aci: i
     Ok(format!("{:X}", h.value()))
 }
 
-fn aci_of(base: &str) -> i16 {
+/// The name of a room in the middle of its outline, with its kind for Sikkatu.
+pub(crate) fn add_label(doc: &mut CadDocument, pts: &[P], storey: u8, kind: &str, name: &str) -> Result<String, ApiErr> {
+    let mm = mm_per_unit(doc.header.insertion_units);
+    let at = pole(pts, 10.0 / mm);
+    let mut m = MText::with_value(mtext_escape(name), Vector3::new(at[0], at[1], 0.0));
+    m.height = TEXT_MM / mm;
+    m.rectangle_width = 0.0;
+    m.attachment_point = AttachmentPoint::MiddleCenter;
+    ensure_app(doc)?;
+    let mut rec = ExtendedDataRecord::new("SKT");
+    rec.add_value(XDataValue::String(format!("kind:{kind}")));
+    m.common.extended_data.upsert_record(rec);
+    add_entity(doc, EntityType::MText(Box::new(m)), &layer(LABEL, storey), aci_of(LABEL))
+}
+
+pub(crate) fn aci_of(base: &str) -> i16 {
     LAYERS.iter().find(|l| l.0 == base).map(|l| l.1).unwrap_or(7)
 }
 
@@ -998,16 +1017,7 @@ pub fn op_add(doc: &mut CadDocument, p: &Value) -> Result<(Vec<String>, Vec<Stri
             }
             let name = p.get("name").and_then(|x| x.as_str()).map(sanitize).filter(|s| !s.is_empty()).unwrap_or_else(|| kind.clone());
             made.push(add_entity(doc, closed_polyline(&pts), &layer(ROOM, storey), aci_of(ROOM))?);
-            let at = pole(&pts, 10.0 / mm);
-            let mut m = MText::with_value(mtext_escape(&name), Vector3::new(at[0], at[1], 0.0));
-            m.height = TEXT_MM / mm;
-            m.rectangle_width = 0.0;
-            m.attachment_point = AttachmentPoint::MiddleCenter;
-            ensure_app(doc)?;
-            let mut rec = ExtendedDataRecord::new("SKT");
-            rec.add_value(XDataValue::String(format!("kind:{kind}")));
-            m.common.extended_data.upsert_record(rec);
-            made.push(add_entity(doc, EntityType::MText(Box::new(m)), &layer(LABEL, storey), aci_of(LABEL))?);
+            made.push(add_label(doc, &pts, storey, &kind, &name)?);
             info.insert("label".into(), json!(made[1]));
             info.insert("kind".into(), json!(kind));
             info.insert("name".into(), json!(name));
@@ -1084,13 +1094,13 @@ pub fn op_add(doc: &mut CadDocument, p: &Value) -> Result<(Vec<String>, Vec<Stri
 
 /// A name as it may stand in a label: no control characters, no braces or angle brackets, single spaces, at most 60
 /// characters (Sikkatu cleans a label the same way).
-fn sanitize(s: &str) -> String {
+pub(crate) fn sanitize(s: &str) -> String {
     let kept: String = s.chars().map(|c| if c.is_control() || matches!(c, '<' | '>' | '{' | '}' | '\\') { ' ' } else { c }).collect();
     kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect()
 }
 
 /// A name as the value of an MTEXT: nothing to escape after [`sanitize`] but the caret.
-fn mtext_escape(s: &str) -> String {
+pub(crate) fn mtext_escape(s: &str) -> String {
     s.replace('^', " ")
 }
 

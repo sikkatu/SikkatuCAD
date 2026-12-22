@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sk_room_named">Помещение «%1$s»</string>
+    <string name="sk_room_no_name">Помещение без названия</string>
+    <string name="sk_room_size">Размер %1$s × %2$s м</string>
+    <string name="sk_room_rename">Название</string>
+    <string name="sk_room_move">Двигать помещение</string>
+    <string name="sk_room_copy">Копия помещения</string>
+    <string name="sk_room_turn">Повернуть помещение</string>
+    <string name="sk_room_mirror">Отразить помещение</string>
+    <string name="sk_room_delete">Удалить помещение</string>
+    <string name="sk_room_outline">Только контур</string>
+    <string name="sk_turn_left">Четверть оборота влево</string>
+    <string name="sk_turn_right">Четверть оборота вправо</string>
+    <string name="sk_turn_half">Пол-оборота</string>
+    <string name="sk_turn_other">Другой угол</string>
+    <string name="sk_mirror_across">Лево и право меняются</string>
+    <string name="sk_mirror_down">Верх и низ меняются</string>
+    <string name="sk_copy_storey">Копия этажа</string>
+    <string name="sk_copy_storey_title">Копия этажа %1$d</string>
+    <string name="sk_copy_to">Куда</string>
+    <string name="sk_copy_openings">С дверями и окнами</string>
+    <string name="sk_copied">Этаж %1$d скопирован на этаж %2$d.</string>
+    <string name="sk_copied_doors_left">Двери на улицу не скопированы.</string>
+    <string name="sk_copy_replace_ask">На этаже %1$d уже есть план. Поставить копию вместо него? «Отменить» вернёт прежний.</string>
+    <string name="sk_copy_replace">Заменить</string>
+    <string name="sk_copy_empty">На этаже %1$d нет помещений для копии</string>
+    <string name="tip_sk_room_rename">Выбрать, что это за помещение, или дать своё название</string>
+    <string name="tip_sk_room_move">Помещение двигается с названием, дверями и окнами, шагом 100 мм</string>
+    <string name="tip_sk_room_copy">Ещё одно такое же помещение с названием, дверями и окнами</string>
+    <string name="tip_sk_room_turn">Помещение поворачивается вокруг середины вместе со всем, что в нём</string>
+    <string name="tip_sk_room_mirror">Помещение как в зеркале; название останется читаемым</string>
+    <string name="tip_sk_room_delete">Помещение удаляется с названием, дверями и окнами; общие с соседом двери останутся</string>
+    <string name="tip_sk_room_outline">Контур как объект чертежа: точки, слой, цвет</string>
+    <string name="tip_sk_copy_storey">Помещения этого этажа ещё раз на другом этаже</string>
+</resources>

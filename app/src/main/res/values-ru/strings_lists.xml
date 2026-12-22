@@ -19,6 +19,7 @@
     <string name="list_turn_left">Налево</string>
     <string name="list_turn_right">Направо</string>
     <string name="stair_max_riser">Высота ступени %1$s м, по норме не больше %2$s м</string>
+    <string name="stair_max_riser_spread">Ступени разной высоты: разница %1$s м, по норме не больше %2$s м</string>
     <string name="stair_min_going">Проступь %1$s м, по норме не меньше %2$s м</string>
     <string name="stair_min_width">Ширина %1$s м, по норме не меньше %2$s м</string>
     <string name="stair_max_slope">Уклон %1$s, по норме не круче %2$s</string>

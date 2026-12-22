@@ -170,3 +170,88 @@ fn the_slab_above_is_cut_over_the_stair_and_the_cut_follows_it() {
     let c = ok(json!({"op":"model_check","session":s,"codes":["stair_headroom"]}));
     assert_eq!(c["counts"]["stair_headroom"], 1, "{c}");
 }
+
+/// The same model without the numbers that SikkatuCAD keeps in a stair: as another program would have made it.
+fn without_its_numbers(s: u64, name: &str) -> u64 {
+    let file = DIR.get().unwrap().join(name);
+    ok(json!({"op":"save","session":s,"path":file.to_str().unwrap()}));
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("'SKT_Stair'"));
+    std::fs::write(&file, text.replace("'SKT_Stair'", "'Other_Stair'")).unwrap();
+    ok(json!({"op":"open","path":file.to_str().unwrap()}))["session"].as_u64().unwrap()
+}
+
+/// A stair without numbers is read off its body, and that gives the numbers it was made with: every layout, both turns,
+/// at any angle.
+#[test]
+fn the_body_of_a_stair_gives_the_numbers_it_was_made_with() {
+    let _g = setup();
+    for (k, how) in [
+        json!({"layout":"straight"}),
+        json!({"layout":"l","turn":"left"}),
+        json!({"layout":"l","turn":"right","end":[3,4]}),
+        json!({"layout":"u","turn":"left","end":[-2,1]}),
+        json!({"layout":"u","turn":"right","width":1.2}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let s = two_storeys();
+        let mut p = how.clone();
+        p["norms"] = json!("ru");
+        let made = stair(s, p);
+        let g = made["guid"].as_str().unwrap();
+        let want = &made["measure"];
+        assert_eq!(want["from"], "numbers");
+        let t = without_its_numbers(s, &format!("body-{k}.ifc"));
+        let got = ok(json!({"op":"stair_measure","session":t,"target":g,"norms":"ru"}));
+        assert_eq!(got["from"], "body", "{got}");
+        for key in ["layout", "risers", "treads", "not_met"] {
+            assert_eq!(got[key], want[key], "{how} {key}: {got}\n{want}");
+        }
+        let near = |a: &Value, b: &Value, what: &str| {
+            let (a, b) = (a.as_f64().unwrap(), b.as_f64().unwrap());
+            assert!((a - b).abs() < 1e-3, "{how} {what}: {a} {b}");
+        };
+        for key in ["going", "width", "riser_spread", "height"] {
+            near(&got[key], &want[key], key);
+        }
+        near(&got["riser_heights"][0], &want["riser_heights"][0], "the first riser");
+        near(&got["plan"]["length"], &want["plan"]["length"], "length");
+        near(&got["plan"]["breadth"], &want["plan"]["breadth"], "breadth");
+        assert_eq!(got["landings"].as_array().unwrap().len(), want["landings"].as_array().unwrap().len());
+        assert_eq!(got["arrival"], want["arrival"], "{how}");
+        ok(json!({"op":"close_all"}));
+    }
+}
+
+/// The stair of a release of Sikkatu (house-b): 18 risers of 172.2 mm and a going of 260 mm, as its `Pset_StairCommon` says.
+/// A partition and a column stand where one comes off it.
+#[test]
+fn a_stair_of_sikkatu_is_measured() {
+    let _g = setup();
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sikkatu-house-b.ifc");
+    let s = ok(json!({"op":"open","path":file.to_str().unwrap()}))["session"].as_u64().unwrap();
+    let me = ok(json!({"op":"stair_measure","session":s,"target":"27De8xHEEFaRMNx3oNLPyJ","norms":"ru"}));
+    assert_eq!((&me["from"], &me["layout"], &me["risers"], &me["treads"]), (&json!("body"), &json!("u"), &json!(18), &json!(16)), "{me}");
+    let near = |v: &Value, want: f64| assert!((v.as_f64().unwrap() - want).abs() < 1e-3, "{v} {want}: {me}");
+    me["riser_heights"].as_array().unwrap().iter().for_each(|h| near(h, 3.1 / 18.0));
+    near(&me["going"], 0.26);
+    near(&me["width"], 1.0);
+    near(&me["height"], 3.1);
+    assert_eq!(me["not_met"], json!([]), "{me}");
+    assert_eq!(me["arrival"]["blocked_by"].as_array().unwrap().len(), 2, "{me}");
+    // without norms nothing is judged
+    let me = ok(json!({"op":"stair_measure","session":s,"target":"27De8xHEEFaRMNx3oNLPyJ"}));
+    assert_eq!(me["targets_not_set"], true, "{me}");
+}
+
+/// A body that is not a stair, and none at all: said, not made up.
+#[test]
+fn a_stair_without_steps_is_not_measured() {
+    let _g = setup();
+    let s = two_storeys();
+    let d = edit(s, "add_element", None, json!({"class":"IfcStair","shape":{"boxes":[{"box":[3.0,1.0,0.2],"at":[0,0,0]}]},"at":[0,0],"storey":storey(s, "Level 1")}));
+    let me = ok(json!({"op":"stair_measure","session":s,"target":d["guid"]}));
+    assert_eq!(me["measured"], false, "{me}");
+}

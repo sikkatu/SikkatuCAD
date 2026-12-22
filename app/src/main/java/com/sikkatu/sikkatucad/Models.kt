@@ -151,6 +151,10 @@ data class RectBounds(
     val width: Double get() = (maxX - minX).coerceAtLeast(1.0)
     val height: Double get() = (maxY - minY).coerceAtLeast(1.0)
 
+    /** The two together. */
+    fun with(other: RectBounds?): RectBounds =
+        if (other == null) this else RectBounds(minOf(minX, other.minX), minOf(minY, other.minY), maxOf(maxX, other.maxX), maxOf(maxY, other.maxY))
+
     companion object {
         fun fromEntities(entities: List<DxfEntity>): RectBounds {
             val xs = mutableListOf<Double>()

@@ -25,8 +25,12 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Empezar un dibujo nuevo**: es un archivo `.dxf` de verdad en `Drawings/` (aparece en Archivos → Recientes y se guarda solo mientras dibujas);
   "Mis dibujos en ZIP" guarda en un solo archivo todo lo que hiciste en la app: al desinstalarla, Android borra también esos archivos;
 - **Croquis de casa para Sikkatu**: un dibujo nuevo puede ser el croquis de tu casa: el terreno, los cuartos con sus nombres,
-  puertas, ventanas, la escalera, la entrada y el norte, nivel por nivel en las capas acordadas; las áreas se escriben en la
-  pantalla, "Revisar croquis" dice lo que Sikkatu no podría leer y "Enviar a Sikkatu" primero lo revisa y lo pone en la carpeta del proyecto como `sketch.dxf`, o lo pasa a cualquier app con "Compartir…"; espacios de 15 tipos, entre ellos el comedor y la escalera;
+  puertas, ventanas, la escalera, la entrada y el norte, nivel por nivel en las capas acordadas; las áreas y las medidas de los lados se
+  escriben en la pantalla; un cuarto se mueve, gira y se copia con su nombre, puertas y ventanas, y un nivel se copia al siguiente; "Revisar croquis" dice lo que Sikkatu no podría leer y "Enviar a Sikkatu" primero lo revisa y lo pone en la carpeta del proyecto como `sketch.dxf`, o lo pasa a cualquier app con "Compartir…"; espacios de 15 tipos, entre ellos el comedor y la escalera;
+- **Fondo para calcar**: una foto, un escaneo o una página de PDF va debajo del dibujo, una por cada nivel del croquis; una línea
+  sobre una medida conocida le da escala y la endereza, y tú calcas el plano; la imagen se queda en la app y no se escribe en el dibujo;
+- **Respuesta para Sikkatu**: en una hoja con variantes de un plano pones estrellas, eliges cuál construir y escribes comentarios en
+  lugares del plano; la respuesta queda junto a la hoja o se envía a cualquier app;
 - **Capas**: crear, mostrar / ocultar, congelar, cambiar de color, borrar una capa vacía; la capa de los objetos nuevos se elige en el panel de dibujo;
 - Se dibujan **sombreados** (relleno y líneas de patrón), **tablas** y cotas con flechas y números;
 - **Grosores de línea**: las líneas se dibujan con el grosor que les da el archivo (se cambia en el panel Vista);

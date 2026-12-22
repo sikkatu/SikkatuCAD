@@ -25,8 +25,13 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Start a new drawing** — it is a real `.dxf` file in `Drawings/` (shows up in Files → Recent, auto-saved as you draw);
   "My drawings as ZIP" saves everything you made in the app as one archive: Android deletes these files together with the app;
 - **House sketch for Sikkatu**: a new drawing can be a sketch of your house: the plot, rooms with their names, doors,
-  windows, the stair, the entrance and north, storey by storey on the agreed layers; the areas are written on the screen,
+  windows, the stair, the entrance and north, storey by storey on the agreed layers; the areas and the sides are written on the screen;
+  a room moves, turns and is copied with its name, doors and windows, a storey is copied onto the next one;
   "Check sketch" says what Sikkatu would not read, and "Send to Sikkatu" checks it first and puts it into the project folder as `sketch.dxf`, or hands it to any app with "Share…"; rooms of 15 kinds, the dining room and the stair among them;
+- **Underlay**: a photo, a scan or a page of a PDF lies under the drawing, one for each storey of a sketch; a line along a
+  size you know puts it to scale and straightens it, and you draw the plan over it; the picture stays in the app and is not written into the drawing;
+- **Answer to Sikkatu**: on a sheet with variants of a plan you give stars, choose the one to build and write remarks at places
+  of the plan; the answer goes back beside the sheet, or to any app;
 - **Layers**: create, show / hide, freeze, change colour, delete an empty layer; the layer for new objects is chosen in the draw panel;
 - **Hatches** (fill and pattern lines), **tables** and dimensions with arrows and numbers are drawn;
 - **Line weights**: lines are drawn with the weight the file gives them (the View panel switches it);

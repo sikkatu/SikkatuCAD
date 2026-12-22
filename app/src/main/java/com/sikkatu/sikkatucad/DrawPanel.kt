@@ -52,6 +52,7 @@ class DrawPanel(
     }
 
     private var tool: DrawTool? = null
+    private var words: DrawWords? = null
     private var card: LinearLayout? = null
     private var bar: LinearLayout? = null
     private var prompt: TextView? = null
@@ -70,13 +71,17 @@ class DrawPanel(
 
     val isShown: Boolean get() = tool != null
 
-    /** Show the panel for [tool]. The first time on a narrow screen the card starts folded: it would cover too much. */
-    fun show(tool: DrawTool) {
+    /**
+     * Show the panel for [tool]. The first time on a narrow screen the card starts folded: it would cover too much. A shape
+     * that is not for the drawing has [words] of its own, and no card: its numbers mean nothing yet.
+     */
+    fun show(tool: DrawTool, words: DrawWords? = null) {
         hide()
         this.tool = tool
+        this.words = words
         val narrow = context.resources.configuration.smallestScreenWidthDp < 600
         collapsed = narrow
-        buildCard(tool)
+        if (words == null) buildCard(tool)
         buildBar()
         refresh()
     }
@@ -118,7 +123,7 @@ class DrawPanel(
         } finally {
             updating = false
         }
-        prompt?.setText(promptText(t.prompt()))
+        prompt?.setText(words?.prompts?.get(t.prompt()) ?: promptText(t.prompt()))
         add?.isEnabled = t.canConfirm()
         undo?.isEnabled = t.started
     }
@@ -384,8 +389,8 @@ class DrawPanel(
         buttons.orientation = LinearLayout.HORIZONTAL
         buttons.gravity = Gravity.CENTER
         val addPill = CadUi.pill(
-            context, context.getString(R.string.ed_add), CadUi.Look.PRIMARY,
-            Glyph(R.drawable.ic_check, R.string.tip_draw_add)
+            context, context.getString(words?.confirm ?: R.string.ed_add), CadUi.Look.PRIMARY,
+            Glyph(R.drawable.ic_check, words?.confirm ?: R.string.tip_draw_add)
         ) { callbacks.onDrawConfirm() }
         val undoPill = CadUi.pill(
             context, context.getString(R.string.dr_undo_point), CadUi.Look.NORMAL,

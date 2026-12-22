@@ -73,6 +73,9 @@ class DrawTool(val kind: String, private val origin: Point2, private val span: D
     /** С25: the grid the points go on (the house sketch: 100 mm); 0 = none. */
     var grid: Double = 0.0
 
+    /** The points jump to the ends and corners of the drawing near them; not when they mark something on a picture under it. */
+    var snaps = true
+
     private fun onGrid(p: Point2): Point2 = if (grid > 0.0 && !freehand) HouseSketch.onGrid(p, grid) else p
     var sides: Int = 6
     var closed: Boolean = false

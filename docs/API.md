@@ -456,6 +456,8 @@ and the saved file is the same as before it.
 | `set_layer_props` | `name`, `visible`?, `frozen`?, `locked`?, `aci`/`rgb`?, `linetype`?, `lineweight`? | changes a layer (no `target`); `linetype` follows the rule of `set_linetype` |
 | `delete_layer` | `name` | removes an **empty** layer (no `target`); layer `0` and a layer that still holds entities are refused |
 | `sketch_add` | `item` (`plot`, `room`, `door`, `window`, `stair`, `entry`, `north`) and its parameters | C25, no `target`: one part of the house sketch for Sikkatu in one step of the history (see *House sketch for Sikkatu*) |
+| `sketch_name` | `name`, `kind`? | C25, `target` is an outline of `SKT_ROOM`: the name of the room and what it is, whether it had a name or not (see *House sketch for Sikkatu*) |
+| `sketch_copy_storey` | `from`, `to`, `openings?`, `replace?` | C25, no `target`: the rooms of a storey of the house sketch once more on another one (see *House sketch for Sikkatu*) |
 | `set_units` | `insunits` (the `$INSUNITS` code, 0..24: 4 mm, 5 cm, 6 m, 1 inch, 2 foot, 0 unitless ...) | no `target`: the units of the drawing in one step of the history; the numbers of the entities stay, what they mean changes. `info` has `old` and `new`. The units it already has are `bad_args`. A house sketch takes `data.suggest_insunits` of `sketch-units-suspect` here |
 | `make_block` | `name`, `handles:[...]`, `base`? `[x,y]`, `insert`? (default `true`) | turns entities into the block `name` (no `target`): they leave the drawing, `base` (default the lower left corner of their box) becomes the origin of the block, and one `INSERT` stands where they were (`insert: false` only defines the block). `created` lists the `INSERT`, `deleted` the entities. An existing name is `already_exists`; a name with `*` first or with one of `<>/\":;?*|=` and the comma is `bad_args` |
 
@@ -552,9 +554,27 @@ gets its kind from its words (English, Russian, Chinese, Mexican Spanish: *Recá
 | `entry` | `at` | the entrance (a POINT) |
 | `north` | `from`, `to` | the direction to north; a north that was there is replaced |
 
-`sketch` answers `{sketch, ok, issues:[{code, level, handles, storey?, data?}], plot: {h, area_m2, built_m2,
-built_share, at}, rooms:[{h, storey, area_m2, closed, label: {h, text, kind}, at}], storeys, openings, stairs,
-entries, north}`. `sketch` is `false` for a drawing that has none of the layers (then nothing else is judged); `ok`
+A room of the sketch is several objects: its outline, its name, its doors and windows. These edits keep them together,
+each in one step of the history:
+
+* `move`, `rotate`, `mirror`, `clone`, `delete` with `target` the outline of a room and `"with_parts": true` in `params`
+  take its parts along: the labels in it (of rooms that lie one over another, a label belongs to the one in whose middle
+  it stands), the doors and windows on its sides (within 300 mm and along the side), the stair in it and, on the first
+  storey, the entrance. A label goes where the room goes and is neither turned nor mirrored. `delete` leaves a door that
+  is on the side of a neighbour too. `rotate` without `about` turns the room about the middle of its box. The reply has
+  `parts`, the handles; without `with_parts` an edit is of the outline alone. Not a room: `bad_args`.
+* `sketch_name {name, kind?}` with `target` an outline: the text of its label and `kind:<kind>` in the XDATA; a room
+  without a label gets one. Without `kind` the words say it, `other` when they say none. `set_text` of a label brings its
+  `kind` after its new words too (it kept the old one, and Sikkatu read an office as the living room it had been).
+* `sketch_copy_storey {from, to, openings?: true, replace?: false}` (no `target`): the outlines, the labels and, unless
+  `openings` is `false`, the doors and windows of the storey `from` on the storey `to`. Doors that lead out of the house
+  stay behind (`doors_left` of the reply), and so do stairs: they go from one storey to the next. A storey that has rooms
+  is `already_exists`; with `"replace": true` its rooms, labels, doors and windows go first (`deleted`). The reply counts
+  `rooms`, `labels`, `doors`, `windows`.
+
+`sketch` answers `{sketch, ok, issues:[{code, level, handles, storey?, data?}], plot: {h, pts, area_m2, built_m2,
+built_share, at}, rooms:[{h, storey, area_m2, closed, label: {h, text, kind}, at, pts, parts}], storeys, openings, stairs,
+entries, north}`. `parts` are the handles that `with_parts` takes along. `sketch` is `false` for a drawing that has none of the layers (then nothing else is judged); `ok`
 is `true` when no issue is an `error`. The codes, thresholds and rules are those of Sikkatu's `sketch.read` after its
 PR 3.13 (`data/sketch.json`, `opening_reach_mm` of `data/sketch_plan.json`); the sketches of Sikkatu
 `tests/sketch/s01`–`s10`, `p01`–`p05` give the codes Sikkatu gives them (`tests/fixtures/sikkatu-*.dxf`).
@@ -714,10 +734,14 @@ How the sketch is read (PR 3.13 of Sikkatu):
   rule `2r + g` = 0.60..0.64 m (0.63 aimed at, rounded up to 5 mm); the norms and their sources are in the palette (`stair_norms`). `stair_fit` on a stair takes the same
   parameters (a stair that does not fit: `stair_does_not_fit`, `details.alternatives`: layout, risers, going, plan,
   `breaks`, `params`). `stair_measure {target, norms?}`: `risers`, `treads`, `riser_heights`, `riser_spread`,
-  `going`, `walking_line`, `width`, `landings`, `plan`, `headroom` (`least`, `at`, `under`: up to the first slab,
-  beam, stair, duct, roof or covering, through openings), `arrival` (`free`, `blocked_by`, `storey_above`,
-  `slab_opening`), and `not_met` against the norms or `targets_not_set`. The numbers are kept in `SKT_Stair`
-  (and `Pset_StairCommon`). A stair arriving at a storey cuts the slab there (`IfcOpeningElement`, `SKT_Auto.Source =
+  `going`, `going_spread`, `walking_line`, `width`, `height`, `landings`, `plan`, `headroom` (`least`, `at`, `under`: up
+  to the first slab, beam, stair, duct, roof or covering, through openings), `arrival` (`free`, `blocked_by`,
+  `storey_above`, `slab_opening`), and `not_met` against the norms or `targets_not_set`. The numbers are kept in
+  `SKT_Stair` (and `Pset_StairCommon`): `from` is `numbers`. A stair without them, of Sikkatu or of another program, is
+  measured by its body and by those of its parts (`IfcRelAggregates`): the level faces that look up are the treads and
+  the landings, the height between two of them is a riser; `from` is then `body`, and `layout` may be `winding` (the
+  steps turn as they go up: `going` is that of the middle of the flight). `measured: false`: no steps in the body.
+  `model_check` judges the stairs that have numbers. A stair arriving at a storey cuts the slab there (`IfcOpeningElement`, `SKT_Auto.Source =
   stair`), as wide as the stair and as long as the headroom of its norms needs over the nosings (without norms: its
   whole plan); made again when it moves or is fitted, gone with it.
 * Sections: the cut of a wall of SikkatuCAD whose layers add up to its thickness shows its layers as bands in the
@@ -973,8 +997,8 @@ it. A request with `isolate_guids` is not fitted either: what you isolate is wha
 * The app deletes **loose** files older than 24 hours from this directory when it starts the API. A **folder** goes
   whole when the newest file in it, in its own folders too, is older than **30 days** (one new file keeps all the
   others); a folder without a file goes when it is that old itself. A folder with the person's own work stays: saved
-  edits (`NAME.edited.EXT`, `NAME.edited-2.EXT` ...), a sketch sent to Sikkatu (`sikkatu-sketch.dxf`), notes on a model
-  (`NAME.bcf`). `DELETE` removes a file; the last file of a folder takes the folder with it.
+  edits (`NAME.edited.EXT`, `NAME.edited-2.EXT` ...), a sketch sent to Sikkatu (`sketch.dxf`), an answer to a sheet of
+  plans (`NAME.answer.json`), notes on a model (`NAME.bcf`). `DELETE` removes a file; the last file of a folder takes the folder with it.
 * `save`, `save_as_dxf` and `save_as_dwg` write into this directory (see the save rules in §2); fetch the result
   with `GET /files/NAME` or `adb pull`. The app removes a `NAME.partial` that a failed save left behind with the
   other old files.
@@ -1001,6 +1025,31 @@ Limits: 64 MB a file, **512 files and 1 GiB** together; one more is `409 io`.
 `{"op":"save","session":N,"file":"house-1/model.edited.ifc","passport":true}` leaves `model.edited.ifc` and
 `model.edited.json` (the passport, above) in the same folder. The program that published the model reads the pair
 and checks `source.sha256` against what it has.
+
+**An answer to a sheet of plans.** The app knows the sheet of `plan.generate` and `plan.from_sketch` of Sikkatu
+(`variants.dxf`) by its texts, in every language of Sikkatu: on the layer `TITLE` one names the run (`plan-` and 12
+hexadecimal digits) and the largest ones that name a variant (`c1` ... `c9`) head the columns; the captions of the storeys
+are the texts larger than the explanations that have texts of the layer `ROOM` under them. The person gives stars,
+chooses a variant and writes remarks, also at a place of the plan. "Send the answer" writes `NAME.answer.json` beside
+`NAME.dxf` (`house-1/variants.dxf`: `house-1/variants.answer.json`), whole or not at all; another answer replaces it.
+A sheet that did not come through an exchange folder asks for the folder, or goes to any app as text and as this file:
+
+```json
+{"format": "sikkatucad-answer", "version": 1,
+ "sheet": {"name": "variants.dxf", "sha256": "…"},
+ "run": "plan-ccabff890268", "choice": "c2",
+ "variants": [{"id": "c1", "score": 3, "remark": null}, {"id": "c2", "score": 5, "remark": "…"}],
+ "notes": [{"variant": "c2", "storey": 1, "near": "Kitchen", "at": [23500, -12000], "text": "…"}],
+ "text": "…", "language": "en", "time": "2026-12-22T17:11:09Z", "app": "1.3.5"}
+```
+
+`run` and `choice` are the `run` and the `candidate` of Sikkatu's `plan.apply`; `choice` is `null` when the person chose
+none. `score` is 1 (bad) to 5 (good) or `null`; every variant of the sheet is listed. `at` is the place on the sheet, in
+its units, `near` the name of the room whose caption is the nearest there, `storey` the number in the caption of the
+storey (both may be `null`). `text` says all of it in sentences, in the `language` of the app. `sheet.sha256` is that of
+the sheet that was answered (empty when the file has changed since the app read it): a program compares it with the sheet
+it published. A field that is not known is to be
+passed over; a change that old readers cannot take has another `version`.
 
 **`show`.** `{"op":"show","file":"FOLDER/NAME","select":"GlobalId or handle","highlight":["…"],"isolate":["…"]}`
 asks the app to show an element. The file must exist (`not_found`). When the screen of the app is on, the reply is

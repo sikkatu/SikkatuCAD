@@ -3,6 +3,7 @@
 
 package com.sikkatu.sikkatucad
 
+import android.content.DialogInterface.BUTTON_NEUTRAL
 import android.content.DialogInterface.BUTTON_POSITIVE
 import android.os.Bundle
 import android.widget.EditText
@@ -188,9 +189,26 @@ class ViewerScreenTest : ScreenTest() {
         assertEquals("Riser 0.21 m, the norm: no more than 0.18 m", norm("max_riser", 0.21, 0.18))
         assertEquals("Headroom 1.8 m, the norm: at least 2 m", norm("min_headroom", 1.8, 2.0))
         assertEquals("Slope 1:1, the norm: no steeper than 1:1.25", norm("max_slope", 1.0, 0.8))
+        assertEquals("The steps are of different height: by 0.03 m, the norm: no more than 0.01 m", norm("max_riser_spread", 0.03, 0.01))
     }
 
     // ---- saving
+
+    /** Sikkatu writes no numbers of SikkatuCAD into its stairs: the steps are found in the body. */
+    @Test
+    fun aStairOfSikkatuIsMeasuredAndCheckedByTheNormsOfACountry() {
+        AppLanguageContext.save(app, "en")
+        val screen = viewerWith(copyOf("sikkatu-house-b.ifc", "model.ifc")).get()
+        val guid = pick(screen, "IfcStair")
+        Viewer3dActivity::class.java.declaredMethods.single { it.name == "showStairMeasure" }.apply { isAccessible = true }.invoke(screen, guid, null)
+        until("the stair is measured") { question() != null }
+        val plain = question()!!.lines()
+        assertEquals("Risers 18, treads 16, riser 0.172 m, going 0.26 m, width 1 m", plain.first())
+        assertTrue("$plain", screen.getString(R.string.ifc_stair_from_body) in plain && screen.getString(R.string.ifc_stair_no_norms) in plain)
+        answer(BUTTON_NEUTRAL)
+        until("it is checked by the norms of Thailand") { question().orEmpty().contains("Norms: Thailand") }
+        assertFalse(question()!!, screen.getString(R.string.ifc_stair_no_norms) in question()!!)
+    }
 
     @Test
     fun aFileThatWaitsForItsPlaceOutlivesTheViewer() {

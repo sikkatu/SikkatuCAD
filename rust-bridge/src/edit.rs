@@ -879,12 +879,15 @@ const CAD_ACTIONS: &[&str] = &[
     "make_block",
     // С25: a part of the house sketch (sketch.rs)
     "sketch_add",
+    // the name of a room of it, and a storey made from another one (sketch_edit.rs)
+    "sketch_name",
+    "sketch_copy_storey",
     // the units of the drawing ($INSUNITS), as `sketch` suggests them (`suggest_insunits`)
     "set_units",
 ];
 
 /// Actions that name no entity: they create one, or work on the layer table, or name many entities themselves.
-const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block", "sketch_add", "set_units"];
+const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block", "sketch_add", "sketch_copy_storey", "set_units"];
 
 /// The largest `$INSUNITS` code of DXF (24: US survey miles).
 const MAX_INSUNITS: i64 = 24;
@@ -911,7 +914,7 @@ fn set_units(doc: &mut CadDocument, p: &Value) -> Result<serde_json::Map<String,
     Ok(info)
 }
 
-fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
+pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
     let action = e
         .get("action")
         .and_then(|x| x.as_str())
@@ -958,6 +961,7 @@ fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
                 t.created = made;
                 t.deleted = gone;
             }
+            "sketch_copy_storey" => t = crate::sketch_edit::op_copy_storey(doc, &p)?,
             "add_layer" => t.info = crate::draw_ops::add_layer(doc, &p)?,
             "set_layer_props" => t.info = crate::draw_ops::set_layer_props(doc, &p)?,
             "set_units" => t.info = set_units(doc, &p)?,
@@ -976,7 +980,11 @@ fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
     if doc.get_entity(handle).is_none() {
         return Err(err("not_found", format!("no entity with handle {target_text}")));
     }
+    if p.get("with_parts").and_then(|x| x.as_bool()) == Some(true) {
+        return crate::sketch_edit::with_parts(doc, &key, action, &p);
+    }
     match action {
+        "sketch_name" => return crate::sketch_edit::op_name(doc, &key, &p),
         "set_layer" => {
             let name = p
                 .get("layer")
@@ -1081,6 +1089,7 @@ fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
                     ))
                 }
             };
+            crate::sketch_edit::renamed(doc, handle);
             t.info.insert("old".into(), json!(old));
             t.info.insert("new".into(), json!(new));
         }

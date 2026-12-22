@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and newer: the API token must not leave the phone with a cloud backup or a device transfer. -->
+<!-- Android 12 and newer: the API token must not leave the phone with a cloud backup or a device transfer. The pictures
+     under the drawings would take the 25 MB that a cloud backup may have, and the drawings would be left without one. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="api_prefs.xml" />
+        <exclude domain="file" path="underlays" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="api_prefs.xml" />

@@ -48,6 +48,12 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   `entry`, `north`; millimetres), then `{"op":"sketch"}` until `ok` is `true` and `issues` hold no warnings you can
   fix, then `save_as_dxf`. A sketch of another program in the wrong units (`sketch-units-suspect` with
   `data.suggest_insunits`) takes those units with `"action":"set_units"`, `params` `{"insunits": <code>}`. Rooms go along the axes of their walls; a door or window goes on the nearest side of a room.
+  Move, turn, mirror, copy or delete a room with `"with_parts": true` in `params`: its name, doors and windows go along.
+  `"action":"sketch_name"` renames a room (`target` its outline), `"action":"sketch_copy_storey"`, `params`
+  `{"from": 1, "to": 2}` starts the next storey from this one.
+* The person answers a sheet of plans (`variants.dxf` in an exchange folder) in the app: look for `variants.answer.json`
+  beside it (`GET /files?folder=...`). `choice` is the variant to build, `variants[].score` 1 to 5, `notes` what to change
+  and where; the format is in `API.md`, *Exchange folders*.
 * Pictures of drawings (`view`) show linetypes with their dashes and the lineweights, as the screen of the app does;
   text stands where the file puts it.
 * Saving: `save_as_dxf` / `save` to another name is a copy (`copy: true`): `unsaved` stays `true` while the source

@@ -4,7 +4,7 @@
     <string name="drawing_empty">The drawing is empty: you can draw in it</string>
     <string name="save_left_out">Not all objects go into this file. Left out: %1$s. Keep the original file.</string>
     <string name="save_stopped">Not saved</string>
-    <string name="pdf_not_opened">PDF files do not open yet. Save the drawing as DXF or DWG in the program it comes from.</string>
+    <string name="pdf_not_opened">This is a PDF, not a drawing. Save the drawing as DXF or DWG in the program it comes from.</string>
     <string name="files_remove">Remove</string>
     <string name="files_own">In the app: this is the original, there is no other</string>
     <string name="files_delete">Delete the file</string>

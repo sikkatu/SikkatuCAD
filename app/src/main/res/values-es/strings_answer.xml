@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="an_title">Respuesta para Sikkatu</string>
+    <string name="an_how">Califica las variantes con estrellas, elige cuál construir y escribe qué cambiar.</string>
+    <string name="an_asked">Sikkatu pregunta qué plano te gusta</string>
+    <string name="an_state_draft">Tu respuesta está guardada. Envíala cuando esté lista</string>
+    <string name="an_state_sent">Tu respuesta ya se envió</string>
+    <string name="an_answer">Responder</string>
+    <string name="an_choose">Elegir</string>
+    <string name="an_chosen">Elegida</string>
+    <string name="an_remark">Comentario</string>
+    <string name="an_show">Mostrar</string>
+    <string name="an_star">%1$s: %2$d de 5</string>
+    <string name="an_notes">Comentarios en lugares del plano</string>
+    <string name="an_note_add">Comentario en un lugar</string>
+    <string name="an_note_where">Toca el lugar en el plano</string>
+    <string name="an_note_change">Cambiar</string>
+    <string name="an_text">Qué cambiar</string>
+    <string name="an_send">Enviar la respuesta</string>
+    <string name="an_share">Compartir</string>
+    <string name="an_nothing">La respuesta está vacía: primero califica o elige una variante</string>
+    <string name="an_w_variant">Variante %1$s</string>
+    <string name="an_w_storey">nivel %1$d</string>
+    <string name="an_w_near">cerca de «%1$s»</string>
+    <string name="an_w_head">Respuesta a los planos de %1$s.</string>
+    <string name="an_w_choice">Construir la variante %1$s.</string>
+    <string name="an_w_score">Variante %1$s: %2$d de 5.</string>
+    <string name="an_w_remark">Variante %1$s: %2$s</string>
+    <string name="tip_an_answer">Calificar los planos, elegir uno y escribir comentarios</string>
+    <string name="tip_an_choose">Este es el plano a construir; otra vez quita la elección</string>
+    <string name="tip_an_remark">Qué cambiar en esta variante</string>
+    <string name="tip_an_show">Mostrar esta variante en toda la pantalla</string>
+    <string name="tip_an_note_add">Tocar un lugar del plano y escribir qué está mal ahí</string>
+    <string name="tip_an_send">Poner la respuesta junto a la hoja, donde Sikkatu la lee</string>
+    <string name="tip_an_share">Enviar la respuesta con otra app, como texto y archivo</string>
+</resources>

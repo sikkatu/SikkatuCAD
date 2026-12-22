@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sk_room_named">房间“%1$s”</string>
+    <string name="sk_room_no_name">没有名称的房间</string>
+    <string name="sk_room_size">尺寸 %1$s × %2$s 米</string>
+    <string name="sk_room_rename">名称</string>
+    <string name="sk_room_move">移动房间</string>
+    <string name="sk_room_copy">复制房间</string>
+    <string name="sk_room_turn">旋转房间</string>
+    <string name="sk_room_mirror">镜像房间</string>
+    <string name="sk_room_delete">删除房间</string>
+    <string name="sk_room_outline">仅轮廓</string>
+    <string name="sk_turn_left">向左转 90°</string>
+    <string name="sk_turn_right">向右转 90°</string>
+    <string name="sk_turn_half">转 180°</string>
+    <string name="sk_turn_other">其他角度</string>
+    <string name="sk_mirror_across">左右互换</string>
+    <string name="sk_mirror_down">上下互换</string>
+    <string name="sk_copy_storey">复制楼层</string>
+    <string name="sk_copy_storey_title">复制 %1$d 层</string>
+    <string name="sk_copy_to">复制到</string>
+    <string name="sk_copy_openings">包括门窗</string>
+    <string name="sk_copied">%1$d 层已复制到 %2$d 层。</string>
+    <string name="sk_copied_doors_left">通向室外的门没有复制。</string>
+    <string name="sk_copy_replace_ask">%1$d 层已有平面图。用副本替换吗？“撤销”可恢复原来的。</string>
+    <string name="sk_copy_replace">替换</string>
+    <string name="sk_copy_empty">%1$d 层没有可复制的房间</string>
+    <string name="tip_sk_room_rename">选择房间用途或输入名称</string>
+    <string name="tip_sk_room_move">房间连同名称、门窗一起移动，步长 100 毫米</string>
+    <string name="tip_sk_room_copy">再放一个相同的房间，包括名称和门窗</string>
+    <string name="tip_sk_room_turn">房间连同其中所有内容绕中心旋转</string>
+    <string name="tip_sk_room_mirror">房间镜像；名称仍可读</string>
+    <string name="tip_sk_room_delete">删除房间及其名称和门窗；与邻室共用的门保留</string>
+    <string name="tip_sk_room_outline">作为图纸对象的轮廓：点、图层、颜色</string>
+    <string name="tip_sk_copy_storey">把本层房间复制到另一层</string>
+</resources>

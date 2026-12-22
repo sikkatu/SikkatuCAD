@@ -19,6 +19,7 @@
     <string name="list_turn_left">A la izquierda</string>
     <string name="list_turn_right">A la derecha</string>
     <string name="stair_max_riser">Peralte %1$s m, la norma: máximo %2$s m</string>
+    <string name="stair_max_riser_spread">Los escalones tienen alturas distintas: por %1$s m, la norma: máximo %2$s m</string>
     <string name="stair_min_going">Huella %1$s m, la norma: mínimo %2$s m</string>
     <string name="stair_min_width">Ancho %1$s m, la norma: mínimo %2$s m</string>
     <string name="stair_max_slope">Pendiente %1$s, la norma: no más empinada que %2$s</string>

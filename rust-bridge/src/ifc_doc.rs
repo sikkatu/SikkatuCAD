@@ -42,6 +42,7 @@ pub(crate) mod ifc_elevation;
 pub(crate) mod ifc_mount;
 pub(crate) mod ifc_room_parts;
 pub(crate) mod ifc_storey_copy;
+pub(crate) mod ifc_stair_body;
 pub(crate) mod ifc_stairs;
 pub(crate) mod ifc_build;
 pub(crate) mod ifc_walls;
