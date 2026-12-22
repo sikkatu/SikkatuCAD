@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="an_title">Ответ для Sikkatu</string>
+    <string name="an_how">Оцените варианты звёздами, выберите, какой строить, напишите, что изменить.</string>
+    <string name="an_asked">Sikkatu спрашивает, какой план вам нравится</string>
+    <string name="an_state_draft">Ваш ответ сохранён. Отправьте его, когда будет готов</string>
+    <string name="an_state_sent">Ваш ответ отправлен</string>
+    <string name="an_answer">Ответить</string>
+    <string name="an_choose">Выбрать</string>
+    <string name="an_chosen">Выбран</string>
+    <string name="an_remark">Замечание</string>
+    <string name="an_show">Показать</string>
+    <string name="an_star">%1$s: %2$d из 5</string>
+    <string name="an_notes">Замечания к местам на плане</string>
+    <string name="an_note_add">Замечание к месту</string>
+    <string name="an_note_where">Коснитесь места на плане</string>
+    <string name="an_note_change">Изменить</string>
+    <string name="an_text">Что изменить</string>
+    <string name="an_send">Отправить ответ</string>
+    <string name="an_share">Поделиться</string>
+    <string name="an_nothing">Ответ пуст: сначала оцените или выберите вариант</string>
+    <string name="an_w_variant">Вариант %1$s</string>
+    <string name="an_w_storey">этаж %1$d</string>
+    <string name="an_w_near">рядом «%1$s»</string>
+    <string name="an_w_head">Ответ на планы %1$s.</string>
+    <string name="an_w_choice">Строить вариант %1$s.</string>
+    <string name="an_w_score">Вариант %1$s: оценка %2$d из 5.</string>
+    <string name="an_w_remark">Вариант %1$s: %2$s</string>
+    <string name="tip_an_answer">Оценить планы, выбрать один, написать замечания</string>
+    <string name="tip_an_choose">Этот план строить; ещё одно нажатие снимает выбор</string>
+    <string name="tip_an_remark">Что изменить в этом варианте</string>
+    <string name="tip_an_show">Показать этот вариант на весь экран</string>
+    <string name="tip_an_note_add">Коснуться места на плане и написать, что там не так</string>
+    <string name="tip_an_send">Положить ответ рядом с листом, откуда его прочтёт Sikkatu</string>
+    <string name="tip_an_share">Отправить ответ любым приложением, текстом и файлом</string>
+</resources>

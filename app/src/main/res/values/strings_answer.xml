@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="an_title">Answer to Sikkatu</string>
+    <string name="an_how">Rate the variants with stars, choose the one to build, write what should change.</string>
+    <string name="an_asked">Sikkatu asks which plan you like</string>
+    <string name="an_state_draft">Your answer is kept. Send it when it is ready</string>
+    <string name="an_state_sent">Your answer is sent</string>
+    <string name="an_answer">Answer</string>
+    <string name="an_choose">Choose</string>
+    <string name="an_chosen">Chosen</string>
+    <string name="an_remark">Remark</string>
+    <string name="an_show">Show</string>
+    <string name="an_star">%1$s: %2$d of 5</string>
+    <string name="an_notes">Remarks at places of the plan</string>
+    <string name="an_note_add">Remark at a place</string>
+    <string name="an_note_where">Touch the place on the plan</string>
+    <string name="an_note_change">Change</string>
+    <string name="an_text">What to change</string>
+    <string name="an_send">Send the answer</string>
+    <string name="an_share">Share</string>
+    <string name="an_nothing">The answer is empty: rate or choose a variant first</string>
+    <string name="an_w_variant">Variant %1$s</string>
+    <string name="an_w_storey">storey %1$d</string>
+    <string name="an_w_near">near “%1$s”</string>
+    <string name="an_w_head">Answer to the plans of %1$s.</string>
+    <string name="an_w_choice">Build variant %1$s.</string>
+    <string name="an_w_score">Variant %1$s: %2$d of 5.</string>
+    <string name="an_w_remark">Variant %1$s: %2$s</string>
+    <string name="tip_an_answer">Rate the plans, choose one, write remarks</string>
+    <string name="tip_an_choose">This is the plan to build; once more takes the choice back</string>
+    <string name="tip_an_remark">What should change in this variant</string>
+    <string name="tip_an_show">Show this variant on the whole screen</string>
+    <string name="tip_an_note_add">Touch a place on the plan and write what is wrong there</string>
+    <string name="tip_an_send">Put the answer beside the sheet, where Sikkatu reads it</string>
+    <string name="tip_an_share">Send the answer with any other app, as text and as a file</string>
+</resources>

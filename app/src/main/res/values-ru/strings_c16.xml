@@ -76,7 +76,7 @@
     <string name="ifc_note_added">Замечание сохранено рядом с моделью</string>
     <string name="ifc_note_resolve">Решено</string>
     <string name="ifc_notes_none">Замечаний пока нет</string>
-    <string name="ifc_stair_not_measured">У лестницы нет чисел SikkatuCAD: сначала подберите её</string>
+    <string name="ifc_stair_not_measured">По телу этой лестницы не разобрать ступеней: снимать размеры не с чего</string>
     <string name="ifc_stair_numbers">Подъёмов %1$d, проступей %2$d, подъём %3$s м, проступь %4$s м, ширина %5$s м</string>
     <string name="ifc_stair_headroom">Наименьший просвет %1$s м</string>
     <string name="ifc_stair_arrival_ok">Выход свободен, плита над маршем прорезана</string>
@@ -84,4 +84,9 @@
     <string name="ifc_stair_no_norms">Нормы не выбраны: проверки нет</string>
     <string name="ifc_stair_norms_met">Все нормы выполнены</string>
     <string name="ifc_f_note_snapshot">Снимок вида</string>
+    <string name="ifc_stair_from_body">Снято с тела лестницы: своих чисел о ней в модели нет</string>
+    <string name="ifc_stair_winding">Ступени поворачивают на ходу: проступь взята по середине марша</string>
+    <string name="ifc_stair_norms">Нормы: %1$s</string>
+    <string name="ifc_stair_norms_th">Нормы Таиланда</string>
+    <string name="ifc_stair_norms_ru">Нормы России</string>
 </resources>

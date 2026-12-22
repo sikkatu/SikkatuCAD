@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sk_room_named">Room “%1$s”</string>
+    <string name="sk_room_no_name">Room without a name</string>
+    <string name="sk_room_size">Size %1$s × %2$s m</string>
+    <string name="sk_room_rename">Name</string>
+    <string name="sk_room_move">Move the room</string>
+    <string name="sk_room_copy">Copy the room</string>
+    <string name="sk_room_turn">Turn the room</string>
+    <string name="sk_room_mirror">Mirror the room</string>
+    <string name="sk_room_delete">Delete the room</string>
+    <string name="sk_room_outline">Only its outline</string>
+    <string name="sk_turn_left">A quarter to the left</string>
+    <string name="sk_turn_right">A quarter to the right</string>
+    <string name="sk_turn_half">Half a turn</string>
+    <string name="sk_turn_other">Another angle</string>
+    <string name="sk_mirror_across">Left becomes right</string>
+    <string name="sk_mirror_down">Top becomes bottom</string>
+    <string name="sk_copy_storey">Copy the storey</string>
+    <string name="sk_copy_storey_title">Copy of storey %1$d</string>
+    <string name="sk_copy_to">Where to</string>
+    <string name="sk_copy_openings">With doors and windows</string>
+    <string name="sk_copied">Storey %1$d is copied to storey %2$d.</string>
+    <string name="sk_copied_doors_left">The doors to the street were not copied.</string>
+    <string name="sk_copy_replace_ask">Storey %1$d already has a plan. Put the copy in its place? Undo brings the old plan back.</string>
+    <string name="sk_copy_replace">Replace</string>
+    <string name="sk_copy_empty">Storey %1$d has no rooms to copy</string>
+    <string name="tip_sk_room_rename">Pick what the room is, or give it a name of its own</string>
+    <string name="tip_sk_room_move">The room goes with its name, doors and windows, by steps of 100 mm</string>
+    <string name="tip_sk_room_copy">The same room once more, with its name, doors and windows</string>
+    <string name="tip_sk_room_turn">The room turns about its middle with all it has</string>
+    <string name="tip_sk_room_mirror">The room as in a mirror; its name stays readable</string>
+    <string name="tip_sk_room_delete">The room goes with its name, doors and windows; doors shared with a neighbour stay</string>
+    <string name="tip_sk_room_outline">The outline as an object of the drawing: points, layer, colour</string>
+    <string name="tip_sk_copy_storey">The rooms of this storey once more on another one</string>
+</resources>

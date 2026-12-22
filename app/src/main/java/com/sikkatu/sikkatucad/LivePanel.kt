@@ -135,9 +135,12 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
             textSize = 13f
             CadUi.darkText(this)
             setPadding(0, CadUi.dp(c, 6), 0, 0)
+            visibility = View.GONE
         }
         root.addView(info)
         val buttons = FlowLayout(c)
+        buttons.hGap = CadUi.dp(c, 8)
+        buttons.vGap = CadUi.dp(c, 6)
         this.buttons = buttons
         cancel = onCancel
         apply = onApply
@@ -208,6 +211,7 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
 
     fun setInfo(text: String) {
         info?.text = text
+        info?.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
     }
 
     fun hide() {

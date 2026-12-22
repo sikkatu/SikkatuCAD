@@ -4,7 +4,7 @@
     <string name="drawing_empty">El dibujo está vacío: ya puedes dibujar</string>
     <string name="save_left_out">No todos los objetos caben en este archivo. Faltarán: %1$s. Conserva el archivo original.</string>
     <string name="save_stopped">No se guardó</string>
-    <string name="pdf_not_opened">Los PDF todavía no se abren. Guarda el dibujo como DXF o DWG en el programa de origen.</string>
+    <string name="pdf_not_opened">Esto es un PDF, no un dibujo. Guarda el dibujo como DXF o DWG en el programa de origen.</string>
     <string name="files_remove">Quitar</string>
     <string name="files_own">En la app: es el original, no hay otro</string>
     <string name="files_delete">Borrar el archivo</string>

@@ -26,6 +26,9 @@ class HouseSketchTest {
     @Test
     fun pointsGoOnTheGridOf100Mm() {
         assertEquals(Point2(1200.0, -300.0), HouseSketch.onGrid(Point2(1234.0, -251.0)))
+        assertEquals(100.0, HouseSketch.gridOf("Millimeters"), 0.0)
+        assertEquals("a sketch of another program in metres", 0.1, HouseSketch.gridOf("Meters"), 1e-12)
+        assertEquals("a drawing that names no units", 100.0, HouseSketch.gridOf(null), 0.0)
     }
 
     @Test
@@ -54,28 +57,65 @@ class HouseSketchTest {
 
     private val lang = object : HouseSketch.Lang {
         override fun area(m2: Double) = "$m2 m²"
+        override fun side(m: Double) = "$m m"
         override fun plot(m2: Double, share: Double) = "$m2 m² / ${share * 100} %"
     }
 
+    private val answered = JSONObject(
+        """{"ok":false,
+          "issues":[{"code":"sketch-open-contour","level":"error","handles":["2A"],"storey":1,"data":{"gap_mm":120}},
+                    {"code":"sketch-stair-missing","level":"warning","handles":[],"storey":1}],
+          "rooms":[{"h":"2A","storey":1,"area_m2":30.0,"at":[6000,5500],"pts":[[3000,3000],[9000,3000],[9000,8000],[3000,8000]],
+                    "label":{"h":"2B","text":"Kitchen","kind":"kitchen"},"parts":["2B","2C"]},
+                   {"h":"2D","storey":1,"area_m2":4.0,"at":[4000,4000],"pts":[[3000,3000],[5000,3000],[5000,5000],[3000,5000]],"label":null,"parts":[]},
+                   {"h":"3B","storey":2,"area_m2":25.0,"at":[1,1],"pts":[[0,0],[5000,0],[5000,5000],[0,5000]],"label":null,"parts":[]}],
+          "plot":{"h":"1F","area_m2":300.0,"built_share":0.25,"at":[1600,14200],"pts":[[0,0],[20000,0],[20000,15000],[0,15000]]}}"""
+    )
+
     @Test
-    fun theAnswerOfSketchGivesNumbersForTheStoreyOnTheScreenAndTheFindings() {
-        val reply = JSONObject(
-            """{"ok":false,
-              "issues":[{"code":"sketch-open-contour","level":"error","handles":["2A"],"storey":1,"data":{"gap_mm":120}},
-                        {"code":"sketch-stair-missing","level":"warning","handles":[],"storey":1}],
-              "rooms":[{"h":"2A","storey":1,"area_m2":30.0,"at":[6000,5500]},{"h":"3B","storey":2,"area_m2":25.0,"at":[1,1]}],
-              "plot":{"h":"1F","area_m2":300.0,"built_share":0.25,"at":[1600,14200]}}"""
-        )
-        val info = HouseSketch.read(reply, storey = 1)
+    fun theAnswerOfSketchGivesTheFindingsTheRoomsAndThePlot() {
+        val info = HouseSketch.read(answered)
         assertFalse(info.ok)
         assertEquals(listOf("sketch-open-contour", "sketch-stair-missing"), info.issues.map { it.code })
         assertTrue(info.issues[0].error)
         assertEquals(listOf("2A"), info.issues[0].handles)
         assertEquals(120, info.issues[0].data!!.getInt("gap_mm"))
-        val notes = info.notes(lang)
-        assertEquals(listOf("30.0 m²", "300.0 m² / 25.0 %"), notes.map { it.text })
-        // the area stands under the name of the room
-        assertEquals(5500.0 - 250.0 * 1.6, notes[0].at.y, 1e-9)
+        val kitchen = info.rooms.first()
+        assertEquals(listOf("Kitchen", "kitchen", "2B"), listOf(kitchen.name, kitchen.kind, kitchen.label))
+        assertEquals(setOf("2B", "2C"), kitchen.parts)
+        assertEquals(RectBounds(3000.0, 3000.0, 9000.0, 8000.0), kitchen.box)
+        assertEquals(0.25, info.plot!!.share, 0.0)
+    }
+
+    @Test
+    fun aTouchInTheMiddleOfARoomMeansTheSmallestRoomOfTheStoreyThere() {
+        val rooms = HouseSketch.read(answered).rooms
+        assertEquals("2A", HouseSketch.roomAt(rooms, 1, Point2(8000.0, 7000.0))!!.handle)
+        assertEquals("the closet in the corner of the kitchen", "2D", HouseSketch.roomAt(rooms, 1, Point2(4000.0, 4000.0))!!.handle)
+        assertEquals("3B", HouseSketch.roomAt(rooms, 2, Point2(4000.0, 4000.0))!!.handle)
+        assertNull(HouseSketch.roomAt(rooms, 1, Point2(1000.0, 1000.0)))
+        assertEquals(listOf("SKT_ROOM", "SKT_DOOR-3"), HouseSketch.otherStoreys(listOf("SKT_ROOM", "SKT_ROOM-2", "SKT_DOOR-3", "SKT_PLOT", "0"), 2))
+    }
+
+    @Test
+    fun aRoomTurnedByAQuarterStaysOnTheGrid() {
+        for (box in listOf(RectBounds(0.0, 0.0, 3000.0, 2000.0), RectBounds(400.0, 100.0, 3500.0, 2100.0), RectBounds(-700.0, 300.0, 200.0, 1500.0))) {
+            val c = HouseSketch.turnCentre(box)
+            for ((x, y) in listOf(box.minX to box.minY, box.maxX to box.maxY)) {
+                val turned = Point2(c.x - (y - c.y), c.y + (x - c.x))
+                assertEquals("a corner of $box", HouseSketch.onGrid(turned), turned)
+            }
+            assertEquals(0.0, Math.hypot(c.x - (box.minX + box.maxX) / 2, c.y - (box.minY + box.maxY) / 2), 100.0)
+        }
+    }
+
+    @Test
+    fun theNumbersAreThoseOfTheStoreyOnTheScreenInMetres() {
+        val name = DxfText(Point2(5500.0, 5400.0), "Kitchen", 200.0, "SKT_LABEL", handle = "2B", width = 1000.0)
+        val doc = DxfDocument("s", listOf(name), units = "Millimeters")
+        val marks = HouseSketch.numbers(HouseSketch.read(answered), 1, doc, lang).on(SketchNumbersTest.screen(0.1, 2000, 1500))
+        assertEquals(setOf("30.0 m²", "4.0 m²", "6.0 m", "5.0 m", "2.0 m", "300.0 m² / 25.0 %"), marks.map { it.text }.toSet())
+        assertTrue("the plot is on every storey", HouseSketch.numbers(HouseSketch.read(answered), 3, doc, lang).on(SketchNumbersTest.screen(0.1, 2000, 1500)).single().text.startsWith("300"))
     }
 
     /** 1.3.5 (Б4): the project folders first, "Share…" always last; errors stop a send, warnings do not. */

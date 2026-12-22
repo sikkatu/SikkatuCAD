@@ -13,6 +13,7 @@ import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.CheckedTextView
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Spinner
@@ -220,6 +221,28 @@ object CadUi {
     /** A text on a dark window: light ([secondary]: the lighter grey of captions). */
     fun darkText(view: TextView, secondary: Boolean = false) {
         view.setTextColor(ContextCompat.getColor(view.context, if (secondary) R.color.panelTextSecondary else R.color.panelTextPrimary))
+    }
+
+    /** A strip at the bottom of [over] with [text] and one button; the caller takes it away. */
+    fun strip(over: FrameLayout, text: String, label: String, glyph: Glyph?, look: Look = Look.PRIMARY, onClick: () -> Unit): View {
+        val c = over.context
+        val bar = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_warning)
+            setPadding(dp(c, 14), dp(c, 8), dp(c, 10), dp(c, 8))
+        }
+        val words = TextView(c)
+        words.text = text
+        words.textSize = 13f
+        words.setTextColor(ContextCompat.getColor(c, R.color.textPrimary))
+        // the words give way to the button on a narrow screen
+        bar.addView(words, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(pill(c, label, look, glyph, onClick), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(c, 12) })
+        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        lp.setMargins(dp(c, 12), 0, dp(c, 12), dp(c, 12))
+        over.addView(bar, lp)
+        return bar
     }
 
     /** A framed block (the same frame as a group of buttons) around a form and its button. */

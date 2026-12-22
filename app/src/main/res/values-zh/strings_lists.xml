@@ -19,6 +19,7 @@
     <string name="list_turn_left">向左</string>
     <string name="list_turn_right">向右</string>
     <string name="stair_max_riser">踏步高 %1$s 米，规范：不超过 %2$s 米</string>
+    <string name="stair_max_riser_spread">踏步高度不一：相差 %1$s 米，规范：不超过 %2$s 米</string>
     <string name="stair_min_going">踏面深 %1$s 米，规范：不小于 %2$s 米</string>
     <string name="stair_min_width">宽 %1$s 米，规范：不小于 %2$s 米</string>
     <string name="stair_max_slope">坡度 %1$s，规范：不陡于 %2$s</string>

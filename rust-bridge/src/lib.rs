@@ -27,6 +27,7 @@ pub mod sha256;
 pub mod table_build;
 pub mod text_layout;
 pub mod sketch;
+mod sketch_edit;
 pub mod layout;
 pub mod view;
 pub mod wall_sheet;

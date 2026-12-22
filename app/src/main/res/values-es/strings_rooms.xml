@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sk_room_named">Cuarto «%1$s»</string>
+    <string name="sk_room_no_name">Cuarto sin nombre</string>
+    <string name="sk_room_size">Medida %1$s × %2$s m</string>
+    <string name="sk_room_rename">Nombre</string>
+    <string name="sk_room_move">Mover el cuarto</string>
+    <string name="sk_room_copy">Copiar el cuarto</string>
+    <string name="sk_room_turn">Girar el cuarto</string>
+    <string name="sk_room_mirror">Reflejar el cuarto</string>
+    <string name="sk_room_delete">Borrar el cuarto</string>
+    <string name="sk_room_outline">Solo el contorno</string>
+    <string name="sk_turn_left">Un cuarto de vuelta a la izquierda</string>
+    <string name="sk_turn_right">Un cuarto de vuelta a la derecha</string>
+    <string name="sk_turn_half">Media vuelta</string>
+    <string name="sk_turn_other">Otro ángulo</string>
+    <string name="sk_mirror_across">La izquierda pasa a la derecha</string>
+    <string name="sk_mirror_down">Lo de arriba pasa abajo</string>
+    <string name="sk_copy_storey">Copiar el nivel</string>
+    <string name="sk_copy_storey_title">Copia del nivel %1$d</string>
+    <string name="sk_copy_to">A dónde</string>
+    <string name="sk_copy_openings">Con puertas y ventanas</string>
+    <string name="sk_copied">El nivel %1$d se copió al nivel %2$d.</string>
+    <string name="sk_copied_doors_left">Las puertas a la calle no se copiaron.</string>
+    <string name="sk_copy_replace_ask">El nivel %1$d ya tiene plano. ¿Poner la copia en su lugar? Deshacer regresa el anterior.</string>
+    <string name="sk_copy_replace">Reemplazar</string>
+    <string name="sk_copy_empty">El nivel %1$d no tiene cuartos para copiar</string>
+    <string name="tip_sk_room_rename">Elegir qué cuarto es o ponerle un nombre propio</string>
+    <string name="tip_sk_room_move">El cuarto se mueve con su nombre, puertas y ventanas, en pasos de 100 mm</string>
+    <string name="tip_sk_room_copy">El mismo cuarto otra vez, con su nombre, puertas y ventanas</string>
+    <string name="tip_sk_room_turn">El cuarto gira sobre su centro con todo lo que tiene</string>
+    <string name="tip_sk_room_mirror">El cuarto como en un espejo; su nombre se sigue leyendo</string>
+    <string name="tip_sk_room_delete">El cuarto se borra con su nombre, puertas y ventanas; las puertas compartidas se quedan</string>
+    <string name="tip_sk_room_outline">El contorno como objeto del dibujo: puntos, capa, color</string>
+    <string name="tip_sk_copy_storey">Los cuartos de este nivel otra vez en otro nivel</string>
+</resources>

@@ -3449,6 +3449,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     lines += getString(R.string.ifc_stair_numbers, r.optInt("risers"), r.optInt("treads"),
                         DrawingUnits.number(r.optJSONArray("riser_heights")?.optDouble(0) ?: 0.0, 3), DrawingUnits.number(r.optDouble("going"), 3),
                         DrawingUnits.number(r.optDouble("width"), 2))
+                    // a model of Sikkatu, or of another program: the steps were found in the body of the stair
+                    if (r.optString("from") == "body") lines += getString(R.string.ifc_stair_from_body)
+                    if (r.optString("layout") == "winding") lines += getString(R.string.ifc_stair_winding)
                     r.optJSONObject("headroom")?.let { lines += getString(R.string.ifc_stair_headroom, DrawingUnits.number(it.optDouble("least"), 2)) }
                     val arr = r.optJSONObject("arrival")
                     if (arr != null && arr.optBoolean("storey_above")) {
@@ -3457,6 +3460,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     if (r.optBoolean("targets_not_set")) {
                         lines += getString(R.string.ifc_stair_no_norms)
                     } else {
+                        val country = mapOf("th" to R.string.list_norms_th, "ru" to R.string.list_norms_ru)[r.optString("norms")]
+                        if (country != null) lines += getString(R.string.ifc_stair_norms, getString(country))
                         val bad = r.optJSONArray("not_met") ?: JSONArray()
                         if (bad.length() == 0) lines += getString(R.string.ifc_stair_norms_met)
                         for (i in 0 until bad.length()) lines += "\u26A0 " + normText(bad.getJSONObject(i))
@@ -3465,6 +3470,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                         .setTitle(R.string.ifc_stair_measure)
                         .setMessage(lines.joinToString("\n"))
                         .setPositiveButton(android.R.string.ok, null)
+                        .setNeutralButton(getString(R.string.ifc_stair_norms_th)) { _, _ -> showStairMeasure(guid, "th") }
+                        .setNegativeButton(getString(R.string.ifc_stair_norms_ru)) { _, _ -> showStairMeasure(guid, "ru") }
                         .show()
                 }.onFailure { showBanner(DrawingEditor.message(it)) }
             }
@@ -3477,6 +3484,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val limit = b.optDouble("limit")
         val label = when (b.optString("target")) {
             "max_riser" -> R.string.stair_max_riser
+            "max_riser_spread" -> R.string.stair_max_riser_spread
             "min_going" -> R.string.stair_min_going
             "min_width" -> R.string.stair_min_width
             "max_flight_rise" -> R.string.stair_max_flight_rise

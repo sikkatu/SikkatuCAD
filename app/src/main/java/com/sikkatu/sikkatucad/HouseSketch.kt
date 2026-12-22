@@ -5,6 +5,7 @@ package com.sikkatu.sikkatucad
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.hypot
 import kotlin.math.round
 
 /**
@@ -177,26 +178,51 @@ object HouseSketch {
     /** The findings that stop a send unless the person says to send anyway: those Sikkatu refuses (`error`). */
     fun blocking(issues: List<Issue>): List<Issue> = issues.filter { it.error }
 
-    /** A number the screen writes over the sketch, in drawing units. */
-    data class Note(val at: Point2, val text: String)
+    /**
+     * A room as the core reads it: [name] is its label ([kind] what Sikkatu takes it for), [parts] the objects that go
+     * with it (the label, its doors and windows, its stair).
+     */
+    data class Room(val handle: String, val storey: Int, val name: String, val kind: String, val areaM2: Double, val at: Point2, val pts: List<Point2>, val label: String?, val parts: Set<String>) {
+        val box: RectBounds get() = RectBounds(pts.minOf { it.x }, pts.minOf { it.y }, pts.maxOf { it.x }, pts.maxOf { it.y })
+
+        fun holds(p: Point2): Boolean = SketchNumbers.contains(pts, p)
+    }
+
+    data class Plot(val areaM2: Double, val share: Double, val pts: List<Point2>)
 
     /** What `sketch` answered. */
-    data class Info(val ok: Boolean, val issues: List<Issue>, val notes: (Lang) -> List<Note>)
+    data class Info(val ok: Boolean, val issues: List<Issue>, val rooms: List<Room>, val plot: Plot?)
 
-    /** How the numbers are written: the area of a room, the plot with the share the house takes. */
+    /** The smallest room of [storey] that [p] is in: one drawn inside another is the one that was meant. */
+    fun roomAt(rooms: List<Room>, storey: Int, p: Point2): Room? = rooms.filter { it.storey == storey && it.holds(p) }.minByOrNull { it.areaM2 }
+
+    /** The layers of the sketch that belong to other storeys than [storey]: they are seen under it, and not touched. */
+    fun otherStoreys(layers: Collection<String>, storey: Int): List<String> = layers.filter { l -> storeyOf(l)?.let { it != storey } ?: false }
+
+    /** [GRID_MM] in the units of a drawing: a sketch of another program may be in metres. */
+    fun gridOf(units: String?): Double = GRID_MM / (ScaleBar.mmPerUnit(units) ?: 1.0)
+
+    /** The point to turn a room about by a quarter: its middle, moved so little that corners on the [grid] come on it again. */
+    fun turnCentre(box: RectBounds, grid: Double = GRID_MM): Point2 {
+        val sum = round(((box.minX + box.maxX) / 2 + (box.minY + box.maxY) / 2) / grid) * grid
+        val difference = round(((box.minY + box.maxY) / 2 - (box.minX + box.maxX) / 2) / grid) * grid
+        return Point2((sum - difference) / 2, (sum + difference) / 2)
+    }
+
+    /** How the numbers are written: the area of a room, the length of a side, the plot with the share the house takes. */
     interface Lang {
         fun area(m2: Double): String
+        fun side(m: Double): String
         fun plot(m2: Double, share: Double): String
     }
 
     private fun pointOf(a: JSONArray?): Point2? =
         if (a != null && a.length() >= 2) Point2(a.optDouble(0), a.optDouble(1)).takeIf { it.x.isFinite() && it.y.isFinite() } else null
 
-    /**
-     * The answer of `sketch`: the findings, and the numbers to write on the screen: the area of each room of [storey]
-     * a little under its name, the area of the plot and the share the house takes at the middle of the plot.
-     */
-    fun read(reply: JSONObject, storey: Int, textHeight: Double = 250.0): Info {
+    private fun pointsOf(a: JSONArray?): List<Point2> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { pointOf(a.optJSONArray(it)) }
+
+    /** The answer of `sketch`: the findings, the rooms and the plot. */
+    fun read(reply: JSONObject): Info {
         val issues = ArrayList<Issue>()
         val list = reply.optJSONArray("issues") ?: JSONArray()
         for (i in 0 until list.length()) {
@@ -210,21 +236,42 @@ object HouseSketch {
                 data = o.optJSONObject("data"),
             )
         }
-        val notes = { lang: Lang ->
-            val out = ArrayList<Note>()
-            val rooms = reply.optJSONArray("rooms") ?: JSONArray()
-            for (i in 0 until rooms.length()) {
-                val r = rooms.optJSONObject(i) ?: continue
-                if (r.optInt("storey", 1) != storey) continue
-                val at = pointOf(r.optJSONArray("at")) ?: continue
-                out += Note(Point2(at.x, at.y - textHeight * 1.6), lang.area(r.optDouble("area_m2")))
-            }
-            reply.optJSONObject("plot")?.let { p ->
-                val at = pointOf(p.optJSONArray("at"))
-                if (at != null) out += Note(at, lang.plot(p.optDouble("area_m2"), p.optDouble("built_share")))
-            }
-            out
+        val all = reply.optJSONArray("rooms") ?: JSONArray()
+        val rooms = (0 until all.length()).mapNotNull { all.optJSONObject(it) }.mapNotNull { r ->
+            val pts = pointsOf(r.optJSONArray("pts"))
+            val at = pointOf(r.optJSONArray("at"))
+            if (at == null || pts.size < 3) return@mapNotNull null
+            val label = r.optJSONObject("label")
+            val parts = r.optJSONArray("parts") ?: JSONArray()
+            Room(
+                r.optString("h"), r.optInt("storey", 1), label?.optString("text").orEmpty(), label?.optString("kind").orEmpty(), r.optDouble("area_m2"),
+                at, pts, label?.optString("h"), (0 until parts.length()).map { parts.optString(it) }.toSet(),
+            )
         }
-        return Info(reply.optBoolean("ok", issues.none { it.error }), issues, notes)
+        val plot = reply.optJSONObject("plot")?.let { Plot(it.optDouble("area_m2"), it.optDouble("built_share"), pointsOf(it.optJSONArray("pts"))) }
+        return Info(reply.optBoolean("ok", issues.none { it.error }), issues, rooms, plot)
     }
+
+    /**
+     * The numbers to write over [storey] of the sketch [doc] ([SketchNumbers]). [picked]: the handle of the room that is
+     * picked, whose every side is written.
+     */
+    fun numbers(info: Info, storey: Int, doc: DxfDocument, lang: Lang, picked: String? = null): SketchNumbers {
+        val metre = (ScaleBar.mmPerUnit(doc.units) ?: 1.0) / 1000.0
+        val labels = info.rooms.mapNotNull { it.label }.toSet()
+        val texts = doc.entities.filterIsInstance<DxfText>().filter { it.handle?.substringBefore('/') in labels }.groupBy { it.handle!!.substringBefore('/') }
+        val rooms = info.rooms.filter { it.storey == storey }.map { r ->
+            val sides = r.pts.indices.map { i -> r.pts[(i + 1) % r.pts.size].let { b -> lang.side(hypot(b.x - r.pts[i].x, b.y - r.pts[i].y) * metre) } }
+            SketchNumbers.Room(r.handle, r.name, lang.area(r.areaM2), r.pts, r.at, texts[r.label]?.let { labelOf(it) }, sides)
+        }
+        val plot = info.plot?.takeIf { it.pts.size >= 3 }?.let { SketchNumbers.Plot(lang.plot(it.areaM2, it.share), it.pts) }
+        return SketchNumbers(rooms, plot, picked)
+    }
+
+    /** What the rows of a label take on the sheet. */
+    private fun labelOf(rows: List<DxfText>): SketchNumbers.Label = SketchNumbers.Label(
+        rows.first().handle!!.substringBefore('/'),
+        rows.map { t -> RectBounds(t.position.x, t.position.y, t.position.x + DrawingText.frameWidth(t.text, t.height, t.width), t.position.y + t.height) }.reduce { a, b -> a.with(b) },
+        loose = rows.singleOrNull()?.let { it.width == null } ?: false,
+    )
 }

@@ -19,6 +19,7 @@
     <string name="list_turn_left">To the left</string>
     <string name="list_turn_right">To the right</string>
     <string name="stair_max_riser">Riser %1$s m, the norm: no more than %2$s m</string>
+    <string name="stair_max_riser_spread">The steps are of different height: by %1$s m, the norm: no more than %2$s m</string>
     <string name="stair_min_going">Going %1$s m, the norm: at least %2$s m</string>
     <string name="stair_min_width">Width %1$s m, the norm: at least %2$s m</string>
     <string name="stair_max_slope">Slope %1$s, the norm: no steeper than %2$s</string>

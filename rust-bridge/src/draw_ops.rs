@@ -25,6 +25,7 @@ use acadrust::entities::{
 };
 use acadrust::tables::Layer;
 use acadrust::types::{Color, Handle, LineWeight, Vector2, Vector3};
+use acadrust::xdata::{ExtendedDataRecord, XDataValue};
 use serde_json::{json, Map, Value};
 
 use crate::ifc_doc::ApiErr;
@@ -865,8 +866,19 @@ fn fresh_copy(e: &EntityType) -> EntityType {
     cm.owner_handle = Handle::NULL; // model space again
     cm.reactors.clear();
     cm.xdictionary_handle = None;
-    // a copy is a new object: it must not claim the GlobalId of the original
+    // a copy is a new object: it must not claim the GlobalId of the original. The rest of the record stays: the copy of
+    // the name of a room says the kind of the room too.
+    let rest: Vec<XDataValue> = cm
+        .extended_data
+        .get_record("SKT")
+        .map(|r| r.values.iter().filter(|v| !matches!(v, XDataValue::String(s) if s.starts_with("guid:"))).cloned().collect())
+        .unwrap_or_default();
     cm.extended_data.remove_record("SKT");
+    if !rest.is_empty() {
+        let mut rec = ExtendedDataRecord::new("SKT");
+        rest.into_iter().for_each(|v| rec.add_value(v));
+        cm.extended_data.upsert_record(rec);
+    }
     c
 }
 

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older: the API token must not leave the phone with a backup. -->
+<!-- Android 11 and older: the API token must not leave the phone with a backup. The pictures under the drawings would
+     take the 25 MB that a backup may have, and the drawings would be left without one. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="api_prefs.xml" />
+    <exclude domain="file" path="underlays" />
 </full-backup-content>

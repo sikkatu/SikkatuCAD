@@ -39,9 +39,11 @@ class DrawingEditor(val session: Long) {
 
     /**
      * What is under a touch (`pick_at`): `{hits:[{h, g, ty, layer, dist, bbox:[x0,y0,x1,y1], geom}]}`, nearest first;
-     * [tolerance] is in drawing units. With [geom] each hit carries the shapes to outline (see [Picked]).
+     * [tolerance] is in drawing units. With [geom] each hit carries the shapes to outline (see [Picked]). What is on
+     * [skipLayers] is not touched.
      */
-    fun pickAt(x: Double, y: Double, tolerance: Double, geom: Boolean = false): Result<JSONObject> = request("pick_at") {
+    fun pickAt(x: Double, y: Double, tolerance: Double, geom: Boolean = false, skipLayers: List<String> = emptyList()): Result<JSONObject> = request("pick_at") {
+        if (skipLayers.isNotEmpty()) put("skip_layers", JSONArray(skipLayers))
         put("x", x)
         put("y", y)
         put("tol", tolerance)

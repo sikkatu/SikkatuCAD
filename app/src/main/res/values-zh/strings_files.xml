@@ -4,7 +4,7 @@
     <string name="drawing_empty">图纸是空的：可以开始绘制</string>
     <string name="save_left_out">并非所有对象都能写入此文件。缺少：%1$s。请保留原文件。</string>
     <string name="save_stopped">未保存</string>
-    <string name="pdf_not_opened">暂不支持打开 PDF。请在原软件中将图纸另存为 DXF 或 DWG。</string>
+    <string name="pdf_not_opened">这是 PDF，不是图纸。请在原软件中将图纸另存为 DXF 或 DWG。</string>
     <string name="files_remove">移除</string>
     <string name="files_own">在应用内：这是原件，没有其他副本</string>
     <string name="files_delete">删除文件</string>

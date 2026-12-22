@@ -4,7 +4,7 @@
     <string name="drawing_empty">Чертёж пуст: можно рисовать</string>
     <string name="save_left_out">В файл войдут не все объекты. Не войдут: %1$s. Исходный файл не удаляйте.</string>
     <string name="save_stopped">Не сохранено</string>
-    <string name="pdf_not_opened">PDF пока не открывается. Сохраните чертёж в DXF или DWG в программе, где он сделан.</string>
+    <string name="pdf_not_opened">Это PDF, а не чертёж. Сохраните чертёж в DXF или DWG в программе, где он сделан.</string>
     <string name="files_remove">Убрать</string>
     <string name="files_own">В приложении: это оригинал, другого нет</string>
     <string name="files_delete">Удалить файл</string>

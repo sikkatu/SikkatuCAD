@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="an_title">给 Sikkatu 的答复</string>
+    <string name="an_how">用星级评价各方案，选择要建的方案，写下需要修改的地方。</string>
+    <string name="an_asked">Sikkatu 想知道你喜欢哪个方案</string>
+    <string name="an_state_draft">你的答复已保存，准备好后请发送</string>
+    <string name="an_state_sent">你的答复已发送</string>
+    <string name="an_answer">答复</string>
+    <string name="an_choose">选择</string>
+    <string name="an_chosen">已选</string>
+    <string name="an_remark">意见</string>
+    <string name="an_show">显示</string>
+    <string name="an_star">%1$s：%2$d/5</string>
+    <string name="an_notes">平面图上的意见</string>
+    <string name="an_note_add">对某处提意见</string>
+    <string name="an_note_where">点击平面图上的位置</string>
+    <string name="an_note_change">修改</string>
+    <string name="an_text">要改什么</string>
+    <string name="an_send">发送答复</string>
+    <string name="an_share">分享</string>
+    <string name="an_nothing">答复为空：请先评价或选择方案</string>
+    <string name="an_w_variant">方案 %1$s</string>
+    <string name="an_w_storey">%1$d 层</string>
+    <string name="an_w_near">靠近“%1$s”</string>
+    <string name="an_w_head">对 %1$s 各方案的答复。</string>
+    <string name="an_w_choice">选择方案 %1$s。</string>
+    <string name="an_w_score">方案 %1$s：%2$d/5。</string>
+    <string name="an_w_remark">方案 %1$s：%2$s</string>
+    <string name="tip_an_answer">评价方案、选择一个并写意见</string>
+    <string name="tip_an_choose">按此方案建造；再点一次取消选择</string>
+    <string name="tip_an_remark">此方案需要修改的地方</string>
+    <string name="tip_an_show">全屏显示此方案</string>
+    <string name="tip_an_note_add">点击平面图上的位置并写下问题</string>
+    <string name="tip_an_send">把答复放在图纸旁，供 Sikkatu 读取</string>
+    <string name="tip_an_share">用其他应用以文字和文件发送答复</string>
+</resources>

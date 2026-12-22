@@ -475,3 +475,217 @@ fn the_units_the_check_suggests_are_set_in_one_step() {
         ok(json!({"op":"close","session":x}));
     }
 }
+
+// ---- a room with what belongs to it (sketch_edit.rs)
+
+/// The rooms of `sketch` by name: the handle, the kind, the parts.
+fn room(s: u64, name: &str, storey: u64) -> Value {
+    let r = ok(json!({"op":"sketch","session":s}));
+    r["rooms"].as_array().unwrap().iter().find(|c| c["label"]["text"] == name && c["storey"] == storey).cloned().unwrap_or_else(|| panic!("no {name}: {r}"))
+}
+
+fn edit(s: u64, action: &str, target: &Value, params: Value) -> Value {
+    ok(json!({"op":"edit","session":s,"action":action,"target":target,"params":params}))
+}
+
+fn refused(s: u64, action: &str, target: &Value, params: Value, code: &str) {
+    let v = ask(json!({"op":"edit","session":s,"action":action,"target":target,"params":params}));
+    assert_eq!(v["error"]["code"], code, "{action}: {v}");
+}
+
+fn p01(dir: &std::path::Path) -> u64 {
+    open_sikkatu(dir, "p01")
+}
+
+fn boxed(s: u64, h: &Value) -> [f64; 4] {
+    let b = ok(json!({"op":"get","session":s,"handle":h}))["bbox"].clone();
+    let n: Vec<f64> = b.as_array().unwrap_or_else(|| panic!("{b}")).iter().map(|x| x.as_f64().unwrap()).collect();
+    if n.len() == 6 { [n[0], n[1], n[3], n[4]] } else { [n[0], n[1], n[2], n[3]] }
+}
+
+/// The kitchen of the sketch p01 of Sikkatu goes 6 m away with its name, its two doors and its window. Alone it loses them.
+#[test]
+fn a_room_moves_with_its_name_its_doors_and_its_windows() {
+    let (_g, dir) = setup();
+    let s = p01(&dir);
+    let kitchen = room(s, "Кухня", 1);
+    assert_eq!(kitchen["parts"], json!(["37", "4C", "4D", "57"]), "the name, two doors, a window");
+    let before: Vec<[f64; 4]> = kitchen["parts"].as_array().unwrap().iter().map(|h| boxed(s, h)).collect();
+
+    let d = edit(s, "move", &kitchen["h"], json!({"dx":6000, "dy":-500, "with_parts":true}));
+    assert_eq!(d["changed"], json!(["36", "37", "4C", "4D", "57"]), "{d}");
+    let now = room(s, "Кухня", 1);
+    assert_eq!((&now["h"], &now["label"]["kind"], &now["parts"]), (&kitchen["h"], &json!("kitchen"), &kitchen["parts"]));
+    for (h, b) in kitchen["parts"].as_array().unwrap().iter().zip(&before) {
+        let a = boxed(s, h);
+        assert!((a[0] - b[0] - 6000.0).abs() < 1e-6 && (a[1] - b[1] + 500.0).abs() < 1e-6, "{h}: {b:?} {a:?}");
+    }
+    // one step of the history
+    ok(json!({"op":"undo","session":s}));
+    assert_eq!(room(s, "Кухня", 1)["pts"], kitchen["pts"]);
+    assert_eq!(boxed(s, &json!("4C")), before[1]);
+
+    // as it was before: the outline alone is a room without a name
+    edit(s, "move", &kitchen["h"], json!({"dx":6000}));
+    let r = ok(json!({"op":"sketch","session":s}));
+    let alone = r["rooms"].as_array().unwrap().iter().find(|c| c["h"] == kitchen["h"]).unwrap();
+    assert!(alone["label"].is_null() && alone["parts"] == json!([]), "{alone}");
+}
+
+/// The window of a neighbour whose wall goes on in the same line is not a part of the room, nor is a door on the wall
+/// across: the living room of p01 has two doors and two windows.
+#[test]
+fn a_room_does_not_take_what_its_neighbours_have() {
+    let (_g, dir) = setup();
+    let s = p01(&dir);
+    assert_eq!(room(s, "Гостиная", 1)["parts"], json!(["33", "4B", "4E", "55", "56"]));
+    assert_eq!(room(s, "Спальня", 2)["parts"], json!(["3F", "50", "5C", "5D"]), "nothing of the storey below");
+    let r = ok(json!({"op":"sketch","session":s}));
+    let all: Vec<&str> = r["rooms"].as_array().unwrap().iter().flat_map(|c| c["parts"].as_array().unwrap()).map(|h| h.as_str().unwrap()).collect();
+    for o in r["openings"].as_array().unwrap() {
+        let n = all.iter().filter(|h| **h == o["h"].as_str().unwrap()).count();
+        assert!(if o["item"] == "window" { n == 1 } else { (1..=2).contains(&n) }, "{o}: in {n} rooms");
+    }
+}
+
+/// A room is put over its neighbours on its way: every name stays with its own room, and they can be parted again.
+#[test]
+fn a_room_put_over_another_one_takes_only_its_own_name() {
+    let (_g, dir) = setup();
+    let s = open_sikkatu(&dir, "s01");
+    let parts_of = |h: &Value| ok(json!({"op":"sketch","session":s}))["rooms"].as_array().unwrap().iter().find(|c| c["h"] == *h).unwrap()["parts"].clone();
+    let living = room(s, "Гостиная", 1);
+    let corridor = room(s, "Коридор", 1);
+    edit(s, "move", &living["h"], json!({"dx":0, "dy":3000, "with_parts":true}));
+    assert_eq!(parts_of(&living["h"]), living["parts"]);
+    assert_eq!(parts_of(&corridor["h"]), corridor["parts"], "the name of the room over it is not its own");
+    edit(s, "move", &living["h"], json!({"dx":0, "dy":-3000, "with_parts":true}));
+    assert_eq!(room(s, "Гостиная", 1)["pts"], living["pts"]);
+    assert_eq!(room(s, "Коридор", 1)["parts"], corridor["parts"]);
+}
+
+/// Turned, mirrored and copied with its parts a room stays a room of its kind with its doors on its sides; its name is
+/// read from left to right as before.
+#[test]
+fn a_room_is_turned_mirrored_and_copied_whole() {
+    let (_g, _dir) = setup();
+    let s = ok(json!({"op":"new_dxf","template":"house_sketch"}))["session"].as_u64().unwrap();
+    add(s, json!({"item":"room","kind":"office","name":"Комната деда","pts": rect(0.0, 0.0, 5000.0, 3000.0)}));
+    add(s, json!({"item":"door","at":[1000.0, 0.0],"width":900.0}));
+    add(s, json!({"item":"window","at":[5000.0, 1000.0],"width":1200.0}));
+    let r = room(s, "Комната деда", 1);
+    let whole = |r: &Value| {
+        assert_eq!(r["label"]["kind"], "office", "{r}");
+        assert_eq!(r["parts"].as_array().unwrap().len(), 3, "{r}");
+        assert!((r["area_m2"].as_f64().unwrap() - 15.0).abs() < 1e-6, "{r}");
+        let text = ok(json!({"op":"get","session":s,"handle":r["label"]["h"]}));
+        assert!(text["geom"]["rotation"].as_f64().unwrap_or(0.0).abs() < 1e-9, "the name is not turned: {text}");
+        let issues = ok(json!({"op":"sketch","session":s}))["issues"].clone();
+        assert!(!issues.to_string().contains("off-wall") && !issues.to_string().contains("label"), "{issues}");
+    };
+    whole(&r);
+    edit(s, "rotate", &r["h"], json!({"deg":90, "with_parts":true}));
+    let turned = room(s, "Комната деда", 1);
+    whole(&turned);
+    assert_eq!(boxed(s, &r["h"]).map(f64::round), [1000.0, -1000.0, 4000.0, 4000.0], "about the middle of the room");
+    // off its middle the name must go round with the room
+    edit(s, "move", &r["label"]["h"], json!({"dy":2000}));
+    edit(s, "rotate", &r["h"], json!({"deg":90, "with_parts":true}));
+    whole(&room(s, "Комната деда", 1));
+    edit(s, "mirror", &r["h"], json!({"p1":[0, 0], "p2":[0, 10], "with_parts":true}));
+    whole(&room(s, "Комната деда", 1));
+    assert_eq!(boxed(s, &r["h"]).map(f64::round), [-5000.0, 0.0, 0.0, 3000.0]);
+
+    // a mirrored copy and two plain ones: new rooms, each whole
+    let d = edit(s, "mirror", &r["h"], json!({"p1":[3000, 0], "p2":[3000, 10], "keep":true, "with_parts":true}));
+    assert_eq!(d["created"].as_array().unwrap().len(), 4, "{d}");
+    let d = edit(s, "clone", &r["h"], json!({"dx":0, "dy":4000, "count":2, "with_parts":true}));
+    assert_eq!(d["created"].as_array().unwrap().len(), 8, "{d}");
+    let all = ok(json!({"op":"sketch","session":s}));
+    assert_eq!(all["rooms"].as_array().unwrap().len(), 4);
+    all["rooms"].as_array().unwrap().iter().for_each(whole);
+
+    // the copy of a label by itself says the kind too, and no copy has the GlobalId of the original
+    edit(s, "set_xdata_guid", &r["label"]["h"], json!({"guid":"0ABCDEFGHIJKLMNOPQRSTU"}));
+    let d = edit(s, "clone", &r["label"]["h"], json!({"dx":100}));
+    let copy = ok(json!({"op":"get","session":s,"handle":d["new_h"]}));
+    assert!(copy["g"].is_null(), "{copy}");
+}
+
+/// A room that goes takes its name and its windows with it. The door to a room that stays, stays.
+#[test]
+fn a_room_is_deleted_with_what_is_only_its_own() {
+    let (_g, dir) = setup();
+    let s = p01(&dir);
+    let d = edit(s, "delete", &json!("36"), json!({"with_parts":true}));
+    assert_eq!(d["deleted"], json!(["36", "37", "57"]), "{d}");
+    let r = ok(json!({"op":"sketch","session":s}));
+    assert_eq!(r["issues"], json!([]), "nothing is left in the air: {r}");
+}
+
+#[test]
+fn with_parts_is_for_a_room_and_for_an_edit_that_moves_it() {
+    let (_g, dir) = setup();
+    let s = p01(&dir);
+    refused(s, "move", &json!("37"), json!({"dx":1, "with_parts":true}), "bad_args");
+    refused(s, "scale", &json!("36"), json!({"factor":2, "with_parts":true}), "bad_args");
+    refused(s, "move", &json!("36"), json!({"with_parts":true}), "bad_args");
+}
+
+/// The kind that a label carries for Sikkatu goes by its words: "Кабинет" is not a living room any more. A name that says
+/// no kind leaves the kind.
+#[test]
+fn a_new_name_brings_its_kind() {
+    let (_g, dir) = setup();
+    let s = p01(&dir);
+    edit(s, "set_text", &json!("33"), json!({"text":"Кабинет"}));
+    assert_eq!(room(s, "Кабинет", 1)["label"]["kind"], "office");
+    edit(s, "set_text", &json!("33"), json!({"text":"Комната Маши"}));
+    assert_eq!(room(s, "Комната Маши", 1)["label"]["kind"], "office");
+
+    // the tool of the app: the kind is told
+    edit(s, "sketch_name", &json!("32"), json!({"name":"Комната Маши", "kind":"bedroom"}));
+    assert_eq!(room(s, "Комната Маши", 1)["label"], json!({"h":"33", "text":"Комната Маши", "kind":"bedroom"}));
+    edit(s, "sketch_name", &json!("32"), json!({"name":"Зимний сад"}));
+    assert_eq!(room(s, "Зимний сад", 1)["label"]["kind"], "other");
+    refused(s, "sketch_name", &json!("32"), json!({"name":"  "}), "bad_args");
+    refused(s, "sketch_name", &json!("32"), json!({"name":"A", "kind":"garage"}), "bad_args");
+    refused(s, "sketch_name", &json!("4C"), json!({"name":"A"}), "bad_args");
+
+    // a room without a name gets one in its middle
+    edit(s, "delete", &json!("33"), json!({}));
+    let d = edit(s, "sketch_name", &json!("32"), json!({"name":"Гостиная"}));
+    let r = room(s, "Гостиная", 1);
+    assert_eq!((&r["h"], &r["label"]["kind"], &r["label"]["h"]), (&json!("32"), &json!("living"), &d["label"]));
+}
+
+/// The first storey of p01 on a third one: six rooms of the same kinds, their windows and the doors between them. The
+/// front door would open into the air, the stair goes up from its own storey.
+#[test]
+fn a_storey_is_copied_without_its_front_door() {
+    let (_g, dir) = setup();
+    let s = p01(&dir);
+    let copy = |p: Value| ask(json!({"op":"edit","session":s,"action":"sketch_copy_storey","params":p}));
+    let d = copy(json!({"from":1, "to":3}))["data"].clone();
+    assert_eq!((&d["rooms"], &d["labels"], &d["doors"], &d["doors_left"], &d["windows"]), (&json!(6), &json!(6), &json!(5), &json!(1), &json!(7)), "{d}");
+    let of = |n: u64| -> Vec<(Value, Value, usize)> {
+        ok(json!({"op":"sketch","session":s}))["rooms"].as_array().unwrap().iter().filter(|r| r["storey"] == n)
+            .map(|r| (r["label"]["text"].clone(), r["label"]["kind"].clone(), r["pts"].as_array().unwrap().len())).collect()
+    };
+    assert_eq!(of(3), of(1));
+    assert!(ok(json!({"op":"sketch","session":s}))["stairs"].as_array().unwrap().iter().all(|x| x["storey"] == 1));
+
+    // what is there is written over only when asked
+    let v = copy(json!({"from":1, "to":2}));
+    assert_eq!(v["error"]["code"], "already_exists", "{v}");
+    let d = copy(json!({"from":1, "to":2, "replace":true, "openings":false}))["data"].clone();
+    assert!(d["doors"].is_null() && d["windows"].is_null(), "{d}");
+    assert_eq!(of(2), of(1));
+    ok(json!({"op":"undo","session":s}));
+    assert_eq!(of(2).len(), 6);
+    assert_eq!(of(2)[0].0, "Спальня");
+
+    for (p, code) in [(json!({"from":1, "to":1}), "bad_args"), (json!({"from":1}), "bad_args"), (json!({"from":1, "to":10}), "bad_args"), (json!({"from":7, "to":1}), "not_found")] {
+        assert_eq!(copy(p.clone())["error"]["code"], code, "{p}");
+    }
+}

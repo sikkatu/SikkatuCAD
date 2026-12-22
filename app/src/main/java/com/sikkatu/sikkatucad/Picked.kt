@@ -44,6 +44,10 @@ class Picked(
         fun ofBox(handle: String, kind: String, layer: String?, minX: Double, minY: Double, maxX: Double, maxY: Double) =
             Picked(handle, kind, layer, null, doubleArrayOf(minX, minY, maxX, maxY), emptyList())
 
+        /** A closed outline that is known already: a room of a sketch, touched in its middle or by its name. */
+        fun ofOutline(handle: String, pts: List<Point2>) =
+            Picked(handle, "LWPOLYLINE", null, null, null, listOf(PickShape.Poly(pts.flatMap { listOf(it.x, it.y) }.toDoubleArray(), closed = true)))
+
         /** One entry of the `hits` of `pick_at` (asked with `geom: true`); null when it names nothing. */
         fun fromHit(hit: JSONObject?): Picked? {
             if (hit == null) return null

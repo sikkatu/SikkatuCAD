@@ -183,10 +183,10 @@ object ExchangeInbox {
 
     /**
      * What the person made here and nobody else can make again: saved edits with their passport, the sketch sent to
-     * Sikkatu, the notes on a model (`NAME.bcf`). A folder that holds any of it is not cleaned away ([ApiRouter.sweep]).
+     * Sikkatu, an answer to its plans, the notes on a model (`NAME.bcf`). A folder that holds any of it is not cleaned away ([ApiRouter.sweep]).
      */
     fun isOwnWork(fileName: String): Boolean =
-        editNumber(fileName) != null || fileName == HouseSketch.FILE_NAME ||
+        editNumber(fileName) != null || fileName == HouseSketch.FILE_NAME || fileName.endsWith(SheetAnswer.ENDING) ||
             fileName.substringAfterLast('.', "").equals("bcf", ignoreCase = true)
 
     /**

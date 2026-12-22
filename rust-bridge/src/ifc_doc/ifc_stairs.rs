@@ -14,7 +14,8 @@
 //!    duct and where it is least, whether the arrival in front of the top step is free and whether the slab above
 //!    has an opening over the flight. The numbers are checked against the norms (`norms`: `th`, `ru` or the preset the
 //!    stair was fitted to; the presets and their sources are in the palette, `stair_norms`); without norms:
-//!    `targets_not_set`. The going follows the step rule `2r + g` = 600..640 mm (630 aimed at).
+//!    `targets_not_set`. The going follows the step rule `2r + g` = 600..640 mm (630 aimed at). A stair of another
+//!    program has no `SKT_Stair`: its numbers are read off its body (`ifc_stair_body.rs`), and `from` says so.
 //!  - action `stair_fit {layout?, turn?, risers?, going?, width?, height?, norms?, max_length?, max_width?}` on a
 //!    stair: equal risers for the storey height and the norms, the layout asked; one that does not fit in
 //!    `max_length` x `max_width` is refused (`stair_does_not_fit`) with alternatives, each saying what changes and
@@ -37,6 +38,8 @@ use crate::refusal::Refusal;
 pub(super) const STAIR_SET: &str = "SKT_Stair";
 const UP: V3 = [0.0, 0.0, 1.0];
 const WAIST: f64 = 0.15;
+/// How near a limit a number may lie on its wrong side: the numbers read off a body are those of its rounded corners.
+const EDGE: f64 = 5e-5;
 
 fn rules() -> &'static J {
     &super::ifc_palette::palette_raw()["stair_norms"]
@@ -82,6 +85,70 @@ impl Plan {
     }
     fn breadth(&self) -> f64 {
         self.plan[3] - self.plan[2]
+    }
+}
+
+/// What a stair measures, whatever that was read from.
+pub(super) struct Numbers {
+    /// `numbers` (`SKT_Stair`) or `body`.
+    pub from: &'static str,
+    /// `straight`, `l`, `u`; read off a body also `winding`.
+    pub layout: String,
+    /// The height of every riser, from the floor up.
+    pub risers: Vec<f64>,
+    pub treads: usize,
+    /// The least going, and how much wider the widest one is.
+    pub going: f64,
+    pub going_spread: f64,
+    pub walking: Option<f64>,
+    pub width: f64,
+    pub landings: Vec<f64>,
+    /// The box of the plan, along the first flight and across it.
+    pub length: f64,
+    pub breadth: f64,
+    /// The highest rise without a landing.
+    pub flight_rise: f64,
+    /// The nosings, in the world.
+    pub nosings: Vec<V3>,
+    /// The top edge of the last flight and the way one walks off it, in the world.
+    pub arrival: (V3, V3),
+    /// The heights of the floor it starts from and of the one it arrives on.
+    pub floor: f64,
+    pub top: f64,
+}
+
+impl Numbers {
+    /// The numbers of a stair of SikkatuCAD, which stands where `world` says.
+    fn of(p: &Plan, world: &ifc::geometry::Transform) -> Numbers {
+        let height = p.risers as f64 * p.riser;
+        let (at, d) = p.arrival;
+        let (a, b) = (apply_pt(world, at), apply_pt(world, [at[0] + d[0], at[1] + d[1], at[2] + d[2]]));
+        Numbers {
+            from: "numbers",
+            layout: p.layout.clone(),
+            risers: vec![p.riser; p.risers],
+            treads: p.treads(),
+            going: p.going,
+            going_spread: 0.0,
+            walking: Some(p.walking),
+            width: p.width,
+            landings: p.landings.clone(),
+            length: p.length(),
+            breadth: p.breadth(),
+            flight_rise: if p.layout == "straight" { p.risers } else { p.first.max(p.risers - p.first) } as f64 * p.riser,
+            nosings: p.nosings.iter().map(|n| apply_pt(world, *n)).collect(),
+            arrival: (a, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]),
+            floor: world.origin[2],
+            top: world.origin[2] + height,
+        }
+    }
+
+    fn riser(&self) -> f64 {
+        self.risers.iter().copied().fold(0.0, f64::max)
+    }
+
+    fn riser_spread(&self) -> f64 {
+        self.riser() - self.risers.iter().copied().fold(f64::INFINITY, f64::min)
     }
 }
 
@@ -198,6 +265,12 @@ fn choose(a: &Ask, t: Option<&J>) -> (usize, f64) {
 
 /// The norms a plan breaks: (key, value, limit).
 fn broken(p: &Plan, t: &J) -> Vec<J> {
+    let here = ifc::geometry::Transform { basis: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], UP], origin: [0.0; 3] };
+    misses(&Numbers::of(p, &here), t)
+}
+
+fn misses(p: &Numbers, t: &J) -> Vec<J> {
+    let riser = p.riser();
     let mut out = Vec::new();
     let mut check = |k: &str, v: f64, ok: bool, limit: f64| {
         if !ok {
@@ -205,20 +278,22 @@ fn broken(p: &Plan, t: &J) -> Vec<J> {
         }
     };
     if let Some(x) = tget(t, "max_riser") {
-        check("max_riser", p.riser, p.riser <= x + 1e-9, x);
+        check("max_riser", riser, riser <= x + EDGE, x);
     }
     if let Some(x) = tget(t, "min_going") {
-        check("min_going", p.going, p.going >= x - 1e-9, x);
+        check("min_going", p.going, p.going >= x - EDGE, x);
     }
     if let Some(x) = tget(t, "min_width") {
-        check("min_width", p.width, p.width >= x - 1e-9, x);
+        check("min_width", p.width, p.width >= x - EDGE, x);
     }
     if let Some(x) = tget(t, "max_slope") {
-        check("max_slope", p.riser / p.going, p.riser / p.going <= x + 1e-9, x);
+        check("max_slope", riser / p.going, riser / p.going <= x + 1e-3, x);
     }
     if let Some(x) = tget(t, "max_flight_rise") {
-        let flight = if p.layout == "straight" { p.risers } else { p.first.max(p.risers - p.first) } as f64 * p.riser;
-        check("max_flight_rise", flight, flight <= x + 1e-9, x);
+        check("max_flight_rise", p.flight_rise, p.flight_rise <= x + EDGE, x);
+    }
+    if let Some(x) = tget(t, "max_riser_spread") {
+        check("max_riser_spread", p.riser_spread(), p.riser_spread() <= x + EDGE, x);
     }
     out
 }
@@ -460,7 +535,8 @@ fn obstacles(m: &Model, schema: &Schema, stair: EntityId) -> Vec<(super::ifc_pen
             ids.extend(super::ifc_penetration::ids_of(m, schema, c));
         }
     }
-    ids.retain(|x| *x != stair);
+    let own = super::ifc_stair_body::with_parts(m, schema, stair);
+    ids.retain(|x| !own.contains(x));
     bodies(m, &ids, true)
         .into_iter()
         .map(|b| {
@@ -482,12 +558,23 @@ pub(super) fn op_measure(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr>
     measure(m, schema, id, v.get("norms").and_then(|x| x.as_str()))
 }
 
-fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -> Result<J, ApiErr> {
-    let Some(p) = plan_of(m, schema, id) else {
-        return Ok(json!({"guid": guid(m, schema, id), "measured": false, "why": "the stair has no numbers of SikkatuCAD (SKT_Stair): fit it with stair_fit first"}));
-    };
+/// The numbers of a stair: those it keeps itself, or those of its body.
+fn numbers_of(m: &Model, schema: &Schema, id: EntityId) -> Result<Result<Numbers, &'static str>, ApiErr> {
     let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
-    let world = ifc::product_world_transform(m, &units, id).map_err(|e| err("model_broken", format!("placement: {e}")))?;
+    if let Some(p) = plan_of(m, schema, id) {
+        let world = ifc::product_world_transform(m, &units, id).map_err(|e| err("model_broken", format!("placement: {e}")))?;
+        return Ok(Ok(Numbers::of(&p, &world)));
+    }
+    let floors: Vec<f64> =
+        m.ids_of_type("IFCBUILDINGSTOREY").iter().filter_map(|s| ifc::product_world_transform(m, &units, *s).ok()).map(|w| w.origin[2]).collect();
+    Ok(super::ifc_stair_body::read(m, schema, id, &floors))
+}
+
+fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -> Result<J, ApiErr> {
+    let p = match numbers_of(m, schema, id)? {
+        Ok(p) => p,
+        Err(why) => return Ok(json!({"guid": guid(m, schema, id), "measured": false, "why": why})),
+    };
     let obs = obstacles(m, schema, id);
     let t = norms_name.map(str::to_string).or_else(|| prop_text(m, schema, id, STAIR_SET, "Norms"));
     let targets = t.as_deref().and_then(norms);
@@ -496,9 +583,7 @@ fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -
     // the headroom over each nosing
     let mut least: Option<(f64, V3, Option<String>)> = None;
     let mut slab_over_flight = false;
-    let upper = p.risers as f64 * p.riser;
-    for n in &p.nosings {
-        let w = apply_pt(&world, *n);
+    for w in p.nosings.iter().copied() {
         let mut hit: Option<(f64, EntityId)> = None;
         for (b, holes) in &obs {
             for tri in &b.tris {
@@ -512,7 +597,7 @@ fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -
         }
         if let Some((d, by)) = hit {
             // a slab right at the level of the storey above, over the flight: no opening there
-            if is_a(m, schema, by, "IfcSlab") && (w[2] + d - (world.origin[2] + upper)).abs() < 0.4 && d < need - 1e-9 {
+            if is_a(m, schema, by, "IfcSlab") && (w[2] + d - p.top).abs() < 0.4 && d < need - 1e-9 {
                 slab_over_flight = true;
             }
             if least.as_ref().is_none_or(|l| d < l.0) {
@@ -523,7 +608,7 @@ fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -
     // the arrival: a zone as deep as the stair is wide in front of the top step
     let (a0, dir) = p.arrival;
     let across = [-dir[1], dir[0], 0.0];
-    let corner = |s: f64, q: f64| apply_pt(&world, [a0[0] + dir[0] * s + across[0] * q, a0[1] + dir[1] * s + across[1] * q, a0[2] + 0.05]);
+    let corner = |s: f64, q: f64| [a0[0] + dir[0] * s + across[0] * q, a0[1] + dir[1] * s + across[1] * q, a0[2] + 0.05];
     let zone: Vec<V3> = [corner(0.05, -p.width / 2.0), corner(p.width, -p.width / 2.0), corner(p.width, p.width / 2.0), corner(0.05, p.width / 2.0)].to_vec();
     let (zx0, zx1) = (zone.iter().map(|c| c[0]).fold(f64::INFINITY, f64::min), zone.iter().map(|c| c[0]).fold(f64::NEG_INFINITY, f64::max));
     let (zy0, zy1) = (zone.iter().map(|c| c[1]).fold(f64::INFINITY, f64::min), zone.iter().map(|c| c[1]).fold(f64::NEG_INFINITY, f64::max));
@@ -543,21 +628,24 @@ fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -
             }
         }
     }
-    let has_upper = upper_storey(m, id, world.origin[2] + upper).is_some();
+    let has_upper = upper_storey(m, id, p.top).is_some();
     let r4 = |x: f64| (x * 10000.0).round() / 10000.0;
     let mut out = json!({
         "guid": guid(m, schema, id),
         "measured": true,
+        "from": p.from,
         "layout": p.layout,
-        "risers": p.risers,
-        "treads": p.treads(),
-        "riser_heights": vec![r4(p.riser); p.risers],
-        "riser_spread": 0.0,
+        "risers": p.risers.len(),
+        "treads": p.treads,
+        "riser_heights": p.risers.iter().map(|h| r4(*h)).collect::<Vec<_>>(),
+        "riser_spread": r4(p.riser_spread()),
         "going": r4(p.going),
+        "going_spread": r4(p.going_spread),
         "walking_line": p.walking,
         "width": r4(p.width),
-        "landings": p.landings,
-        "plan": {"length": r4(p.length()), "breadth": r4(p.breadth())},
+        "landings": p.landings.iter().map(|l| r4(*l)).collect::<Vec<_>>(),
+        "plan": {"length": r4(p.length), "breadth": r4(p.breadth)},
+        "height": r4(p.top - p.floor),
         "headroom": least.as_ref().map(|l| json!({"least": r4(l.0), "at": [r4(l.1[0]), r4(l.1[1]), r4(l.1[2])], "under": l.2})).unwrap_or(J::Null),
         "arrival": {"free": blockers.is_empty(), "blocked_by": blockers, "storey_above": has_upper, "slab_opening": has_upper && !slab_over_flight},
     });
@@ -566,15 +654,10 @@ fn measure(m: &Model, schema: &Schema, id: EntityId, norms_name: Option<&str>) -
             out["targets_not_set"] = json!(true);
         }
         Some(tg) => {
-            let mut bad = broken(&p, tg);
+            let mut bad = misses(&p, tg);
             if let (Some(min_h), Some(l)) = (tget(tg, "min_headroom"), least.as_ref()) {
                 if l.0 < min_h - 1e-9 {
                     bad.push(json!({"target": "min_headroom", "value": r4(l.0), "limit": min_h}));
-                }
-            }
-            if let Some(sp) = tget(tg, "max_riser_spread") {
-                if sp < 0.0 {
-                    bad.push(json!({"target": "max_riser_spread", "value": 0.0, "limit": sp}));
                 }
             }
             out["norms"] = json!(t);
@@ -756,7 +839,7 @@ pub(super) fn findings(m: &Model, schema: &Schema) -> Vec<(String, Vec<String>, 
     let mut out = Vec::new();
     for id in super::ifc_penetration::ids_of(m, schema, "IfcStair") {
         let Ok(r) = measure(m, schema, id, None) else { continue };
-        if r["measured"] != json!(true) {
+        if r["from"] != json!("numbers") {
             continue;
         }
         let g = guid(m, schema, id).unwrap_or_default();
