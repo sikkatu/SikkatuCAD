@@ -37,6 +37,8 @@ object ButtonGlyphs {
         R.string.s0376 to g(R.drawable.ic_pin, R.string.tip_pin),
         R.string.s0378 to g(R.drawable.ic_close, R.string.tip_remove_history),
         R.string.s0379 to g(R.drawable.ic_trash, R.string.tip_delete_copy),
+        R.string.files_delete to g(R.drawable.ic_trash, R.string.tip_files_delete),
+        R.string.export_mine to g(R.drawable.ic_download, R.string.tip_export_mine),
         R.string.s0383 to g(R.drawable.ic_star_off, R.string.tip_fav_remove),
         R.string.s0084 to g(R.drawable.ic_star, R.string.tip_fav_add),
         R.string.s0384 to g(R.drawable.ic_upload, R.string.tip_pick_again),

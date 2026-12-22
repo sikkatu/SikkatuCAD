@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ed_type_HATCH">填充</string>
+    <string name="ed_type_SPLINE">样条曲线</string>
+    <string name="ed_type_SOLID">实心图形</string>
+    <string name="ed_type_3DFACE">三维面</string>
+    <string name="ed_type_3DSOLID">三维实体</string>
+    <string name="ed_type_ATTRIB">属性</string>
+    <string name="ed_type_TABLE">表格</string>
+    <string name="ed_type_IMAGE">图片</string>
+    <string name="ed_type_WIPEOUT">遮罩</string>
+    <string name="ed_type_TOLERANCE">形位公差</string>
+    <string name="ed_type_XLINE">构造线</string>
+    <string name="ed_type_VIEWPORT">视口</string>
+    <string name="ed_type_MLINE">多线</string>
+    <string name="ed_type_MESH">三维网格</string>
+    <string name="ed_type_REGION">面域</string>
+    <string name="ed_type_HELIX">螺旋线</string>
+    <string name="ed_type_SHAPE">形</string>
+    <string name="ed_type_LIGHT">光源</string>
+    <string name="ed_type_SURFACE">三维曲面</string>
+    <string name="ed_type_UNDERLAY">参考底图</string>
+    <string name="ed_type_SECTIONSYMBOL">剖切符号</string>
+    <string name="ed_type_VIEWBORDER">视图边界</string>
+    <string name="ed_type_OLE2FRAME">嵌入的 OLE 对象</string>
+    <string name="ed_type_UNKNOWN">其他软件的对象</string>
+</resources>

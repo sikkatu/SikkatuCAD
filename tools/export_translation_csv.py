@@ -7,7 +7,8 @@ Columns: source, key, en, <lang>, review. The reviewer writes a better text in `
 translation is right; the fixes go back in a commit of their own.
 
 Sources:
-  res        app/src/main/res/values*/strings*.xml (the key is the file and the name of the string)
+  res        app/src/main/res/values*/strings*.xml (the key is the file and the name of the string; a text that counts
+             something has a row for every form of its language: NAME#one, NAME#few ...)
   core       app/src/main/java/.../CoreMessages.kt: the refusals of the core said on the screen (the key is the
              English the core sends; {1}, {2} ... are the numbers taken from it)
   palette    rust-bridge/assets/palette.json: names of elements, materials, wall types and sleeves
@@ -36,6 +37,15 @@ def strings(folder):
         for e in ET.parse(f).getroot():
             if e.tag == "string" and e.get("translatable") != "false":
                 out[(f.name, e.get("name"))] = "".join(e.itertext())
+    return out
+
+
+def counts(folder):
+    """{(file, name): {quantity: text}} of the `<plurals>`."""
+    out = {}
+    for f in sorted(folder.glob("strings*.xml")):
+        for e in ET.parse(f).getroot().iter("plurals"):
+            out[(f.name, e.get("name"))] = {i.get("quantity"): "".join(i.itertext()) for i in e}
     return out
 
 
@@ -80,6 +90,10 @@ def main():
     tr = strings(RES / f"values-{lang}")
     for (file, name), text in en.items():
         rows.append(["res", f"{file}:{name}", text, tr.get((file, name), ""), ""])
+    translated = counts(RES / f"values-{lang}")
+    for (file, name), forms in counts(RES / "values").items():
+        for quantity, text in translated.get((file, name), {"other": ""}).items():
+            rows.append(["res", f"{file}:{name}#{quantity}", forms.get(quantity, forms["other"]), text, ""])
     if lang in RULE_LANGS:
         i = RULE_LANGS.index(lang) + 1
         for rule in core_rules():

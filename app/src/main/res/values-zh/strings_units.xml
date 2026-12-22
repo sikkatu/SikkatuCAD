@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unit_dm">分米</string>
+    <string name="unit_um">微米</string>
+    <string name="unit_nm">纳米</string>
+    <string name="unit_in">英寸</string>
+    <string name="unit_ft">英尺</string>
+    <string name="unit_yd">码</string>
+    <string name="unit_mi">英里</string>
+    <string name="unit_squared">平方%1$s</string>
+    <string name="unit_cubed">立方%1$s</string>
+</resources>

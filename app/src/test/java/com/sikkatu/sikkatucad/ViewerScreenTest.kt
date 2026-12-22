@@ -3,8 +3,12 @@
 
 package com.sikkatu.sikkatucad
 
+import android.content.DialogInterface.BUTTON_POSITIVE
 import android.os.Bundle
 import android.widget.EditText
+import android.widget.ListView
+import android.widget.Spinner
+import androidx.appcompat.app.AlertDialog
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -16,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.android.controller.ActivityController
+import org.robolectric.shadows.ShadowDialog
 
 /** The 3D viewer: the edits of a model stay until they are in a file, or until the person says that they may go. */
 class ViewerScreenTest : ScreenTest() {
@@ -40,6 +45,14 @@ class ViewerScreenTest : ScreenTest() {
     }
 
     private fun textOf(model: IfcEditor, id: String): String = model.extractTexts().getOrThrow().single { it.id == id }.text
+
+    @Test
+    fun aModelThatDidNotArriveSaysSoInTheLanguageOfTheApp() {
+        AppLanguageContext.save(app, "ru")
+        val screen = viewerOf(newDocument("model.ifc")).get()
+        until("the message is there") { screen.banner.isNotEmpty() }
+        assertEquals("Файл повреждён или скачан не до конца.", screen.banner)
+    }
 
     // ---- the screen is turned, or made anew
 
@@ -70,6 +83,111 @@ class ViewerScreenTest : ScreenTest() {
         assertTrue("the edit counts as unsaved", screen.hasUnsavedEdits())
         assertEquals("the edit is there", storeys + 1, storeysOf(screen.model))
         assertEquals("what was typed is there", "WORDS", screen.privately<TextTranslations>("texts").of(text.id)["en"])
+    }
+
+    // ---- what the forms ask
+
+    /** The first element of the class [cls] that can be touched, picked as by a finger. */
+    private fun pick(screen: Viewer3dActivity, cls: String): String {
+        val mesh = screen.privately<Viewer3dLoader.Loaded>("loaded").mesh
+        val found = screen.model.read("find") { put("selector", cls) }.getOrThrow().getJSONArray("items")
+        val guid = (0 until found.length()).map { found.getJSONObject(it).getString("guid") }.first { mesh.idOf(it) != null }
+        screen.onPicked(mesh.idOf(guid)!!)
+        until("the element is read") { screen.privately<String?>("selectedClass") != null }
+        return guid
+    }
+
+    private fun nameOf(screen: Viewer3dActivity, guid: String, what: String): String =
+        screen.model.read("get") { put("guid", guid) }.getOrThrow().getJSONObject(what).getString("name")
+
+    /** The rows of the list on the screen, the one with the mark, and a touch on one of them. */
+    private fun list(): ListView {
+        until("a list is on the screen") { (ShadowDialog.getLatestDialog() as? AlertDialog)?.takeIf { it.isShowing }?.listView != null }
+        return (ShadowDialog.getLatestDialog() as AlertDialog).listView
+    }
+
+    private fun rows(list: ListView): List<String> = (0 until list.adapter.count).map { list.adapter.getItem(it).toString() }
+
+    /** The type of an element was asked for by its GlobalId, a code of 22 letters. */
+    @Test
+    fun anotherTypeIsChosenFromAList() {
+        val screen = viewerWith(house).get()
+        val window = pick(screen, "IfcWindow")
+        assertEquals("Окно 1500", nameOf(screen, window, "type"))
+        press(screen, R.id.actionIfcEdit, R.string.ifc_retype)
+        val list = list()
+        assertEquals("the types of a window, no doors", listOf("Окно 1500", "Окно 1200", "Окно 600"), rows(list))
+        assertEquals("its own type has the mark", 0, list.checkedItemPosition)
+        list.performItemClick(null, 1, 1)
+        until("the element has the other type; the viewer says \"${screen.banner}\"") { screen.hasUnsavedEdits() }
+        ready(screen)
+        assertEquals("Окно 1200", nameOf(screen, window, "type"))
+    }
+
+    @Test
+    fun anotherStoreyIsChosenFromAList() {
+        val screen = viewerWith(house).get()
+        val door = pick(screen, "IfcDoor")
+        assertEquals("Этаж 1", nameOf(screen, door, "storey"))
+        press(screen, R.id.actionIfcEdit, R.string.ifc_assign_storey)
+        val list = list()
+        assertEquals(listOf("Этаж 1 (0.00 m)", "Этаж 2 (3.10 m)"), rows(list))
+        assertEquals(0, list.checkedItemPosition)
+        list.performItemClick(null, 1, 1)
+        until("the element is on the other storey; the viewer says \"${screen.banner}\"") { screen.hasUnsavedEdits() }
+        ready(screen)
+        assertEquals("Этаж 2", nameOf(screen, door, "storey"))
+    }
+
+    /** The lists of the forms showed what the core takes: "same", "new", "inner", "axes", "FLOORING", "l", "u". */
+    @Test
+    fun theListsOfTheFormsAreInWords() {
+        val screen = viewerWith(house).get()
+        pick(screen, "IfcDoor")
+        fun choices(form: String, vararg args: String): List<List<String>> {
+            Viewer3dActivity::class.java.declaredMethods.single { it.name == form }.apply { isAccessible = true }.invoke(screen, *args)
+            pass(50)
+            val lists = views(ShadowDialog.getLatestDialog().window!!.decorView).filterIsInstance<Spinner>()
+            return lists.map { list -> (0 until list.adapter.count).map { list.adapter.getItem(it).toString() } }.also { ShadowDialog.getLatestDialog().dismiss() }
+        }
+        assertEquals(listOf(listOf("The same systems", "New systems")), choices("askDuplicateStorey"))
+        assertEquals(
+            listOf(listOf("Inner faces of the walls", "Middle lines of the walls", "Outer faces of the walls"), listOf("Under the room", "Above the room")),
+            choices("askRoomSlab", "-"),
+        )
+        assertEquals(listOf(listOf("Floor", "Ceiling")), choices("askRoomCovering", "-"))
+        assertEquals(
+            listOf(listOf("Thailand", "Russia"), listOf("Straight", "L-shaped, one turn", "U-shaped, turns back"), listOf("To the left", "To the right")),
+            choices("askStairFit", "-"),
+        )
+        assertEquals(listOf(listOf("Этаж 1 (0.00 m)", "Этаж 2 (3.10 m)")), choices("askSpaces"))
+        assertEquals("Short text (IfcLabel)", choices("askProp", "-", "Custom").single().first())
+        val systems = choices("askNewSystem").single()
+        assertEquals(15, systems.size)
+        for (system in systems) assertFalse("“$system” is a word, not a code", system.length > 3 && system == system.uppercase())
+    }
+
+    /** What the person sees in a list is one thing, what the core gets is another. */
+    @Test
+    fun aFormGivesTheCoreItsOwnWords() {
+        val screen = viewerWith(house).get()
+        val storeys = storeysOf(screen.model)
+        press(screen, R.id.actionIfcEdit, R.string.ifc_duplicate_storey)
+        views(ShadowDialog.getLatestDialog().window!!.decorView).filterIsInstance<Spinner>().single().setSelection(1)
+        answer(BUTTON_POSITIVE)
+        until("the storey is copied; the viewer says \"${screen.banner}\"") { screen.hasUnsavedEdits() }
+        ready(screen)
+        assertEquals(storeys + 1, storeysOf(screen.model))
+    }
+
+    @Test
+    fun theNormsOfAStairAreInWords() {
+        val screen = viewerWith(house).get()
+        val say = Viewer3dActivity::class.java.getDeclaredMethod("normText", JSONObject::class.java).apply { isAccessible = true }
+        fun norm(target: String, value: Double, limit: Double) = say.invoke(screen, JSONObject().put("target", target).put("value", value).put("limit", limit))
+        assertEquals("Riser 0.21 m, the norm: no more than 0.18 m", norm("max_riser", 0.21, 0.18))
+        assertEquals("Headroom 1.8 m, the norm: at least 2 m", norm("min_headroom", 1.8, 2.0))
+        assertEquals("Slope 1:1, the norm: no steeper than 1:1.25", norm("max_slope", 1.0, 0.8))
     }
 
     // ---- saving

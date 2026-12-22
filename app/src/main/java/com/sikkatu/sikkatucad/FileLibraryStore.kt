@@ -10,9 +10,12 @@ import android.os.Environment
 import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.DataInputStream
 import java.io.File
 import java.util.Locale
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 
 data class StoredFileRef(
@@ -34,6 +37,12 @@ enum class FilePanelTab {
 }
 
 private const val DRAWINGS_DIR = "Drawings"
+
+/** How many files the recent list keeps, besides those that the person made. */
+private const val RECENT = 48
+
+/** How the name of a file begins that is still being copied in. */
+private const val COMING_IN = ".in-"
 
 class FileLibraryStore(context: Context) {
     private val appContext = context.applicationContext
@@ -59,7 +68,7 @@ class FileLibraryStore(context: Context) {
         ) + readRefs("recent_files"))
             .distinctBy { it.uri }
             .sortedWith(compareByDescending<StoredFileRef> { it.pinned }.thenByDescending { it.openedAt })
-            .take(48)
+            .let { all -> all.take(RECENT) + all.drop(RECENT).filter { isOwn(it) } }
         writeRefs("recent_files", updated)
     }
 
@@ -88,9 +97,7 @@ class FileLibraryStore(context: Context) {
 
     /** Clear the history. The person's own drawings stay: they are not history, and the list is the way back to them. */
     fun clearRecentFiles() {
-        writeRefs("recent_files", readRefs("recent_files").filter { ref ->
-            ref.managed && ref.localPath?.let { isOwnDrawing(File(it)) } == true
-        })
+        writeRefs("recent_files", readRefs("recent_files").filter { isOwn(it) })
     }
 
     fun getFavorites(): List<StoredFileRef> = readRefs("favorite_files")
@@ -166,10 +173,36 @@ class FileLibraryStore(context: Context) {
 
     fun isOwnDrawing(file: File): Boolean = file.parentFile?.name == DRAWINGS_DIR
 
+    /** Was this file made in the app? Then it is the original, nothing brings it back, and the list is the only way to it. */
+    fun isOwn(ref: StoredFileRef): Boolean = ref.managed && ref.localPath?.let { isOwnDrawing(File(it)) } == true
+
+    /** What the person made in the app: the drawings and the models in [drawingsDirectory], by name. */
+    fun ownFiles(): List<File> = File(managedRootDirectory(), DRAWINGS_DIR).listFiles().orEmpty()
+        .filter { it.isFile && it.length() > 0L && isSupportedCadFile(it.name) }
+        .sortedBy { it.name.lowercase(Locale.ROOT) }
+
+    /** Writes [ownFiles] into the archive [target]. Returns how many files it holds. */
+    fun zipOwnFiles(target: File): Int {
+        val files = ownFiles()
+        ZipOutputStream(target.outputStream().buffered()).use { zip ->
+            for (file in files) {
+                zip.putNextEntry(ZipEntry(file.name).apply { time = file.lastModified() })
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        return files.size
+    }
+
     /** Put a drawing file into the recent list (it is a managed file: it shows up under Files). */
     fun registerDrawing(file: File) {
         addRecentFile(Uri.fromFile(file), file.name, localPath = file.absolutePath, managed = true)
     }
+
+    /**
+     * A copy of the file [sourceUri] among the app's own files. The same file opened once more brings no second copy: the
+     * one that is there with the same name and the same bytes is taken.
+     */
     fun importToManagedStorage(resolver: ContentResolver, sourceUri: Uri, originalName: String): StoredFileRef {
         if (isZipArchive(originalName)) {
             val refs = importArchiveToManagedStorage(resolver, sourceUri, originalName)
@@ -191,10 +224,16 @@ class FileLibraryStore(context: Context) {
         }
         val safeName = sanitizeFileName(originalName.ifBlank { appContext.getString(R.string.s0033) })
         val targetDir = managedDirectoryFor(safeName)
-        val targetFile = uniqueFile(targetDir, safeName)
-        resolver.openInputStream(sourceUri).use { input ->
-            requireNotNull(input) { appContext.getString(R.string.s0034) }
-            targetFile.outputStream().use { output -> input.copyTo(output) }
+        val fresh = File(targetDir, "$COMING_IN$safeName")
+        val targetFile = try {
+            resolver.openInputStream(sourceUri).use { input ->
+                requireNotNull(input) { appContext.getString(R.string.s0034) }
+                fresh.outputStream().use { output -> input.copyTo(output) }
+            }
+            copiesOf(targetDir, baseOf(safeName), extensionOf(safeName)).firstOrNull { sameBytes(it, fresh) }
+                ?: uniqueFile(targetDir, safeName).also { if (!fresh.renameTo(it)) fresh.copyTo(it) }
+        } finally {
+            fresh.delete() // a copy that broke off halfway does not stay as a file
         }
         val managedUri = Uri.fromFile(targetFile)
         addRecentFile(
@@ -208,11 +247,40 @@ class FileLibraryStore(context: Context) {
             ?: StoredFileRef(managedUri.toString(), targetFile.name, localPath = targetFile.absolutePath, sourceUri = sourceUri.toString(), managed = true)
     }
 
+    /** The drawings and models of an archive, unpacked; the same archive opened once more finds what it unpacked before. */
     fun importArchiveToManagedStorage(resolver: ContentResolver, sourceUri: Uri, originalName: String): List<StoredFileRef> {
         val archiveBase = sanitizeFileName(originalName.substringBeforeLast('.', originalName).ifBlank { "archive" })
-        val archiveRoot = uniqueDirectory(File(managedRootDirectory(), "ARCHIVE"), archiveBase)
-        archiveRoot.mkdirs()
-        val imported = mutableListOf<StoredFileRef>()
+        val archives = File(managedRootDirectory(), "ARCHIVE")
+        val fresh = uniqueDirectory(archives, archiveBase)
+        fresh.mkdirs()
+        val unpacked = try {
+            unpack(resolver, sourceUri, fresh)
+        } catch (broken: Exception) {
+            fresh.deleteRecursively()
+            throw broken
+        }
+        val before = copiesOf(archives, archiveBase, "").firstOrNull { old ->
+            old != fresh && unpacked.isNotEmpty() && unpacked.all { sameBytes(File(old, it), File(fresh, it)) }
+        }
+        if (unpacked.isEmpty() || before != null) fresh.deleteRecursively()
+        return unpacked.map { path ->
+            val file = File(before ?: fresh, path)
+            val managedUri = Uri.fromFile(file)
+            addRecentFile(
+                uri = managedUri,
+                name = file.name,
+                localPath = file.absolutePath,
+                sourceUri = sourceUri,
+                managed = true
+            )
+            readRefs("recent_files").firstOrNull { it.uri == managedUri.toString() }
+                ?: StoredFileRef(managedUri.toString(), file.name, localPath = file.absolutePath, sourceUri = sourceUri.toString(), managed = true)
+        }
+    }
+
+    /** The drawings and models of the archive [sourceUri] go into [target], by type. Returns their paths in it. */
+    private fun unpack(resolver: ContentResolver, sourceUri: Uri, target: File): List<String> {
+        val unpacked = mutableListOf<String>()
         resolver.openInputStream(sourceUri).use { input ->
             requireNotNull(input) { appContext.getString(R.string.s0035) }
             ZipInputStream(input.buffered()).use { zip ->
@@ -221,28 +289,16 @@ class FileLibraryStore(context: Context) {
                     val entryName = entry.name.substringAfterLast('/').substringAfterLast('\\')
                     val safeEntryName = sanitizeFileName(entryName)
                     if (!entry.isDirectory && isSupportedCadFile(safeEntryName)) {
-                        val targetDir = File(archiveRoot, managedTypeFor(safeEntryName)).apply { mkdirs() }
+                        val targetDir = File(target, managedTypeFor(safeEntryName)).apply { mkdirs() }
                         val targetFile = uniqueFile(targetDir, safeEntryName)
                         targetFile.outputStream().use { output -> zip.copyTo(output) }
-                        val managedUri = Uri.fromFile(targetFile)
-                        addRecentFile(
-                            uri = managedUri,
-                            name = targetFile.name,
-                            localPath = targetFile.absolutePath,
-                            sourceUri = sourceUri,
-                            managed = true
-                        )
-                        imported += readRefs("recent_files").firstOrNull { it.uri == managedUri.toString() }
-                            ?: StoredFileRef(managedUri.toString(), targetFile.name, localPath = targetFile.absolutePath, sourceUri = sourceUri.toString(), managed = true)
+                        unpacked += targetFile.relativeTo(target).path
                     }
                     zip.closeEntry()
                 }
             }
         }
-        if (imported.isEmpty()) {
-            archiveRoot.deleteRecursively()
-        }
-        return imported
+        return unpacked
     }
 
     fun isArchiveName(name: String): Boolean = isZipArchive(name)
@@ -328,16 +384,13 @@ class FileLibraryStore(context: Context) {
         return name.substringAfterLast('.', "").equals("zip", ignoreCase = true)
     }
 
-    private fun isSupportedCadFile(name: String): Boolean {
-        val ext = name.substringAfterLast('.', "").lowercase(Locale.getDefault())
-        return ext in setOf("dxf", "dwg", "pdf", "ifc")
-    }
+    /** Can the app open a file of this name? */
+    fun isSupportedCadFile(name: String): Boolean = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("dxf", "dwg", "ifc")
 
     private fun managedTypeFor(name: String): String {
         return when (name.substringAfterLast('.', "").lowercase(Locale.getDefault())) {
             "dxf" -> "DXF"
             "dwg" -> "DWG"
-            "pdf" -> "PDF"
             "ifc" -> "IFC"
             "zip" -> "ARCHIVE"
             else -> "OTHER"
@@ -346,26 +399,45 @@ class FileLibraryStore(context: Context) {
 
     private fun uniqueDirectory(directory: File, name: String): File {
         directory.mkdirs()
-        val base = name.ifBlank { "archive" }
-        var file = File(directory, base)
-        var index = 1
-        while (file.exists()) {
-            file = File(directory, "${base}_${index}")
-            index++
-        }
-        return file
+        return free(directory, name.ifBlank { "archive" }, "")
     }
 
-    private fun uniqueFile(directory: File, name: String): File {
-        val base = name.substringBeforeLast('.', name)
-        val ext = name.substringAfterLast('.', "").let { if (it.isBlank()) "" else ".$it" }
-        var file = File(directory, name)
-        var index = 1
-        while (file.exists()) {
-            file = File(directory, "${base}_${index}${ext}")
-            index++
+    private fun uniqueFile(directory: File, name: String): File = free(directory, baseOf(name), extensionOf(name))
+
+    /** `plan.dxf`, or the first of `plan_1.dxf`, `plan_2.dxf` ... that is not there yet. */
+    private fun free(directory: File, base: String, ext: String): File =
+        (sequenceOf(base) + generateSequence(1) { it + 1 }.map { "${base}_$it" }).map { File(directory, it + ext) }.first { !it.exists() }
+
+    /** What [free] has made of these names so far and is still there, the oldest first. */
+    private fun copiesOf(directory: File, base: String, ext: String): List<File> {
+        val number = Regex(Regex.escape(base) + "(?:_([0-9]+))?" + Regex.escape(ext))
+        return directory.listFiles().orEmpty()
+            .mapNotNull { file -> number.matchEntire(file.name)?.let { file to (it.groupValues[1].toIntOrNull() ?: 0) } }
+            .sortedBy { it.second }
+            .map { it.first }
+    }
+
+    private fun baseOf(name: String): String = name.substringBeforeLast('.', name)
+
+    private fun extensionOf(name: String): String = name.substringAfterLast('.', "").let { if (it.isBlank()) "" else ".$it" }
+
+    private fun sameBytes(a: File, b: File): Boolean {
+        if (!a.isFile || !b.isFile || a.length() != b.length()) return false
+        val one = ByteArray(64 * 1024)
+        val two = ByteArray(one.size)
+        DataInputStream(a.inputStream()).use { x ->
+            DataInputStream(b.inputStream()).use { y ->
+                var left = a.length()
+                while (left > 0L) {
+                    val n = minOf(left, one.size.toLong()).toInt()
+                    x.readFully(one, 0, n)
+                    y.readFully(two, 0, n)
+                    if (!one.contentEquals(two)) return false // what is behind a short last block was equal already
+                    left -= n
+                }
+            }
         }
-        return file
+        return true
     }
 
     private fun formatSize(bytes: Long): String {

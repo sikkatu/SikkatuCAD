@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Under a text that lies over the sheet and is no button: dark as the buttons beside it, without their edge. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#CC111827" />
+    <corners android:radius="999dp" />
+</shape>

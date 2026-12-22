@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Sikkatu
 package com.sikkatu.sikkatucad
 
+import android.content.Context
+import androidx.annotation.StringRes
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -204,9 +206,13 @@ class DrawingEditor(val session: Long) {
          * The text of an error for the status line: `code=bad_args msg=...` becomes `...`, in the language of the app
          * (see [CoreMessages]).
          */
-        fun message(t: Throwable): String = CoreMessages.text(t.message ?: "?", AppLanguage.current)
+        fun message(t: Throwable): String = CoreMessages.text(t.message ?: t.javaClass.simpleName, AppLanguage.current)
 
-        /** Is the error `lossy_save` (the writer would drop solid bodies)? */
+        /** Why a file did not open: the reason when the core names one that the person can act on, else [other] with its text. */
+        fun whyNotOpened(context: Context, t: Throwable, @StringRes other: Int): String =
+            CoreMessages.whyNotOpened(t.message.orEmpty(), AppLanguage.current) ?: context.getString(other, message(t))
+
+        /** Is the error `lossy_save` (the writer would drop objects)? */
         fun isLossy(t: Throwable): Boolean = (t.message ?: "").contains("code=lossy_save")
 
         /** The handle an edit must name: a block's inner handle `A/B` is edited through its INSERT `A`. */

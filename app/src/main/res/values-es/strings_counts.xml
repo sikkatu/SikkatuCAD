@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="objects_count">
+        <item quantity="one">%1$s objeto</item>
+        <item quantity="many">%1$s de objetos</item>
+        <item quantity="other">%1$s objetos</item>
+    </plurals>
+    <plurals name="layers_count">
+        <item quantity="one">%1$s capa</item>
+        <item quantity="many">%1$s de capas</item>
+        <item quantity="other">%1$s capas</item>
+    </plurals>
+</resources>

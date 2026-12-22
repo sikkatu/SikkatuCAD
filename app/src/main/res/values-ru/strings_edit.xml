@@ -84,8 +84,8 @@
     <string name="ed_done">Готово: %1$s</string>
     <string name="ifc_done_notes">Готово: %1$s. Учтите: дверь или окно сохраняют форму, а соединённые стены остаются на месте.</string>
     <string name="ifc_done_orphans">Готово: %1$s. Без стены остались двери и окна: %2$d. Удалите их отдельно, если они не нужны.</string>
-    <string name="ed_save_dxf">Сохранить как DXF</string>
-    <string name="ed_save_dwg">Сохранить как DWG</string>
+    <string name="ed_save_dxf">Сохранить DXF</string>
+    <string name="ed_save_dwg">Сохранить DWG</string>
     <string name="ed_save_failed">Не сохранено: %1$s</string>
     <string name="save_cancelled">Не сохранено: место не выбрано</string>
     <string name="ed_save_anyway">Всё равно сохранить</string>
@@ -120,8 +120,7 @@
     <string name="ifc_set_prop">Задать свойство</string>
     <string name="ifc_retype">Сменить тип</string>
     <string name="ifc_assign_storey">На другой этаж</string>
-    <string name="ifc_f_storey">GlobalId этажа</string>
-    <string name="ifc_f_type">GlobalId типа</string>
+    <string name="ifc_f_storey">Этаж</string>
     <string name="ifc_f_pset">Набор свойств</string>
     <string name="ifc_f_value">Значение</string>
     <string name="ifc_f_elev">Отметка, м</string>
@@ -145,7 +144,7 @@
     <string name="ifc_f_round">Круглая (ширина — диаметр)</string>
     <string name="ifc_f_prop">Имя свойства</string>
     <string name="ifc_save">Сохранить как IFC</string>
-    <string name="ifc_saved_ok">IFC сохранён. Сущностей %1$d, GlobalId %2$d</string>
+    <string name="ifc_saved_ok">Модель записана и проверена (записей: %1$d, GlobalId: %2$d). Выберите, куда её сохранить</string>
     <string name="ifc_select_first">Сначала нажмите на элемент</string>
 
     <!-- Groups of buttons in the side panels (T15b) -->

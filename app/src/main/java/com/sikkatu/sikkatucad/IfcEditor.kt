@@ -113,6 +113,18 @@ class IfcEditor(val session: Long) {
 
     data class Storey(val guid: String, val name: String, val z: Double)
 
+    /** The type objects of the model (`IfcWindowType` ...): what `retype` can give an element. */
+    fun types(): Result<List<TypeObject>> = request("find") { put("selector", "IfcTypeObject").put("limit", 20_000) }.map { reply ->
+        val arr = reply.optJSONArray("items") ?: JSONArray()
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            TypeObject(o.optString("guid"), o.optString("class"), if (o.isNull("name")) "" else o.optString("name"), o.optLong("id"))
+        }
+    }
+
+    /** [id] is the number of the object in the file: it tells apart types of the same name. */
+    data class TypeObject(val guid: String, val cls: String, val name: String, val id: Long)
+
     /** Make the session visible to an agent (`sessions`). */
     fun share(): Result<JSONObject> = request("share")
 
@@ -142,5 +154,24 @@ class IfcEditor(val session: Long) {
             // stage C10
             "add_element", "add_type", "add_preset", "add_run", "add_system",
         )
+
+        /** Classes of IFC2X3 that say only "a part of a pipe": the class of their type is another word (IfcPipeSegmentType). */
+        private val LOOSE = Regex("IfcFlow.*|IfcDistribution.*|IfcEnergyConversionDevice|IfcFurnishingElement")
+
+        /** Those of [all] that are made for elements of the class [cls]: IfcWallType for a wall, IfcDoorType and IfcDoorStyle for a door. */
+        fun typesFor(cls: String?, all: List<TypeObject>): List<TypeObject> {
+            if (cls == null) return all
+            val element = cls.removeSuffix("StandardCase").removeSuffix("ElementedCase")
+            val own = all.filter { it.cls.removeSuffix("Type").removeSuffix("Style") == element }
+            return if (own.isEmpty() && LOOSE.matches(cls)) all else own
+        }
+
+        /** What to call [types] in a list: by name; the class goes with it when they differ in it, the number when the names repeat. */
+        fun namesOf(types: List<TypeObject>): List<String> {
+            val mixed = types.map { it.cls }.toSet().size > 1
+            val names = types.map { if (it.name.isBlank()) it.cls else if (mixed) "${it.name} · ${it.cls}" else it.name }
+            val times = names.groupingBy { it }.eachCount()
+            return types.indices.map { i -> if (times.getValue(names[i]) > 1) "${names[i]} · #${types[i].id}" else names[i] }
+        }
     }
 }

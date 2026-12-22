@@ -23,6 +23,7 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Lápiz inteligente**: un trazo a mano alzada se convierte en línea, círculo, rectángulo o polilínea;
 - **Bloques**: insertar un bloque o crear uno con el objeto seleccionado;
 - **Empezar un dibujo nuevo**: es un archivo `.dxf` de verdad en `Drawings/` (aparece en Archivos → Recientes y se guarda solo mientras dibujas);
+  "Mis dibujos en ZIP" guarda en un solo archivo todo lo que hiciste en la app: al desinstalarla, Android borra también esos archivos;
 - **Croquis de casa para Sikkatu**: un dibujo nuevo puede ser el croquis de tu casa: el terreno, los cuartos con sus nombres,
   puertas, ventanas, la escalera, la entrada y el norte, nivel por nivel en las capas acordadas; las áreas se escriben en la
   pantalla, "Revisar croquis" dice lo que Sikkatu no podría leer y "Enviar a Sikkatu" primero lo revisa y lo pone en la carpeta del proyecto como `sketch.dxf`, o lo pasa a cualquier app con "Compartir…"; espacios de 15 tipos, entre ellos el comedor y la escalera;
@@ -33,7 +34,7 @@ Interfaz: English / Русский / 中文 / Español (México).
   exportar los textos a JSON → traducir → importar de vuelta al dibujo;
 - **Mediciones**: distancia, ángulo, área, con ajuste a extremos, puntos medios, centros, nodos, intersecciones y el
   punto más cercano (el tipo de ajuste se nombra en pantalla); un dedo apunta, una ventanita junto a él muestra los números
-  en vivo y al levantar el dedo se pone el punto; acotado automático; exportar la vista a PNG;
+  en vivo y al levantar el dedo se pone el punto; medidas totales del dibujo; exportar la vista a PNG;
 - **Texto en cualquier escritura**: el texto de dibujos y modelos se compone para cualquier escritura para la que el dispositivo
   tenga fuentes (el tailandés y las escrituras de Europa, el Cáucaso y Medio Oriente vienen integrados);
 - **El texto donde lo pone el archivo**: texto centrado y alineado a la derecha, texto de varias líneas por su punto de
@@ -41,7 +42,7 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Hojas**: «Modelo / hojas» muestra una hoja del dibujo como AutoCAD: su marco y cuadro de datos, y el modelo a través
   de cada ventana gráfica a su escala, recortado en la ventana (sin las capas congeladas en ella); en la hoja puedes medir
   en unidades de papel, elegir un objeto y mostrarlo en el modelo;
-- **Deshacer / rehacer** y **guardar** como DXF o DWG.
+- **Deshacer / rehacer** con dos botones sobre la hoja y **guardar** como DXF o DWG.
 - **Íconos y sugerencias**: cada botón tiene un ícono (sin puntos suspensivos en las etiquetas) y una sugerencia al mantenerlo presionado;
   el README completo se puede leer en la app (EN / RU / ZH / ES).
 
@@ -50,7 +51,7 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Abrir y ver en 3D** (OpenGL ES 3.0): orbitar, desplazar y hacer zoom, ajustar la vista ("Todo"), corte por altura (los muros muestran sus capas con los colores de sus materiales), tocar un elemento para ver sus propiedades; "Datos" da sus números (longitud, área, volumen, capas de un muro; área y volumen de un cuarto; la longitud de una ruta);
 - **Modelo 3D nuevo** desde cero, con niveles: es un archivo en `Drawings/` y se guarda después de cada cambio;
 - **Traducir textos**: los nombres, descripciones y propiedades de texto de los elementos van a un archivo de traducción y regresan (igual que en los dibujos), y se guarda una copia del modelo por idioma; los **Ajustes** también están en la barra de esta pantalla;
-- **Editar**: cambiar atributos y propiedades directamente en el panel de propiedades (con los conjuntos de propiedades y cantidades estándar de IFC2X3, IFC4 e IFC4X3 y sus valores permitidos), mover, girar, copiar, borrar, cambiar el tipo (por ejemplo IfcWall → IfcWallStandardCase), asignar a un nivel;
+- **Editar**: cambiar atributos y propiedades directamente en el panel de propiedades (con los conjuntos de propiedades y cantidades estándar de IFC2X3, IFC4 e IFC4X3 y sus valores permitidos), mover, girar, copiar, borrar, elegir de una lista otro tipo u otro nivel;
 - **Mover, copiar y girar con sombra**: una sombra translúcida muestra a dónde va el elemento y una tarjeta muestra los números en vivo y los acepta escritos; un dedo lleva la sombra sobre el piso o hacia arriba y abajo por su eje Z, que se dibuja en la pantalla; no se escribe nada antes de "Aplicar";
 - **Muros**: los muros se unen en sus extremos y costados con esquinas a inglete; un muro se dibuja por su línea central o por una cara y está hecho de capas de materiales en milímetros (tipos de muro listos o propios); un muro se puede dividir; los muros unidos a un muro que se mueve lo siguen; los muros de otros programas (Sikkatu, ArchiCAD …) se pueden adoptar y luego se unen y siguen como los propios;
 - **Cuartos, losas y escaleras**: cuartos encontrados a partir de los muros, con número, nombre, área, perímetro y volumen; losa, piso y plafón por cuarto; copia de un nivel; escaleras rectas, en L y en U según las normas de Tailandia o Rusia, con el vano en la losa de arriba;

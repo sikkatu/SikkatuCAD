@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SikkatuCAD</string>
-    <string name="status_idle">Esperando un dibujo o un archivo</string>
+    <string name="status_idle">Abre un dibujo o un modelo</string>
     <string name="no_file">Ningún archivo seleccionado</string>
     <string name="open_file">Abrir</string>
     <string name="empty_hint">Editor CAD y BIM</string>
@@ -13,20 +13,18 @@
     <string name="action_settings">Ajustes</string>
     <string name="language_picker">Idioma de la interfaz</string>
     <string name="reopen_last">Volver al último dibujo</string>
-    <string name="panel_layers">Control de capas</string>
-    <string name="panel_info">Información del archivo</string>
+    <string name="panel_layers">Vista y capas</string>
     <string name="panel_default">Panel</string>
     <string name="close_panel">Cerrar panel</string>
-    <string name="chip_auto_dimension">Cota</string>
     <string name="viewer_back">Atrás</string>
     <string name="open_3d">3D</string>
     <string name="viewer_loading">Construyendo el modelo 3D…</string>
     <string name="viewer_fit">Ajustar</string>
     <string name="viewer_fit_all">Todo</string>
     <string name="viewer_outliers">Hay geometría lejos del resto y queda fuera del encuadre. “Todo” lo muestra completo.</string>
-    <string name="viewer_agent_view">Vista del agente</string>
+    <string name="viewer_agent_view">Vista agente</string>
     <string name="viewer_agent_busy">Generando la vista del agente…</string>
-    <string name="viewer_fps_test">Prueba de FPS</string>
+    <string name="viewer_fps_test">Prueba FPS</string>
     <string name="viewer_fps_running">Midiendo: el modelo gira durante 5 s…</string>
     <string name="viewer_stats">%1$d elementos · %2$s triángulos</string>
     <string name="viewer_no_source">La vista 3D no tiene archivo que mostrar. Abre el archivo de nuevo.</string>

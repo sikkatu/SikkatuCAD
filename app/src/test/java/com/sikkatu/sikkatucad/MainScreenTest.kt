@@ -6,13 +6,22 @@ package com.sikkatu.sikkatucad
 import android.content.DialogInterface.BUTTON_NEGATIVE
 import android.content.DialogInterface.BUTTON_POSITIVE
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.ScrollView
+import android.widget.TextView
 import java.io.File
 import java.util.concurrent.CountDownLatch
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -24,6 +33,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 
@@ -224,6 +234,35 @@ class MainScreenTest : ScreenTest() {
 
     private fun waiting(): List<File> = File(app.noBackupFilesDir, "export").listFiles().orEmpty().toList()
 
+    /** A line and an object that only another program knows: a DXF keeps the text of such a record, a DWG cannot. */
+    private fun withAForeignObject(): File {
+        val line = "0 LINE 5 50 100 AcDbEntity 8 0 100 AcDbLine 10 0 20 0 11 100 21 50"
+        val thing = "0 SKT_THING 5 51 100 AcDbEntity 8 0 100 SktThing 10 0 20 50"
+        val whole = "0 SECTION 2 HEADER 9 \$ACADVER 1 AC1015 0 ENDSEC 0 SECTION 2 ENTITIES $line $thing 0 ENDSEC 0 EOF"
+        return File(folder.root, "foreign.dxf").apply { writeText(whole.replace(' ', '\n') + "\n") }
+    }
+
+    /** What is not in the saved file is said before the place is chosen: the original may be the file to be written over. */
+    @Test
+    fun objectsThatCannotBeWrittenAreNamedBeforeTheFileIsSaved() {
+        val screen = mainWith(withAForeignObject()).get()
+        press(screen, R.id.actionFile, R.string.ed_save_dwg)
+        assertEquals(screen.getString(R.string.save_left_out, screen.getString(R.string.ed_type_UNKNOWN) + " × 1"), question())
+        assertNull("no place is asked for yet", shadowOf(screen).peekNextStartedActivityForResult())
+        answer(BUTTON_NEGATIVE)
+        assertEquals(screen.getString(R.string.save_stopped), screen.status)
+        assertTrue("nothing waits any more", waiting().isEmpty())
+
+        press(screen, R.id.actionFile, R.string.ed_save_dwg)
+        answer(BUTTON_POSITIVE)
+        val target = newDocument("mine.dwg")
+        choose(screen, askedWhere(screen), target)
+        assertEquals("the line is there", 1, objectsIn(target))
+
+        press(screen, R.id.actionFile, R.string.ed_save_dxf)
+        choose(screen, askedWhere(screen), newDocument("mine.dxf")) // all of it is in the file: nothing is asked
+    }
+
     @Test
     fun whatAnAgentDoesWhileAPlaceIsChosenIsNotSaved() {
         val screen = mainWith(plan).get()
@@ -395,6 +434,317 @@ class MainScreenTest : ScreenTest() {
         assertEquals(listOf("Кухня"), textsIn(own))
     }
 
+    // ---- what the screen says and offers
+
+    private fun MainActivity.view(id: Int): View = findViewById(id)
+
+    private fun MainActivity.words(id: Int): String = findViewById<TextView>(id).text.toString()
+
+    /** Every text that is in sight. */
+    private fun MainActivity.allWords(): List<String> = views(this).filterIsInstance<TextView>().map { it.text.toString() }
+
+    /** How many objects the drawing has: a block or a hatch is one, however many lines the screen draws for it. */
+    private fun objectsOfTheDrawing(): Int = JSONObject(OpenDrawing.document!!.metadata.getValue("counts")).let { o -> o.keys().asSequence().sumOf { o.getInt(it) } }
+
+    @Test
+    fun anOpenedDrawingSaysWhatIsInIt() {
+        val screen = mainWith(plan).get()
+        assertEquals("Opened: ${objectsOfTheDrawing()} objects", screen.status)
+        assertEquals("${OpenDrawing.document!!.layers.size} layers · mm", screen.words(R.id.metaChip))
+        // the end of measuring is told when there was a measurement to end
+        press(screen, R.id.actionMeasure, R.string.s0184)
+        assertEquals(screen.getString(R.string.s0185), screen.status)
+        press(screen, R.string.s0184)
+        assertEquals(screen.getString(R.string.s0191), screen.status)
+    }
+
+    @Test
+    fun theWordsAreInTheLanguageOfTheApp() {
+        AppLanguageContext.save(app, "ru")
+        val screen = mainWith(copyOf("sikkatu-p01.dxf", "plan.dxf")).get()
+        val counted = screen.resources.getQuantityString(R.plurals.objects_count, objectsOfTheDrawing(), "${objectsOfTheDrawing()}")
+        assertEquals("Открыто: $counted", screen.status)
+        assertTrue(screen.words(R.id.metaChip), screen.words(R.id.metaChip).endsWith(" · мм"))
+        screen.view(R.id.actionLayers).performClick()
+        pass(200)
+        assertTrue("a layer says how many objects it has: ${screen.allWords()}", screen.allWords().contains("SKT_PLOT · 1 объект"))
+    }
+
+    /** The floor of a room was 60000000 mm². */
+    @Test
+    fun theAreaOfARoomIsInSquareMetres() {
+        val screen = mainWith(plan).get()
+        screen.edit(show = true) { it.add("RECT", "0", JSONObject("""{"p1":[0,0],"p2":[10000,6000]}""")) }
+        pass(200)
+        val words = screen.allWords()
+        assertTrue("$words", words.contains("60 m²") && words.contains("32,000 mm"))
+        assertTrue("a polyline, by layer: $words", words.contains("Polyline") && words.contains("By layer"))
+    }
+
+    @Test
+    fun undoAndRedoLieOverTheSheet() {
+        val screen = mainWith(plan).get()
+        val undo = screen.view(R.id.btnUndo)
+        val redo = screen.view(R.id.btnRedo)
+        fun panel() = screen.view(R.id.sidePanel).visibility == View.VISIBLE
+        assertTrue("both are in sight", undo.isShown && redo.isShown)
+        assertFalse("there is nothing to undo yet", undo.isEnabled || redo.isEnabled)
+
+        val before = shown
+        screen.addLine()
+        screen.view(R.id.panelClose).performClick()
+        pass(200)
+        assertTrue(undo.isEnabled && !redo.isEnabled)
+        undo.performClick()
+        until("the line is gone") { shown == before }
+        worked()
+        assertFalse("no panel comes", panel())
+        assertTrue(redo.isEnabled && !undo.isEnabled)
+        redo.performClick()
+        until("the line is back") { shown == before + 1 }
+        worked()
+        assertFalse(panel())
+
+        // they rest while a finger measures, and come back after it
+        press(screen, R.id.actionMeasure, R.string.s0184)
+        assertFalse(undo.isEnabled)
+        press(screen, R.string.s0184)
+        assertTrue(undo.isEnabled)
+    }
+
+    /** The panel shows an object: a step of the history shows its new numbers there, or closes the panel when it is gone. */
+    @Test
+    fun thePanelGoesWithTheHistory() {
+        val screen = mainWith(plan).get()
+        screen.edit(show = true) { it.add("RECT", "0", JSONObject("""{"p1":[0,0],"p2":[10000,6000]}""")) }
+        val handle = screen.privately<String>("selectedHandle")
+        screen.edit(show = true) { it.edit(handle, "scale", JSONObject().put("factor", 2)) }
+        pass(200)
+        assertTrue("240 m² in ${screen.allWords()}", screen.allWords().contains("240 m²"))
+        screen.view(R.id.btnUndo).performClick()
+        until("60 m² in ${screen.allWords()}") { screen.allWords().contains("60 m²") }
+        worked()
+        screen.view(R.id.btnUndo).performClick()
+        until("the panel of the object that is gone closes") { !screen.view(R.id.sidePanel).isShown }
+    }
+
+    /** On a phone the tabs were written letter under letter, and the third button of a file was not to be seen. */
+    @Test
+    fun aPhoneHasRoomForTheWordsOfThePanel() {
+        RuntimeEnvironment.setQualifiers("w411dp-h891dp-port-mdpi")
+        val screen = main().get()
+        screen.view(R.id.actionFile).performClick()
+        pass(200)
+        val panel = screen.view(R.id.sidePanel)
+        assertTrue("the panel is ${panel.width} dp wide", panel.width in 300..320)
+        val tabs = listOf(R.string.s0353, R.string.s0255, R.string.s0354, R.string.s0355, R.string.s0148).map { words ->
+            views(screen).filterIsInstance<TextView>().first { it.isClickable && it.text == screen.getString(words) }
+        }
+        for (tab in tabs) assertEquals("“${tab.text}” is one line", 1, tab.maxLines)
+        assertTrue("what does not fit is reached sideways", tabs[0].parent.parent is HorizontalScrollView)
+        for (id in listOf(R.id.actionFile, R.id.actionMeasure, R.id.actionSettings)) assertEquals(1, screen.findViewById<TextView>(id).maxLines)
+    }
+
+    /** On a tablet on its side the start screen was one picture: what the app is and its languages were cut off. */
+    @Test
+    fun theStartScreenLeavesRoomForItsWords() {
+        val c = main()
+        val screen = c.get()
+        val picture = screen.findViewById<ImageView>(R.id.startPicture)
+        fun room() = screen.view(R.id.viewerHost).height
+        assertTrue("the picture is at most ${picture.maxHeight} of ${room()}", picture.isShown && picture.maxHeight in 1..room() / 2)
+        assertTrue("the rest can be reached", screen.view(R.id.emptyPanel) is ScrollView)
+        assertFalse("no buttons for a drawing lie on the words", screen.view(R.id.overlayPanelScroll).isShown)
+        screen.window.setLayout(800, 420)
+        pass(100)
+        assertTrue("a low screen has the words alone: ${room()}", !picture.isShown && screen.view(R.id.languageButton).isShown)
+    }
+
+    // ---- files that do not open, and files with nothing in them
+
+    @Test
+    fun aFileThatDoesNotOpenSaysWhyInPlainSight() {
+        for (name in listOf("broken.dxf", "broken.dwg")) {
+            val broken = File(folder.root, name).apply { writeText("not a drawing at all") }
+            val reason = CadBridge.open(broken.path).exceptionOrNull()!!.message!!
+            val c = main(viewOf(broken))
+            val screen = c.get()
+            until("the message is there") { screen.view(R.id.infoScrollView).isShown }
+            pass(300)
+            assertEquals(screen.getString(R.string.s0066, name), screen.status)
+            val words = screen.allWords()
+            assertTrue("the title: $words", words.contains(screen.getString(R.string.s0067)))
+            val said = CoreMessages.whyNotOpened(reason, "en") ?: reason
+            assertTrue("“$said”, the words of the core, in $words", words.any { it.contains(said) })
+            assertFalse("no buttons on the title", screen.view(R.id.overlayPanelScroll).isShown)
+            assertFalse("no panel over it", screen.view(R.id.sidePanel).isShown)
+            c.pause().stop().destroy()
+            forget()
+        }
+    }
+
+    /** A drawing with nothing in it, in metres, as another program writes it. */
+    private fun emptyDrawing(format: String): File {
+        val file = File(folder.root, "empty.$format")
+        val session = DrawingEditor.newDrawing("m").getOrThrow()
+        DrawingEditor(session).saveAs(format, file.path, allowLoss = true).getOrThrow()
+        CadBridge.close(session)
+        return file
+    }
+
+    @Test
+    fun anEmptyDrawingOfAnotherProgramIsASheetToDrawOn() {
+        for (format in listOf("dxf", "dwg")) {
+            val c = mainWith(emptyDrawing(format))
+            val screen = c.get()
+            assertEquals(screen.getString(R.string.drawing_empty), screen.status)
+            assertTrue("the sheet is there", screen.canvas.isShown)
+            assertEquals("a sheet of the size of a house, in metres", 40.0, OpenDrawing.document!!.bounds.width, 0.0)
+            screen.addLine()
+            assertEquals(1, shown)
+            c.pause().stop().destroy()
+            forget()
+        }
+    }
+
+    /** Nothing is seen on the sheet, but the drawing has objects: the person is not told that it is empty. */
+    @Test
+    fun aDrawingThatCannotBeShownIsNotCalledEmpty() {
+        val screen = main().get()
+        val say = MainActivity::class.java.getDeclaredMethod("whatOpened", DxfDocument::class.java).apply { isAccessible = true }
+        val scan = DxfDocument("scan.dxf", emptyList(), metadata = mapOf("counts" to """{"IMAGE":3}"""))
+        assertEquals(screen.getString(R.string.drawing_not_shown, "Picture × 3"), say.invoke(screen, scan))
+    }
+
+    @Test
+    fun aPdfLeavesTheDrawingAsItIs() {
+        val c = mainWith(plan)
+        val screen = c.get()
+        screen.addLine()
+        val objects = shown
+        val pdf = File(folder.root, "note.pdf").apply { writeText("%PDF-1.4") }
+        c.newIntent(viewOf(pdf))
+        pass(50)
+        assertEquals(screen.getString(R.string.pdf_not_opened), question())
+        answer(BUTTON_POSITIVE)
+        assertNull("nothing else is asked", question())
+        theEditIsThere(objects)
+        assertTrue("no copy of it is made", library.getRecentFiles().none { it.name.endsWith(".pdf") })
+        assertFalse("and the lists do not offer it", library.isSupportedCadFile("note.pdf"))
+    }
+
+    // ---- the files of the app
+
+    private val library get() = FileLibraryStore(app)
+
+    private fun copies(of: String): List<String> = library.managedRootDirectory().walkTopDown().filter { it.isFile && it.name.startsWith(of) }.map { it.name }.sorted().toList()
+
+    /** The person opens [file] once more, after the screen was closed. */
+    private fun openAgain(file: File) {
+        forget()
+        mainWith(file).pause().stop().destroy()
+    }
+
+    @Test
+    fun theSameFileBringsNoSecondCopy() {
+        val file = plan
+        repeat(3) { openAgain(file) }
+        assertEquals(listOf("plan.dxf"), copies("plan"))
+        assertEquals(1, library.getRecentFiles().size)
+        // another drawing under the same name is another file, and each of the two is found again
+        val first = file.readBytes()
+        copyOf("sikkatu-p04.dxf", "plan.dxf")
+        repeat(2) { openAgain(file) }
+        file.writeBytes(first)
+        openAgain(file)
+        assertEquals(listOf("plan.dxf", "plan_1.dxf"), copies("plan"))
+        assertEquals("plan.dxf", library.getRecentFiles().first().name)
+    }
+
+    @Test
+    fun theSameArchiveIsNotUnpackedTwice() {
+        val zip = File(folder.root, "house.zip")
+        ZipOutputStream(zip.outputStream()).use { out ->
+            for (name in listOf("plan.dxf", "note.pdf", "roof.dxf")) {
+                out.putNextEntry(ZipEntry("drawings/$name"))
+                out.write(copyOf("sikkatu-p01.dxf", "in.dxf").readBytes())
+                out.closeEntry()
+            }
+        }
+        repeat(2) {
+            forget()
+            val c = main(viewOf(zip))
+            opened("plan.dxf")
+            worked()
+            c.pause().stop().destroy()
+        }
+        assertEquals("the two drawings, once each", listOf("plan.dxf", "roof.dxf"), copies("plan") + copies("roof"))
+        assertEquals("the PDF stays in the archive", emptyList<String>(), copies("note"))
+        assertEquals(setOf("plan.dxf", "roof.dxf"), library.getRecentFiles().map { it.name }.toSet())
+    }
+
+    @Test
+    fun whatIsMadeInTheAppGoesIntoOneArchive() {
+        val screen = main().get()
+        screen.view(R.id.actionFile).performClick()
+        pass(200)
+        assertFalse("nothing is made yet, nothing is offered", screen.allWords().contains(screen.getString(R.string.export_mine)))
+        newDrawing(screen)
+        screen.addLine()
+        press(screen, R.id.actionFile, R.string.export_mine)
+        val archive = newDocument("mine.zip")
+        choose(screen, askedWhere(screen), archive)
+        assertEquals(screen.getString(R.string.s0039), screen.status)
+        val name = OpenDrawing.fileName!!
+        ZipFile(archive).use { zip ->
+            assertEquals(listOf(name), zip.entries().toList().map { it.name })
+            val out = File(folder.root, "out.dxf")
+            zip.getInputStream(zip.getEntry(name)).use { from -> out.outputStream().use { from.copyTo(it) } }
+            assertEquals("the line is in it", 1, objectsIn(out))
+        }
+    }
+
+    /** "Delete" on a drawing that was made in the app took the only copy away without a question. */
+    @Test
+    fun aDrawingOfOnesOwnIsDeletedAfterAQuestion() {
+        val screen = main().get()
+        newDrawing(screen)
+        screen.addLine()
+        val file = File(OpenDrawing.uri!!.path!!)
+        press(screen, R.id.actionFile, R.string.s0359)
+        assertEquals(screen.getString(R.string.files_delete_ask, file.name), question())
+        answer(BUTTON_NEGATIVE)
+        assertTrue("it stays", file.isFile)
+        press(screen, R.id.actionFile, R.string.s0359)
+        answer(BUTTON_POSITIVE)
+        assertFalse("it is gone", file.exists())
+        assertEquals(screen.getString(R.string.files_deleted, file.name), screen.status)
+        assertNull("and it is not open any more", OpenDrawing.document)
+        assertFalse("there is no way back to it", screen.view(R.id.reopenFileButton).isShown)
+    }
+
+    /** The list is the only way to a drawing that was made in the app: many files opened after it do not push it out. */
+    @Test
+    fun aDrawingOfOnesOwnStaysInTheList() {
+        newDrawing(main().get())
+        val own = OpenDrawing.uri!!
+        repeat(60) { library.addRecentFile(Uri.parse("content://files/$it"), "$it.dxf") }
+        assertTrue("it is still there", library.getRecentFiles().any { it.uri == own.toString() })
+        assertEquals("the list has its length", 49, library.getRecentFiles().size)
+        library.clearRecentFiles()
+        assertEquals(listOf(own.toString()), library.getRecentFiles().map { it.uri })
+    }
+
+    /** A file of someone else is only taken off the short list: the button does not say "Delete". */
+    @Test
+    fun aButtonSaysWhatItDoes() {
+        val screen = mainWith(plan).get()
+        press(screen, R.id.actionFile, R.string.files_remove)
+        assertEquals(screen.getString(R.string.s0102), screen.status)
+        assertNull(question())
+        assertEquals("the copy is still there", listOf("plan.dxf"), copies("plan"))
+    }
+
     // ---- layers
 
     @Test
@@ -411,7 +761,7 @@ class MainScreenTest : ScreenTest() {
 
         screen.findViewById<View>(R.id.actionLayers).performClick()
         pass(200)
-        views(screen).filterIsInstance<CheckBox>().single { it.text.startsWith("$hidden  ·") }.performClick()
+        views(screen).filterIsInstance<CheckBox>().single { it.text.startsWith("$hidden · ") }.performClick()
         assertEquals(setOf(hidden, off), hiddenOn(screen.canvas))
 
         val before = shown
@@ -446,6 +796,64 @@ class MainScreenTest : ScreenTest() {
         touch(MotionEvent.ACTION_DOWN, x, y)
         touch(MotionEvent.ACTION_MOVE, x + dx, y + dy)
         touch(MotionEvent.ACTION_CANCEL, x + dx, y + dy)
+    }
+
+    /** Two fingers go from [from] to [to] pixels apart, the middle between them at the middle of the canvas. */
+    private fun pinch(canvas: DxfCanvasView, from: Float, to: Float) {
+        val down = SystemClock.uptimeMillis()
+        fun fingers(action: Int, count: Int, apart: Float) {
+            pass(10)
+            val at = Array(count) { i ->
+                MotionEvent.PointerCoords().apply {
+                    x = canvas.width / 2f + if (i == 0) -apart / 2 else apart / 2
+                    y = canvas.height / 2f
+                    pressure = 1f
+                    size = 1f
+                }
+            }
+            val who = Array(count) { i ->
+                MotionEvent.PointerProperties().apply {
+                    id = i
+                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                }
+            }
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, count, who, at, 0, 0, 1f, 1f, 0, 0, 0, 0)
+            canvas.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        fingers(MotionEvent.ACTION_DOWN, 1, from)
+        fingers(MotionEvent.ACTION_POINTER_DOWN or second, 2, from)
+        for (i in 1..30) fingers(MotionEvent.ACTION_MOVE, 2, from + (to - from) * i / 30)
+        fingers(MotionEvent.ACTION_POINTER_UP or second, 2, to)
+        fingers(MotionEvent.ACTION_UP, 1, to)
+        pass(400)
+    }
+
+    /** What nobody can do on the tablet by commands: two fingers make the sheet larger, one carries it to its edges. */
+    @Test
+    fun twoFingersMakeTheSheetLargerAndOneCarriesIt() {
+        val c = mainWith(plan)
+        for (upright in listOf(false, true)) {
+            if (upright) turn(c)
+            val canvas = c.get().canvas
+            val sheet = OpenDrawing.document!!.bounds
+            canvas.resetToBounds()
+            val whole = minOf(canvas.width / sheet.width, canvas.height / sheet.height)
+            repeat(2) { pinch(canvas, 200f, 640f) }
+            val large = canvas.sheetView().place!!
+            assertTrue("larger: ${large.pxPerUnit / whole} times", large.pxPerUnit > 3 * whole)
+            drag(canvas, 0f, 250f)
+            assertTrue("the top of the sheet comes to the middle", canvas.sheetView().place!!.y >= sheet.maxY)
+            drag(canvas, 0f, -250f)
+            assertTrue("and the bottom", canvas.sheetView().place!!.y <= sheet.minY)
+            repeat(3) { pinch(canvas, 640f, 200f) }
+            val small = canvas.sheetView().place!!
+            assertTrue("small again: ${small.pxPerUnit / whole} times", small.pxPerUnit < 2 * whole)
+            val top = canvas.height / 2 + (small.y - sheet.maxY) * small.pxPerUnit
+            val bottom = canvas.height / 2 + (small.y - sheet.minY) * small.pxPerUnit
+            assertTrue("the sheet is still in sight: $top to $bottom of ${canvas.height}", top < canvas.height && bottom > 0)
+        }
     }
 
     @Test

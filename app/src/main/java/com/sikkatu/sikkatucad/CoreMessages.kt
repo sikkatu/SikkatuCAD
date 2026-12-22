@@ -101,6 +101,10 @@ object CoreMessages {
     )
 
     val RULES: List<Rule> = OPENING + listOf(
+        Rule("the file would lose objects ({gone}); nothing was written. Pass \"allow_loss\": true to write it anyway",
+            "Файл не записан: в нём стало бы меньше объектов ({1})",
+            "文件未写入：其中的对象会减少（{1}）",
+            "No se escribió el archivo: tendría menos objetos ({1})"),
         // C16: the findings of model_check
         Rule("two walls cross each other in their middles",
             "Две стены пересекаются серединами",

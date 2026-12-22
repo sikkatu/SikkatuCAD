@@ -93,6 +93,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private var selectedLocked = false
     /** The IFC class of the selected element (from `get`): the panel offers a tee only on a segment of a run. */
     private var selectedClass: String? = null
+    /** GlobalIds of the type and of the storey that the picked element has; null: it has none, or they are not read yet. */
+    private var selectedType: String? = null
+    private var selectedStorey: String? = null
     /** Where the selected element stands (from `get`): the origin of its placement in the world, metres; and its turn. */
     private var selectedOrigin: DoubleArray? = null
     private var selectedAngle: Double? = null
@@ -366,7 +369,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun onLoaded(result: Result<Viewer3dLoader.Loaded>) {
         binding.loadingPanel.visibility = View.GONE
         val l = result.getOrElse {
-            fail(getString(R.string.viewer_load_failed, it.message ?: it.javaClass.simpleName))
+            fail(DrawingEditor.whyNotOpened(this, it, R.string.viewer_load_failed))
             return
         }
         loaded = l
@@ -472,8 +475,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             sectionEnabled = true
             val zWorld = sectionLoWorld + (sectionHiWorld - sectionLoWorld) * progress / max
             sectionZRel = (zWorld - l.mesh.centre[2]).toFloat()
-            val unit = if (l.kind == "ifc") " m" else ""
-            binding.sectionLabel.text = getString(R.string.section_height, String.format(Locale.ROOT, "%.2f", zWorld) + unit)
+            val height = AppLanguage.formatNumber(zWorld, 2)
+            binding.sectionLabel.text = getString(R.string.section_height, if (l.kind == "ifc") "$height ${getString(R.string.scale_unit_m)}" else height)
         }
         binding.glView.setSection(sectionEnabled, sectionZRel)
     }
@@ -495,6 +498,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         selectedId = id
         selectedLocked = false
         selectedClass = null
+        selectedType = null
+        selectedStorey = null
         selectedOrigin = null
         selectedAngle = null
         binding.glView.setSelected(id)
@@ -514,6 +519,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 reply.onSuccess {
                     selectedLocked = PropertyText.isLocked(it)
                     selectedClass = if (it.isNull("class")) null else it.optString("class").ifEmpty { null }
+                    selectedType = it.optJSONObject("type")?.optString("guid")
+                    selectedStorey = it.optJSONObject("storey")?.optString("guid")
                     it.optJSONObject("placement")?.let { pl ->
                         val o = pl.optJSONArray("origin")
                         if (o != null && o.length() == 3) selectedOrigin = DoubleArray(3) { k -> o.optDouble(k) }.takeIf { v -> v.all { x -> x.isFinite() } }
@@ -531,6 +538,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         selectedId = 0
         selectedLocked = false
         selectedClass = null
+        selectedType = null
+        selectedStorey = null
         selectedOrigin = null
         selectedAngle = null
         propertySeq++
@@ -1567,7 +1576,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun floorZ(): Double = storeys.getOrNull(storeyIndex)?.z ?: 0.0
 
     private fun storeyText(st: IfcEditor.Storey): String =
-        "${st.name} (${String.format(Locale.ROOT, "%.2f", st.z)} m)"
+        "${st.name.ifBlank { st.guid }} (${AppLanguage.formatNumber(st.z, 2)} ${getString(R.string.scale_unit_m)})"
 
     private fun renderPalettePanel() {
         val sc = binding.sideContent
@@ -1601,15 +1610,27 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private fun askStoreyChoice() {
         if (storeys.isEmpty()) return
+        chooseOne(R.string.ifc_f_storey, storeys.map { storeyText(it) }, storeyIndex) { which ->
+            storeyIndex = which
+            renderPalettePanel()
+        }
+    }
+
+    /** One of a few things by their names, the one that holds now with its mark ([now]; -1: none of them). */
+    private fun chooseOne(@StringRes title: Int, names: List<String>, now: Int, then: (Int) -> Unit) {
         AlertDialog.Builder(this)
-            .setTitle(R.string.ifc_assign_storey)
-            .setAdapter(CadUi.dialogItems(this, storeys.map { storeyText(it) })) { _, which ->
-                storeyIndex = which
-                renderPalettePanel()
+            .setTitle(title)
+            .setSingleChoiceItems(CadUi.dialogChoices(this, names), now) { dialog, which ->
+                dialog.dismiss()
+                if (which != now) then(which)
             }
             .setNegativeButton(R.string.s0134, null)
             .show()
     }
+
+    /** A choice of the form [key]: what the core takes ([values]) and the words a person reads for it, the first one chosen. */
+    private fun choice(key: String, @StringRes label: Int, values: List<Pair<String, Int>>, initial: String = values[0].first) =
+        FormField(key, getString(label), FormField.Kind.CHOICE, initial, values.map { it.first }, values.map { getString(it.second) })
 
     /** The form of a ready element; then a tap places it, taps draw its route, or the form's points make it. */
     private fun askPaletteItem(item: PaletteItem) {
@@ -2377,7 +2398,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (rows.isEmpty()) {
             b.setMessage(R.string.ifc_systems_none)
         } else {
-            val labels = rows.map { getString(R.string.ifc_system_row, it.optString("name"), it.optString("predefined_type"), it.optInt("elements")) }
+            val labels = rows.map { getString(R.string.ifc_system_row, it.optString("name"), systemType(it.optString("predefined_type")), it.optInt("elements")) }
             b.setAdapter(CadUi.dialogItems(this, labels)) { _, which ->
                 val sys = rows[which]
                 if (guid != null) {
@@ -2400,11 +2421,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         b.show()
     }
 
+    /** The kind of a system in words; one that is not in the list of a house stays as the file spells it. */
+    private fun systemType(code: String): String = SYSTEM_TYPES.firstOrNull { it.first == code }?.let { getString(it.second) } ?: code
+
     private fun askNewSystem() = askIfc(
         getString(R.string.ifc_new_system),
         listOf(
             txt("name", R.string.ed_f_name, "VRF-1"),
-            FormField("predefined_type", getString(R.string.ifc_f_system_type), FormField.Kind.CHOICE, "REFRIGERATION", SYSTEM_TYPES),
+            choice("predefined_type", R.string.ifc_f_system_type, SYSTEM_TYPES),
             txt("long_name", R.string.ifc_f_long_name, ""),
         ),
         getString(R.string.ed_add)
@@ -3209,7 +3233,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private fun askStorey() = askIfc(
         getString(R.string.ifc_add_storey),
-        listOf(txt("name", R.string.ed_f_name, "Level"), num("elevation", R.string.ifc_f_elev, "3")),
+        listOf(txt("name", R.string.ed_f_name, getString(R.string.ifc_storey_n, storeys.size + 1)), num("elevation", R.string.ifc_f_elev, "3")),
         getString(R.string.ed_add)
     ) { p -> runEdit(getString(R.string.ifc_add_storey)) { it.edit(null, "add_storey", p) } }
 
@@ -3321,16 +3345,16 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     /** C14.4: rooms from the walls of a storey; rooms of another program are taken over only when the person says so. */
     private fun askSpaces() {
-        val names = storeys.map { it.name.ifEmpty { it.guid } }
-        if (names.isEmpty()) {
+        val guids = storeys.map { it.guid }
+        if (guids.isEmpty()) {
             makeSpaces(null, false)
             return
         }
         askIfc(
             getString(R.string.ifc_spaces),
-            listOf(FormField("storey", getString(R.string.ifc_f_storeys), FormField.Kind.CHOICE, names[0], names)),
+            listOf(FormField("storey", getString(R.string.ifc_f_storey), FormField.Kind.CHOICE, guids[0], guids, storeys.map { storeyText(it) })),
             getString(R.string.ed_add)
-        ) { p -> makeSpaces(storeys.getOrNull(names.indexOf(p.optString("storey")))?.guid, false) }
+        ) { p -> makeSpaces(p.optString("storey"), false) }
     }
 
     private fun makeSpaces(storey: String?, adopt: Boolean) {
@@ -3374,26 +3398,24 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** C14.7: the storey that new elements go on, copied above (or under) with its elements and rooms. */
     private fun askDuplicateStorey() {
         val st = storeyGuid() ?: return
-        val systems = listOf("same", "new")
         askIfc(
             getString(R.string.ifc_duplicate_storey),
             listOf(
                 FormField("above", getString(R.string.ifc_f_above), FormField.Kind.FLAG, "true"),
                 FormField("shift_above", getString(R.string.ifc_f_shift_above), FormField.Kind.FLAG, "true"),
-                FormField("systems", getString(R.string.ifc_f_systems_copy), FormField.Kind.CHOICE, systems[0], systems),
+                choice("systems", R.string.ifc_f_systems_copy, listOf("same" to R.string.list_systems_same, "new" to R.string.list_systems_new)),
             ),
             getString(R.string.ed_apply)
         ) { p -> runEdit(getString(R.string.ifc_duplicate_storey)) { it.edit(st, "duplicate_storey", p) } }
     }
 
     private fun askRoomSlab(space: String) {
-        val outlines = listOf("inner", "axes", "outer")
-        val at = listOf("floor", "ceiling")
+        val outlines = listOf("inner" to R.string.list_outline_inner, "axes" to R.string.list_outline_axes, "outer" to R.string.list_outline_outer)
         askIfc(
             getString(R.string.ifc_room_slab),
             listOf(
-                FormField("outline", getString(R.string.ifc_f_outline_pick), FormField.Kind.CHOICE, outlines[2], outlines),
-                FormField("at", getString(R.string.ifc_f_slab_at), FormField.Kind.CHOICE, at[0], at),
+                choice("outline", R.string.ifc_f_outline_pick, outlines, "outer"),
+                choice("at", R.string.ifc_f_slab_at, listOf("floor" to R.string.list_at_floor, "ceiling" to R.string.list_at_ceiling)),
                 num("thickness", R.string.ifc_f_thickness, "0.2"),
             ),
             getString(R.string.ed_apply)
@@ -3401,10 +3423,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     private fun askRoomCovering(space: String) {
-        val kinds = listOf("FLOORING", "CEILING")
         askIfc(
             getString(R.string.ifc_room_covering),
-            listOf(FormField("kind", getString(R.string.ifc_f_covering_kind), FormField.Kind.CHOICE, kinds[0], kinds)),
+            listOf(choice("kind", R.string.ifc_f_covering_kind, listOf("FLOORING" to R.string.list_flooring, "CEILING" to R.string.list_ceiling))),
             getString(R.string.ed_apply)
         ) { p -> runEdit(getString(R.string.ifc_room_covering)) { it.edit(null, "add_covering", p.put("space", space)) } }
     }
@@ -3426,9 +3447,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     }
                     val lines = ArrayList<String>()
                     lines += getString(R.string.ifc_stair_numbers, r.optInt("risers"), r.optInt("treads"),
-                        LivePanel.format(r.optJSONArray("riser_heights")?.optDouble(0) ?: 0.0, 3), LivePanel.format(r.optDouble("going"), 3),
-                        LivePanel.format(r.optDouble("width"), 2))
-                    r.optJSONObject("headroom")?.let { lines += getString(R.string.ifc_stair_headroom, LivePanel.format(it.optDouble("least"), 2)) }
+                        DrawingUnits.number(r.optJSONArray("riser_heights")?.optDouble(0) ?: 0.0, 3), DrawingUnits.number(r.optDouble("going"), 3),
+                        DrawingUnits.number(r.optDouble("width"), 2))
+                    r.optJSONObject("headroom")?.let { lines += getString(R.string.ifc_stair_headroom, DrawingUnits.number(it.optDouble("least"), 2)) }
                     val arr = r.optJSONObject("arrival")
                     if (arr != null && arr.optBoolean("storey_above")) {
                         lines += getString(if (arr.optBoolean("free") && arr.optBoolean("slab_opening")) R.string.ifc_stair_arrival_ok else R.string.ifc_stair_arrival_bad)
@@ -3438,10 +3459,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     } else {
                         val bad = r.optJSONArray("not_met") ?: JSONArray()
                         if (bad.length() == 0) lines += getString(R.string.ifc_stair_norms_met)
-                        for (i in 0 until bad.length()) {
-                            val b = bad.getJSONObject(i)
-                            lines += "\u26A0 ${b.optString("target")}: ${b.opt("value")} / ${b.opt("limit")}"
-                        }
+                        for (i in 0 until bad.length()) lines += "\u26A0 " + normText(bad.getJSONObject(i))
                     }
                     AlertDialog.Builder(this)
                         .setTitle(R.string.ifc_stair_measure)
@@ -3453,17 +3471,32 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
     }
 
+    /** What a norm asks and what the stair has (`{target, value, limit}` of `stair_measure`), in words. */
+    private fun normText(b: JSONObject): String {
+        val value = b.optDouble("value")
+        val limit = b.optDouble("limit")
+        val label = when (b.optString("target")) {
+            "max_riser" -> R.string.stair_max_riser
+            "min_going" -> R.string.stair_min_going
+            "min_width" -> R.string.stair_min_width
+            "max_flight_rise" -> R.string.stair_max_flight_rise
+            "min_headroom" -> R.string.stair_min_headroom
+            // the core has the slope as rise over run, a person reads it as 1:1.25
+            "max_slope" -> return getString(R.string.stair_max_slope, "1:" + DrawingUnits.number(1.0 / value, 2), "1:" + DrawingUnits.number(1.0 / limit, 2))
+            else -> return "${b.optString("target")}: ${b.opt("value")} / ${b.opt("limit")}"
+        }
+        return getString(label, DrawingUnits.number(value, 3), DrawingUnits.number(limit, 3))
+    }
+
     /** C15.4: equal risers for the storey and the norms of a country, a layout; a stair that does not fit says why. */
     private fun askStairFit(guid: String) {
-        val layouts = listOf("straight", "l", "u")
-        val turns = listOf("left", "right")
-        val norms = listOf("th", "ru")
+        val layouts = listOf("straight" to R.string.list_stair_straight, "l" to R.string.list_stair_l, "u" to R.string.list_stair_u)
         askIfc(
             getString(R.string.ifc_stair_fit),
             listOf(
-                FormField("norms", getString(R.string.ifc_f_norms), FormField.Kind.CHOICE, norms[0], norms),
-                FormField("layout", getString(R.string.ifc_f_layout), FormField.Kind.CHOICE, layouts[0], layouts),
-                FormField("turn", getString(R.string.ifc_f_turn), FormField.Kind.CHOICE, turns[0], turns),
+                choice("norms", R.string.ifc_f_norms, listOf("th" to R.string.list_norms_th, "ru" to R.string.list_norms_ru)),
+                choice("layout", R.string.ifc_f_layout, layouts),
+                choice("turn", R.string.ifc_f_turn, listOf("left" to R.string.list_turn_left, "right" to R.string.list_turn_right)),
                 num("width", R.string.ifc_f_width, "1.0"),
                 FormField("max_length", getString(R.string.ifc_f_max_length), FormField.Kind.TEXT, ""),
             ),
@@ -3699,11 +3732,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         listOf(
             txt("pset", R.string.ifc_f_pset, pset),
             txt("name", R.string.ifc_f_prop, ""),
-            FormField("type", getString(R.string.ifc_f_value_type), FormField.Kind.CHOICE, NEW_PROP_TYPES[0], NEW_PROP_TYPES),
+            FormField(
+                "type", getString(R.string.ifc_f_value_type), FormField.Kind.CHOICE, NEW_PROP_TYPES[0].first,
+                NEW_PROP_TYPES.map { it.first }, NEW_PROP_TYPES.map { (type, word) -> "${getString(word)} ($type)" },
+            ),
             txt("value", R.string.ifc_f_value, ""),
         )
     ) { p ->
-        val type = p.optString("type", NEW_PROP_TYPES[0]).uppercase(Locale.ROOT)
+        val type = p.optString("type", NEW_PROP_TYPES[0].first).uppercase(Locale.ROOT)
         val input = PropertyText.inputOf(type) ?: PropertyText.Input.TEXT
         val value = PropertyText.valueOf(input, p.optString("value"))
         when {
@@ -3790,15 +3826,43 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
     }
 
-    private fun askRetype(guid: String) = askIfc(
-        getString(R.string.ifc_retype),
-        listOf(txt("type_guid", R.string.ifc_f_type, ""))
-    ) { p -> runEdit(getString(R.string.ifc_retype)) { it.edit(guid, "retype", p) } }
+    /** Another type for the element: one of those that the model has for its class, by their names. */
+    private fun askRetype(guid: String) {
+        val cls = selectedClass
+        val now = selectedType
+        listed({ it.types() }) { all ->
+            val types = IfcEditor.typesFor(cls, all)
+            val at = types.indexOfFirst { it.guid == now }
+            if (types.size <= (if (at < 0) 0 else 1)) showBanner(getString(R.string.ifc_no_other_type))
+            else chooseOne(R.string.ifc_retype, IfcEditor.namesOf(types), at) { i ->
+                runEdit(getString(R.string.ifc_retype)) { it.edit(guid, "retype", JSONObject().put("type_guid", types[i].guid)) }
+            }
+        }
+    }
 
-    private fun askStoreyOf(guid: String) = askIfc(
-        getString(R.string.ifc_assign_storey),
-        listOf(txt("storey_guid", R.string.ifc_f_storey, ""))
-    ) { p -> runEdit(getString(R.string.ifc_assign_storey)) { it.edit(guid, "assign_storey", p) } }
+    /** Another storey for the element, from the list of the storeys of the model. */
+    private fun askStoreyOf(guid: String) {
+        val now = selectedStorey
+        listed({ it.storeys() }) { all ->
+            val at = all.indexOfFirst { it.guid == now }
+            if (all.size <= (if (at < 0) 0 else 1)) showBanner(getString(R.string.ifc_no_other_storey))
+            else chooseOne(R.string.ifc_assign_storey, all.map { storeyText(it) }, at) { i ->
+                runEdit(getString(R.string.ifc_assign_storey)) { it.edit(guid, "assign_storey", JSONObject().put("storey_guid", all[i].guid)) }
+            }
+        }
+    }
+
+    /** Asks the model for a list ([read], on the worker) and goes on with it on the screen. */
+    private fun <T> listed(read: (IfcEditor) -> Result<List<T>>, then: (List<T>) -> Unit) {
+        val ed = ifcEditor ?: return
+        worker.execute {
+            val got = read(ed)
+            runOnUiThread {
+                if (isDestroyed || ifcEditor !== ed) return@runOnUiThread
+                got.onSuccess(then).onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
 
     /** Write the model from the session to a file of the app (the library reads it back and compares), then the user chooses where it goes. */
     private fun saveIfc(ed: IfcEditor) {
@@ -4032,8 +4096,16 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
         /** The types a new property may have (the first is the default); the value is typed in as text and converted. */
         private val NEW_PROP_TYPES = listOf(
-            "IfcLabel", "IfcText", "IfcIdentifier", "IfcReal", "IfcInteger", "IfcBoolean",
-            "IfcLengthMeasure", "IfcAreaMeasure", "IfcVolumeMeasure", "IfcMassMeasure",
+            "IfcLabel" to R.string.value_label,
+            "IfcText" to R.string.value_text,
+            "IfcIdentifier" to R.string.value_identifier,
+            "IfcReal" to R.string.value_real,
+            "IfcInteger" to R.string.value_integer,
+            "IfcBoolean" to R.string.value_boolean,
+            "IfcLengthMeasure" to R.string.q_length,
+            "IfcAreaMeasure" to R.string.q_area,
+            "IfcVolumeMeasure" to R.string.q_volume,
+            "IfcMassMeasure" to R.string.value_mass,
         )
 
         /** The classes of a straight piece of a run, which `split_run` cuts for a tee. */
@@ -4043,8 +4115,21 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
         /** The kinds of system a new one may be (`IfcDistributionSystemEnum`), the usual ones of a house first. */
         private val SYSTEM_TYPES = listOf(
-            "REFRIGERATION", "DOMESTICCOLDWATER", "DOMESTICHOTWATER", "SEWAGE", "DRAINAGE", "VENTILATION", "EXHAUST",
-            "AIRCONDITIONING", "HEATING", "ELECTRICAL", "LIGHTING", "FIREPROTECTION", "GAS", "RAINWATER", "DATA",
+            "REFRIGERATION" to R.string.sys_refrigeration,
+            "DOMESTICCOLDWATER" to R.string.sys_cold_water,
+            "DOMESTICHOTWATER" to R.string.sys_hot_water,
+            "SEWAGE" to R.string.sys_sewage,
+            "DRAINAGE" to R.string.sys_drainage,
+            "VENTILATION" to R.string.sys_ventilation,
+            "EXHAUST" to R.string.sys_exhaust,
+            "AIRCONDITIONING" to R.string.sys_air_conditioning,
+            "HEATING" to R.string.sys_heating,
+            "ELECTRICAL" to R.string.sys_electrical,
+            "LIGHTING" to R.string.sys_lighting,
+            "FIREPROTECTION" to R.string.sys_fire_protection,
+            "GAS" to R.string.sys_gas,
+            "RAINWATER" to R.string.sys_rainwater,
+            "DATA" to R.string.sys_data,
         )
 
         const val EXTRA_TITLE = "com.sikkatu.sikkatucad.viewer3d.TITLE"

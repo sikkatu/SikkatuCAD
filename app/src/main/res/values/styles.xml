@@ -11,6 +11,12 @@
         <item name="android:paddingTop">4dp</item>
         <item name="android:paddingBottom">4dp</item>
         <item name="android:textSize">11sp</item>
+        <!-- one line: a word that is too long for its button on a phone gets smaller letters, it is not cut -->
+        <item name="android:maxLines">1</item>
+        <item name="autoSizeTextType">uniform</item>
+        <item name="autoSizeMinTextSize">7sp</item>
+        <item name="autoSizeMaxTextSize">11sp</item>
+        <item name="autoSizeStepGranularity">0.5sp</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:fontFamily">sans</item>
         <item name="cornerRadius">16dp</item>

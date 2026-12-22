@@ -40,9 +40,15 @@ object HouseSketch {
      */
     val SHEET = RectBounds(0.0, 0.0, 40_000.0, 28_000.0)
 
-    /** The sheet an empty drawing of ours opens on: [SHEET] for a sketch, 1000 × 700 of its units for another one. */
-    fun emptySheet(layers: Collection<String>): RectBounds =
-        if (isSketch(layers)) SHEET else RectBounds(0.0, 0.0, 1000.0, 700.0)
+    /**
+     * The sheet an empty drawing opens on: [SHEET] for a sketch; for another one 1000 × 700 of its units, or 40 × 28 when
+     * these are large (metres, feet), so that a house has the size of a house on it.
+     */
+    fun emptySheet(layers: Collection<String>, units: String? = null): RectBounds = when {
+        isSketch(layers) -> SHEET
+        (ScaleBar.mmPerUnit(units) ?: 1.0) >= 100.0 -> RectBounds(0.0, 0.0, 40.0, 28.0)
+        else -> RectBounds(0.0, 0.0, 1000.0, 700.0)
+    }
 
     /** The kinds of rooms, in the order of the list the person picks from (`kind:` of the label, as the core knows them). */
     val KINDS = listOf(

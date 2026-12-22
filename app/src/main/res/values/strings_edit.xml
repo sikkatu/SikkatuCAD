@@ -84,8 +84,8 @@
     <string name="ed_done">Done: %1$s</string>
     <string name="ifc_done_notes">Done: %1$s. Note: a door or window keeps its shape, and joined walls stay where they were.</string>
     <string name="ifc_done_orphans">Done: %1$s. %2$d doors or windows of the wall are left without a wall: delete them too if you do not need them.</string>
-    <string name="ed_save_dxf">Save as DXF</string>
-    <string name="ed_save_dwg">Save as DWG</string>
+    <string name="ed_save_dxf">Save DXF</string>
+    <string name="ed_save_dwg">Save DWG</string>
     <string name="ed_save_failed">Not saved: %1$s</string>
     <string name="save_cancelled">Not saved: no place was chosen</string>
     <string name="ed_save_anyway">Save anyway</string>
@@ -120,8 +120,7 @@
     <string name="ifc_set_prop">Set property</string>
     <string name="ifc_retype">Change type</string>
     <string name="ifc_assign_storey">Move to storey</string>
-    <string name="ifc_f_storey">Storey GlobalId</string>
-    <string name="ifc_f_type">Type GlobalId</string>
+    <string name="ifc_f_storey">Storey</string>
     <string name="ifc_f_pset">Property set</string>
     <string name="ifc_f_value">Value</string>
     <string name="ifc_f_elev">Elevation, m</string>
@@ -145,7 +144,7 @@
     <string name="ifc_f_round">Round (the width is the diameter)</string>
     <string name="ifc_f_prop">Property name</string>
     <string name="ifc_save">Save as IFC</string>
-    <string name="ifc_saved_ok">IFC saved. Entities %1$d, GlobalIds %2$d</string>
+    <string name="ifc_saved_ok">The model is written and checked (records: %1$d, GlobalIds: %2$d). Choose where to save it</string>
     <string name="ifc_select_first">Tap an element first</string>
 
     <!-- Groups of buttons in the side panels (T15b) -->

@@ -23,6 +23,7 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Smart pen**: a freehand stroke turns into a line, circle, rectangle or polyline;
 - **Blocks**: insert a block, or make one from the selected object;
 - **Start a new drawing** — it is a real `.dxf` file in `Drawings/` (shows up in Files → Recent, auto-saved as you draw);
+  "My drawings as ZIP" saves everything you made in the app as one archive: Android deletes these files together with the app;
 - **House sketch for Sikkatu**: a new drawing can be a sketch of your house: the plot, rooms with their names, doors,
   windows, the stair, the entrance and north, storey by storey on the agreed layers; the areas are written on the screen,
   "Check sketch" says what Sikkatu would not read, and "Send to Sikkatu" checks it first and puts it into the project folder as `sketch.dxf`, or hands it to any app with "Share…"; rooms of 15 kinds, the dining room and the stair among them;
@@ -33,7 +34,7 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
   export texts to JSON → translate → import back into the drawing;
 - **Measurements**: distance, angle, area, with snapping to end points, midpoints, centres, nodes, intersections and the
   nearest point (the kind is named on the screen); a finger aims, a small window beside it shows the numbers live,
-  lifting the finger puts the point down; auto-dimensioning; PNG view export;
+  lifting the finger puts the point down; the overall size of the drawing; PNG view export;
 - **Text in any script**: the text of drawings and models is shaped for every script the device has fonts for (Thai
   and the scripts of Europe, the Caucasus and the Middle East are built in);
 - **Text where the file puts it**: centred and right-aligned text, multiline text by its attachment point and its
@@ -41,7 +42,7 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Paper sheets**: "Model / sheets" shows a layout of the drawing as AutoCAD does: its frame and title block, and the
   model through each viewport at its scale, cut at the viewport (layers frozen there are left out); measure on the
   sheet in paper units, pick an object and show it in the model;
-- **Undo / redo** and **save** as DXF or DWG.
+- **Undo / redo** with two buttons over the sheet, and **save** as DXF or DWG.
 - **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
   the full README is readable in the app (EN / RU / ZH / ES).
 
@@ -50,7 +51,7 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Open and view in 3D** (OpenGL ES 3.0): orbit, pan and zoom, fit view ("All"), section by height (walls show their layers in the colours of their materials), tap an element to see its properties; "Details" gives its numbers (length, area, volume, layers of a wall; area and volume of a room; the length of a run);
 - **New 3D model** from scratch, with storeys: it is a file in `Drawings/` and is saved after every change;
 - **Translate texts**: the names, descriptions and text properties of the elements go to a translation file and back (the same flow as for drawings), and a copy of the model is saved per language; **Settings** are in the bar of this screen too;
-- **Edit**: change attributes and properties right in the property panel (with the standard property sets and quantities of IFC2X3, IFC4 and IFC4X3 and their allowed values), move, rotate, copy, delete, change the type (for example IfcWall → IfcWallStandardCase), assign to a storey;
+- **Edit**: change attributes and properties right in the property panel (with the standard property sets and quantities of IFC2X3, IFC4 and IFC4X3 and their allowed values), move, rotate, copy, delete, choose another type or another storey from a list;
 - **Move, copy and turn with a ghost**: a translucent ghost shows where the element goes, and a card shows the numbers live and takes them typed; one finger carries the ghost along the floor or up and down its Z axis, which is drawn on the screen; nothing is written before "Apply";
 - **Walls**: walls join at their ends and sides with mitred corners; a wall is drawn on its middle line or on a face and is made of layers of materials in millimetres (ready wall types or your own); a wall can be split; walls joined to a moved wall follow it; walls of other programs (Sikkatu, ArchiCAD ...) can be taken over and then join and follow as your own;
 - **Rooms, slabs and stairs**: rooms found from the walls, with number, name, area, perimeter and volume; slab, floor and ceiling by a room; copy of a storey; straight, L and U stairs by the norms of Thailand or Russia, with the opening in the slab above;
