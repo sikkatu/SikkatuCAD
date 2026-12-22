@@ -27,9 +27,11 @@
     <string name="q_area_gross">Side area</string>
     <string name="q_area_net">Side area without openings</string>
     <string name="q_area">Area</string>
+    <string name="q_area_plan">Area in plan</string>
     <string name="q_perimeter">Perimeter</string>
     <string name="q_volume">Volume</string>
     <string name="q_openings">Openings</string>
+    <string name="q_not_cut">The openings are not taken off: this body cannot be cut</string>
     <string name="q_layers">Layers</string>
     <string name="q_diameter">Size</string>
     <string name="q_systems">Systems</string>

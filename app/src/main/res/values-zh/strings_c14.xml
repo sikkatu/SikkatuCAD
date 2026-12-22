@@ -27,9 +27,11 @@
     <string name="q_area_gross">单侧面积</string>
     <string name="q_area_net">扣除洞口后的单侧面积</string>
     <string name="q_area">面积</string>
+    <string name="q_area_plan">水平投影面积</string>
     <string name="q_perimeter">周长</string>
     <string name="q_volume">体积</string>
     <string name="q_openings">洞口数</string>
+    <string name="q_not_cut">未扣除洞口：此实体无法切割</string>
     <string name="q_layers">构造层</string>
     <string name="q_diameter">尺寸</string>
     <string name="q_systems">系统</string>

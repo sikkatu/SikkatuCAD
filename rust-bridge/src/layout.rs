@@ -8,7 +8,6 @@
 //!
 //! A layout is read-only: the scene keeps the handles of the model entities, so a pick on the sheet leads to the
 //! entity in the model; `paper_handles` names the entities of the sheet itself.
-use std::collections::HashSet;
 
 use acadrust::entities::{EntityType, Viewport};
 use acadrust::objects::ObjectType;
@@ -16,7 +15,7 @@ use acadrust::CadDocument;
 use serde_json::{json, Value};
 
 use crate::scene::{Meta, Prim, Scene};
-use crate::scene_emit::{build_scene, build_scene_of, prim_meta_mut, prim_points};
+use crate::scene_emit::{prim_meta, Frozen, build_scene, build_scene_of, prim_meta_mut, prim_points};
 
 /// Segments of a circle drawn as a polyline when the frame of a viewport cuts it.
 const CIRCLE_SEGMENTS: usize = 96;
@@ -338,12 +337,9 @@ pub fn layout_scene(doc: &CadDocument, name: &str) -> Result<(Scene, Vec<String>
         let mut through_all = Vec::new();
         for v in &vps {
             let xf = Xf::of(v);
-            let frozen: HashSet<String> = frozen_names(doc, v).into_iter().collect();
+            let mut frozen = Frozen::new(frozen_names(doc, v));
             for p in model.prims.iter() {
-                let layer = match p {
-                    Prim::Line { meta, .. } | Prim::Poly { meta, .. } | Prim::Circle { meta, .. } | Prim::Arc { meta, .. } | Prim::Text { meta, .. } | Prim::Point { meta, .. } | Prim::Face { meta, .. } | Prim::Fill { meta, .. } => &meta.l,
-                };
-                if frozen.contains(layer) {
+                if frozen.hides(doc, prim_meta(p)).is_some() {
                     continue;
                 }
                 through(&xf, p, &mut through_all);

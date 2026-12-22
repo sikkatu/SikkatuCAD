@@ -24,4 +24,5 @@
     <string name="ed_type_VIEWBORDER">Граница вида</string>
     <string name="ed_type_OLE2FRAME">Вставка OLE</string>
     <string name="ed_type_UNKNOWN">Объект другой программы</string>
+    <string name="ed_type_XREF">Внешняя ссылка (другой файл)</string>
 </resources>

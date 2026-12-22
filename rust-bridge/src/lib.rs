@@ -4,6 +4,7 @@
 //! C-ABI bridge between Kotlin (Android) and the acadrust CAD library.
 //! Session-based: open once, extract texts, apply edits, save as DXF or DWG.
 pub mod aci;
+mod attribs;
 mod cad_read;
 mod cad_write;
 mod curve;

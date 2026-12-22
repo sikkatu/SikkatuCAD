@@ -27,9 +27,11 @@
     <string name="q_area_gross">Площадь стороны</string>
     <string name="q_area_net">Площадь стороны за вычетом проёмов</string>
     <string name="q_area">Площадь</string>
+    <string name="q_area_plan">Площадь в плане</string>
     <string name="q_perimeter">Периметр</string>
     <string name="q_volume">Объём</string>
     <string name="q_openings">Проёмов</string>
+    <string name="q_not_cut">Проёмы не вычтены: это тело не удалось разрезать</string>
     <string name="q_layers">Слои</string>
     <string name="q_diameter">Размер</string>
     <string name="q_systems">Системы</string>

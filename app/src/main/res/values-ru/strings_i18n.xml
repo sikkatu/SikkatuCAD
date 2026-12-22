@@ -3,8 +3,8 @@
     <string name="s0005">Неизвестная версия</string>
     <string name="s0006">Неизвестно</string>
     <string name="s0008" formatted="true">Ширина %1$s · Высота %2$s</string>
-    <string name="s0009" formatted="false">Первая точка: %1$.2f, %2$.2f</string>
-    <string name="s0010" formatted="false">Первая точка: %1$.2f, %2$.2f. Коснитесь второй</string>
+    <string name="s0009">Первая точка: %1$s; %2$s</string>
+    <string name="s0010">Первая точка: %1$s; %2$s. Коснитесь второй</string>
     <string name="s0011" formatted="true">Ширина %1$s</string>
     <string name="s0012" formatted="true">Высота %1$s</string>
     <string name="s0013" formatted="true">R %1$s / дуга %2$s</string>
@@ -12,13 +12,13 @@
     <string name="s0018">конец линии</string>
     <string name="s0019">середина</string>
     <string name="s0020">ближайшая точка</string>
-    <string name="s0021" formatted="false">Расстояние: %.2f</string>
-    <string name="s0022" formatted="false">Угол, точка 1 из 3: %1$.2f, %2$.2f</string>
+    <string name="s0021">Расстояние: %1$s</string>
+    <string name="s0022">Угол, точка 1 из 3: %1$s; %2$s</string>
     <string name="s0023">Угол, точка 2 из 3: коснитесь третьей</string>
     <string name="s0024" formatted="false">Угол: %.2f°</string>
     <string name="s0025" formatted="true">Площадь, точка %1$s: нужно не меньше трёх</string>
     <string name="s0026" formatted="true">Площадь, точка %1$s: коснитесь следующей или нажмите «Посчитать площадь»</string>
-    <string name="s0027" formatted="false">Площадь: %1$.2f, периметр: %2$.2f</string>
+    <string name="s0027">Площадь: %1$s, периметр: %2$s</string>
     <string name="s0028">Расстояние: коснитесь двух точек</string>
     <string name="s0029">Угол: коснитесь трёх точек, вершина вторая</string>
     <string name="s0030">Площадь: коснитесь углов контура по очереди</string>
@@ -138,7 +138,6 @@
     <string name="s0392">Закрепить вверху</string>
     <string name="s0475">Неизвестная ошибка</string>
     <string name="s0477">Не удалось прочитать файл</string>
-    <string name="s0502">Это бинарный DXF, который пока не поддерживается. Экспортируйте чертеж в ASCII (текстовый) DXF и откройте его снова.</string>
     <string name="ui_save_png">Сохранить вид чертежа в PNG</string>
     <string name="ui_translation_panel">Перевод надписей</string>
     <string name="ui_save_with">Сохранить с переводом</string>

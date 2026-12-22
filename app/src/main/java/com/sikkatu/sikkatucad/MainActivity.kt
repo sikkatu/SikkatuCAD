@@ -876,7 +876,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun whatOpened(document: DxfDocument): String {
         val objects = objectsByType(document)
         if (document.entities.isNotEmpty()) {
-            return getString(R.string.drawing_opened, counted(R.plurals.objects_count, objects.values.sum().takeIf { it > 0 } ?: document.entities.size))
+            val opened = counted(R.plurals.objects_count, objects.values.sum().takeIf { it > 0 } ?: document.entities.size)
+            val left = document.notShown()
+            return if (left.isEmpty()) getString(R.string.drawing_opened, opened) else getString(R.string.drawing_opened_part, opened, listed(left))
         }
         if (objects.isEmpty()) return getString(R.string.drawing_empty)
         return getString(R.string.drawing_not_shown, listed(objects))
@@ -887,8 +889,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     /** How many objects of each type the drawing has (`counts` of the core), those that cannot be shown too. */
     private fun objectsByType(document: DxfDocument): Map<String, Int> {
-        val o = runCatching { JSONObject(document.metadata["counts"].orEmpty()) }.getOrNull() ?: return emptyMap()
-        return o.keys().asSequence().associateWith { o.optInt(it) }
+        return document.numbersOf("counts")
     }
 
     /** "52 objects", in the plural forms of the language and with its grouping of thousands. */
@@ -2384,6 +2385,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         "VIEWBORDER" -> getString(R.string.ed_type_VIEWBORDER)
         "OLE2FRAME" -> getString(R.string.ed_type_OLE2FRAME)
         "UNKNOWN", "EXTENDED" -> getString(R.string.ed_type_UNKNOWN)
+        "XREF" -> getString(R.string.ed_type_XREF)
         else -> type
     }
 
@@ -4125,11 +4127,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             noPlace(Point2(x, y))
             return
         }
-        binding.statusText.text = getString(R.string.point_xy, AppLanguage.formatNumber(x, 1), AppLanguage.formatNumber(y, 1))
+        binding.statusText.text = getString(R.string.point_xy, DrawingUnits.number(x), DrawingUnits.number(y))
         val ed = editor ?: return
         val others = if (isSketch() && sheet == null) HouseSketch.otherStoreys(currentPreviewDocument?.layers.orEmpty(), sketchStorey) else emptyList()
+        // the other storeys of a sketch are seen, faintly, but a touch is meant for the one that is drawn
+        val hidden = layers.hidden + others
         worker.execute {
-            val hit = ed.pickAt(x, y, tolerance, geom = true, skipLayers = others).getOrNull()?.optJSONArray("hits")?.optJSONObject(0)
+            val hit = ed.pickAt(x, y, tolerance, hidden, geom = true).getOrNull()?.optJSONArray("hits")?.optJSONObject(0)
             val touched = Picked.fromHit(hit)
             onScreen {
                 if (editor !== ed) return@onScreen

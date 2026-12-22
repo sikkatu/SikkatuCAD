@@ -497,6 +497,8 @@ pub(super) fn put_quantities(m: &mut Model, schema: &'static Schema, id: EntityI
     let len = |v: Option<f64>| v.map(|x| json!(x / k));
     let area = |v: Option<f64>| v.map(|x| json!(x / (k * k)));
     let vol = |v: Option<f64>| v.map(|x| json!(x / (k * k * k)));
+    // with openings the numbers without them have names of their own
+    let gross = |own: &str, key: &str| f(own).or_else(|| f(key));
     let list: Vec<(&str, &str, Option<J>)> = match q["kind"].as_str() {
         Some("wall") => vec![
             ("Qto_WallBaseQuantities", "Length", len(f("length"))),
@@ -504,15 +506,15 @@ pub(super) fn put_quantities(m: &mut Model, schema: &'static Schema, id: EntityI
             ("Qto_WallBaseQuantities", "Height", len(f("height"))),
             ("Qto_WallBaseQuantities", "GrossSideArea", area(f("area_gross"))),
             ("Qto_WallBaseQuantities", "NetSideArea", area(f("area_net"))),
-            ("Qto_WallBaseQuantities", "GrossVolume", vol(match (f("length"), f("thickness"), f("height")) { (Some(a), Some(b), Some(c)) => Some(a * b * c), _ => None })),
+            ("Qto_WallBaseQuantities", "GrossVolume", vol(gross("volume_gross", "volume"))),
             ("Qto_WallBaseQuantities", "NetVolume", vol(f("volume"))),
         ],
         Some("slab") => vec![
             ("Qto_SlabBaseQuantities", "Width", len(f("thickness"))),
             ("Qto_SlabBaseQuantities", "Perimeter", len(f("perimeter"))),
-            ("Qto_SlabBaseQuantities", "GrossArea", area(f("area"))),
+            ("Qto_SlabBaseQuantities", "GrossArea", area(gross("area_gross", "area"))),
             ("Qto_SlabBaseQuantities", "NetArea", area(f("area"))),
-            ("Qto_SlabBaseQuantities", "GrossVolume", vol(f("volume"))),
+            ("Qto_SlabBaseQuantities", "GrossVolume", vol(gross("volume_gross", "volume"))),
             ("Qto_SlabBaseQuantities", "NetVolume", vol(f("volume"))),
         ],
         Some("space") => vec![

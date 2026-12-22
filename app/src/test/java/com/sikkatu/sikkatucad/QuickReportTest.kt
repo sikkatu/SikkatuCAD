@@ -58,4 +58,18 @@ class QuickReportTest {
             l,
         )
     }
+
+    @Test
+    fun aRoofShowsItsAreaInPlanToo() {
+        val l = lines("""{"kind":"slab","area":82.561,"area_plan":71.5,"perimeter":38.702,"thickness":0.2,"volume":16.512}""")
+        val say = Words("values").say
+        assertEquals(listOf("${say.word(R.string.q_area)}: 82.56 m²", "${say.word(R.string.q_area_plan)}: 71.50 m²"), l.take(2))
+    }
+
+    @Test
+    fun aWallWhoseOpeningsAreStillInItSaysSo() {
+        val said = Words("values").say.word(R.string.q_not_cut)
+        assertTrue(said in lines("""{"kind":"wall","volume":5.78,"openings":1,"not_cut":true}"""))
+        assertTrue(said !in lines("""{"kind":"wall","volume":5.544,"openings":1,"not_cut":false}"""))
+    }
 }

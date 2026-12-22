@@ -3,8 +3,8 @@
     <string name="s0005">Unknown version</string>
     <string name="s0006">Unknown</string>
     <string name="s0008" formatted="true">Width %1$s · Height %2$s</string>
-    <string name="s0009" formatted="false">First point: %1$.2f, %2$.2f</string>
-    <string name="s0010" formatted="false">First point: %1$.2f, %2$.2f. Touch the second one</string>
+    <string name="s0009">First point: %1$s, %2$s</string>
+    <string name="s0010">First point: %1$s, %2$s. Touch the second one</string>
     <string name="s0011" formatted="true">Width %1$s</string>
     <string name="s0012" formatted="true">Height %1$s</string>
     <string name="s0013" formatted="true">R %1$s / arc %2$s</string>
@@ -12,13 +12,13 @@
     <string name="s0018">end point</string>
     <string name="s0019">midpoint</string>
     <string name="s0020">nearest point</string>
-    <string name="s0021" formatted="false">Distance: %.2f</string>
-    <string name="s0022" formatted="false">Angle, point 1 of 3: %1$.2f, %2$.2f</string>
+    <string name="s0021">Distance: %1$s</string>
+    <string name="s0022">Angle, point 1 of 3: %1$s, %2$s</string>
     <string name="s0023">Angle, point 2 of 3: touch the third one</string>
     <string name="s0024" formatted="false">Angle: %.2f°</string>
     <string name="s0025" formatted="true">Area, point %1$s: at least 3 are needed</string>
     <string name="s0026" formatted="true">Area, point %1$s: touch the next one or press “Finish area”</string>
-    <string name="s0027" formatted="false">Area: %1$.2f, perimeter: %2$.2f</string>
+    <string name="s0027">Area: %1$s, perimeter: %2$s</string>
     <string name="s0028">Distance: touch two points</string>
     <string name="s0029">Angle: touch three points, the corner is the second</string>
     <string name="s0030">Area: touch the corners of the outline one after another</string>
@@ -138,7 +138,6 @@
     <string name="s0392">Pin to top</string>
     <string name="s0475">Unknown error</string>
     <string name="s0477">The file cannot be read</string>
-    <string name="s0502">This file is a binary DXF, which is not supported yet. Please export the drawing as an ASCII (text) DXF and open it again.</string>
     <string name="ui_save_png">Save drawing view as PNG</string>
     <string name="ui_translation_panel">Text translation</string>
     <string name="ui_save_with">Save with translation</string>

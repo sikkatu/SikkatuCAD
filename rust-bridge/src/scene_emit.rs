@@ -711,6 +711,12 @@ pub fn emit_walk(
             // a reference taken out of a block has none of its own.
             let path = combine_handle(&src.h, insert_parent);
             emit_reference(doc, insert, Named::Path(&path), out, unsupported, depth, layer_colors, ctx);
+            // the attributes of a reference inside a block are drawn by the reference of that block
+            if depth == 0 {
+                for (text, own) in crate::attribs::of_insert(insert) {
+                    emit_walk(doc, &text, &path, &own, out, unsupported, depth + 1, layer_colors, ctx);
+                }
+            }
         }
         EntityType::Dimension(dimension) => {
             // Spec 5.1: prefer the ready-made anonymous block (e.g. *D12).
@@ -979,6 +985,11 @@ fn emit_reference(
     // already being expanded higher in this chain (A -> B -> A) is a
     // reference cycle and must be cut; separate branches reusing the
     // same block are fine because leave_block pops the name afterwards.
+    if doc.block_records.get(&insert.block_name).is_some_and(|b| b.flags.is_xref || b.flags.is_xref_overlay) {
+        // the drawing it refers to is another file
+        *unsupported.entry("XREF".to_string()).or_insert(0) += 1;
+        return;
+    }
     if !ctx.enter_block(&insert.block_name) {
         *unsupported.entry(format!("CYCLE::{}", insert.block_name)).or_insert(0) += 1;
         return;
@@ -986,9 +997,21 @@ fn emit_reference(
     // Review item 2: the source metadata of every entity, taken before it is expanded.
     let content: Vec<(&EntityType, SrcMeta)> = doc
         .entities_in_block(&insert.block_name)
+        .filter(|e| !e.common().invisible)
         .filter(|e| !matches!(e, EntityType::Block(_) | EntityType::BlockEnd(_) | EntityType::AttributeDefinition(_)))
         .map(|e| (e, SrcMeta::of(e)))
         .collect();
+    // the words among them: (what they are, what they are called, the reference in this block that they belong to)
+    let mut words: Vec<(EntityType, SrcMeta, Option<String>)> = Vec::new();
+    for e in doc.entities_in_block(&insert.block_name) {
+        match e {
+            EntityType::AttributeDefinition(a) => words.extend(crate::attribs::constant(a, insert).map(|(t, s)| (t, s, None))),
+            EntityType::Insert(i) if !i.common.invisible => {
+                words.extend(crate::attribs::of_insert(i).into_iter().map(|(t, s)| (t, s, Some(entity_handle(e)))))
+            }
+            _ => {}
+        }
+    }
     let cells = cells_of(doc, insert);
     if cells.is_empty() && !content.is_empty() {
         // an array of more cells than the library lays out
@@ -1017,6 +1040,15 @@ fn emit_reference(
                 match named {
                     Named::Path(p) => emit_walk(doc, piece, p, src, out, unsupported, depth + 1, layer_colors, ctx),
                     Named::Whole(h) => emit_walk_dim(doc, piece, h, src, out, unsupported, depth + 1, layer_colors, ctx),
+                }
+            }
+        }
+        for (text, src, owner) in &words {
+            for piece in &cell.explode(std::slice::from_ref(text)) {
+                match (named, owner) {
+                    (Named::Path(p), Some(o)) => emit_walk(doc, piece, &combine_handle(o, p), src, out, unsupported, depth + 1, layer_colors, ctx),
+                    (Named::Path(p), None) => emit_walk(doc, piece, p, src, out, unsupported, depth + 1, layer_colors, ctx),
+                    (Named::Whole(h), _) => emit_walk_dim(doc, piece, h, src, out, unsupported, depth + 1, layer_colors, ctx),
                 }
             }
         }
@@ -1049,13 +1081,28 @@ fn cells_of(doc: &CadDocument, insert: &Insert) -> Vec<Insert> {
 /// coordinates that the entity itself is in. Empty when the file has none.
 fn ready_block(doc: &CadDocument, e: &EntityType) -> Vec<EntityType> {
     match e {
-        EntityType::Dimension(d) => doc.entities_in_block(&d.base().block_name).cloned().collect(),
+        EntityType::Dimension(d) => doc
+            .entities_in_block(&d.base().block_name)
+            .filter(|c| !c.common().invisible)
+            .cloned()
+            .map(|mut c| {
+                // the block belongs to this dimension alone: layer 0 in it is the layer of the dimension
+                crate::attribs::by_reference(c.common_mut(), &d.base().common);
+                if c.common().layer == "0" {
+                    c.common_mut().layer.clone_from(&d.base().common.layer);
+                }
+                c
+            })
+            .collect(),
         EntityType::Table(t) => {
             let Some(at) = table_reference(doc, t) else { return Vec::new() };
             cells_of(doc, &at)
                 .iter()
                 .flat_map(|cell| {
-                    doc.entities_in_block(&at.block_name).flat_map(|c| cell.explode(std::slice::from_ref(c))).collect::<Vec<_>>()
+                    doc.entities_in_block(&at.block_name)
+                        .filter(|c| !c.common().invisible)
+                        .flat_map(|c| cell.explode(std::slice::from_ref(c)))
+                        .collect::<Vec<_>>()
                 })
                 .collect()
         }
@@ -1175,7 +1222,7 @@ fn set_prim_handle(p: &mut Prim, h: &str) {
     m.h = h.to_string();
 }
 /// Borrow a primitive's `Meta` regardless of variant (A6).
-fn prim_meta(p: &Prim) -> &Meta {
+pub(crate) fn prim_meta(p: &Prim) -> &Meta {
     match p {
         Prim::Line { meta, .. }
         | Prim::Poly { meta, .. }
@@ -1271,6 +1318,41 @@ fn resolve_line_types(doc: &CadDocument, prims: &mut [Prim]) {
     }
 }
 
+/// The frozen layers that hide more than what lies on them. A block reference on a frozen layer is not drawn at all, on
+/// whatever layers its parts are; one on a layer that is off hides only the parts that take its layer. The same goes for
+/// the finished drawing of a dimension or a table.
+pub(crate) struct Frozen {
+    layers: std::collections::HashSet<String>,
+    /// The layer of a reference, a dimension or a table by its handle, if that layer is frozen.
+    seen: std::collections::HashMap<String, Option<String>>,
+}
+
+impl Frozen {
+    pub(crate) fn new(layers: impl IntoIterator<Item = String>) -> Self {
+        Frozen { layers: layers.into_iter().collect(), seen: std::collections::HashMap::new() }
+    }
+
+    /// The frozen layer that hides a primitive: its own, or the one of a whole that it is a part of.
+    pub(crate) fn hides(&mut self, doc: &CadDocument, meta: &Meta) -> Option<String> {
+        if self.layers.is_empty() {
+            return None;
+        }
+        if self.layers.contains(&meta.l) {
+            return Some(meta.l.clone());
+        }
+        meta.h.split('/').find_map(|h| {
+            if let Some(known) = self.seen.get(h) {
+                return known.clone();
+            }
+            let e = u64::from_str_radix(h, 16).ok().and_then(|n| doc.get_entity(acadrust::types::Handle::from(n)));
+            let whole = e.filter(|e| matches!(e, EntityType::Insert(_) | EntityType::Dimension(_) | EntityType::Table(_)));
+            let layer = whole.map(|e| e.common().layer.clone()).filter(|l| self.layers.contains(l));
+            self.seen.insert(h.to_string(), layer.clone());
+            layer
+        })
+    }
+}
+
 /// Table of layers for `Scene::layers` (name, resolved color, linetype, off,
 /// frozen) straight from the DXF LAYER table.
 pub fn scene_layers(doc: &CadDocument) -> Vec<LayerInfo> {
@@ -1318,6 +1400,9 @@ pub fn build_scene_of<'a>(doc: &'a CadDocument, entities: impl Iterator<Item = &
         }
         let tag = type_tag(e);
         *counts.entry(tag.clone()).or_insert(0) += 1;
+        if e.common().invisible {
+            continue;
+        }
         let src = SrcMeta::of(e);
         let before = prims.len();
         let walked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1336,6 +1421,13 @@ pub fn build_scene_of<'a>(doc: &'a CadDocument, entities: impl Iterator<Item = &
     let truncated = ctx.truncated;
     resolve_line_weights(doc, &mut prims);
     resolve_line_types(doc, &mut prims);
+    // what a frozen layer hides is named by it: it goes with the layer and comes back with it
+    let mut frozen = Frozen::new(layers.iter().filter(|l| l.frozen).map(|l| l.name.clone()));
+    for p in &mut prims {
+        if let Some(layer) = frozen.hides(doc, prim_meta(p)) {
+            prim_meta_mut(p).l = layer;
+        }
+    }
 
     // Bounds from the produced primitives (spec 5.1: computed across prims).
     let mut bounds = [0.0f64; 6]; // minx,miny,minz,maxx,maxy,maxz

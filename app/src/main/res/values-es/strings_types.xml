@@ -24,4 +24,5 @@
     <string name="ed_type_VIEWBORDER">Borde de vista</string>
     <string name="ed_type_OLE2FRAME">Objeto OLE incrustado</string>
     <string name="ed_type_UNKNOWN">Objeto de otro programa</string>
+    <string name="ed_type_XREF">Referencia externa (otro archivo)</string>
 </resources>

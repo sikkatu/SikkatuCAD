@@ -26,9 +26,11 @@
     <string name="q_area_gross">Área lateral</string>
     <string name="q_area_net">Área lateral sin vanos</string>
     <string name="q_area">Área</string>
+    <string name="q_area_plan">Área en planta</string>
     <string name="q_perimeter">Perímetro</string>
     <string name="q_volume">Volumen</string>
     <string name="q_openings">Vanos</string>
+    <string name="q_not_cut">Los vanos no se descuentan: este cuerpo no se pudo cortar</string>
     <string name="q_layers">Capas</string>
     <string name="q_diameter">Medida</string>
     <string name="q_systems">Sistemas</string>

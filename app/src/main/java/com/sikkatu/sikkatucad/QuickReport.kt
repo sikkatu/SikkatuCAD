@@ -32,6 +32,7 @@ object QuickReport {
                 put(R.string.q_area_net, "area_net", m2)
                 put(R.string.q_volume, "volume", m3, 3)
                 if (q.has("openings")) out += "${say(R.string.q_openings, emptyArray())}: ${q.optInt("openings")}"
+                if (q.optBoolean("not_cut")) out += say.word(R.string.q_not_cut)
                 q.optJSONArray("layers")?.let { a ->
                     out += "${say(R.string.q_layers, emptyArray())}:"
                     for (i in 0 until a.length()) {
@@ -49,9 +50,11 @@ object QuickReport {
             }
             "slab" -> {
                 put(R.string.q_area, "area", m2)
+                put(R.string.q_area_plan, "area_plan", m2)
                 put(R.string.q_perimeter, "perimeter", m)
                 put(R.string.q_thickness, "thickness", m, 3)
                 put(R.string.q_volume, "volume", m3, 3)
+                if (q.optBoolean("not_cut")) out += say.word(R.string.q_not_cut)
             }
             "run" -> {
                 put(R.string.q_length, "length", m, 3)
