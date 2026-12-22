@@ -2,6 +2,7 @@
 
 | Folder | Workflow | Result | Commit | Written |
 | --- | --- | --- | --- | --- |
+| [build-apk/acadrust-0.6.9](build-apk/acadrust-0.6.9/SUMMARY.md) | Build APK | success | `6b813d8` | 2026-12-22T15:33:54Z |
 | [build-apk/c18-c12](build-apk/c18-c12/SUMMARY.md) | Build APK | success | `aadd979` | 2026-12-12T11:19:30Z |
 | [build-apk/ifc-props-dialogs](build-apk/ifc-props-dialogs/SUMMARY.md) | Build APK | success | `f218d2e` | 2026-12-12T15:55:40Z |
 | [build-apk/live-ghost-dock](build-apk/live-ghost-dock/SUMMARY.md) | Build APK | success | `49b762b` | 2026-12-12T20:19:49Z |
