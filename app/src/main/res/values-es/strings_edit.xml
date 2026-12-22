@@ -84,6 +84,7 @@
     <string name="ed_save_dxf">Guardar como DXF</string>
     <string name="ed_save_dwg">Guardar como DWG (experimental)</string>
     <string name="ed_save_failed">No se guardó: %1$s</string>
+    <string name="save_cancelled">No se guardó: no elegiste un lugar</string>
     <string name="ed_save_anyway">Guardar de todos modos</string>
     <string name="ed_unsaved_title">Cambios sin guardar</string>
     <string name="ed_unsaved_text">El dibujo cambió y no se guardó. ¿Salir y perder los cambios?</string>

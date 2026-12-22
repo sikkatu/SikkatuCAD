@@ -10,6 +10,7 @@
     <string name="inbox_missing">El archivo ya no está</string>
     <string name="save_next">Guardar</string>
     <string name="save_next_done">Guardado junto al original: %1$s</string>
+    <string name="save_next_beside">Guardado junto al original: %1$s. Las ediciones anteriores siguen en %2$s</string>
     <string name="tip_save_next">Guardar la edición junto al archivo original, con su pasaporte</string>
     <string name="tip_inbox">Archivos que otros programas dejaron para la app, por carpeta</string>
     <string name="tip_inbox_new">Archivos nuevos en la bandeja: ábrela</string>

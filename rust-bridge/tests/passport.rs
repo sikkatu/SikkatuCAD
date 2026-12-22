@@ -98,12 +98,12 @@ fn passport_journal() {
     assert_eq!(p["app"], json!({"name": "SikkatuCAD", "version": "9.9.9"}));
     let at = p["saved"]["at"].as_str().unwrap();
     assert!(at.len() == 20 && at.ends_with('Z') && at.as_bytes()[10] == b'T', "{at}");
-    // two edits in force: the move, and the second colour (the first colour was undone)
+    // two edits in force: the move, and the second colour (the first colour was undone, its number 2 is not given again)
     let j = p["journal"].as_array().unwrap();
     assert_eq!(j.len(), 2, "{j:?}");
     assert_eq!((j[0]["rev"].as_u64(), j[0]["action"].as_str(), j[0]["target"].as_str()), (Some(1), Some("move"), Some("250")));
     assert_eq!(j[0]["params"], json!({"dx":10.0,"dy":-5.0,"dz":0.0}));
-    assert_eq!((j[1]["rev"].as_u64(), j[1]["action"].as_str(), j[1]["target"].as_str()), (Some(2), Some("set_color"), Some("251")));
+    assert_eq!((j[1]["rev"].as_u64(), j[1]["action"].as_str(), j[1]["target"].as_str()), (Some(3), Some("set_color"), Some("251")));
     assert_eq!(j[1]["params"], json!({"rgb":[0, 128, 255]}));
     assert!(j.iter().all(|r| r["at"].as_str().is_some_and(|t| t.ends_with('Z'))));
     // the passport is next to the file, and is what the reply holds

@@ -498,7 +498,8 @@ fn every_listed_op_is_known_through_the_session_entry_too() {
             let allowed = drawing && matches!(*op, "extract_texts" | "apply_texts");
             assert!(!unknown || allowed, "{op} on {file} is unknown through cb_call: {v}");
         }
-        data_of(json!({"op": "close", "session": session}));
+        // `share` through this entry has put the session on the app's screen: the app closes it
+        cadbridge::cb_close(session);
     }
 }
 

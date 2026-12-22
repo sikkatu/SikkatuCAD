@@ -135,8 +135,12 @@ pub fn read_prior(path: &str, sha: &str) -> Option<Prior> {
 
 /// Revision counter and history of one session.
 pub struct EditState {
-    /// Grows by one with every applied edit or batch; undo and redo move it back and forth.
+    /// The number of the state the document is in. Every applied edit or batch gives the next number that this session
+    /// has not used yet; undo and redo go back and forth between the numbers of their states. So a number never stands
+    /// for two states, and a program that compares `rev` sees every change.
     pub rev: u64,
+    /// The largest number given so far.
+    last_rev: u64,
     /// The revision that was last written to a file (`Some(0)`: the file as opened); `None` when that state was
     /// undone and then replaced by a new edit.
     saved_rev: Option<u64>,
@@ -165,6 +169,7 @@ impl Default for EditState {
     fn default() -> Self {
         EditState {
             rev: 0,
+            last_rev: 0,
             saved_rev: Some(0),
             undo: Vec::new(),
             redo: Vec::new(),
@@ -369,7 +374,9 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
             "changed": [], "created": [], "deleted": [], "rev": s.edit.rev, "applied": 0, "results": results,
         }));
     }
-    s.edit.rev += 1;
+    // not `rev + 1`: after an undo that number belongs to the state that was undone
+    s.edit.last_rev += 1;
+    s.edit.rev = s.edit.last_rev;
     if s.edit.saved_rev.is_some_and(|r| r > rev_before) {
         s.edit.saved_rev = None; // the saved state belonged to the branch that this edit discards
     }
@@ -1193,8 +1200,73 @@ fn same_file(a: &str, b: &str) -> bool {
     }
 }
 
+/// The document written to `target` in the format that `op` names (`save`: its own, `source_format`), through
+/// `<target>.partial`.
+fn write_doc(doc: &mut Doc, op: &str, source_format: &str, target: &str, allow_loss: bool) -> Result<Value, ApiErr> {
+    let tmp = format!("{target}.partial");
+    match doc {
+        Doc::Ifc(doc) => {
+            if op != "save" {
+                return Err(err(
+                    "not_supported_for_format",
+                    "save_as_dxf / save_as_dwg are for drawings; an IFC model is written with op save",
+                ));
+            }
+            doc.save_checked(target, &tmp)
+        }
+        Doc::Cad(doc) => {
+            let as_dwg = match op {
+                "save_as_dwg" => true,
+                "save_as_dxf" => false,
+                _ => source_format == "dwg",
+            };
+            save_cad(doc, target, &tmp, as_dwg, allow_loss)
+        }
+    }
+}
+
+/// A translated copy (`texts` of a save, `[{id, text}]` with the ids of `extract_texts`): the words go into the file and
+/// not into the document of the session, which keeps its own, with its history, its `rev` and what is unsaved. A
+/// drawing is written from a clone; a model takes the texts, is written and is put back, as after a dry run.
+fn save_translated(s: &mut Session, op: &str, texts: &[Value], target: &str, allow_loss: bool) -> Result<Value, ApiErr> {
+    let (reply, put) = match &mut s.doc {
+        Doc::Cad(doc) => {
+            let mut copy = doc.clone();
+            let by_id = crate::texts_by_id(texts);
+            let (applied, same) = crate::put_texts(&mut copy, &by_id);
+            let put = json!({"applied": applied, "unchanged": same, "unknown": by_id.len() - applied - same, "failed": []});
+            (write_doc(&mut Doc::Cad(copy), op, s.source_format, target, allow_loss), put)
+        }
+        Doc::Ifc(doc) => {
+            let kept = doc.keep();
+            let (own, auto) = (std::mem::take(&mut s.edit), s.auto);
+            let put = crate::ifc_doc::ifc_text::apply_texts(s, &json!({"texts": texts}));
+            let reply = match &put {
+                Ok(_) => write_doc(&mut s.doc, op, s.source_format, target, allow_loss),
+                Err(e) => Err(e.clone()),
+            };
+            (s.edit, s.auto) = (own, auto);
+            if let Doc::Ifc(doc) = &mut s.doc {
+                doc.put_back(kept);
+            }
+            let mut put = put.unwrap_or(Value::Null);
+            if let Some(o) = put.as_object_mut() {
+                o.remove("steps"); // of the history, which is not touched
+                o.remove("rev");
+            }
+            (reply, put)
+        }
+    };
+    let mut reply = reply?;
+    reply["overwrote_source"] = json!(false);
+    reply["copy"] = json!(true);
+    reply["unsaved"] = json!(s.edit.unsaved());
+    reply["texts"] = put;
+    Ok(reply)
+}
+
 /// `save`, `save_as_dxf`, `save_as_dwg` (spec 9.4): never over the source file unless `overwrite:true`, written
-/// to `<name>.partial` and renamed when it checks out.
+/// to `<name>.partial` and renamed when it checks out. With `texts` the file is a translated copy ([`save_translated`]).
 pub(crate) fn save(s: &mut Session, op: &str, v: &Value, allow_path: bool, has_session: bool) -> Result<Value, ApiErr> {
     let overwrite = v.get("overwrite").and_then(|x| x.as_bool()).unwrap_or(false);
     let allow_loss = v.get("allow_loss").and_then(|x| x.as_bool()).unwrap_or(false);
@@ -1221,26 +1293,15 @@ pub(crate) fn save(s: &mut Session, op: &str, v: &Value, allow_path: bool, has_s
             "that is the source file: pass \"overwrite\": true to replace it, or save to another name",
         ));
     }
-    let tmp = format!("{target}.partial");
-    let mut reply = match &mut s.doc {
-        Doc::Ifc(doc) => {
-            if op != "save" {
-                return Err(err(
-                    "not_supported_for_format",
-                    "save_as_dxf / save_as_dwg are for drawings; an IFC model is written with op save",
-                ));
-            }
-            doc.save_checked(&target, &tmp)?
+    let passport = v.get("passport").and_then(|x| x.as_bool()).unwrap_or(false);
+    if let Some(texts) = v.get("texts").filter(|x| !x.is_null()) {
+        let texts = texts.as_array().ok_or_else(|| bad("\"texts\" is a list: [ {\"id\", \"text\"}, ... ]"))?;
+        if over_source || passport {
+            return Err(bad("\"texts\" make a translated copy: name another file than the source, and no passport"));
         }
-        Doc::Cad(doc) => {
-            let as_dwg = match op {
-                "save_as_dwg" => true,
-                "save_as_dxf" => false,
-                _ => s.source_format == "dwg",
-            };
-            save_cad(doc, &target, &tmp, as_dwg, allow_loss)?
-        }
-    };
+        return save_translated(s, op, texts, &target, allow_loss);
+    }
+    let mut reply = write_doc(&mut s.doc, op, s.source_format, &target, allow_loss)?;
     if over_source {
         s.stamp = crate::file_stamp(&target);
     }
@@ -1254,7 +1315,7 @@ pub(crate) fn save(s: &mut Session, op: &str, v: &Value, allow_path: bool, has_s
         s.edit.saved_rev = Some(s.edit.rev);
         reply["unsaved"] = json!(false);
     }
-    if v.get("passport").and_then(|x| x.as_bool()).unwrap_or(false) {
+    if passport {
         let (passport, file) = write_passport(s, &target, v)?;
         reply["passport"] = passport;
         reply["passport_file"] = json!(file);

@@ -29,6 +29,9 @@ import kotlin.math.tan
 /** H3: pinch-zoom ceiling (was 20f; too low for drawings in millimetres on a tablet). */
 private const val MAX_ZOOM = 100f
 
+/** And its floor, times the size that fits the canvas. */
+private const val MIN_ZOOM = 0.25f
+
 /** Live drawing: a finger this near (dp) to a placed point takes it, a finger that goes this far (dp) is dragging. */
 private const val GRAB_DP = 28f
 /** С25/С26: how much of an object that steps back is still seen (of 255). */
@@ -185,6 +188,7 @@ class DxfCanvasView @JvmOverloads constructor(
             frame = kept
         } else {
             fitAll = false
+            waitingView = null
             resetViewport()
         }
         invalidate()
@@ -318,11 +322,65 @@ class DxfCanvasView @JvmOverloads constructor(
 
     fun isFitAll(): Boolean = fitAll
 
+    /**
+     * Where the sheet stands: the area it is fitted to ([frame], or everything with [fitAll]) and, once it was moved or
+     * zoomed, the [place] on the screen. With it a canvas of another size, or of a screen made anew, shows the same.
+     */
+    class SheetView(val frame: RectBounds?, val fitAll: Boolean, val place: Place?)
+
+    /** The point of the drawing in the middle of the canvas, and how many pixels its unit takes. */
+    class Place(val x: Double, val y: Double, val pxPerUnit: Double)
+
+    /** A view given before the canvas has a size: it is shown as soon as it has one. */
+    private var waitingView: SheetView? = null
+
+    fun sheetView(): SheetView = waitingView ?: SheetView(frame, fitAll, placeOn(width, height))
+
+    fun showView(view: SheetView) {
+        if (width == 0 || height == 0) {
+            waitingView = view
+            return
+        }
+        waitingView = null
+        resetViewport()
+        frame = view.frame
+        fitAll = view.fitAll
+        view.place?.let { goTo(it) }
+        invalidate()
+    }
+
+    /** The place on a canvas of [w] x [h]; null for a drawing that is just fitted to it: it is fitted to the next one too. */
+    private fun placeOn(w: Int, h: Int): Place? {
+        val doc = document ?: return null
+        if (w == 0 || h == 0 || (zoom == 1f && panX == 0f && panY == 0f)) return null
+        val bounds = activeBounds(doc)
+        val scale = baseScale(bounds, w, h) * zoom
+        return Place(
+            bounds.minX + (w / 2.0 - SheetPan.offset(w, bounds.width * scale) - panX) / scale,
+            bounds.minY + (h / 2.0 - SheetPan.offset(h, bounds.height * scale) + panY) / scale,
+            scale,
+        )
+    }
+
+    /** Zooms and moves the sheet so that [place] is in the middle of the canvas as it is now, as large as it was. */
+    private fun goTo(place: Place) {
+        val bounds = activeBounds(document ?: return)
+        val base = baseScale(bounds)
+        zoom = (place.pxPerUnit / base).toFloat().coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val scale = base * zoom
+        panX = (width / 2.0 - SheetPan.offset(width, bounds.width * scale) - (place.x - bounds.minX) * scale).toFloat()
+        panY = ((place.y - bounds.minY) * scale + SheetPan.offset(height, bounds.height * scale) - height / 2.0).toFloat()
+        clampPan(bounds, base)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (oldw == 0 || oldh == 0) {
-            resetViewport()
+            val view = waitingView
+            if (view != null) showView(view) else resetViewport()
         } else {
+            // the tablet was turned or the window got another size: the same place stays in the middle
+            placeOn(oldw, oldh)?.let { goTo(it) }
             invalidate()
         }
     }
@@ -1107,10 +1165,10 @@ class DxfCanvasView @JvmOverloads constructor(
         }
     }
 
-    private fun baseScale(bounds: RectBounds): Double {
-        if (width == 0 || height == 0) return 1.0
-        val sx = (width - 64.0) / bounds.width
-        val sy = (height - 64.0) / bounds.height
+    private fun baseScale(bounds: RectBounds, w: Int = width, h: Int = height): Double {
+        if (w == 0 || h == 0) return 1.0
+        val sx = (w - 64.0) / bounds.width
+        val sy = (h - 64.0) / bounds.height
         return minOf(sx, sy).coerceAtLeast(0.0005)
     }
 
@@ -1135,17 +1193,12 @@ class DxfCanvasView @JvmOverloads constructor(
         return x to y
     }
 
+    /** The sheet stays within reach (see [SheetPan]), whichever way it was moved or zoomed. */
     private fun clampPan(bounds: RectBounds, baseScale: Double) {
-        val scaledWidth = bounds.width * baseScale * zoom
-        val scaledHeight = bounds.height * baseScale * zoom
-        val contentOffsetX = ((width - scaledWidth) / 2.0).coerceAtLeast(32.0)
-        val contentOffsetY = ((height - scaledHeight) / 2.0).coerceAtLeast(32.0)
-        val minX = -scaledWidth * 0.75
-        val maxX = width - contentOffsetX * 0.25
-        val minY = -scaledHeight * 0.75
-        val maxY = height - contentOffsetY * 0.25
-        panX = panX.coerceIn(minX.toFloat(), maxX.toFloat())
-        panY = panY.coerceIn(minY.toFloat(), maxY.toFloat())
+        val x = SheetPan.limitsX(width, bounds.width * baseScale * zoom)
+        val y = SheetPan.limitsY(height, bounds.height * baseScale * zoom)
+        panX = panX.coerceIn(x.start.toFloat(), x.endInclusive.toFloat())
+        panY = panY.coerceIn(y.start.toFloat(), y.endInclusive.toFloat())
     }
 
     private fun drawFlat2DEntity(canvas: Canvas, entity: DxfEntity, bounds: RectBounds, baseScale: Double) {
@@ -1989,7 +2042,7 @@ class DxfCanvasView @JvmOverloads constructor(
             val bounds = activeBounds(doc)
             val baseScale = baseScale(bounds)
             val focusModel = screenToModel(detector.focusX, detector.focusY)
-            val newZoom = (zoom * detector.scaleFactor).coerceIn(0.25f, MAX_ZOOM) // H3: was 20f
+            val newZoom = (zoom * detector.scaleFactor).coerceIn(MIN_ZOOM, MAX_ZOOM) // H3: was 20f
 
             val scaledWidth = bounds.width * baseScale * newZoom
             val scaledHeight = bounds.height * baseScale * newZoom

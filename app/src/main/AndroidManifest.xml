@@ -24,8 +24,12 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.SikkatuCAD">
+        <!-- configChanges: a turn of the tablet, a split screen or a keyboard that is plugged in leaves the screen as it
+             is, with what the person is doing on it. What still makes a screen anew (the language, the size of the
+             letters) finds the open drawing in OpenDrawing and the open model in ViewerMemory. -->
         <activity
             android:name="com.sikkatu.sikkatucad.MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="unspecified"
@@ -49,7 +53,7 @@
 
         <activity
             android:name="com.sikkatu.sikkatucad.Viewer3dActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
             android:exported="false"
             android:theme="@style/Theme.SikkatuCAD" />
 

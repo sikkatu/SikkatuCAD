@@ -87,6 +87,7 @@
     <string name="ed_save_dxf">Save as DXF</string>
     <string name="ed_save_dwg">Save as DWG (experimental)</string>
     <string name="ed_save_failed">Not saved: %1$s</string>
+    <string name="save_cancelled">Not saved: no place was chosen</string>
     <string name="ed_save_anyway">Save anyway</string>
     <string name="ed_unsaved_title">Unsaved changes</string>
     <string name="ed_unsaved_text">The drawing was changed and not saved. Leave and lose the changes?</string>

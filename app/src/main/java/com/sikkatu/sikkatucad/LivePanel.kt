@@ -7,6 +7,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -44,6 +45,9 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
     private var applyText = ""
     /** True while the card writes a number itself: a box changed by a finger is no typing. */
     private var writing = false
+
+    /** What a tool strip takes at the right edge of the host. */
+    private var endMargin = 0
 
     val isShown: Boolean get() = card != null
 
@@ -143,13 +147,26 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
         root.addView(buttons, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = CadUi.dp(c, 8)
         })
-        val screen = c.resources.displayMetrics.widthPixels
-        val width = (screen - endMarginPx - CadUi.dp(c, 24)).coerceAtMost(CadUi.dp(c, 620))
-        val lp = FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        endMargin = endMarginPx
+        val lp = FrameLayout.LayoutParams(cardWidth(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         lp.bottomMargin = bottomMarginPx
         lp.rightMargin = endMarginPx / 2 // centred in the room the strip leaves
         host.addView(root, lp)
         card = root
+        host.addOnLayoutChangeListener(hostResized)
+    }
+
+    /** As wide as the host lets it be beside the strip, and not wider than 620 dp. */
+    private fun cardWidth(): Int {
+        val room = host.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
+        return (room - endMargin - CadUi.dp(context, 24)).coerceAtMost(CadUi.dp(context, 620))
+    }
+
+    /** The tablet was turned, or the window got another size: the card stays, with all its buttons in reach. */
+    private val hostResized = View.OnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+        if (right - left != oldRight - oldLeft) {
+            card?.post { card?.let { v -> v.layoutParams = v.layoutParams.apply { width = cardWidth() } } }
+        }
     }
 
     private fun fillButtons(c: Context, steps: List<Step>) {
@@ -199,6 +216,7 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
                 (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(f.windowToken, 0)
             }
             host.removeView(v)
+            host.removeOnLayoutChangeListener(hostResized)
         }
         card = null
         boxes.clear()

@@ -21,7 +21,7 @@ object NewModel {
             levels.put(JSONObject().put("name", levelName(i + 1)).put("elevation", i * height))
         }
         val request = JSONObject().put("op", "new_ifc").put("name", name).put("units", "m").put("storeys", levels)
-        val session = ApiReply.session(CadBridge.api(request.toString(), false))
+        val session = CadBridge.newForScreen(request).getOrThrow()
         try {
             val store = FileLibraryStore(context)
             val file = store.newModelFile(name)

@@ -87,6 +87,7 @@
     <string name="ed_save_dxf">Сохранить как DXF</string>
     <string name="ed_save_dwg">Сохранить как DWG (экспериментально)</string>
     <string name="ed_save_failed">Не сохранено: %1$s</string>
+    <string name="save_cancelled">Не сохранено: место не выбрано</string>
     <string name="ed_save_anyway">Всё равно сохранить</string>
     <string name="ed_unsaved_title">Несохранённые изменения</string>
     <string name="ed_unsaved_text">Чертёж изменён и не сохранён. Выйти и потерять изменения?</string>

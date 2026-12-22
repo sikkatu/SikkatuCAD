@@ -130,20 +130,64 @@ object ExchangeInbox {
         return name.takeIf { ApiRouter.isSafeName(it) }
     }
 
+    /** The end of the name (before the extension) of a file with edits: `.edited`, and `.edited-2`, `.edited-3` ... after it. */
+    private val EDITED = Regex("""\.edited(?:-(\d+))?$""")
+
+    /** The number in the name of a file with edits (1 for `NAME.edited.EXT`), null for any other file. */
+    private fun editNumber(name: String): Int? =
+        EDITED.find(name.substringBeforeLast('.'))?.let { it.groupValues[1].toIntOrNull() ?: 1 }
+
     /**
-     * Where "Save" puts the result of an edit: `FOLDER/NAME.edited.EXT` next to the source (the same name when the
-     * source already is one). The passport goes beside it as `NAME.edited.json`.
+     * The name of the edits of [name]: `FOLDER/NAME.edited.EXT` next to the source, `FOLDER/NAME.edited-2.EXT` for [number]
+     * 2; the same when [name] is a file with edits itself. The passport goes beside it as `NAME.edited.json`.
      */
-    fun editedName(name: String): String {
+    fun editedName(name: String, number: Int = 1): String {
         val slash = name.lastIndexOf('/')
-        val folder = if (slash >= 0) name.substring(0, slash + 1) else ""
         val short = name.substring(slash + 1)
-        val dot = short.lastIndexOf('.')
-        if (dot <= 0) return "$folder$short.edited"
-        val base = short.substring(0, dot)
-        val ext = short.substring(dot)
-        return if (base.endsWith(".edited")) "$folder$short" else "$folder$base.edited$ext"
+        val dot = short.lastIndexOf('.').takeIf { it > 0 } ?: short.length
+        val base = short.substring(0, dot).replace(EDITED, "")
+        val ending = if (number > 1) ".edited-$number" else ".edited"
+        return name.substring(0, slash + 1) + base + ending + short.substring(dot)
     }
+
+    /**
+     * A file of an exchange folder as a screen read or wrote it. While it is still like that, it holds nothing that the
+     * screen does not have, and the screen may write over it.
+     */
+    data class Known(val name: String, val bytes: Long, val mtimeMs: Long) {
+        fun isStill(dir: File): Boolean = this == of(dir, name)
+
+        companion object {
+            fun of(dir: File, name: String): Known = File(dir, name).let { Known(name, it.length(), it.lastModified()) }
+        }
+    }
+
+    /**
+     * Where "Save" puts the edits made in the file [known]. That is a new file beside it, with the next number when there
+     * are files with edits already: these are most often the person's own of another day, and they were written over without
+     * a word. When [known] is a file with edits itself, read or saved by this screen last, saving goes on in it.
+     */
+    fun saveName(dir: File, known: Known): String {
+        if (editNumber(known.name) != null && known.isStill(dir)) return known.name
+        // the passport of another file (`house.ifc` beside `house.dxf`) is not written over either
+        fun taken(name: String) = File(dir, name).exists() || File(dir, name.substringBeforeLast('.') + ".json").exists()
+        return generateSequence(1) { it + 1 }.map { editedName(known.name, it) }.first { !taken(it) }
+    }
+
+    /** The file with earlier edits that stays beside [saved] (see [saveName]), to tell the person; null when there is none. */
+    fun earlierEdits(dir: File, saved: String, known: Known): String? {
+        if (saved == known.name) return null
+        val number = editNumber(saved) ?: return null
+        return (number - 1 downTo 1).map { editedName(saved, it) }.firstOrNull { File(dir, it).isFile }?.substringAfterLast('/')
+    }
+
+    /**
+     * What the person made here and nobody else can make again: saved edits with their passport, the sketch sent to
+     * Sikkatu, the notes on a model (`NAME.bcf`). A folder that holds any of it is not cleaned away ([ApiRouter.sweep]).
+     */
+    fun isOwnWork(fileName: String): Boolean =
+        editNumber(fileName) != null || fileName == HouseSketch.FILE_NAME ||
+            fileName.substringAfterLast('.', "").equals("bcf", ignoreCase = true)
 
     /**
      * The first `.ifc` of the folder of [name] that holds the GlobalId [guid], or null. A GlobalId stands in an IFC

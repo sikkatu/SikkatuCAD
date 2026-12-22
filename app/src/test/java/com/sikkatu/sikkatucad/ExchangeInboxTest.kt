@@ -103,6 +103,56 @@ class ExchangeInboxTest {
         assertEquals("h/plan.edited.DWG", ExchangeInbox.editedName("h/plan.DWG"))
         assertEquals("h/noext.edited", ExchangeInbox.editedName("h/noext"))
         assertEquals("model.edited.ifc", ExchangeInbox.editedName("model.ifc"))
+        assertEquals("h/plan.edited-2.dxf", ExchangeInbox.editedName("h/plan.dxf", 2))
+        assertEquals("h/plan.edited-3.dxf", ExchangeInbox.editedName("h/plan.edited-2.dxf", 3))
+        assertEquals("h/plan.edited.dxf", ExchangeInbox.editedName("h/plan.edited-2.dxf"))
+    }
+
+    private fun known(name: String) = ExchangeInbox.Known.of(dir, name)
+
+    @Test
+    fun editsAreSavedBesideEarlierOnesAndNotOverThem() {
+        put("h/plan.dxf")
+        val source = known("h/plan.dxf")
+        assertEquals("h/plan.edited.dxf", ExchangeInbox.saveName(dir, source))
+        assertNull(ExchangeInbox.earlierEdits(dir, "h/plan.edited.dxf", source))
+
+        put("h/plan.edited.dxf", "the first day")
+        put("h/plan.edited.json")
+        assertEquals("h/plan.edited-2.dxf", ExchangeInbox.saveName(dir, source))
+        assertEquals("plan.edited.dxf", ExchangeInbox.earlierEdits(dir, "h/plan.edited-2.dxf", source))
+        put("h/plan.edited-2.dxf", "the second day")
+        assertEquals("h/plan.edited-3.dxf", ExchangeInbox.saveName(dir, source))
+        assertEquals("plan.edited-2.dxf", ExchangeInbox.earlierEdits(dir, "h/plan.edited-3.dxf", source))
+    }
+
+    @Test
+    fun savingAgainGoesOnInTheSameFileWhileNobodyElseChangesIt() {
+        put("h/plan.edited-2.dxf", "mine", ageMs = 60_000)
+        val mine = known("h/plan.edited-2.dxf")
+        assertEquals("h/plan.edited-2.dxf", ExchangeInbox.saveName(dir, mine))
+        assertNull(ExchangeInbox.earlierEdits(dir, "h/plan.edited-2.dxf", mine))
+        put("h/plan.edited-2.dxf", "a program wrote here")
+        assertEquals("the first free name", "h/plan.edited.dxf", ExchangeInbox.saveName(dir, mine))
+        put("h/plan.edited.dxf")
+        assertEquals("h/plan.edited-3.dxf", ExchangeInbox.saveName(dir, mine))
+    }
+
+    @Test
+    fun thePassportOfAnotherFileIsNotWrittenOver() {
+        put("h/house.edited.ifc")
+        put("h/house.edited.json", "the passport of the model")
+        put("h/house.dxf")
+        assertEquals("h/house.edited-2.dxf", ExchangeInbox.saveName(dir, known("h/house.dxf")))
+        assertNull("no earlier edits of the drawing", ExchangeInbox.earlierEdits(dir, "h/house.edited-2.dxf", known("h/house.dxf")))
+    }
+
+    @Test
+    fun whatIsThePersonsOwnWork() {
+        for (n in listOf("m.edited.ifc", "m.edited.json", "p.edited-2.dxf", "p.edited.dwg", HouseSketch.FILE_NAME, "m.bcf", "m.BCF")) {
+            assertTrue(n, ExchangeInbox.isOwnWork(n))
+        }
+        for (n in listOf("m.ifc", "edited.dxf", "my.edited.plan.dxf", "folder.json", "readme", ".edited")) assertFalse(n, ExchangeInbox.isOwnWork(n))
     }
 
     @Test

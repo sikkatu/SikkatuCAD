@@ -47,6 +47,12 @@ object ViewerMemory {
         /** The model has changes that were not written to a file the user chose. */
         val dirty: Boolean,
         val state: ViewState,
+        /** The exchange file with these edits as the viewer read or saved it last: "Save" goes on in that file. */
+        val known: ExchangeInbox.Known? = null,
+        /** A version of the file that the person chose to keep working beside. */
+        val ignoredSha: String? = null,
+        /** The translations typed so far. */
+        val texts: TextTranslations = TextTranslations(),
     )
 
     /** The record of one file: what a viewer told, and which viewer owns the session now (0: none, it is parked). */

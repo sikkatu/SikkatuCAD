@@ -69,9 +69,10 @@ Interfaz: English / Русский / 中文 / Español (México).
 
 - **Bandeja de entrada** (Ajustes; mientras hay algo nuevo aparece un botoncito con un número en el encabezado): las carpetas que
   los programas y agentes dejan en la carpeta de intercambio de la app, las más nuevas primero, marcadas *nuevo*, *actualizado* o *piden mostrarlo*;
-  un archivo se abre donde está, no como copia; la app borra una carpeta 30 días después de su archivo más nuevo, y los archivos sueltos después de un día;
+  un archivo se abre donde está, no como copia; la app borra una carpeta 30 días después de su archivo más nuevo, salvo que hayas guardado ediciones en ella, y los archivos sueltos después de un día;
 - **Guardar** un archivo de una carpeta: el resultado se escribe junto a él como `NAME.edited.EXT` con un **pasaporte de edición**
   `NAME.edited.json` (qué se cambió, paso a paso; el registro sigue cuando vuelves a abrir el archivo guardado);
+  las ediciones de otro día quedan al lado (`NAME.edited-2.EXT`);
   el original no se toca;
 - **Archivo cambiado por otro programa mientras está abierto** (un dibujo o un modelo IFC): sin tus ediciones se vuelve a leer
   sin avisar; con ediciones la app pregunta "Abrir la nueva versión" o "Conservar la mía";

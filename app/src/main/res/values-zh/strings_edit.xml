@@ -87,6 +87,7 @@
     <string name="ed_save_dxf">另存为 DXF</string>
     <string name="ed_save_dwg">另存为 DWG（实验性）</string>
     <string name="ed_save_failed">未保存：%1$s</string>
+    <string name="save_cancelled">未保存：没有选择位置</string>
     <string name="ed_save_anyway">仍然保存</string>
     <string name="ed_unsaved_title">有未保存的更改</string>
     <string name="ed_unsaved_text">图纸已更改但未保存。离开并丢失更改？</string>
