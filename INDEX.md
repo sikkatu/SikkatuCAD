@@ -17,6 +17,7 @@
 | [build-apk/sketch-3.13](build-apk/sketch-3.13/SUMMARY.md) | Build APK | success | `c973f8c` | 2026-12-21T09:31:08Z |
 | [build-apk/sketch-and-answers](build-apk/sketch-and-answers/SUMMARY.md) | Build APK | success | `af95139` | 2026-12-22T19:52:06Z |
 | [build-apk/t28](build-apk/t28/SUMMARY.md) | Build APK | success | `fc84dd6` | 2026-12-14T05:22:00Z |
+| [build-apk/tidy-sizes](build-apk/tidy-sizes/SUMMARY.md) | Build APK | success | `d94f97e` | 2026-12-22T21:58:32Z |
 | [build-apk/tz3-c14](build-apk/tz3-c14/SUMMARY.md) | Build APK | success | `cd888b1` | 2026-12-13T13:04:30Z |
 | [build-apk/tz3-final](build-apk/tz3-final/SUMMARY.md) | Build APK | success | `48389a2` | 2026-12-13T18:18:18Z |
 | [build-apk/tz3-last](build-apk/tz3-last/SUMMARY.md) | Build APK | success | `31d637d` | 2026-12-14T03:44:15Z |
