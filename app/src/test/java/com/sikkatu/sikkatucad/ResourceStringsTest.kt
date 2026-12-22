@@ -171,7 +171,7 @@ class ResourceStringsTest {
     /** С31: what may stay as in English in Spanish: names of formats and programs, units, marks and symbols, and the few
      *  words that are spelt the same. */
     private val sameInSpanish = setOf(
-        "app_name", "file_type_unknown", "open_3d", "prop_guid", "prop_no_value", "api_intent_title", "api_token_title",
+        "app_name", "open_3d", "prop_guid", "prop_no_value", "api_intent_title", "api_token_title",
         "ui_about_title", "ui_guid", "color_rgb_line", "meas_xy", "meas_xyz", "meas_shift", "meas_shift3", "meas_angle",
         "ifc_layer_mm", "scale_unit_mm", "scale_unit_cm", "scale_unit_m", "scale_unit_km", "live_x", "live_y", "live_z",
         "s0109", "inbox_file_line", "sk_area", "ifc_take_over_left", "c30_sheet_item",

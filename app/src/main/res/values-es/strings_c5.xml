@@ -70,6 +70,9 @@
     <string name="sk_i_unused_more">%1$s y %2$d más</string>
     <string name="sk_i_unused_hint">Qué se lee dónde: contornos, LWPOLYLINE cerradas; nombre, TEXT o MTEXT; entrada, POINT o LINE; norte, puerta y ventana, LINE; niveles, el sufijo -2…-9</string>
     <string name="sk_i_origin">El croquis está dibujado lejos del origen del dibujo (parecen coordenadas UTM): el programa lo lee desde la esquina del terreno, x %1$s m, y %2$s m. No hay nada que corregir</string>
+    <!-- the units the check suggests, set with one tap (edit set_units) -->
+    <string name="sk_units_use">Usar %1$s</string>
+    <string name="sk_units_done">unidades del dibujo: %1$s</string>
     <string name="tip_sk_plot">Dibujar el terreno como rectángulo</string>
     <string name="tip_sk_plot_poly">Dibujar el terreno punto por punto</string>
     <string name="tip_sk_room">Dibujar un cuarto como rectángulo por los ejes de sus muros y luego elegir su nombre</string>

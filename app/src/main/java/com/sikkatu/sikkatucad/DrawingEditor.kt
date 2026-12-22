@@ -110,6 +110,9 @@ class DrawingEditor(val session: Long) {
     /** С25: what the house sketch holds, its numbers and its findings (`sketch`). */
     fun sketch(): Result<JSONObject> = request("sketch")
 
+    /** The units of the drawing (`$INSUNITS` code), one step of the history (`edit` `set_units`). */
+    fun setUnits(insunits: Int): Result<JSONObject> = editLayerTable("set_units", JSONObject().put("insunits", insunits))
+
     fun undo(): Result<JSONObject> = request("undo")
 
     fun redo(): Result<JSONObject> = request("redo")

@@ -19,7 +19,6 @@
     <string name="panel_default">面板</string>
     <string name="close_panel">关闭面板</string>
     <string name="chip_auto_dimension">标注</string>
-    <string name="file_type_unknown">-</string>
     <!-- Phase 4B: 3D viewer -->
     <string name="viewer_back">返回</string>
     <string name="open_3d">3D</string>

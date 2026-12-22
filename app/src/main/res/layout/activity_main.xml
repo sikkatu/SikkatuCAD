@@ -169,10 +169,6 @@
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
-
-
-
-
                 <TextView
                     android:id="@+id/btnScaleCorner"
                     android:layout_width="wrap_content"
@@ -200,7 +196,7 @@
                     android:minWidth="44dp"
                     android:paddingStart="14dp"
                     android:paddingEnd="14dp"
-                    android:text="@string/file_type_unknown"
+                    android:visibility="gone"
                     android:textColor="@color/textOnDark"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -214,7 +210,7 @@
                     android:gravity="center"
                     android:paddingStart="14dp"
                     android:paddingEnd="14dp"
-                    android:text="@string/file_type_unknown"
+                    android:visibility="gone"
                     android:textColor="@color/textOnDark"
                     android:textSize="12sp" />
             </LinearLayout>

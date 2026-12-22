@@ -47,7 +47,7 @@
     <string name="sk_i_overlap">Two rooms of one storey overlap by %1$s m²</string>
     <string name="sk_i_no_label">The room has no name inside it</string>
     <string name="sk_i_many_labels">The room has more than one name inside it</string>
-    <string name="sk_i_unknown_label">Sikkatu does not know the kind of the room «%1$s»: pick a name from the list</string>
+    <string name="sk_i_unknown_label">Sikkatu does not know the kind of the room “%1$s”: pick a name from the list</string>
     <string name="sk_i_off_wall">The door or window does not lie on a side of a room</string>
     <string name="sk_i_no_stair">No stair to storey %1$d</string>
     <string name="sk_i_no_plot">The plot is not drawn</string>
@@ -59,17 +59,20 @@
     <string name="sk_unit_m">metres</string>
     <string name="sk_unit_in">inches</string>
     <string name="sk_unit_ft">feet</string>
-    <string name="sk_i_open_room">The outline of «%1$s» is not closed: a gap of %2$s mm</string>
-    <string name="sk_i_cross_room">The sides of the outline of «%1$s» cross each other</string>
-    <string name="sk_i_outside_room">«%1$s» goes beyond the plot by %2$s m²</string>
-    <string name="sk_i_overlap_rooms">«%1$s» and «%2$s» overlap by %3$s m²</string>
+    <string name="sk_i_open_room">The outline of “%1$s” is not closed: a gap of %2$s mm</string>
+    <string name="sk_i_cross_room">The sides of the outline of “%1$s” cross each other</string>
+    <string name="sk_i_outside_room">“%1$s” goes beyond the plot by %2$s m²</string>
+    <string name="sk_i_overlap_rooms">“%1$s” and “%2$s” overlap by %3$s m²</string>
     <string name="sk_i_no_label_area">The room of about %1$s m² has no name inside it</string>
-    <string name="sk_i_many_labels_room">«%1$s» has more than one name inside it</string>
+    <string name="sk_i_many_labels_room">“%1$s” has more than one name inside it</string>
     <string name="sk_i_unused">Objects of the SKT layers are not read: %1$s</string>
     <string name="sk_i_unused_item">%1$s on the layer %2$s (%3$s)</string>
     <string name="sk_i_unused_more">%1$s and %2$d more</string>
     <string name="sk_i_unused_hint">What is read where: outlines are closed LWPOLYLINEs; a name is a TEXT or an MTEXT; the entrance a POINT or a LINE; the north, doors and windows LINEs; storeys are the suffix -2…-9</string>
     <string name="sk_i_origin">The sketch is drawn far from the origin of the drawing (it looks like UTM coordinates): the program reads it from the corner of the plot, x %1$s m, y %2$s m. Nothing needs fixing</string>
+    <!-- the units the check suggests, set with one tap (edit set_units) -->
+    <string name="sk_units_use">Use %1$s</string>
+    <string name="sk_units_done">units of the drawing: %1$s</string>
     <string name="tip_sk_plot">Draw the plot as a rectangle</string>
     <string name="tip_sk_plot_poly">Draw the plot point by point</string>
     <string name="tip_sk_room">Draw a room as a rectangle along the axes of its walls, then pick its name</string>

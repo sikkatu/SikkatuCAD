@@ -871,10 +871,37 @@ const CAD_ACTIONS: &[&str] = &[
     "make_block",
     // С25: a part of the house sketch (sketch.rs)
     "sketch_add",
+    // the units of the drawing ($INSUNITS), as `sketch` suggests them (`suggest_insunits`)
+    "set_units",
 ];
 
 /// Actions that name no entity: they create one, or work on the layer table, or name many entities themselves.
-const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block", "sketch_add"];
+const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block", "sketch_add", "set_units"];
+
+/// The largest `$INSUNITS` code of DXF (24: US survey miles).
+const MAX_INSUNITS: i64 = 24;
+
+/// `set_units {insunits}`: the drawing's `$INSUNITS` becomes `insunits`; the numbers of the entities stay, what they
+/// mean changes (a sketch drawn in metres in a drawing of millimetres becomes a sketch in metres). The same units again
+/// are refused: an edit that changes nothing would only be an empty step of the history.
+fn set_units(doc: &mut CadDocument, p: &Value) -> Result<serde_json::Map<String, Value>, ApiErr> {
+    let code = p
+        .get("insunits")
+        .and_then(|x| x.as_i64())
+        .ok_or_else(|| bad("set_units needs \"insunits\" (the $INSUNITS code: 4 mm, 5 cm, 6 m, 1 inch, 2 foot, 0 unitless ...)"))?;
+    if !(0..=MAX_INSUNITS).contains(&code) {
+        return Err(bad(format!("\"insunits\" is a $INSUNITS code, 0..{MAX_INSUNITS}, not {code}")));
+    }
+    let old = doc.header.insertion_units;
+    if i64::from(old) == code {
+        return Err(bad(format!("the drawing is already in these units ($INSUNITS {old})")));
+    }
+    doc.header.insertion_units = code as i16;
+    let mut info = serde_json::Map::new();
+    info.insert("old".into(), json!(old));
+    info.insert("new".into(), json!(code));
+    Ok(info)
+}
 
 fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
     let action = e
@@ -925,6 +952,7 @@ fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiErr> {
             }
             "add_layer" => t.info = crate::draw_ops::add_layer(doc, &p)?,
             "set_layer_props" => t.info = crate::draw_ops::set_layer_props(doc, &p)?,
+            "set_units" => t.info = set_units(doc, &p)?,
             _ => t.info = crate::draw_ops::delete_layer(doc, &p)?,
         }
         return Ok(t);
