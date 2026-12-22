@@ -121,7 +121,7 @@
     <string name="tr_json_error">Ошибка JSON: %1$s</string>
     <string name="tr_extract_failed">Не удалось извлечь тексты: %1$s</string>
     <string name="tr_done_dxf">Готово (DXF, %1$s): проверьте результат.</string>
-    <string name="tr_done_dwg">Готово (DWG, экспериментально, %1$s): проверьте результат в AutoCAD — запись DWG экспериментальная.</string>
+    <string name="tr_done_dwg">Готово (DWG, %1$s): проверьте результат.</string>
     <string name="tr_save_failed">Не удалось сохранить: %1$s</string>
     <string name="ui_cannot_open_link">Не удалось открыть ссылку: %1$s</string>
     <string name="lang_title">Язык интерфейса</string>

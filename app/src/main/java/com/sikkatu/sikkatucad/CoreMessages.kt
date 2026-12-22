@@ -38,12 +38,26 @@ object CoreMessages {
         val code = m.groupValues[1]
         val msg = m.groupValues[2]
         if (lang != "ru" && lang != "zh" && lang != "es") return msg
-        for (r in RULES) {
-            val hit = r.regex.matchEntire(msg) ?: continue
-            return fill(when (lang) { "ru" -> r.ru; "zh" -> r.zh; else -> r.es }, hit.groupValues.drop(1))
-        }
+        byRule(RULES, msg, lang)?.let { return it }
         val lead = LEADS[code]?.let { when (lang) { "ru" -> it.ru; "zh" -> it.zh; else -> it.es } } ?: return msg
         return if (lang == "zh") "$lead：$msg" else "$lead: $msg"
+    }
+
+    /**
+     * Why a drawing did not open, as a sentence for the screen; null when the core names no reason that a person can do
+     * something about. [msg] is the text of the error of `cbOpen`, which comes without a code.
+     */
+    fun whyNotOpened(msg: String, lang: String): String? =
+        byRule(OPENING, msg, lang)?.let { it.replaceFirstChar(Char::uppercaseChar) + if (lang == "zh") "。" else "." }
+
+    /** [msg] in the words of the rule that knows it (its own English in any language the rules do not have). */
+    private fun byRule(rules: List<Rule>, msg: String, lang: String): String? {
+        for (r in rules) {
+            val hit = r.regex.matchEntire(msg) ?: continue
+            val words = when (lang) { "ru" -> r.ru; "zh" -> r.zh; "es" -> r.es; else -> return msg }
+            return fill(words, hit.groupValues.drop(1))
+        }
+        return null
     }
 
     /** The text of a finding of `model_check` (C16) for the screen. */
@@ -70,7 +84,23 @@ object CoreMessages {
         "lossy_save" to Lead("Сохранение исказило бы файл", "保存会损坏文件", "Guardar dañaría el archivo"),
     )
 
-    val RULES: List<Rule> = listOf(
+    /** The reasons for which a drawing does not open ([whyNotOpened]). */
+    private val OPENING: List<Rule> = listOf(
+        Rule("the file is damaged or was not downloaded completely",
+            "Файл повреждён или скачан не до конца",
+            "文件已损坏或未下载完整",
+            "El archivo está dañado o no se descargó completo"),
+        Rule("the drawing is protected with a password",
+            "Чертёж защищён паролем",
+            "图纸受密码保护",
+            "El dibujo está protegido con contraseña"),
+        Rule("a DWG of version {v} is not supported: save it as a newer DWG or as DXF",
+            "DWG версии {1} не поддерживается: сохраните его в более новом DWG или в DXF",
+            "不支持 {1} 版本的 DWG：请另存为较新的 DWG 或 DXF",
+            "No se admite un DWG de la versión {1}: guárdalo como un DWG más reciente o como DXF"),
+    )
+
+    val RULES: List<Rule> = OPENING + listOf(
         // C16: the findings of model_check
         Rule("two walls cross each other in their middles",
             "Две стены пересекаются серединами",

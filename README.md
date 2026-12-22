@@ -41,7 +41,7 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Paper sheets**: "Model / sheets" shows a layout of the drawing as AutoCAD does: its frame and title block, and the
   model through each viewport at its scale, cut at the viewport (layers frozen there are left out); measure on the
   sheet in paper units, pick an object and show it in the model;
-- **Undo / redo** and **save** as DXF (reliable) or DWG (experimental).
+- **Undo / redo** and **save** as DXF or DWG.
 - **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
   the full README is readable in the app (EN / RU / ZH / ES).
 

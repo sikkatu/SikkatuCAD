@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sikkatu
 
 // Scene emission OCS -> WCS tests (review item 1): entities whose store
-// coordinates live in OCS (Circle, Arc, Point, Text, MText, Solid,
+// coordinates live in OCS (Circle, Arc, Text, MText, Solid,
 // LwPolyline) must come out into the scene in WCS, computed with the DXF
 // arbitrary-axis algorithm.
 use acadrust::document::CadDocument;
@@ -17,19 +17,16 @@ fn c3(p: [f64; 3]) -> Vector3 {
 }
 
 #[test]
-fn point_wcs_negative_z_normal_inverts_x() {
+fn a_point_is_in_wcs_whatever_its_normal() {
     let mut doc = CadDocument::new();
-    // Normal = -Z: arbitrary axis -> |x|,|y| < 1/64, so ax = cross(Y, -Z) = -X,
-    // ay = cross(-Z, -X) = ... : every OCS x flips sign relative to +Z case.
+    // DXF reference, POINT: "10 Point location (in WCS)". The extrusion is the direction of the thickness only.
     let mut p = Point::new();
     p.location = c3([1.0, 2.0, 3.0]);
     p.normal = c3([0.0, 0.0, -1.0]);
     doc.add_entity(EntityType::Point(p)).expect("add point");
     let scene = build_scene(&doc);
     if let Prim::Point { p, .. } = &scene.prims[0] {
-        assert!((p[0] - (-1.0)).abs() < 1e-9, "x: {:?}", p[0]);
-        assert!((p[1] - 2.0).abs() < 1e-9, "y: {:?}", p[1]);
-        assert!((p[2] + 3.0).abs() < 1e-9, "z: {:?}", p[2]);
+        assert_eq!(*p, [1.0, 2.0, 3.0]);
     } else {
         panic!("expected a POINT prim");
     }

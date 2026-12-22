@@ -75,10 +75,10 @@ names are never read as lengths.
 | `disabled` | 403 | the transport is switched off in the app |
 | `no_session` | 404 | no `session` and no `file` in the request, or the session does not exist |
 | `not_found` | 404 | no such file, no such element, nothing matches, nothing to undo or redo |
-| `not_supported_for_format` | 422 | the operation does not apply to this kind of file or element (for example `tree` on a drawing, `delete` of a storey, `add_wall`) |
-| `model_broken` | 422 | the file cannot be read, or its geometry is damaged |
+| `not_supported_for_format` | 422 | the operation does not apply to this kind of file or element (for example `tree` on a drawing, `delete` of a storey, `add_wall`); a DWG older than R10 |
+| `model_broken` | 422 | the file cannot be read, or its geometry is damaged; `msg` says so when a drawing is damaged, was not downloaded completely or asks for a password |
 | `edit_failed` | 422 | an edit was refused (`edit_batch`: `error.index` is the number of the edit in the list), or `validate` found a new error and the change was undone |
-| `lossy_save` | 422 | the file written would lose solid bodies (3DSOLID, REGION, BODY); nothing was written (see `allow_loss`) |
+| `lossy_save` | 422 | the file written would lose solid bodies (3DSOLID, REGION, BODY) or, in a DWG, any objects; nothing was written (see `allow_loss`) |
 | `save_mismatch` | 500 | the IFC file that was written does not read back the same (a class count or a GlobalId differs); the file stays as `NAME.partial` |
 | `io` | 500 | reading or writing a file failed |
 | `internal` | 500 | a bug; the message tells where |
@@ -163,7 +163,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `info` | | what is in the file (IFC: schema, classes, storeys, unit; drawing: units, layers, entity classes, bounds, warnings) | yes | yes |
 | `save` | see below | writes the file in its own format | yes | yes (DXF as DXF, DWG as DWG) |
 | `save_as_dxf` | see below | writes a DXF | no | yes |
-| `save_as_dwg` | see below | writes a DWG (**experimental**; check the result in a CAD program) | no | yes |
+| `save_as_dwg` | see below | writes a DWG of the version of the drawing; a drawing of R12 or older becomes a DWG of AutoCAD 2000 (`note` says so) | no | yes |
 
 **Save rules.**
 
@@ -177,9 +177,9 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 * **IFC:** the written file is read again; the number of entities of every class and the set of GlobalIds
   must be those of the model, otherwise `save_mismatch` and the `.partial` file stays for inspection.
   The reply has `entities_before`, `entities_after`, `guids`, `lost`.
-* **Drawings:** when the drawing holds solid bodies the written file is read back and the bodies counted
-  (`acis_check`); fewer bodies than before is `lossy_save` unless the request has `"allow_loss": true`.
-  `warnings` lists what the writer cannot keep (OLE objects, unknown entities). DXF and DWG of version R2000 and
+* **Drawings:** a DWG is always read back and its objects counted, a DXF when the drawing holds solid bodies
+  (`acis_check`); fewer objects or bodies than before is `lossy_save` unless the request has `"allow_loss": true`.
+  `warnings` lists the objects of other programs that the format cannot hold. DXF and DWG of version R2000 and
   older keep no true colour: `set_color` with `rgb` is saved as the nearest ACI colour.
 * The reply has `saved` (the path written), `bytes`, `overwrote_source`, `unsaved`. A save over the source file, or
   of a session that has no source file (`new_dxf`, `new_ifc`), saves the session: `unsaved: false`. A save of a

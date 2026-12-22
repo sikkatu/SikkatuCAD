@@ -368,7 +368,7 @@ fn save_ops_write_into_the_api_directory() {
     assert!(dir.join("converted.dxf").is_file());
     let back = data_of(json!({"op": "info", "file": "converted.dxf"}));
     assert_eq!(back["format"], "drawing");
-    // DWG output (experimental) from the same session
+    // DWG output from the same session
     let dwg = data_of(json!({"op": "save_as_dwg", "session": s, "file": "converted.dwg"}));
     assert_eq!(dwg["format"], "dwg");
     assert!(dir.join("converted.dwg").is_file());

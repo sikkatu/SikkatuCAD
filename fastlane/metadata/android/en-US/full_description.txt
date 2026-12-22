@@ -11,7 +11,7 @@ Features
 • Build: storeys, walls of material layers that join at their corners (walls of other programs can be taken over), slabs, columns, beams, openings, doors and windows, rooms found from the walls, stairs by the norms of Thailand or Russia, elements of any IFC4 class; a palette of ready elements with pictures, and a palette of your own
 • Pipes, ducts and cable trays laid with taps, with the bends of the system, ports, tees and systems; openings and sleeves where runs pass walls and slabs; a table of openings and wall sheets for the factory (DXF)
 • Check the model and the networks; notes in BCF 2.1 that other BIM programs read; measure distance, angle and area in 3D
-• Undo and redo; save as DXF (reliable), DWG (experimental) or IFC
+• Undo and redo; save as DXF, DWG or IFC
 • Translate text labels (TEXT / MTEXT / ATTRIB) between any languages: export the texts to JSON, translate them, import them back
 • Measurements: distance, angle, area, with snapping to end points, midpoints, centres, nodes, intersections and the nearest point, the numbers live in a small window at the finger; auto-dimensioning; PNG export of the current view
 • Inbox for files that other programs leave for the app: new and updated files are marked, a file opens where it lies, Save writes the result next to the source with an edit passport; a file changed by another program while open is read again or you choose between versions; jump from a drawing element to the IFC model of the same folder; highlight and isolate elements in 3D and on drawings

@@ -3,7 +3,7 @@
 <resources>
     <string name="tip_new_drawing">新建空白图纸，保存为 Drawings 文件夹中的 DXF 文件</string>
     <string name="tip_save_dxf">将图纸副本保存为 DXF 文件到你选择的位置</string>
-    <string name="tip_save_dwg">将图纸副本保存为 DWG 文件（实验性）</string>
+    <string name="tip_save_dwg">将图纸副本保存为 DWG 文件到你选择的位置</string>
     <string name="tip_translate">将图纸中的文字翻译成其他语言</string>
     <string name="tip_open_folder">选择一个图纸文件夹并在此浏览</string>
     <string name="tip_fav_remove">将当前文件从收藏中移除</string>

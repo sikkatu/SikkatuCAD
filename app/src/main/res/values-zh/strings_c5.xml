@@ -121,7 +121,7 @@
     <string name="tr_json_error">JSON 错误：%1$s</string>
     <string name="tr_extract_failed">提取失败：%1$s</string>
     <string name="tr_done_dxf">完成（DXF，%1$s）：请检查结果。</string>
-    <string name="tr_done_dwg">完成（DWG，实验性，%1$s）：请在 AutoCAD 中检查结果——DWG 写入为实验功能。</string>
+    <string name="tr_done_dwg">完成（DWG，%1$s）：请检查结果。</string>
     <string name="tr_save_failed">保存失败：%1$s</string>
     <string name="ui_cannot_open_link">无法打开链接：%1$s</string>
     <string name="lang_title">界面语言</string>

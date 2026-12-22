@@ -42,7 +42,7 @@ fn alignment(code: i32) -> Option<(u8, u8)> {
     }
 }
 
-/// The text height the reader gives a cell, a cell style or a row style that says nothing (`acadrust` 0.5.5).
+/// The text height the reader gives a cell, a cell style or a row style that says nothing.
 const READER_DEFAULT_HEIGHT: f64 = 0.18;
 
 /// Bit "text height" of the property flags of a cell style or of the content of a cell.

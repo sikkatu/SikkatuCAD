@@ -3,7 +3,7 @@
 <resources>
     <string name="tip_new_drawing">Create a new empty drawing; it is saved as a DXF file in the Drawings folder</string>
     <string name="tip_save_dxf">Save a copy of the drawing as a DXF file where you choose</string>
-    <string name="tip_save_dwg">Save a copy of the drawing as a DWG file (experimental)</string>
+    <string name="tip_save_dwg">Save a copy of the drawing as a DWG file where you choose</string>
     <string name="tip_translate">Translate the texts of the drawing into other languages</string>
     <string name="tip_open_folder">Choose a folder with drawings and browse it here</string>
     <string name="tip_fav_remove">Remove the current file from favourites</string>

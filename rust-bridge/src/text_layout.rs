@@ -18,9 +18,9 @@
 //! lines on the insertion point. The top of the block is the top of the capitals of the first line, its bottom the
 //! baseline of the last; the lines are [`LINE_STEP`] x the spacing factor (44) heights apart; centre and right are
 //! taken line by line, each by its own width. A width (41) above 0 wraps a line at its spaces where it would be wider
-//! (a single word is never cut); a width of exactly [`READER_DEFAULT_WIDTH`] is what the reader gives when the file
-//! says none, and does not wrap. The direction of the X axis (11/21/31) turns the text when it is given; the reader
-//! already gives it as the rotation.
+//! (a single word is never cut); a width of exactly [`READER_DEFAULT_WIDTH`] is what a drawing saved by an earlier
+//! version holds for a text without a width, and does not wrap. The direction of the X axis (11/21/31) turns the text
+//! when it is given; the reader already gives it as the rotation.
 //!
 //! Coordinates here are those of the plane of the entity (OCS for TEXT, as the existing scene took MTEXT too); the
 //! caller turns them into WCS.
@@ -129,8 +129,8 @@ pub fn mtext(m: &MText) -> Layout {
     let rot = finite_or(m.rotation.to_degrees(), 0.0);
     let (col, row) = cell(m.attachment_point);
     let width = m.rectangle_width;
-    // The reader gives 10 to an MTEXT whose file says no width (41 is optional: ezdxf leaves it out); a file that
-    // means "no width" must not come out one word per row, so exactly that value is taken for "not given".
+    // Up to 1.3.5 the reader gave 10 to an MTEXT whose file says no width (41 is optional: ezdxf leaves it out), and a
+    // save wrote it: such a text must not come out one word per row, so exactly that value is taken for "not given".
     let wraps = width.is_finite() && width > 0.0 && (width - READER_DEFAULT_WIDTH).abs() > 1e-12 && h > 0.0;
     let mut rows: Vec<String> = Vec::new();
     for para in text.split('\n').take(MAX_ROWS) {
@@ -168,7 +168,8 @@ pub fn mtext(m: &MText) -> Layout {
     Layout { lines, rot }
 }
 
-/// The width `acadrust` gives an MTEXT that has none in its file (and every new one).
+/// The width that drawings saved by SikkatuCAD up to 1.3.5 hold for an MTEXT that had none (`acadrust` 0.5 gave it to
+/// every such text; it is still the width of a new `MText`).
 pub const READER_DEFAULT_WIDTH: f64 = 10.0;
 
 /// The most rows one text gives (a text of thousands of lines is a mistake of the file, not a note to read).

@@ -121,7 +121,7 @@
     <string name="tr_json_error">Error de JSON: %1$s</string>
     <string name="tr_extract_failed">No se pudieron extraer los textos: %1$s</string>
     <string name="tr_done_dxf">Listo (DXF, %1$s): revisa el resultado.</string>
-    <string name="tr_done_dwg">Listo (DWG, experimental, %1$s): revisa el resultado en AutoCAD; la escritura de DWG es experimental.</string>
+    <string name="tr_done_dwg">Listo (DWG, %1$s): revisa el resultado.</string>
     <string name="tr_save_failed">No se pudo guardar: %1$s</string>
     <string name="ui_cannot_open_link">No se pudo abrir el enlace: %1$s</string>
     <string name="lang_title">Idioma de la interfaz</string>

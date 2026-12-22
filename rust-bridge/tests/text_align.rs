@@ -99,7 +99,7 @@ fn every_alignment_puts_the_row_in_the_middle_of_its_circle() {
         m.height = HT;
         m.rectangle_width = 0.0;
         m.attachment_point = *ap;
-        sheet.doc.add_entity(EntityType::MText(m)).unwrap();
+        sheet.doc.add_entity(EntityType::MText(Box::new(m))).unwrap();
         sheet.circle(&label, c);
     }
     // TEXT: every horizontal (left, centre, right, middle) with every vertical (baseline, bottom, middle, top)
@@ -158,7 +158,7 @@ fn every_alignment_puts_the_row_in_the_middle_of_its_circle() {
         m.height = HT;
         m.rectangle_width = 0.0;
         m.attachment_point = AttachmentPoint::MiddleCenter;
-        sheet.doc.add_entity(EntityType::MText(m)).unwrap();
+        sheet.doc.add_entity(EntityType::MText(Box::new(m))).unwrap();
         sheet.circles.push(("A1".into(), (c.0, c.1 + step / 2.0)));
         sheet.circles.push(("10".into(), (c.0, c.1 - step / 2.0)));
         sheet.doc.add_entity(EntityType::Circle(Circle::from_center_radius(v3(c.0, c.1), R))).unwrap();
@@ -211,7 +211,7 @@ fn an_mtext_with_a_width_wraps_at_its_spaces() {
     m.height = HM;
     m.rectangle_width = width;
     m.attachment_point = AttachmentPoint::TopLeft;
-    doc.add_entity(EntityType::MText(m)).unwrap();
+    doc.add_entity(EntityType::MText(Box::new(m))).unwrap();
     let rows = rows(&through_a_file(&doc));
     let texts: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
     assert_eq!(texts, vec!["Кухня Холл", "Коридор"]);
@@ -222,7 +222,7 @@ fn an_mtext_with_a_width_wraps_at_its_spaces() {
     let mut m = MText::with_value(words.join(" "), v3(0.0, 0.0));
     m.height = HM;
     m.rectangle_width = 0.0;
-    doc.add_entity(EntityType::MText(m)).unwrap();
+    doc.add_entity(EntityType::MText(Box::new(m))).unwrap();
     assert_eq!(rows_of_text(&through_a_file(&doc)), 1);
 }
 
@@ -232,7 +232,7 @@ fn rows_of_text(doc: &CadDocument) -> usize {
 
 #[test]
 fn a_table_cell_without_a_height_takes_the_height_of_the_table_style() {
-    // acadrust 0.5.5 writes no height into the cells (S-DXF finding 5): the reader gives them 0.18. The cell takes the
+    // acadrust writes no height into the cells (S-DXF finding 5): the reader gives them 0.18. The cell takes the
     // height of the style: the title row, the header row and the data rows of the TABLESTYLE.
     let mut doc = CadDocument::new();
     for o in doc.objects.values_mut() {
@@ -254,7 +254,7 @@ fn a_table_cell_without_a_height_takes_the_height_of_the_table_style() {
             table.rows[r].cells[c] = TableCell::text(&format!("{name}{c}"));
         }
     }
-    doc.add_entity(EntityType::Table(table)).unwrap();
+    doc.add_entity(EntityType::Table(Box::new(table))).unwrap();
     let back = through_a_file(&doc);
     let heights: Vec<(String, f64)> = rows(&back).into_iter().map(|r| (r.0, r.2)).collect();
     assert_eq!(heights.len(), 6, "{heights:?}");

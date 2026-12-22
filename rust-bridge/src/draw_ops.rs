@@ -421,7 +421,7 @@ fn build(ty: &str, g: &Value) -> Result<EntityType, ApiErr> {
                     }
                     m.rectangle_width = w;
                 }
-                EntityType::MText(m)
+                EntityType::MText(Box::new(m))
             }
         }
         "POINT" => {
@@ -475,7 +475,7 @@ fn build(ty: &str, g: &Value) -> Result<EntityType, ApiErr> {
             };
             // the measurement is shown by the dimension's own text when no override is given
             let _ = &mut dim;
-            EntityType::Dimension(dim)
+            EntityType::Dimension(Box::new(dim))
         }
         "LEADER" => {
             let rows = g
@@ -582,7 +582,7 @@ pub(crate) fn add(doc: &mut CadDocument, p: &Value) -> Result<(String, Map<Strin
         .add_entity(ent)
         .map_err(|m| err("edit_failed", format!("cannot add {ty}: {m}")))?;
     if let Some(m) = note {
-        let mut ann = EntityType::MText(m);
+        let mut ann = EntityType::MText(Box::new(m));
         ann.as_entity_mut().set_layer(layer.to_string());
         if let Some(c) = colour {
             ann.as_entity_mut().set_color(c);
