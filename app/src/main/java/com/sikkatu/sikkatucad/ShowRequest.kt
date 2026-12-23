@@ -14,12 +14,14 @@ data class ShowRequest(
     val select: String?,
     val highlight: List<String>,
     val isolate: List<String>,
+    /** What the model is to be coloured by (`color_by` with what belongs to it), see [Look.paint]. */
+    val look: String? = null,
 ) {
     companion object {
         fun from(o: JSONObject): ShowRequest? {
             val file = o.optString("file", "").takeIf { it.isNotEmpty() && it != "null" } ?: return null
             val select = if (o.isNull("select")) null else o.optString("select", "").takeIf { it.isNotEmpty() }
-            return ShowRequest(file, select, strings(o.optJSONArray("highlight")), strings(o.optJSONArray("isolate")))
+            return ShowRequest(file, select, strings(o.optJSONArray("highlight")), strings(o.optJSONArray("isolate")), o.optJSONObject("look")?.toString())
         }
 
         private fun strings(a: JSONArray?): List<String> =
@@ -35,6 +37,7 @@ data class ShowRequest(
         const val EXTRA_SELECT = "com.sikkatu.sikkatucad.exchange.SELECT"
         const val EXTRA_HIGHLIGHT = "com.sikkatu.sikkatucad.exchange.HIGHLIGHT"
         const val EXTRA_ISOLATE = "com.sikkatu.sikkatucad.exchange.ISOLATE"
+        const val EXTRA_LOOK = "com.sikkatu.sikkatucad.exchange.LOOK"
     }
 }
 

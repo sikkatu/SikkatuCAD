@@ -22,6 +22,7 @@ mod jni_api;
 pub mod raster;
 pub mod refusal;
 pub mod render_scene;
+pub mod scale;
 pub mod scene;
 pub mod scene_build;
 pub mod scene_emit;

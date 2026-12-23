@@ -61,7 +61,20 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
     override fun onDraw(canvas: Canvas) {
         if (shot.isEmpty) return
         for (s in shot.shapes) draw(canvas, s)
-        for (t in shot.tags) drawTag(canvas, t)
+        taken.clear()
+        for (t in shot.tags) if (t.style != OverlayStyle.NUMBER || hasRoom(t)) drawTag(canvas, t)
+    }
+
+    private val taken = ArrayList<RectF>()
+
+    /** Whether the number [t] lies over none that is drawn already: the first ones have the first right. */
+    private fun hasRoom(t: ScreenTag): Boolean {
+        labelText.textSize = NUMBER_SP * density
+        val half = labelText.measureText(t.text) / 2 + 2f * density
+        val own = RectF(t.x - half, t.y - 17f * density, t.x + half, t.y)
+        if (own.right < 0 || own.left > width || own.bottom < 0 || own.top > height || taken.any { RectF.intersects(it, own) }) return false
+        taken += own
+        return true
     }
 
     private fun colourOf(style: Int): Int = when (style) {
@@ -69,6 +82,8 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
         OverlayStyle.GHOST -> 0xFFEF6C00.toInt()
         OverlayStyle.GUIDE -> 0xFF607D8B.toInt()
         OverlayStyle.PREVIEW -> 0xFF2E7D32.toInt()
+        OverlayStyle.CUT -> 0xFF0EA5E9.toInt()
+        OverlayStyle.NUMBER -> 0xFF0A1020.toInt()
         else -> 0xFFD32F2F.toInt()
     }
 
@@ -105,7 +120,7 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
         stroke.color = colour
         stroke.strokeWidth = (if (s.style == OverlayStyle.MEASURE) 3f else 2f) * density
         // the ghost, the guides and what is not placed yet are dashed: they are not in the model
-        stroke.pathEffect = if (s.style == OverlayStyle.MEASURE) null else DashPathEffect(floatArrayOf(8f * density, 6f * density), 0f)
+        stroke.pathEffect = if (s.style == OverlayStyle.MEASURE || s.style == OverlayStyle.CUT) null else DashPathEffect(floatArrayOf(8f * density, 6f * density), 0f)
         canvas.drawPath(path, stroke)
         stroke.pathEffect = null
     }
@@ -124,7 +139,11 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     /** A word beside a point of the model (the "Z" at the end of the axis), with a light halo so it reads on any colour. */
     private fun drawLabel(canvas: Canvas, t: ScreenTag) {
-        val x = t.x + 6f * density
+        val size = (if (t.style == OverlayStyle.NUMBER) NUMBER_SP else 15f) * density
+        labelText.textSize = size
+        labelHalo.textSize = size
+        // a number stands in the middle of its element, a word beside its point
+        val x = if (t.style == OverlayStyle.NUMBER) t.x - labelText.measureText(t.text) / 2 else t.x + 6f * density
         val y = t.y - 4f * density
         canvas.drawText(t.text, x, y, labelHalo)
         labelText.color = colourOf(t.style)
@@ -154,5 +173,9 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
             canvas.drawText(line, left + pad, y, tagText)
             y += lineH
         }
+    }
+
+    private companion object {
+        const val NUMBER_SP = 13f
     }
 }

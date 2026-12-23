@@ -35,6 +35,8 @@ object ViewerMemory {
         val selectedGuid: String?,
         val sectionProgress: Int,
         val filter: ViewFilter = ViewFilter(),
+        /** What is hidden, coloured and cut ([Look.encode]). */
+        val look: String? = null,
     )
 
     /** A session that outlives its viewer: the model with its edits stays open in the core. */

@@ -107,6 +107,7 @@ class ForegroundTracker private constructor(app: Application) : Application.Acti
                 .putExtra(ShowRequest.EXTRA_SELECT, req.select)
                 .putStringArrayListExtra(ShowRequest.EXTRA_HIGHLIGHT, ArrayList(req.highlight))
                 .putStringArrayListExtra(ShowRequest.EXTRA_ISOLATE, ArrayList(req.isolate))
+                .putExtra(ShowRequest.EXTRA_LOOK, req.look)
 
         /** The request an intent carries (see [intentFor]), or null for another intent. */
         fun requestOf(intent: Intent?): ShowRequest? {
@@ -116,6 +117,7 @@ class ForegroundTracker private constructor(app: Application) : Application.Acti
                 intent.getStringExtra(ShowRequest.EXTRA_SELECT),
                 intent.getStringArrayListExtra(ShowRequest.EXTRA_HIGHLIGHT) ?: emptyList(),
                 intent.getStringArrayListExtra(ShowRequest.EXTRA_ISOLATE) ?: emptyList(),
+                intent.getStringExtra(ShowRequest.EXTRA_LOOK),
             )
         }
     }

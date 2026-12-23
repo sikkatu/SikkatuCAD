@@ -551,6 +551,8 @@ pub const API_OPS: &[&str] = &[
     "takeoff",
     // two versions of a drawing or a model: added, removed, changed
     "compare",
+    // the colours of the elements without the picture, and what they can be coloured by
+    "paint", "color_options",
 ];
 
 /// C18.7: the ops that change a model, a file or the set of models; every other op only reads. A read-only token

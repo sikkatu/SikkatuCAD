@@ -106,6 +106,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private var sectionEnabled = false
     private var sectionZRel = 0f
+    /** What is hidden, coloured and cut, with the panel "View" and the legend. */
+    private lateinit var viewerLook: ViewerLook
     private var sectionLoWorld = 0.0
     private var sectionHiWorld = 0.0
 
@@ -151,6 +153,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.glView.listener = this
         binding.glView.onOverlay = { binding.glOverlay.show(it) }
 
+        viewerLook = ViewerLook(this, binding, lookHost)
+
         binding.btnBack.setOnClickListener { leave() }
         binding.btnFit.setOnClickListener { binding.glView.fitView() }
         binding.btnFitAll.setOnClickListener { binding.glView.fitAll() }
@@ -166,6 +170,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         CadUi.tip(binding.btnFit, getString(R.string.tip_bar_fit))
         CadUi.tip(binding.btnFitAll, getString(R.string.tip_bar_fit_all))
         CadUi.tip(binding.btnShowAll, getString(R.string.tip_bar_show_all))
+        CadUi.tip(binding.btnLook, getString(R.string.tip_bar_look))
+        binding.btnLook.setOnClickListener { togglePanel(PanelKind.LOOK) }
         CadUi.tip(binding.btnAgentView, getString(R.string.tip_bar_agent))
         CadUi.tip(binding.btnFps, getString(R.string.tip_bar_fps))
         CadUi.tip(binding.actionIfcEdit, getString(R.string.tip_bar_edit))
@@ -188,6 +194,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.bottomArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (binding.sidePanel.visibility == View.VISIBLE) layoutEditPanel()
             layoutScaleCorner()
+            layoutLegend()
         }
         binding.btnCloseProps.setOnClickListener { clearSelection() }
         binding.sectionSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -199,8 +206,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
             override fun onStopTrackingTouch(seekBar: SeekBar) {}
         })
+        binding.sectionLabel.setOnClickListener { askSectionHeight() }
         onBackPressedDispatcher.addCallback(this) {
             when {
+                viewerLook.askingForSurface -> viewerLook.stopAsking()
                 steps.mode != MeasureMode.NONE -> stopMeasure()
                 live != null -> endLive()
                 laying != null -> endLaying()
@@ -225,6 +234,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         restore = parked?.state ?: savedInstanceState?.let { readViewState(it) }
         // the highlight or isolation that the viewer had comes back, unless a new `show` brings its own
         restore?.filter?.let { f -> if (viewFilter.isEmpty && !f.isEmpty) viewFilter = f }
+        // what was hidden and coloured comes back too, or the colours that a program asked for with `show`
+        viewerLook.begin(restore?.let { Look.decode(it.look) } ?: Look(paint = intent.getStringExtra(ShowRequest.EXTRA_LOOK)))
         if (parked != null) {
             dirty = parked.dirty
             adoptedRev = parked.rev
@@ -232,7 +243,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             ignoredSha = parked.ignoredSha
             texts = parked.texts
             worker.execute {
-                val result = runCatching { Viewer3dLoader.load(adoptSession(parked), viewFilter).getOrThrow() }
+                val result = runCatching { Viewer3dLoader.load(adoptSession(parked), viewFilter, viewerLook.request).getOrThrow() }
                 runOnUiThread { if (!isDestroyed) onLoaded(result) }
             }
             return
@@ -259,12 +270,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             runCatching {
                 val sid = k.open().getOrThrow()
                 session = sid
-                Viewer3dLoader.load(sid, viewFilter).onFailure { CadBridge.close(sid) }.getOrThrow()
+                Viewer3dLoader.load(sid, viewFilter, viewerLook.request).onFailure { CadBridge.close(sid) }.getOrThrow()
             }.getOrNull()
         }
         if (kept != null && restored == null) Backups.drop(this, uri.toString()) // it is no good
         if (restored != null) apiFile?.let { known = knownFile(it) }
-        val result = if (restored != null) Result.success(restored) else runCatching { Viewer3dLoader.load(openSession(uri, title), viewFilter).getOrThrow() }
+        val result = if (restored != null) Result.success(restored) else runCatching { Viewer3dLoader.load(openSession(uri, title), viewFilter, viewerLook.request).getOrThrow() }
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
             onLoaded(result)
@@ -335,6 +346,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         selectedGuid(),
         if (binding.sectionBar.visibility == View.VISIBLE) binding.sectionSeek.progress else -1,
         viewFilter,
+        viewerLook.look.encode(),
     )
 
     private fun writeViewState(b: Bundle, st: ViewerMemory.ViewState) {
@@ -345,6 +357,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         b.putInt(STATE_SECTION, st.sectionProgress)
         b.putStringArrayList(STATE_HIGHLIGHT, ArrayList(st.filter.highlight))
         b.putStringArrayList(STATE_ISOLATE, ArrayList(st.filter.isolate))
+        b.putString(STATE_LOOK, st.look)
     }
 
     private fun readViewState(b: Bundle): ViewerMemory.ViewState {
@@ -354,7 +367,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             b.getStringArrayList(STATE_HIGHLIGHT).orEmpty(),
             b.getStringArrayList(STATE_ISOLATE).orEmpty(),
         )
-        return ViewerMemory.ViewState(pose, b.getString(STATE_SELECTED), b.getInt(STATE_SECTION, -1), filter)
+        return ViewerMemory.ViewState(pose, b.getString(STATE_SELECTED), b.getInt(STATE_SECTION, -1), filter, b.getString(STATE_LOOK))
     }
 
     override fun onDestroy() {
@@ -426,11 +439,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         newestRev = lastRev
         adoptedRev = null
         if (l.kind == "ifc") attachEditor()
-        binding.glView.setModel(l.mesh)
+        binding.glView.setModel(l.mesh, look = viewerLook.tableFor(l))
         loadBands(l)
         binding.btnFitAll.visibility = if (l.mesh.hasOutliers) View.VISIBLE else View.GONE
-        binding.btnShowAll.visibility = if (viewFilter.isEmpty) View.GONE else View.VISIBLE
-        updateStats()
         when {
             l.mesh.isEmpty && !viewFilter.isEmpty -> showBanner(getString(R.string.inbox_missing))
             // A new model (`new_ifc`) has only its storeys: it is edited all the same, the first element comes from "Edit".
@@ -447,10 +458,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             binding.sectionSeek.progress = binding.sectionSeek.max
             applySection(binding.sectionSeek.max)
         }
+        viewerLook.shown()
         setControlsEnabled(true)
         // the element a program asked to show (`show`)
         intent.getStringExtra(ShowRequest.EXTRA_SELECT)?.let { guid ->
             val id = l.mesh.idOf(guid)
+            viewerLook.reveal(listOf(guid))
             if (id != null) select(id) else showBanner(getString(R.string.inbox_missing))
         }
         restore?.let { st ->
@@ -467,7 +480,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun updateStats() {
         val l = loaded ?: return
         val nf = NumberFormat.getIntegerInstance()
-        binding.statsText.text = getString(R.string.viewer_stats, l.mesh.elements.size, nf.format(l.mesh.triangleCount))
+        val all = getString(R.string.viewer_stats, l.mesh.elements.size, nf.format(l.mesh.triangleCount))
+        val hidden = viewerLook.hidden
+        binding.statsText.text = if (hidden == 0) all else "$all · ${getString(R.string.look_hidden, hidden)}"
     }
 
     private fun fail(message: String) {
@@ -502,6 +517,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         )
         binding.btnFit.isEnabled = c.view
         binding.btnFitAll.isEnabled = c.view
+        binding.btnLook.isEnabled = c.view
         binding.btnShowAll.isEnabled = c.view || !viewFilter.isEmpty
         binding.btnAgentView.isEnabled = c.view
         binding.btnFps.isEnabled = c.view
@@ -529,7 +545,73 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val height = AppLanguage.formatNumber(zWorld, 2)
             binding.sectionLabel.text = getString(R.string.section_height, if (l.kind == "ifc") "$height ${getString(R.string.scale_unit_m)}" else height)
         }
-        binding.glView.setSection(sectionEnabled, sectionZRel)
+        viewerLook.showCut(mark = false)
+    }
+
+    /** The height of the section as a number, or by a storey: at the height of its windows. */
+    private fun askSectionHeight() {
+        val l = loaded ?: return
+        val span = sectionHiWorld - sectionLoWorld
+        fun go(z: Double) {
+            binding.sectionSeek.progress = Math.round((z - sectionLoWorld) / span * binding.sectionSeek.max).toInt().coerceIn(0, binding.sectionSeek.max)
+        }
+        val now = if (sectionEnabled) l.mesh.centre[2] + sectionZRel else sectionHiWorld
+        val floors = l.groups?.storeys.orEmpty().filter { r -> r.elevation?.let { it + PLAN_ABOVE_FLOOR in sectionLoWorld..sectionHiWorld } == true }
+        val typed = { askIfc(getString(R.string.look_level_at), listOf(num("z", R.string.look_level_at, EditForm.fmt(Math.round(now * 1000) / 1000.0)))) { p -> if (p.has("z")) go(p.getDouble("z")) } }
+        if (floors.isEmpty()) return typed()
+        val names = floors.map { getString(R.string.look_level_storey, it.name, AppLanguage.formatNumber(PLAN_ABOVE_FLOOR, 1)) } + getString(R.string.look_level_at)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.look_level_at)
+            .setAdapter(CadUi.dialogItems(this, names)) { _, i -> floors.getOrNull(i)?.elevation?.let { go(it + PLAN_ABOVE_FLOOR) } ?: typed() }
+            .setNegativeButton(R.string.s0134, null)
+            .show()
+    }
+
+    /** What [ViewerLook] needs of this screen. */
+    private val lookHost = object : ViewerLook.Host {
+        override val session: Long get() = this@Viewer3dActivity.session
+        override val loaded: Viewer3dLoader.Loaded? get() = this@Viewer3dActivity.loaded
+        override val selected: Int get() = selectedId
+        override val lit: Boolean get() = viewFilter.highlight.isNotEmpty()
+        override val level: Double? get() = if (sectionEnabled) sectionZRel.toDouble() else null
+
+        override fun noLevel() {
+            binding.sectionSeek.progress = binding.sectionSeek.max
+        }
+
+        override fun work(job: () -> Unit) = worker.execute(job)
+        override fun tell(message: String) = showBanner(message)
+        override fun select(id: Int) = this@Viewer3dActivity.select(id)
+        override fun unselect() = clearSelection()
+
+        override fun changed() {
+            updateStats()
+            binding.btnShowAll.visibility = if (viewFilter.isEmpty && !viewerLook.look.hides) View.GONE else View.VISIBLE
+            layoutLegend()
+        }
+
+        override fun ask(title: String, fields: List<FormField>, then: (JSONObject) -> Unit) = askIfc(title, fields, onOk = then)
+
+        override fun save(sheets: List<Table.Sheet>, ending: String) {
+            val formats = Table.Format.entries
+            AlertDialog.Builder(this@Viewer3dActivity)
+                .setTitle(R.string.takeoff_save)
+                .setAdapter(CadUi.dialogItems(this@Viewer3dActivity, listOf(R.string.takeoff_format_ods, R.string.takeoff_format_xlsx).map { getString(it) })) { _, i ->
+                    export(formats[i].extension, { formats[i].write(sheets, it) }) { askWhere(it, "$ending.${formats[i].extension}") }
+                }
+                .setNegativeButton(R.string.s0134, null)
+                .show()
+        }
+    }
+
+    /** The legend ends above the bars at the bottom and beside the strip of tools, whatever their size. */
+    private fun layoutLegend() {
+        val lp = binding.lookLegend.layoutParams as android.widget.FrameLayout.LayoutParams
+        val want = binding.bottomArea.height + dp(8)
+        if (lp.bottomMargin != want) {
+            lp.bottomMargin = want
+            binding.lookLegend.layoutParams = lp
+        }
     }
 
     // ------------------------------------------------------------------ selection and properties
@@ -556,6 +638,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.glView.setSelected(id)
         refreshEditPanel()
         showPortMarkers(guid)
+        viewerLook.selectionChanged()
         val seq = ++propertySeq
         if (l.kind != "ifc") {
             showPanel(PropertyText.fromHandle(guid, labels))
@@ -598,6 +681,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.propertyPanel.visibility = View.GONE
         hidePortMarkers()
         refreshEditPanel()
+        viewerLook.selectionChanged()
     }
 
     // ------------------------------------------------------------------ C12.9: "+" at the free ports of the selection
@@ -906,7 +990,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             runOnUiThread { if (ifcEditor === ed) edited(true) } // see [runEdit]
         }
         if (!tries.now()) return
-        val fresh = Viewer3dLoader.load(session, viewFilter).onSuccess { lastRev = it.rev }
+        val fresh = Viewer3dLoader.load(session, viewFilter, viewerLook.request).onSuccess { lastRev = it.rev }
         tries.done(fresh.isSuccess)
         runOnUiThread {
             if (isDestroyed || ifcEditor !== ed) return@runOnUiThread
@@ -966,7 +1050,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             val fresh = runCatching {
                 val sid = CadBridge.open(file.absolutePath).getOrThrow()
                 try {
-                    sid to Viewer3dLoader.load(sid, viewFilter).getOrThrow()
+                    sid to Viewer3dLoader.load(sid, viewFilter, viewerLook.request).getOrThrow()
                 } catch (t: Throwable) {
                     CadBridge.close(sid)
                     throw t
@@ -1111,9 +1195,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val keep = selectedGuid() // asked of the model on the screen, before it is replaced
         loaded = l
         clearSelection()
-        binding.glView.setModel(l.mesh, keepView)
+        binding.glView.setModel(l.mesh, keepView, viewerLook.tableFor(l))
         loadBands(l)
-        updateStats()
         sectionLoWorld = l.mesh.centre[2] + l.mesh.lo[2]
         sectionHiWorld = l.mesh.centre[2] + l.mesh.hi[2]
         // The first element of a model that was empty: the section slider (off for an empty model) appears now.
@@ -1122,6 +1205,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             binding.sectionSeek.progress = binding.sectionSeek.max
         }
         applySection(binding.sectionSeek.progress)
+        viewerLook.shown()
         setControlsEnabled(true)
         // the same element stays selected (with its new properties) unless the edit removed it
         keep?.let { g -> l.mesh.idOf(g)?.let { select(it) } }
@@ -1171,7 +1255,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 sikkatuNotice = reply.has("sikkatu_notice")
                 newGuid = reply.optString("new_guid").ifEmpty { null }
                 // if this fails, the looks for the edits of agents bring the model later (see [lookForEdits])
-                Viewer3dLoader.load(session, viewFilter).getOrThrow().also { lastRev = it.rev } to (reply.optJSONArray("warnings")?.length() ?: 0)
+                Viewer3dLoader.load(session, viewFilter, viewerLook.request).getOrThrow().also { lastRev = it.rev } to (reply.optJSONArray("warnings")?.length() ?: 0)
             }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
@@ -1200,15 +1284,16 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private fun selectedGuid(): String? = loaded?.mesh?.guidOf(selectedId)
 
-    /** The highlight and the isolation of a `show` are taken off: the whole model again, the selected element kept. */
+    /** Nothing is hidden and nothing lit up any more: the whole model again, the selected element and the colours kept. */
     private fun showWholeModel() {
+        viewerLook.showAll()
+        if (viewFilter.isEmpty) return
         val keep = selectedGuid()
         viewFilter = ViewFilter.NONE
-        binding.btnShowAll.visibility = View.GONE
         binding.bannerText.visibility = View.GONE
         setControlsEnabled(false)
         worker.execute {
-            val fresh = Viewer3dLoader.load(session, ViewFilter.NONE)
+            val fresh = Viewer3dLoader.load(session, ViewFilter.NONE, viewerLook.request)
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 fresh.onSuccess { model ->
@@ -1253,7 +1338,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     // the buttons are small ovals in framed groups (see SideColumn), the forms are dialogs.
 
     private fun showEditPanel(kind: PanelKind = PanelKind.EDIT) {
-        if (kind != PanelKind.SETTINGS && kind != PanelKind.FILES && ifcEditor == null) return
+        if (kind != PanelKind.SETTINGS && kind != PanelKind.FILES && kind != PanelKind.LOOK && ifcEditor == null) return
         panelKind = kind
         renderSidePanel()
         layoutEditPanel()
@@ -1269,6 +1354,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private fun hideEditPanel() {
         val p = binding.sidePanel
+        viewerLook.open = false
         if (p.visibility != View.VISIBLE) return
         p.animate().cancel()
         p.animate()
@@ -1289,7 +1375,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val lp = p.layoutParams as android.widget.FrameLayout.LayoutParams
         val screen = resources.displayMetrics.widthPixels
         val end = if (dockShown) dp(DOCK_WIDTH_DP + 16) else dp(8)
-        val width = maxOf((screen * 0.54f).toInt(), dp(300)).coerceAtMost(screen - end - dp(8))
+        // beside the panel "View" as much of the model stays in sight as can be: what is chosen there is seen there
+        val wide = if (panelKind == PanelKind.LOOK) dp(LOOK_WIDTH_DP) else maxOf((screen * 0.54f).toInt(), dp(300))
+        val width = wide.coerceAtMost(screen - end - dp(8))
         val bottom = binding.bottomArea.height + dp(8)
         if (lp.width != width || lp.bottomMargin != bottom || lp.rightMargin != end) {
             lp.width = width
@@ -1515,7 +1603,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     // ------------------------------------------------------------------ side panels: edit, texts, settings
 
-    private enum class PanelKind { EDIT, TEXTS, SETTINGS, FILES, PALETTE }
+    private enum class PanelKind { EDIT, TEXTS, SETTINGS, FILES, PALETTE, LOOK }
 
     private var panelKind = PanelKind.EDIT
 
@@ -1534,6 +1622,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     private fun renderSidePanel() {
+        viewerLook.open = panelKind == PanelKind.LOOK
         when (panelKind) {
             PanelKind.EDIT -> {
                 binding.sideTitle.setText(R.string.ifc_tools_title)
@@ -1550,6 +1639,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             PanelKind.FILES -> {
                 binding.sideTitle.setText(R.string.action_file)
                 renderFilesPanel()
+            }
+            PanelKind.LOOK -> {
+                binding.sideTitle.setText(R.string.look_open)
+                viewerLook.fill()
             }
             PanelKind.PALETTE -> {
                 binding.sideTitle.setText(R.string.ifc_palette_title)
@@ -2279,10 +2372,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             return
         }
         viewFilter = ViewFilter(highlight = guids)
-        binding.btnShowAll.visibility = View.VISIBLE
+        viewerLook.reveal(guids)
         setControlsEnabled(false)
         worker.execute {
-            val fresh = Viewer3dLoader.load(session, viewFilter)
+            val fresh = Viewer3dLoader.load(session, viewFilter, viewerLook.request)
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 fresh.onSuccess {
@@ -4208,13 +4301,13 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun showAgentView(asScreen: Boolean = false) {
         val l = loaded ?: return
         val sid = session
-        val zWorld = if (sectionEnabled) l.mesh.centre[2] + sectionZRel else null
+        val look = viewerLook.forView()
         val guid = if (l.kind == "ifc") l.mesh.guidOf(selectedId) else null
         setControlsEnabled(false)
         binding.statsText.text = getString(R.string.viewer_agent_busy)
         fun render(camera: CameraView?) {
             worker.execute {
-                val r = Viewer3dLoader.agentView(sid, zWorld, guid, camera)
+                val r = Viewer3dLoader.agentView(sid, look, guid, camera)
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
                     setControlsEnabled(true)
@@ -4307,6 +4400,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             "right" to R.string.ifc_justify_right,
         )
 
+        /** So far above its floor a storey is cut when the section is asked for by a storey, m. */
+        private const val PLAN_ABOVE_FLOOR = 1.2
+
+        /** The width of the panel "View", dp. */
+        private const val LOOK_WIDTH_DP = 344
+
         /** The width of the strip of the tools of "Edit" on the right, dp. */
         private const val DOCK_WIDTH_DP = 58
 
@@ -4362,6 +4461,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         private const val EXPORT_NAME = "model"
         private const val STATE_HIGHLIGHT = "viewer3d.highlight"
         private const val STATE_ISOLATE = "viewer3d.isolate"
+        private const val STATE_LOOK = "viewer3d.look"
 
         /** Whether the copies that an earlier process left in the cache are gone (see [openSession]). */
         private val swept = AtomicBoolean()

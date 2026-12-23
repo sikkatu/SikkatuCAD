@@ -56,6 +56,7 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 ### IFC models
 
 - **Open and view in 3D** (OpenGL ES 3.0): orbit, pan and zoom, fit view ("All"), section by height (walls show their layers in the colours of their materials), tap an element to see its properties; "Details" gives its numbers (length, area, volume, layers of a wall; area and volume of a room; the length of a run);
+- **See what matters**: hide a storey, a kind of elements or one element, or leave only it; colour the model by storey, material, type, a measured size or any property of the file; numbers get a scale with a legend, a limit of your own and the numbers on the elements (how much of its strength each beam uses, when a calculation wrote it into the file), a tap on a step leaves only its elements, and the coloured elements are saved as a table; an upright or slanted cut parallel to a wall, a floor or a roof that you tap, together with the section by height;
 - **New 3D model** from scratch, with storeys: it is a file in `Drawings/` and is saved after every change;
 - **Translate texts**: the names, descriptions and text properties of the elements go to a translation file and back (the same flow as for drawings), and a copy of the model is saved per language; **Settings** are in the bar of this screen too;
 - **Edit**: change attributes and properties right in the property panel (with the standard property sets and quantities of IFC2X3, IFC4 and IFC4X3 and their allowed values), move, rotate, copy, delete, choose another type or another storey from a list;

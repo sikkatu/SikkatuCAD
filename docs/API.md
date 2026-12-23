@@ -151,7 +151,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `ping` | `session` or `file` | `{pong: true, session}`: the session is there (opens the file when it is named) | yes | yes |
 | `palette_add` | `file` | C13.3, no session: the ready elements of a palette file of one's own join the palette (`palette.user.json`); see *Elements of any class* | yes | – |
 | `run_directions` | `from`, `dir?`, `first?`, `system?`, `ray: {origin, dir}`, `min_length?`, `prev?`, `px_per_degree?` | C12.8, no session: where the next piece of a run goes for a touch (see *Networks*) | yes | – |
-| `show` | `file` (`FOLDER/NAME`), `select?`, `highlight?`, `isolate?` | С4.4, for an outside program: asks the app to open a file of the API directory and show elements in it (see *Exchange with the app*) | yes | yes |
+| `show` | `file` (`FOLDER/NAME`), `select?`, `highlight?`, `isolate?`, `color_by?` with `scale?`, `values?`, `no_value?` | С4.4, for an outside program: asks the app to open a file of the API directory and show elements in it (see *Exchange with the app*) | yes | yes |
 | `show_pending`, `show_take`, `ui_state` | `show_take {file?, foreground?}`, `ui_state {foreground}` | the app's own side of the `show` queue: what waits, taking it, whether the screen is in front. Over a transport for agents: `403 forbidden` | yes | yes |
 | `guide` | | `{format: "markdown", text, reference}`: how an agent works with this API, the text of [AGENT.md](AGENT.md); needs no file and no session | yes | yes |
 | `open` | `file` | `{session, format, file, auto, screen, rev, unsaved, reused}` | yes | yes |
@@ -257,6 +257,8 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `quick_report` | `guid` | C14.6, "Сведения": the numbers of one element. A wall: `length`, `thickness`, `height`, `area_gross`, `area_net` (less its openings), `volume`, `openings`, `justify`, `layers:[{material, thickness}]`; a room: `area` (of its floor), `perimeter`, `height`, `volume`, `walls`; a slab or a roof: `area` (of its upper side, along the slope), `area_plan` (of a pitched one: its projection), `perimeter`, `thickness`, `volume`; a segment or fitting of a run: `length`, `diameter`, `systems`, `run: {elements, length, length_by_class, open_ends}`. Always `guid`, `class`, `name`, `storey`, `kind`. Areas and volumes are those of the body: a wall with a level top is its length by its height, one under a roof or a curved one counts by its middle plane. `volume` is of the closed body with its openings cut out; an element with openings also has `volume_gross` (a slab `area_gross` too) and `not_cut`, true when they could not be cut | yes | no |
 | `takeoff` | `storey?` (GlobalId or name), `kinds?` (one or a list), `waste?` (percent, 0 to 100: a number for all kinds or `{"wall": 5, "roof": 10}`), `elements?`, `format?` (`json`, `csv`) | The bill of quantities: `{total, count, totals: {<kind>: {count, ...sums}}, rows:[{kind, count, ...}]}`. Elements that are bought or built alike are one row: the same `type`, `material`, size (`thickness`, or `width` and `height`, or `diameter`, in metres), `external`, `system` (the kind of the system of a run); a room is a row of its own (`name`, `guid`). `kind`, in this order: `wall`, `slab`, `roof`, `covering`, `window`, `door`, `column`, `beam`, `member`, `plate`, `pile`, `footing`, `stair`, `railing`, `pipe`, `duct`, `cable`, `run`, `fitting`, `equipment`, `furniture`, `other` (with `class`), `space`. Sums where they mean something: `length`, `area` (a wall: one side less its openings; a slab: from above; a roof: along the slope; a window or a door: its width by its height; a duct: its sheet), `area_gross` (with the openings), `area_plan`, `perimeter`, `volume` (openings cut out); every one is the sum of the numbers of its elements rounded to three decimals. Nothing is left out or counted twice: `unmeasured` elements of a row have no body, `not_cut` still have their openings in; the slabs of an `IfcRoof` are the roof, the flights of a stair the stair, an assembly without a body is its parts. A run of another program is measured by its body, bent pipes and ducts along their axis; `diameter` is then the outer one unless the file gives the nominal one. With `waste` a row and a total also have `waste` and what has to be bought, beside the measured numbers: `area_with_waste` and `volume_with_waste` of walls, slabs and roofs, `length_with_waste` (and the volume) of columns, beams, members and piles, `volume_with_waste` of plates, footings and stairs, `length_with_waste` of runs (and the sheet of ducts), `area_with_waste` of coverings, `count_with_waste` of the rest, whole pieces row by row; rooms have none. With `"elements": true` also `elements:[{row, guid, name, storey, ...sums}]`, `row` the place in `rows` | yes | no |
 | `compare` | `with` (the older version: `{"session": N}` or a number, `{"file": "NAME"}` or a text, `{"saved": true}` for the file of this session as it lies on the disk), `tolerance?` (metres of a model, 0.0005 by default; units of a drawing, a tenth of a millimetre by default) | What this document has that the older one had not: `{format, same, total, totals: {added, removed, changed, unchanged}, renumbered, tolerance, changes: [...]}`. One edit is one entry of `changes`; what followed from it stands in its `with`. See *Two versions* below | yes | yes |
+| `color_options` | | What a model can be coloured by: `{total, properties:[{path, set, name, count, numbers, distinct, min?, max?, unit?, use_of_strength?, sets?}], measures:[...]}`. `path` goes behind `property:`, a name of `measures` behind `measure:`. `count` elements have the property, with `distinct` different values (at most 100 are counted). `numbers`: all of its values are numbers, from `min` to `max` in `unit`; lengths, areas and volumes are in metres whatever the file writes them in, the others in the unit of the file. A property that stands in several sets under one name also comes once for all of them (`set` is `*`, `sets` how many). `use_of_strength`: by its name it says how much of its strength an element uses (`Utilization`, `Utilisation ratio`, `DCR` ...) | yes | `not_supported_for_format` |
+| `paint` | `color_by`, `scale?`, `values?`, `no_value?`, `filter?`, `highlight?` as `view` takes them, `names?` | The colours of the elements without a picture: `{ids, rgb, row, shown, number?, legend, scale?}`. The entry `i` of `rgb` (the colour as a number, `0xRRGGBB`), `row` (its row of `legend` or `null`), `shown` (`0` not shown, `1` a shadow, `2` shown) and `number` belongs to the element `ids[i + 1]`. With `names` also `name`, `class` and `storey` of every element. A row of `legend` for what has no value has `none: true`. The screen of the app changes its colours with it and keeps the geometry | yes | `class`, `model` and `values` only |
 | `layouts` | | C30: the paper layouts of a drawing in the order of their tabs: `{layouts: [{name, tab, paper: [w, h], viewports: [{h, center, size, scale, frozen}]}]}`; `scale` is model units per paper unit (50 for 1:50), `frozen` the layers frozen in the viewport | `not_supported_for_format` | yes |
 | `sketch` | | C25: the house sketch read back with the checks of Sikkatu (see *House sketch* below): `{sketch, ok, issues, plot, rooms, storeys, openings, stairs, entries, north}` | `not_supported_for_format` | yes |
 | `bbox` | filters (below) | `{bbox:[x0,y0,z0,x1,y1,z1], size, center, count, unit, core_bbox?, far_elements?}` | yes | yes |
@@ -903,13 +905,49 @@ against the PSD catalogue, which this build does not carry; `ports` reads both.
 |---|---|---|
 | `view` | yes | one picture |
 | `view_set` | yes | a contact sheet: `set` is `overview`, `plans`, `orbit` or `sections` |
-| `mesh_buffers` | yes | geometry buffers for a viewer |
+| `mesh_buffers` | yes | geometry buffers for a viewer. With `"bundle": true` one answer for one state of the model: the reply (`rev`, `health`; with `"groups": true` also `groups: {by, storeys, kinds, storey, kind}`, the storeys and kinds of elements, or the layers of a drawing, and the row of every element in them; with `"paint": {...}` also what `paint` answers to that) and the buffers |
 | `glb` | yes | the model as a glTF binary (IFC) |
 
 `view` parameters (all optional): `size` `[w,h]`; `camera` `{preset | eye,target,fov}` (presets `top front back
-left right iso_ne iso_nw iso_se iso_sw walk`); `section` `{axis,at,keep}`; `filter` `{storey, classes, selector,
-hide_guids, isolate_guids}`; `highlight` `[{guids,color}]`; `color_by` (`class`, `storey`, `model`, `none`,
-`property:Pset.Name`); `labels`; `want` (`["png"]`, `["ids"]`, both); `fit` (see §4). `lineweights` (a drawing: `true` draws the lines with their weight, one pixel per 0.25 mm, up to eight; `false`, a line is one pixel; default `true` since stage C24, as the screen of the app draws them).
+left right iso_ne iso_nw iso_se iso_sw walk`); `section` (see *Cuts*); `filter` `{storey, classes, selector,
+hide_guids, isolate_guids, pale_guids}`; `highlight` `[{guids,color}]`; `color_by` (`class`, `storey`, `model`, `none`,
+`property:Pset.Name`, `measure:thickness`, `values`; see *Colours by a number*); `scale`; `values`; `no_value`;
+`legend` (`false` leaves the legend of a scale out of the picture); `labels`; `want` (`["png"]`, `["ids"]`, both); `fit` (see §4). `lineweights` (a drawing: `true` draws the lines with their weight, one pixel per 0.25 mm, up to eight; `false`, a line is one pixel; default `true` since stage C24, as the screen of the app draws them).
+
+**Colours by a number.** `color_by` `"property:Set.Name"` paints the elements by a property or a quantity
+(`"property:*.Name"` takes it from any set), `"measure:<size>"` by a size measured as `takeoff` measures it (`length`,
+`area`, `volume`, `thickness`, `width`, `height`, `diameter`), and `"values"` by numbers or texts that come with the
+request: `"values": {"<GlobalId>": 0.83, ...}` (at most 200 000). Texts have a colour each, the eleven most frequent ones. Numbers have
+a **scale** of a few steps. It is there by itself for a size, for `values`, for a property with more than eleven
+different numbers and for one that says how much of its strength an element uses; `"scale": true` asks for it and `false`
+switches it off. An object says how it is to be:
+
+| `scale` | |
+|---|---|
+| `title`, `unit` | texts for the head of the legend; otherwise the name of the property and its unit |
+| `limit` | a number above 0. The steps end at 0.5, 0.7, 0.9 and 1.0 of it, what is near it is amber and what is above it is red. A `use_of_strength` property has the limit 1 by itself (100 when its numbers are percent); `false` takes it away |
+| `breaks` | the borders of the steps, 1 to 10 numbers, each larger than the one before |
+
+A border belongs to the step below it: with the limit 1 an element that uses exactly 1.0 is within it. Without
+`limit` and `breaks` up to seven different numbers have a colour each; more of them have steps with round borders, and
+when a few large ones would leave the others in one step, the borders follow the numbers. In every scale a larger number
+is darker, and people who do not see red or green can tell the steps apart.
+
+The reply has the steps in `legend` (`{color, label, count, from, to}`; `from` and `to` are `null` where a step has no end)
+and in `scale` what they are: `{title, unit, count, min, max, sum, mean, limit, over, breaks, smallest, largest}`; `over` is
+how many are above the limit, `smallest` and `largest` are GlobalIds. Elements without a number are a shadow that hides
+nothing, so that a beam inside a wall is seen: `no_value` is `pale` then, and `grey` otherwise; `hide` leaves them out.
+`filter.pale_guids` makes a shadow of any elements. A shadow is not in `ids` and `pick` does not answer it.
+
+```sh
+cadtool call model.ifc '{"op":"view","color_by":"property:SKT_Analysis.Utilization","camera":{"preset":"iso_sw"}}' --out frame.bin
+```
+
+**Cuts.** `section` is a plane, or a list of at most three of them; what is left lies on the kept side of every one.
+`{"axis":"z","at":1.2}` keeps what is below 1.2 m (`"keep":"above"`: what is above). `{"normal":[1,0.6,0],"at":4}` is a
+plane turned any way: `at` is its distance from the origin along the normal, `below` keeps the side that the normal points
+away from. A horizontal and an upright plane together open a corner of the house. The cut faces of walls show their layers.
+Without a `camera` the picture looks at the cut.
 
 **Linetypes (stage C24).** A line of a drawing is drawn with the dashes of its linetype, as the screen of the app draws
 it: the lengths of the pattern (drawing units × `$LTSCALE` × the linetype scale of the entity) on the screen, a dot two
@@ -1108,7 +1146,8 @@ it published. A field that is not known is to be
 passed over; a change that old readers cannot take has another `version`.
 
 **`show`.** `{"op":"show","file":"FOLDER/NAME","select":"GlobalId or handle","highlight":["…"],"isolate":["…"]}`
-asks the app to show an element. The file must exist (`not_found`). When the screen of the app is on, the reply is
+asks the app to show an element. `color_by` with what belongs to it (see *Colours by a number*) opens the model in these
+colours, with their legend on the screen; `values` holds at most 5000 elements here. The file must exist (`not_found`). When the screen of the app is on, the reply is
 `{"shown":true}` and the screen takes the request; when it is not, the request waits (the latest one for each
 folder, at most 64) and the reply is `{"shown":false,"pending":true}`. **Nothing is started and no notification is
 made**: the person finds the mark in the app. The queue is in the app's process and is lost with it.
@@ -1131,6 +1170,15 @@ the same folder (the source stays as it was). Edits saved there earlier, when th
 written over: the new ones go beside them as `NAME.edited-2.EXT`, `NAME.edited-3.EXT` ..., each with its passport. A
 program that takes the edits back looks at every passport `NAME.edited*.json` of the folder: `saved.at` says which is the
 newest, `source.sha256` which version of the file it was made from.
+
+**Results of a calculation.** Two ways to show which beam carries the most:
+
+- In the model: the property `Utilization` (`IfcRatioMeasure`, 1.0 is the limit) in a set of its own on every calculated
+  element, `SKT_Analysis` for SIKKATU. The app finds it by its name and offers it first (panel "View", "Utilization").
+- Beside the model, when it is not written anew: `{"op":"show","file":"house-1/model.ifc","color_by":"values",
+  "values":{"<GlobalId>":0.83, ...},"scale":{"title":"Utilization","limit":1}}`.
+
+Any other number works the same way (a moment, a deflection, a settlement), with a `unit` and without a `limit`.
 
 **A file replaced while it is open.** A program may `PUT` a new version over a file that the person has open in the
 main screen. The app watches that file (`status`: `source_sha256`, `disk_changed`): when the hash differs and the

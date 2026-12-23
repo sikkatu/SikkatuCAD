@@ -11,7 +11,7 @@ pub mod clip;
 pub mod png;
 
 use camera::{cross, dot, normalize, sub, Camera, Projector, V3};
-use clip::{clip_poly, clip_segment, Section};
+use clip::{clip_poly, clip_segment, Cuts, Section};
 use png::Canvas;
 
 use crate::render_scene::RenderScene;
@@ -25,11 +25,16 @@ pub struct Style {
     pub visible: bool,
     /// Colour of this draw's cut faces; `None` = `RenderOpt::cap_rgb`.
     pub cap: Option<[u8; 3]>,
+    /// The colour stands for something in a legend (a number, a storey): it is shaded a little only, so that it is found
+    /// there, and a cut wall is in that colour and not in those of its layers.
+    pub meant: bool,
+    /// Only a shadow of the element: it is seen through, is no answer to "what is under this pixel" and hides nothing.
+    pub pale: bool,
 }
 
 impl Style {
     pub fn solid(rgb: [u8; 3]) -> Style {
-        Style { rgb, alpha: 1.0, visible: true, cap: None }
+        Style { rgb, alpha: 1.0, visible: true, cap: None, meant: false, pale: false }
     }
 }
 
@@ -38,7 +43,8 @@ pub struct RenderOpt {
     pub width: usize,
     pub height: usize,
     pub background: [u8; 3],
-    pub section: Option<Section>,
+    /// The planes that cut the model; what is on the kept side of every one of them is drawn.
+    pub sections: Vec<Section>,
     pub cap_rgb: [u8; 3],
     pub outlines: bool,
     /// Lines of a drawing are drawn as thick as their weight says (`Draw::lw`, in steps of the default 0.25 mm: a
@@ -52,7 +58,7 @@ impl RenderOpt {
             width,
             height,
             background: [0xEE, 0xF1, 0xF5],
-            section: None,
+            sections: Vec::new(),
             cap_rgb: [0x2B, 0x2F, 0x38],
             outlines: true,
             lineweights: false,
@@ -62,6 +68,8 @@ impl RenderOpt {
 
 pub struct Frame {
     pub canvas: Canvas,
+    /// How near the pixels are, larger is nearer (`Projector::to_screen`); minus infinity is the background.
+    pub depth: Vec<f32>,
     /// `width * height` ids, row-major, 0 = background, `i + 1` = `scene.draws[i]`.
     pub ids: Vec<u32>,
     /// Draws that were asked to be drawn (`Style::visible`).
@@ -85,6 +93,8 @@ struct Target<'a> {
     depth: &'a mut [f32],
     ids: &'a mut [u32],
     nrm: &'a mut [[i8; 3]],
+    /// Room for [`Target::face`], kept from one face to the next: a model has a million of them.
+    room: (Vec<V3>, Vec<V3>, Vec<(f64, f64, f64)>),
 }
 
 struct Paint {
@@ -95,6 +105,23 @@ struct Paint {
 }
 
 impl Target<'_> {
+    /// Rasterise a flat convex polygon of the world: what is behind the eye goes, the rest is a fan of triangles.
+    fn face(&mut self, poly: &[V3], proj: &Projector, p: &Paint) {
+        if poly.len() < 3 {
+            return;
+        }
+        let (mut cam, mut near, mut on_screen) = std::mem::take(&mut self.room);
+        cam.clear();
+        cam.extend(poly.iter().map(|q| proj.to_cam(*q)));
+        clip_poly(&cam, |q| q[2] - proj.near, &mut near);
+        on_screen.clear();
+        on_screen.extend(near.iter().map(|q| proj.to_screen(*q)));
+        for k in 1..on_screen.len().saturating_sub(1) {
+            self.triangle([on_screen[0], on_screen[k], on_screen[k + 1]], p);
+        }
+        self.room = (cam, near, on_screen);
+    }
+
     /// Rasterise one screen-space triangle `(x, y, key)` with the z-buffer.
     fn triangle(&mut self, s: [(f64, f64, f64); 3], p: &Paint) {
         let [(x0, y0, k0), (x1, y1, k1), (x2, y2, k2)] = s;
@@ -281,35 +308,26 @@ pub fn render(scene: &RenderScene, styles: &[Style], cam: &Camera, opt: &RenderO
     let proj = Projector::new(cam, w, h);
     let light = normalize(LIGHT);
     let near = proj.near;
-    // Normal of a cap pixel for the outline pass: that of the cut plane, in camera space
+    let cuts = Cuts::new(&opt.sections, |s| if proj.is_ortho() { dot(s.normal, proj.b.f) } else { s.depth(proj.eye) });
+    // Normals of cap pixels for the outline pass: those of the cut planes, in camera space
     // (packed like every other normal, i.e. scaled to +-127 - an unscaled unit vector
     // would make the outline pass see an "edge" at every cap pixel).
-    let cap_normal = match &opt.section {
-        Some(sec) => {
-            let mut n = [0.0f64; 3];
-            n[sec.axis] = if sec.keep_below { 1.0 } else { -1.0 };
-            pack_normal([dot(n, proj.b.r), dot(n, proj.b.u), dot(n, proj.b.f)])
-        }
-        None => [0, 0, 127],
-    };
+    let cap_normals: Vec<[i8; 3]> =
+        cuts.planes().iter().map(|s| pack_normal([dot(s.normal, proj.b.r), dot(s.normal, proj.b.u), dot(s.normal, proj.b.f)])).collect();
     let mut submitted = 0usize;
     {
-        let mut t = Target { w, h, rgb: &mut canvas.rgb, depth: &mut depth, ids: &mut ids, nrm: &mut nrm };
+        let mut t = Target { w, h, rgb: &mut canvas.rgb, depth: &mut depth, ids: &mut ids, nrm: &mut nrm, room: Default::default() };
         let mut poly: Vec<V3> = Vec::with_capacity(4);
         let mut cut: Vec<V3> = Vec::with_capacity(4);
-        let mut cam_poly: Vec<V3> = Vec::with_capacity(4);
-        let mut near_poly: Vec<V3> = Vec::with_capacity(5);
         let mut world: Vec<V3> = Vec::new();
         for (di, d) in scene.draws.iter().enumerate() {
             let st = &styles[di];
-            if !st.visible {
+            if !st.visible || st.pale {
                 continue;
             }
             submitted += 1;
-            if let Some(sec) = &opt.section {
-                if sec.removes_box(d.bbox.lo, d.bbox.hi) {
-                    continue;
-                }
+            if cuts.removes_box(d.bbox.lo, d.bbox.hi) {
+                continue;
             }
             let id = di as u32 + 1;
             if d.triangle_count() > 0 {
@@ -334,82 +352,52 @@ pub fn render(scene: &RenderScene, styles: &[Style], cam: &Camera, opt: &RenderO
                     }
                     let centroid = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0, (a[2] + b[2] + c[2]) / 3.0];
                     let front = dot(n, proj.view_dir(centroid)) < 0.0;
-                    // Colour of this triangle.
-                    let (rgb, normal_c) = if !front && d.closed {
-                        if opt.section.is_none() {
-                            continue; // inside of a solid: never visible from outside
-                        }
-                        // C14.2: the layers of a wall as bands. The visible back face is moved along the rays of
-                        // the eye onto the cut plane (a map of the plane: lines stay lines), where the bands are cut out
-                        // of it and painted each in its colour.
-                        if let (Some(bd), Some(sec)) = (&d.bands, &opt.section) {
-                            let mut flat: Vec<V3> = Vec::new();
-                            clip_poly(&[a, b, c], |p| sec.depth(p), &mut cut);
-                            for p in cut.iter() {
-                                let v = proj.view_dir(*p);
-                                let (d0, d1) = (sec.depth(*p), sec.depth([p[0] + v[0], p[1] + v[1], p[2] + v[2]]));
-                                let t = if (d1 - d0).abs() > 1e-12 { -d0 / (d1 - d0) } else { 0.0 };
-                                flat.push([p[0] + v[0] * t, p[1] + v[1] * t, p[2] + v[2] * t]);
-                            }
-                            if flat.len() < 3 {
+                    if !front && d.closed {
+                        // The inside of a solid is seen only where a cut opens it.
+                        for (i, sec) in cuts.planes().iter().enumerate() {
+                            cuts.clip(&[a, b, c], &mut poly);
+                            cuts.seen_through(i, &poly, &mut cut);
+                            if cut.len() < 3 {
                                 continue;
                             }
-                            let s_of = |p: V3| p[0] * bd.normal[0] + p[1] * bd.normal[1] + p[2] * bd.normal[2];
-                            let mut band = Vec::new();
-                            let mut part = Vec::new();
-                            for (k, colour) in bd.rgb.iter().enumerate() {
-                                let (e0, e1) = (bd.edges[k], bd.edges[k + 1]);
-                                clip_poly(&flat, |p| s_of(p) - e0, &mut band);
-                                if band.len() < 3 {
-                                    continue;
+                            // C14.2: the layers of a wall as bands. The visible back face is moved along the rays of
+                            // the eye onto the cut plane (a map of the plane: lines stay lines), where the bands are cut out
+                            // of it and painted each in its colour.
+                            if let (Some(bd), false) = (&d.bands, st.meant) {
+                                let mut flat: Vec<V3> = Vec::new();
+                                for p in cut.iter() {
+                                    let v = proj.view_dir(*p);
+                                    let (d0, d1) = (sec.depth(*p), sec.depth([p[0] + v[0], p[1] + v[1], p[2] + v[2]]));
+                                    let t = if (d1 - d0).abs() > 1e-12 { -d0 / (d1 - d0) } else { 0.0 };
+                                    flat.push([p[0] + v[0] * t, p[1] + v[1] * t, p[2] + v[2] * t]);
                                 }
-                                clip_poly(&band, |p| e1 - s_of(p), &mut part);
-                                if part.len() < 3 {
-                                    continue;
+                                let s_of = |p: V3| p[0] * bd.normal[0] + p[1] * bd.normal[1] + p[2] * bd.normal[2];
+                                let mut band = Vec::new();
+                                let mut part = Vec::new();
+                                for (k, colour) in bd.rgb.iter().enumerate() {
+                                    let (e0, e1) = (bd.edges[k], bd.edges[k + 1]);
+                                    clip_poly(&flat, |p| s_of(p) - e0, &mut band);
+                                    if band.len() < 3 {
+                                        continue;
+                                    }
+                                    clip_poly(&band, |p| e1 - s_of(p), &mut part);
+                                    if part.len() < 3 {
+                                        continue;
+                                    }
+                                    t.face(&part, &proj, &Paint { rgb: *colour, alpha: st.alpha, id, normal: cap_normals[i] });
                                 }
-                                cam_poly.clear();
-                                cam_poly.extend(part.iter().map(|p| proj.to_cam(*p)));
-                                clip_poly(&cam_poly, |q| q[2] - near, &mut near_poly);
-                                if near_poly.len() < 3 {
-                                    continue;
-                                }
-                                let sc: Vec<(f64, f64, f64)> = near_poly.iter().map(|q| proj.to_screen(*q)).collect();
-                                let paint = Paint { rgb: *colour, alpha: st.alpha, id, normal: cap_normal };
-                                for j in 1..sc.len() - 1 {
-                                    t.triangle([sc[0], sc[j], sc[j + 1]], &paint);
-                                }
+                                continue;
                             }
-                            continue;
+                            t.face(&cut, &proj, &Paint { rgb: st.cap.unwrap_or(opt.cap_rgb), alpha: st.alpha, id, normal: cap_normals[i] });
                         }
-                        (st.cap.unwrap_or(opt.cap_rgb), cap_normal)
-                    } else {
-                        let nf = if front { n } else { [-n[0], -n[1], -n[2]] };
-                        let nc = [dot(nf, proj.b.r), dot(nf, proj.b.u), dot(nf, proj.b.f)];
-                        let k = 0.38 + 0.62 * dot(nc, light).max(0.0);
-                        (shade(st.rgb, k * 1.08), pack_normal(nc))
-                    };
-                    poly.clear();
-                    poly.extend_from_slice(&[a, b, c]);
-                    let verts: &[V3] = if let Some(sec) = &opt.section {
-                        clip_poly(&poly, |p| sec.depth(p), &mut cut);
-                        &cut
-                    } else {
-                        &poly
-                    };
-                    if verts.len() < 3 {
                         continue;
                     }
-                    cam_poly.clear();
-                    cam_poly.extend(verts.iter().map(|p| proj.to_cam(*p)));
-                    clip_poly(&cam_poly, |q| q[2] - near, &mut near_poly);
-                    if near_poly.len() < 3 {
-                        continue;
-                    }
-                    let s: Vec<(f64, f64, f64)> = near_poly.iter().map(|q| proj.to_screen(*q)).collect();
-                    let paint = Paint { rgb, alpha: st.alpha, id, normal: normal_c };
-                    for k in 1..s.len() - 1 {
-                        t.triangle([s[0], s[k], s[k + 1]], &paint);
-                    }
+                    let nf = if front { n } else { [-n[0], -n[1], -n[2]] };
+                    let nc = [dot(nf, proj.b.r), dot(nf, proj.b.u), dot(nf, proj.b.f)];
+                    let lit = dot(nc, light).max(0.0);
+                    let rgb = shade(st.rgb, if st.meant { 0.76 + 0.24 * lit } else { (0.38 + 0.62 * lit) * 1.08 });
+                    cuts.clip(&[a, b, c], &mut cut);
+                    t.face(&cut, &proj, &Paint { rgb, alpha: st.alpha, id, normal: pack_normal(nc) });
                 }
             }
             if d.segment_count() > 0 {
@@ -427,14 +415,12 @@ pub fn render(scene: &RenderScene, styles: &[Style], cam: &Camera, opt: &RenderO
                         phase = 0.0;
                     }
                     last_end = Some(b);
-                    if let Some(sec) = &opt.section {
-                        match clip_segment(a, b, |p| sec.depth(p)) {
-                            Some((x, y)) => {
-                                a = x;
-                                b = y;
-                            }
-                            None => continue,
+                    match cuts.clip_line(a, b) {
+                        Some((x, y)) => {
+                            a = x;
+                            b = y;
                         }
+                        None => continue,
                     }
                     let (ca, cb) = (proj.to_cam(a), proj.to_cam(b));
                     let Some((ca, cb)) = clip_segment(ca, cb, |q| q[2] - near) else { continue };
@@ -475,7 +461,7 @@ pub fn render(scene: &RenderScene, styles: &[Style], cam: &Camera, opt: &RenderO
         seen[*id as usize] = true;
     }
     let visible = seen.iter().skip(1).filter(|s| **s).count();
-    Frame { canvas, ids, submitted, visible }
+    Frame { canvas, depth, ids, submitted, visible }
 }
 
 /// Darken the pixel on one side of every id change and of every sharp
@@ -640,7 +626,7 @@ mod tests {
         let cam = Camera::preset("top", &s.bbox, 1.0).unwrap();
         let mut o = RenderOpt::new(200, 200);
         o.outlines = false;
-        o.section = Some(Section { axis: 2, at: 1.2, keep_below: true });
+        o.sections = vec![Section::across(2, 1.2, true)];
         let f = render(&s, &styles(1, [230, 230, 200]), &cam, &o);
         let p = Projector::new(&cam, 200, 200);
         let at = |y: f64| {
@@ -665,7 +651,7 @@ mod tests {
         let cam = Camera::preset("top", &s.bbox, 1.0).unwrap();
         let mut o = RenderOpt::new(120, 120);
         o.outlines = false;
-        o.section = Some(Section { axis: 2, at: 1.2, keep_below: true });
+        o.sections = vec![Section::across(2, 1.2, true)];
         let f = render(&s, &styles(4, [230, 230, 200]), &cam, &o);
         // the middle of the south wall (world y = 0.15) is cap-coloured
         let p = Projector::new(&cam, 120, 120);
@@ -685,7 +671,7 @@ mod tests {
         let s = scene_of(vec![cube([0.0, 0.0, 0.0], [6.0, 6.0, 2.5], false)]);
         let cam = Camera::preset("top", &s.bbox, 1.0).unwrap();
         let mut o = RenderOpt::new(120, 120);
-        o.section = Some(Section { axis: 2, at: 1.2, keep_below: true });
+        o.sections = vec![Section::across(2, 1.2, true)];
         let f = render(&s, &styles(1, [230, 230, 200]), &cam, &o);
         let inside = f.canvas.rgb.chunks(3).filter(|p| p == &o.cap_rgb).count();
         assert!(inside > 120 * 120 / 2, "the cut face is painted in the cap colour: {inside} px");

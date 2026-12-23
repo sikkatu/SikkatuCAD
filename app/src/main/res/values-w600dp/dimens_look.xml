@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the words before the sliders of the two cuts; a phone leaves more to the slider -->
+    <dimen name="cut_label_width">176dp</dimen>
+</resources>

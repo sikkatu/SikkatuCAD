@@ -26,12 +26,19 @@ pub struct ShowReq {
     pub select: Option<String>,
     pub highlight: Vec<String>,
     pub isolate: Vec<String>,
+    /// What the model is to be coloured by: `color_by`, `scale`, `values` and `no_value` as `view` takes them.
+    pub look: Option<Value>,
     pub at: String,
 }
 
 impl ShowReq {
     fn json(&self) -> Value {
-        json!({"file": self.file, "folder": folder_of(&self.file), "select": self.select, "highlight": self.highlight, "isolate": self.isolate, "at": self.at})
+        let mut out =
+            json!({"file": self.file, "folder": folder_of(&self.file), "select": self.select, "highlight": self.highlight, "isolate": self.isolate, "at": self.at});
+        if let Some(look) = &self.look {
+            out["look"] = look.clone();
+        }
+        out
     }
 }
 
@@ -72,7 +79,44 @@ fn strings(v: &Value, key: &str) -> Result<Vec<String>, ApiErr> {
     }
 }
 
-/// `{"op":"show","file":"FOLDER/NAME","select":"GUID or handle","highlight":[..],"isolate":[..]}`. The file must
+/// At most so many `values` go to the screen with one request (Android limits what a screen is started with); more of them
+/// belong into the model as a property.
+const MOST_VALUES: usize = 5000;
+
+/// The colours that a `show` asks for, checked as far as that goes without the model.
+fn look_of(v: &Value) -> Result<Option<Value>, ApiErr> {
+    let of = |k: &str| v.get(k).filter(|x| !x.is_null());
+    let Some(by) = of("color_by") else {
+        return match ["scale", "values", "no_value"].iter().find(|k| of(k).is_some()) {
+            Some(k) => Err(err("bad_args", format!("\"{k}\" goes with \"color_by\""))),
+            None => Ok(None),
+        };
+    };
+    let known = |s: &str| ["class", "storey", "model", "none", "values"].contains(&s) || s.starts_with("property:") || s.starts_with("measure:");
+    if !by.as_str().is_some_and(known) {
+        return Err(err("bad_args", "color_by must be class, storey, model, none, property:<Pset.Name>, measure:<size> or values"));
+    }
+    crate::scale::Asked::parse(of("scale"))?;
+    if by == "values" {
+        let list = of("values").and_then(|x| x.as_object()).filter(|o| !o.is_empty()).ok_or_else(|| err("bad_args", "color_by \"values\" needs \"values\": {GlobalId: number or text, ...}"))?;
+        if list.len() > MOST_VALUES {
+            return Err(err("bad_args", format!("\"values\" holds at most {MOST_VALUES} elements here: write more of them into the model as a property")));
+        }
+        if !list.values().all(|x| x.is_number()) && !list.values().all(|x| x.is_string()) {
+            return Err(err("bad_args", "\"values\" are numbers, or all of them texts"));
+        }
+    }
+    let mut out = json!({"color_by": by});
+    for k in ["scale", "values", "no_value"] {
+        if let Some(x) = of(k) {
+            out[k] = x.clone();
+        }
+    }
+    Ok(Some(out))
+}
+
+/// `{"op":"show","file":"FOLDER/NAME","select":"GUID or handle","highlight":[..],"isolate":[..]}`, and `color_by` with
+/// what belongs to it when the model is to be coloured. The file must
 /// exist (the caller checks that: `exists`).
 pub fn show(v: &Value, exists: bool) -> Result<Value, ApiErr> {
     let file = v.get("file").and_then(|x| x.as_str()).ok_or_else(|| err("bad_args", "show needs \"file\""))?.to_string();
@@ -84,7 +128,7 @@ pub fn show(v: &Value, exists: bool) -> Result<Value, ApiErr> {
         Some(Value::String(s)) => Some(s.clone()),
         Some(_) => return Err(err("bad_args", "\"select\" is one GlobalId or handle")),
     };
-    let req = ShowReq { file, select, highlight: strings(v, "highlight")?, isolate: strings(v, "isolate")?, at: now_iso() };
+    let req = ShowReq { file, select, highlight: strings(v, "highlight")?, isolate: strings(v, "isolate")?, look: look_of(v)?, at: now_iso() };
     Ok(with(|st| {
         if st.foreground {
             st.ready.push(req);
@@ -171,6 +215,34 @@ mod tests {
         assert_eq!(got["requests"][0]["highlight"], json!(["G1", "G2"]));
         assert_eq!(pending()["pending"].as_array().unwrap().len(), 0);
         assert_eq!(take(&json!({"pending": true}))["requests"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_request_can_bring_colours() {
+        let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        reset();
+        let look = json!({"color_by": "values", "values": {"G1": 0.4, "G2": 1.2}, "scale": {"title": "Use", "limit": 1}});
+        let mut r = req("h/model.ifc");
+        for (k, x) in look.as_object().unwrap() {
+            r[k] = x.clone();
+        }
+        show(&r, true).unwrap();
+        assert_eq!(pending()["pending"][0]["look"], look);
+        show(&req("h/model.ifc"), true).unwrap();
+        assert!(pending()["pending"][0].get("look").is_none());
+        for wrong in [
+            json!({"color_by": "rainbow"}), json!({"color_by": 1}), json!({"color_by": "values"}), json!({"color_by": "values", "values": {}}),
+            json!({"color_by": "values", "values": {"G1": 1, "G2": "x"}}), json!({"color_by": "property:A.B", "scale": {"limit": -1}}),
+            json!({"scale": {"limit": 1}}),
+            json!({"color_by": "values", "values": (0..=MOST_VALUES).map(|i| (i.to_string(), json!(i))).collect::<serde_json::Map<_, _>>()}),
+        ] {
+            let mut r = req("h/model.ifc");
+            for (k, x) in wrong.as_object().unwrap() {
+                r[k] = x.clone();
+            }
+            assert_eq!(show(&r, true).unwrap_err().0, "bad_args");
+        }
+        reset();
     }
 
     #[test]

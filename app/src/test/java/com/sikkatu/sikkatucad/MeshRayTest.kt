@@ -61,10 +61,27 @@ class MeshRayTest {
             SkmbBuilder.El(2, CUBE_POS, CUBE_IDX, flags = 1, matrix = SkmbBuilder.translation(0f, 0f, 2f)),
         )
         // the upper cube lies wholly above the cut
-        assertEquals(1.0, MeshRay.cast(m, doubleArrayOf(0.5, 0.5, 9.0), down, clipZ = 1.5)!!.point[2], 1e-6)
+        assertEquals(1.0, MeshRay.cast(m, doubleArrayOf(0.5, 0.5, 9.0), down, listOf(CutPlane.level(1.5)))!!.point[2], 1e-6)
         // the cut goes through the upper cube: its top is gone, so the first thing that the ray meets is lower
-        val inside = MeshRay.cast(m, doubleArrayOf(0.5, 0.5, 9.0), down, clipZ = 2.5)!!
+        val inside = MeshRay.cast(m, doubleArrayOf(0.5, 0.5, 9.0), down, listOf(CutPlane.level(2.5)))!!
         assertTrue(inside.point[2] <= 2.5)
+        // an upright cut takes the ray's side away: it goes on to what is left
+        val left = CutPlane(doubleArrayOf(-1.0, 0.0, 0.0), -0.6)
+        assertEquals(1.0, MeshRay.cast(m, doubleArrayOf(-2.0, 0.5, 0.5), doubleArrayOf(1.0, 0.0, 0.0), listOf(left))!!.point[0], 1e-6)
+        assertNull(MeshRay.cast(m, doubleArrayOf(0.5, 0.5, 9.0), down, listOf(left)))
+    }
+
+    @Test
+    fun whatIsHiddenCannotBeHitAndASurfaceLooksToTheEye() {
+        val m = model(
+            SkmbBuilder.El(1, CUBE_POS, CUBE_IDX, flags = 1),
+            SkmbBuilder.El(2, CUBE_POS, CUBE_IDX, flags = 1, matrix = SkmbBuilder.translation(0f, 0f, 2f)),
+        )
+        val hit = MeshRay.cast(m, doubleArrayOf(0.5, 0.5, 9.0), down) { it != 2 }!!
+        assertEquals(1.0, hit.point[2], 1e-6)
+        assertArrayEquals(doubleArrayOf(0.0, 0.0, 1.0), MeshRay.normal(m, hit, down), 1e-6)
+        val up = doubleArrayOf(0.0, 0.0, 1.0)
+        assertArrayEquals(doubleArrayOf(0.0, 0.0, -1.0), MeshRay.normal(m, MeshRay.cast(m, doubleArrayOf(0.5, 0.5, -3.0), up)!!, up), 1e-6)
     }
 
     @Test

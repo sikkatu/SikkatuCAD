@@ -88,6 +88,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private var pendingSelect: String? = null
     /** What a `show` asked the 3D view to highlight or isolate; used when the file opens in the 3D viewer. */
     private var pendingFilter = ViewFilter.NONE
+
+    /** The colours that a `show` asks for in the 3D viewer ([ShowRequest.look]). */
+    private var pendingLook: String? = null
     private val inboxBadge by lazy { InboxBadge(this) }
     private var currentPanelTab = FilePanelTab.IMPORT
     private var lastSearchQuery = ""
@@ -554,6 +557,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         ExchangeInbox.markSeen(dir, req.file, ApiRuntime.seen(this))
         pendingSelect = req.select
         pendingFilter = ViewFilter.of(req)
+        pendingLook = req.look
         openUri(Uri.fromFile(file), persistPermission = false)
     }
 
@@ -784,6 +788,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         if (apiNameOf(uri) == null) {
             pendingSelect = null // a `show` that was never carried out must not select in this file
             pendingFilter = ViewFilter.NONE
+            pendingLook = null
         }
         if (persistPermission && uri.scheme == "content") {
             runCatching {
@@ -803,6 +808,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         // С26: highlight and isolation of a drawing go by the GlobalIds of XDATA `SKT` (rule 9 of Sikkatu's sheets)
         pendingEmphasis = emphasisOf(pendingFilter)
         pendingFilter = ViewFilter.NONE
+        pendingLook = null // the colours are for a model
         currentUri = uri
         currentFileName = fileName
         if (apiNameOf(uri) == null) libraryStore.addRecentFile(uri, fileName)
@@ -891,8 +897,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         ViewerMemory.opened(uri.toString(), fileName)
         val select = pendingSelect
         val filter = pendingFilter
+        val look = pendingLook
         pendingSelect = null
         pendingFilter = ViewFilter.NONE
+        pendingLook = null
         startActivity(
             Intent(this, Viewer3dActivity::class.java)
                 .setData(uri)
@@ -901,6 +909,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 .putExtra(ShowRequest.EXTRA_SELECT, select)
                 .putStringArrayListExtra(ShowRequest.EXTRA_HIGHLIGHT, ArrayList(filter.highlight))
                 .putStringArrayListExtra(ShowRequest.EXTRA_ISOLATE, ArrayList(filter.isolate))
+                .putExtra(ShowRequest.EXTRA_LOOK, look)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         )
     }
