@@ -4,8 +4,8 @@ Hosted Compute Agent
 Version: 20261207.648
 Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
 Build Date: 2026-12-07T12:11:09Z
-Worker ID: {3baa2cde-d9c4-4415-a345-880c7837e834}
-Region: westus2
+Worker ID: {b9696887-32e9-492b-8cce-dd8498542bd0}
+Region: westcentralus
 Cloud: Azure
 ##[endgroup]
 ##[group]Operating System
@@ -57,7 +57,7 @@ Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
 [command]/usr/bin/git version
 git version 2.56.1
 ##[endgroup]
-Temporarily overriding HOME='/home/runner/work/_temp/284dc6d9-6e88-4f9a-9ca5-9740301b5eea' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/f6c2ed4f-71d7-49e9-bbce-40cec9326d95' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
@@ -92,9 +92,9 @@ Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git
 [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
 ##[endgroup]
 ##[group]Fetching the repository
-[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +a4614ad9acb1328eb7e6e47c058de4a715f6f6bc:refs/remotes/origin/release-1.4.0
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +6ce36b521a62c71b7e41de1ff309ae8cd82c1a16:refs/remotes/origin/release-1.4.0
 From https://github.com/sikkatu/SikkatuCAD
- * [new ref]         a4614ad9acb1328eb7e6e47c058de4a715f6f6bc -> origin/release-1.4.0
+ * [new ref]         6ce36b521a62c71b7e41de1ff309ae8cd82c1a16 -> origin/release-1.4.0
 ##[endgroup]
 ##[group]Determining the checkout info
 ##[endgroup]
@@ -106,7 +106,7 @@ Switched to a new branch 'release-1.4.0'
 branch 'release-1.4.0' set up to track 'origin/release-1.4.0'.
 ##[endgroup]
 [command]/usr/bin/git log -1 --format=%H
-a4614ad9acb1328eb7e6e47c058de4a715f6f6bc
+6ce36b521a62c71b7e41de1ff309ae8cd82c1a16
 ##[group]Run actions/setup-java@v4
 with:
   distribution: temurin
@@ -124,7 +124,7 @@ with:
 ##[group]Installed distributions
 Resolved Java 17.0.21+2 from tool-cache
 Setting Java 17.0.21+2 as the default
-(node:2132) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:2409) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Creating toolchains.xml for JDK version 17 from temurin
 Writing to /home/runner/.m2/toolchains.xml
@@ -181,13 +181,13 @@ env:
   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
   ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
 ##[endgroup]
-(node:2323) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:2673) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Cache hit for: cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d
-(node:2323) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
-Received 809943 of 809943 (100.0%), 1.6 MBs/sec
+(node:2673) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 809943 of 809943 (100.0%), 2.2 MBs/sec
 Cache Size: ~1 MB (809943 B)
-[command]/usr/bin/tar -xf /home/runner/work/_temp/63d7f018-9fa1-47bc-abeb-3464bf2412d3/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+[command]/usr/bin/tar -xf /home/runner/work/_temp/0b080706-bddd-47ad-9ba7-7fd35570ca65/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
 Cache restored successfully
 Cache restored from key: cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d
 ##[group]Run python3 tools/check_licenses.py
@@ -223,8 +223,8 @@ env:
 warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/ndk/28.2.13676358"` doesn't match `ANDROID_NDK_ROOT = "/usr/local/lib/android/sdk/ndk/27.3.13750724"`
     Building arm64-v8a (aarch64-linux-android)
    Compiling proc-macro2 v1.0.107
-   Compiling unicode-ident v1.0.26
    Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.26
    Compiling glam v0.29.3
    Compiling thiserror v2.0.21
    Compiling axiolid-guarantees v0.3.3
@@ -235,33 +235,33 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling cfg-if v1.0.5
    Compiling libc v0.2.189
    Compiling num-integer v0.1.47
+   Compiling zerocopy v0.8.59
    Compiling num-bigint v0.5.1
    Compiling getrandom v0.3.4
    Compiling version_check v0.9.5
-   Compiling zerocopy v0.8.59
    Compiling ahash v0.8.12
    Compiling i_float v1.16.0
    Compiling once_cell v1.21.4
    Compiling i_shape v1.18.0
    Compiling axiolid-core v0.3.5
+   Compiling thiserror-impl v2.0.21
    Compiling axiolid-linear v0.3.5
    Compiling axiolid-curve v0.3.12
-   Compiling axiolid-mesh v0.3.6
-   Compiling thiserror-impl v2.0.21
    Compiling axiolid-contracts v0.3.7
    Compiling axiolid-surface v0.3.6
+   Compiling axiolid-mesh v0.3.6
    Compiling axiolid-topology v0.3.4
    Compiling axiolid-exact v0.1.4
    Compiling axiolid-curve-evaluate-contract v0.3.9
    Compiling axiolid-predicates v0.3.5
    Compiling i_tree v0.18.0
    Compiling i_key_sort v0.10.3
-   Compiling axiolid-evaluate v0.3.23
    Compiling i_overlay v4.5.2
+   Compiling axiolid-evaluate v0.3.23
    Compiling axiolid-brep v0.3.7
    Compiling virtue v0.0.18
-   Compiling axiolid-exact-arrangement v0.1.2
    Compiling bincode_derive v2.0.1
+   Compiling axiolid-exact-arrangement v0.1.2
    Compiling axiolid-primitive v0.3.5
    Compiling unty v0.0.4
    Compiling bincode v2.0.1
@@ -277,8 +277,8 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling serde_core v1.0.229
    Compiling memchr v2.8.3
    Compiling axiolid-mesh-boolean-contract v0.3.5
-   Compiling axiolid-numeric v0.1.4
    Compiling crossbeam-utils v0.8.23
+   Compiling axiolid-numeric v0.1.4
    Compiling encoding_rs v0.8.42
    Compiling axiolid-nurbs v0.3.10
    Compiling axiolid-mesh-section-contract v0.3.9
@@ -288,13 +288,13 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling axiolid-tessellation-contract v0.3.4
    Compiling axiolid-brep-audit v0.3.4
    Compiling simdutf8 v0.1.5
+   Compiling crossbeam-deque v0.8.8
    Compiling multiversion_no_op v1.0.0
    Compiling scopeguard v1.2.0
-   Compiling crossbeam-deque v0.8.8
    Compiling axiolid-heal v0.3.4
+   Compiling crc32fast v1.5.2
    Compiling rayon-core v1.13.0
    Compiling either v1.18.0
-   Compiling crc32fast v1.5.2
    Compiling siphasher v1.0.5
    Compiling phf_shared v0.11.3
    Compiling axiolid-inspect v0.3.10
@@ -306,13 +306,13 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling axiolid-overlay v0.3.22
    Compiling memmap2 v0.9.11
    Compiling adler2 v2.0.1
-   Compiling thiserror v1.0.69
-   Compiling glam v0.30.10
-   Compiling serde v1.0.229
-   Compiling simd-adler32 v0.3.10
-   Compiling anyhow v1.0.104
    Compiling jni-sys v0.3.1
    Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling simd-adler32 v0.3.10
+   Compiling thiserror v1.0.69
+   Compiling anyhow v1.0.104
+   Compiling glam v0.30.10
    Compiling miniz_oxide v0.9.1
    Compiling axiolid-construct v0.3.29
    Compiling axiolid-mesh-boolean-boolmesh v0.3.7
@@ -328,16 +328,16 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling core_maths v0.1.1
    Compiling i_float v5.0.0
    Compiling equivalent v1.0.2
-   Compiling bytes v1.12.1
+   Compiling serde_json v1.0.157
+   Compiling log v0.4.34
    Compiling itoa v1.0.18
    Compiling hashbrown v0.17.1
-   Compiling serde_json v1.0.157
    Compiling minimal-lexical v0.2.1
-   Compiling log v0.4.34
+   Compiling bytes v1.12.1
    Compiling nom v7.1.3
-   Compiling whichever v0.7.3
-   Compiling combine v4.6.8
    Compiling indexmap v2.14.2
+   Compiling combine v4.6.8
+   Compiling whichever v0.7.3
    Compiling i_shape v5.0.0
    Compiling ttf-parser v0.25.1
    Compiling ifc-geometry v0.34.1
@@ -346,34 +346,34 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling flate2 v1.1.10
    Compiling rayon v1.12.0
    Compiling itertools v0.14.0
-   Compiling ifc-author v0.4.2
-   Compiling ifc-validate v0.8.2
-   Compiling ifc-spatial v0.6.2
    Compiling ifc-material v0.6.4
    Compiling ifc-properties v0.10.7
+   Compiling ifc-spatial v0.6.2
    Compiling ifc-style v0.7.0
-   Compiling smallvec v1.16.6
+   Compiling ifc-author v0.4.2
+   Compiling ifc-validate v0.8.2
+   Compiling cesu8 v1.1.0
    Compiling foldhash v0.2.0
+   Compiling i_tree v0.20.0
+   Compiling i_key_sort v0.12.0
+   Compiling bytemuck v1.25.2
+   Compiling unicode-script v0.5.9
+   Compiling ryu v1.0.23
+   Compiling smallvec v1.16.6
+   Compiling byteorder v1.5.0
    Compiling regex-lite v0.1.9
    Compiling unicode-properties v0.1.5
    Compiling web-time v1.1.0
    Compiling unicode-ccc v0.4.0
    Compiling unicode-bidi-mirroring v0.4.0
-   Compiling cesu8 v1.1.0
-   Compiling i_tree v0.20.0
-   Compiling i_key_sort v0.12.0
-   Compiling byteorder v1.5.0
-   Compiling bytemuck v1.25.2
-   Compiling unicode-script v0.5.9
-   Compiling ryu v1.0.23
    Compiling rustybuzz v0.20.1
+   Compiling openbim-ifc v0.42.0
    Compiling acadrust v0.6.9
    Compiling i_overlay v9.2.1
    Compiling jni v0.21.1
-   Compiling openbim-ifc v0.42.0
    Compiling earcutr v0.5.0
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 3m 42s
+    Finished `release` profile [optimized] target(s) in 4m 35s
      Copying libraries to /home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/jniLibs
 ##[group]Run ./gradlew :app:assembleRelease --no-daemon
 ./gradlew :app:assembleRelease --no-daemon
@@ -406,28 +406,27 @@ Daemon will be stopped at the end of the build
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
 > Task :app:mergeReleaseResources
-> Task :app:checkReleaseAarMetadata
 > Task :app:mapReleaseSourceSetPaths
+> Task :app:checkReleaseAarMetadata
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
 > Task :app:parseReleaseLocalResources
 > Task :app:processReleaseMainManifest
 > Task :app:dataBindingGenBaseClassesRelease
 > Task :app:processReleaseManifest
-> Task :app:processReleaseManifestForPackage
 > Task :app:javaPreCompileRelease
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseJniLibFolders
-> Task :app:processReleaseResources
 > Task :app:mergeReleaseNativeLibs
+> Task :app:processReleaseManifestForPackage
 > Task :app:checkReleaseDuplicateClasses
 > Task :app:desugarReleaseFileDependencies
 > Task :app:mergeReleaseStartupProfile
+> Task :app:processReleaseResources
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libcadbridge.so.
 
-> Task :app:compileReleaseKotlin
 > Task :app:mergeExtDexRelease
 > Task :app:extractReleaseNativeSymbolTables
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
@@ -441,7 +440,6 @@ Unable to strip the following libraries, packaging them as they are: libcadbridg
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
 > Task :app:optimizeReleaseResources
-
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/ColorPicker.kt:264:17 Name shadowed: base
 w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/MainActivity.kt:536:19 Unnecessary safe call on a non-null receiver of type Intent?
@@ -466,7 +464,7 @@ w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 3m 6s
+BUILD SUCCESSFUL in 3m 52s
 49 actionable tasks: 49 executed
 ##[group]Run apk=app/build/outputs/apk/release/app-release-unsigned.apk
 apk=app/build/outputs/apk/release/app-release-unsigned.apk
@@ -491,8 +489,8 @@ env:
   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
   ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
 ##[endgroup]
--rw-r--r-- 1 runner runner 30829071 Dec 23 09:24 app/build/outputs/apk/release/app-release-unsigned.apk
-df0ceccb4bb650f0e59874d692ccac446a80b26c3f7df45580e169e4f859b39b  app/build/outputs/apk/release/app-release-unsigned.apk
+-rw-r--r-- 1 runner runner 30829071 Dec 23 10:17 app/build/outputs/apk/release/app-release-unsigned.apk
+3431322f4c89cc6a8f9d694c9a247a9986bb047c53b557b92de8b36bb89442ca  app/build/outputs/apk/release/app-release-unsigned.apk
 package: com.sikkatu.sikkatucad
 uses-permission: name='android.permission.INTERNET'
 uses-permission: name='android.permission.FOREGROUND_SERVICE'
@@ -519,32 +517,32 @@ env:
   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
   ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
 ##[endgroup]
-(node:5929) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:6296) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 With the provided path, there will be 1 file uploaded
 Artifact name is valid!
 Root directory input is valid!
 Beginning upload of artifact content to blob storage
-(node:5929) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(node:6296) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
 Uploaded bytes 8388608
 Uploaded bytes 16419474
 Finished uploading artifact content to blob storage!
-SHA256 digest of uploaded artifact zip is c9a8b67b0cb5356f56380bde8d2a0f31b1308b8f9f0ea6bce2935f3793e1eab7
+SHA256 digest of uploaded artifact zip is 7e27b24e8a914b9645379f4cefe97e09e3be4ae5cc9a8b3d46f4a7735d68b66b
 Finalizing artifact upload
-Artifact SikkatuCAD-release-unsigned-apk.zip successfully finalized. Artifact ID 17647935411
-Artifact SikkatuCAD-release-unsigned-apk has been successfully uploaded! Final size is 16419474 bytes. Artifact ID is 17647935411
-Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51295825321/artifacts/17647935411
+Artifact SikkatuCAD-release-unsigned-apk.zip successfully finalized. Artifact ID 17652041689
+Artifact SikkatuCAD-release-unsigned-apk has been successfully uploaded! Final size is 16419474 bytes. Artifact ID is 17652041689
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51305746417/artifacts/17652041689
 Post job cleanup.
 Cache hit occurred on the primary key cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d, not saving cache.
-(node:5955) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:6321) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Post job cleanup.
-(node:5963) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:6329) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Post job cleanup.
 [command]/usr/bin/git version
 git version 2.56.1
-Temporarily overriding HOME='/home/runner/work/_temp/3f46e530-f881-4060-8f47-ea43444c2e3d' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/89acf494-0db9-46ab-8fd2-fcb1533bd505' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
