@@ -63,3 +63,4 @@
 | [f-droid-build-check/v1.3.3](f-droid-build-check/v1.3.3/SUMMARY.md) | F-Droid build check | success | `fbd39d1` | 2026-12-14T06:41:19Z |
 | [f-droid-build-check/v1.3.4](f-droid-build-check/v1.3.4/SUMMARY.md) | F-Droid build check | success | `cd19ca3` | 2026-12-16T06:54:18Z |
 | [f-droid-build-check/v1.3.5](f-droid-build-check/v1.3.5/SUMMARY.md) | F-Droid build check | success | `99ed40f` | 2026-12-16T13:45:42Z |
+| [f-droid-build-check/v1.4.0](f-droid-build-check/v1.4.0/SUMMARY.md) | F-Droid build check | success | `6e1aa77` | 2026-12-23T10:58:23Z |
