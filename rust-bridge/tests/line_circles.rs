@@ -147,11 +147,11 @@ fn the_curves_of_a_real_drawing_are_found_and_made() {
     }
     let d = Doc::open(&path);
     let [lines, circles, arcs] = d.held();
-    assert_eq!(d.numbers(), [102, 179]);
+    assert_eq!(d.numbers(), [104, 180]);
 
     // the finger is on one line of the 36: the whole circle answers
     let hit = d.touch(7.992, 7.088, 0.01);
-    assert_eq!((&hit["h"], &hit["ty"], &hit["line_circles"]), (&json!("96E"), &json!("LINE"), &json!(102 + 179)));
+    assert_eq!((&hit["h"], &hit["ty"], &hit["line_circles"]), (&json!("96E"), &json!("LINE"), &json!(104 + 180)));
     let c = &hit["circle"];
     assert_eq!(c["pieces"], json!(36));
     close(&c["radius"], 0.2519, 0.0002);
@@ -189,15 +189,68 @@ fn the_curves_of_a_real_drawing_are_found_and_made() {
 
     // the others in one step, one of them in a block, and that step back
     let made = d.make(json!({"all": true}));
-    assert_eq!((&made["circles"], &made["arcs"]), (&json!(101), &json!(178)));
-    assert_eq!(d.held(), [lines - 3608, circles + 101, arcs + 179]);
+    assert_eq!((&made["circles"], &made["arcs"]), (&json!(103), &json!(179)));
+    assert_eq!(d.held(), [lines - 3639, circles + 103, arcs + 180]);
     assert_eq!(d.numbers(), [0, 0]);
     let dir = Files::new("dwg");
     let saved = dir.0.join("round.dwg");
     d.call(json!({"op": "save_as_dwg", "path": saved}));
-    assert_eq!(Doc::open(&saved).held(), [lines - 3608, circles + 101, arcs + 179]);
+    assert_eq!(Doc::open(&saved).held(), [lines - 3639, circles + 103, arcs + 180]);
     (0..3).for_each(|_| d.undo());
     assert_eq!(d.held(), [lines, circles, arcs]);
+}
+
+/// The owner made the circles, saved the drawing, and two bends of three were lines again: how the drawing rounds was known
+/// only by the circles of lines that it still had.
+#[test]
+fn what_is_made_first_does_not_matter() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/mep_dwg/SONSBEEK-BG Water+Gas+CV.dwg");
+    if !path.is_file() {
+        assert!(std::env::var_os("CI").is_none(), "run tests/data/fetch_samples.py");
+        return;
+    }
+    let dir = Files::new("order");
+    let first = |all: &[Value]| all.iter().map(|c| c["handles"][0].clone()).collect::<Vec<_>>();
+    let d = Doc::open(&path);
+    let [circles, arcs] = d.curves();
+    d.make(json!({"handles": first(&circles)}));
+    assert_eq!(d.numbers(), [0, arcs.len()]);
+    let saved = dir.0.join("circles.dwg");
+    d.call(json!({"op": "save_as_dwg", "path": saved}));
+    let again = Doc::open(&saved);
+    assert_eq!(again.numbers(), [0, arcs.len()]);
+    // the bend that was touched
+    let bend = again.touch(6.3252, 7.640, 0.004);
+    assert_eq!((&bend["ty"], &bend["arc"]["pieces"]), (&json!("LINE"), &json!(11)), "{bend}");
+    close(&bend["arc"]["radius"], 0.075, 0.0002);
+    // the last two are found as well as the first
+    d.make(json!({"handles": first(&arcs[2..])}));
+    assert_eq!(d.curves(), [vec![], arcs[..2].to_vec()]);
+}
+
+/// Every corner of the drawing stands on a grid of odd steps, as a plotter has them: a small ring and a short bend are as
+/// round there as they can be. On the grid of a person, who draws in round numbers, they are an octagon and a bay window.
+#[test]
+fn a_drawing_on_the_grid_of_a_plotter_tells_how_it_rounds() {
+    let dir = Files::new("grid");
+    let on = |step: f64, whole: &dyn Fn(i64) -> i64| {
+        // lines of any number of steps
+        let mut runs: Vec<(&str, Vec<[f64; 2]>)> = (0..400i64)
+            .map(|i| {
+                let [x, y] = [20_000 + i * 7919 % 3001, i * 104_729 % 2003];
+                let to = [x + whole(1 + i * 31 % 37), y + whole(1 + i * 17 % 29)];
+                ("0", vec![[x as f64 * step, y as f64 * step], [to[0] as f64 * step, to[1] as f64 * step]])
+            })
+            .collect();
+        runs.push(("0", ring(8, [0.0, 0.0], [step * 6.0; 2], step)));
+        let mut bend = vec![[step * 312.0, -step * 200.0]];
+        bend.extend(arc(6, [step * 300.0, 0.0], step * 12.0, [0.0, 180.0], step));
+        bend.push([step * 288.0, -step * 200.0]);
+        runs.push(("0", bend));
+        dir.drawing(&runs, "")
+    };
+    assert_eq!(on(2.0833, &|n| n).numbers(), [1, 1]);
+    assert_eq!(on(1.0, &|n| n * 50).numbers(), [0, 0]);
 }
 
 #[test]
@@ -317,6 +370,22 @@ fn few_pieces_are_an_arc_only_beside_circles_of_lines() {
     let runs = [("0", arc(6, [1000.0, 0.0], 50.0, [0.0, 180.0], 1.0)), ("0", ring(36, [0.0, 0.0], [250.0; 2], 1.0))];
     assert_eq!(dir.drawing(&runs[..1], "").numbers(), [0, 0]);
     assert_eq!(dir.drawing(&runs, "").numbers(), [1, 1]);
+    // or beside several arcs of more pieces, for the circles may have been made already
+    let bends = [0.0, 1.0, 2.0].map(|i| ("0", arc(12, [i * 900.0, 3000.0], 300.0, [0.0, 180.0], 1.0)));
+    assert_eq!(dir.drawing(&bends, "").numbers(), [0, 3]);
+    assert_eq!(dir.drawing(&[&bends[..], &runs[..1]].concat(), "").numbers(), [0, 4]);
+    assert_eq!(dir.drawing(&[&bends[..], &[("0", ring(8, [0.0, 0.0], [100.0; 2], 0.0))]].concat(), "").numbers(), [0, 3]);
+}
+
+/// Two rings that go through one corner, the one of them drawn twice, as they stand in a drawing of ducts: the way round the
+/// one leads into the other.
+#[test]
+fn rings_that_share_a_corner_are_both_found() {
+    let dir = Files::new("shared");
+    let one = [[12, 0], [10, 6], [6, 11], [0, 12], [-7, 11], [-11, 6], [-13, 0], [-11, -6], [-7, -10], [0, -12], [6, -10], [10, -6]];
+    let other = [[13, 0], [11, 6], [7, 10], [0, 12], [-6, 10], [-10, 6], [-12, 0], [-10, -7], [-6, -11], [0, -13], [7, -11], [11, -7]];
+    let ring = |at: [[i32; 2]; 12]| ("0", at.iter().chain(&at[..1]).map(|p| p.map(|v| v as f64 * 2.0)).collect::<Vec<_>>());
+    assert_eq!(dir.drawing(&[ring(one), ring(one), ring(other)], "").numbers(), [3, 0]);
 }
 
 #[test]

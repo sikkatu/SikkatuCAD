@@ -7,14 +7,16 @@
 //! `ARC` in its place.
 //!
 //! The pieces of a curve follow each other in steps of about one length and one turn, and their corners lie on a circle, as
-//! well as the rounding lets them.
+//! well as the rounding lets them. How much that is the drawing tells: by the step of the grid that all its corners stand on
+//! ([`grid_step`]), else by the circles that are ones for sure, else by several good arcs. So it does not matter which of the
+//! curves have been made already.
 //!
 //! - **A circle** goes once round. From [`SURE`] pieces on it is one by itself. An octagon may be meant as an octagon: a
 //!   ring of fewer pieces, [`FEWEST`] at least, counts only in a drawing that has a larger ring of more pieces, for a
-//!   program that draws circles so takes fewer pieces for smaller ones.
+//!   program that draws circles so takes fewer pieces for smaller ones, or where the grid is too coarse to tell the two apart.
 //! - **An arc** ends where the lines go on in another way: straight, or not at all. From [`SURE_ARC`] pieces on it is one
-//!   by itself, of fewer, [`FEWEST_ARC`] at least, only in a drawing with such circles. A curve that only bends more here
-//!   and less there (a contour line, an ellipse, a spline) is no arc, and neither is a piece of it.
+//!   by itself, of fewer, [`FEWEST_ARC`] at least, only in a drawing with a grid, such circles or such arcs. A curve that
+//!   only bends more here and less there (a contour line, an ellipse, a spline) is no arc, and neither is a piece of it.
 //! - A step of the rounding that stands between two pieces as a tiny line of its own belongs to the curve.
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::f64::consts::{PI, TAU};
@@ -39,6 +41,8 @@ const FEWEST_ARC: usize = 5;
 const POLYLINE: usize = 20;
 /// A piece this much shorter than its neighbours is a step of the rounding.
 const TINY: f64 = 0.2;
+/// Corners this near to a curve, in parts of its radius, are on it in any drawing with such curves.
+const GOOD: f64 = 0.006;
 /// The pieces of one curve are no more than this much shorter or longer than each other.
 const ALIKE: f64 = 1.8;
 
@@ -94,14 +98,25 @@ impl Rings {
             found.extend(own.into_iter().map(|r| Ring { block: block.clone(), ..r }));
             open.push((block, lines));
         }
-        // what the drawing has for sure says how it draws the rest: the size of its rounding, and that it has any
-        let sure: Vec<(f64, f64)> = found.iter().map(|r| (r.radius, r.off)).collect();
-        let largest = sure.iter().fold(0.0, |m: f64, s| m.max(s.0));
-        let mut offs: Vec<f64> = sure.iter().map(|s| s.1).collect();
-        offs.sort_by(f64::total_cmp);
-        let noise = offs.get(offs.len() / 2).copied();
+        // how the drawing rounds: by the grid that its corners stand on, which is there whatever has been made of the curves
+        // already, or by the circles that it has for sure
+        let grid = open.first().and_then(|(_, model)| grid_step(&model.pieces));
+        let largest = found.iter().fold(0.0, |m: f64, r| m.max(r.radius));
+        let middle = |mut offs: Vec<f64>| {
+            offs.sort_by(f64::total_cmp);
+            offs.get(offs.len() / 2).copied()
+        };
+        let mut noise = grid.map(|g| g * 0.47).or(middle(found.iter().map(|r| r.off).collect()));
+        if noise.is_none() {
+            // no circle is left, or none was there: several good arcs tell the same
+            for (block, lines) in &mut open {
+                found.extend(lines.arcs(None).into_iter().map(|r| Ring { block: block.clone(), ..r }));
+            }
+            let good: Vec<f64> = found.iter().filter(|r| r.off < r.radius * GOOD).map(|r| r.off).collect();
+            noise = (good.len() >= 3).then(|| middle(good)).flatten();
+        }
         for (block, mut lines) in open {
-            let mut more = lines.small_circles(largest, noise);
+            let mut more = lines.small_circles(largest, grid, noise);
             more.extend(lines.arcs(noise));
             found.extend(more.into_iter().map(|r| Ring { block: block.clone(), ..r }));
         }
@@ -268,7 +283,8 @@ struct Lines {
     pieces: Vec<Piece>,
     ends: Ends,
     used: Vec<bool>,
-    /// Closed ways of too few pieces to be circles by themselves.
+    /// Closed ways of too few pieces to be circles by themselves, or with corners farther off than a circle has them that
+    /// nothing else is known of.
     few: Vec<Walk>,
     /// From these no line goes on along the piece, by the side that it would turn to.
     last: Vec<[bool; 2]>,
@@ -375,11 +391,23 @@ impl Lines {
         Ring { parts: w.parts.iter().map(|i| self.pieces[*i].h).collect(), pieces: w.parts.len(), center: f.center, z: self.pieces[w.parts[0]].z, radius: f.radius, arc, off: f.off, block: None }
     }
 
-    /// The circles that are ones by themselves.
+    /// The circles that are ones by themselves. Two that share a corner lead into each other until one of them is known.
     fn circles(&mut self) -> Vec<Ring> {
+        let mut out = Vec::new();
+        loop {
+            let more = self.circles_once();
+            if more.is_empty() {
+                return out;
+            }
+            out.extend(more);
+        }
+    }
+
+    fn circles_once(&mut self) -> Vec<Ring> {
         // every line of a way that leads nowhere leads there too, walked in the same sense
         let mut idle = vec![[false; 2]; self.pieces.len()];
         let mut out = Vec::new();
+        self.few.clear();
         for first in 0..self.pieces.len() {
             for (s, side) in [1.0, -1.0].into_iter().enumerate() {
                 if self.used[first] || idle[first][s] {
@@ -398,12 +426,11 @@ impl Lines {
                     continue;
                 }
                 w.pts.pop();
-                if w.pts.len() >= SURE {
-                    if let Some(f) = circle_through(&w.pts, None) {
-                        w.parts.iter().for_each(|i| self.used[*i] = true);
-                        out.push(self.ring(&w, f, None));
-                    }
-                } else if w.pts.len() >= FEWEST {
+                let sure = (w.pts.len() >= SURE).then(|| circle_through(&w.pts, None)).flatten();
+                if let Some(f) = sure {
+                    w.parts.iter().for_each(|i| self.used[*i] = true);
+                    out.push(self.ring(&w, f, None));
+                } else if (FEWEST..=MOST).contains(&w.pts.len()) {
                     w.parts.iter().for_each(|i| idle[*i][s] = true);
                     self.few.push(w);
                 }
@@ -412,20 +439,28 @@ impl Lines {
         out
     }
 
-    /// The circles of few pieces, in a drawing that has circles made of lines: the `largest` of them, and how far their
-    /// corners are off.
-    fn small_circles(&mut self, largest: f64, noise: Option<f64>) -> Vec<Ring> {
+    /// The circles of few pieces, in a drawing that has larger ones made of lines (the `largest` of them), or that rounds
+    /// to a `grid` so coarse that such a ring is as near to a circle as the drawing can tell.
+    fn small_circles(&mut self, largest: f64, grid: Option<f64>, noise: Option<f64>) -> Vec<Ring> {
+        // the drawing has larger ones, or cannot tell such a ring from a circle
+        let round = |f: &Fit, n: usize| n >= SURE || f.radius < largest || grid.is_some_and(|g| f.radius * (1.0 - (PI / n as f64).cos()) < g * 2.0);
         let mut out = Vec::new();
-        for w in std::mem::take(&mut self.few) {
-            if w.parts.iter().any(|i| self.used[*i]) {
-                continue;
+        loop {
+            let before = out.len();
+            for w in std::mem::take(&mut self.few) {
+                if w.parts.iter().any(|i| self.used[*i]) {
+                    continue;
+                }
+                if let Some(f) = circle_through(&w.pts, noise).filter(|f| round(f, w.pts.len())) {
+                    w.parts.iter().for_each(|i| self.used[*i] = true);
+                    out.push(self.ring(&w, f, None));
+                }
             }
-            if let Some(f) = circle_through(&w.pts, noise).filter(|f| f.radius < largest) {
-                w.parts.iter().for_each(|i| self.used[*i] = true);
-                out.push(self.ring(&w, f, None));
+            if out.len() == before {
+                return out;
             }
+            out.extend(self.circles());
         }
-        out
     }
 
     fn arcs(&mut self, noise: Option<f64>) -> Vec<Ring> {
@@ -472,6 +507,33 @@ impl Lines {
     }
 }
 
+/// The step of the grid that a program has rounded the corners of all lines to, as those do that draw what a plotter would:
+/// the lines are any number of steps long, one and two and three among them. A person who draws in whole centimetres has a
+/// grid too, but lines of its few round numbers, and none of one step.
+fn grid_step(pieces: &[Piece]) -> Option<f64> {
+    let shifts = pieces.iter().flat_map(|p| [(p.ends[1][0] - p.ends[0][0]).abs(), (p.ends[1][1] - p.ends[0][1]).abs()]);
+    let mut shifts: Vec<f64> = shifts.step_by((pieces.len() / 2000).max(1) | 1).filter(|x| *x > 0.0).collect();
+    if shifts.len() < 200 {
+        return None;
+    }
+    shifts.sort_by(f64::total_cmp);
+    let middle = shifts[shifts.len() / 2];
+    let shifts = &shifts[shifts.partition_point(|x| *x < middle * 1e-3)..];
+    // how well shifts of up to 40 steps are whole numbers of `step`: 1, all of them; 0, as they fall
+    let whole = |step: f64, up_to: f64| {
+        let near = &shifts[..shifts.partition_point(|x| *x < up_to)];
+        (near.iter().map(|x| (TAU * x / step).cos()).sum::<f64>() / near.len().max(1) as f64, near.len())
+    };
+    let small = shifts[shifts.len() / 50];
+    (1..=3).find_map(|k| {
+        let about = small / k as f64;
+        let best = (-40..=40).map(|i| about * (1.0 + i as f64 * 0.002)).map(|s| (s, whole(s, about * 40.0))).max_by(|a, b| a.1 .0.total_cmp(&b.1 .0))?;
+        let (step, (fit, n)) = best;
+        let every = [2.0, 3.0, 5.0].iter().all(|m| whole(step * m, about * 40.0).0 < 0.4);
+        (fit > 0.9 && n >= 100 && every).then_some(step)
+    })
+}
+
 /// The least squares of x² + y² = ax + by + c, about the middle of the corners.
 fn nearest_circle(pts: &[P2]) -> Option<(P2, f64)> {
     let n = pts.len() as f64;
@@ -495,7 +557,7 @@ fn nearest_circle(pts: &[P2]) -> Option<(P2, f64)> {
 /// Else the fewer the pieces, the smaller the circle that a program draws so, and the more the rounding of a corner shows.
 fn may_be_off(n: usize, r: f64, noise: Option<f64>) -> f64 {
     match noise {
-        Some(noise) => (noise * 2.2).clamp(r * 0.006, r * 0.12),
+        Some(noise) => (noise * 2.2).clamp(r * GOOD, r * 0.16),
         None => r * if n < 16 { 0.07 } else if n < 24 { 0.04 } else { 0.02 },
     }
 }
