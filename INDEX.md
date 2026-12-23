@@ -11,7 +11,7 @@
 | [build-apk/ifc-props-dialogs](build-apk/ifc-props-dialogs/SUMMARY.md) | Build APK | success | `f218d2e` | 2026-12-12T15:55:40Z |
 | [build-apk/line-circles](build-apk/line-circles/SUMMARY.md) | Build APK | success | `51c3bd5` | 2026-12-23T14:03:44Z |
 | [build-apk/live-ghost-dock](build-apk/live-ghost-dock/SUMMARY.md) | Build APK | success | `49b762b` | 2026-12-12T20:19:49Z |
-| [build-apk/loads](build-apk/loads/SUMMARY.md) | Build APK | failure | `0585b97` | 2026-12-23T23:03:44Z |
+| [build-apk/loads](build-apk/loads/SUMMARY.md) | Build APK | success | `9faca4a` | 2026-12-23T23:43:48Z |
 | [build-apk/look-3d](build-apk/look-3d/SUMMARY.md) | Build APK | success | `c4cda58` | 2026-12-23T14:47:52Z |
 | [build-apk/main](build-apk/main/SUMMARY.md) | Build APK | success | `ef89fd5` | 2026-12-23T22:29:12Z |
 | [build-apk/no-freezes](build-apk/no-freezes/SUMMARY.md) | Build APK | success | `a7c423b` | 2026-12-23T08:22:30Z |
