@@ -4,7 +4,7 @@ Hosted Compute Agent
 Version: 20261207.648
 Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
 Build Date: 2026-12-07T12:11:09Z
-Worker ID: {f33341f3-b905-475b-ac87-90de166a2672}
+Worker ID: {3baa2cde-d9c4-4415-a345-880c7837e834}
 Region: westus2
 Cloud: Azure
 ##[endgroup]
@@ -57,7 +57,7 @@ Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
 [command]/usr/bin/git version
 git version 2.56.1
 ##[endgroup]
-Temporarily overriding HOME='/home/runner/work/_temp/ceb3763b-2e75-465d-88c3-d37c664b3d77' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/284dc6d9-6e88-4f9a-9ca5-9740301b5eea' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
@@ -92,9 +92,9 @@ Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git
 [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
 ##[endgroup]
 ##[group]Fetching the repository
-[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +c61376b8417fb808f1f22d8c5fe1d6d92cead44f:refs/remotes/origin/release-1.4.0
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +a4614ad9acb1328eb7e6e47c058de4a715f6f6bc:refs/remotes/origin/release-1.4.0
 From https://github.com/sikkatu/SikkatuCAD
- * [new ref]         c61376b8417fb808f1f22d8c5fe1d6d92cead44f -> origin/release-1.4.0
+ * [new ref]         a4614ad9acb1328eb7e6e47c058de4a715f6f6bc -> origin/release-1.4.0
 ##[endgroup]
 ##[group]Determining the checkout info
 ##[endgroup]
@@ -106,7 +106,7 @@ Switched to a new branch 'release-1.4.0'
 branch 'release-1.4.0' set up to track 'origin/release-1.4.0'.
 ##[endgroup]
 [command]/usr/bin/git log -1 --format=%H
-c61376b8417fb808f1f22d8c5fe1d6d92cead44f
+a4614ad9acb1328eb7e6e47c058de4a715f6f6bc
 ##[group]Run actions/setup-java@v4
 with:
   distribution: temurin
@@ -124,7 +124,7 @@ with:
 ##[group]Installed distributions
 Resolved Java 17.0.21+2 from tool-cache
 Setting Java 17.0.21+2 as the default
-(node:2674) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:2132) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Creating toolchains.xml for JDK version 17 from temurin
 Writing to /home/runner/.m2/toolchains.xml
@@ -181,227 +181,15 @@ env:
   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
   ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
 ##[endgroup]
-(node:2855) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:2323) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
-Cache not found for input keys: cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d
-##[group]Run cargo install cargo-ndk@4.1.2 --locked
-cargo install cargo-ndk@4.1.2 --locked
-shell: /usr/bin/bash -e {0}
-env:
-  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
-  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
-  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
-##[endgroup]
-    Updating crates.io index
- Downloading crates ...
-  Downloaded cargo-ndk v4.1.2
-  Installing cargo-ndk v4.1.2
-    Updating crates.io index
-    Updating crates.io index
- Downloading crates ...
-  Downloaded clap_lex v0.7.5
-  Downloaded anstream v0.6.20
-  Downloaded anstyle v1.0.11
-  Downloaded anstyle-query v1.1.4
-  Downloaded cargo-util-schemas v0.8.2
-  Downloaded camino v1.1.10
-  Downloaded cfg-if v1.0.1
-  Downloaded cargo-platform v0.2.0
-  Downloaded clap_builder v4.5.42
-  Downloaded clap_derive v4.5.41
-  Downloaded colorchoice v1.0.4
-  Downloaded anstyle-parse v0.2.7
-  Downloaded anyhow v1.0.98
-  Downloaded autocfg v1.5.0
-  Downloaded cargo_metadata v0.21.0
-  Downloaded clap v4.5.42
-  Downloaded displaydoc v0.2.5
-  Downloaded is-terminal v0.4.16
-  Downloaded pathos v0.3.0
-  Downloaded dunce v1.0.5
-  Downloaded itoa v1.0.15
-  Downloaded thiserror v1.0.69
-  Downloaded unicode-xid v0.2.6
-  Downloaded zerofrom v0.1.6
-  Downloaded eieio v1.0.0
-  Downloaded hashbrown v0.15.4
-  Downloaded icu_properties v2.0.1
-  Downloaded serde_spanned v0.6.9
-  Downloaded stable_deref_trait v1.2.0
-  Downloaded zerofrom-derive v0.1.6
-  Downloaded equivalent v1.0.2
-  Downloaded idna_adapter v1.2.1
-  Downloaded percent-encoding v2.3.1
-  Downloaded quote v1.0.40
-  Downloaded litemap v0.8.0
-  Downloaded num-traits v0.2.19
-  Downloaded semver v1.0.26
-  Downloaded synstructure v0.13.2
-  Downloaded termcolor v1.4.1
-  Downloaded icu_collections v2.0.0
-  Downloaded serde v1.0.219
-  Downloaded erased-serde v0.4.6
-  Downloaded filetime v0.2.25
-  Downloaded form_urlencoded v1.2.1
-  Downloaded once_cell v1.21.3
-  Downloaded ordered-float v2.10.1
-  Downloaded os_str_bytes v2.4.0
-  Downloaded potential_utf v0.1.2
-  Downloaded serde-value v0.7.0
-  Downloaded toml_datetime v0.6.11
-  Downloaded toml_write v0.1.2
-  Downloaded typeid v1.0.3
-  Downloaded utf8_iter v1.0.4
-  Downloaded utf8parse v0.2.2
-  Downloaded version_check v0.9.5
-  Downloaded yoke-derive v0.8.0
-  Downloaded is_terminal_polyfill v1.70.1
-  Downloaded serde_spanned v1.0.0
-  Downloaded strsim v0.11.1
-  Downloaded utf8-decode v1.0.1
-  Downloaded heck v0.5.0
-  Downloaded pct-str v1.2.0
-  Downloaded smallvec v1.15.1
-  Downloaded thiserror v2.0.12
-  Downloaded thiserror-impl v1.0.69
-  Downloaded thiserror-impl v2.0.12
-  Downloaded toml v0.9.5
-  Downloaded toml_datetime v0.7.0
-  Downloaded toml_writer v1.0.2
-  Downloaded yoke v0.8.0
-  Downloaded zerovec-derive v0.11.1
-  Downloaded iref v1.4.3
-  Downloaded log v0.4.27
-  Downloaded serde-untagged v0.1.7
-  Downloaded tinystr v0.8.1
-  Downloaded toml v0.8.23
-  Downloaded toml_parser v1.0.2
-  Downloaded writeable v0.6.1
-  Downloaded icu_normalizer v2.0.0
-  Downloaded icu_provider v2.0.0
-  Downloaded ryu v1.0.20
-  Downloaded unicode-ident v1.0.18
-  Downloaded zerotrie v0.2.2
-  Downloaded icu_normalizer_data v2.0.0
-  Downloaded indexmap v2.10.0
-  Downloaded serde_derive v1.0.219
-  Downloaded url v2.5.4
-  Downloaded icu_locale_core v2.0.0
-  Downloaded memchr v2.7.5
-  Downloaded proc-macro2 v1.0.95
-  Downloaded toml_edit v0.22.27
-  Downloaded zerovec v0.11.4
-  Downloaded icu_properties_data v2.0.1
-  Downloaded idna v1.0.3
-  Downloaded serde_json v1.0.142
-  Downloaded winnow v0.7.12
-  Downloaded syn v2.0.104
-  Downloaded libc v0.2.174
-   Compiling proc-macro2 v1.0.95
-   Compiling unicode-ident v1.0.18
-   Compiling serde v1.0.219
-   Compiling stable_deref_trait v1.2.0
-   Compiling writeable v0.6.1
-   Compiling litemap v0.8.0
-   Compiling icu_normalizer_data v2.0.0
-   Compiling smallvec v1.15.1
-   Compiling icu_properties_data v2.0.1
-   Compiling autocfg v1.5.0
-   Compiling typeid v1.0.3
-   Compiling winnow v0.7.12
-   Compiling hashbrown v0.15.4
-   Compiling quote v1.0.40
-   Compiling syn v2.0.104
-   Compiling num-traits v0.2.19
-   Compiling percent-encoding v2.3.1
-   Compiling equivalent v1.0.2
-   Compiling libc v0.2.174
-   Compiling indexmap v2.10.0
-   Compiling thiserror v2.0.12
-   Compiling toml_write v0.1.2
-   Compiling semver v1.0.26
-   Compiling utf8_iter v1.0.4
-   Compiling utf8parse v0.2.2
-   Compiling anstyle-parse v0.2.7
-   Compiling ordered-float v2.10.1
-   Compiling form_urlencoded v1.2.1
-   Compiling utf8-decode v1.0.1
-   Compiling anstyle v1.0.11
-   Compiling anstyle-query v1.1.4
-   Compiling thiserror v1.0.69
-   Compiling camino v1.1.10
-   Compiling colorchoice v1.0.4
-   Compiling serde_json v1.0.142
-   Compiling is_terminal_polyfill v1.70.1
-   Compiling anstream v0.6.20
-   Compiling pct-str v1.2.0
-   Compiling heck v0.5.0
-   Compiling anyhow v1.0.98
-   Compiling ryu v1.0.20
-   Compiling itoa v1.0.15
-   Compiling clap_lex v0.7.5
-   Compiling memchr v2.7.5
-   Compiling strsim v0.11.1
-   Compiling unicode-xid v0.2.6
-   Compiling clap_builder v4.5.42
-   Compiling synstructure v0.13.2
-   Compiling iref v1.4.3
-   Compiling toml_parser v1.0.2
-   Compiling once_cell v1.21.3
-   Compiling serde_derive v1.0.219
-   Compiling zerofrom-derive v0.1.6
-   Compiling yoke-derive v0.8.0
-   Compiling zerofrom v0.1.6
-   Compiling zerovec-derive v0.11.1
-   Compiling yoke v0.8.0
-   Compiling displaydoc v0.2.5
-   Compiling zerovec v0.11.4
-   Compiling zerotrie v0.2.2
-   Compiling thiserror-impl v2.0.12
-   Compiling tinystr v0.8.1
-   Compiling icu_locale_core v2.0.0
-   Compiling potential_utf v0.1.2
-   Compiling icu_collections v2.0.0
-   Compiling icu_provider v2.0.0
-   Compiling icu_properties v2.0.1
-   Compiling icu_normalizer v2.0.0
-   Compiling serde_spanned v0.6.9
-   Compiling toml_datetime v0.6.11
-   Compiling idna_adapter v1.2.1
-   Compiling toml_edit v0.22.27
-   Compiling idna v1.0.3
-   Compiling erased-serde v0.4.6
-   Compiling serde-untagged v0.1.7
-   Compiling url v2.5.4
-   Compiling toml v0.8.23
-   Compiling serde-value v0.7.0
-   Compiling thiserror-impl v1.0.69
-   Compiling cargo-util-schemas v0.8.2
-   Compiling toml_datetime v0.7.0
-   Compiling cargo-platform v0.2.0
-   Compiling serde_spanned v1.0.0
-   Compiling clap_derive v4.5.41
-   Compiling os_str_bytes v2.4.0
-   Compiling cargo-ndk v4.1.2
-   Compiling toml_writer v1.0.2
-   Compiling cfg-if v1.0.1
-   Compiling eieio v1.0.0
-   Compiling log v0.4.27
-   Compiling filetime v0.2.25
-   Compiling pathos v0.3.0
-   Compiling toml v0.9.5
-   Compiling clap v4.5.42
-   Compiling cargo_metadata v0.21.0
-   Compiling is-terminal v0.4.16
-   Compiling termcolor v1.4.1
-   Compiling version_check v0.9.5
-   Compiling dunce v1.0.5
-    Finished `release` profile [optimized] target(s) in 22.93s
-  Installing /home/runner/.cargo/bin/cargo-ndk
-  Installing /home/runner/.cargo/bin/cargo-ndk-env
-  Installing /home/runner/.cargo/bin/cargo-ndk-runner
-  Installing /home/runner/.cargo/bin/cargo-ndk-test
-   Installed package `cargo-ndk v4.1.2` (executables `cargo-ndk`, `cargo-ndk-env`, `cargo-ndk-runner`, `cargo-ndk-test`)
+Cache hit for: cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d
+(node:2323) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 809943 of 809943 (100.0%), 1.6 MBs/sec
+Cache Size: ~1 MB (809943 B)
+[command]/usr/bin/tar -xf /home/runner/work/_temp/63d7f018-9fa1-47bc-abeb-3464bf2412d3/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+Cache restored successfully
+Cache restored from key: cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d
 ##[group]Run python3 tools/check_licenses.py
 python3 tools/check_licenses.py
 shell: /usr/bin/bash -e {0}
@@ -443,12 +231,12 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling libm v0.2.16
    Compiling autocfg v1.5.1
    Compiling num-traits v0.2.19
-   Compiling cfg-if v1.0.5
    Compiling syn v3.0.6
+   Compiling cfg-if v1.0.5
    Compiling libc v0.2.189
    Compiling num-integer v0.1.47
-   Compiling getrandom v0.3.4
    Compiling num-bigint v0.5.1
+   Compiling getrandom v0.3.4
    Compiling version_check v0.9.5
    Compiling zerocopy v0.8.59
    Compiling ahash v0.8.12
@@ -456,24 +244,24 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling once_cell v1.21.4
    Compiling i_shape v1.18.0
    Compiling axiolid-core v0.3.5
-   Compiling thiserror-impl v2.0.21
    Compiling axiolid-linear v0.3.5
    Compiling axiolid-curve v0.3.12
+   Compiling axiolid-mesh v0.3.6
+   Compiling thiserror-impl v2.0.21
    Compiling axiolid-contracts v0.3.7
    Compiling axiolid-surface v0.3.6
-   Compiling axiolid-mesh v0.3.6
    Compiling axiolid-topology v0.3.4
    Compiling axiolid-exact v0.1.4
    Compiling axiolid-curve-evaluate-contract v0.3.9
    Compiling axiolid-predicates v0.3.5
    Compiling i_tree v0.18.0
    Compiling i_key_sort v0.10.3
-   Compiling i_overlay v4.5.2
    Compiling axiolid-evaluate v0.3.23
+   Compiling i_overlay v4.5.2
    Compiling axiolid-brep v0.3.7
    Compiling virtue v0.0.18
-   Compiling bincode_derive v2.0.1
    Compiling axiolid-exact-arrangement v0.1.2
+   Compiling bincode_derive v2.0.1
    Compiling axiolid-primitive v0.3.5
    Compiling unty v0.0.4
    Compiling bincode v2.0.1
@@ -500,14 +288,14 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling axiolid-tessellation-contract v0.3.4
    Compiling axiolid-brep-audit v0.3.4
    Compiling simdutf8 v0.1.5
-   Compiling crossbeam-deque v0.8.8
    Compiling multiversion_no_op v1.0.0
    Compiling scopeguard v1.2.0
+   Compiling crossbeam-deque v0.8.8
    Compiling axiolid-heal v0.3.4
    Compiling rayon-core v1.13.0
    Compiling either v1.18.0
-   Compiling siphasher v1.0.5
    Compiling crc32fast v1.5.2
+   Compiling siphasher v1.0.5
    Compiling phf_shared v0.11.3
    Compiling axiolid-inspect v0.3.10
    Compiling axiolid-construct v0.4.0
@@ -517,14 +305,14 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling axiolid-mesh-compile-contract v0.3.6
    Compiling axiolid-overlay v0.3.22
    Compiling memmap2 v0.9.11
-   Compiling simd-adler32 v0.3.10
-   Compiling thiserror v1.0.69
-   Compiling anyhow v1.0.104
-   Compiling glam v0.30.10
    Compiling adler2 v2.0.1
+   Compiling thiserror v1.0.69
+   Compiling glam v0.30.10
+   Compiling serde v1.0.229
+   Compiling simd-adler32 v0.3.10
+   Compiling anyhow v1.0.104
    Compiling jni-sys v0.3.1
    Compiling zmij v1.0.23
-   Compiling serde v1.0.229
    Compiling miniz_oxide v0.9.1
    Compiling axiolid-construct v0.3.29
    Compiling axiolid-mesh-boolean-boolmesh v0.3.7
@@ -539,53 +327,53 @@ warning: Environment variable `ANDROID_NDK_HOME = "/usr/local/lib/android/sdk/nd
    Compiling whichever-macros v0.7.3
    Compiling core_maths v0.1.1
    Compiling i_float v5.0.0
-   Compiling hashbrown v0.17.1
-   Compiling minimal-lexical v0.2.1
-   Compiling bytes v1.12.1
    Compiling equivalent v1.0.2
-   Compiling serde_json v1.0.157
-   Compiling log v0.4.34
+   Compiling bytes v1.12.1
    Compiling itoa v1.0.18
+   Compiling hashbrown v0.17.1
+   Compiling serde_json v1.0.157
+   Compiling minimal-lexical v0.2.1
+   Compiling log v0.4.34
+   Compiling nom v7.1.3
    Compiling whichever v0.7.3
    Compiling combine v4.6.8
    Compiling indexmap v2.14.2
-   Compiling nom v7.1.3
    Compiling i_shape v5.0.0
    Compiling ttf-parser v0.25.1
    Compiling ifc-geometry v0.34.1
    Compiling ifc-step v0.6.5
-   Compiling flate2 v1.1.10
    Compiling oem_cp v2.1.2
+   Compiling flate2 v1.1.10
    Compiling rayon v1.12.0
    Compiling itertools v0.14.0
    Compiling ifc-author v0.4.2
    Compiling ifc-validate v0.8.2
+   Compiling ifc-spatial v0.6.2
    Compiling ifc-material v0.6.4
    Compiling ifc-properties v0.10.7
-   Compiling ifc-spatial v0.6.2
    Compiling ifc-style v0.7.0
-   Compiling byteorder v1.5.0
+   Compiling smallvec v1.16.6
+   Compiling foldhash v0.2.0
    Compiling regex-lite v0.1.9
    Compiling unicode-properties v0.1.5
    Compiling web-time v1.1.0
    Compiling unicode-ccc v0.4.0
    Compiling unicode-bidi-mirroring v0.4.0
    Compiling cesu8 v1.1.0
-   Compiling foldhash v0.2.0
    Compiling i_tree v0.20.0
    Compiling i_key_sort v0.12.0
+   Compiling byteorder v1.5.0
    Compiling bytemuck v1.25.2
    Compiling unicode-script v0.5.9
    Compiling ryu v1.0.23
-   Compiling smallvec v1.16.6
-   Compiling acadrust v0.6.9
    Compiling rustybuzz v0.20.1
+   Compiling acadrust v0.6.9
    Compiling i_overlay v9.2.1
    Compiling jni v0.21.1
    Compiling openbim-ifc v0.42.0
    Compiling earcutr v0.5.0
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 3m 29s
+    Finished `release` profile [optimized] target(s) in 3m 42s
      Copying libraries to /home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/jniLibs
 ##[group]Run ./gradlew :app:assembleRelease --no-daemon
 ./gradlew :app:assembleRelease --no-daemon
@@ -613,34 +401,35 @@ Daemon will be stopped at the end of the build
 > Task :app:checkKotlinGradlePluginConfigurationErrors
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:dataBindingMergeDependencyArtifactsRelease
 > Task :app:generateReleaseResValues
+> Task :app:dataBindingMergeDependencyArtifactsRelease
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
 > Task :app:mergeReleaseResources
-> Task :app:parseReleaseLocalResources
-> Task :app:mapReleaseSourceSetPaths
 > Task :app:checkReleaseAarMetadata
-> Task :app:dataBindingGenBaseClassesRelease
+> Task :app:mapReleaseSourceSetPaths
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
+> Task :app:parseReleaseLocalResources
 > Task :app:processReleaseMainManifest
+> Task :app:dataBindingGenBaseClassesRelease
 > Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
 > Task :app:javaPreCompileRelease
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseJniLibFolders
+> Task :app:processReleaseResources
 > Task :app:mergeReleaseNativeLibs
 > Task :app:checkReleaseDuplicateClasses
-> Task :app:processReleaseManifestForPackage
+> Task :app:desugarReleaseFileDependencies
+> Task :app:mergeReleaseStartupProfile
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libcadbridge.so.
 
-> Task :app:desugarReleaseFileDependencies
-> Task :app:mergeReleaseStartupProfile
-> Task :app:extractReleaseNativeSymbolTables
-> Task :app:processReleaseResources
+> Task :app:compileReleaseKotlin
 > Task :app:mergeExtDexRelease
+> Task :app:extractReleaseNativeSymbolTables
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseShaders
@@ -652,6 +441,7 @@ Unable to strip the following libraries, packaging them as they are: libcadbridg
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
 > Task :app:optimizeReleaseResources
+
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/ColorPicker.kt:264:17 Name shadowed: base
 w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/MainActivity.kt:536:19 Unnecessary safe call on a non-null receiver of type Intent?
@@ -676,7 +466,7 @@ w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 2m 54s
+BUILD SUCCESSFUL in 3m 6s
 49 actionable tasks: 49 executed
 ##[group]Run apk=app/build/outputs/apk/release/app-release-unsigned.apk
 apk=app/build/outputs/apk/release/app-release-unsigned.apk
@@ -701,8 +491,8 @@ env:
   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
   ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
 ##[endgroup]
--rw-r--r-- 1 runner runner 30829071 Dec 23 09:15 app/build/outputs/apk/release/app-release-unsigned.apk
-0778c47e514da843a58f00690b9263b3e6c17126472f2b0b5fa5d6a607e45196  app/build/outputs/apk/release/app-release-unsigned.apk
+-rw-r--r-- 1 runner runner 30829071 Dec 23 09:24 app/build/outputs/apk/release/app-release-unsigned.apk
+df0ceccb4bb650f0e59874d692ccac446a80b26c3f7df45580e169e4f859b39b  app/build/outputs/apk/release/app-release-unsigned.apk
 package: com.sikkatu.sikkatucad
 uses-permission: name='android.permission.INTERNET'
 uses-permission: name='android.permission.FOREGROUND_SERVICE'
@@ -729,35 +519,32 @@ env:
   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
   ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
 ##[endgroup]
-(node:8053) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:5929) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 With the provided path, there will be 1 file uploaded
 Artifact name is valid!
 Root directory input is valid!
 Beginning upload of artifact content to blob storage
-(node:8053) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(node:5929) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
 Uploaded bytes 8388608
 Uploaded bytes 16419474
 Finished uploading artifact content to blob storage!
-SHA256 digest of uploaded artifact zip is 09fd8d6529e6df7fcf77dbf7477c129ca6e947d4f5bb783a00999d1e711200c2
+SHA256 digest of uploaded artifact zip is c9a8b67b0cb5356f56380bde8d2a0f31b1308b8f9f0ea6bce2935f3793e1eab7
 Finalizing artifact upload
-Artifact SikkatuCAD-release-unsigned-apk.zip successfully finalized. Artifact ID 17646144428
-Artifact SikkatuCAD-release-unsigned-apk has been successfully uploaded! Final size is 16419474 bytes. Artifact ID is 17646144428
-Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51294306603/artifacts/17646144428
+Artifact SikkatuCAD-release-unsigned-apk.zip successfully finalized. Artifact ID 17647935411
+Artifact SikkatuCAD-release-unsigned-apk has been successfully uploaded! Final size is 16419474 bytes. Artifact ID is 17647935411
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51295825321/artifacts/17647935411
 Post job cleanup.
-(node:8080) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+Cache hit occurred on the primary key cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d, not saving cache.
+(node:5955) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
-[command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --files-from manifest.txt --use-compress-program zstdmt
-(node:8080) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
-Sent 809943 of 809943 (100.0%), 1.2 MBs/sec
-Cache saved with key: cargo-ndk-4.1.2-b64ff7945c496f0ad50a2a079096cedb4164c025e6879d7576cf147f5b96fa4d
 Post job cleanup.
-(node:8098) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:5963) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Post job cleanup.
 [command]/usr/bin/git version
 git version 2.56.1
-Temporarily overriding HOME='/home/runner/work/_temp/305d3789-a659-4fee-b3df-6b80783369c2' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/3f46e530-f881-4060-8f47-ea43444c2e3d' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
