@@ -1,12 +1,12 @@
-# Build APK on release-1.4.0: failure
+# Build APK on release-1.4.0: success
 
-- commit: `a4614ad9acb1328eb7e6e47c058de4a715f6f6bc` The certificate of the signing key
-- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/51295825315 (attempt 2, event push)
-- written: 2026-12-23T09:39:48Z
+- commit: `6ce36b521a62c71b7e41de1ff309ae8cd82c1a16` Signing: the certificate is compared, not the words about it
+- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/51305746545 (attempt 1, event push)
+- written: 2026-12-23T10:23:42Z
 
 | Job | Result | Minutes | Failed steps |
 | --- | --- | --- | --- |
-| build | success | 11.7 |  |
-| sign | failure | 0.2 | 4. Sign |
+| build | success | 14.2 |  |
+| sign | success | 0.3 |  |
 
 Logs: `logs/<job>.log`, the last 3000 lines of each finished job.
