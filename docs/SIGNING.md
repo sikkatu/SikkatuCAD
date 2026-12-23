@@ -38,7 +38,8 @@ gives it to GitHub and writes the fingerprint. It prints neither the key nor the
 apksigner verify --print-certs SikkatuCAD-1.4.0.apk
 ```
 
-`Signer #1 certificate SHA-256 digest` has to be the line in `signing-certificate.sha256`.
+The `certificate SHA-256 digest` has to be the line in `signing-certificate.sha256`. What stands before these words depends
+on the version of `apksigner`: `Signer #1` up to build tools 36, `V3.0 Signer:` in 37.
 
 ## If something happens
 

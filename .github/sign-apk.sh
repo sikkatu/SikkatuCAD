@@ -47,6 +47,16 @@ trap 'rm -rf "$tmp"' EXIT
 printf '%s' "$keystore" | openssl base64 -d -A > "$tmp/key.p12"
 SIGNING_PASSWORD=$(printf '%s' "$SIGNING_PASSWORD" | tr -d '\r\n')
 
+# The right key? Asked of the key itself, before anything is signed
+openssl pkcs12 -in "$tmp/key.p12" -nokeys -passin env:SIGNING_PASSWORD -out "$tmp/cert.pem" 2> "$tmp/log" || {
+  cat "$tmp/log"
+  fail "SIGNING_PASSWORD does not open SIGNING_KEYSTORE (docs/SIGNING.md)"
+}
+openssl x509 -in "$tmp/cert.pem" -outform DER -out "$tmp/cert.der"
+got=$(openssl dgst -sha256 -r "$tmp/cert.der" | cut -d ' ' -f 1)
+want=$(tr -d '[:space:]' < "$record")
+[ "$got" = "$want" ] || fail "The key in the secrets is not the one of SikkatuCAD: its certificate is $got, docs/signing-certificate.sha256 says $want"
+
 # Gradle lays the files of an APK where Android wants them; only one that is not laid so is laid again
 if ! zipalign -c -p 4 "$in" > /dev/null; then
   zipalign -p 4 "$in" "$tmp/aligned.apk"
@@ -56,10 +66,17 @@ fi
 mkdir -p "$(dirname "$out")"
 apksigner sign --ks "$tmp/key.p12" --ks-type PKCS12 --ks-key-alias sikkatucad --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD \
   --v4-signing-enabled false --out "$tmp/signed.apk" "$in"
-apksigner verify --print-certs "$tmp/signed.apk" > "$tmp/certs"
-got=$(sed -n 's/^Signer #1 certificate SHA-256 digest: *//p' "$tmp/certs")
-want=$(tr -d '[:space:]' < "$record")
-[ "$got" = "$want" ] || fail "The key in the secrets is not the one of SikkatuCAD: its certificate is $got, docs/signing-certificate.sha256 says $want"
+# Is it signed, and by that key? The words that apksigner prints about a certificate change with its version (build tools
+# 37 say "V3.0 Signer:" for "Signer #1"), so they are only shown when something is wrong. A signature carries the
+# certificate as it is, byte for byte: that is looked for.
+if ! apksigner verify --print-certs "$tmp/signed.apk" > "$tmp/verify" 2>&1; then
+  cat "$tmp/verify"
+  fail "apksigner does not accept the signed APK"
+fi
+if ! python3 -c 'import sys; sys.exit(open(sys.argv[1], "rb").read() not in open(sys.argv[2], "rb").read())' "$tmp/cert.der" "$tmp/signed.apk"; then
+  cat "$tmp/verify"
+  fail "The signed APK does not have the certificate of SikkatuCAD"
+fi
 (umask 022 && cat "$tmp/signed.apk" > "$out")
 echo "Signed: $(basename "$out"), $(stat -c %s "$out") bytes"
 echo "SHA-256 of the file: $(sha256sum "$out" | cut -d ' ' -f 1)"
