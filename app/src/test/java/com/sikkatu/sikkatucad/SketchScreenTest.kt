@@ -9,6 +9,7 @@ import android.content.DialogInterface.BUTTON_NEGATIVE
 import android.content.DialogInterface.BUTTON_POSITIVE
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -243,12 +244,24 @@ class SketchScreenTest : ScreenTest() {
         typed("dx", "2500", screen)
         assertEquals(before.corner.x + 2500, screen.underlay()!!.corner.x, 1e-6)
         screen.onBackPressedDispatcher.onBackPressed()
+        pass(200)
         assertEquals("Back leaves it where it was", before, screen.underlay())
-        press(screen, R.id.actionMeasure, R.string.s0198)
-        press(screen, R.string.ul_title)
+        // the panel of the picture is there again each time: its scale is set from it, and it was three presses away
+        assertEquals("Underlay of storey 1", screen.panel)
+        press(screen, R.string.ul_move)
+        press(screen, R.string.s0134)
         press(screen, R.string.ul_move)
         typed("deg", "90", screen)
         press(screen, R.string.ed_apply)
+        press(screen, R.string.ul_scale)
+        screen.privately<DrawTool>("drawing").points += listOf(before.toSheet(0.0, 0.0), before.toSheet(100.0, 0.0))
+        press(screen, R.string.ul_scale_next)
+        answer(BUTTON_NEGATIVE)
+        assertEquals("no length is given: the scale can be set again", "Underlay of storey 1", screen.panel)
+        screen.findViewById<View>(R.id.panelClose).performClick()
+        pass(200)
+        press(screen, R.id.actionMeasure, R.string.ul_title)
+        assertEquals("it is in the tools at once", "Underlay of storey 1", screen.panel)
         assertEquals(90.0, screen.underlay()!!.angle, 1e-9)
         assertEquals("it is written down", 90.0, UnderlayStore(File(app.filesDir, "underlays")).of(OpenDrawing.uri.toString()).single().angle, 1e-9)
     }
@@ -426,6 +439,59 @@ class SketchScreenTest : ScreenTest() {
         assertEquals("a wider window", o.getJSONArray("notes").getJSONObject(0).getString("text"))
         assertTrue(o.getString("text").contains("Build variant c1."))
         assertTrue(words(again).contains(again.getString(R.string.an_state_sent)))
+    }
+
+    /** The words that the sheet draws now. */
+    private fun drawn(screen: MainActivity): List<String> {
+        val c = Canvas(Bitmap.createBitmap(screen.canvas.width, screen.canvas.height, Bitmap.Config.ARGB_8888))
+        screen.canvas.draw(c)
+        return shadowOf(c).let { s -> (0 until s.textHistoryCount).map { s.getDrawnTextEvent(it).text } }
+    }
+
+    @Test
+    fun theSizesAreThoseOfTheWholeDrawingAndEveryOneIsSaidOnce() {
+        AppLanguageContext.save(app, "en")
+        val screen = mainWith(sketch).get()
+        val sides = { drawn(screen).filter { it.endsWith(" m") } }
+        assertTrue("the sides of the rooms: ${drawn(screen)}", sides().size >= 5)
+        screen.findViewById<View>(R.id.autoDimensionChip).performClick()
+        val whole = "Overall size: Width 20,000 mm · Height 30,000 mm"
+        assertEquals(whole, screen.status)
+        val all = drawn(screen)
+        assertTrue("$all", all.containsAll(listOf("Width 20,000 mm", "Height 30,000 mm", "Кухня")))
+        assertTrue("the rooms, to a millimetre: $all", all.count { it.length == 5 && it[1] == ',' } >= 10)
+        assertEquals("the sides are not said again in metres", emptyList<String>(), sides())
+        assertFalse("the arrow to the north has no size: $all", "2,500" in all)
+        assertEquals("a name is written once", 1, all.count { it == "Холл" })
+        // a part of the sheet is looked at: the drawing is as big as it was
+        screen.canvas.showArea(RectBounds(3500.0, 3500.0, 16000.0, 14000.0))
+        press(screen, R.id.actionMeasure, R.string.s0181)
+        press(screen, R.string.s0181)
+        assertEquals(whole, screen.status)
+        assertFalse(drawn(screen).any { it.startsWith("Width 12,500") })
+        // and it grows with what is drawn, whatever its header said
+        OpenDrawing.editor!!.sketchAdd(HouseSketch.params(HouseSketch.Tool.ROOM, 1, listOf(Point2(20000.0, 0.0), Point2(24000.0, 5000.0)), "hall", "Hall")!!).getOrThrow()
+        until("the room is there") { pass(1000); worked(); screen.canvas.autoDimensionSummary() == "Width 24,000 mm · Height 30,000 mm" }
+    }
+
+    @Test
+    fun theSizesOfARealSheetAreAllReadable() {
+        // how many of the four looks at the file have to show at least ten sizes: the last one of the sketch is at a corner of its plot
+        for ((file, full) in listOf("sikkatu-variants.dxf" to 4, "sikkatu-p01.dxf" to 3)) {
+            mainWith(copyOf(file, file)).get()
+            val doc = OpenDrawing.document!!
+            val b = doc.entityBounds
+            val sizes = SheetSizes(SheetSizes.sidesOf(doc.entities, Point2(b.minX + b.width / 2, b.minY + b.height / 2)), number = { DrawingUnits.along(it, doc.units) })
+            var looks = 0
+            for (k in listOf(0.02, 0.05, 0.1, 0.2)) {
+                val screen = SketchNumbersTest.screen(k, 1300, 800, Point2(b.minX, b.minY))
+                val all = sizes.on(screen, emptyList())
+                if (all.size >= 10) looks++
+                val boxes = all.map { MarkBox.of(it.mark, screen) }
+                for (i in boxes.indices) for (j in 0 until i) assertFalse("$file at $k: ${all[i].mark.text} over ${all[j].mark.text}", boxes[i].meets(boxes[j]))
+            }
+            assertTrue("$file: $looks", looks >= full)
+        }
     }
 
     @Test

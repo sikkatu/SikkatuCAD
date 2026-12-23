@@ -75,6 +75,9 @@ object HouseSketch {
 
     fun isSketch(layers: Collection<String>): Boolean = layers.any { it.uppercase() in SKETCH_LAYERS }
 
+    /** The lines of [layer] have a size that says something: the arrow to the north and the mark of the entrance have none. */
+    fun isMeasured(layer: String?): Boolean = layer?.trim()?.uppercase().let { it == null || !it.startsWith("SKT_") || it == "SKT_PLOT" || storeyOf(it) != null }
+
     /** The storey a layer of the sketch belongs to (1 without a suffix); null for a layer of the site or another one. */
     fun storeyOf(layer: String?): Int? {
         val up = layer?.trim()?.uppercase() ?: return null
