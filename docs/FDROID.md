@@ -56,15 +56,17 @@ build whose `versionCode` is `N`, so add `changelogs/<versionCode>.txt` **before
    `CurrentVersionCode`).
 4. Merge to `main`, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 5. Check the green "F-Droid build check" run for the tag.
-6. Create the GitHub Release `vX.Y.Z` with the section of `CHANGELOG.md` as its text.
+6. Create the GitHub Release `vX.Y.Z` with the section of `CHANGELOG.md` as its text and `SikkatuCAD-X.Y.Z.apk` from the
+   artifact `SikkatuCAD-apk` of the run of `Build APK` on the tagged commit (signed: see [`SIGNING.md`](SIGNING.md)).
 7. F-Droid's `checkupdates` runs daily, finds the new tag by itself (`UpdateCheckMode: Tags`,
    `AutoUpdateMode: Version`), updates the metadata and opens a merge request in the data repository.
    Watch that merge request (and its build log) if the new version does not appear.
 
 ## Notes
 
-- APKs from F-Droid are signed with F-Droid's key; APKs from GitHub Actions are signed with a debug
-  key. They are different signatures: Android will not update one over the other. Uninstall first.
+- APKs from F-Droid are signed with F-Droid's key; APKs of the GitHub releases, from 1.4.0 on, with the key of
+  SikkatuCAD ([`SIGNING.md`](SIGNING.md)). They are different signatures: Android will not update one over the other.
+  Uninstall first. The debug APK of `Build APK` has a throwaway key and is for tests only.
 - Versions up to 1.0.3 were released under a previous source-available licence and are not offered to
   F-Droid; the first F-Droid version is 1.1.0 (AGPL-3.0-or-later).
 - Third-party licences: see [`NOTICE.md`](../NOTICE.md).

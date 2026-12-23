@@ -88,11 +88,52 @@ jobs:
           name: SikkatuCAD-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
+      # The APK for people is the one that F-Droid builds too: not a debug build, which any program with adb may look into
+      # and which Android runs slower. The job `sign` signs it.
+      - name: Build release APK (unsigned)
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Upload the unsigned release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SikkatuCAD-release-unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
+  # The APK that people install, SikkatuCAD-<version>.apk, signed with the one key of SikkatuCAD (docs/SIGNING.md), so that
+  # each installs over the one before. A job of its own: on its computer no code of another project is built or run.
+  sign:
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: SikkatuCAD-release-unsigned-apk
+          path: unsigned
+      - name: Sign
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          bash .github/sign-apk.sh unsigned/app-release-unsigned.apk "signed/SikkatuCAD-$version.apk"
+      - name: Upload the signed APK
+        if: ${{ hashFiles('signed/*.apk') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: SikkatuCAD-apk
+          path: signed/*.apk
+
   # Results of this run on the branch ci-evidence, readable with git without a GitHub login
   # (git fetch origin ci-evidence && git show FETCH_HEAD:INDEX.md). Pull requests from forks have
   # no write token and are left out.
   evidence:
-    needs: [build]
+    needs: [build, sign]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     permissions:

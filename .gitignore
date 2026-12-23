@@ -12,6 +12,10 @@ rust-bridge/target/
 # Output artifacts
 *.apk
 *.aab
+# Signing keys never go into the repository (docs/SIGNING.md)
+*.p12
+*.jks
+*.keystore
 # Native build
 capture/
 .externalNativeBuild/

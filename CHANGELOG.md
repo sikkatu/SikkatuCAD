@@ -69,6 +69,13 @@ sketch that is answered on the screen.
 - **A stair of another program is measured** and checked by the norms of Thailand or Russia.
 - Another type and another storey are chosen from a list by name; the forms have words in place of codes.
 
+### Installing
+
+- **From now on a new version installs over the old one.** The APKs of the GitHub releases are signed with one permanent
+  key; up to 1.3.5 every version had a key of its own. So the step to 1.4.0 is the last one where Android asks to remove
+  the old version first. That deletes the drawings made in the app: save them before with "My drawings as ZIP".
+- The APK of a release is a release build and no longer a debug one. How to check its signature: `docs/SIGNING.md`.
+
 ### Interface
 
 - The texts of the screens are written anew in English, Russian, Chinese and Spanish.
