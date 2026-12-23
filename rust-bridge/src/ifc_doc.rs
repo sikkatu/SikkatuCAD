@@ -54,6 +54,8 @@ mod ifc_look;
 pub(crate) mod ifc_check_rooms;
 pub(crate) mod ifc_standard;
 pub(crate) mod ifc_check;
+pub(crate) mod ifc_clash;
+mod ifc_ids;
 pub(crate) mod ifc_compare;
 pub(crate) mod ifc_door;
 
@@ -267,7 +269,9 @@ impl IfcDoc {
                 ifc_mep::op_mep_check(&self.model, self.schema, tol)
             }
             // Stage C16, C17, C18.5
-            "model_check" => ifc_check::op_model_check(&self.model, self.schema, &v),
+            "model_check" => ifc_check::op_model_check(&self.model, self.schema, &v, Some(self)),
+            // the model against a file of requirements (IDS)
+            "ids_check" => self.ids_check(&v, None),
             "penetrations" => ifc_penetration::op_penetrations(&self.model, self.schema, &v),
             "penetration_table" => ifc_penetration::op_table(&self.model, self.schema, &v),
             "stair_measure" => ifc_stairs::op_measure(&self.model, self.schema, &v),
@@ -391,9 +395,14 @@ impl IfcDoc {
             "outside_storeys": loose,
             "systems": ifc_mep::op_systems(m, self.schema, false)["systems"].clone(),
             "mep_check": counts(ifc_mep::op_mep_check(m, self.schema, ifc_mep::GAP_TOL)),
-            "model_check": counts(ifc_check::op_model_check(m, self.schema, &json!({}))),
+            "model_check": counts(ifc_check::op_model_check(m, self.schema, &json!({}), Some(self))),
             "next": ["find", "get"],
         })
+    }
+
+    /// The model against a file of requirements (IDS): `bytes`, or `text` of the request.
+    pub(crate) fn ids_check(&self, v: &Value, bytes: Option<&[u8]>) -> Result<Value, ApiErr> {
+        ifc_ids::op_ids_check(&self.model, self.schema, &self.schema_token, v, bytes)
     }
 
     fn op_info(&self) -> Value {

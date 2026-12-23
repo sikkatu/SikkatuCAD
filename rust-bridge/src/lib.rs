@@ -45,6 +45,11 @@ mod line_circles;
 mod linetypes;
 mod sessions;
 mod snap;
+// requirements of a client (IDS): the reader of XML, its patterns and the file itself
+mod ids;
+mod solids;
+mod xml;
+mod xsd_regex;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;

@@ -114,7 +114,7 @@ impl IfcDoc {
 
     /// C16: `model_check` of the model as it is now (for `check` of an edit).
     pub(crate) fn model_check_now(&self) -> Option<J> {
-        super::ifc_check::op_model_check(&self.model, self.schema, &json!({})).ok()
+        super::ifc_check::op_model_check(&self.model, self.schema, &json!({}), Some(self)).ok()
     }
 
     /// Validate and keep the findings (spec 9.5). `Err` when the schema has no validator.
@@ -792,7 +792,7 @@ fn name_of(m: &Model, schema: &Schema, id: ifc::EntityId) -> Option<String> {
 }
 
 /// The attribute that holds the number of a quantity, and the measure it is.
-fn quantity_slot(type_name: &str) -> Option<(&'static str, &'static str)> {
+pub(super) fn quantity_slot(type_name: &str) -> Option<(&'static str, &'static str)> {
     Some(match type_name.to_ascii_uppercase().as_str() {
         "IFCQUANTITYLENGTH" => ("LengthValue", "IFCLENGTHMEASURE"),
         "IFCQUANTITYAREA" => ("AreaValue", "IFCAREAMEASURE"),

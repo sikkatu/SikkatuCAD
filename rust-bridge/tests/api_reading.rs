@@ -126,6 +126,11 @@ fn a_token_that_only_reads_cannot_change_anything() {
     }
     let (st, _) = ask_as(&json!({"op":"find","session":s,"selector":"IfcWall"}), false, true);
     assert_eq!(st, 200);
+    // a check reads, and writes when its findings become notes
+    let (st, v) = ask_as(&json!({"op":"model_check","session":s}), false, true);
+    assert_eq!(st, 200, "{v}");
+    let (st, v) = ask_as(&json!({"op":"model_check","session":s,"as_notes":true}), false, true);
+    assert_eq!(st, 403, "{v}");
     // trying is allowed: a dry run keeps nothing
     let (st, v) = ask_as(&json!({"op":"edit","session":s,"dry_run":true,"action":"add_wall","params":{"start":[0,0],"end":[5,0],"thickness":0.2,"height":3}}), false, true);
     assert_eq!(st, 200, "{v}");

@@ -76,6 +76,13 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * Circles and arcs that a drawing holds as chains of short lines: `line_circles` lists them, `edit` `make_circles`
   (`all: true`, `block: NAME`, or `handles` with one line of each) puts real circles and arcs in their place.
 
+* Pipes and ducts against the structure, also between two files: `{"op":"clash","session":N,"with":{"file":"structure.ifc"}}`.
+  Work through `groups`, not `findings`: one group is one straight run, `moves` are the shifts that free it of everything
+  around, the shortest first; `stopped_by` says what stops the others. A finding with a closed `note` was accepted by a person.
+* What a client requires of a model comes as a file `.ids`: `{"op":"ids_check","ids":"NAME.ids"}`. `fix` of a group is the
+  edit that meets the requirement: add `value` (one of `values`; when there are none, ask the person or take it from the
+  drawings, do not invent it) and send all `items` in one `edit_batch`.
+
 ## 3. Before and after an edit
 
 * Find the targets first: `find` with a selector (`IfcWall`, `IfcDoor`, ...), then `get` with the GlobalId.
@@ -87,7 +94,7 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * An edit that would leave no element or no storey is refused (`model_wipe`); start again with `new_ifc` instead.
 * After the edits: `validate` (structure), `mep_check` (networks), `model_check` (walls, openings, overlaps, runs
   through walls without an opening, openings for runs near doors and ends, layers, rooms without a slab, an
-  entrance, rooms that cannot be reached, blocked doors), then
+  entrance, runs through beams and columns, rooms that cannot be reached, blocked doors), then
   `{"op":"save","session":N,"file":"NAME.edited.ifc","passport":true}`. When a `NAME.edited.ifc` is there already and
   is not yours, it holds the person's own edits: take the next free name, `NAME.edited-2.ifc`.
 

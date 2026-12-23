@@ -318,5 +318,17 @@
   "commit": "",
   "repo_path": "resources/AC20-FZK-Haus.ifc",
   "note": "IFC4, эталонный жилой дом (KIT FZK-Haus): 121 продукт, 107 с мешем, 22 272 треугольника, 0 отказов; главный эталон приёмки IFC"
+ },
+ {
+  "path": "ids_cases",
+  "size": 576803,
+  "sha256": "611ca0550dfea5ba89f7dc9bd6659544ed47d9e8f26c38d98d36fc8b4cf18382",
+  "url": "https://codeload.github.com/buildingSMART/IDS/tar.gz/600ff43819c98de7d5e7a541f63eee65929a18c4",
+  "folder": "Tests",
+  "kinds": [".ids", ".ifc"],
+  "repo": "https://github.com/buildingSMART/IDS",
+  "commit": "600ff43819c98de7d5e7a541f63eee65929a18c4",
+  "repo_path": "Tests",
+  "note": "IDS 1.0: 334 официальных случая, у каждого файл требований и модель; имя говорит, что должно выйти (pass, fail, invalid)"
  }
 ]

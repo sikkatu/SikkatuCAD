@@ -584,7 +584,7 @@ impl Reader<'_> {
 
     /// The length and the section of a segment of a run. One of SikkatuCAD has both in its ports and its own set; for one
     /// of another program they are in its body.
-    fn run(&self, id: EntityId) -> Option<(f64, Size)> {
+    pub(super) fn run(&self, id: EntityId) -> Option<(f64, Size)> {
         let between = axis_of(self.m, self.schema, &self.units, id, None).map(|(a, b)| len3(minus(b, a)));
         let own = size_of(self.m, self.schema, &self.units, id, None, [1.0, 0.0, 0.0]).or_else(|| self.nominal(id));
         if let (Some(l), Some(s)) = (between, own) {

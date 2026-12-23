@@ -1435,6 +1435,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_mep_check) { runMepCheck() },
             // C16, C17: the check of the model, the openings for runs and their table
             EditTool(R.string.ifc_model_check) { askModelCheck() },
+            // runs against what is built, and the model against what a client asks of it (IDS)
+            EditTool(R.string.clash_title) { ClashActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data) },
+            EditTool(R.string.ids_title) { RequirementsActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data) },
             EditTool(R.string.ifc_penetrations) { guarded { askPenetrations() } },
             EditTool(R.string.ifc_penetration_table) { savePenetrationTable() },
             EditTool(R.string.ifc_takeoff) { showTakeoff() },

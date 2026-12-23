@@ -510,30 +510,99 @@ pub fn op(model: &str, op: &str, v: &Value, shoot: Option<&dyn Fn(&Value) -> Opt
     }
 }
 
-/// `as_notes`: each finding of `model_check` or `mep_check` becomes a note looking at it.
+/// One thing to note of a check: what it is called, what it says, the elements and the place.
+struct Found {
+    title: String,
+    text: String,
+    guids: Vec<String>,
+    at: Value,
+}
+
+/// What a reply of a check has to note. Of `clash` one straight run is one note with all that it runs into, of `ids_check`
+/// all elements that fail for one reason are one.
+fn found(reply: &Value, check: &str) -> Vec<Found> {
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let word = |v: &Value| v.as_str().unwrap_or("").to_string();
+    match check {
+        "clash" => list(&reply["groups"])
+            .iter()
+            .map(|g| {
+                let hits: Vec<&Value> = list(&g["findings"]).iter().filter_map(|i| reply["findings"].get(i.as_u64()? as usize)).collect();
+                let mut guids: Vec<String> = Vec::new();
+                for x in hits.iter().flat_map(|f| strings(f, "guids")) {
+                    if !guids.contains(&x) {
+                        guids.push(x);
+                    }
+                }
+                let mut text: Vec<String> = hits.iter().map(|f| word(&f["msg"])).collect();
+                text.extend(crate::ifc_doc::ifc_clash::way_out(g));
+                let first = hits.first().copied().unwrap_or(&Value::Null);
+                Found { title: format!("clash: {}", first["kind"].as_str().unwrap_or("structure")), text: text.join("\n"), guids, at: first["at"].clone() }
+            })
+            .collect(),
+        "ids_check" => list(&reply["specs"])
+            .iter()
+            .flat_map(|s| {
+                let of = |items: &Value| list(items).iter().filter_map(|i| i["guid"].as_str().map(str::to_string)).collect::<Vec<_>>();
+                let title = format!("ids_check: {}", s["name"].as_str().unwrap_or(""));
+                let mut out: Vec<Found> = Vec::new();
+                for (r, g) in list(&s["requirements"]).iter().flat_map(|r| list(&r["groups"]).into_iter().map(move |g| (r.clone(), g))) {
+                    let more = [word(&r["instructions"]), word(&s["instructions"])].into_iter().find(|t| !t.is_empty());
+                    out.push(Found { title: title.clone(), text: [Some(word(&g["msg"])), more].into_iter().flatten().collect::<Vec<_>>().join("\n"), guids: of(&g["items"]), at: Value::Null });
+                }
+                if !of(&s["unwanted"]).is_empty() {
+                    out.push(Found { title, text: "these elements must not be in the model".into(), guids: of(&s["unwanted"]), at: Value::Null });
+                }
+                out
+            })
+            .collect(),
+        _ => list(&reply["findings"])
+            .iter()
+            .map(|f| {
+                let mut guids = strings(f, "guids");
+                guids.extend(f["element"].as_str().map(str::to_string));
+                Found { title: format!("{check}: {}", f["code"].as_str().unwrap_or(check)), text: word(&f["msg"]), guids, at: f["at"].clone() }
+            })
+            .collect(),
+    }
+}
+
+/// What has been noted about each finding of `clash`: `note: {guid, status}` where a note names both of its elements. A
+/// finding whose note is resolved was looked at and is meant to be so.
+pub fn mark(model: &str, reply: &mut Value) {
+    let Ok((notes, _)) = bcf_path(model).and_then(|p| read(&p)) else { return };
+    for f in reply["findings"].as_array_mut().into_iter().flatten() {
+        let guids = strings(f, "guids");
+        // the last word counts
+        if let Some(n) = notes.iter().rev().find(|n| !guids.is_empty() && guids.iter().all(|g| n.guids.contains(g))) {
+            f["note"] = json!({"guid": n.guid, "status": n.status});
+        }
+    }
+}
+
+/// `as_notes`: each finding of a check becomes a note looking at it; one that is noted already is left as it is.
 pub fn from_findings(model: &str, reply: &Value, check: &str) -> Result<usize, ApiErr> {
     let path = bcf_path(model)?;
     let (mut notes, root) = read(&path)?;
     let mut added = 0;
-    for f in reply["findings"].as_array().into_iter().flatten() {
-        let code = f["code"].as_str().unwrap_or(check);
-        let mut guids = strings(f, "guids");
-        if let Some(e) = f["element"].as_str() {
-            guids.push(e.to_string());
+    for f in found(reply, check) {
+        let same = |n: &Note| n.guids.len() == f.guids.len() && f.guids.iter().all(|g| n.guids.contains(g));
+        if check != "model_check" && check != "mep_check" && notes.iter().any(same) {
+            continue;
         }
-        let camera = f["at"].as_array().filter(|a| a.len() == 3).map(|a| {
+        let camera = f.at.as_array().filter(|a| a.len() == 3).map(|a| {
             let p = [a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0), a[2].as_f64().unwrap_or(0.0)];
             let d = [-0.5774, 0.5774, -0.5774];
             json!({"position": [p[0] + 5.0, p[1] - 5.0, p[2] + 5.0], "direction": d, "up": [-0.4082, 0.4082, 0.8165], "fov": 60.0})
         });
         notes.push(Note {
             guid: uuid(),
-            title: format!("{check}: {code}"),
-            text: f["msg"].as_str().unwrap_or("").to_string(),
+            title: f.title,
+            text: f.text,
             author: "SikkatuCAD".into(),
             date: crate::edit::now_iso(),
             status: "open".into(),
-            guids,
+            guids: f.guids,
             camera,
             ..Note::default()
         });

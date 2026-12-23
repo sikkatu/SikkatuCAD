@@ -18,6 +18,7 @@
 //! | `storey_empty` | info | a storey contains no element |
 //! | `derived_orphan` | info | a derived element names a source the model does not have (decision 9) |
 //! | `run_through_host` | warning | a pipe, duct or cable carrier passes a wall or slab without an opening (C17) |
+//! | `run_through_structure` | error | a pipe, duct or cable carrier runs into a beam, a column, a footing (`clash` tells more, and checks against a second model) |
 //! | `penetration_edge` | warning | an opening for a run is nearer than 300 mm to a door or window opening or to the end of its wall (the rule of SIKKATU; the palette `openings.edge_distance`) |
 //! | `penetration_spacing` | warning | two openings for runs in one wall or slab are nearer than twice the larger of them, edge to edge (the same rule) |
 //! | `wall_layers_mismatch` | warning | the layers of a wall add up to another thickness than its body (more than 2 mm) |
@@ -52,6 +53,7 @@ pub(super) const CODES: &[(&str, &str)] = &[
     ("storey_empty", "info"),
     ("derived_orphan", "info"),
     ("run_through_host", "warning"),
+    ("run_through_structure", "error"),
     ("penetration_edge", "warning"),
     ("penetration_spacing", "warning"),
     ("wall_layers_mismatch", "warning"),
@@ -302,7 +304,8 @@ fn class_of(m: &Model, schema: &Schema, id: EntityId) -> String {
 }
 
 /// `model_check {storey?, codes?}`.
-pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
+/// `doc`: the document of the model, which keeps the bodies; without it the codes that need them all are left out.
+pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J, doc: Option<&IfcDoc>) -> Result<J, ApiErr> {
     let codes: Option<HashSet<String>> = v.get("codes").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_string)).collect());
     if let Some(cs) = &codes {
         if let Some(bad) = cs.iter().find(|c| !CODES.iter().any(|k| k.0 == c.as_str())) {
@@ -548,6 +551,16 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J) -> Result<J, Api
                 Some(p.at),
                 "add_penetrations makes the openings",
             );
+        }
+    }
+
+    if let Some(doc) = doc.filter(|d| want("run_through_structure") && super::ifc_clash::both_in(d)) {
+        let all = super::ifc_clash::clash(doc, None, &json!({"kinds": ["structure"], "storey": storey, "limit": MAX_FINDINGS}))?;
+        for x in all["findings"].as_array().into_iter().flatten() {
+            let at = x["at"].as_array().map(|a| [0, 1, 2].map(|k| a[k].as_f64().unwrap_or(0.0)));
+            let hint = all["groups"].as_array().and_then(|g| g.iter().find(|g| g["id"] == x["group"])).and_then(super::ifc_clash::way_out).unwrap_or_else(|| "no free place within a metre of it: lead the run another way".into());
+            let guids = x["guids"].as_array().into_iter().flatten().map(|g| g.as_str().map(str::to_string)).collect();
+            f.add("run_through_structure", guids, x["msg"].as_str().unwrap_or_default().to_string(), at, &hint);
         }
     }
 

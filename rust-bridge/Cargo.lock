@@ -634,6 +634,7 @@ dependencies = [
  "rustybuzz",
  "serde_json",
  "ttf-parser",
+ "unicode-properties",
  "unicode-script",
 ]
 

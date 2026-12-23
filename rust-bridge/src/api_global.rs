@@ -455,10 +455,29 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
             }
             _ => crate::api::dispatch(request, slot.id, drawing.doc()),
         },
+        // runs against what is built, in this model or between this one and a second
+        Doc::Ifc(doc) if op == "clash" => match v.get("with").filter(|w| !w.is_null()).map(|_| older(&v, &facts, allow_path, own)).transpose()? {
+            None => crate::ifc_doc::ifc_clash::clash(doc, None, &v),
+            Some(Doc::Ifc(other)) => crate::ifc_doc::ifc_clash::clash(doc, Some(&other), &v),
+            Some(Doc::Cad(_)) => Err(err("not_supported_for_format", "\"with\" is a second model (IFC), not a drawing")),
+        },
+        // a file of requirements that lies beside the model, named as any other file
+        Doc::Ifc(doc) if op == "ids_check" && v.get("text").is_none() && v.get("ids").is_some() => {
+            let named = match &v["ids"] {
+                Value::String(name) => json!({"file": name}),
+                other => other.clone(),
+            };
+            let path = resolve_input(&named, allow_path)?;
+            let bytes = std::fs::read(&path).map_err(|e| err("io", format!("read: {e}")))?;
+            doc.ids_check(&v, Some(&bytes))
+        }
         Doc::Ifc(doc) => doc.dispatch(request, slot.id),
     }?;
+    if op == "clash" {
+        crate::notes::mark(&facts.path, &mut out);
+    }
     // C19: findings as notes
-    if matches!(op, "model_check" | "mep_check") && v.get("as_notes").and_then(|x| x.as_bool()) == Some(true) {
+    if matches!(op, "model_check" | "mep_check" | "clash" | "ids_check") && v.get("as_notes").and_then(|x| x.as_bool()) == Some(true) {
         let _one = lock(&sessions::NOTES);
         out["notes_added"] = json!(crate::notes::from_findings(&facts.path, &out, op)?);
     }
@@ -547,10 +566,14 @@ pub const API_OPS: &[&str] = &[
     "port_at",
     // Stage C18.5: the model in short; stage C16: the check of the model; stage C17: where runs pass walls and slabs
     "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "notes", "add_note", "resolve_note", "delete_note", "spaces_detect", "quick_report", "standard_sets",
+    // the model against a file of requirements (IDS)
+    "ids_check",
     // how much of what a model has
     "takeoff",
     // two versions of a drawing or a model: added, removed, changed
     "compare",
+    // pipes, ducts and cable trays that run into beams, walls and each other
+    "clash",
     // the colours of the elements without the picture, and what they can be coloured by
     "paint", "color_options",
 ];
@@ -578,8 +601,12 @@ pub fn op_access(op: &str) -> &'static str {
     }
 }
 
-/// Whether a request changes something: a write op, except an edit that only tries (`dry_run`).
+/// Whether a request changes something: a write op, except an edit that only tries (`dry_run`), and a check that writes
+/// its findings down as notes.
 fn changes_something(op: &str, v: &Value) -> bool {
+    if v.get("as_notes").and_then(|x| x.as_bool()) == Some(true) {
+        return true;
+    }
     if matches!(op, "edit" | "edit_batch") && v.get("dry_run").and_then(|x| x.as_bool()) == Some(true) {
         return false;
     }

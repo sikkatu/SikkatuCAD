@@ -311,7 +311,7 @@ pub(super) fn build(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touch
         }
     }
     // the checks
-    let mc = super::ifc_check::op_model_check(m, schema, &json!({})).unwrap_or(J::Null);
+    let mc = super::ifc_check::op_model_check(m, schema, &json!({}), None).unwrap_or(J::Null);
     let mep = super::ifc_mep::op_mep_check(m, schema, 0.005).unwrap_or(J::Null);
     t.info.insert("written".into(), json!(rep.written));
     t.info.insert("defaults".into(), json!(rep.defaults));

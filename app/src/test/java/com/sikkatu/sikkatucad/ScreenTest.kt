@@ -276,7 +276,7 @@ abstract class ScreenTest {
 
     protected fun <T> Any.privately(field: String): T {
         @Suppress("UNCHECKED_CAST")
-        return javaClass.getDeclaredField(field).apply { isAccessible = true }.get(this) as T
+        return generateSequence<Class<*>>(javaClass) { it.superclass }.firstNotNullOf { c -> c.declaredFields.firstOrNull { it.name == field } }.apply { isAccessible = true }.get(this) as T
     }
 
     // ---- what a person does
