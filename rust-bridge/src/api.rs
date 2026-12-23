@@ -110,6 +110,7 @@ pub fn dispatch(
         // С25: the house sketch for Sikkatu: what it holds, its numbers and its findings
         "sketch" => Ok(crate::sketch::op_read(doc)),
         "measure" => crate::draw_ops::measure(doc, &v),
+        "line_circles" => Ok(crate::line_circles::list(&crate::line_circles::Rings::find(doc))),
         // Phase 3 operations that exist for IFC models only (spec 8.4: the
         // fixed code for "this op does not apply to this file kind").
         "tree" | "find" | "validate" | "mesh_report" | "glb" | "ports" | "trace" | "systems" | "mep_check" | "storeys"

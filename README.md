@@ -17,6 +17,8 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
   perimeter or area); any object, text, block, dimension and hatch included, is outlined;
 - **Edit**: move (the object stays as a ghost where it goes, the shift is shown live and can be typed), rotate, scale, copy (also as a row of copies), mirror, explode, delete;
   change layer, colour, linetype and lineweight; edit text; edit coordinates, radius, angles and polyline vertices;
+- **Circles made of lines**: some programs save every circle as a ring of short lines; a tap chooses the whole circle with
+  its diameter and centre, and one button turns it, or all of them, into real circles;
 - **Draw** (live: the shape is previewed under your finger before it is added): line, polyline, rectangle,
   polygon, circle (also by 2 or 3 points), arc (also by 3 points), ellipse, text, multiline text, point, dimension,
   leader with a note; exact coordinates and sizes are typed in the **Numbers** panel;

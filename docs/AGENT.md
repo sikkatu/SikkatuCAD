@@ -67,6 +67,8 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   stay as they were and why.
 * A drawing with paper sheets: `{"op":"layouts"}` names them with the scales of their viewports; `{"op":"scene",
   "layout":"A3"}` is the sheet in paper units. Edit the model, not the sheet.
+* Circles that a drawing holds as rings of short lines: `line_circles` lists them, `edit` `make_circles` (`all: true`, or
+  `handles` with one line of each) puts real circles in their place.
 
 ## 3. Before and after an edit
 

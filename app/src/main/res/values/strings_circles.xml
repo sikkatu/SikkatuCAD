@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A circle that a drawing holds as straight pieces. -->
+<resources>
+    <string name="lc_diameter">Diameter</string>
+    <string name="lc_center">%1$s; %2$s</string>
+    <string name="lc_deviation">Deviation of the lines</string>
+    <string name="lc_make">Make a circle</string>
+    <string name="tip_lc_make">One circle in place of these lines, on the same layer and of the same colour</string>
+    <string name="lc_make_all">All such circles (%1$d)</string>
+    <string name="tip_lc_make_all">Every circle of the drawing that is made of lines becomes a real one; one Undo takes it back</string>
+    <string name="lc_one">This line only</string>
+    <string name="tip_lc_one">Choose the one line under the finger</string>
+    <plurals name="lc_type">
+        <item quantity="one">Circle of %1$d line</item>
+        <item quantity="other">Circle of %1$d lines</item>
+    </plurals>
+</resources>

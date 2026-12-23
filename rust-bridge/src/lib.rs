@@ -40,6 +40,7 @@ mod backup;
 mod drawing;
 mod edit;
 mod draw_ops;
+mod line_circles;
 mod linetypes;
 mod sessions;
 mod snap;

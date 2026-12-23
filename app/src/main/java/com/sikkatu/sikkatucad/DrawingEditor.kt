@@ -110,6 +110,10 @@ class DrawingEditor(val session: Long) {
     fun makeBlock(name: String, handles: List<String>): Result<JSONObject> =
         editLayerTable("make_block", JSONObject().put("name", name).put("handles", JSONArray(handles)))
 
+    /** The circle that the line [handle] is a piece of becomes a real one (`make_circles`); null: every such circle of the drawing. */
+    fun makeCircles(handle: String?): Result<JSONObject> =
+        editLayerTable("make_circles", JSONObject().apply { if (handle == null) put("all", true) else put("handles", JSONArray().put(handle)) })
+
     /** С25: one part of the house sketch, one step of the history (`edit` `sketch_add`; see [HouseSketch.params]). */
     fun sketchAdd(params: JSONObject): Result<JSONObject> = editLayerTable("sketch_add", params)
 

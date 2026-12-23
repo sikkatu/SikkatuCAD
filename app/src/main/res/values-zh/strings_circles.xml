@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A circle that a drawing holds as straight pieces. -->
+<resources>
+    <string name="lc_diameter">直径</string>
+    <string name="lc_center">%1$s; %2$s</string>
+    <string name="lc_deviation">线段偏差</string>
+    <string name="lc_make">转为圆</string>
+    <string name="tip_lc_make">用一个圆代替这些线段，图层和颜色不变</string>
+    <string name="lc_make_all">所有此类圆（%1$d）</string>
+    <string name="tip_lc_make_all">图纸中所有由线段组成的圆都转为真正的圆；一次撤销即可恢复</string>
+    <string name="lc_one">仅此线段</string>
+    <string name="tip_lc_one">选择手指下的单条线段</string>
+    <plurals name="lc_type">
+        <item quantity="other">由 %1$d 条线段组成的圆</item>
+    </plurals>
+</resources>
