@@ -39,17 +39,26 @@ fn block_name_of(doc: &CadDocument, l: &acadrust::objects::Layout) -> Option<Str
 }
 
 /// The viewports of a layout that look into the model (not the one of the whole sheet, not those that are off).
-fn viewports<'a>(doc: &'a CadDocument, block: &str) -> Vec<&'a Viewport> {
+pub(crate) fn viewports<'a>(doc: &'a CadDocument, block: &str) -> Vec<&'a Viewport> {
     doc.entities_in_block(block)
         .filter_map(|e| match e {
-            EntityType::Viewport(v) if v.id != 1 && v.status.is_on && v.width > 0.0 && v.height > 0.0 && v.view_height > 0.0 => Some(&**v),
+            EntityType::Viewport(v) if looks(v) => Some(&**v),
             _ => None,
         })
         .collect()
 }
 
+pub(crate) fn looks(v: &Viewport) -> bool {
+    v.id != 1 && v.status.is_on && v.width > 0.0 && v.height > 0.0 && v.view_height > 0.0
+}
+
+/// The names of the layouts and the blocks that hold their objects, in the order of the tabs.
+pub(crate) fn sheets(doc: &CadDocument) -> Vec<(String, String)> {
+    layouts(doc).into_iter().filter_map(|l| Some((l.name.clone(), block_name_of(doc, l)?))).collect()
+}
+
 /// Model units per unit of paper (50 for 1:50 when both are millimetres).
-fn scale_of(v: &Viewport) -> f64 {
+pub(crate) fn scale_of(v: &Viewport) -> f64 {
     v.view_height / v.height
 }
 

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The comparison of two versions of a drawing or of a model. -->
+<resources>
+    <string name="cmp_title">Сравнить выпуски</string>
+    <string name="tip_cmp">Что добавлено, убрано и изменено по сравнению с другим выпуском этого файла</string>
+    <string name="cmp_choose">С каким выпуском сравнить «%1$s»?</string>
+    <string name="cmp_pick">Выбрать файл</string>
+    <string name="cmp_saved">Этот же файл, как он сохранён\nпокажет ваши правки, которые ещё не сохранены</string>
+    <string name="cmp_beside">В той же папке</string>
+    <string name="cmp_lately">Недавно открытые</string>
+    <string name="cmp_wrong_kind">Чертёж сравнивается с чертежом, модель с моделью</string>
+    <string name="cmp_busy">Сравниваю…</string>
+    <string name="cmp_same">Различий нет</string>
+    <string name="cmp_added">добавлено: %1$d</string>
+    <string name="cmp_removed">убрано: %1$d</string>
+    <string name="cmp_changed">изменено: %1$d</string>
+    <string name="cmp_both">Вместе</string>
+    <string name="cmp_was">Было</string>
+    <string name="cmp_now">Стало</string>
+    <string name="cmp_swap">Поменять местами</string>
+    <string name="tip_cmp_swap">Какой из двух выпусков считать старым</string>
+    <string name="cmp_other">Другой выпуск</string>
+    <string name="cmp_with">Вместе с этим: %1$s</string>
+    <string name="cmp_more">и ещё %1$d</string>
+    <string name="cmp_moved">Сдвинуто на %1$s</string>
+    <string name="cmp_turned">Повёрнуто на %1$s°</string>
+    <string name="cmp_shape">Другая форма</string>
+    <string name="cmp_redrawn">Начерчено заново: убрано %1$d, добавлено %2$d</string>
+    <string name="cmp_view">Показывает другое место модели</string>
+    <string name="cmp_place">Место на чертеже</string>
+    <string name="cmp_drawing">Чертёж</string>
+    <string name="cmp_sheet">Лист «%1$s»</string>
+    <string name="cmp_units">Единицы</string>
+    <string name="cmp_linetype_scale">Масштаб типа линии</string>
+    <string name="cmp_off">Скрыт</string>
+    <string name="cmp_frozen">Заморожен</string>
+    <string name="cmp_yes">да</string>
+    <string name="cmp_no">нет</string>
+    <plurals name="cmp_edits">
+        <item quantity="one">%1$d правка</item>
+        <item quantity="few">%1$d правки</item>
+        <item quantity="many">%1$d правок</item>
+        <item quantity="other">%1$d правки</item>
+    </plurals>
+</resources>

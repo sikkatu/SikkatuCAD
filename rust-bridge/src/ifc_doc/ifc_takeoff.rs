@@ -100,7 +100,7 @@ struct Item {
     not_cut: bool,
 }
 
-struct Reader<'a> {
+pub(super) struct Reader<'a> {
     m: &'a Model,
     schema: &'a Schema,
     units: ifc::geometry::units::UnitScale,
@@ -261,7 +261,7 @@ fn put(to: &mut J, sums: &BTreeMap<&'static str, f64>) {
 }
 
 /// Text with every number in it as long as the longest, so that room 2 comes before room 10.
-fn natural(text: &str) -> String {
+pub(super) fn natural(text: &str) -> String {
     let mut out = String::new();
     let mut digits = String::new();
     for c in text.chars().chain(['\0']) {
@@ -289,7 +289,13 @@ fn sort_key(of: &Map<String, J>) -> String {
     ["name", "guid", "class", "type", "material", "thickness", "diameter", "width", "height", "external", "system"].map(field).join("\u{1}")
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    /// For the names of things alone: no wall is measured.
+    pub(super) fn new(m: &'a Model, schema: &'a Schema) -> Result<Reader<'a>, ApiErr> {
+        let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
+        Ok(Reader { m, schema, units, walls: WallSizes::new() })
+    }
+
     /// The kind of the row that an element goes to; `None` for what is part of another element or no thing at all.
     fn kind(&self, id: EntityId) -> Option<&'static str> {
         let is = |id: EntityId, class: &str| is_a(self.m, self.schema, id, class);
@@ -347,12 +353,12 @@ impl Reader<'_> {
         attr_ref(self.m, self.schema, id, "Representation").is_some()
     }
 
-    fn type_of(&self, id: EntityId) -> Option<EntityId> {
+    pub(super) fn type_of(&self, id: EntityId) -> Option<EntityId> {
         self.related(id, "IfcRelDefinesByType", "RelatedObjects", "RelatingType")
     }
 
     /// The storey that an element stands on; a part stands where the whole does.
-    fn storey(&self, id: EntityId) -> Option<EntityId> {
+    pub(super) fn storey(&self, id: EntityId) -> Option<EntityId> {
         let mut at = Some(id);
         for _ in 0..16 {
             let here = at?;
@@ -365,7 +371,7 @@ impl Reader<'_> {
     }
 
     /// The materials in words: the layers with their thickness, or the names.
-    fn material(&self, id: EntityId) -> Option<String> {
+    pub(super) fn material(&self, id: EntityId) -> Option<String> {
         [Some(id), self.type_of(id)].into_iter().flatten().find_map(|e| {
             if let Some(list) = layers(self.m, self.schema, e) {
                 let mm = |t: f64| (t * 10000.0).round() / 10.0;

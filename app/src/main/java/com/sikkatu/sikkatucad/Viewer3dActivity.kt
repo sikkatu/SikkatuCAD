@@ -1350,6 +1350,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_penetrations) { guarded { askPenetrations() } },
             EditTool(R.string.ifc_penetration_table) { savePenetrationTable() },
             EditTool(R.string.ifc_takeoff) { showTakeoff() },
+            EditTool(R.string.cmp_title) { CompareActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data, model = true) },
             EditTool(R.string.ifc_wall_sheets) { askWallSheets() },
             guid?.let { g -> EditTool(R.string.ifc_network) { showNetwork(g) } },
             // C12.2: a tee into the selected segment of a pipe, duct or cable carrier

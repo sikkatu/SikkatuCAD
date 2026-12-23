@@ -2045,6 +2045,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         binding.sideContent.newGroup()
         binding.sideContent.addView(primaryActionRow(R.string.s0198) { showCadEditPanel() })
         if (underlay.isThere) binding.sideContent.addView(actionRow(R.string.ul_title) { underlay.open() })
+        currentSession?.let { id ->
+            binding.sideContent.addView(actionRow(R.string.cmp_title) { CompareActivity.start(this, id, OpenDrawing.fileName.orEmpty(), currentUri, model = false) })
+        }
     }
 
     /** Turn the measuring tool [mode] on, or off when it is the one that is on already. */
@@ -2485,53 +2488,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         else -> key
     }
 
-    private fun typeLabel(type: String): String = when (type) {
-        "LINE" -> getString(R.string.ed_type_LINE)
-        "CIRCLE" -> getString(R.string.ed_type_CIRCLE)
-        "ARC" -> getString(R.string.ed_type_ARC)
-        "LWPOLYLINE" -> getString(R.string.ed_type_LWPOLYLINE)
-        "RECT" -> getString(R.string.ed_type_RECT)
-        "POLYGON" -> getString(R.string.ed_type_POLYGON)
-        "ELLIPSE" -> getString(R.string.ed_type_ELLIPSE)
-        "TEXT" -> getString(R.string.ed_type_TEXT)
-        "MTEXT" -> getString(R.string.ed_type_MTEXT)
-        "POINT" -> getString(R.string.ed_type_POINT)
-        "DIMENSION" -> getString(R.string.ed_type_DIMENSION)
-        "CIRCLE2P" -> getString(R.string.ed_type_CIRCLE2P)
-        "CIRCLE3P" -> getString(R.string.ed_type_CIRCLE3P)
-        "ARC3P" -> getString(R.string.ed_type_ARC3P)
-        "LEADER" -> getString(R.string.ed_type_LEADER)
-        "BLOCK", "INSERT" -> getString(R.string.ed_type_BLOCK)
-        "SMARTPEN" -> getString(R.string.ed_type_SMARTPEN)
-        "POLYLINE", "POLYLINE2D", "POLYLINE3D" -> getString(R.string.ed_type_LWPOLYLINE)
-        "SPLINE" -> getString(R.string.ed_type_SPLINE)
-        "HATCH" -> getString(R.string.ed_type_HATCH)
-        "SOLID" -> getString(R.string.ed_type_SOLID)
-        "3DFACE" -> getString(R.string.ed_type_3DFACE)
-        "3DSOLID", "BODY" -> getString(R.string.ed_type_3DSOLID)
-        "ATTRIB", "ATTDEF" -> getString(R.string.ed_type_ATTRIB)
-        "TABLE" -> getString(R.string.ed_type_TABLE)
-        "MLEADER" -> getString(R.string.ed_type_LEADER)
-        "IMAGE" -> getString(R.string.ed_type_IMAGE)
-        "WIPEOUT" -> getString(R.string.ed_type_WIPEOUT)
-        "TOLERANCE" -> getString(R.string.ed_type_TOLERANCE)
-        "XLINE", "RAY" -> getString(R.string.ed_type_XLINE)
-        "VIEWPORT" -> getString(R.string.ed_type_VIEWPORT)
-        "MLINE" -> getString(R.string.ed_type_MLINE)
-        "MESH", "POLYFACEMESH", "POLYGONMESH" -> getString(R.string.ed_type_MESH)
-        "REGION" -> getString(R.string.ed_type_REGION)
-        "HELIX" -> getString(R.string.ed_type_HELIX)
-        "SHAPE" -> getString(R.string.ed_type_SHAPE)
-        "LIGHT" -> getString(R.string.ed_type_LIGHT)
-        "SURFACE" -> getString(R.string.ed_type_SURFACE)
-        "UNDERLAY" -> getString(R.string.ed_type_UNDERLAY)
-        "SECTIONSYMBOL" -> getString(R.string.ed_type_SECTIONSYMBOL)
-        "VIEWBORDER" -> getString(R.string.ed_type_VIEWBORDER)
-        "OLE2FRAME" -> getString(R.string.ed_type_OLE2FRAME)
-        "UNKNOWN", "EXTENDED" -> getString(R.string.ed_type_UNKNOWN)
-        "XREF" -> getString(R.string.ed_type_XREF)
-        else -> type
-    }
+    private fun typeLabel(type: String): String = ObjectText.typeName(type) { id, args -> getString(id, *args) }
 
     // ---- the selected object
 

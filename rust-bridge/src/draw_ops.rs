@@ -138,7 +138,7 @@ pub(crate) fn color_of(p: &Value) -> Result<Option<Color>, ApiErr> {
     Ok(None)
 }
 
-fn color_json(c: &Color) -> Value {
+pub(crate) fn color_json(c: &Color) -> Value {
     match c {
         Color::ByLayer => json!({"aci": 256}),
         Color::ByBlock => json!({"aci": 0}),

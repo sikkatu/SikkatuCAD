@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The comparison of two versions of a drawing or of a model. -->
+<resources>
+    <string name="cmp_title">Comparar versiones</string>
+    <string name="tip_cmp">Qué se agregó, se quitó y cambió respecto a otra versión de este archivo</string>
+    <string name="cmp_choose">¿Con qué versión comparar «%1$s»?</string>
+    <string name="cmp_pick">Elegir un archivo</string>
+    <string name="cmp_saved">Este archivo como está guardado\nmuestra lo que cambió y aún no ha guardado</string>
+    <string name="cmp_beside">En la misma carpeta</string>
+    <string name="cmp_lately">Abiertos hace poco</string>
+    <string name="cmp_wrong_kind">Un dibujo se compara con un dibujo, un modelo con un modelo</string>
+    <string name="cmp_busy">Comparando…</string>
+    <string name="cmp_same">No hay diferencias</string>
+    <string name="cmp_added">agregados: %1$d</string>
+    <string name="cmp_removed">quitados: %1$d</string>
+    <string name="cmp_changed">cambiados: %1$d</string>
+    <string name="cmp_both">Juntas</string>
+    <string name="cmp_was">Antes</string>
+    <string name="cmp_now">Después</string>
+    <string name="cmp_swap">Intercambiar</string>
+    <string name="tip_cmp_swap">Cuál de las dos versiones es la anterior</string>
+    <string name="cmp_other">Otra versión</string>
+    <string name="cmp_with">Con esto: %1$s</string>
+    <string name="cmp_more">y %1$d más</string>
+    <string name="cmp_moved">Se movió %1$s</string>
+    <string name="cmp_turned">Se giró %1$s°</string>
+    <string name="cmp_shape">Otra forma</string>
+    <string name="cmp_redrawn">Dibujado de nuevo: %1$d quitados, %2$d agregados</string>
+    <string name="cmp_view">Muestra otro lugar del modelo</string>
+    <string name="cmp_place">Un lugar del dibujo</string>
+    <string name="cmp_drawing">El dibujo</string>
+    <string name="cmp_sheet">Hoja «%1$s»</string>
+    <string name="cmp_units">Unidades</string>
+    <string name="cmp_linetype_scale">Escala del tipo de línea</string>
+    <string name="cmp_off">Oculta</string>
+    <string name="cmp_frozen">Congelada</string>
+    <string name="cmp_yes">sí</string>
+    <string name="cmp_no">no</string>
+    <plurals name="cmp_edits">
+        <item quantity="one">%1$d cambio</item>
+        <item quantity="many">%1$d de cambios</item>
+        <item quantity="other">%1$d cambios</item>
+    </plurals>
+</resources>

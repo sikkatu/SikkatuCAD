@@ -139,7 +139,7 @@ pub fn dispatch_bytes(
 }
 
 /// Metres in one drawing unit (`$INSUNITS` name from `scene_emit::ins_units_name`), when the unit is a length.
-fn unit_to_metre(name: &str) -> Option<f64> {
+pub(crate) fn unit_to_metre(name: &str) -> Option<f64> {
     let n = name.to_ascii_lowercase();
     Some(match n.as_str() {
         "millimeters" | "millimetres" | "millimeter" => 0.001,

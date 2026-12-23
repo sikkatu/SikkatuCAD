@@ -412,6 +412,14 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
     }
     let (doc, rev) = slot.doc();
     let facts = slot.facts();
+    if op == "compare" {
+        let before = older(&v, &facts, allow_path, own)?;
+        return match (&doc, &before) {
+            (Doc::Ifc(new), Doc::Ifc(old)) => crate::ifc_doc::ifc_compare::compare(new, old, &v),
+            (Doc::Cad(new), Doc::Cad(old)) => crate::compare::compare(new, old, &v),
+            _ => Err(err("not_supported_for_format", "a drawing is compared with a drawing, a model with a model")),
+        };
+    }
     // C19: notes beside the model (BCF 2.1)
     if matches!(op, "notes" | "add_note" | "resolve_note" | "delete_note") {
         let shoot = |req: &Value| -> Option<Vec<u8>> {
@@ -454,6 +462,32 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         out["file"] = json!({"name": name, "bytes": bytes, "rev": facts.rev, "unsaved": facts.unsaved});
     }
     Ok(out)
+}
+
+/// The older version that `compare` names: `with` is `{"session": N}`, `{"file": "NAME"}`, `{"path": "..."}` or
+/// `{"saved": true}`, the file that the session was read from or saved to as it lies on the disk. A number is a session and
+/// a text is a file.
+fn older(v: &Value, facts: &Facts, allow_path: bool, own: bool) -> Result<Doc, ApiErr> {
+    let with = match v.get("with") {
+        Some(n @ Value::Number(_)) => json!({"session": n}),
+        Some(s @ Value::String(_)) => json!({"file": s}),
+        Some(o @ Value::Object(_)) => o.clone(),
+        _ => return Err(crate::refusal::Refusal::bad("param_missing", "\"with\": the older version, {\"session\"}, {\"file\"} or {\"saved\": true}").param("with").into()),
+    };
+    if with.get("saved").and_then(|x| x.as_bool()) == Some(true) {
+        if !std::path::Path::new(&facts.path).is_file() {
+            return Err(err("not_found", "this document has no file yet"));
+        }
+        return read_session(&facts.path).map(|s| s.doc).map_err(open_error);
+    }
+    if let (true, Some(id)) = (own, parse_session(&with)?) {
+        // the app compares what is on its screen: none of it need be shared with agents
+        return sessions::find(id).map(|s| s.doc().0).ok_or_else(|| err("no_session", format!("unknown session {id}")));
+    }
+    let slot = resolve_session(&with, allow_path)?;
+    let doc = slot.doc().0;
+    leave(slot);
+    Ok(doc)
 }
 
 /// One binary op (`view`, `view_set`, `mesh_buffers`, `glb`) against one open session; `None` when it failed.
@@ -506,6 +540,8 @@ pub const API_OPS: &[&str] = &[
     "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "notes", "add_note", "resolve_note", "delete_note", "spaces_detect", "quick_report", "standard_sets",
     // how much of what a model has
     "takeoff",
+    // two versions of a drawing or a model: added, removed, changed
+    "compare",
 ];
 
 /// C18.7: the ops that change a model, a file or the set of models; every other op only reads. A read-only token

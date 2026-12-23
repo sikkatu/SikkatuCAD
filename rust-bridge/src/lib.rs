@@ -7,6 +7,7 @@ pub mod aci;
 mod attribs;
 mod cad_read;
 mod cad_write;
+mod compare;
 mod curve;
 pub mod dim_build;
 pub mod exchange;

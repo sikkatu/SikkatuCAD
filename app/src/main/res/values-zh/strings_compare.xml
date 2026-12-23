@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The comparison of two versions of a drawing or of a model. -->
+<resources>
+    <string name="cmp_title">比较版本</string>
+    <string name="tip_cmp">与此文件的另一版本相比，新增、删除和更改了什么</string>
+    <string name="cmp_choose">“%1$s”要与哪个版本比较？</string>
+    <string name="cmp_pick">选择文件</string>
+    <string name="cmp_saved">此文件的已保存版本\n显示您尚未保存的更改</string>
+    <string name="cmp_beside">同一文件夹中</string>
+    <string name="cmp_lately">最近打开的</string>
+    <string name="cmp_wrong_kind">图纸只能与图纸比较，模型只能与模型比较</string>
+    <string name="cmp_busy">正在比较…</string>
+    <string name="cmp_same">没有差异</string>
+    <string name="cmp_added">新增：%1$d</string>
+    <string name="cmp_removed">删除：%1$d</string>
+    <string name="cmp_changed">更改：%1$d</string>
+    <string name="cmp_both">合并显示</string>
+    <string name="cmp_was">之前</string>
+    <string name="cmp_now">之后</string>
+    <string name="cmp_swap">互换</string>
+    <string name="tip_cmp_swap">两个版本中哪个是旧版本</string>
+    <string name="cmp_other">其他版本</string>
+    <string name="cmp_with">同时变化：%1$s</string>
+    <string name="cmp_more">以及另外 %1$d 个</string>
+    <string name="cmp_moved">移动了 %1$s</string>
+    <string name="cmp_turned">旋转了 %1$s°</string>
+    <string name="cmp_shape">形状不同</string>
+    <string name="cmp_redrawn">重新绘制：删除 %1$d，新增 %2$d</string>
+    <string name="cmp_view">显示模型的其他位置</string>
+    <string name="cmp_place">图纸上的一处</string>
+    <string name="cmp_drawing">图纸</string>
+    <string name="cmp_sheet">图纸页“%1$s”</string>
+    <string name="cmp_units">单位</string>
+    <string name="cmp_linetype_scale">线型比例</string>
+    <string name="cmp_off">已隐藏</string>
+    <string name="cmp_frozen">已冻结</string>
+    <string name="cmp_yes">是</string>
+    <string name="cmp_no">否</string>
+    <plurals name="cmp_edits">
+        <item quantity="other">%1$d 处修改</item>
+    </plurals>
+</resources>

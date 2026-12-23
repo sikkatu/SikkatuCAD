@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The comparison of two versions of a drawing or of a model. -->
+<resources>
+    <string name="cmp_title">Compare versions</string>
+    <string name="tip_cmp">What was added, removed and changed since another version of this file</string>
+    <string name="cmp_choose">Which version should “%1$s” be compared with?</string>
+    <string name="cmp_pick">Choose a file</string>
+    <string name="cmp_saved">This file as it is saved\nshows what you have changed and not saved yet</string>
+    <string name="cmp_beside">In the same folder</string>
+    <string name="cmp_lately">Opened lately</string>
+    <string name="cmp_wrong_kind">A drawing is compared with a drawing, a model with a model</string>
+    <string name="cmp_busy">Comparing…</string>
+    <string name="cmp_same">Nothing is different</string>
+    <string name="cmp_added">added: %1$d</string>
+    <string name="cmp_removed">removed: %1$d</string>
+    <string name="cmp_changed">changed: %1$d</string>
+    <string name="cmp_both">Together</string>
+    <string name="cmp_was">Before</string>
+    <string name="cmp_now">After</string>
+    <string name="cmp_swap">Swap</string>
+    <string name="tip_cmp_swap">Which of the two versions is the older one</string>
+    <string name="cmp_other">Another version</string>
+    <string name="cmp_with">With it: %1$s</string>
+    <string name="cmp_more">and %1$d more</string>
+    <string name="cmp_moved">Moved by %1$s</string>
+    <string name="cmp_turned">Turned by %1$s°</string>
+    <string name="cmp_shape">Another shape</string>
+    <string name="cmp_redrawn">Drawn anew: %1$d removed, %2$d added</string>
+    <string name="cmp_view">Shows another place of the model</string>
+    <string name="cmp_place">A place of the drawing</string>
+    <string name="cmp_drawing">The drawing</string>
+    <string name="cmp_sheet">Sheet “%1$s”</string>
+    <string name="cmp_units">Units</string>
+    <string name="cmp_linetype_scale">Linetype scale</string>
+    <string name="cmp_off">Hidden</string>
+    <string name="cmp_frozen">Frozen</string>
+    <string name="cmp_yes">yes</string>
+    <string name="cmp_no">no</string>
+    <plurals name="cmp_edits">
+        <item quantity="one">%1$d edit</item>
+        <item quantity="other">%1$d edits</item>
+    </plurals>
+</resources>

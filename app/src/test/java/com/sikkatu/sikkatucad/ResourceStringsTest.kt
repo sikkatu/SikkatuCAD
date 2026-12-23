@@ -155,10 +155,10 @@ class ResourceStringsTest {
         )
         val glyphs = File(sourceDir(), "ButtonGlyphs.kt").readText()
         val main = File(sourceDir(), "MainActivity.kt").readText()
-        val label = main.substringAfter("private fun typeLabel").substringBefore("// ---- the selected object")
+        val label = File(sourceDir(), "ObjectText.kt").readText().substringAfter("fun typeName").substringBefore("else -> type")
         for (kind in kinds) {
             assertTrue("the tools panel has no button for $kind", main.contains("\"$kind\""))
-            assertTrue("MainActivity.typeLabel does not know $kind", label.contains("\"$kind\""))
+            assertTrue("ObjectText.typeName does not know $kind", label.contains("\"$kind\""))
             val icon = Regex("\"$kind\"[A-Z\", 0-9]* -> R\\.drawable\\.(ic_[a-z0-9_]+)").find(glyphs)
             assertTrue("ButtonGlyphs.forObjectType has no icon for $kind", icon != null)
             assertTrue("the icon ${icon!!.groupValues[1]} of $kind is missing", File(resDir(), "drawable/${icon.groupValues[1]}.xml").isFile)
@@ -177,7 +177,7 @@ class ResourceStringsTest {
         "unit_dm", "unit_um", "unit_nm", "unit_yd", "unit_mi", "unit_squared", "unit_cubed",
         "s0109", "inbox_file_line", "sk_area", "ifc_take_over_left", "c30_sheet_item",
         // words that are the same in Spanish
-        "panel_default", "ifc_layer_material", "ifc_layers_total", "ed_factor", "ed_f_visible", "sys_gas",
+        "panel_default", "ifc_layer_material", "ifc_layers_total", "ed_factor", "ed_f_visible", "sys_gas", "cmp_no",
     )
 
     @Test
