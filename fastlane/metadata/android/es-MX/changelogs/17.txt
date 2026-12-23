@@ -1,0 +1,7 @@
+• Nuevas herramientas de dibujo: recortar, alargar, redondear, paralelas, estirar, elegir varios, cotas con un toque, reemplazar texto, contar bloques
+• Nuevo: comparar dos versiones de un dibujo o modelo
+• Nuevo: choques de tuberías con trabes y muros; requisitos IDS
+• 3D: ocultar niveles, colorear por un número, cortar en cualquier dirección
+• Círculos y arcos hechos de líneas se vuelven reales
+• Lupa junto al dedo
+• Se instala sobre la 1.4.0

@@ -65,9 +65,6 @@
     <string name="ed_about">中心：x, y（留空：对象中心）</string>
     <string name="ed_factor">比例</string>
     <string name="ed_count">复制份数（1..500）</string>
-    <string name="ed_m_p1">镜像线：点 1</string>
-    <string name="ed_m_p2">镜像线：点 2</string>
-    <string name="ed_keep">保留原对象</string>
     <string name="ed_aci">颜色索引 0..256（0 随块，256 随图层）</string>
     <string name="ed_ltype">线型名称（ByLayer、Continuous、DASHED …）</string>
     <string name="ed_lweight">线宽（1/100 毫米，-1 随图层）</string>

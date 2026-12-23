@@ -73,6 +73,11 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   stay as they were and why.
 * A drawing with paper sheets: `{"op":"layouts"}` names them with the scales of their viewports; `{"op":"scene",
   "layout":"A3"}` is the sheet in paper units. Edit the model, not the sheet.
+* Many objects of a drawing at once: `select` (`box`, `like`, `block`, `layers`) gives their handles, the sum of their
+  lengths and areas; `edit` with `targets` changes them in one step.
+* Drafting: `trim`, `extend`, `fillet`, `chamfer`, `offset`, `join`, `stretch`; `preview` with the same request shows the
+  shapes that would go and come. A dimension of what is there: `add` a `DIMENSION` with `of`.
+* Words in a drawing: `find_text`, then `replace_text` (`only` for some of the places). How many doors: `blocks`, `count`.
 * Circles and arcs that a drawing holds as chains of short lines: `line_circles` lists them, `edit` `make_circles`
   (`all: true`, `block: NAME`, or `handles` with one line of each) puts real circles and arcs in their place.
 

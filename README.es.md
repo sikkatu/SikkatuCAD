@@ -17,6 +17,15 @@ Interfaz: English / Русский / 中文 / Español (México).
   longitud, perímetro o área); cualquier objeto, incluidos textos, bloques, cotas y sombreados, se resalta con su contorno;
 - **Editar**: mover (el objeto se queda como sombra donde va, el desplazamiento se muestra en vivo y se puede escribir), girar, escalar, copiar (también como una fila de copias), reflejar, descomponer, borrar;
   cambiar capa, color, tipo de línea y grosor de línea; editar texto; editar coordenadas, radio, ángulos y vértices de polilíneas;
+- **Recortar, alargar, redondear o cortar una esquina, línea paralela, estirar, reflejar**: mientras el dedo está en la hoja, en
+  rojo se ve lo que se va y en verde lo que aparece; al levantar el dedo queda hecho. Un solo trazo sobre muchas líneas las
+  recorta o las alarga todas; una lupa muestra el lugar que tapa el dedo;
+- **Muchos objetos a la vez**: elígelos con un marco, con toques o todos los parecidos, y luego muévelos, gíralos, cópialos,
+  únelos, bórralos o cambia su capa y su color en un solo paso;
+- **Cota de un objeto**: toca una línea, un arco o un círculo y jala la cota hacia afuera: longitud, radio, diámetro, longitud del
+  arco, o el ángulo o la distancia entre dos líneas;
+- **Buscar y reemplazar texto** en rótulos, atributos, tablas y bloques; **contar bloques**, también los que están exactamente uno
+  sobre otro, con su tabla;
 - **Círculos y arcos hechos de líneas**: algunos programas guardan cada curva como una cadena de líneas cortas; un toque
   elige el círculo o el arco completo, con su medida y su centro, y un botón lo convierte en uno real, o todos a la vez,
   también dentro de los bloques;

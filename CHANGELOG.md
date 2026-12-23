@@ -3,6 +3,73 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## 1.4.1
+
+Tools that correct a drawing with a finger, two versions side by side, a 3D view in colours, and clashes found before the
+building site.
+
+### Tools for drawings (new)
+
+- **Trim, extend, round or cut a corner, parallel line, stretch, mirror.** While the finger is on the sheet, red shows what
+  will go and green what will come; lifting the finger does it. One slide across many lines trims or extends all of them.
+- **A magnifier at the finger** shows the place that the finger covers, three times as large: for these tools, for drawing,
+  measuring and moving. The View panel switches it off.
+- **Many objects at once**: a frame from left to right takes what lies inside, from right to left all that it touches; a long
+  press, taps and "Similar" do the rest. Then one step moves, turns, copies, mirrors, joins or deletes them, makes a block
+  of them, or changes their layer, colour, linetype and lineweight.
+- **Dimension of an object**: touch a line, an arc or a circle and pull the dimension out of it. Length, radius, diameter,
+  arc length, and the angle or the distance between two lines.
+- **Find and replace text** in labels, attributes, tables, dimensions and blocks. **Count blocks**, with those that lie
+  exactly on one another; the count is saved as a table.
+- **Circles and arcs made of lines**: some programs save every curve as a chain of short lines. A tap chooses the whole
+  circle or arc, and one button turns it, or all of them, into real ones, inside blocks too.
+
+### Compare versions (new)
+
+- Two releases of a drawing or of a model in one picture: added is green, removed red, changed amber. One edit is one entry:
+  a moved wall stands with its door, the walls that end at it and the new areas of the rooms. A tap goes to the place.
+- "This file as it is saved" shows what you have not saved yet. The list is saved as a table (`.ods` or `.xlsx`).
+
+### Clashes and requirements (new)
+
+- **Clashes**: pipes, ducts and cable trays that run into beams, columns, walls and each other, in one model or between two
+  files. One straight run is one entry: how deep it goes in, where in the beam, and how far to lower, raise or shift it to
+  be free of everything around, with a button that does it. "Meant to be so" keeps an accepted one out of the list.
+- **Requirements (IDS)**: the model against a file of requirements (`.ids`, the open standard of buildingSMART) or against
+  the built-in "Basic check of a house". It says what is missing and where, and fills in a missing value for all elements
+  at once. All 334 official test cases come out as they should.
+- Both are saved as a table or as notes (BCF) that other BIM programs read.
+
+### 3D view
+
+- **"View"** hides a storey, a kind of elements or one element, or leaves only it.
+- **Colours** by storey, material, type, a measured size or any property of the file. Numbers get a scale with a legend and a
+  limit of your own: when a calculation wrote it into the file, it shows how much of its strength each beam uses. The
+  coloured elements are saved as a table.
+- **A cut in any direction**: upright or slanted, parallel to a wall, a floor or a roof that you tap, together with the
+  section by height.
+
+### Fixed
+
+- A dimension from another program stayed where it was on the screen after it was moved, turned or copied.
+- A copy of a 3D polyline or of a block with attributes lost parts when it was saved as DWG.
+- An elliptical arc could be drawn on the wrong side.
+- A DXF older than R12 was saved with a version that other programs do not open.
+- Old polylines with arcs, splines and ellipses are measured along the curve and not from corner to corner.
+
+### Installing
+
+- Installs over 1.4.0 with all your drawings. From 1.3.5 and older, Android asks to remove the old version first, and that
+  deletes the drawings made in the app: save them before with "My drawings as ZIP".
+
+### Local API and library
+
+- New for drawings: the edits `trim`, `extend`, `fillet`, `chamfer`, `offset`, `join`, `stretch`, `replace_text` and
+  `make_circles`; `targets` for an edit of many objects; the questions `select`, `find_text`, `preview` and `line_circles`.
+- New for models: `clash`, `ids_check`, `paint`, `color_options`; `color_by` takes any property and values that come with the
+  request; `section` takes a plane turned any way. `compare` works for both.
+- A token that only reads can no longer write notes through `as_notes`.
+
 ## 1.4.0
 
 A bill of quantities, a drawing under the finger that no longer freezes, DWG files that other programs open, and a house

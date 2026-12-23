@@ -37,6 +37,12 @@ class SheetIndex(entities: List<DxfEntity>) {
         return found.copyOf(n)
     }
 
+    /** Whether the object [i] has something in [area]. */
+    fun touches(i: Int, area: RectBounds): Boolean {
+        val b = i * 4
+        return boxes[b] <= area.maxX && boxes[b + 1] <= area.maxY && boxes[b + 2] >= area.minX && boxes[b + 3] >= area.minY
+    }
+
     private fun put(i: Int, e: DxfEntity) {
         var x0 = Double.POSITIVE_INFINITY
         var y0 = Double.POSITIVE_INFINITY

@@ -65,9 +65,6 @@
     <string name="ed_about">Centre: x, y (empty: centre of the object)</string>
     <string name="ed_factor">Factor</string>
     <string name="ed_count">Number of copies (1..500)</string>
-    <string name="ed_m_p1">Mirror line: point 1</string>
-    <string name="ed_m_p2">Mirror line: point 2</string>
-    <string name="ed_keep">Keep the original</string>
     <string name="ed_aci">Colour index 0..256 (0 by block, 256 by layer)</string>
     <string name="ed_ltype">Linetype name (ByLayer, Continuous, DASHED …)</string>
     <string name="ed_lweight">Lineweight in 1/100 mm (-1 by layer)</string>

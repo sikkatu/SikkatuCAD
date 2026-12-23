@@ -20,6 +20,8 @@ use acadrust::types::{Color, Handle, Transform, Vector3};
 use acadrust::xdata::{ExtendedDataRecord, XDataValue};
 use serde_json::{json, Value};
 
+use crate::dim_new::{follow, Follow};
+use crate::drawing::Drawing;
 use crate::ifc_doc::ifc_edit::{edit_failed, Findings, Touched};
 use crate::ifc_doc::ApiErr;
 use crate::sessions::{self, Doc, Session, Slot};
@@ -457,7 +459,7 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
         }
         Doc::Cad(doc) => {
             let was = doc.clone();
-            match guarded(|| cad_batch(doc.change(), &edits, batch, atomic)) {
+            match guarded(|| cad_batch(doc, &edits, batch, atomic)) {
                 Ok((touched, results, applied)) if applied > 0 => {
                     let bytes = crate::drawing::own_bytes(was.doc(), doc.doc(), file);
                     (Snap::Cad(was.version(), bytes), touched, None, None, results, applied)
@@ -580,7 +582,7 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
 /// The edits of a drawing, one after the other on `doc`. A failing edit of an atomic batch (or a single edit) refuses
 /// all of them (the caller puts the document back); in a non-atomic batch it is reported and the rest goes on.
 fn cad_batch(
-    doc: &mut CadDocument,
+    doc: &mut Drawing,
     edits: &[Value],
     batch: bool,
     atomic: bool,
@@ -589,7 +591,7 @@ fn cad_batch(
     let mut results = Vec::new();
     let mut applied = 0usize;
     for (i, e) in edits.iter().enumerate() {
-        match cad_edit(doc, e) {
+        match cad_step(doc, e) {
             Ok(t) => {
                 let mut line = json!({"ok": true, "action": e["action"], "target": e["target"]});
                 line["changed"] = json!(t.changed);
@@ -617,6 +619,20 @@ fn cad_batch(
         }
     }
     Ok((touched, results, applied))
+}
+
+/// One edit of a drawing: by a tool that looks at the objects round it (`modify.rs`), of many objects at once (`targets`), or
+/// of one.
+fn cad_step(doc: &mut Drawing, e: &Value) -> Result<Touched, ApiErr> {
+    let action = e.get("action").and_then(|x| x.as_str()).unwrap_or_default();
+    if crate::modify::ACTIONS.contains(&action) {
+        let plan = crate::modify::plan(doc.doc(), &doc.seen().index, e)?;
+        return plan.carry_out(doc.change());
+    }
+    if e.get("targets").is_some() {
+        return crate::group::edit(doc.change(), action, e);
+    }
+    cad_edit(doc.change(), e)
 }
 
 /// C12.6: the first edit of a session that makes a new element in a model from SIKKATU (its folder has a
@@ -708,7 +724,7 @@ fn dry_run(
             (done.touched, done.results, applied, done.validate, done.warning_level, checks)
         }
         Doc::Cad(doc) => {
-            let (touched, results, applied) = guarded(|| cad_batch(doc.change(), edits, batch, atomic))?;
+            let (touched, results, applied) = guarded(|| cad_batch(doc, edits, batch, atomic))?;
             (touched, results, applied, None, None, None)
         }
     };
@@ -973,10 +989,20 @@ const CAD_ACTIONS: &[&str] = &[
     "sketch_copy_storey",
     // the units of the drawing ($INSUNITS), as `sketch` suggests them (`suggest_insunits`)
     "set_units",
+    // the tools that change objects by one another (modify.rs)
+    "trim",
+    "extend",
+    "fillet",
+    "chamfer",
+    "offset",
+    "join",
+    "stretch",
+    // one word for another in all texts (words.rs)
+    "replace_text",
 ];
 
 /// Actions that name no entity: they create one, or work on the layer table, or name many entities themselves.
-const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block", "make_circles", "sketch_add", "sketch_copy_storey", "set_units"];
+const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block", "make_circles", "sketch_add", "sketch_copy_storey", "set_units", "replace_text"];
 
 /// The largest `$INSUNITS` code of DXF (24: US survey miles).
 const MAX_INSUNITS: i64 = 24;
@@ -1063,6 +1089,7 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
             "add_layer" => t.info = crate::draw_ops::add_layer(doc, &p)?,
             "set_layer_props" => t.info = crate::draw_ops::set_layer_props(doc, &p)?,
             "set_units" => t.info = set_units(doc, &p)?,
+            "replace_text" => t = crate::words::replace(doc, &p)?,
             _ => t.info = crate::draw_ops::delete_layer(doc, &p)?,
         }
         #[cfg(test)]
@@ -1083,6 +1110,9 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
     if p.get("with_parts").and_then(|x| x.as_bool()) == Some(true) {
         return crate::sketch_edit::with_parts(doc, &key, action, &p);
     }
+    let dimension = matches!(doc.get_entity(handle), Some(EntityType::Dimension(_)));
+    // how the finished drawing of a dimension goes after its points
+    let mut after = None;
     match action {
         "sketch_name" => return crate::sketch_edit::op_name(doc, &key, &p),
         "set_layer" => {
@@ -1139,6 +1169,7 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
                 .expect("checked above")
                 .as_entity_mut()
                 .translate(d);
+            after = Some(Follow::With(Transform::from_translation(d)));
         }
         "rotate" => {
             let deg = f(&p, "deg")?.ok_or_else(|| bad("rotate needs \"deg\" (counter-clockwise)"))?;
@@ -1148,6 +1179,7 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
                 .then(&Transform::from_rotation(Vector3::new(0.0, 0.0, 1.0), deg.to_radians()))
                 .then(&Transform::from_translation(Vector3::new(centre.x, centre.y, 0.0)));
             ent.apply_transform(&tr);
+            after = Some(Follow::With(tr));
         }
         "scale" => {
             let uniform = f(&p, "factor")?;
@@ -1167,6 +1199,7 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
             let ent = doc.get_entity_mut(handle).expect("checked above").as_entity_mut();
             let centre = about(&p, ent.bounding_box())?;
             ent.apply_scaling_with_origin(Vector3::new(sx, sy, sz), Vector3::new(centre.x, centre.y, 0.0));
+            after = Some(Follow::Anew);
         }
         "set_text" => {
             let new = p
@@ -1227,6 +1260,12 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
         }
         "clone" => {
             let made = crate::draw_ops::clone_entity(doc, handle, &p)?;
+            if dimension {
+                let d = Vector3::new(f(&p, "dx")?.unwrap_or(0.0), f(&p, "dy")?.unwrap_or(0.0), f(&p, "dz")?.unwrap_or(0.0));
+                for (k, h) in made.iter().enumerate() {
+                    follow(doc, parse_handle(h)?, &Follow::With(Transform::from_translation(d * (k + 1) as f64)));
+                }
+            }
             t.changed.clear();
             t.info.insert("new_h".into(), json!(made[0]));
             t.info.insert("new_handles".into(), json!(made));
@@ -1238,6 +1277,7 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
                 t.info.insert("new_h".into(), json!(nh));
                 t.created.push(nh);
             }
+            after = Some(Follow::Anew);
         }
         "explode" => {
             let made = crate::draw_ops::explode(doc, handle)?;
@@ -1249,6 +1289,10 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
         "set_linetype" => crate::draw_ops::set_linetype(doc, handle, &p)?,
         "set_lineweight" => crate::draw_ops::set_lineweight(doc, handle, &p)?,
         _ => unreachable!("checked against CAD_ACTIONS"),
+    }
+    if let (true, Some(how)) = (dimension, after) {
+        let whose = t.created.first().map_or(Ok(handle), |h| parse_handle(h))?;
+        follow(doc, whose, &how);
     }
     #[cfg(test)]
     broken::here();

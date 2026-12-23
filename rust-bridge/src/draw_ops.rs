@@ -107,7 +107,7 @@ fn is_up(n: Vector3) -> bool {
     n.x.abs() < 1e-9 && n.y.abs() < 1e-9 && n.z > 0.0
 }
 
-fn key_of(h: Handle) -> String {
+pub(crate) fn key_of(h: Handle) -> String {
     format!("{:X}", h.value())
 }
 
@@ -430,6 +430,12 @@ fn build(ty: &str, g: &Value) -> Result<EntityType, ApiErr> {
             EntityType::Point(Point::from_coords(at.x, at.y, at.z))
         }
         "DIMENSION" => {
+            if let Some(mut d) = crate::dim_new::by_points(g)? {
+                if let Some(t) = g.get("text").and_then(|x| x.as_str()) {
+                    d.base_mut().set_text_override(Some(t.to_string()));
+                }
+                return Ok(EntityType::Dimension(Box::new(d)));
+            }
             let (a, b) = (need_point(g, "p1")?, need_point(g, "p2")?);
             if same_xy(a, b) {
                 return Err(bad("a dimension needs two different points"));
@@ -472,7 +478,7 @@ fn build(ty: &str, g: &Value) -> Result<EntityType, ApiErr> {
                     }
                     Dimension::Linear(d)
                 }
-                other => return Err(bad(format!("DIMENSION kind must be aligned, horizontal or vertical, not {other}"))),
+                other => return Err(bad(format!("DIMENSION kind must be aligned, horizontal, vertical, radius, diameter, angle or arc, not {other}"))),
             };
             // the measurement is shown by the dimension's own text when no override is given
             let _ = &mut dim;
@@ -548,7 +554,12 @@ pub(crate) fn add(doc: &mut CadDocument, p: &Value) -> Result<(String, Map<Strin
     let ty = ty.to_ascii_uppercase();
     let empty = json!({});
     let g = p.get("geom").filter(|x| x.is_object()).unwrap_or(&empty);
-    let mut ent = build(&ty, g)?;
+    // a dimension of what was touched
+    let touched = if ty == "DIMENSION" { crate::dim_new::of_objects(doc, g)? } else { None };
+    let mut ent = match touched {
+        Some(d) => EntityType::Dimension(Box::new(d)),
+        None => build(&ty, g)?,
+    };
     if let EntityType::Insert(i) = &ent {
         if !doc.block_records.contains(&i.block_name) {
             return Err(err(
@@ -565,8 +576,7 @@ pub(crate) fn add(doc: &mut CadDocument, p: &Value) -> Result<(String, Map<Strin
         // text and arrows of a size that reads on this drawing
         let named = d.base().style_name.trim().to_string();
         if named.is_empty() || named.eq_ignore_ascii_case("Standard") {
-            let style = crate::dim_build::sized_style(doc, d.measurement());
-            d.base_mut().style_name = style;
+            crate::dim_new::dress(doc, d);
         }
     }
     let layer = p.get("layer").and_then(|x| x.as_str()).unwrap_or("0");
@@ -863,13 +873,38 @@ fn set_poly(pl: &mut LwPolyline, p: &Value) -> Result<(), ApiErr> {
 
 // --------------------------------------------------------------------------------- clone, mirror, explode
 
-fn fresh_copy(e: &EntityType) -> EntityType {
+/// What an object is made of has handles too: a copy that keeps them takes them from the original when the file is written.
+fn parts_without_names(e: &mut EntityType) {
+    match e {
+        EntityType::Polyline3D(p) => p.vertices.iter_mut().for_each(|v| v.handle = Handle::NULL),
+        EntityType::PolyfaceMesh(m) => {
+            m.vertices.iter_mut().for_each(|v| v.common.handle = Handle::NULL);
+            m.faces.iter_mut().for_each(|f| f.common.handle = Handle::NULL);
+            m.seqend_handle = None;
+        }
+        EntityType::PolygonMesh(m) => m.vertices.iter_mut().for_each(|v| v.common.handle = Handle::NULL),
+        EntityType::Insert(i) => {
+            for a in &mut i.attributes {
+                a.common.handle = Handle::NULL;
+                a.common.owner_handle = Handle::NULL;
+                a.common.xdictionary_handle = None;
+                a.common.reactors.clear();
+            }
+            i.seqend_handle = None;
+        }
+        _ => {}
+    }
+}
+
+pub(crate) fn fresh_copy(e: &EntityType) -> EntityType {
     let mut c = e.clone();
     let cm = c.common_mut();
     cm.handle = Handle::NULL;
     cm.owner_handle = Handle::NULL; // model space again
     cm.reactors.clear();
     cm.xdictionary_handle = None;
+    parts_without_names(&mut c);
+    let cm = c.common_mut();
     // a copy is a new object: it must not claim the GlobalId of the original. The rest of the record stays: the copy of
     // the name of a room says the kind of the room too.
     let rest: Vec<XDataValue> = cm
@@ -1077,7 +1112,7 @@ fn flat_dist(x: f64, y: f64, p: &[f64], closed: bool, tol: f64, chunks: &[[f64; 
 
 /// The four corners of a text's box: the width the row was laid out with when the scene has it (С22), else
 /// estimated (0.6 of the height per character).
-fn text_corners(p: &[f64; 3], s: &str, h: f64, rot: f64, w: Option<f64>) -> [(f64, f64); 4] {
+pub(crate) fn text_corners(p: &[f64; 3], s: &str, h: f64, rot: f64, w: Option<f64>) -> [(f64, f64); 4] {
     let w = w.filter(|w| w.is_finite() && *w > 0.0).unwrap_or_else(|| (s.chars().count().max(1) as f64) * h * 0.6);
     let (sn, cs) = rot.to_radians().sin_cos();
     let local = |u: f64, v: f64| (p[0] + u * cs - v * sn, p[1] + u * sn + v * cs);
@@ -1389,6 +1424,7 @@ const BAD_NAME_CHARS: &str = "<>/\\\":;?*|=`,";
 /// `blocks`: the blocks a drawing has that a person can insert (not the layouts and the anonymous ones the
 /// dimensions and hatches make), by name, with the number of entities in each.
 pub(crate) fn blocks(doc: &CadDocument) -> Value {
+    let stand = crate::group::count_blocks(doc);
     let mut rows: Vec<(String, usize)> = doc
         .block_records
         .iter()
@@ -1396,7 +1432,11 @@ pub(crate) fn blocks(doc: &CadDocument) -> Value {
         .map(|b| (b.name.clone(), doc.entities_in_block(&b.name).count()))
         .collect();
     rows.sort_by_key(|a| a.0.to_lowercase());
-    json!({"blocks": rows.iter().map(|(n, c)| json!({"name": n, "entities": c})).collect::<Vec<_>>()})
+    let row = |(n, c): &(String, usize)| {
+        let (count, twice) = stand.get(&n.to_uppercase()).copied().unwrap_or_default();
+        json!({"name": n, "entities": c, "count": count, "duplicates": twice})
+    };
+    json!({"blocks": rows.iter().map(row).collect::<Vec<_>>()})
 }
 
 /// `make_block`: `{name, handles: [...], base?: [x, y], insert?: true}`. The entities leave the drawing and become the
@@ -1487,105 +1527,41 @@ pub(crate) fn make_block(doc: &mut CadDocument, p: &Value) -> Result<(Vec<String
 
 // ------------------------------------------------------------------------------------------ measure
 
-/// Length of the arc of a polyline segment from `a` to `b` with `bulge` (tangent of a quarter of the sweep) and the
-/// signed area between the arc and its chord (positive on the left of a to b, as the sweep is).
-fn bulge_arc(a: (f64, f64), b: (f64, f64), bulge: f64) -> (f64, f64) {
-    let chord = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-    if bulge == 0.0 || chord == 0.0 {
-        return (chord, 0.0);
-    }
-    let sweep = 4.0 * bulge.atan();
-    let r = chord / (2.0 * (sweep / 2.0).sin().abs());
-    (r * sweep.abs(), r * r / 2.0 * (sweep - sweep.sin()))
-}
-
-/// Perimeter (or length) and the area of a polyline with bulges. The area is of the closed shape.
-fn polyline_numbers(pts: &[(f64, f64, f64)], closed: bool) -> (f64, f64) {
-    let n = pts.len();
-    let segs = if closed { n } else { n.saturating_sub(1) };
-    let (mut len, mut shoelace, mut caps) = (0.0, 0.0, 0.0);
-    for i in 0..segs {
-        let (a, b) = (pts[i], pts[(i + 1) % n]);
-        let (l, cap) = bulge_arc((a.0, a.1), (b.0, b.1), a.2);
-        len += l;
-        caps += cap;
-        shoelace += a.0 * b.1 - b.0 * a.1;
-    }
-    // the area of the shape the path closes (an open path is closed by the chord from its end to its start)
-    if !closed && n > 2 {
-        let (a, b) = (pts[n - 1], pts[0]);
-        shoelace += a.0 * b.1 - b.0 * a.1;
-    }
-    ((len), (shoelace / 2.0 + caps).abs())
-}
-
 /// `measure {handle}`: the length / perimeter and the area of one entity, in drawing units and square units, with the
-/// declared unit. Supports LINE, ARC, CIRCLE, ELLIPSE (a full one has an area), LWPOLYLINE (bulges are arcs; an open
-/// one reports the area that its closing chord would enclose as `area_if_closed`).
+/// declared unit: LINE, ARC, CIRCLE, ELLIPSE and its arcs, polylines light, old and in space, SPLINE, HATCH and SOLID. An open
+/// polyline reports the area that its closing chord would enclose as `area_if_closed`. With `handles` it is many entities,
+/// added up (`group.rs`).
 pub(crate) fn measure(doc: &CadDocument, v: &Value) -> Result<Value, ApiErr> {
+    if v.get("handles").is_some() {
+        return crate::group::measure_many(doc, v);
+    }
     let t = v
         .get("handle")
         .and_then(|x| x.as_str())
-        .ok_or_else(|| bad("measure needs \"handle\""))?;
+        .ok_or_else(|| bad("measure needs \"handle\", or \"handles\" for many"))?;
     let h = parse_handle(t)?;
     let ent = doc.get_entity(h).ok_or_else(|| err("not_found", format!("no entity with handle {t}")))?;
+    let size = crate::group::size_of(ent).ok_or_else(|| {
+        not_supported(format!("{} is not measured (lines, polylines, arcs, circles, ellipses, splines, hatches and solids are)", type_name(ent)))
+    })?;
     let mut out = Map::new();
     out.insert("handle".into(), json!(key_of(h)));
     out.insert("type".into(), json!(type_name(ent)));
     out.insert("units".into(), json!(crate::scene_emit::ins_units_name(doc.header.insertion_units)));
-    match ent {
-        EntityType::Line(l) => {
-            out.insert("length".into(), json!(((l.end.x - l.start.x).powi(2) + (l.end.y - l.start.y).powi(2) + (l.end.z - l.start.z).powi(2)).sqrt()));
-        }
-        EntityType::Circle(c) => {
-            out.insert("perimeter".into(), json!(2.0 * std::f64::consts::PI * c.radius));
-            out.insert("area".into(), json!(std::f64::consts::PI * c.radius * c.radius));
-            out.insert("closed".into(), json!(true));
-        }
-        EntityType::Arc(a) => {
-            let mut sweep = a.end_angle - a.start_angle;
-            if sweep <= 0.0 {
-                sweep += 2.0 * std::f64::consts::PI;
-            }
-            out.insert("length".into(), json!(a.radius * sweep));
-            out.insert("sector_area".into(), json!(a.radius * a.radius * sweep / 2.0));
-        }
-        EntityType::Ellipse(e) => {
-            let a = (e.major_axis.x.powi(2) + e.major_axis.y.powi(2) + e.major_axis.z.powi(2)).sqrt();
-            let b = a * e.minor_axis_ratio;
-            let full = (e.end_parameter - e.start_parameter - 2.0 * std::f64::consts::PI).abs() < 1e-9 || (e.start_parameter == 0.0 && e.end_parameter == 0.0);
-            if !full {
-                return Err(not_supported("only a full ellipse is measured"));
-            }
-            // Ramanujan's second approximation of the perimeter
-            let hh = ((a - b) / (a + b)).powi(2);
-            out.insert("perimeter".into(), json!(std::f64::consts::PI * (a + b) * (1.0 + 3.0 * hh / (10.0 + (4.0 - 3.0 * hh).sqrt()))));
-            out.insert("area".into(), json!(std::f64::consts::PI * a * b));
-            out.insert("closed".into(), json!(true));
-        }
-        EntityType::LwPolyline(p) => {
-            let pts: Vec<(f64, f64, f64)> = p.vertices.iter().map(|x| (x.location.x, x.location.y, x.bulge)).collect();
-            if pts.len() < 2 {
-                return Err(bad("the polyline has fewer than two points"));
-            }
-            let (len, area) = polyline_numbers(&pts, p.is_closed);
-            out.insert("closed".into(), json!(p.is_closed));
-            if p.is_closed {
-                out.insert("perimeter".into(), json!(len));
-                out.insert("area".into(), json!(area));
-            } else {
-                out.insert("length".into(), json!(len));
-                if pts.len() > 2 {
-                    out.insert("area_if_closed".into(), json!(area));
-                }
-            }
-        }
-        other => {
-            return Err(not_supported(format!(
-                "{} is not measured (LINE, ARC, CIRCLE, ELLIPSE and LWPOLYLINE are)",
-                type_name(other)
-            )))
-        }
+    if let Some(l) = size.length {
+        out.insert(if size.closed { "perimeter" } else { "length" }.into(), json!(l));
+    }
+    if let Some(a) = size.area {
+        out.insert("area".into(), json!(a));
+    }
+    if size.closed || matches!(ent, EntityType::LwPolyline(_) | EntityType::Polyline2D(_) | EntityType::Polyline3D(_)) {
+        out.insert("closed".into(), json!(size.closed));
+    }
+    if let EntityType::Arc(a) = ent {
+        out.insert("sector_area".into(), json!(a.radius * size.length.unwrap_or(0.0) / 2.0));
+    }
+    if let Some(a) = crate::group::area_if_closed(ent).filter(|_| !size.closed) {
+        out.insert("area_if_closed".into(), json!(a));
     }
     Ok(Value::Object(out))
 }

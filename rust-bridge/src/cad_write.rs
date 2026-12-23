@@ -11,7 +11,9 @@
 //!  - a DXF takes it as the text it had in a DXF, or as a proxy when it has a picture of its own.
 //!
 //! A drawing of R12 or older becomes a DWG of AutoCAD 2000 ([`OLDEST_DWG`]). The library is not finished with the DWG of
-//! R12, other programs find a part of the objects in its files, and it has none of the older versions.
+//! R12, other programs find a part of the objects in its files, and it has none of the older versions. A DXF older than
+//! R12 has no version the library knows, and no program opens a file with the version `UNKNOWN`: it is written as one of
+//! AutoCAD 2000 as well.
 //!
 //! Before R2004 there were no true colours and no names of colours: a true colour becomes the nearest one of the index
 //! ([`crate::aci`]; the library would take the nearest by a table of its own, which is not AutoCAD's), a name goes.
@@ -43,6 +45,9 @@ pub(crate) fn fit(doc: &CadDocument, as_dwg: bool) -> Cow<'_, CadDocument> {
     let mut out = Cow::Borrowed(doc);
     if as_dwg && dwg_version(doc.version) != doc.version {
         out.to_mut().version = dwg_version(doc.version);
+    }
+    if !as_dwg && doc.version == DxfVersion::Unknown {
+        out.to_mut().version = OLDEST_DWG;
     }
     leave_out(&mut out, as_dwg);
     if as_dwg {
@@ -263,6 +268,15 @@ mod tests {
         ];
         assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len(), "{all:?}");
         assert_eq!(out.header.appid_control_handle, out.app_ids.handle());
+    }
+
+    #[test]
+    fn a_drawing_older_than_r12_gets_a_version_other_programs_know() {
+        let old = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1006\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0.0\n20\n0.0\n11\n5.0\n21\n5.0\n0\nENDSEC\n0\nEOF\n";
+        let doc = crate::read_cad_bytes(old.as_bytes().to_vec(), false).unwrap();
+        let back = again(&doc, false);
+        assert_eq!(back.version, DxfVersion::AC1015);
+        assert_eq!(back.entities().count(), 1);
     }
 
     #[test]

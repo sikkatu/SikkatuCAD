@@ -55,7 +55,8 @@ class DrawingEditor(val session: Long) {
      * is within [tolerance] (drawing units). [kind] is one of `end`, `intersection`, `mid`, `center`, `node`, `nearest`.
      * The [hidden] layers are those that the screen does not show, as in [pickAt].
      */
-    fun snapAt(x: Double, y: Double, tolerance: Double, hidden: Set<String>): Result<JSONObject> = request("snap_at") {
+    fun snapAt(x: Double, y: Double, tolerance: Double, hidden: Set<String>, kinds: Collection<String>? = null): Result<JSONObject> = request("snap_at") {
+        kinds?.let { put("kinds", JSONArray(it)) }
         put("hidden_layers", JSONArray(hidden))
         put("x", x)
         put("y", y)
@@ -79,6 +80,36 @@ class DrawingEditor(val session: Long) {
             put("params", params)
         }
 
+    /** The same edit of many entities, one step of the history; of one it is [edit]. A tool that looks round itself names none. */
+    fun change(targets: Collection<String>, action: String, params: JSONObject = JSONObject()): Result<JSONObject> =
+        request("edit") {
+            if (targets.size == 1) put("target", targets.first()) else if (targets.isNotEmpty()) put("targets", JSONArray(targets))
+            put("action", action)
+            put("params", params)
+        }
+
+    /** What an edit of the tools of the sheet would do (`preview`): `gone` and `come` are shapes, see [PickShape.listOf]. */
+    fun preview(action: String, params: JSONObject, targets: Collection<String> = emptyList()): Result<JSONObject> =
+        request("preview") {
+            if (targets.size == 1) put("target", targets.first()) else if (targets.isNotEmpty()) put("targets", JSONArray(targets))
+            put("action", action)
+            put("params", params)
+        }
+
+    /** The objects that answer to all of [ask] (`select`): `{count, handles, by_type, length, area, ...}`. */
+    fun select(hidden: Set<String>, ask: JSONObject.() -> Unit): Result<JSONObject> = request("select") {
+        put("hidden_layers", JSONArray(hidden))
+        ask()
+    }
+
+    /** Where the words [text] stand (`find_text`): `{count, places, elsewhere, hits:[{h, part, ty, text, n, bbox}]}`. */
+    fun findText(text: String, case: Boolean, whole: Boolean, hidden: Set<String>): Result<JSONObject> = request("find_text") {
+        put("text", text)
+        put("case", case)
+        put("whole_word", whole)
+        put("hidden_layers", JSONArray(hidden))
+    }
+
     /** Actions that name no entity: `add_layer`, `set_layer_props`, `delete_layer`. */
     fun editLayerTable(action: String, params: JSONObject): Result<JSONObject> =
         request("edit") {
@@ -98,6 +129,14 @@ class DrawingEditor(val session: Long) {
     fun blocks(): Result<List<String>> = request("blocks").map { reply ->
         val rows = reply.optJSONArray("blocks")
         (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotBlank() } }
+    }
+
+    /** A block of the drawing: [count] of it stand in the model, [twice] of them exactly on another one. */
+    data class BlockCount(val name: String, val count: Int, val twice: Int)
+
+    fun blockCounts(): Result<List<BlockCount>> = request("blocks").map { reply ->
+        val rows = reply.optJSONArray("blocks") ?: JSONArray()
+        (0 until rows.length()).map { rows.getJSONObject(it) }.map { BlockCount(it.optString("name"), it.optInt("count"), it.optInt("duplicates")) }
     }
 
     /** The linetypes for a picker (`linetypes`): the ones the drawing has, then the standard ones it can get. */
