@@ -9,10 +9,12 @@ in vec3 vView;
 in vec3 vWorld;
 in vec4 vColor;
 flat in uint vId;
+flat in int vMeant;
 
 uniform int uMode;          // 0 = shaded surface, 1 = line, 2 = id pass (picking), 3 = ghost surface, 4 = ghost line
-uniform int uSection;       // 1 = cut away everything above uSecZ
-uniform float uSecZ;        // section height, relative to the model centre
+uniform int uCutCount;      // so many planes of uCuts cut the model
+uniform vec4 uCuts[2];      // what lies beyond dot(xyz, p) = w is not drawn, relative to the model centre
+uniform int uPass;          // 1 = the shadows of the elements that are not looked at
 uniform uint uSelected;     // image id of the selected element, 0 = none
 uniform vec4 uSelColor;     // rgb = tint, a = how much of it
 uniform vec4 uGhostColor;   // the ghost: rgb, a = its opacity in this pass
@@ -27,8 +29,12 @@ out vec4 outColor;
 const vec3 LIGHT = vec3(-0.35, 0.55, 0.76);
 const vec3 CAP = vec3(0.1686, 0.1843, 0.2196);   // #2B2F38
 
+const vec3 VEIL = vec3(0.4863, 0.5333, 0.6078);  // #7C889B, as in view.rs
+const float PALE = 0.28;
+
 // The colour of the cut under this pixel: the back face seen through the cut is moved along the ray of the eye onto
-// the cut plane, and the band of the wall's layers it falls in gives the colour (the CPU renderer does the same).
+// the cut plane, and the band of the wall's layers it falls in gives the colour (the CPU renderer does the same). With
+// two planes it is the one through which the ray comes into what is kept: the last that it meets.
 vec3 capColour(uint id) {
     if (uBandsOn == 0) return CAP;
     int i = int(id);
@@ -37,9 +43,13 @@ vec3 capColour(uint id) {
     vec4 h = texelFetch(uBands, at, 0);
     int n = int(h.w + 0.5);
     if (n <= 0) return CAP;
-    float dz = vWorld.z - uEye.z;
-    if (abs(dz) < 1e-6) return CAP;
-    vec3 pc = uEye + (vWorld - uEye) * ((uSecZ - uEye.z) / dz);
+    float t = 0.0;
+    for (int k = 0; k < uCutCount; k++) {
+        float eye = uCuts[k].w - dot(uCuts[k].xyz, uEye);
+        float here = uCuts[k].w - dot(uCuts[k].xyz, vWorld);
+        if (eye < 0.0 && here - eye > 1e-6) t = max(t, -eye / (here - eye));
+    }
+    vec3 pc = uEye + (vWorld - uEye) * t;
     float s = dot(pc.xy, h.xy);
     if (s < h.z - 1e-3) return CAP;
     for (int k = 1; k <= 8; k++) {
@@ -51,8 +61,8 @@ vec3 capColour(uint id) {
 }
 
 void main() {
-    if (uSection != 0 && vWorld.z > uSecZ) {
-        discard;
+    for (int k = 0; k < uCutCount; k++) {
+        if (dot(uCuts[k].xyz, vWorld) > uCuts[k].w) discard;
     }
     uint id = vId & 0x7FFFFFFFu;
     if (uMode == 4) {
@@ -60,6 +70,10 @@ void main() {
         return;
     }
     if (uMode == 1) {
+        if (uPass == 1) {
+            outColor = vec4(VEIL, PALE);
+            return;
+        }
         vec3 c = vColor.rgb;
         if (id == uSelected) c = mix(c, uSelColor.rgb, uSelColor.a);
         outColor = vec4(c, 1.0);
@@ -67,17 +81,21 @@ void main() {
     }
     bool closed = (vId & 0x80000000u) != 0u;
     bool front = gl_FrontFacing;
+    vec3 own = uPass == 1 ? VEIL : vColor.rgb;
     vec3 rgb;
     if (!front && closed) {
-        if (uSection == 0) {
+        if (uCutCount == 0) {
             discard;                      // the inside of a solid is never seen from outside
         }
-        rgb = capColour(id);
+        // a colour that stands for something is on the cut face too, not the layers of the wall
+        rgb = vMeant == 1 || uPass == 1 ? own : capColour(id);
     } else {
         vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
         if (n.z < 0.0) n = -n;            // always towards the viewer, like the Rust renderer
-        float k = 0.38 + 0.62 * max(dot(n, normalize(LIGHT)), 0.0);
-        rgb = min(vColor.rgb * (k * 1.08), vec3(1.0));
+        float lit = max(dot(n, normalize(LIGHT)), 0.0);
+        // such a colour is shaded a little only, so that it is found in the legend
+        float k = vMeant == 1 ? 0.76 + 0.24 * lit : (0.38 + 0.62 * lit) * 1.08;
+        rgb = min(own * k, vec3(1.0));
     }
     if (uMode == 2) {
         outColor = vec4(float(id & 255u), float((id >> 8) & 255u), float((id >> 16) & 255u), 255.0) / 255.0;
@@ -85,6 +103,10 @@ void main() {
     }
     if (uMode == 3) {
         outColor = vec4(mix(rgb, uGhostColor.rgb, 0.6), uGhostColor.a);
+        return;
+    }
+    if (uPass == 1) {
+        outColor = vec4(rgb, PALE);
         return;
     }
     if (id == uSelected) rgb = mix(rgb, uSelColor.rgb, uSelColor.a);

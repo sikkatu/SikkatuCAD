@@ -49,8 +49,8 @@ class Ghost(
 )
 
 /**
- * OpenGL ES 3.0 view of a [MeshModel] (phase 4B): orbit / pan / zoom with the fingers, a horizontal
- * section, tap-to-select through an id pass, a frame-rate benchmark.
+ * OpenGL ES 3.0 view of a [MeshModel] (phase 4B): orbit / pan / zoom with the fingers, a level and a
+ * free cut, the look of each element ([LookTable]), tap-to-select through an id pass, a frame-rate benchmark.
  *
  * Threads: the public methods are called on the UI thread; everything that touches the camera, the
  * model or GL runs on the GL thread (`queueEvent`). Results come back on the UI thread.
@@ -158,9 +158,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private var aimer: AimListener? = null
 
-    /** The model that rays are cast against, and the height of the section above which nothing is drawn (so nothing can be hit). */
+    /** The model that rays are cast against, the planes beyond which nothing is drawn (so nothing can be hit), and the look. */
     @Volatile private var castModel: MeshModel? = null
-    @Volatile private var castClipZ = Double.POSITIVE_INFINITY
+    @Volatile private var castCuts: List<CutPlane> = emptyList()
+    @Volatile private var castLook: LookTable? = null
     private var aimDown = false
     private var aimMulti = false
     private var aimHover = false
@@ -179,11 +180,46 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         aimDown = false
         aimMulti = false
         aimHover = false
-        if (aimThread == null) {
-            val t = HandlerThread("sikkatu-aim").also { it.start() }
-            aimThread = t
-            aimHandler = Handler(t.looper)
+        rays()
+    }
+
+    /** The thread that rays are cast on. */
+    private fun rays(): Handler = aimHandler ?: HandlerThread("sikkatu-aim").let { t ->
+        t.start()
+        aimThread = t
+        Handler(t.looper).also { aimHandler = it }
+    }
+
+    /** A place on the model: the point (centre-relative), and where the surface looks there. */
+    class Surface(val point: DoubleArray, val normal: DoubleArray)
+
+    private var surfaceAsker: ((Surface?) -> Unit)? = null
+
+    /** The next tap asks for the surface under the finger (null: there is none) instead of picking; null: no more. */
+    fun askSurface(done: ((Surface?) -> Unit)?) {
+        surfaceAsker = done
+    }
+
+    private fun surfaceAt(x: Float, y: Float, done: (Surface?) -> Unit) {
+        val w = width
+        val h = height
+        val handler = rays()
+        queueEvent {
+            val ray = renderer.camera.ray(x, y, w, h)
+            handler.post {
+                val m = castModel
+                val found = if (ray == null || m == null) null else {
+                    val d = doubleArrayOf(ray[3], ray[4], ray[5])
+                    castRay(m, doubleArrayOf(ray[0], ray[1], ray[2]), d)?.let { Surface(it.point, MeshRay.normal(m, it, d)) }
+                }
+                main.post { done(found) }
+            }
         }
+    }
+
+    private fun castRay(m: MeshModel, o: DoubleArray, d: DoubleArray): MeshRay.Hit? {
+        val look = castLook
+        return MeshRay.cast(m, o, d, castCuts) { look == null || look.touches(it) }
     }
 
     fun stopAim() {
@@ -197,6 +233,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     /** What is drawn over the model, as pixels for the camera of each frame (UI thread); see [setOverlay]. */
     var onOverlay: ((ScreenOverlay) -> Unit)? = null
+
+    /** What belongs to the look and is drawn over the model as well: the numbers on the elements, the place of a cut. */
+    fun setMarks(items: List<OverlayItem>) {
+        queueEvent { renderer.marks = items }
+        requestRender()
+    }
 
     /** Items drawn over the model (the points and lines of a measurement, the window with its numbers); empty clears them. */
     fun setOverlay(items: List<OverlayItem>) {
@@ -247,10 +289,28 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /**
      * Shows [model] (null clears the view) and frames it. [keepView]: the model is the same one rebuilt after an edit,
      * so the camera stays where it is (it is taken over in world coordinates, the centre of the model may have moved).
+     * [look]: what its elements look like; it comes with the model, so that nothing hidden is seen in between.
      */
-    fun setModel(model: MeshModel?, keepView: Boolean = false) {
+    fun setModel(model: MeshModel?, keepView: Boolean = false, look: LookTable? = null) {
         castModel = model
-        queueEvent { renderer.setModel(model, keepView) }
+        castLook = look
+        queueEvent {
+            renderer.look(look)
+            renderer.setModel(model, keepView)
+        }
+        requestRender()
+    }
+
+    /** Other colours, other elements hidden: the geometry stays where it is. */
+    fun setLook(look: LookTable) {
+        castLook = look
+        queueEvent { renderer.look(look) }
+        requestRender()
+    }
+
+    /** Goes near to the box, looking from the same side. */
+    fun lookAt(lo: FloatArray, hi: FloatArray) {
+        queueEvent { renderer.camera.lookAt(lo, hi) }
         requestRender()
     }
 
@@ -303,10 +363,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         requestRender()
     }
 
-    /** [zRel]: section height relative to the model centre. Everything above it is cut away. */
-    fun setSection(enabled: Boolean, zRel: Float) {
-        castClipZ = if (enabled) zRel.toDouble() else Double.POSITIVE_INFINITY
-        queueEvent { renderer.sectionOn = enabled; renderer.sectionZ = zRel }
+    /** At most two planes (centre-relative) that cut the model; what lies beyond any of them is not drawn. */
+    fun setCuts(planes: List<CutPlane>) {
+        castCuts = planes
+        queueEvent { renderer.cuts = planes }
         requestRender()
     }
 
@@ -413,7 +473,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             val l = mover
             val pl = pointer
-            if (pl != null) {
+            val asker = surfaceAsker
+            if (asker != null) {
+                surfaceAt(e.x, e.y) { if (surfaceAsker === asker) asker(it) }
+            } else if (pl != null) {
                 pointAt(pl, e.x, e.y)
             } else if (l != null) {
                 placeAt(l, e.x, e.y)
@@ -519,7 +582,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 var point: DoubleArray? = null
                 var corner = false
                 if (ray != null && m != null && !m.isEmpty) {
-                    val hit = MeshRay.cast(m, doubleArrayOf(ray[0], ray[1], ray[2]), doubleArrayOf(ray[3], ray[4], ray[5]), castClipZ)
+                    val hit = castRay(m, doubleArrayOf(ray[0], ray[1], ray[2]), doubleArrayOf(ray[3], ray[4], ray[5]))
                     if (hit != null) {
                         val p = MeshRay.snap(m, hit, pixelPerMetre * hit.t * SNAP_PX)
                         point = p
@@ -679,8 +742,13 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private inner class SceneRenderer : GLSurfaceView.Renderer {
         val camera = OrbitCamera()
-        var sectionOn = false
-        var sectionZ = 0f
+        var cuts: List<CutPlane> = emptyList()
+        private val cutValues = FloatArray(MAX_CUTS * 4)
+
+        /** What the elements look like, and the same as a texture. */
+        private var look: LookTable? = null
+        private var lookDirty = false
+        private var lookTex = 0
         /** C14.2: bands to upload on the GL thread; [EMPTY_BANDS] takes them away. */
         var pendingBands: SectionBands.Packed? = null
         private var bandTex = 0
@@ -697,6 +765,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         /** What is drawn over the model (set on the GL thread); [overlayShown]: the view still shows something of it. */
         var overlay: List<OverlayItem> = emptyList()
+        var marks: List<OverlayItem> = emptyList()
         private var overlayShown = false
 
         private var model: MeshModel? = null
@@ -708,8 +777,11 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private var uView = -1
         private var uProj = -1
         private var uMode = -1
-        private var uSection = -1
-        private var uSecZ = -1
+        private var uCuts = -1
+        private var uCutCount = -1
+        private var uLook = -1
+        private var uLookOn = -1
+        private var uPass = -1
         private var uSelected = -1
         private var uSelColor = -1
         private var uGhost = -1
@@ -766,12 +838,19 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             selectedId = 0
         }
 
-        /** GL thread. [all]: frame the full bounding box, otherwise the box of the bulk of the model. */
+        fun look(l: LookTable?) {
+            look = l
+            lookDirty = true
+        }
+
+        /** GL thread. [all]: frame the full bounding box, otherwise what is shown, or the box of the bulk of the model. */
         fun fitTo(all: Boolean) {
             val m = model
+            val shown = look?.box
             when {
                 m == null || m.isEmpty -> camera.fit()
                 all -> camera.fitBox(m.lo, m.hi)
+                shown != null && !m.hasOutliers -> camera.fitBox(shown.first, shown.second)
                 else -> camera.fitBox(m.fitLo, m.fitHi)
             }
         }
@@ -787,8 +866,13 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             uView = GLES20.glGetUniformLocation(program, "uView")
             uProj = GLES20.glGetUniformLocation(program, "uProj")
             uMode = GLES20.glGetUniformLocation(program, "uMode")
-            uSection = GLES20.glGetUniformLocation(program, "uSection")
-            uSecZ = GLES20.glGetUniformLocation(program, "uSecZ")
+            uCuts = GLES20.glGetUniformLocation(program, "uCuts")
+            uCutCount = GLES20.glGetUniformLocation(program, "uCutCount")
+            uLook = GLES20.glGetUniformLocation(program, "uLook")
+            uLookOn = GLES20.glGetUniformLocation(program, "uLookOn")
+            uPass = GLES20.glGetUniformLocation(program, "uPass")
+            lookTex = 0
+            lookDirty = true
             uBands = GLES20.glGetUniformLocation(program, "uBands")
             uBandsOn = GLES20.glGetUniformLocation(program, "uBandsOn")
             uBandPer = GLES20.glGetUniformLocation(program, "uBandPer")
@@ -828,6 +912,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 pendingBands = null
                 uploadBands(b)
             }
+            if (lookDirty) uploadLook()
             if (previewDirty) uploadPreview()
             if (markerDirty) {
                 markerDirty = false
@@ -861,7 +946,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         /** The overlay as pixels for the camera of this frame, to the view that draws it (it follows every orbit and zoom). */
         private fun projectOverlay() {
-            val items = overlay
+            val items = marks + overlay
             if (items.isEmpty() && !overlayShown) return
             val shot = OverlayProjector.project(items, camera, width, height)
             overlayShown = !shot.isEmpty
@@ -1019,6 +1104,27 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             bandsOn = true
         }
 
+        /** The look as an RGBA8 texture that the vertex shader reads by image id. */
+        private fun uploadLook() {
+            lookDirty = false
+            val l = look ?: return
+            if (lookTex == 0) {
+                val t = IntArray(1)
+                GLES20.glGenTextures(1, t, 0)
+                lookTex = t[0]
+            }
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lookTex)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+            val buf = ByteBuffer.allocateDirect(l.bytes.size)
+            buf.put(l.bytes).position(0)
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, LookTable.WIDTH, l.rows, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf,
+            )
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        }
+
         // ---- drawing
 
         /** mode 0: the picture; mode 2: the id pass (no blending, translucent elements drawn like the rest). */
@@ -1027,18 +1133,28 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glUseProgram(program)
             GLES20.glUniformMatrix4fv(uView, 1, false, view, 0)
             GLES20.glUniformMatrix4fv(uProj, 1, false, proj, 0)
-            GLES20.glUniform1i(uSection, if (sectionOn) 1 else 0)
-            GLES20.glUniform1f(uSecZ, sectionZ)
+            val planes = cuts.take(MAX_CUTS)
+            for ((k, p) in planes.withIndex()) {
+                for (c in 0..2) cutValues[k * 4 + c] = p.normal[c].toFloat()
+                cutValues[k * 4 + 3] = p.at.toFloat()
+            }
+            GLES20.glUniform1i(uCutCount, planes.size)
+            GLES20.glUniform4fv(uCuts, MAX_CUTS, cutValues, 0)
+            GLES20.glUniform1i(uPass, 0)
+            GLES20.glUniform1i(uLookOn, if (look != null && lookTex != 0) 1 else 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lookTex)
+            GLES20.glUniform1i(uLook, 1)
             // C14.2: the eye for the bands of the cut, and the texture of the bands on unit 0
             android.opengl.Matrix.invertM(invView, 0, view, 0)
             GLES20.glUniform3f(uEye, invView[12], invView[13], invView[14])
-            GLES20.glUniform1i(uBandsOn, if (bandsOn && sectionOn) 1 else 0)
+            GLES20.glUniform1i(uBandsOn, if (bandsOn && planes.isNotEmpty()) 1 else 0)
             GLES20.glUniform1i(uBandPer, SectionBands.PER_ROW)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bandTex)
             GLES20.glUniform1i(uBands, 0)
             GLES30.glUniform1ui(uSelected, if (mode == 2) 0 else selectedId)
-            GLES20.glUniform4f(uSelColor, SEL[0], SEL[1], SEL[2], SEL[3])
+            (if (look?.paint != null) SEL_PAINTED else SEL).let { GLES20.glUniform4f(uSelColor, it[0], it[1], it[2], it[3]) }
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glDisable(GLES20.GL_CULL_FACE)
 
@@ -1076,10 +1192,44 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 GLES20.glDepthMask(true)
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
+            if (mode == 0 && look?.shadows == true) drawShadows()
             val g = ghost
             if (mode == 0 && g != null && m.element(g.id) != null) drawGhost(g)
             if (mode == 0) drawPreview()
             GLES30.glBindVertexArray(0)
+        }
+
+        /**
+         * The elements that are only a shadow, as one thin veil over the rest: first how near they are, without a colour,
+         * then the nearest of their surfaces, blended. So a wall behind a wall does not make the veil thicker.
+         */
+        private fun drawShadows() {
+            GLES20.glUniform1i(uPass, 1)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            for (colour in listOf(false, true)) {
+                GLES20.glColorMask(colour, colour, colour, colour)
+                GLES20.glDepthMask(!colour)
+                GLES20.glDepthFunc(if (colour) GLES20.GL_LEQUAL else GLES20.GL_LESS)
+                if (colour) GLES20.glEnable(GLES20.GL_BLEND)
+                if (uploadedIndexCount > 0) {
+                    GLES20.glUniform1i(uMode, 0)
+                    GLES30.glBindVertexArray(vaos[0])
+                    GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+                    GLES20.glPolygonOffset(1f, 1f)
+                    GLES20.glDrawElements(GLES20.GL_TRIANGLES, uploadedIndexCount, GLES20.GL_UNSIGNED_INT, 0)
+                    GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+                }
+                if (uploadedLineCount > 0) {
+                    GLES20.glUniform1i(uMode, 1)
+                    GLES30.glBindVertexArray(vaos[1])
+                    GLES20.glDrawArrays(GLES20.GL_LINES, 0, uploadedLineCount)
+                }
+            }
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glDepthMask(true)
+            GLES20.glDepthFunc(GLES20.GL_LESS)
+            GLES20.glUniform1i(uPass, 0)
+            GLES20.glUniform1i(uMode, 0)
         }
 
         /**
@@ -1252,6 +1402,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         /** #FF3B30 mixed in with 55 %: the colour of the selected element. */
         private val SEL = floatArrayOf(1f, 0.23f, 0.19f, 0.55f)
+
+        /** Among colours that stand for something the selected element is in one that no legend has. */
+        private val SEL_PAINTED = floatArrayOf(1f, 0f, 0.78f, 0.6f)
+
+        /** As many planes as the shader takes. */
+        private const val MAX_CUTS = 2
 
         private const val PICK_RADIUS = 6
 

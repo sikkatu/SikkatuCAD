@@ -243,7 +243,7 @@ impl<'a> Side<'a> {
         let bodies: HashMap<EntityId, &ifc::ProductMesh> = doc.meshes().run.iter().filter_map(|(id, r)| Some((*id, r.as_ref().as_ref().ok()?))).collect();
         let props = doc.props.get_or_init(|| Arc::new(resolved_properties(m).0));
         let quants = doc.quants.get_or_init(|| Arc::new(resolved_quantities(m).0));
-        let reader = Reader::new(m, schema)?;
+        let reader = Reader::new(m, schema, false)?;
         let mut items = Vec::new();
         let mut by_guid = HashMap::new();
         for (id, e) in m.iter() {

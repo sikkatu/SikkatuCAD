@@ -24,17 +24,25 @@ object Viewer3dLoader {
         val totalProducts: Int,
         /** The revision of the session that this is: an edit after it is not in here. */
         val rev: Long,
+        /** The storeys and kinds of the elements; null: the core did not tell them. */
+        val groups: LookGroups?,
+        /** The colours that were asked for; null: none were, or the model has nothing (more) to colour by. */
+        val paint: LookPaint?,
         /** Time for the Rust side and the conversion, ms. */
         val loadMs: Long,
     )
 
     class AgentView(val png: ByteArray, val width: Int, val height: Int, val ms: Long)
 
-    /** [filter]: what a `show` asked to highlight or isolate; it is part of the mesh, so every reload passes it again. */
-    fun load(session: Long, filter: ViewFilter = ViewFilter.NONE): Result<Loaded> = runCatching {
+    /**
+     * [filter]: what a `show` asked to highlight or isolate; it is part of the mesh, so every reload passes it again.
+     * [paint]: what the elements are coloured by ([Look.paint]).
+     */
+    fun load(session: Long, filter: ViewFilter = ViewFilter.NONE, paint: String? = null): Result<Loaded> = runCatching {
         val t0 = SystemClock.elapsedRealtime()
         // everything about one state of the model comes in one answer: asked for in pieces, an edit could come in between
-        val request = filter.applyTo(JSONObject().put("op", "mesh_buffers").put("bundle", true))
+        val request = filter.applyTo(JSONObject().put("op", "mesh_buffers").put("bundle", true).put("groups", true))
+        if (paint != null) request.put("paint", JSONObject(paint))
         val bundle = CadBridge.callBytes(session, request).getOrThrow()
         if (bundle.isEmpty()) {
             // the same request through `call`: the reason of the failure
@@ -53,19 +61,25 @@ object Viewer3dLoader {
         val verdict = health?.takeIf { !it.isNull("verdict") }?.optString("verdict")
         val failed = health?.optInt("failed", 0) ?: 0
         val total = failed + (health?.optInt("ok", 0) ?: 0)
-        Loaded(mesh, kind, verdict, failed, total, meta.optLong("rev"), SystemClock.elapsedRealtime() - t0)
+        val groups = LookGroups.parse(meta.optJSONObject("groups"), mesh.elements.mapTo(HashSet()) { it.id })
+        val colours = LookPaint.parse(meta.optJSONObject("paint"), ids)
+        Loaded(mesh, kind, verdict, failed, total, meta.optLong("rev"), groups, colours, SystemClock.elapsedRealtime() - t0)
     }
+
+    /** Other colours for the mesh that is on the screen; null: the model has changed since. */
+    fun paint(session: Long, by: String, mesh: MeshModel): Result<LookPaint?> =
+        CadBridge.call(session, JSONObject(by).put("op", "paint")).mapCatching { LookPaint.parse(it, mesh.ids) }
 
     /** Properties of the element with this GlobalId (IFC only). */
     fun properties(session: Long, guid: String): Result<JSONObject> =
         CadBridge.call(session, JSONObject().put("op", "get").put("guid", guid))
 
     /**
-     * What the agent would see: the CPU renderer of the Rust core, 1024 x 768, with the section and the selected element
-     * of the viewer. The camera is isometric (north-east) unless [camera] (the one on the screen) is given. The time is
+     * What the agent would see: the CPU renderer of the Rust core, 1024 x 768, with the [look] of the viewer (`section`,
+     * `filter`, `color_by` ... as `view` takes them) and its selected element. The camera is isometric (north-east) unless [camera] (the one on the screen) is given. The time is
      * what the owner reads on the tablet.
      */
-    fun agentView(session: Long, sectionWorldZ: Double?, selectedGuid: String?, camera: CameraView? = null): Result<AgentView> = runCatching {
+    fun agentView(session: Long, look: JSONObject, selectedGuid: String?, camera: CameraView? = null): Result<AgentView> = runCatching {
         val width = 1024
         val height = 768
         val req = JSONObject()
@@ -83,9 +97,7 @@ object Viewer3dLoader {
                         .put("fov", camera.fovDeg)
                 }
             )
-        if (sectionWorldZ != null) {
-            req.put("section", JSONObject().put("axis", "z").put("at", sectionWorldZ).put("keep", "below"))
-        }
+        for (key in look.keys()) req.put(key, look.get(key))
         if (selectedGuid != null) {
             req.put("highlight", JSONObject().put("guids", JSONArray().put(selectedGuid)))
         }

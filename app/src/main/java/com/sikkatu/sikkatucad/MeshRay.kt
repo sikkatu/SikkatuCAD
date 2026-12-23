@@ -22,10 +22,10 @@ object MeshRay {
     class Hit(val t: Double, val point: DoubleArray, val v0: Int, val v1: Int, val v2: Int, val translucent: Boolean)
 
     /**
-     * The first hit of the ray `[o + t d]` ([d] of unit length) with the model, or null. [clipZ]: the height of a section
-     * (centre-relative) above which nothing is drawn, so nothing can be hit there either.
+     * The first hit of the ray `[o + t d]` ([d] of unit length) with the model, or null. [cuts]: the planes (centre-relative)
+     * beyond which nothing is drawn, so nothing can be hit there either; [touches]: whether an element can be hit at all.
      */
-    fun cast(m: MeshModel, o: DoubleArray, d: DoubleArray, clipZ: Double = Double.POSITIVE_INFINITY): Hit? {
+    fun cast(m: MeshModel, o: DoubleArray, d: DoubleArray, cuts: List<CutPlane> = emptyList(), touches: (Int) -> Boolean = { true }): Hit? {
         var solid: Hit? = null
         var glass: Hit? = null
         var first = 0
@@ -33,17 +33,17 @@ object MeshRay {
             val n = e.triangleCount * 3
             val at = first
             first += n
-            if (n == 0 || e.lo[2] > clipZ) continue
+            if (n == 0 || !touches(e.id) || cuts.any { it.removes(e.lo, e.hi) }) continue
             val limit = if (e.transparent) glass?.t else solid?.t
             if (!boxHit(e.lo, e.hi, o, d, limit ?: Double.POSITIVE_INFINITY)) continue
-            val hit = triangles(m, at, n, o, d, clipZ, limit, e.transparent) ?: continue
+            val hit = triangles(m, at, n, o, d, cuts, limit, e.transparent) ?: continue
             if (e.transparent) glass = hit else solid = hit
         }
         return solid ?: glass
     }
 
     private fun triangles(
-        m: MeshModel, firstIndex: Int, count: Int, o: DoubleArray, d: DoubleArray, clipZ: Double, below: Double?, translucent: Boolean,
+        m: MeshModel, firstIndex: Int, count: Int, o: DoubleArray, d: DoubleArray, cuts: List<CutPlane>, below: Double?, translucent: Boolean,
     ): Hit? {
         val vb = m.vertexData
         val ib = m.indexData
@@ -79,10 +79,10 @@ object MeshRay {
             if (v < 0.0 || u + v > 1.0) continue
             val t = (e2x * qx + e2y * qy + e2z * qz) * inv
             if (t <= 1e-9 || t >= bestT) continue
-            val hz = o[2] + t * d[2]
-            if (hz > clipZ) continue
+            val hit = doubleArrayOf(o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2])
+            if (cuts.any { it.depth(hit[0], hit[1], hit[2]) < 0.0 }) continue
             bestT = t
-            best = Hit(t, doubleArrayOf(o[0] + t * d[0], o[1] + t * d[1], hz), a, b, c, translucent)
+            best = Hit(t, hit, a, b, c, translucent)
         }
         return best
     }
@@ -126,6 +126,15 @@ object MeshRay {
             }
         }
         return best ?: hit.point
+    }
+
+    /** The direction in which the hit surface looks, on the side that the ray [d] came from; of unit length. */
+    fun normal(m: MeshModel, hit: Hit, d: DoubleArray): DoubleArray {
+        fun at(v: Int) = DoubleArray(3) { m.vertexData.getFloat(v * MeshModel.STRIDE + it * 4).toDouble() }
+        val a = at(hit.v0)
+        val n = CutPlane.cross(at(hit.v1).let { p -> DoubleArray(3) { p[it] - a[it] } }, at(hit.v2).let { p -> DoubleArray(3) { p[it] - a[it] } })
+        val long = Math.sqrt(CutPlane.dot(n, n)) * if (CutPlane.dot(n, d) > 0) -1 else 1
+        return DoubleArray(3) { n[it] / long }
     }
 
     /** True when [snap] moved the point to a corner. */

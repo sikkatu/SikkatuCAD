@@ -75,6 +75,16 @@ class OrbitCamera {
         distance = sceneRadius / sin(Math.toRadians(fovDeg) * 0.5) * 1.08
     }
 
+    /** Looks at the box from where it stands, near enough to see it well; the start view stays that of [fitBox]. */
+    fun lookAt(lo: FloatArray, hi: FloatArray) {
+        targetX = 0.5 * (lo[0] + hi[0])
+        targetY = 0.5 * (lo[1] + hi[1])
+        targetZ = 0.5 * (lo[2] + hi[2])
+        val d = DoubleArray(3) { (hi[it] - lo[it]).toDouble() }
+        val radius = 0.5 * sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+        distance = max(radius * 2.4, 1.5) / sin(Math.toRadians(fovDeg) * 0.5)
+    }
+
     fun setAngles(azimuth: Double, elevation: Double) {
         azimuthDeg = ((azimuth % 360.0) + 360.0) % 360.0
         elevationDeg = elevation.coerceIn(-MAX_ELEVATION, MAX_ELEVATION)

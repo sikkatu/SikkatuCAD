@@ -58,6 +58,12 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * The person answers a sheet of plans (`variants.dxf` in an exchange folder) in the app: look for `variants.answer.json`
   beside it (`GET /files?folder=...`). `choice` is the variant to build, `variants[].score` 1 to 5, `notes` what to change
   and where; the format is in `API.md`, *Exchange folders*.
+* Which beam carries the most, which walls are thick: `view` with `"color_by":"property:Set.Name"`, `"measure:thickness"`
+  or `"values"` and `"values": {"<GlobalId>": 0.83, ...}`, and `"scale":{"title":"Utilization","limit":1}`. Numbers come
+  in steps, `legend` and `scale` of the reply tell them, elements without a number are a shadow. `color_options` lists
+  what a model can be coloured by. `show` with the same fields opens the model so on the person's screen.
+* `section` cuts across an axis or along any `normal`, up to three planes at once: `[{"axis":"y","at":4},
+  {"axis":"z","at":2.5}]` opens a corner of the house.
 * Pictures of drawings (`view`) show linetypes with their dashes and the lineweights, as the screen of the app does;
   text stands where the file puts it.
 * Saving: `save_as_dxf` / `save` to another name is a copy (`copy: true`): `unsaved` stays `true` while the source

@@ -95,6 +95,8 @@ pub fn dispatch(
         "view" => view::view(&CadView::of(doc), &v).map(|o| o.reply()),
         "view_set" => view::view_set(&CadView::of(doc), &v).map(|o| o.reply()),
         "mesh_buffers" => view::mesh_buffers(&CadView::of(doc), &v).map(|(meta, _)| meta),
+        "paint" => view::paint(&CadView::of(doc), &v),
+        "color_options" => CadView::of(doc).color_options(),
         // Phase 5: reading ops that work on both kinds of file.
         "info" | "summary" => Ok(drawing_info(doc)),
         "bbox" => view::bbox_op(&CadView::of(doc), &v),

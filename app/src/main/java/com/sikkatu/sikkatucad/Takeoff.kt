@@ -217,9 +217,10 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
 
     private fun text(of: JSONObject, key: String): String? = if (of.isNull(key)) null else of.optString(key).trim().ifEmpty { null }
 
-    private companion object {
-        fun objects(all: JSONArray?): List<JSONObject> = List(all?.length() ?: 0) { all!!.getJSONObject(it) }
+    companion object {
+        private fun objects(all: JSONArray?): List<JSONObject> = List(all?.length() ?: 0) { all!!.getJSONObject(it) }
 
+        /** The names of the kinds of elements. */
         val KINDS: Map<String, Int> = mapOf(
             "wall" to R.string.takeoff_k_wall,
             "slab" to R.string.takeoff_k_slab,

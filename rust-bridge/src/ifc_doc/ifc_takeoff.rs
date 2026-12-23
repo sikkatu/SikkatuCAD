@@ -27,7 +27,7 @@ use super::*;
 use crate::refusal::Refusal;
 
 /// The kinds of rows in the order of a table.
-const KINDS: &[&str] = &[
+pub(super) const KINDS: &[&str] = &[
     "wall", "slab", "roof", "covering", "window", "door", "column", "beam", "member", "plate", "pile", "footing", "stair", "railing", "pipe",
     "duct", "cable", "run", "fitting", "equipment", "furniture", "other", "space",
 ];
@@ -108,7 +108,6 @@ pub(super) struct Reader<'a> {
 }
 
 pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
-    let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
     let kinds: Option<HashSet<&str>> = match v.get("kinds") {
         None | Some(J::Null) => None,
         Some(J::Array(list)) => Some(list.iter().filter_map(|k| k.as_str()).collect()),
@@ -128,7 +127,7 @@ pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr>
         }
     };
     let wanted = |kind: &str| kinds.as_ref().is_none_or(|k| k.contains(kind));
-    let r = Reader { m, schema, units, walls: if wanted("wall") { wall_sizes(m, schema) } else { WallSizes::new() } };
+    let r = Reader::new(m, schema, wanted("wall"))?;
 
     let mut items: Vec<Item> = Vec::new();
     for class in ["IfcElement", "IfcSpace"] {
@@ -290,12 +289,33 @@ fn sort_key(of: &Map<String, J>) -> String {
 }
 
 impl<'a> Reader<'a> {
-    /// For the names of things alone: no wall is measured.
-    pub(super) fn new(m: &'a Model, schema: &'a Schema) -> Result<Reader<'a>, ApiErr> {
+    /// `walls`: walls are to be measured as well.
+    pub(super) fn new(m: &'a Model, schema: &'a Schema, walls: bool) -> Result<Reader<'a>, ApiErr> {
         let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
-        Ok(Reader { m, schema, units, walls: WallSizes::new() })
+        Ok(Reader { m, schema, units, walls: if walls { wall_sizes(m, schema) } else { WallSizes::new() } })
     }
 
+    /// The kind that an element on the screen belongs to: a part that the bill counts with another element is of its kind.
+    pub(super) fn shown_as(&self, id: EntityId) -> &'static str {
+        let mut at = Some(id);
+        for _ in 0..16 {
+            let Some(here) = at else { break };
+            if let Some(kind) = self.kind(here) {
+                return kind;
+            }
+            at = self.whole(here);
+        }
+        "other"
+    }
+
+    /// A size of an element as the bill has it.
+    pub(super) fn measured(&self, id: EntityId, what: &str) -> Option<f64> {
+        let item = self.item(id, self.kind(id)?, None);
+        item.sums.get(what).copied().or_else(|| item.of.get(what)?.as_f64()).filter(|x| *x > 0.0)
+    }
+}
+
+impl Reader<'_> {
     /// The kind of the row that an element goes to; `None` for what is part of another element or no thing at all.
     fn kind(&self, id: EntityId) -> Option<&'static str> {
         let is = |id: EntityId, class: &str| is_a(self.m, self.schema, id, class);

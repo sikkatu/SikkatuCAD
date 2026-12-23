@@ -50,6 +50,7 @@ pub(crate) mod ifc_take_over;
 pub(crate) mod ifc_spaces;
 pub(crate) mod ifc_report;
 pub(crate) mod ifc_takeoff;
+mod ifc_look;
 pub(crate) mod ifc_check_rooms;
 pub(crate) mod ifc_standard;
 pub(crate) mod ifc_check;
@@ -297,6 +298,8 @@ impl IfcDoc {
                 let id = self.resolve(&v)?;
                 ifc_report::op_quick_report(&self.model, self.schema, id)
             }
+            "paint" => view::paint(self, &v),
+            "color_options" => ViewSource::color_options(self),
             "takeoff" => ifc_takeoff::op_takeoff(&self.model, self.schema, &v),
             "summary" => Ok(self.op_summary()),
             _ => Err(err("bad_args", format!("unknown op: {op}"))),
@@ -1242,9 +1245,26 @@ impl ViewSource for IfcDoc {
             .collect())
     }
 
+    fn numbers(&self, of: &str, measure: bool) -> Result<view::Numbers, ApiErr> {
+        self.look_numbers(of, measure)
+    }
+
+    fn color_options(&self) -> Result<Value, ApiErr> {
+        Ok(self.look_options())
+    }
+
+    fn groups(&self) -> view::Groups {
+        self.look_groups().unwrap_or_default()
+    }
+
     fn property_texts(&self, path: &str) -> Result<Vec<Option<String>>, ApiErr> {
-        let path = ifc::selector::ValuePath::parse(path)
-            .map_err(|e| err("bad_args", format!("property path {path:?}: {e}")))?;
+        if path.starts_with("*.") {
+            return Ok(self.look_texts(path).unwrap_or_else(|| vec![None; self.render_scene().infos.len()]));
+        }
+        let path = match ifc::selector::ValuePath::parse(path) {
+            Ok(p) => p,
+            Err(e) => return self.look_texts(path).ok_or_else(|| err("bad_args", format!("property path {path:?}: {e}"))),
+        };
         let index = SelectorIndex::new(&self.model, self.schema);
         Ok(self
             .render_scene()

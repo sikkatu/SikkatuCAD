@@ -6,7 +6,8 @@
 //! `view` turns a JSON request (camera, filter, section, highlight, colouring)
 //! into a PNG plus an id buffer; `view_set` renders several views into one
 //! contact sheet; `mesh_buffers` hands the geometry itself to the OpenGL ES
-//! viewer. Everything works on a [`ViewSource`]: an IFC model or a drawing.
+//! viewer; `paint` hands it colours alone, so that a model on the screen changes
+//! them at once. Everything works on a [`ViewSource`]: an IFC model or a drawing.
 //!
 //! Binary replies are *bundles*: `[u32 len][json]` then, for every further
 //! part, `[u32 len][bytes]`; lengths are little-endian. `view`: json, png,
@@ -17,11 +18,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{json, Value};
 
 pub use crate::ifc_doc::ApiErr;
-use crate::raster::camera::{BBox, Camera, Projector, V3};
+use crate::raster::camera::{dot, normalize, BBox, Camera, Projector, V3};
 use crate::raster::clip::Section;
 use crate::raster::png::{contact_sheet, text_height, text_width, Canvas};
 use crate::raster::{render, Frame, RenderOpt, Style};
-use crate::render_scene::{RenderScene, SceneKind};
+use crate::render_scene::{Info, RenderScene, SceneKind};
+use crate::scale::{self, Asked, Scale, Spec};
 
 fn err(code: &str, msg: impl Into<String>) -> ApiErr {
     (code.to_string(), msg.into())
@@ -58,6 +60,74 @@ pub struct Health {
     pub empty: usize,
 }
 
+/// A number for every draw that has one.
+#[derive(Clone, Debug, Default)]
+pub struct Numbers {
+    pub values: Vec<Option<f64>>,
+    /// What one of them is: `m`, `m²`, `kN`; empty for a plain number.
+    pub unit: String,
+    /// Draws that have the property, but with a text or a list in it.
+    pub other: usize,
+    /// Numbers that the file has as texts: a mark is written so, too.
+    pub written: usize,
+}
+
+/// Names and the draws that belong to each: `of[i]` is the row of the draw `i`.
+#[derive(Clone, Debug, Default)]
+pub struct Rows {
+    pub list: Vec<Value>,
+    pub of: Vec<Option<usize>>,
+    at: HashMap<String, usize>,
+}
+
+impl Rows {
+    /// The next draw belongs to `key`, whose row is made when it is the first.
+    pub fn put(&mut self, key: &str, row: impl FnOnce() -> Value) {
+        let i = match self.at.get(key) {
+            Some(i) => *i,
+            None => {
+                self.list.push(row());
+                self.at.insert(key.to_string(), self.list.len() - 1);
+                self.list.len() - 1
+            }
+        };
+        let n = self.list[i]["count"].as_u64().unwrap_or(0);
+        self.list[i]["count"] = json!(n + 1);
+        self.of.push(Some(i));
+    }
+
+    /// The next draw belongs to no row.
+    pub fn skip(&mut self) {
+        self.of.push(None);
+    }
+
+    /// A row that is there although nothing may belong to it.
+    pub fn open(&mut self, key: &str, mut row: Value) {
+        row["count"] = json!(0);
+        self.at.insert(key.to_string(), self.list.len());
+        self.list.push(row);
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Groups {
+    /// What the kinds are: `kind` or `layer`.
+    pub by: &'static str,
+    pub storeys: Rows,
+    pub kinds: Rows,
+}
+
+impl Groups {
+    fn json(&self) -> Value {
+        json!({"by": self.by, "storeys": self.storeys.list, "kinds": self.kinds.list, "storey": self.storeys.of, "kind": self.kinds.of})
+    }
+}
+
+/// Rooms, voids and virtual elements: shown only when they are asked for.
+pub fn is_no_thing(class: &str) -> bool {
+    ["ifcspace", "ifcopeningelement", "ifcvirtualelement"].iter().any(|c| class.eq_ignore_ascii_case(c))
+}
+
 /// What `view` needs from a document. Implemented by `IfcDoc` and by the
 /// drawing wrapper in `api.rs`.
 pub trait ViewSource {
@@ -76,6 +146,24 @@ pub trait ViewSource {
     /// Text of a property path for every draw (`Pset_WallCommon.FireRating`),
     /// `None` where the element has no such value.
     fn property_texts(&self, path: &str) -> Result<Vec<Option<String>>, ApiErr>;
+    /// The numbers of a property, a quantity (`Set.Name`) or a measured size (`measure`) for every draw.
+    fn numbers(&self, of: &str, measure: bool) -> Result<Numbers, ApiErr> {
+        let _ = (of, measure);
+        Err(err("not_supported_for_format", "the elements of a drawing have no numbers to colour by"))
+    }
+    /// What the numbers of a model are (`color_options`).
+    fn color_options(&self) -> Result<Value, ApiErr> {
+        Err(err("not_supported_for_format", "the elements of a drawing have no properties to colour by"))
+    }
+    /// What a person switches on and off together: storeys and kinds of elements, or the layers of a drawing.
+    fn groups(&self) -> Groups {
+        let mut g = Groups { by: "layer", ..Groups::default() };
+        for info in &self.scene().infos {
+            let layer = info.layer.as_deref().unwrap_or("");
+            g.kinds.put(layer, || json!({"kind": layer}));
+        }
+        g
+    }
     /// What one coordinate unit of the scene is (`"m"` for IFC, the drawing's own unit for DXF/DWG), if known.
     fn unit_label(&self) -> Option<String> {
         None
@@ -190,13 +278,37 @@ pub fn hex(c: [u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }
 
-fn parse_section(v: Option<&Value>) -> Result<Option<Section>, ApiErr> {
-    let Some(v) = v.filter(|v| !v.is_null()) else { return Ok(None) };
-    let axis = match v.get("axis").and_then(|a| a.as_str()).map(str::to_ascii_lowercase).as_deref() {
-        Some("x") => 0,
-        Some("y") => 1,
-        Some("z") => 2,
-        _ => return Err(err("bad_args", "section.axis must be \"x\", \"y\" or \"z\"")),
+/// At most so many planes cut a view.
+const MOST_SECTIONS: usize = 3;
+
+/// `section`: one plane or a list of them. A plane is across an axis (`axis`) or turned any way (`normal`); `at` is its
+/// place along the axis or the normal.
+fn parse_sections(v: Option<&Value>) -> Result<Vec<Section>, ApiErr> {
+    match v {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(a)) if a.len() > MOST_SECTIONS => Err(err("bad_args", format!("section: at most {MOST_SECTIONS} planes"))),
+        Some(Value::Array(a)) => a.iter().map(parse_section).collect(),
+        Some(one) => Ok(vec![parse_section(one)?]),
+    }
+}
+
+fn parse_section(v: &Value) -> Result<Section, ApiErr> {
+    let axis = v.get("axis").filter(|a| !a.is_null());
+    let normal = match (axis.map(|a| a.as_str().map(str::to_ascii_lowercase)), v.get("normal").filter(|n| !n.is_null())) {
+        (Some(_), Some(_)) => return Err(err("bad_args", "section has an \"axis\" or a \"normal\", not both")),
+        (None, Some(n)) => {
+            let n = vec3(n, "section.normal")?;
+            if dot(n, n).sqrt() < 1e-9 {
+                return Err(err("bad_args", "section.normal must have a length"));
+            }
+            Err(normalize(n))
+        }
+        (axis, None) => match axis.flatten().as_deref() {
+            Some("x") => Ok(0),
+            Some("y") => Ok(1),
+            Some("z") => Ok(2),
+            _ => return Err(err("bad_args", "section.axis must be \"x\", \"y\" or \"z\"")),
+        },
     };
     let at = num(v.get("at").ok_or_else(|| err("bad_args", "section needs \"at\" (metres)"))?, "section.at")?;
     let keep_below = match v.get("keep").and_then(|k| k.as_str()) {
@@ -204,17 +316,25 @@ fn parse_section(v: Option<&Value>) -> Result<Option<Section>, ApiErr> {
         Some("above") => false,
         Some(o) => return Err(err("bad_args", format!("section.keep must be \"below\" or \"above\", not {o:?}"))),
     };
-    Ok(Some(Section { axis, at, keep_below }))
+    Ok(match normal {
+        Ok(axis) => Section::across(axis, at, keep_below),
+        Err(n) if keep_below => Section { normal: n, at },
+        Err(n) => Section { normal: n.map(|c| -c), at: -at },
+    })
 }
 
-fn section_json(s: &Option<Section>) -> Value {
-    match s {
-        None => Value::Null,
-        Some(s) => {
-            let axis = ["x", "y", "z"][s.axis];
-            let keep = if s.keep_below { "below" } else { "above" };
-            json!({"axis": axis, "at": s.at, "keep": keep})
+fn section_json(list: &[Section]) -> Value {
+    let one = |s: &Section| match s.as_axis() {
+        Some((axis, at, below)) => {
+            let (axis, keep) = (["x", "y", "z"][axis], if below { "below" } else { "above" });
+            json!({"axis": axis, "at": at, "keep": keep})
         }
+        None => json!({"normal": s.normal, "at": s.at, "keep": "below"}),
+    };
+    match list {
+        [] => Value::Null,
+        [s] => one(s),
+        more => more.iter().map(one).collect(),
     }
 }
 
@@ -226,6 +346,8 @@ const PALETTE: [[u8; 3]; 12] = [
     [0x9C, 0x75, 0x5F], [0x1F, 0x9E, 0x89], [0x7B, 0x6F, 0xD6], [0xA0, 0xA8, 0xB0],
 ];
 const GREY: [u8; 3] = [0xC9, 0xCE, 0xD6];
+/// Elements that are only a shadow (`Style::pale`).
+const VEIL: [u8; 3] = [0x7C, 0x88, 0x9B];
 
 fn hash_colour(s: &str) -> [u8; 3] {
     let mut h: u32 = 0x811C_9DC5;
@@ -291,6 +413,11 @@ fn short_class(class: &str) -> &str {
 struct Plan {
     styles: Vec<Style>,
     legend: Vec<Value>,
+    /// The row of the legend that each draw belongs to.
+    rows: Vec<Option<usize>>,
+    /// The numbers that the draws are coloured by, and what the legend says of them all (`scale` of a reply).
+    numbers: Vec<Option<f64>>,
+    scale: Option<Value>,
     filtered_out: usize,
     unknown_guids: Vec<String>,
     highlighted: Vec<usize>,
@@ -332,6 +459,164 @@ fn guid_list(v: Option<&Value>, what: &str) -> Result<Vec<String>, ApiErr> {
     }
 }
 
+/// The row of the values that have no colour of their own.
+const OTHER: &str = "(other values)";
+
+/// The colours of the draws while they are chosen.
+struct Colours<'a> {
+    infos: &'a [Info],
+    styles: Vec<Style>,
+    legend: Vec<Value>,
+    rows: Vec<Option<usize>>,
+    numbers: Vec<Option<f64>>,
+    scale: Option<Value>,
+}
+
+impl Colours<'_> {
+    /// Whether the colours stand for a storey, a property or a number: then a draw without one is not what is looked at.
+    fn of_values(&self) -> bool {
+        self.styles.iter().any(|s| s.meant)
+    }
+
+    fn mean(&mut self, i: usize, rgb: [u8; 3]) {
+        self.styles[i].rgb = rgb;
+        self.styles[i].cap = Some(rgb);
+        self.styles[i].meant = true;
+    }
+
+    fn none(&mut self, visible: &[bool], label: &str) {
+        let rest = (0..self.styles.len()).filter(|i| visible[*i] && !self.styles[*i].meant).count();
+        if rest > 0 {
+            self.legend.push(json!({"color": hex(GREY), "label": label, "count": rest, "none": true}));
+        }
+    }
+
+    /// Rows with a name and a colour each; the ones that nothing visible belongs to are not in the legend.
+    fn by_rows(&mut self, list: &[(String, [u8; 3])], of: &[Option<usize>], visible: &[bool], none: &str) {
+        let mut count = vec![0usize; list.len()];
+        for (i, row) in of.iter().enumerate() {
+            if let Some(r) = row {
+                self.mean(i, list[*r].1);
+                count[*r] += visible[i] as usize;
+            }
+        }
+        let mut place = vec![None; list.len()];
+        for (r, (label, rgb)) in list.iter().enumerate().filter(|(r, _)| count[*r] > 0) {
+            place[r] = Some(self.legend.len());
+            self.legend.push(json!({"color": hex(*rgb), "label": label, "count": count[r]}));
+            if *label == OTHER {
+                self.legend[place[r].unwrap_or(0)]["other"] = json!(true);
+            }
+        }
+        for (i, row) in of.iter().enumerate() {
+            self.rows[i] = row.and_then(|r| place[r]);
+        }
+        self.none(visible, none);
+    }
+
+    /// Texts: the eleven most frequent ones have a colour each, the others one together.
+    fn by_texts(&mut self, texts: &[Option<String>], visible: &[bool]) {
+        let mut freq: HashMap<&str, usize> = HashMap::new();
+        for t in texts.iter().enumerate().filter(|(i, _)| visible[*i]).filter_map(|(_, t)| t.as_deref()) {
+            *freq.entry(t).or_insert(0) += 1;
+        }
+        let mut ranked: Vec<(&str, usize)> = freq.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        let mut list: Vec<(String, [u8; 3])> = ranked.iter().take(11).enumerate().map(|(k, (v, _))| (v.to_string(), PALETTE[k])).collect();
+        let at: HashMap<&str, usize> = ranked.iter().take(11).enumerate().map(|(k, (v, _))| (*v, k)).collect();
+        let other = list.len();
+        list.push((OTHER.to_string(), PALETTE[11]));
+        let of: Vec<Option<usize>> = texts.iter().map(|t| t.as_deref().map(|t| at.get(t).copied().unwrap_or(other))).collect();
+        self.by_rows(&list, &of, visible, "(no value)");
+    }
+
+    fn by_numbers(&mut self, numbers: Numbers, asked: Asked, name: &str, use_of_strength: bool, visible: &[bool]) -> Result<(), ApiErr> {
+        let Numbers { values, unit, .. } = numbers;
+        let shown: Vec<(usize, f64)> = values.iter().enumerate().filter(|(i, _)| visible[*i]).filter_map(|(i, v)| v.map(|v| (i, v))).collect();
+        let own: Vec<f64> = shown.iter().map(|(_, v)| *v).collect();
+        let mut spec = if let Asked::On(spec) = asked { spec } else { Spec::default() };
+        if use_of_strength && spec.limit.is_none() && !spec.no_limit && !own.is_empty() {
+            spec.limit = Some(scale::limit_of_use(&own));
+        }
+        let title = spec.title.clone().unwrap_or_else(|| name.to_string());
+        let unit = spec.unit.clone().unwrap_or(unit);
+        let steps = Scale::of(&own, &spec);
+        if let Some(s) = &steps {
+            let mut count = vec![0usize; s.steps.len()];
+            for (i, v) in values.iter().enumerate() {
+                let Some(v) = v else { continue };
+                let k = s.step_of(*v);
+                self.mean(i, s.steps[k].rgb);
+                self.rows[i] = Some(k);
+                count[k] += visible[i] as usize;
+            }
+            self.legend = s.steps.iter().zip(&count).map(|(s, n)| s.json(*n)).collect();
+        }
+        self.none(visible, "(no value)");
+        let end = |better: fn(f64, f64) -> bool| shown.iter().copied().reduce(|a, b| if better(b.1, a.1) { b } else { a });
+        let (low, high) = (end(|a, b| a < b), end(|a, b| a > b));
+        let sum = own.iter().fold(0.0, |a, x| a + x);
+        self.scale = Some(json!({
+            "title": title,
+            "unit": unit,
+            "count": own.len(),
+            "min": low.map(|x| x.1),
+            "max": high.map(|x| x.1),
+            "sum": sum,
+            "mean": (!own.is_empty()).then(|| sum / own.len() as f64),
+            "limit": spec.limit,
+            "over": spec.limit.map(|l| own.iter().filter(|x| **x > l * (1.0 + 1e-9)).count()),
+            "breaks": steps.as_ref().filter(|s| !s.exact).map(|s| s.steps.iter().filter_map(|s| s.to).collect::<Vec<f64>>()),
+            "smallest": low.map(|x| &self.infos[x.0].guid),
+            "largest": high.map(|x| &self.infos[x.0].guid),
+        }));
+        self.numbers = values;
+        Ok(())
+    }
+}
+
+/// `values` of a request: what the elements are to be coloured by, given with it.
+enum Given {
+    Numbers(Numbers),
+    Texts(Vec<Option<String>>),
+}
+
+/// At most so many `values` in one request.
+pub const MOST_VALUES: usize = 200_000;
+
+fn given_values(req: &Value, scene: &RenderScene, unknown: &mut Vec<String>) -> Result<Given, ApiErr> {
+    let o = req
+        .get("values")
+        .and_then(|v| v.as_object())
+        .filter(|o| !o.is_empty() && o.len() <= MOST_VALUES)
+        .ok_or_else(|| err("bad_args", "color_by \"values\" needs \"values\": {GlobalId: number or text, ...}"))?;
+    let n = scene.draws.len();
+    let mut find = |g: &String| {
+        let i = scene.find_guid(g);
+        if i.is_none() {
+            unknown.push(g.clone());
+        }
+        i
+    };
+    if o.values().all(|v| v.as_f64().is_some_and(f64::is_finite)) {
+        let mut values = vec![None; n];
+        for (g, v) in o {
+            if let Some(i) = find(g) {
+                values[i] = v.as_f64();
+            }
+        }
+        return Ok(Given::Numbers(Numbers { values, ..Numbers::default() }));
+    }
+    let mut texts = vec![None; n];
+    for (g, v) in o {
+        let t = v.as_str().ok_or_else(|| err("bad_args", format!("values: {g} has to be a number, or all of them texts")))?;
+        if let Some(i) = find(g) {
+            texts[i] = Some(t.to_string());
+        }
+    }
+    Ok(Given::Texts(texts))
+}
+
 fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<Plan, ApiErr> {
     let n = scene.draws.len();
     let mut visible = vec![true; n];
@@ -356,10 +641,7 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
     } else if selector.is_none() && scene.kind == SceneKind::Ifc {
         // Rooms, voids and virtual elements are not what people mean by "the building".
         for (i, info) in scene.infos.iter().enumerate() {
-            let c = info.class.to_ascii_lowercase();
-            if c == "ifcspace" || c == "ifcopeningelement" || c == "ifcvirtualelement" {
-                visible[i] = false;
-            }
+            visible[i] = !is_no_thing(&info.class);
         }
     }
     if let Some(sel) = selector {
@@ -387,6 +669,13 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
             None => unknown.push(g),
         }
     }
+    let mut pale = vec![false; n];
+    for g in guid_list(f("pale_guids"), "filter.pale_guids")? {
+        match scene.find_guid(&g) {
+            Some(i) => pale[i] = true,
+            None => unknown.push(g),
+        }
+    }
     let isolate = guid_list(f("isolate_guids"), "filter.isolate_guids")?;
     let isolated = !isolate.is_empty();
     if isolated {
@@ -402,40 +691,50 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
 
     // colours
     let color_by = req.get("color_by").and_then(|c| c.as_str()).unwrap_or("class");
-    let mut styles: Vec<Style> = (0..n).map(|_| Style::solid(GREY)).collect();
-    let mut legend: Vec<Value> = Vec::new();
+    let asked = Asked::parse(req.get("scale"))?;
+    let mut c = Colours {
+        infos: &scene.infos,
+        styles: (0..n).map(|_| Style::solid(GREY)).collect(),
+        legend: Vec::new(),
+        rows: vec![None; n],
+        numbers: Vec::new(),
+        scale: None,
+    };
     let class_of = |i: usize| class_style(&scene.infos[i].class);
     match color_by {
         "none" => {}
         "model" => {
             for i in 0..n {
                 match scene.draws[i].file_rgba {
-                    Some(c) => {
+                    Some(rgba) => {
                         let b = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
-                        styles[i].rgb = [b(c[0]), b(c[1]), b(c[2])];
-                        styles[i].alpha = c[3].clamp(0.0, 1.0);
+                        c.styles[i].rgb = [b(rgba[0]), b(rgba[1]), b(rgba[2])];
+                        c.styles[i].alpha = rgba[3].clamp(0.0, 1.0);
                     }
                     None => {
                         let (rgb, a) = class_of(i);
-                        styles[i].rgb = rgb;
-                        styles[i].alpha = a;
+                        c.styles[i].rgb = rgb;
+                        c.styles[i].alpha = a;
                     }
                 }
             }
         }
         "class" => {
-            let mut seen: BTreeMap<String, ([u8; 3], usize)> = BTreeMap::new();
+            let mut seen: BTreeMap<&str, ([u8; 3], usize)> = BTreeMap::new();
             for i in 0..n {
                 let (rgb, a) = class_of(i);
-                styles[i].rgb = rgb;
-                styles[i].alpha = a;
-                styles[i].cap = class_cap(&scene.infos[i].class, rgb);
+                c.styles[i].rgb = rgb;
+                c.styles[i].alpha = a;
+                c.styles[i].cap = class_cap(&scene.infos[i].class, rgb);
                 if visible[i] {
-                    seen.entry(scene.infos[i].class.clone()).or_insert((rgb, 0)).1 += 1;
+                    seen.entry(&scene.infos[i].class).or_insert((rgb, 0)).1 += 1;
                 }
             }
+            for i in 0..n {
+                c.rows[i] = seen.keys().position(|k| *k == scene.infos[i].class);
+            }
             for (class, (rgb, count)) in seen {
-                legend.push(json!({"color": hex(rgb), "label": class, "count": count}));
+                c.legend.push(json!({"color": hex(rgb), "label": class, "count": count}));
             }
         }
         "storey" => {
@@ -447,86 +746,71 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
                     }
                 }
             }
-            let colour_of_storey = |s: &str| order.iter().position(|o| o == s).map(|k| PALETTE[k % 11]);
-            let mut count: HashMap<String, usize> = HashMap::new();
-            let mut none = 0usize;
-            for i in 0..n {
-                match scene.infos[i].storey.as_deref().and_then(|s| colour_of_storey(s).map(|c| (s, c))) {
-                    Some((s, c)) => {
-                        styles[i].rgb = c;
-                        if visible[i] {
-                            *count.entry(s.to_string()).or_insert(0) += 1;
-                        }
-                    }
-                    None => {
-                        if visible[i] {
-                            none += 1;
-                        }
-                    }
-                }
-            }
-            for s in &order {
-                if let Some(k) = count.get(s) {
-                    legend.push(json!({"color": hex(colour_of_storey(s).unwrap_or(GREY)), "label": s, "count": k}));
-                }
-            }
-            if none > 0 {
-                legend.push(json!({"color": hex(GREY), "label": "(no storey)", "count": none}));
-            }
+            let of: Vec<Option<usize>> =
+                scene.infos.iter().map(|i| i.storey.as_ref().and_then(|s| order.iter().position(|o| o == s))).collect();
+            let list: Vec<(String, [u8; 3])> = order.into_iter().enumerate().map(|(k, s)| (s, PALETTE[k % 11])).collect();
+            c.by_rows(&list, &of, &visible, "(no storey)");
+        }
+        "values" => match given_values(req, scene, &mut unknown)? {
+            Given::Numbers(numbers) => c.by_numbers(numbers, asked, "", false, &visible)?,
+            Given::Texts(texts) => c.by_texts(&texts, &visible),
+        },
+        p if p.starts_with("measure:") => {
+            let of = &p["measure:".len()..];
+            c.by_numbers(src.numbers(of, true)?, asked, of, false, &visible)?;
         }
         p if p.starts_with("property:") => {
             let path = &p["property:".len()..];
             if path.is_empty() {
                 return Err(err("bad_args", "color_by \"property:\" needs a path, e.g. property:Pset_WallCommon.FireRating"));
             }
-            let texts = src.property_texts(path)?;
-            let mut freq: HashMap<&str, usize> = HashMap::new();
-            for (i, t) in texts.iter().enumerate() {
-                if visible[i] {
-                    if let Some(t) = t {
-                        *freq.entry(t.as_str()).or_insert(0) += 1;
-                    }
+            // Numbers get a scale when the request asks for one, when there are more of them than colours in a palette,
+            // and when they say how much of its strength an element uses.
+            let name = path.rsplit('.').next().unwrap_or(path).trim_matches('"');
+            let use_of_strength = scale::is_use_of_strength(name);
+            let numbers = if asked == Asked::Off || scene.kind != SceneKind::Ifc { Numbers::default() } else { src.numbers(path, false)? };
+            let mut own: Vec<f64> = numbers.values.iter().flatten().copied().collect();
+            own.sort_by(f64::total_cmp);
+            own.dedup();
+            let by_itself = numbers.other == 0 && !own.is_empty() && (use_of_strength || (own.len() > 11 && numbers.written == 0));
+            if by_itself || matches!(asked, Asked::On(_)) {
+                if own.is_empty() && numbers.other > 0 {
+                    return Err(err("bad_args", format!("{path} has no numbers: a scale needs them")));
                 }
-            }
-            let mut ranked: Vec<(&str, usize)> = freq.into_iter().collect();
-            ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-            let colour_of_value: HashMap<&str, [u8; 3]> =
-                ranked.iter().take(11).enumerate().map(|(k, (v, _))| (*v, PALETTE[k])).collect();
-            let (mut none, mut other) = (0usize, 0usize);
-            for (i, t) in texts.iter().enumerate() {
-                match t.as_deref() {
-                    None => {
-                        if visible[i] {
-                            none += 1;
-                        }
-                    }
-                    Some(v) => match colour_of_value.get(v) {
-                        Some(c) => styles[i].rgb = *c,
-                        None => {
-                            styles[i].rgb = PALETTE[11];
-                            if visible[i] {
-                                other += 1;
-                            }
-                        }
-                    },
-                }
-            }
-            for (v, c) in ranked.iter().take(11) {
-                legend.push(json!({"color": hex(colour_of_value[v]), "label": v, "count": c}));
-            }
-            if other > 0 {
-                legend.push(json!({"color": hex(PALETTE[11]), "label": "(other values)", "count": other}));
-            }
-            if none > 0 {
-                legend.push(json!({"color": hex(GREY), "label": "(no value)", "count": none}));
+                c.by_numbers(numbers, asked, name, use_of_strength, &visible)?;
+            } else {
+                c.by_texts(&src.property_texts(path)?, &visible);
             }
         }
         other => {
             return Err(err(
                 "bad_args",
-                format!("color_by must be class, storey, model, none or property:<Pset.Name>, not {other:?}"),
+                format!("color_by must be class, storey, model, none, property:<Pset.Name>, measure:<size> or values, not {other:?}"),
             ))
         }
+    }
+    // What the picture is not about: beside a scale the elements without a number are only a shadow, so that a beam in a
+    // wall is seen.
+    let without = match req.get("no_value") {
+        None | Some(Value::Null) if c.scale.is_some() => "pale",
+        None | Some(Value::Null) => "grey",
+        Some(v) => v.as_str().filter(|v| ["grey", "pale", "hide"].contains(v)).ok_or_else(|| err("bad_args", "no_value must be grey, pale or hide"))?,
+    };
+    if c.of_values() {
+        for i in 0..n {
+            if c.styles[i].meant {
+                continue;
+            }
+            match without {
+                "pale" => pale[i] = true,
+                "hide" => visible[i] = false,
+                _ => {}
+            }
+        }
+    }
+    let Colours { mut styles, legend, rows, numbers, scale, .. } = c;
+    for (i, s) in styles.iter_mut().enumerate() {
+        s.pale = pale[i];
     }
 
     // highlight (always shown, even when the filter would hide it)
@@ -568,6 +852,7 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
         styles[*i].rgb = *c;
         styles[*i].cap = Some(*c);
         styles[*i].alpha = 1.0;
+        styles[*i].pale = false;
         visible[*i] = true;
     }
 
@@ -589,7 +874,7 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
     let fit = FitInfo { mode: "all", full: bbox, hidden: 0 };
     // С24: the lines of a drawing are as thick as on the screen unless the request says `lineweights: false`
     let lineweights = req.get("lineweights").and_then(|v| v.as_bool()).unwrap_or(true);
-    Ok(Plan { styles, legend, filtered_out, unknown_guids: unknown, highlighted, bbox, storey_elevation, isolated, fit, lineweights })
+    Ok(Plan { styles, legend, rows, numbers, scale, filtered_out, unknown_guids: unknown, highlighted, bbox, storey_elevation, isolated, fit, lineweights })
 }
 
 /// Choose the frame of a picture: the box of the bulk of the shown draws when
@@ -633,8 +918,8 @@ fn named_camera(name: &str, bb: &BBox, aspect: f64) -> Option<Camera> {
 }
 
 /// The preset that looks at the cut face of a section from its open side.
-fn section_view_name(s: &Section) -> &'static str {
-    match (s.axis, s.keep_below) {
+fn section_view_name(axis: usize, keep_below: bool) -> &'static str {
+    match (axis, keep_below) {
         (2, true) => "top",
         (2, false) => "bottom",
         (0, true) => "right",
@@ -663,12 +948,12 @@ fn resolve_camera(
     scene: &RenderScene,
     plan: &Plan,
     aspect: f64,
-    section: &Option<Section>,
+    sections: &[Section],
 ) -> Result<(Camera, String), ApiErr> {
     let bb = if plan.bbox.is_empty() { unit_box() } else { plan.bbox };
     let default_name = || -> &'static str {
-        if let Some(s) = section {
-            return section_view_name(s);
+        if let [(axis, _, below)] = sections.iter().filter_map(Section::as_axis).collect::<Vec<_>>()[..] {
+            return section_view_name(axis, below);
         }
         let ext = [bb.hi[0] - bb.lo[0], bb.hi[1] - bb.lo[1], bb.hi[2] - bb.lo[2]];
         if scene.kind == SceneKind::Cad && ext[2] < 0.01 * ext[0].max(ext[1]) {
@@ -730,6 +1015,14 @@ fn resolve_camera(
         let ortho = get("ortho").and_then(|o| o.as_bool()).unwrap_or(false);
         let fov = get("fov").map(|a| num(a, "camera.fov")).transpose()?.unwrap_or(50.0);
         (Camera::orbit(&bb, az, el, ortho, fov), "orbit".to_string())
+    } else if sections.len() > 1 || sections.iter().any(|s| s.as_axis().is_none()) {
+        // the cut faces look to where the model was cut away: that is where the eye stands, a little above them
+        let mut to_eye = sections.iter().fold([0.0; 3], |a, s| [a[0] + s.normal[0], a[1] + s.normal[1], a[2] + s.normal[2]]);
+        if dot(to_eye, to_eye) < 1e-6 {
+            to_eye = [0.0, -1.0, 0.5];
+        }
+        let up = if to_eye[0].hypot(to_eye[1]) < 1e-6 { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] };
+        (Camera::ortho_fit(&bb, to_eye, up, aspect), "section".to_string())
     } else {
         let name = default_name();
         (named_camera(name, &bb, aspect).expect("default preset exists"), name.to_string())
@@ -776,7 +1069,7 @@ fn element_label(scene: &RenderScene, i: usize) -> String {
 
 /// Highlighted elements hidden behind others show through as a tint, so that
 /// "highlight this wall" is never answered by a picture without it.
-fn xray_overlay(canvas: &mut Canvas, main_ids: &[u32], scene: &RenderScene, plan: &Plan, cam: &Camera, section: &Option<Section>) {
+fn xray_overlay(canvas: &mut Canvas, main_ids: &[u32], scene: &RenderScene, plan: &Plan, cam: &Camera, sections: &[Section]) {
     if plan.highlighted.is_empty() {
         return;
     }
@@ -786,7 +1079,7 @@ fn xray_overlay(canvas: &mut Canvas, main_ids: &[u32], scene: &RenderScene, plan
         s.visible = hl.contains(&i);
     }
     let mut opt = RenderOpt::new(canvas.w, canvas.h);
-    opt.section = *section;
+    opt.sections = sections.to_vec();
     opt.outlines = false;
     let only = render(scene, &styles, cam, &opt);
     for (p, id) in only.ids.iter().enumerate() {
@@ -794,6 +1087,64 @@ fn xray_overlay(canvas: &mut Canvas, main_ids: &[u32], scene: &RenderScene, plan
             let c = styles[*id as usize - 1].rgb;
             canvas.blend((p % canvas.w) as i64, (p / canvas.w) as i64, c, 0.6);
         }
+    }
+}
+
+/// How much of the nearest pale surface is seen.
+const PALE: f32 = 0.28;
+
+/// The pale elements as one thin veil: the nearest of their surfaces, over what is behind it.
+fn pale_overlay(frame: &mut Frame, scene: &RenderScene, plan: &Plan, cam: &Camera, sections: &[Section]) {
+    if !plan.styles.iter().any(|s| s.pale && s.visible) {
+        return;
+    }
+    let mut styles = plan.styles.clone();
+    for s in styles.iter_mut() {
+        s.visible &= s.pale;
+        s.pale = false;
+        s.alpha = 1.0;
+        s.rgb = VEIL;
+        s.cap = Some(VEIL);
+        s.meant = false;
+    }
+    let mut opt = RenderOpt::new(frame.canvas.w, frame.canvas.h);
+    opt.sections = sections.to_vec();
+    let veil = render(scene, &styles, cam, &opt);
+    for (p, id) in veil.ids.iter().enumerate() {
+        if *id != 0 && veil.depth[p] > frame.depth[p] {
+            let c = [0, 1, 2].map(|k| veil.canvas.rgb[p * 3 + k]);
+            frame.canvas.blend((p % frame.canvas.w) as i64, (p / frame.canvas.w) as i64, c, PALE);
+        }
+    }
+}
+
+/// The legend of a scale in the corner of the picture: without it the colours of numbers say nothing.
+fn draw_scale_legend(canvas: &mut Canvas, plan: &Plan) {
+    let Some(sc) = plan.scale.as_ref().filter(|_| canvas.w >= 400 && canvas.h >= 300) else { return };
+    let unit = ascii(&sc["unit"].as_str().unwrap_or("").replace('²', "2").replace('³', "3"));
+    let head = ascii(sc["title"].as_str().unwrap_or(""));
+    let head = if unit.is_empty() { head } else { format!("{head}, {unit}") };
+    let k = if canvas.w >= 900 { 2 } else { 1 };
+    let (line, pad) = (text_height(k) as i64 + 5 * k as i64, 5 * k as i64);
+    let rows: Vec<(String, [u8; 3])> = plan
+        .legend
+        .iter()
+        .filter(|l| l["count"].as_u64().unwrap_or(0) > 0)
+        .map(|l| (ascii(&format!("{}: {}", l["label"].as_str().unwrap_or(""), l["count"])), l["color"].as_str().and_then(parse_colour).unwrap_or(GREY)))
+        .collect();
+    let wide = rows.iter().map(|r| &r.0).chain([&head]).map(|t| text_width(t, k) as i64).max().unwrap_or(0) + line + pad;
+    let tall = line * (rows.len() as i64 + !head.is_empty() as i64) + 2 * pad - 5 * k as i64;
+    let (x, mut y) = (pad, canvas.h as i64 - tall - pad);
+    canvas.fill_rect(x, y, wide + 2 * pad, tall, [0xFF, 0xFF, 0xFF], 0.88);
+    y += pad;
+    if !head.is_empty() {
+        canvas.draw_text(x + pad, y, &head, k, [0x1B, 0x1F, 0x27], None);
+        y += line;
+    }
+    for (text, rgb) in rows {
+        canvas.fill_rect(x + pad, y - k as i64, line - 3 * k as i64, line - 3 * k as i64, rgb, 1.0);
+        canvas.draw_text(x + pad + line, y, &text, k, [0x1B, 0x1F, 0x27], None);
+        y += line;
     }
 }
 
@@ -870,11 +1221,13 @@ fn banner_for(health: &Option<Health>, scene: &RenderScene, shown: usize) -> Opt
     None
 }
 
-fn render_one(scene: &RenderScene, plan: &Plan, cam: &Camera, section: &Option<Section>, w: usize, h: usize) -> Frame {
+fn render_one(scene: &RenderScene, plan: &Plan, cam: &Camera, sections: &[Section], w: usize, h: usize) -> Frame {
     let mut opt = RenderOpt::new(w, h);
-    opt.section = *section;
+    opt.sections = sections.to_vec();
     opt.lineweights = plan.lineweights;
-    render(scene, &plan.styles, cam, &opt)
+    let mut frame = render(scene, &plan.styles, cam, &opt);
+    pale_overlay(&mut frame, scene, plan, cam, sections);
+    frame
 }
 
 fn health_json(h: &Option<Health>) -> Value {
@@ -906,6 +1259,9 @@ pub fn bbox_json(b: &BBox) -> Value {
 fn common_json(scene: &RenderScene, plan: &Plan, health: &Option<Health>, op: &OpeningsInfo) -> serde_json::Map<String, Value> {
     let mut m = serde_json::Map::new();
     m.insert("legend".into(), Value::Array(plan.legend.clone()));
+    if let Some(s) = &plan.scale {
+        m.insert("scale".into(), s.clone());
+    }
     m.insert("filtered_out".into(), json!(plan.filtered_out));
     if !plan.unknown_guids.is_empty() {
         m.insert("unknown_guids".into(), json!(plan.unknown_guids));
@@ -941,7 +1297,7 @@ fn common_json(scene: &RenderScene, plan: &Plan, health: &Option<Health>, op: &O
 pub fn view(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
     let (scene, openings) = src.scene_for(want_cut(req)?);
     let (w, h) = size_of(req.get("size"), (1024, 768), 16, 4096)?;
-    let section = parse_section(req.get("section"))?;
+    let sections = parse_sections(req.get("section"))?;
     let mut plan = make_plan(src, scene, req)?;
     apply_fit(scene, &mut plan, req)?;
     let mut want_png = true;
@@ -959,14 +1315,17 @@ pub fn view(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
         }
     }
     let labels = req.get("labels").and_then(|l| l.as_bool()).unwrap_or(false);
-    let (cam, label) = resolve_camera(req.get("camera"), scene, &plan, w as f64 / h as f64, &section)?;
-    let mut frame = render_one(scene, &plan, &cam, &section, w, h);
+    let (cam, label) = resolve_camera(req.get("camera"), scene, &plan, w as f64 / h as f64, &sections)?;
+    let mut frame = render_one(scene, &plan, &cam, &sections, w, h);
     let counts = pixel_counts(&frame.ids, scene.draws.len());
     if req.get("xray").and_then(|x| x.as_bool()) != Some(false) {
-        xray_overlay(&mut frame.canvas, &frame.ids, scene, &plan, &cam, &section);
+        xray_overlay(&mut frame.canvas, &frame.ids, scene, &plan, &cam, &sections);
     }
     if labels {
         draw_labels(&mut frame.canvas, scene, &plan, &counts, &cam);
+    }
+    if req.get("legend").and_then(|l| l.as_bool()) != Some(false) {
+        draw_scale_legend(&mut frame.canvas, &plan);
     }
     let health = src.health();
     let shown = plan.styles.iter().filter(|s| s.visible).count();
@@ -992,7 +1351,7 @@ pub fn view(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
     j.insert("width".into(), json!(w));
     j.insert("height".into(), json!(h));
     j.insert("camera".into(), camera_json(&cam, &label));
-    j.insert("section".into(), section_json(&section));
+    j.insert("section".into(), section_json(&sections));
     j.insert("ids".into(), json!(scene.id_table()));
     j.insert("visible_count".into(), json!(frame.visible));
     j.insert("culled_count".into(), json!(frame.submitted.saturating_sub(frame.visible)));
@@ -1049,11 +1408,11 @@ pub fn view_set(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
     let shown = plan.styles.iter().filter(|s| s.visible).count();
 
     // (label, camera, section)
-    let mut jobs: Vec<(String, Camera, Option<Section>)> = Vec::new();
+    let mut jobs: Vec<(String, Camera, Vec<Section>)> = Vec::new();
     match set {
         "overview" => {
             for name in ["iso_ne", "iso_nw", "iso_se", "iso_sw", "top", "front", "back", "left", "right"] {
-                jobs.push((name.to_string(), Camera::preset(name, &bb, aspect).expect("preset"), None));
+                jobs.push((name.to_string(), Camera::preset(name, &bb, aspect).expect("preset"), Vec::new()));
             }
         }
         "plans" => {
@@ -1069,11 +1428,11 @@ pub fn view_set(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
             }
             levels.truncate(24);
             for (name, elev) in levels {
-                let sec = Section { axis: 2, at: elev + above, keep_below: true };
+                let sec = Section::across(2, elev + above, true);
                 jobs.push((
                     format!("{} @{}m", ascii(&name), trim_num(above)),
                     Camera::preset("top", &bb, aspect).expect("preset"),
-                    Some(sec),
+                    vec![sec],
                 ));
             }
         }
@@ -1093,7 +1452,7 @@ pub fn view_set(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
                 // Phase 15 deg: sin(az + 15) is never 0 for the frames of a 12-frame orbit, so no
                 // two opposite frames share an elevation (plain sin(az) is 0 at az = 0 and 180).
                 let e = (el + wobble * (az + 15.0).to_radians().sin()).clamp(-89.0, 89.0);
-                jobs.push((format!("az {}", az.round() as i64), Camera::orbit(&bb, az, e, true, 0.0), None));
+                jobs.push((format!("az {}", az.round() as i64), Camera::orbit(&bb, az, e, true, 0.0), Vec::new()));
             }
         }
         "sections" => {
@@ -1109,10 +1468,10 @@ pub fn view_set(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
             }
             for k in 1..=count {
                 let at = bb.lo[axis] + (bb.hi[axis] - bb.lo[axis]) * k as f64 / (count + 1) as f64;
-                let sec = Section { axis, at, keep_below: true };
-                let cam = named_camera(section_view_name(&sec), &bb, aspect).expect("preset");
+                let sec = Section::across(axis, at, true);
+                let cam = named_camera(section_view_name(axis, true), &bb, aspect).expect("preset");
                 let axis_name = ["x", "y", "z"][axis];
-                jobs.push((format!("{axis_name}={}m", trim_num(at)), cam, Some(sec)));
+                jobs.push((format!("{axis_name}={}m", trim_num(at)), cam, vec![sec]));
             }
         }
         "diff" => {
@@ -1215,7 +1574,8 @@ pub fn mesh_buffers(src: &dyn ViewSource, req: &Value) -> Result<(Value, Vec<u8>
         for v in [*i as u32 + 1, fv, vc, fi, ic, fl, lc, (d.closed as u32) | ((d.flip as u32) << 1)] {
             out.extend_from_slice(&v.to_le_bytes());
         }
-        for c in [st.rgb[0] as f32 / 255.0, st.rgb[1] as f32 / 255.0, st.rgb[2] as f32 / 255.0, st.alpha] {
+        let (rgb, alpha) = if st.pale { (VEIL, PALE) } else { (st.rgb, st.alpha) };
+        for c in [rgb[0] as f32 / 255.0, rgb[1] as f32 / 255.0, rgb[2] as f32 / 255.0, alpha] {
             out.extend_from_slice(&c.to_le_bytes());
         }
         let t = [d.origin[0] - centre[0], d.origin[1] - centre[1], d.origin[2] - centre[2]];
@@ -1270,13 +1630,51 @@ pub fn mesh_buffers(src: &dyn ViewSource, req: &Value) -> Result<(Value, Vec<u8>
     Ok((meta, out))
 }
 
+/// Operation `paint`: the colours that `view` and `mesh_buffers` would give the elements for the same request, without a
+/// picture and without the geometry, so that a model on the screen changes them at once. Every list has one entry per
+/// element, the entry `i` for the element `ids[i + 1]`: `rgb` its colour as a number, `row` its row of the legend or null, `number` what it is
+/// coloured by (only with a scale). `shown` is 0 for what the request does not show, 1 for a shadow and 2 for the rest.
+/// With `"names": true` also `name`, `class` and `storey`, for a table.
+pub fn paint(src: &dyn ViewSource, req: &Value) -> Result<Value, ApiErr> {
+    let (scene, _) = src.scene_for(want_cut(req)?);
+    let plan = make_plan(src, scene, req)?;
+    let list = |f: &dyn Fn(&Style) -> u32| plan.styles.iter().map(f).collect::<Vec<u32>>();
+    let mut out = json!({
+        "legend": plan.legend,
+        "rgb": list(&|s| (s.rgb[0] as u32) << 16 | (s.rgb[1] as u32) << 8 | s.rgb[2] as u32),
+        "row": plan.rows,
+        "shown": list(&|s| if !s.visible { 0 } else if s.pale { 1 } else { 2 }),
+        "ids": scene.id_table(),
+    });
+    if let Some(s) = &plan.scale {
+        out["scale"] = s.clone();
+        out["number"] = json!(plan.numbers);
+    }
+    if req.get("names").and_then(|n| n.as_bool()) == Some(true) {
+        out["name"] = scene.infos.iter().map(|i| json!(i.name)).collect();
+        out["class"] = scene.infos.iter().map(|i| json!(i.class)).collect();
+        out["storey"] = scene.infos.iter().map(|i| json!(i.storey)).collect();
+    }
+    if !plan.unknown_guids.is_empty() {
+        out["unknown_guids"] = json!(plan.unknown_guids);
+    }
+    Ok(out)
+}
+
 /// `mesh_buffers` with `"bundle": true` (binary call only): the reply and the buffers in one piece ([`pack`]), so that
 /// both are of the same state of the document whatever is edited meanwhile. The reply also says which state that is
-/// (`rev`) and how the model is (`health`, null for a drawing).
+/// (`rev`) and how the model is (`health`, null for a drawing); with `"groups": true` what the elements are grouped by, and
+/// with `"paint": {...}` the colours that [`paint`] gives for that request, null when the model has no such colours.
 pub(crate) fn mesh_bundle(src: &dyn ViewSource, req: &Value, rev: u64) -> Result<Vec<u8>, ApiErr> {
     let (mut meta, bytes) = mesh_buffers(src, req)?;
     meta["rev"] = json!(rev);
     meta["health"] = health_json(&src.health());
+    if req.get("groups").and_then(|g| g.as_bool()) == Some(true) {
+        meta["groups"] = src.groups().json();
+    }
+    if let Some(p) = req.get("paint").filter(|p| p.is_object()) {
+        meta["paint"] = paint(src, p).unwrap_or(Value::Null);
+    }
     Ok(pack(&[meta.to_string().as_bytes(), &bytes]))
 }
 

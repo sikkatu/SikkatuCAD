@@ -40,6 +40,12 @@ object OverlayStyle {
 
     /** The point under the finger, before it is put down. */
     const val AIM = 4
+
+    /** The place of a cut while it is moved. */
+    const val CUT = 5
+
+    /** The number of an element, written on it. */
+    const val NUMBER = 6
 }
 
 /** [xy]: pixel pairs; [dot]: one marker at the first pair. */
