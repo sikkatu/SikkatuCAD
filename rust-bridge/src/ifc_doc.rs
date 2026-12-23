@@ -243,7 +243,7 @@ impl IfcDoc {
             "apply_texts" => Err(err("bad_args", "apply_texts changes the model: call it on a session")),
             "sketch" => Err(err("not_supported_for_format", "not a drawing: a house sketch is a DXF drawing (new_dxf with \"template\": \"house_sketch\")")),
             "layouts" => Err(err("not_supported_for_format", "not a drawing: an IFC model has no paper layouts")),
-            "blocks" | "measure" => Err(err(
+            "blocks" | "measure" | "line_circles" => Err(err(
                 "not_supported_for_format",
                 "not a drawing: an IFC model has no blocks, and its elements are measured by their properties (get)",
             )),

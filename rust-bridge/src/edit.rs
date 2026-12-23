@@ -964,6 +964,8 @@ const CAD_ACTIONS: &[&str] = &[
     "set_layer_props",
     "delete_layer",
     "make_block",
+    // circles made of straight pieces become circles (line_circles.rs)
+    "make_circles",
     // С25: a part of the house sketch (sketch.rs)
     "sketch_add",
     // the name of a room of it, and a storey made from another one (sketch_edit.rs)
@@ -974,7 +976,7 @@ const CAD_ACTIONS: &[&str] = &[
 ];
 
 /// Actions that name no entity: they create one, or work on the layer table, or name many entities themselves.
-const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block", "sketch_add", "sketch_copy_storey", "set_units"];
+const NO_TARGET: &[&str] = &["add", "add_layer", "set_layer_props", "delete_layer", "make_block", "make_circles", "sketch_add", "sketch_copy_storey", "set_units"];
 
 /// The largest `$INSUNITS` code of DXF (24: US survey miles).
 const MAX_INSUNITS: i64 = 24;
@@ -1038,6 +1040,15 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
                 for (k, v) in info {
                     t.info.insert(k, v);
                 }
+            }
+            "make_circles" => {
+                let (made, gone, info) = crate::line_circles::make(doc, &p)?;
+                t.info = info;
+                if let Some(h) = made.first() {
+                    t.info.insert("h".into(), json!(h));
+                }
+                t.created = made;
+                t.deleted = gone;
             }
             "sketch_add" => {
                 let (made, gone, info) = crate::sketch::op_add(doc, &p)?;

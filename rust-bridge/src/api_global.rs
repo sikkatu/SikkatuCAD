@@ -440,7 +440,14 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
     let mut out = match &doc {
         Doc::Cad(drawing) => match op {
             // Where a touch lands (С7): over the scene that is kept, so a touch is a scan and not a rebuild.
-            "pick_at" => return crate::draw_ops::pick_in(drawing.doc(), &drawing.seen().index, &v),
+            "pick_at" => {
+                let mut reply = crate::draw_ops::pick_in(drawing.doc(), &drawing.seen().index, &v)?;
+                if crate::line_circles::may_be_in(&reply) {
+                    crate::line_circles::tell(drawing.rings(), &mut reply);
+                }
+                return Ok(reply);
+            }
+            "line_circles" => return Ok(crate::line_circles::list(drawing.rings())),
             "snap_at" => return crate::snap::snap_at(&drawing.seen().index, &v),
             // the app's own screen: with `keep` it is given only what has changed since the scene it has
             "scene" if own && v.get("keep").and_then(|x| x.as_bool()) == Some(true) => {
@@ -522,6 +529,8 @@ pub const API_OPS: &[&str] = &[
     "add", "pick_at", "status", "share",
     // Blocks and measuring
     "blocks", "measure", "linetypes",
+    // Circles that the drawing holds as straight pieces
+    "line_circles",
     // Stage С25: the house sketch for Sikkatu
     "sketch",
     // Stage С30: the paper layouts of a drawing (and `scene` with `layout`)

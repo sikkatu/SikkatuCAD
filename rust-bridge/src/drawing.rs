@@ -20,6 +20,7 @@ use acadrust::entities::EntityType;
 use acadrust::types::Handle;
 use serde_json::{json, Value};
 
+use crate::line_circles::Rings;
 use crate::scene::Prim;
 use crate::scene_emit::{self, build_scene_marked};
 use crate::sessions::lock;
@@ -42,6 +43,7 @@ struct Kept {
     /// `None` inside: the scene is too large to be kept.
     seen: OnceLock<Option<Arc<Seen>>>,
     before: Mutex<Option<Arc<Seen>>>,
+    rings: OnceLock<Rings>,
 }
 
 /// The objects of the model in the order of the scene, and where the primitives of each begin.
@@ -285,6 +287,11 @@ impl Drawing {
         Arc::clone(&self.doc)
     }
 
+    /// The circles that are made of lines: looked for when a line is first touched, then kept until the drawing changes.
+    pub(crate) fn rings(&self) -> &Rings {
+        self.kept.rings.get_or_init(|| Rings::find(&self.doc))
+    }
+
     /// The scene: built when it is first asked for, then kept until the drawing changes.
     pub(crate) fn seen(&self) -> Arc<Seen> {
         let build = || {
@@ -348,7 +355,7 @@ impl Kept {
             Some(seen) => seen.clone(),
             None => lock(&self.before).clone(),
         };
-        Kept { seen: OnceLock::new(), before: Mutex::new(last) }
+        Kept { before: Mutex::new(last), ..Kept::default() }
     }
 }
 

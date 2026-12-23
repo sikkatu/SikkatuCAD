@@ -4,6 +4,7 @@ package com.sikkatu.sikkatucad
 
 import androidx.annotation.StringRes
 import kotlin.math.abs
+import kotlin.math.pow
 
 /** Turns a string id and its arguments into text: `getString` on a screen, any stand-in in a JVM test. */
 typealias Say = (Int, Array<Any>) -> String
@@ -34,8 +35,9 @@ object DrawingUnits {
         else -> null
     }
 
-    /** A number without the zeros at the end of its fraction. */
-    fun number(v: Double, decimals: Int = 3): String = AppLanguage.formatNumber(v, decimals, minDecimals = 0)
+    /** A number without the zeros at the end of its fraction; what is rounded to nothing is 0 and not -0. */
+    fun number(v: Double, decimals: Int = 3): String =
+        AppLanguage.formatNumber(if (abs(v) * 10.0.pow(decimals) < 0.5) 0.0 else v, decimals, minDecimals = 0)
 
     /**
      * A size written along a line of a drawing in [units], without their sign: whole millimetres from a hundred up, for

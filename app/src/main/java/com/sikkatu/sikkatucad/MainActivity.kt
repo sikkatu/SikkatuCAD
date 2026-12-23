@@ -2630,6 +2630,35 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.addView(actionRow(R.string.ed_close) { letGo() })
     }
 
+    /** A line was touched that is one of those that a circle is drawn with: the circle as a whole. */
+    private fun showLineCircle(touched: Picked, circle: LineCircle) {
+        currentSelection = touched
+        selectedHandle = touched.handle
+        binding.dxfCanvasView.setSelection(circle.outline(touched))
+        showSidePanel(null, getString(R.string.ed_selected))
+        panelAgain = { letGo() } // an undo may take its lines back
+        val sc = binding.sideContent
+        sc.removeAllViews()
+        sc.addView(infoLine(getString(R.string.ed_prop_type), resources.getQuantityString(R.plurals.lc_type, circle.pieces, circle.pieces)))
+        sc.addView(infoLine(getString(R.string.s0214), touched.layer ?: getString(R.string.s0215)))
+        circle.rows(currentPreviewDocument?.units, say).forEach { (label, text) -> sc.addView(infoLine(getString(label), text)) }
+        sc.newGroup()
+        sc.addView(primaryActionRow(R.string.lc_make) {
+            runEdit(getString(R.string.lc_make)) { it.makeCircles(circle.handle) }
+        })
+        if (circle.all > 1) {
+            val label = getString(R.string.lc_make_all, circle.all)
+            sc.addView(actionRow(label, ButtonGlyphs.of(R.string.lc_make_all)) { runEdit(label, reselect = false) { it.makeCircles(null) } })
+        }
+        sc.newGroup()
+        sc.addView(actionRow(R.string.lc_one) {
+            binding.dxfCanvasView.setSelection(touched)
+            onSelectionChanged(touched)
+        })
+        sc.addView(actionRow(R.string.ed_close) { letGo() })
+        showNumbers()
+    }
+
     private fun letGo() {
         selectedHandle = null
         currentSelection = null
@@ -4227,10 +4256,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         worker.execute {
             val hit = ed.pickAt(x, y, tolerance, hidden, geom = true).getOrNull()?.optJSONArray("hits")?.optJSONObject(0)
             val touched = Picked.fromHit(hit)
+            val circle = LineCircle.of(hit)
             onScreen {
                 if (editor !== ed) return@onScreen
                 val picked = roomUnder(touched, Point2(x, y)) ?: touched
-                if (picked == null) {
+                if (picked != null && picked === touched && circle != null && sheet == null && !isSketch()) {
+                    showLineCircle(picked, circle)
+                } else if (picked == null) {
                     binding.dxfCanvasView.clearSelection()
                 } else {
                     binding.dxfCanvasView.setSelection(picked)
