@@ -124,7 +124,7 @@ pub fn dispatch(
         // Phase 3 operations that exist for IFC models only (spec 8.4: the
         // fixed code for "this op does not apply to this file kind").
         "tree" | "find" | "validate" | "mesh_report" | "glb" | "ports" | "trace" | "systems" | "mep_check" | "storeys"
-        | "port_at" | "model_check" | "ids_check" | "clash" | "penetrations" | "penetration_table" | "wall_elevations" | "stair_measure" | "section_bands" | "wall_sheets" | "spaces_detect" | "quick_report" | "takeoff" | "standard_sets" => Err((
+        | "port_at" | "model_check" | "ids_check" | "clash" | "loads" | "penetrations" | "penetration_table" | "wall_elevations" | "stair_measure" | "section_bands" | "wall_sheets" | "spaces_detect" | "quick_report" | "takeoff" | "standard_sets" => Err((
             "not_supported_for_format".to_string(),
             format!("op {op} is available for IFC models, not for drawings"),
         )),

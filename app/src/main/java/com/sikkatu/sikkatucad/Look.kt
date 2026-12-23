@@ -181,9 +181,10 @@ class LookPaint(
 
 /**
  * What every element of a mesh looks like at the moment, as the view draws it: four bytes for each image id, the colour
- * and a sign ([OWN], [HIDDEN], [PALE], [PAINTED]).
+ * and a sign ([OWN], [HIDDEN], [PALE], [PAINTED]). `asked`: what the request for the colours itself hides and makes a
+ * shadow (`shown` of `paint`); null: only [look] says it.
  */
-class LookTable(mesh: MeshModel, val groups: LookGroups?, val look: Look, val paint: LookPaint?) {
+class LookTable(mesh: MeshModel, val groups: LookGroups?, val look: Look, val paint: LookPaint?, asked: IntArray? = null) {
 
     /** Rows of [WIDTH] elements, the image id counts from 0. */
     val rows: Int = ((mesh.elements.maxOfOrNull { it.id } ?: 0) / WIDTH) + 1
@@ -212,7 +213,8 @@ class LookTable(mesh: MeshModel, val groups: LookGroups?, val look: Look, val pa
             val row = paint?.rowOf(e.id)
             if (!off && paint != null) (row ?: none).let { if (it in counts.indices) counts[it]++ }
             val sign = when {
-                off -> HIDDEN
+                off || asked?.getOrNull(e.id - 1) == 0 -> HIDDEN
+                asked?.getOrNull(e.id - 1) == 1 -> PALE
                 paint == null -> OWN
                 !paint.meant -> PAINTED
                 row == null && look.only == null -> when (look.rest) {

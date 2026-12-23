@@ -1121,16 +1121,15 @@ fn pale_overlay(frame: &mut Frame, scene: &RenderScene, plan: &Plan, cam: &Camer
 /// The legend of a scale in the corner of the picture: without it the colours of numbers say nothing.
 fn draw_scale_legend(canvas: &mut Canvas, plan: &Plan) {
     let Some(sc) = plan.scale.as_ref().filter(|_| canvas.w >= 400 && canvas.h >= 300) else { return };
-    let unit = ascii(&sc["unit"].as_str().unwrap_or("").replace('²', "2").replace('³', "3"));
-    let head = ascii(sc["title"].as_str().unwrap_or(""));
-    let head = if unit.is_empty() { head } else { format!("{head}, {unit}") };
+    let words = [sc["title"].as_str(), sc["unit"].as_str()].into_iter().flatten().filter(|w| !w.is_empty());
+    let head = words.collect::<Vec<_>>().join(", ");
     let k = if canvas.w >= 900 { 2 } else { 1 };
     let (line, pad) = (text_height(k) as i64 + 5 * k as i64, 5 * k as i64);
     let rows: Vec<(String, [u8; 3])> = plan
         .legend
         .iter()
         .filter(|l| l["count"].as_u64().unwrap_or(0) > 0)
-        .map(|l| (ascii(&format!("{}: {}", l["label"].as_str().unwrap_or(""), l["count"])), l["color"].as_str().and_then(parse_colour).unwrap_or(GREY)))
+        .map(|l| (format!("{}: {}", l["label"].as_str().unwrap_or(""), l["count"]), l["color"].as_str().and_then(parse_colour).unwrap_or(GREY)))
         .collect();
     let wide = rows.iter().map(|r| &r.0).chain([&head]).map(|t| text_width(t, k) as i64).max().unwrap_or(0) + line + pad;
     let tall = line * (rows.len() as i64 + !head.is_empty() as i64) + 2 * pad - 5 * k as i64;
@@ -1295,6 +1294,11 @@ fn common_json(scene: &RenderScene, plan: &Plan, health: &Option<Health>, op: &O
 
 /// Operation `view` (spec 7.3).
 pub fn view(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
+    view_with(src, req, None)
+}
+
+/// [`view`] with what a calculation puts over the model.
+pub(crate) fn view_with(src: &dyn ViewSource, req: &Value, layer: Option<&crate::layer::Layer>) -> Result<ViewOut, ApiErr> {
     let (scene, openings) = src.scene_for(want_cut(req)?);
     let (w, h) = size_of(req.get("size"), (1024, 768), 16, 4096)?;
     let sections = parse_sections(req.get("section"))?;
@@ -1321,8 +1325,14 @@ pub fn view(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
     if req.get("xray").and_then(|x| x.as_bool()) != Some(false) {
         xray_overlay(&mut frame.canvas, &frame.ids, scene, &plan, &cam, &sections);
     }
+    if let Some(l) = layer {
+        l.paint(&mut frame, &cam);
+    }
     if labels {
         draw_labels(&mut frame.canvas, scene, &plan, &counts, &cam);
+    }
+    if let Some(l) = layer {
+        l.write(&mut frame.canvas, &cam);
     }
     if req.get("legend").and_then(|l| l.as_bool()) != Some(false) {
         draw_scale_legend(&mut frame.canvas, &plan);

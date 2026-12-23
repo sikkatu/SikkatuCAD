@@ -202,6 +202,20 @@ fn the_scale_is_what_the_request_says() {
     assert!(shown > 0 && shown < all.len() as u64, "{shown}");
 }
 
+/// The legend of a picture has the words of the request in their own letters: they were question marks once. The letters
+/// here are of the fonts that the core brings along; Chinese ones come from the device, which need not have them.
+#[test]
+fn the_legend_is_not_only_for_latin_letters() {
+    let d = Doc::open("fixtures/sikkatu-house-b.ifc");
+    let beam = &d.guids("IfcBeam")[0];
+    let of = |title: &str, unit: &str| d.view(json!({"color_by": "values", "values": {beam: 2.5}, "size": [480, 320], "scale": {"title": title, "unit": unit}})).rgb;
+    let known = of("???", "?");
+    for (title, unit) in [("Вес", "т"), ("Вид", "т"), ("แรง", "ต")] {
+        assert!(of(title, unit) != known, "{title}");
+    }
+    assert!(of("Вес", "т") != of("Вид", "т"));
+}
+
 /// Numbers that a program sends with the request, without writing them into the model.
 #[test]
 fn values_come_with_the_request() {

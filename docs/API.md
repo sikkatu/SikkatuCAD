@@ -329,6 +329,7 @@ The file is not changed: the bytes of an open and save without edits are those o
 | `model_check` | `storey?`, `codes?` (a list), `door_approach?` (metres, 0.9), `wheelchair?` | C16: `{errors, warnings, info, counts, findings:[{code, severity, guids, ids, msg, message, at, hint}], codes}` (below); `ids` and `message` are `guids` and `msg` again, by the names of the report of HarnessBIM | yes | no |
 | `clash` | `with?` (a second model), `kinds?`, `tolerance?`, `clearance?`, `storey?`, `moves?`, `reach?`, `proxies?`, `limit?` | pipes, ducts and cable trays that run into what is built and into each other, with the shifts that free them: see *Runs against what is built* | yes | no |
 | `ids_check` | `text` or `ids`, `only?`, `limit?` | the model against a file of requirements (IDS 1.0), with the edits that meet them: see *Requirements (IDS)* | yes | no |
+| `loads` | `with?`; `of?`, `load?`; or `mode?`, `kind?`, `cases?`, `combination?`, `storey?`, `unit?`, `walls?` | the loads of a house, as SIKKATU writes them beside its model: what each part carries, what lies where, the way down to the piles: see *Loads of a house* | yes | no |
 
 `model_check` codes of this release (stairs come with stage C15):
 
@@ -443,6 +444,50 @@ releases of a building: `with` names the second model as `compare` does (`{"sess
 * `only`: the indexes of the specifications to check. `limit`: elements told per group (200); `n` counts them all.
 
 The 334 cases of the standard (`tests/data/ids_cases`) come out as they are named.
+
+### Loads of a house
+
+SIKKATU writes `NAME.loads.json` beside `NAME.ifc` (format `sikkatu-loads`, version 1): every load on every part of the frame,
+the way of the weight from the roof down to the piles, and how much goes through each part, by load cases. The app finds the
+file by its name; an edited copy (`NAME.edited.ifc`, `NAME.edited-2.ifc`) has the loads of the house it was made from. `with`
+gives another file for as long as the session is open: `{"file"}`, `{"path"}`, or `{"text", "name"}`. Nothing is reckoned
+anew: a combination, or cases that are switched off, are a factor for each case, and a number is `sum of kn[i] * factors[i]`.
+
+```json
+{"op": "loads", "session": 1}
+```
+
+```json
+{"file": "house.loads.json", "model": "same", "adds_up": true, "missing": [], "skipped": 0, "house_t": 332.5, "total_kn": 3497.6, "at_piles_kn": 3497.52,
+ "cases": [{"id": "lc-1", "name": "...", "permanent": true, "total_kn": 2459.5, "gamma_f": 1.1, "source": "...", "color": "#257de0", "values": [...]}, ...],
+ "combinations": [{"id": "cmb-1", "state": "ULS", "duration": "full", "factors": [1.1, 1.3, 1.3, 1.3, 1.17], "total_kn": 4046.3}, ...],
+ "parts": [{"key": "base"}, {"key": "31OAG8P7A7aetN5NoOjYHc", "name": "Level 2", "z": 3.1}, {"key": "roof"}], "kinds": [{"kind": "column", "count": 19}, ...],
+ "columns": [{"guid": "...", "axes": "1/A", "kn": [38.36, 23.62, 7.33, 4.86, 2.58], ...}, ...], "piles": [{"guid": "...", "kn": [...], "allow_kn": 214.0, ...}, ...]}
+```
+
+* `model`: `same`, the hash in the file is that of this model; `changed`, it was edited since it was opened; `other`, the loads
+  are of another version of it: numbers and places may not match. `missing`: parts of the file that the model does not have.
+  `adds_up`: all that lies on the house comes out at its piles (`null`: there are none). `skipped`: loads of a kind that this
+  version does not know.
+* `of`: a GlobalId: what one part carries (`kn`, `by_case`), what `lies` on it, what `comes` to it and what it hands on (`goes`);
+  of a pile also `allow_kn` and `share`. `load`: the place of a load (first those of `loads` in the file, behind them its
+  `surfaces`): how much it is, `from` what, `on` what, the numbers it is made of with their sources, and all that lies in
+  the same place with it (`here`, `here_all`: kPa or kN/m).
+* `mode` asks for a picture, and the reply tells what is in it: `labels` (`at` in metres, `text`, and the number as `kn`, `share`,
+  `kpa` or `kn_m`), `sums` by load cases in kN, `factors`.
+
+| `mode` | |
+|---|---|
+| `bear` | who carries how much: the parts of one `kind` (`column`, `beam`, `slab`, `footing`, `pile`) in the colours of a scale. Piles by the part of what they may carry, without the factors of a combination: they are in what a pile may carry |
+| `loads` | what lies where: a layer on a slab and a fence on a beam as high as they are heavy (0.16 m for 1 kPa, 0.055 m for 1 kN/m), an arrow for a force. `storey`: a storey by name or GlobalId, `base` or `roof`. The weight of columns and piles along their height is in the sums of the whole house and is not drawn |
+| `way` | where every tonne goes: streams from slab to beam, column and pile, as thick as the root of the weight in them |
+
+`cases` lists the load cases that are on (all of them), `combination` is an id of the file, `unit` is `"t"` (kg/m², kg/m with it) or
+`"kN"`, `walls: false` leaves out the walls. The same fields go into `view` and `show`: `{"op": "view", "loads": {"mode": "loads",
+"storey": "Level 2"}}` is a picture for a report, with its legend in the language of the file, and `show` with `loads` opens the
+screen of the loads in the app. `"loads": "way"` is short for `{"mode": "way"}`. Colours, `filter.pale_guids` and the legend are then
+those of the loads; the camera, `size`, `section` and what is hidden are those of the request. The view of the app takes the same
+layer as triangles: `"bundle": true` (binary) answers with the reply and with `SKLY` (`Layer::bytes` in `layer.rs`).
 
 ### Two versions
 
@@ -1025,7 +1070,7 @@ against the PSD catalogue, which this build does not carry; `ports` reads both.
 
 `view` parameters (all optional): `size` `[w,h]`; `camera` `{preset | eye,target,fov}` (presets `top front back
 left right iso_ne iso_nw iso_se iso_sw walk`); `section` (see *Cuts*); `filter` `{storey, classes, selector,
-hide_guids, isolate_guids, pale_guids}`; `highlight` `[{guids,color}]`; `color_by` (`class`, `storey`, `model`, `none`,
+hide_guids, isolate_guids, pale_guids}`; `highlight` `[{guids,color}]`; `loads` (see *Loads of a house*); `color_by` (`class`, `storey`, `model`, `none`,
 `property:Pset.Name`, `measure:thickness`, `values`; see *Colours by a number*); `scale`; `values`; `no_value`;
 `legend` (`false` leaves the legend of a scale out of the picture); `labels`; `want` (`["png"]`, `["ids"]`, both); `fit` (see §4). `lineweights` (a drawing: `true` draws the lines with their weight, one pixel per 0.25 mm, up to eight; `false`, a line is one pixel; default `true` since stage C24, as the screen of the app draws them).
 
@@ -1262,7 +1307,8 @@ passed over; a change that old readers cannot take has another `version`.
 
 **`show`.** `{"op":"show","file":"FOLDER/NAME","select":"GlobalId or handle","highlight":["…"],"isolate":["…"]}`
 asks the app to show an element. `color_by` with what belongs to it (see *Colours by a number*) opens the model in these
-colours, with their legend on the screen; `values` holds at most 5000 elements here. The file must exist (`not_found`). When the screen of the app is on, the reply is
+colours, with their legend on the screen; `values` holds at most 5000 elements here. `loads` (see *Loads of a house*) opens the loads of the
+house over the model. The file must exist (`not_found`). When the screen of the app is on, the reply is
 `{"shown":true}` and the screen takes the request; when it is not, the request waits (the latest one for each
 folder, at most 64) and the reply is `{"shown":false,"pending":true}`. **Nothing is started and no notification is
 made**: the person finds the mark in the app. The queue is in the app's process and is lost with it.
@@ -1294,6 +1340,9 @@ newest, `source.sha256` which version of the file it was made from.
   "values":{"<GlobalId>":0.83, ...},"scale":{"title":"Utilization","limit":1}}`.
 
 Any other number works the same way (a moment, a deflection, a settlement), with a `unit` and without a `limit`.
+
+The loads themselves come as a file beside the model, `NAME.loads.json`: the app finds it and shows it over the model (see *Loads
+of a house*).
 
 **A file replaced while it is open.** A program may `PUT` a new version over a file that the person has open in the
 main screen. The app watches that file (`status`: `source_sha256`, `disk_changed`): when the hash differs and the
