@@ -1,16 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A circle that a drawing holds as straight pieces. -->
+<!-- A circle or an arc that a drawing holds as straight pieces. -->
 <resources>
     <string name="lc_diameter">直径</string>
     <string name="lc_center">%1$s; %2$s</string>
     <string name="lc_deviation">线段偏差</string>
     <string name="lc_make">转为圆</string>
     <string name="tip_lc_make">用一个圆代替这些线段，图层和颜色不变</string>
-    <string name="lc_make_all">所有此类圆（%1$d）</string>
-    <string name="tip_lc_make_all">图纸中所有由线段组成的圆都转为真正的圆；一次撤销即可恢复</string>
+    <string name="lc_make_arc">转为圆弧</string>
+    <string name="tip_lc_make_arc">用一条圆弧代替这些线段，图层和颜色不变</string>
+    <string name="lc_angle">角度</string>
+    <string name="lc_make_all">所有此类圆和圆弧（%1$d）</string>
+    <string name="tip_lc_make_all">图纸中所有由线段组成的圆和圆弧都转为真正的圆和圆弧，包括块内的；一次撤销即可恢复</string>
+    <string name="lc_make_block">转为圆和圆弧（%1$d）</string>
+    <string name="tip_lc_make_block">此块中由线段组成的圆和圆弧转为真正的圆和圆弧，该块的所有引用同时更新</string>
     <string name="lc_one">仅此线段</string>
     <string name="tip_lc_one">选择手指下的单条线段</string>
     <plurals name="lc_type">
         <item quantity="other">由 %1$d 条线段组成的圆</item>
+    </plurals>
+    <plurals name="lc_type_arc">
+        <item quantity="other">由 %1$d 条线段组成的圆弧</item>
     </plurals>
 </resources>

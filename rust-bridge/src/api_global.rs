@@ -447,7 +447,7 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
                 }
                 return Ok(reply);
             }
-            "line_circles" => return Ok(crate::line_circles::list(drawing.rings())),
+            "line_circles" => return crate::line_circles::list(drawing.doc(), drawing.rings(), &v),
             "snap_at" => return crate::snap::snap_at(&drawing.seen().index, &v),
             // the app's own screen: with `keep` it is given only what has changed since the scene it has
             "scene" if own && v.get("keep").and_then(|x| x.as_bool()) == Some(true) => {

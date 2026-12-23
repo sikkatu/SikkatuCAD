@@ -17,6 +17,9 @@ Interfaz: English / Русский / 中文 / Español (México).
   longitud, perímetro o área); cualquier objeto, incluidos textos, bloques, cotas y sombreados, se resalta con su contorno;
 - **Editar**: mover (el objeto se queda como sombra donde va, el desplazamiento se muestra en vivo y se puede escribir), girar, escalar, copiar (también como una fila de copias), reflejar, descomponer, borrar;
   cambiar capa, color, tipo de línea y grosor de línea; editar texto; editar coordenadas, radio, ángulos y vértices de polilíneas;
+- **Círculos y arcos hechos de líneas**: algunos programas guardan cada curva como una cadena de líneas cortas; un toque
+  elige el círculo o el arco completo, con su medida y su centro, y un botón lo convierte en uno real, o todos a la vez,
+  también dentro de los bloques;
 - **Dibujar** (en vivo: la figura se ve bajo tu dedo antes de agregarla): línea, polilínea, rectángulo,
   polígono, círculo (también por 2 o 3 puntos), arco (también por 3 puntos), elipse, texto, texto de varias líneas, punto, cota,
   directriz con nota; las coordenadas y medidas exactas se escriben en el panel **Números**;
@@ -65,6 +68,7 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Tuberías, ductos y charolas**: rutas trazadas con toques, que giran solo con los codos que el sistema de verdad tiene, desde el "+" de un puerto libre o desde una te puesta en un tubo; sistemas, "Mostrar red" y "Revisar redes";
 - **Vanos y camisas para rutas**: se abren vanos donde las rutas atraviesan muros y losas y siguen a la ruta cuando se mueve; camisas para agua, drenaje y líneas de refrigerante; la tabla de vanos (CSV); **hojas de muros para la fábrica** (DXF) con los vanos, camisas, marcas y cotas;
 - **Cuantificación**: muros, losas, techo, ventanas, puertas, estructura, tuberías y ductos del modelo o de un nivel por tipo, material y medida: piezas, metros, m² y m³, y cuánto comprar con desperdicio; un toque resalta los elementos; se guarda como tabla con fórmulas en el formato abierto OpenDocument (`.ods`), en `.xlsx` o `.csv`;
+- **Comparar versiones**: dos versiones de un modelo (.ifc) o de un dibujo (.dwg, .dxf) en una sola imagen: lo agregado en verde, lo eliminado en rojo, lo cambiado en ámbar, donde estaba y donde está. Una edición es un renglón: un muro movido con su puerta, los muros que terminan en él y las áreas nuevas de los cuartos; un toque lleva al lugar. «Este archivo como está guardado» muestra lo que todavía no guardas; la lista se guarda como tabla (`.ods` o `.xlsx`);
 - **Revisar modelo**: muros que se cruzan, separaciones cortas, traslapes, rutas sin vano, la altura libre de las escaleras, cuartos a los que no se puede llegar, una puerta bloqueada por muebles; un toque en un hallazgo resalta sus elementos;
 - **Notas** (BCF 2.1) sobre un elemento, con una imagen de la vista, que leen otros programas BIM; marcadores sobre los elementos de las notas abiertas;
 - **Resaltar y aislar**: los elementos que otro programa pidió mostrar se pintan y el resto se atenúa, o solo se quedan ellos; el botón "Todo" regresa todo el modelo;

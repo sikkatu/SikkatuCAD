@@ -14,10 +14,10 @@ import org.json.JSONObject
  */
 class VersionChanges(reply: JSONObject, private val say: Say) {
 
-    enum class Kind(val key: String, val sign: String) {
-        ADDED("added", "+"),
-        REMOVED("removed", "−"),
-        CHANGED("changed", "≠"),
+    enum class Kind(val key: String, val sign: String, @StringRes val word: Int) {
+        ADDED("added", "+", R.string.cmp_t_added),
+        REMOVED("removed", "−", R.string.cmp_t_removed),
+        CHANGED("changed", "≠", R.string.cmp_t_changed),
     }
 
     /**
@@ -26,8 +26,8 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
      */
     class Thing(val kind: Kind, val key: String, val was: String, val room: Boolean, val body: Boolean)
 
-    /** What is said of one object: [title] names it, [words] tell the difference. */
-    class Said(val kind: Kind, val title: String, val words: List<String>)
+    /** What is said of one object: [title] names it, [words] tell the difference, [number] is its `GlobalId` or handle. */
+    class Said(val kind: Kind, val title: String, val words: List<String>, val number: String?)
 
     /**
      * One edit. [after] is what followed from it, in short; [others] tells it object by object. [things] are all objects of
@@ -43,6 +43,26 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
     val changes: List<Change> = objects(reply.optJSONArray("changes")).map { change(it) }
 
     fun count(kind: Kind): Int = totals.optInt(kind.key)
+
+    /**
+     * The list as a table: a line for each edit, numbered as it stands in the list, and under it one for every object that
+     * followed from it. [versions] says what was compared with what.
+     */
+    fun sheets(title: String, versions: String): List<Table.Sheet> {
+        val heads = listOf(R.string.cmp_t_edit, R.string.cmp_t_kind, R.string.takeoff_what, R.string.cmp_t_what, if (isModel) R.string.ui_guid else R.string.ui_handle)
+        val table = ArrayList<List<Table.Cell?>>()
+        table += listOf(Table.Text(title, Table.Look.TITLE))
+        table += listOf(Table.Text(versions, Table.Look.NOTE))
+        table += heads.map { Table.Text(say.word(it), Table.Look.HEAD) }
+        for ((i, c) in changes.withIndex()) {
+            val sheet = c.sheet?.let { " · " + say(R.string.cmp_sheet, arrayOf(it)) }.orEmpty()
+            for ((said, look) in listOf(c.said to Table.Look.SECTION) + c.others.map { it to Table.Look.PLAIN }) {
+                fun cell(text: String?) = text?.ifEmpty { null }?.let { Table.Text(it, look) }
+                table += listOf(Table.Number(i + 1.0, 0, look), cell(say.word(said.kind.word)), cell(said.title + sheet), cell(said.words.joinToString("; ")), cell(said.number))
+            }
+        }
+        return listOf(Table.Sheet(title, listOf(9, 13, 44, 64, 26), table, 3, filter = true))
+    }
 
     private fun change(c: JSONObject): Change {
         val under = objects(c.optJSONArray("with"))
@@ -62,7 +82,8 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
     private fun kindOf(c: JSONObject): Kind = Kind.entries.firstOrNull { it.key == c.optString("kind") } ?: Kind.CHANGED
 
     /** [beside]: the storey that is named already. */
-    private fun said(c: JSONObject, beside: String? = null): Said = Said(kindOf(c), titleOf(c, beside), objects(c.optJSONArray("what")).map { words(it, c) })
+    private fun said(c: JSONObject, beside: String? = null): Said =
+        Said(kindOf(c), titleOf(c, beside), objects(c.optJSONArray("what")).map { words(it, c) }, text(c, if (isModel) "guid" else "h"))
 
     // ---- names
 
