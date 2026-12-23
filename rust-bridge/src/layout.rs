@@ -15,7 +15,7 @@ use acadrust::CadDocument;
 use serde_json::{json, Value};
 
 use crate::scene::{Meta, Prim, Scene};
-use crate::scene_emit::{prim_meta, Frozen, build_scene, build_scene_of, prim_meta_mut, prim_points};
+use crate::scene_emit::{prim_meta, Frozen, build_scene, build_scene_of, prim_meta_mut, each_point};
 
 /// Segments of a circle drawn as a polyline when the frame of a viewport cuts it.
 const CIRCLE_SEGMENTS: usize = 96;
@@ -364,12 +364,12 @@ pub fn layout_scene(doc: &CadDocument, name: &str) -> Result<(Scene, Vec<String>
     // the box of the sheet
     let mut b = [f64::INFINITY, f64::INFINITY, 0.0, f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0];
     for p in &scene.prims {
-        for q in prim_points(p) {
+        each_point(p, |q| {
             b[0] = b[0].min(q[0]);
             b[1] = b[1].min(q[1]);
             b[3] = b[3].max(q[0]);
             b[4] = b[4].max(q[1]);
-        }
+        });
     }
     scene.bounds = if b[0].is_finite() { b } else { [0.0; 6] };
     let (lo, hi) = (l.min_limits, l.max_limits);

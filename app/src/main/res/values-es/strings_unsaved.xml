@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_title">Cambios sin guardar</string>
+    <string name="copy_text">La app se cerró antes de guardar los cambios de «%1$s» (%2$s). ¿Recuperarlos?</string>
+    <string name="copy_take">Recuperar los cambios</string>
+    <string name="copy_leave">Descartarlos</string>
+    <string name="copy_taken">Los cambios sin guardar están de vuelta. Guarda el archivo para conservarlos.</string>
+    <string name="files_reading">Leyendo la carpeta…</string>
+    <string name="files_unreadable">No se puede leer la carpeta. Ábrela otra vez.</string>
+    <string name="files_stop">Detener la búsqueda</string>
+    <string name="tip_search_stop">Termina la búsqueda y muestra lo encontrado hasta ahora</string>
+</resources>

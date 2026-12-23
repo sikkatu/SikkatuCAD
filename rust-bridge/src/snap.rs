@@ -25,13 +25,15 @@ use crate::ifc_doc::ApiErr;
 use crate::scene::{Prim, Scene};
 
 /// The primitives `[start, end)` of one entity (a hatch, a block's content: several primitives under one handle).
+#[derive(Clone)]
 pub(crate) struct Run {
     pub start: usize,
     pub end: usize,
 }
 
 /// A scene prepared for touches: the box of every primitive, and the entity that each belongs to. A session keeps one
-/// between touches (`Session::pick_scene`), so that a touch is a scan over boxes and not a rebuild of the scene.
+/// between touches (`drawing::Drawing::seen`), so that a touch is a scan over boxes and not a rebuild of the scene.
+#[derive(Clone)]
 pub(crate) struct PickIndex {
     pub scene: Scene,
     pub bbox: Vec<[f64; 4]>,
@@ -71,18 +73,34 @@ fn chunk_boxes(p: &[f64], closed: bool) -> Vec<[f64; 4]> {
     out
 }
 
+/// The chunk boxes of a primitive (empty for most).
+fn chunks_of(prim: &Prim) -> Vec<[f64; 4]> {
+    match prim {
+        Prim::Poly { p, closed, .. } => chunk_boxes(p, *closed),
+        Prim::Face { p, .. } => chunk_boxes(p, true),
+        _ => Vec::new(),
+    }
+}
+
 impl PickIndex {
     pub(crate) fn build(scene: Scene) -> PickIndex {
-        let bbox: Vec<[f64; 4]> = scene.prims.iter().map(crate::draw_ops::prim_bbox).collect();
-        let chunks: Vec<Vec<[f64; 4]>> = scene
-            .prims
-            .iter()
-            .map(|prim| match prim {
-                Prim::Poly { p, closed, .. } => chunk_boxes(p, *closed),
-                Prim::Face { p, .. } => chunk_boxes(p, true),
-                _ => Vec::new(),
-            })
-            .collect();
+        let bbox = scene.prims.iter().map(crate::draw_ops::prim_bbox).collect();
+        let chunks = scene.prims.iter().map(chunks_of).collect();
+        let runs = Self::runs_of(&scene);
+        PickIndex { scene, bbox, runs, chunks }
+    }
+
+    /// For a scene that took primitives over from another one: `origin` says for each its number there (`None`: it is
+    /// new), `bbox` and `chunks` are those of that scene.
+    pub(crate) fn from_parts(scene: Scene, bbox: Vec<[f64; 4]>, mut chunks: Vec<Vec<[f64; 4]>>, origin: &[Option<usize>]) -> PickIndex {
+        let pairs = || scene.prims.iter().zip(origin);
+        let bbox = pairs().map(|(p, o)| o.map_or_else(|| crate::draw_ops::prim_bbox(p), |i| bbox[i])).collect();
+        let chunks = pairs().map(|(p, o)| o.map_or_else(|| chunks_of(p), |i| std::mem::take(&mut chunks[i]))).collect();
+        let runs = Self::runs_of(&scene);
+        PickIndex { scene, bbox, runs, chunks }
+    }
+
+    fn runs_of(scene: &Scene) -> Vec<Run> {
         let mut runs: Vec<Run> = Vec::new();
         let mut last: Option<&str> = None;
         for (i, prim) in scene.prims.iter().enumerate() {
@@ -94,7 +112,7 @@ impl PickIndex {
                 last = Some(base);
             }
         }
-        PickIndex { scene, bbox, runs, chunks }
+        runs
     }
 }
 

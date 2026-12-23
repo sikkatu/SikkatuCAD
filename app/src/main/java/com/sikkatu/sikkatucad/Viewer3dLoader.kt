@@ -8,8 +8,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Talks to the Rust core for the 3D viewer: `mesh_buffers` for the geometry, `mesh_report` for the health
- * verdict of an IFC model, `get` for the properties of one element, `view` for the agent's picture.
+ * Talks to the Rust core for the 3D viewer: `mesh_buffers` for the geometry and the health verdict of an IFC model,
+ * `get` for the properties of one element, `view` for the agent's picture.
  * Every function blocks: call them from a worker thread.
  */
 object Viewer3dLoader {
@@ -22,6 +22,8 @@ object Viewer3dLoader {
         val verdict: String?,
         val failedProducts: Int,
         val totalProducts: Int,
+        /** The revision of the session that this is: an edit after it is not in here. */
+        val rev: Long,
         /** Time for the Rust side and the conversion, ms. */
         val loadMs: Long,
     )
@@ -31,33 +33,27 @@ object Viewer3dLoader {
     /** [filter]: what a `show` asked to highlight or isolate; it is part of the mesh, so every reload passes it again. */
     fun load(session: Long, filter: ViewFilter = ViewFilter.NONE): Result<Loaded> = runCatching {
         val t0 = SystemClock.elapsedRealtime()
-        val request = filter.applyTo(JSONObject().put("op", "mesh_buffers"))
-        val bytes = CadBridge.callBytes(session, request).getOrThrow()
-        // `callBytes` gives an empty array when the operation failed; the same request through `call`
-        // fails with the reason.
-        val meta = CadBridge.call(session, request).getOrThrow()
-        check(bytes.isNotEmpty()) { "mesh_buffers returned no data" }
+        // everything about one state of the model comes in one answer: asked for in pieces, an edit could come in between
+        val request = filter.applyTo(JSONObject().put("op", "mesh_buffers").put("bundle", true))
+        val bundle = CadBridge.callBytes(session, request).getOrThrow()
+        if (bundle.isEmpty()) {
+            // the same request through `call`: the reason of the failure
+            CadBridge.call(session, request).getOrThrow()
+            error("mesh_buffers returned no data")
+        }
+        val parts = ViewBundle.unpack(bundle)
+        val meta = JSONObject(String(parts[0], Charsets.UTF_8))
         val idArray = meta.optJSONArray("ids") ?: JSONArray()
         val ids = List(idArray.length()) { if (idArray.isNull(it)) "" else idArray.optString(it) }
-        val mesh = MeshModel.parse(bytes, ids)
+        val mesh = MeshModel.parse(parts[1], ids)
         val kind = if (meta.isNull("kind")) "ifc" else meta.optString("kind")
 
-        var verdict: String? = null
-        var failed = 0
-        var total = 0
-        if (kind == "ifc") {
-            // The verdict is advice for the user, never a reason to refuse the model.
-            val report = CadBridge.call(session, JSONObject().put("op", "mesh_report")).getOrNull()
-            if (report != null) {
-                if (!report.isNull("verdict")) verdict = report.optString("verdict")
-                val totals = report.optJSONObject("totals")
-                if (totals != null) {
-                    failed = totals.optInt("failed", 0)
-                    total = totals.optInt("ok", 0) + failed
-                }
-            }
-        }
-        Loaded(mesh, kind, verdict, failed, total, SystemClock.elapsedRealtime() - t0)
+        // The verdict is advice for the user, never a reason to refuse the model.
+        val health = meta.optJSONObject("health")
+        val verdict = health?.takeIf { !it.isNull("verdict") }?.optString("verdict")
+        val failed = health?.optInt("failed", 0) ?: 0
+        val total = failed + (health?.optInt("ok", 0) ?: 0)
+        Loaded(mesh, kind, verdict, failed, total, meta.optLong("rev"), SystemClock.elapsedRealtime() - t0)
     }
 
     /** Properties of the element with this GlobalId (IFC only). */

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_title">Несохранённые правки</string>
+    <string name="copy_text">Программа закрылась раньше, чем сохранились правки файла «%1$s» (%2$s). Вернуть их?</string>
+    <string name="copy_take">Вернуть правки</string>
+    <string name="copy_leave">Удалить правки</string>
+    <string name="copy_taken">Несохранённые правки вернулись. Сохраните файл, чтобы они остались.</string>
+    <string name="files_reading">Читаю папку…</string>
+    <string name="files_unreadable">Папку не прочитать. Откройте её ещё раз.</string>
+    <string name="files_stop">Остановить поиск</string>
+    <string name="tip_search_stop">Закончить поиск и показать то, что уже найдено</string>
+</resources>

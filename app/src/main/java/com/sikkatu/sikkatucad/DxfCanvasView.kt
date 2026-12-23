@@ -19,6 +19,8 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.animation.LinearInterpolator
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -34,8 +36,6 @@ private const val MIN_ZOOM = 0.25f
 
 /** Live drawing: a finger this near (dp) to a placed point takes it, a finger that goes this far (dp) is dragging. */
 private const val GRAB_DP = 28f
-/** С25/С26: how much of an object that steps back is still seen (of 255). */
-private const val FAINT_ALPHA = 70
 private const val SLOP_DP = 10f
 
 class DxfCanvasView @JvmOverloads constructor(
@@ -58,11 +58,6 @@ class DxfCanvasView @JvmOverloads constructor(
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = context.getColor(R.color.canvasGrid)
         strokeWidth = 1f
-    }
-    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = context.getColor(R.color.entityLine)
-        strokeWidth = 2f
-        style = Paint.Style.STROKE
     }
     private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = context.getColor(R.color.entityAccent)
@@ -173,8 +168,18 @@ class DxfCanvasView @JvmOverloads constructor(
     /** [keepView]: the same drawing after an edit: keep the zoom, the move and the area on the screen. */
     fun setDocument(document: DxfDocument, keepView: Boolean = false) {
         val kept = if (keepView) this.document?.let { frame ?: activeBounds(it) } else null
+        if (keepView) {
+            if (late.isNotEmpty()) { // the edit may have taken some of them away
+                val had = Collections.newSetFromMap(IdentityHashMap<DxfEntity, Boolean>()).apply { addAll(late) }
+                late.clear()
+                document.entities.filterTo(late) { it in had }
+            }
+            late += document.fresh
+        } else {
+            picture.forget()
+            late.clear()
+        }
         this.document = document
-        sizes = null
         hiddenLayers = emptySet()
         selected = null
         clearMeasurement()
@@ -190,7 +195,6 @@ class DxfCanvasView @JvmOverloads constructor(
 
     fun setHiddenLayers(hiddenLayers: Set<String>) {
         this.hiddenLayers = hiddenLayers
-        sizes = null
         invalidate()
     }
 
@@ -215,6 +219,7 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     fun setMeasureMode(mode: MeasureMode) {
+        measureStroke.over = true
         measureMode = mode
         clearMeasurement(notify = false)
         snapPreview = null
@@ -242,15 +247,13 @@ class DxfCanvasView @JvmOverloads constructor(
 
     fun setAreaAutoClose(enabled: Boolean) {
         areaAutoClose = enabled
-        if (measureMode == MeasureMode.AREA) {
-            listener?.onMeasureUpdated(formatAreaState())
-        }
+        if (measureMode == MeasureMode.AREA) tellMeasurement()
         invalidate()
     }
 
     fun completeAreaMeasurement() {
         if (measureMode == MeasureMode.AREA) {
-            listener?.onMeasureUpdated(formatAreaState(forceClosed = true))
+            tellMeasurement(closed = true)
             invalidate()
         }
     }
@@ -263,6 +266,7 @@ class DxfCanvasView @JvmOverloads constructor(
                 } else {
                     measureStart = null
                 }
+                measureTold++
                 listener?.onMeasureUpdated(
                     if (measureStart != null) {
                         context.getString(R.string.s0009, DrawingUnits.number(measureStart!!.x), DrawingUnits.number(measureStart!!.y))
@@ -276,14 +280,14 @@ class DxfCanvasView @JvmOverloads constructor(
                 if (anglePoints.isNotEmpty()) {
                     anglePoints.removeAt(anglePoints.lastIndex)
                 }
-                listener?.onMeasureUpdated(formatAngleState())
+                tellMeasurement()
             }
 
             MeasureMode.AREA -> {
                 if (areaPoints.isNotEmpty()) {
                     areaPoints.removeAt(areaPoints.lastIndex)
                 }
-                listener?.onMeasureUpdated(formatAreaState())
+                tellMeasurement()
             }
 
             MeasureMode.NONE -> Unit
@@ -292,6 +296,8 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     fun clearMeasurement(notify: Boolean = true) {
+        measureStroke.over = true
+        measureTold++
         measureStart = null
         measureEnd = null
         anglePoints.clear()
@@ -311,7 +317,6 @@ class DxfCanvasView @JvmOverloads constructor(
     /** H3: switch between the robust viewport and the full extents; resets zoom/pan. */
     fun setFitAll(all: Boolean) {
         fitAll = all
-        sizes = null
         resetViewport()
         invalidate()
     }
@@ -341,7 +346,6 @@ class DxfCanvasView @JvmOverloads constructor(
         resetViewport()
         frame = view.frame
         fitAll = view.fitAll
-        sizes = null
         view.place?.let { goTo(it) }
         invalidate()
     }
@@ -407,129 +411,60 @@ class DxfCanvasView @JvmOverloads constructor(
         drawGrid(canvas, cell, viewBounds, baseScale)
         scaleCorner?.update(cell)
         drawSelectionHalo(canvas, viewBounds, baseScale)
-        val marks = emphasis
-        val faintOf = faintLayer
-        val faint = { e: DxfEntity -> faintOf?.invoke(e.layer) == true || (marks != null && !marks.isolate && !marks.has(e)) }
-        val screen = sheetScreen(viewBounds, baseScale)
+        val place = placeOf(viewBounds, baseScale)
+        val screen = SheetScreen.of(place, resources.displayMetrics.density, markPaint, sized = autoDimensionEnabled)
         val written = notes?.on(screen).orEmpty()
-        val instead = written.mapNotNull { it.instead }.toSet()
-        val replaced = { e: DxfEntity -> e is DxfText && instead.isNotEmpty() && e.handle?.substringBefore('/') in instead }
-        val shown = { e: DxfEntity -> !isLayerHidden(e.layer) && (marks == null || !marks.isolate || marks.has(e)) && !replaced(e) }
-        // С25/С26: what steps back (the other storeys of a sketch, the rest when something is highlighted) is drawn
-        // first, through one translucent layer
-        if (faintOf != null || (marks != null && !marks.isolate)) {
-            val saved = canvas.saveLayerAlpha(null, FAINT_ALPHA)
-            // the names of the rooms under a storey stood between its own names
-            val names = { e: DxfEntity -> e is DxfText && faintOf?.invoke(e.layer) == true }
-            doc.entities.forEach { if (shown(it) && faint(it) && !names(it)) drawEntity(canvas, it, viewBounds, baseScale) }
-            canvas.restoreToCount(saved)
-        }
-        // what is highlighted gets a halo under it
-        if (marks != null && marks.handles.isNotEmpty()) {
-            haloPass = true
-            doc.entities.forEach { if (!isLayerHidden(it.layer) && marks.has(it)) drawEntity(canvas, it, viewBounds, baseScale) }
-            haloPass = false
-        }
-        doc.entities.forEach { if (shown(it) && !faint(it)) drawEntity(canvas, it, viewBounds, baseScale) }
+        val look = SheetLook(hiddenLayers, emphasis, faintLayer, written.mapNotNull { it.instead }.toSet(), lineWeightsOn)
+        val visible = doc.index.within(place.seen(SheetPicture.EDGE_PX))
+        drawObjects(canvas, doc, visible, look, place)
         drawSelectionOverlay(canvas, viewBounds, baseScale)
         drawMarks(canvas, written, screen)
         drawSnapOverlay(canvas, viewBounds, baseScale)
-        if (autoDimensionEnabled) drawSizes(canvas, doc, written, { shown(it) && !faint(it) }, screen)
+        if (autoDimensionEnabled) drawSizes(canvas, SheetSizer.Want(doc, look, extent(doc), place, visible, boxesOf(written, screen)), screen) else sizer.forget()
         drawMeasureOverlay(canvas, viewBounds, baseScale)
         drawToolOverlay(canvas, viewBounds, baseScale)
         drawMoveGhost(canvas, viewBounds, baseScale)
     }
 
-    /** One entity of the drawing, in its own colour, weight and pattern (or the halo colour in [haloPass]). */
-    private fun drawEntity(canvas: Canvas, entity: DxfEntity, viewBounds: RectBounds, baseScale: Double) {
-        when (entity) {
-            is DxfLine -> {
-                val a = mapPoint(entity.start, viewBounds, baseScale)
-                val b = mapPoint(entity.end, viewBounds, baseScale)
-                    canvas.drawLine(a.first, a.second, b.first, b.second, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
-            }
+    private val painter = SheetPainter(context)
+    private val picture = SheetPicture(context) { invalidate() }
 
-            is DxfPolyline -> {
-                drawPolylineEntity(canvas, entity, viewBounds, baseScale)
-            }
+    /** The objects that came after the picture of a crowded sheet was painted: they are drawn over it until the next one. */
+    private val late = ArrayList<DxfEntity>()
 
-            is DxfCircle -> {
-                val center = mapPoint(entity.center, viewBounds, baseScale)
-                canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
-            }
+    /** The canvas draws every object itself, whatever it takes: for a picture that is made once and kept. */
+    private var wholeOnce = false
 
-            is DxfArc -> {
-                val sweep = normalizeSweep(entity.startAngle, entity.endAngle)
-                val center = mapPoint(entity.center, viewBounds, baseScale)
-                val radius = (entity.radius * baseScale * zoom).toFloat()
-                val rect = RectF(
-                    center.first - radius,
-                    center.second - radius,
-                    center.first + radius,
-                    center.second + radius
-                )
-                val screenStart = cadAngleToCanvasAngle(entity.startAngle)
-                val screenSweep = cadSweepToCanvasSweep(sweep)
-                canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
-            }
-
-            is DxfText -> {
-                textPaint.color = EntityColors.display(entity.color) ?: textColorForLayer(entity.layer)
-                drawDrawingText(canvas, entity, viewBounds, baseScale)
-            }
-            // Spec 5.3.5: DxfPoint — 6px cross; DxfFace — XY polygon,
-            // layer color with alpha when filled, outline minus the
-            // invisible edges otherwise.
-            is DxfPoint -> {
-                val (cx, cy) = mapPoint(Point2(entity.position.x, entity.position.y), viewBounds, baseScale)
-                val paint = paintOf(entity)
-                canvas.drawLine(cx - 3f, cy, cx + 3f, cy, paint)
-                canvas.drawLine(cx, cy - 3f, cx, cy + 3f, paint)
-            }
-            is DxfFill -> {
-                // One path for all loops: even-odd leaves holes and islands as the file says.
-                val path = android.graphics.Path().apply { fillType = android.graphics.Path.FillType.EVEN_ODD }
-                for (loop in entity.loops) {
-                    val first = mapPoint(loop.first(), viewBounds, baseScale)
-                    path.moveTo(first.first, first.second)
-                    for (i in 1 until loop.size) {
-                        val q = mapPoint(loop[i], viewBounds, baseScale)
-                        path.lineTo(q.first, q.second)
-                    }
-                    path.close()
-                }
-                val fillPaint = android.graphics.Paint(paintOf(entity)).apply {
-                    alpha = (alpha * 0.5f).toInt().coerceIn(0, 255)
-                    style = android.graphics.Paint.Style.FILL
-                }
-                canvas.drawPath(path, fillPaint)
-            }
-            is DxfFace -> {
-                val paint = paintOf(entity)
-                if (entity.points.isEmpty()) return
-                val mapped = entity.points.map { mapPoint(Point2(it.x, it.y), viewBounds, baseScale) }
-                val path = android.graphics.Path().apply {
-                    moveTo(mapped.first().first, mapped.first().second)
-                    for (i in 1 until mapped.size) lineTo(mapped[i].first, mapped[i].second)
-                    close()
-                }
-                if (entity.filled) {
-                    val fillPaint = android.graphics.Paint(paint).apply {
-                        alpha = (alpha * 0.5f).toInt().coerceIn(0, 255)
-                        style = android.graphics.Paint.Style.FILL
-                    }
-                    canvas.drawPath(path, fillPaint)
-                } else {
-                    val edgeCount = entity.points.size.coerceAtMost(4)
-                    for (edge in 0 until edgeCount) {
-                        if ((entity.invisibleMask shr edge) and 1 == 1) continue
-                        val a = mapped[edge]
-                        val b = mapped[(edge + 1) % mapped.size]
-                        canvas.drawLine(a.first, a.second, b.first, b.second, paint)
-                    }
-                }
-            }
+    /** Draws what the canvas shows, complete and sharp (a crowded sheet on the screen may be on its way to that). */
+    fun drawComplete(canvas: Canvas) {
+        wholeOnce = true
+        try {
+            draw(canvas)
+        } finally {
+            wholeOnce = false
         }
+    }
+
+    /** The objects of the drawing with the numbers [visible]: one by one, or as a picture when the sheet is crowded. */
+    private fun drawObjects(canvas: Canvas, doc: DxfDocument, visible: IntArray, look: SheetLook, place: SheetPlace) {
+        if (wholeOnce || visible.size <= SheetPicture.CROWD || picture.refused) {
+            painter.paint(canvas, doc, visible, look, place)
+            if (!wholeOnce && visible.size <= SheetPicture.CROWD) {
+                picture.forget()
+                late.clear()
+            }
+            return
+        }
+        if (picture.document === doc) late.clear()
+        picture.draw(canvas, doc, look, place)
+        if (picture.document != null) painter.paint(canvas, late, look, place)
+    }
+
+    private fun placeOf(bounds: RectBounds, baseScale: Double): SheetPlace {
+        val k = baseScale * zoom
+        val x = ((width - bounds.width * k) / 2.0).coerceAtLeast(32.0)
+        val y = ((height - bounds.height * k) / 2.0).coerceAtLeast(32.0)
+        return SheetPlace(k, x + panX - bounds.minX * k, height - y + panY + bounds.minY * k, width, height)
     }
 
     /**
@@ -548,7 +483,6 @@ class DxfCanvasView @JvmOverloads constructor(
     var emphasis: Emphasis? = null
         set(value) {
             field = value
-            sizes = null
             invalidate()
         }
 
@@ -556,7 +490,6 @@ class DxfCanvasView @JvmOverloads constructor(
     var faintLayer: ((String?) -> Boolean)? = null
         set(value) {
             field = value
-            sizes = null
             invalidate()
         }
 
@@ -595,16 +528,6 @@ class DxfCanvasView @JvmOverloads constructor(
         return RectBounds(a.x, a.y, b.x, b.y)
     }
 
-    /** The pass that draws the halo of highlighted objects: every line in the halo paint. */
-    private var haloPass = false
-
-    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 10f
-        strokeCap = Paint.Cap.ROUND
-        color = Color.argb(150, 0xff, 0xc1, 0x07)
-    }
-
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
     private fun colorOf(tone: SheetMark.Tone): Int = when (tone) {
@@ -614,13 +537,6 @@ class DxfCanvasView @JvmOverloads constructor(
         SheetMark.Tone.ANSWER -> Color.parseColor("#8ef0b0")
         SheetMark.Tone.PLACE -> Color.parseColor("#ffab91")
     }
-
-    private fun sheetScreen(bounds: RectBounds, baseScale: Double) = SheetScreen(
-        width, height, baseScale * zoom, resources.displayMetrics.density,
-        at = { mapPoint(it, bounds, baseScale) },
-        measure = { text, size -> markPaint.textSize = size; markPaint.measureText(text) },
-        sized = autoDimensionEnabled,
-    )
 
     private fun drawMarks(canvas: Canvas, all: List<SheetMark>, screen: SheetScreen) {
         for (m in all) {
@@ -641,44 +557,6 @@ class DxfCanvasView @JvmOverloads constructor(
             }
             canvas.restore()
         }
-    }
-
-    /** Capitals of the screen's font over its em, measured once (С22: a row's capitals are as high as the file says). */
-    private val capRatio: Double by lazy {
-        val probe = Paint(textPaint).apply { textSize = 200f; textScaleX = 1f }
-        val r = android.graphics.Rect()
-        probe.getTextBounds("H", 0, 1, r)
-        (r.height() / 200.0).takeIf { it > 0.3 && it < 1.0 } ?: DrawingText.DEFAULT_CAP_RATIO
-    }
-
-    /**
-     * One row of a drawing's text (С22). The core gives the left end of its baseline with the alignment of the file
-     * applied, the height of a capital and, when the place depended on it, its width: the capitals are drawn as high as
-     * the file says at any zoom and the row is stretched to the core's width, so it sits where the file puts it.
-     * Capitals under 3 px are a thin frame; under a pixel, nothing.
-     */
-    private fun drawDrawingText(canvas: Canvas, entity: DxfText, bounds: RectBounds, baseScale: Double) {
-        if (entity.text.isEmpty()) return
-        val k = baseScale * zoom
-        val capPx = entity.height * k
-        val look = DrawingText.look(capPx)
-        if (look == DrawingText.Look.NONE) return
-        val p = mapPoint(entity.position, bounds, baseScale)
-        canvas.save()
-        if (abs(entity.rotationDegrees) >= 0.01) canvas.rotate((-entity.rotationDegrees).toFloat(), p.first, p.second)
-        if (look == DrawingText.Look.FRAME) {
-            val w = (DrawingText.frameWidth(entity.text, entity.height, entity.width) * k).toFloat()
-            val framePaint = Paint(textPaint).apply { style = Paint.Style.STROKE; strokeWidth = 1f; alpha = 140 }
-            canvas.drawRect(p.first, p.second - capPx.toFloat(), p.first + w, p.second, framePaint)
-        } else {
-            textPaint.textSize = DrawingText.textSize(capPx, capRatio)
-            textPaint.textScaleX = 1f
-            val own = textPaint.measureText(entity.text).toDouble()
-            textPaint.textScaleX = DrawingText.scaleX(entity.width?.times(k), own)
-            canvas.drawText(entity.text, p.first, p.second, textPaint)
-            textPaint.textScaleX = 1f
-        }
-        canvas.restore()
     }
 
     /** С28: how long each touch, each snap (the core included) and each frame of the canvas took. */
@@ -789,6 +667,14 @@ class DxfCanvasView @JvmOverloads constructor(
     private var measureAiming = false
     private var measureMulti = false
 
+    /** What the fingers of this canvas ask the core. */
+    private val answers = LiveAnswers()
+
+    /** The touch that measures, the one that draws, the one that moves. */
+    private var measureStroke = LiveAnswers.Stroke()
+    private var drawStroke = LiveAnswers.Stroke()
+    private var moveStroke = LiveAnswers.Stroke()
+
     /** The numbers that the small window at the finger shows (null: nothing to show yet) and where the finger is. */
     private var liveText: String? = null
     private var liveX = 0f
@@ -799,6 +685,7 @@ class DxfCanvasView @JvmOverloads constructor(
         scaleDetector.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                measureStroke = LiveAnswers.Stroke()
                 measureMulti = false
                 measureAiming = true
                 aimMeasurement(event.x, event.y)
@@ -806,6 +693,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // a second finger: a zoom or a move of the sheet, not an aim
+                measureStroke.over = true
                 measureMulti = true
                 measureAiming = false
                 snapPreview = null
@@ -841,16 +729,18 @@ class DxfCanvasView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP -> {
                 if (measureAiming && !measureMulti) {
-                    val snap = snapMeasurementPoint(screenToModel(event.x, event.y))
-                    commitMeasurementPoint(snap.point)
+                    snapped(measureStroke, screenToModel(event.x, event.y), passing = false) {
+                        snapPreview = null
+                        liveText = null
+                        commitMeasurementPoint(it.point)
+                    }
                 }
                 measureAiming = false
                 measureMulti = false
-                snapPreview = null
-                liveText = null
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                measureStroke.over = true
                 measureAiming = false
                 measureMulti = false
                 snapPreview = null
@@ -872,6 +762,8 @@ class DxfCanvasView @JvmOverloads constructor(
                 }
 
                 MotionEvent.ACTION_HOVER_EXIT -> {
+                    measureStroke.over = true
+                    measureStroke = LiveAnswers.Stroke()
                     snapPreview = null
                     liveText = null
                     invalidate()
@@ -882,49 +774,43 @@ class DxfCanvasView @JvmOverloads constructor(
         return super.onGenericMotionEvent(event)
     }
 
+    /** The finger (or the cursor) is at ([x], [y]): the point it is drawn to, and the numbers that this point would give. */
     private fun aimMeasurement(x: Float, y: Float) {
-        val snap = snapMeasurementPoint(screenToModel(x, y))
-        snapPreview = snap
-        liveX = x
-        liveY = y
-        liveText = liveMeasureText(snap.point)
+        val fixed = placed()
+        val kind = kindWith(fixed.size + 1)
+        val ed = core
+        snapped(measureStroke, screenToModel(x, y), passing = true, more = { p -> kind?.let { ed?.measurePoints(it, fixed + p)?.getOrNull() } }) { snap, numbers ->
+            snapPreview = snap
+            liveX = x
+            liveY = y
+            liveText = if (kind == null) context.getString(R.string.meas_xy, DrawingUnits.number(snap.point.x), DrawingUnits.number(snap.point.y))
+            else numbers?.let { liveMeasureText(kind, it) }
+        }
     }
 
-    /** The numbers of the measurement as it would be if [p] were put down now: shift, angle or area, from the core. */
-    private fun liveMeasureText(p: Point2): String? {
-        val n = { v: Double -> DrawingUnits.number(v) }
-        return when (measureMode) {
-            MeasureMode.NONE -> null
-            MeasureMode.DISTANCE -> {
-                val from = if (measureStart != null && measureEnd == null) measureStart else null
-                if (from == null) return context.getString(R.string.meas_xy, n(p.x), n(p.y))
-                val r = measured("distance", listOf(from, p)) ?: return null
-                context.getString(R.string.meas_shift, length(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
-            }
+    /** The points of the measurement that are down already; none when the next one begins another. */
+    private fun placed(): List<Point2> = when (measureMode) {
+        MeasureMode.NONE -> emptyList()
+        MeasureMode.DISTANCE -> listOfNotNull(measureStart).filter { measureEnd == null }
+        MeasureMode.ANGLE -> if (anglePoints.size == 3) emptyList() else anglePoints.toList()
+        MeasureMode.AREA -> areaPoints.toList()
+    }
 
-            MeasureMode.ANGLE -> when (anglePoints.size) {
-                0, 3 -> context.getString(R.string.meas_xy, n(p.x), n(p.y))
-                1 -> {
-                    val r = measured("distance", listOf(anglePoints[0], p)) ?: return null
-                    context.getString(R.string.meas_shift, length(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
-                }
-                else -> {
-                    val r = measured("angle", listOf(anglePoints[0], anglePoints[1], p)) ?: return null
-                    context.getString(R.string.meas_angle, n(r.optDouble("degrees")))
-                }
-            }
+    /** What the core measures of so many points: two are a distance, whatever they are the beginning of. */
+    private fun kindWith(points: Int): String? = when {
+        measureMode == MeasureMode.NONE || points < 2 -> null
+        points == 2 -> "distance"
+        measureMode == MeasureMode.ANGLE -> "angle"
+        else -> "area"
+    }
 
-            MeasureMode.AREA -> when (areaPoints.size) {
-                0 -> context.getString(R.string.meas_xy, n(p.x), n(p.y))
-                1 -> {
-                    val r = measured("distance", listOf(areaPoints[0], p)) ?: return null
-                    context.getString(R.string.meas_shift, length(r.optDouble("distance")), n(r.optDouble("dx")), n(r.optDouble("dy")))
-                }
-                else -> {
-                    val r = measured("area", areaPoints + p) ?: return null
-                    context.getString(R.string.meas_area, area(r.optDouble("area")), length(r.optDouble("perimeter")))
-                }
-            }
+    /** The numbers of the measurement as it would be if the finger were lifted now: shift, angle or area. */
+    private fun liveMeasureText(kind: String, r: org.json.JSONObject): String {
+        val n = { key: String -> DrawingUnits.number(r.optDouble(key)) }
+        return when (kind) {
+            "distance" -> context.getString(R.string.meas_shift, length(r.optDouble("distance")), n("dx"), n("dy"))
+            "angle" -> context.getString(R.string.meas_angle, n("degrees"))
+            else -> context.getString(R.string.meas_area, area(r.optDouble("area")), length(r.optDouble("perimeter")))
         }
     }
 
@@ -932,6 +818,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     /** Start drawing [tool]: from now on a finger draws; two fingers still zoom and move the sheet. */
     fun startDraw(tool: DrawTool) {
+        drawStroke.over = true
         drawTool = tool
         drawMultiTouch = false
         selected = null
@@ -940,6 +827,7 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     fun stopDraw() {
+        drawStroke.over = true
         drawTool = null
         drawMultiTouch = false
         snapPreview = null
@@ -976,8 +864,6 @@ class DxfCanvasView @JvmOverloads constructor(
         return px / (baseScale(activeBounds(doc)) * zoom)
     }
 
-    private fun snapDrawPoint(x: Float, y: Float): SnapPreview = snapMeasurementPoint(screenToModel(x, y))
-
     private fun focusOf(event: MotionEvent, skip: Int = -1): Pair<Float, Float> {
         var sx = 0f
         var sy = 0f
@@ -991,15 +877,21 @@ class DxfCanvasView @JvmOverloads constructor(
         return if (n == 0) Pair(event.x, event.y) else Pair(sx / n, sy / n)
     }
 
-    /** The point under the finger: snapped to the drawing, except for a free stroke (the smart pen) that must not jump. */
-    private fun drawPoint(tool: DrawTool, x: Float, y: Float): Point2 {
+    /**
+     * The point under the finger goes to [then]: snapped to the drawing, except for a free stroke (the smart pen) that
+     * must not jump.
+     */
+    private fun drawPoint(tool: DrawTool, x: Float, y: Float, passing: Boolean, then: (Point2) -> Unit) {
         if (tool.freehand || !tool.snaps) {
             snapPreview = null
-            return screenToModel(x, y)
+            then(screenToModel(x, y))
+            return
         }
-        val snap = snapDrawPoint(x, y)
-        snapPreview = snap
-        return snap.point
+        snapped(drawStroke, screenToModel(x, y), passing) {
+            snapPreview = it
+            then(it.point)
+            listener?.onDrawChanged()
+        }
     }
 
     private fun handleDrawTouch(tool: DrawTool, event: MotionEvent): Boolean {
@@ -1007,12 +899,15 @@ class DxfCanvasView @JvmOverloads constructor(
         val density = resources.displayMetrics.density
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                drawStroke = LiveAnswers.Stroke()
                 drawMultiTouch = false
-                tool.down(drawPoint(tool, event.x, event.y), pxToModel(GRAB_DP * density))
+                val grab = pxToModel(GRAB_DP * density)
+                drawPoint(tool, event.x, event.y, passing = false) { tool.down(it, grab) }
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // a second finger: this is a zoom or a move of the sheet, not a point
+                drawStroke.over = true
                 drawMultiTouch = true
                 tool.cancelTouch()
                 snapPreview = null
@@ -1035,7 +930,8 @@ class DxfCanvasView @JvmOverloads constructor(
                     lastFocusX = f.first
                     lastFocusY = f.second
                 } else {
-                    tool.move(drawPoint(tool, event.x, event.y), pxToModel(SLOP_DP * density))
+                    val slop = pxToModel(SLOP_DP * density)
+                    drawPoint(tool, event.x, event.y, passing = true) { tool.move(it, slop) }
                 }
             }
 
@@ -1048,13 +944,16 @@ class DxfCanvasView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP -> {
                 if (!drawMultiTouch) {
-                    tool.up(drawPoint(tool, event.x, event.y))
+                    drawPoint(tool, event.x, event.y, passing = false) {
+                        tool.up(it)
+                        snapPreview = null
+                    }
                 }
                 drawMultiTouch = false
-                snapPreview = null
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                drawStroke.over = true
                 tool.cancelTouch()
                 drawMultiTouch = false
                 snapPreview = null
@@ -1106,7 +1005,7 @@ class DxfCanvasView @JvmOverloads constructor(
                 is DrawTool.Prim.Text -> {
                     val m = mapPoint(prim.at, bounds, baseScale)
                     // the text being placed: as high as it will be, but readable while it is tiny
-                    textPaint.textSize = max(14f, DrawingText.textSize(prim.height * baseScale * zoom, capRatio))
+                    textPaint.textSize = max(14f, DrawingText.textSize(prim.height * baseScale * zoom, painter.capRatio))
                     textPaint.color = toolRingPaint.color
                     canvas.save()
                     canvas.rotate((-prim.rotation).toFloat(), m.first, m.second)
@@ -1141,10 +1040,11 @@ class DxfCanvasView @JvmOverloads constructor(
                 if (measureStart == null || measureEnd != null) {
                     measureStart = point
                     measureEnd = null
+                    measureTold++
                     listener?.onMeasureUpdated(context.getString(R.string.s0010, DrawingUnits.number(point.x), DrawingUnits.number(point.y)))
                 } else {
                     measureEnd = point
-                    listener?.onMeasureUpdated(formatDistance())
+                    tellMeasurement()
                 }
             }
 
@@ -1153,12 +1053,12 @@ class DxfCanvasView @JvmOverloads constructor(
                     anglePoints.clear()
                 }
                 anglePoints.add(point)
-                listener?.onMeasureUpdated(formatAngleState())
+                tellMeasurement()
             }
 
             MeasureMode.AREA -> {
                 areaPoints.add(point)
-                listener?.onMeasureUpdated(formatAreaState())
+                tellMeasurement()
             }
 
             MeasureMode.NONE -> Unit
@@ -1233,9 +1133,7 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     private fun isLayerHidden(layer: String?): Boolean {
-        val value = layer?.trim().orEmpty()
-        if (value.isEmpty()) return false
-        return hiddenLayers.contains(value) || hiddenLayers.contains(value.uppercase())
+        return SheetPainter.isHidden(layer, hiddenLayers)
     }
 
     private fun mapPoint(point: Point2, bounds: RectBounds, baseScale: Double): Pair<Float, Float> {
@@ -1256,52 +1154,7 @@ class DxfCanvasView @JvmOverloads constructor(
         panY = panY.coerceIn(y.start.toFloat(), y.endInclusive.toFloat())
     }
 
-    private fun drawFlat2DEntity(canvas: Canvas, entity: DxfEntity, bounds: RectBounds, baseScale: Double) {
-        when (entity) {
-            is DxfLine -> {
-                val a = mapPoint(entity.start, bounds, baseScale)
-                val b = mapPoint(entity.end, bounds, baseScale)
-                canvas.drawLine(a.first, a.second, b.first, b.second, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
-            }
-            is DxfPolyline -> {
-                drawPolylineEntity(canvas, entity, bounds, baseScale)
-            }
-            is DxfCircle -> {
-                val center = mapPoint(entity.center, bounds, baseScale)
-                canvas.drawCircle(center.first, center.second, (entity.radius * baseScale * zoom).toFloat(), paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
-            }
-            is DxfArc -> {
-                val center = mapPoint(entity.center, bounds, baseScale)
-                val radius = (entity.radius * baseScale * zoom).toFloat()
-                val rect = RectF(
-                    center.first - radius,
-                    center.second - radius,
-                    center.first + radius,
-                    center.second + radius
-                )
-                val screenStart = cadAngleToCanvasAngle(entity.startAngle)
-                val screenSweep = cadSweepToCanvasSweep(normalizeSweep(entity.startAngle, entity.endAngle))
-                canvas.drawArc(rect, screenStart.toFloat(), screenSweep.toFloat(), false, paintFor(entity, entity.lineWeight, 0.0, baseScale * zoom))
-            }
-            is DxfText -> {
-                textPaint.color = EntityColors.display(entity.color) ?: textColorForLayer(entity.layer)
-                drawDrawingText(canvas, entity, bounds, baseScale)
-            }
-            // Spec 5.3.5: DxfPoint/DxfFace render only in onDraw; this is the
-            // legacy preview path.
-            else -> Unit
-        }
-    }
-    private fun normalizeSweep(start: Double, end: Double): Double {
-        var sweep = end - start
-        if (sweep < 0) {
-            sweep += 360.0
-        }
-        if (sweep == 0.0) {
-            sweep = 360.0
-        }
-        return sweep
-    }
+    private fun normalizeSweep(start: Double, end: Double): Double = SheetPainter.sweepOf(start, end)
 
     private fun cadAngleToCanvasAngle(angle: Double): Double {
         val converted = -angle
@@ -1377,13 +1230,12 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     /**
-     * Where a touch of a move is. The picture is carried by what the eye sees on it, so the point it is taken by is the
-     * one under the finger; the second of two taps may be a corner of the drawing that it has to come to.
+     * Where a touch of a move is goes to [then]. The picture is carried by what the eye sees on it, so the point it is
+     * taken by is the one under the finger; the second of two taps may be a corner of the drawing that it has to come to.
      */
-    private fun movePoint(x: Float, y: Float): SnapPreview {
-        val raw = screenToModel(x, y)
+    private fun movePoint(x: Float, y: Float, passing: Boolean, then: (SnapPreview) -> Unit) {
         val free = moveKind == MoveKind.BACKDROP && (moveTapBase == null || moveDragging)
-        return if (free) SnapPreview(raw, context.getString(R.string.s0017)) else snapMeasurementPoint(raw)
+        snapped(moveStroke, screenToModel(x, y), passing, free, then)
     }
 
     /** Where the ghost of the picked object stands, as a shift from the object (drawing units). */
@@ -1435,6 +1287,7 @@ class DxfCanvasView @JvmOverloads constructor(
     }
 
     private fun clearMove() {
+        moveStroke.over = true
         moveFrom = null
         moveTo = null
         moveDownPoint = null
@@ -1456,18 +1309,21 @@ class DxfCanvasView @JvmOverloads constructor(
         val density = resources.displayMetrics.density
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                moveStroke = LiveAnswers.Stroke()
                 moveMulti = false
                 moveDragging = false
                 moveTo = null
                 moveDownX = event.x
                 moveDownY = event.y
-                val snap = movePoint(event.x, event.y)
-                snapPreview = snap
-                moveDownPoint = snap.point
+                movePoint(event.x, event.y, passing = false) {
+                    snapPreview = it
+                    moveDownPoint = it.point
+                }
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // a second finger: a zoom or a move of the sheet, not a carry
+                moveStroke.over = true
                 moveMulti = true
                 moveDragging = false
                 moveTo = null
@@ -1491,15 +1347,15 @@ class DxfCanvasView @JvmOverloads constructor(
                     lastFocusY = f.second
                 } else {
                     val travelled = Math.hypot((event.x - moveDownX).toDouble(), (event.y - moveDownY).toDouble())
-                    if (!moveDragging && travelled > SLOP_DP * density) {
-                        moveDragging = true
-                        moveFrom = moveDownPoint
-                    }
+                    if (!moveDragging && travelled > SLOP_DP * density) moveDragging = true
                     if (moveDragging) {
-                        val snap = movePoint(event.x, event.y)
-                        snapPreview = snap
-                        moveTo = snap.point
-                        moveFrom?.let { f -> listener.onMoveProgress(stepped(snap.point.x - f.x), stepped(snap.point.y - f.y)) }
+                        movePoint(event.x, event.y, passing = true) { snap ->
+                            val from = moveDownPoint ?: return@movePoint
+                            moveFrom = from
+                            snapPreview = snap
+                            moveTo = snap.point
+                            listener.onMoveProgress(stepped(snap.point.x - from.x), stepped(snap.point.y - from.y))
+                        }
                     }
                 }
             }
@@ -1513,12 +1369,9 @@ class DxfCanvasView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP -> {
                 if (!moveMulti) {
-                    val snap = movePoint(event.x, event.y)
-                    val from = moveFrom
-                    if (moveDragging && from != null) {
-                        finishMove(listener, from, snap.point)
-                    } else {
-                        val first = moveTapBase
+                    val dragged = moveDragging
+                    movePoint(event.x, event.y, passing = false) { snap ->
+                        val first = if (dragged) moveDownPoint else moveTapBase
                         if (first == null) {
                             moveTapBase = snap.point // the first tap: from here
                             clearMove()
@@ -1562,110 +1415,15 @@ class DxfCanvasView @JvmOverloads constructor(
         canvas.translate((dx * s).toFloat(), (-dy * s).toFloat())
         picked.shapes.forEach { strokePickShape(canvas, it, bounds, baseScale) }
         if (moveParts.isNotEmpty()) {
-            document?.entities?.forEach { if (it.handle?.substringBefore('/') in moveParts) drawEntity(canvas, it, bounds, baseScale) }
+            val place = placeOf(bounds, baseScale)
+            document?.entities?.forEach { if (it.handle?.substringBefore('/') in moveParts) painter.draw(canvas, it, place) }
         }
         canvas.restore()
         accentPaint.strokeWidth = 2f
         accentPaint.color = context.getColor(R.color.entityAccent)
     }
 
-    private val weightedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-
-    /**
-     * The paint of a line, circle, arc or polyline: the shared one of its layer, or one with the stroke of its
-     * weight (and of its geometric width at [pxPerUnit]). One reusable paint is enough: every caller draws with it
-     * before the next call.
-     */
-    /**
-     * The paint of an entity: its weight (see below), its own colour when the scene gives one that is not the plain white
-     * of a line that says nothing, and its linetype as a dash effect. The one reusable paint is returned when it has
-     * something of its own.
-     */
-    private fun paintFor(entity: DxfEntity, weight: Int, geomWidth: Double, pxPerUnit: Double): Paint {
-        if (haloPass) return haloPaint
-        val base = paintFor(entity.layer, weight, geomWidth, pxPerUnit)
-        val shown = EntityColors.display(entity.color)
-        val dash = dashEffect(entity.dash, pxPerUnit)
-        if (shown == null && dash == null) return base
-        entityPaint.set(base)
-        if (shown != null) entityPaint.color = shown
-        entityPaint.pathEffect = dash
-        return entityPaint
-    }
-
-    private val entityPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val dashCache = HashMap<List<Double>, DashPathEffect?>()
-    private var dashCacheScale = Double.NaN
-
-    /** The dash effect of a linetype pattern at [pxPerUnit] (one per pattern while the scale stays the same), null for a solid line. */
-    private fun dashEffect(pattern: List<Double>?, pxPerUnit: Double): DashPathEffect? {
-        if (pattern == null) return null
-        if (pxPerUnit != dashCacheScale) {
-            dashCache.clear()
-            dashCacheScale = pxPerUnit
-        }
-        return dashCache.getOrPut(pattern) { LinePattern.intervals(pattern, pxPerUnit)?.let { DashPathEffect(it, 0f) } }
-    }
-
-    /** A polyline: segment by segment, but as one path when it has a linetype, so the dashes run on across the corners. */
-    private fun drawPolylineEntity(canvas: Canvas, entity: DxfPolyline, bounds: RectBounds, baseScale: Double) {
-        val paint = paintFor(entity, entity.lineWeight, entity.geomWidth, baseScale * zoom)
-        if (paint.pathEffect != null && entity.points.size > 1) {
-            val path = Path()
-            entity.points.forEachIndexed { i, pt ->
-                val m = mapPoint(pt, bounds, baseScale)
-                if (i == 0) path.moveTo(m.first, m.second) else path.lineTo(m.first, m.second)
-            }
-            if (entity.closed && entity.points.size > 2) path.close()
-            canvas.drawPath(path, paint)
-            return
-        }
-        for (index in 0 until entity.points.lastIndex) {
-            val a = mapPoint(entity.points[index], bounds, baseScale)
-            val b = mapPoint(entity.points[index + 1], bounds, baseScale)
-            canvas.drawLine(a.first, a.second, b.first, b.second, paint)
-        }
-        if (entity.closed && entity.points.size > 2) {
-            val a = mapPoint(entity.points.first(), bounds, baseScale)
-            val b = mapPoint(entity.points.last(), bounds, baseScale)
-            canvas.drawLine(a.first, a.second, b.first, b.second, paint)
-        }
-    }
-
-    private fun paintFor(layer: String?, weight: Int, geomWidth: Double = 0.0, pxPerUnit: Double = 0.0): Paint {
-        val base = paintForLayer(layer)
-        if (!lineWeightsOn || LineWeights.isPlain(weight, geomWidth)) return base
-        weightedPaint.set(base)
-        weightedPaint.strokeWidth = LineWeights.polylinePx(weight, geomWidth, pxPerUnit)
-        return weightedPaint
-    }
-
-    /** The paint of a fill, a face or a point: its own colour, without a weight or a pattern. */
-    private fun paintOf(entity: DxfEntity): Paint {
-        if (haloPass) return haloPaint
-        val shown = EntityColors.display(entity.color) ?: return paintForLayer(entity.layer)
-        entityPaint.set(paintForLayer(entity.layer))
-        entityPaint.color = shown
-        return entityPaint
-    }
-
-    private fun paintForLayer(layer: String?): Paint {
-        val value = layer.orEmpty().uppercase()
-        return when {
-            value.contains("MARK") -> accentPaint
-            else -> linePaint
-        }
-    }
-
-    private fun textColorForLayer(layer: String?): Int {
-        return when {
-            layer.orEmpty().uppercase().startsWith("GEN_RAW") -> Color.parseColor("#c8d2dc")
-            else -> Color.WHITE
-        }
-    }
-
-    /** The sides and the rounds that are measured, listed once; null: what they come from has changed. */
-    private var sizes: SheetSizes? = null
+    private val sizer = SheetSizer(context, markPaint) { invalidate() }
 
     /**
      * What the drawing takes: its objects as they are now, whatever part of them the screen shows and whatever the header
@@ -1673,35 +1431,15 @@ class DxfCanvasView @JvmOverloads constructor(
      */
     private fun extent(doc: DxfDocument): RectBounds = doc.viewBoundsOverride?.takeIf { !fitAll } ?: doc.entityBounds
 
-    private fun sizesOf(doc: DxfDocument): SheetSizes = sizes ?: run {
-        val b = extent(doc)
-        val marks = emphasis
-        val sketch = HouseSketch.isSketch(doc.entityCountByLayer.keys)
-        val measured = doc.entities.filter {
-            !isLayerHidden(it.layer) && faintLayer?.invoke(it.layer) != true && (marks == null || marks.has(it)) && (!sketch || HouseSketch.isMeasured(it.layer))
-        }
-        val number = { v: Double -> DrawingUnits.along(v, doc.units) }
-        val whole = if (doc.entities.isEmpty()) emptyList()
-        else SheetSizes.wholeOf(b, context.getString(R.string.s0011, length(b.width)), context.getString(R.string.s0012, length(b.height)))
-        val rounds = measured.mapNotNull {
-            when (it) {
-                is DxfArc -> SheetSizes.Round(it.center, it.radius, it.startAngle, normalizeSweep(it.startAngle, it.endAngle))
-                is DxfCircle -> SheetSizes.Round(it.center, it.radius, 0.0, 360.0)
-                else -> null
-            }
-        }
-        SheetSizes(SheetSizes.sidesOf(measured, Point2((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2)), rounds, whole, number) { r ->
-            if (r.sweep >= 359.9) "\u2300 ${number(r.radius * 2)}"
-            else context.getString(R.string.s0013, number(r.radius), number(r.radius * Math.toRadians(r.sweep)))
-        }.also { sizes = it }
+    /** Where nothing may be written over: what is [written] on the sheet, and the scale in the corner. */
+    private fun boxesOf(written: List<SheetMark>, screen: SheetScreen): List<MarkBox> {
+        val corner = scaleCorner?.takeIf { it.visibility == VISIBLE && it.width > 0 }?.let { MarkBox(it.x - x, it.y - y, it.x - x + it.width, it.y - y + it.height) }
+        return written.filter { it.text.isNotEmpty() }.map { MarkBox.of(it, screen) } + listOfNotNull(corner)
     }
 
-    /** The sizes along the lines, beside what is [written] already and beside the texts of the drawing that are [seen]. */
-    private fun drawSizes(canvas: Canvas, doc: DxfDocument, written: List<SheetMark>, seen: (DxfEntity) -> Boolean, screen: SheetScreen) {
-        // the scale in the corner lies over the sheet
-        val corner = scaleCorner?.takeIf { it.visibility == VISIBLE && it.width > 0 }?.let { MarkBox(it.x - x, it.y - y, it.x - x + it.width, it.y - y + it.height) }
-        val taken = written.filter { it.text.isNotEmpty() }.map { MarkBox.of(it, screen) } + textsOf(doc, seen, screen) + listOfNotNull(corner)
-        val all = sizesOf(doc).on(screen, taken)
+    /** The sizes along the lines, beside everything else that is written. */
+    private fun drawSizes(canvas: Canvas, want: SheetSizer.Want, screen: SheetScreen) {
+        val all = sizer.of(want, atOnce = wholeOnce)
         fun draw(s: Stroke) = canvas.drawLine(s.x0, s.y0, s.x1, s.y1, sizePaint)
         sizePaint.strokeWidth = 0.8f * screen.dp
         sizePaint.alpha = 150
@@ -1711,23 +1449,6 @@ class DxfCanvasView @JvmOverloads constructor(
         all.forEach { s -> draw(s.line); s.ticks.forEach(::draw) }
         drawMarks(canvas, all.map { it.mark }, screen)
     }
-
-    /** What the texts of the drawing that can be read take on the screen. */
-    private fun textsOf(doc: DxfDocument, seen: (DxfEntity) -> Boolean, screen: SheetScreen): List<MarkBox> = doc.entities.asSequence()
-        .filterIsInstance<DxfText>()
-        .filter { DrawingText.look(it.height * screen.pxPerUnit) == DrawingText.Look.LETTERS && seen(it) }
-        .map { t ->
-            val (x, y) = screen.at(t.position)
-            val w = screen.rowWidth(t.text, t.height, t.width)
-            val h = (t.height * screen.pxPerUnit).toFloat()
-            val a = Math.toRadians(-t.rotationDegrees)
-            val (c, s) = Pair(cos(a).toFloat(), sin(a).toFloat())
-            val xs = listOf(x, x + w * c, x + h * s, x + w * c + h * s)
-            val ys = listOf(y, y + w * s, y - h * c, y + w * s - h * c)
-            MarkBox(xs.min(), ys.min(), xs.max(), ys.max())
-        }
-        .filter { it.right > 0f && it.bottom > 0f && it.left < width && it.top < height }
-        .toList()
 
     /** The words for [DrawingUnits]. */
     private val say: Say = { id, args -> context.getString(id, *args) }
@@ -1848,32 +1569,40 @@ class DxfCanvasView @JvmOverloads constructor(
         canvas.drawText(preview.label, mapped.first + 16f, mapped.second - 12f, textPaint)
     }
 
-    /** Where the core draws a point to (`snap_at`); a point that nothing is near stays where it is. */
-    private fun snapMeasurementPoint(rawPoint: Point2): SnapPreview {
-        val t0 = System.nanoTime()
-        try {
-            return snapMeasurementPointTimed(rawPoint)
-        } finally {
-            snapTimes.since(t0)
-        }
-    }
+    /**
+     * Where the core draws [raw] to (`snap_at`) goes to [then], on the screen and not at once ([LiveAnswers]): a point that
+     * nothing is near, or a [free] one, stays where it is.
+     */
+    private fun snapped(stroke: LiveAnswers.Stroke, raw: Point2, passing: Boolean, free: Boolean = false, then: (SnapPreview) -> Unit) =
+        snapped(stroke, raw, passing, free, { null }) { snap, _ -> then(snap) }
 
-    private fun snapMeasurementPointTimed(rawPoint: Point2): SnapPreview {
-        val free = SnapPreview(rawPoint, context.getString(R.string.s0017))
-        val ed = core ?: return free
-        val hit = ed.snapAt(rawPoint.x, rawPoint.y, selectionTolerance() * 1.25, hiddenLayers).getOrNull()?.optJSONObject("snap") ?: return free
-        val x = hit.optDouble("x")
-        val y = hit.optDouble("y")
-        if (!x.isFinite() || !y.isFinite()) return free
-        val label = when (hit.optString("kind")) {
-            "end" -> R.string.s0018
-            "mid" -> R.string.s0019
-            "center" -> R.string.snap_center
-            "node" -> R.string.snap_node
-            "intersection" -> R.string.snap_cross
-            else -> R.string.s0020
+    /** The same; [more] is asked of the core with the point that was found. */
+    private fun <T> snapped(
+        stroke: LiveAnswers.Stroke, raw: Point2, passing: Boolean, free: Boolean = false, more: (Point2) -> T?, then: (SnapPreview, T?) -> Unit,
+    ) {
+        val asked = System.nanoTime()
+        val ed = core.takeIf { !free }
+        val tolerance = selectionTolerance() * 1.25
+        val hidden = hiddenLayers
+        answers.ask(stroke, passing, {
+            val hit = ed?.snapAt(raw.x, raw.y, tolerance, hidden)?.getOrNull()?.optJSONObject("snap")
+                ?.takeIf { it.optDouble("x").isFinite() && it.optDouble("y").isFinite() }
+            val point = hit?.let { Point2(it.optDouble("x"), it.optDouble("y")) } ?: raw
+            Triple(point, hit?.optString("kind"), more(point))
+        }) { (point, kind, answer) ->
+            if (ed != null) snapTimes.since(asked)
+            val label = when (kind) {
+                null -> R.string.s0017
+                "end" -> R.string.s0018
+                "mid" -> R.string.s0019
+                "center" -> R.string.snap_center
+                "node" -> R.string.snap_node
+                "intersection" -> R.string.snap_cross
+                else -> R.string.s0020
+            }
+            then(SnapPreview(point, context.getString(label)), answer)
+            invalidate()
         }
-        return SnapPreview(Point2(x, y), context.getString(label))
     }
 
     /**
@@ -1959,50 +1688,64 @@ class DxfCanvasView @JvmOverloads constructor(
         return Point2(modelX, modelY)
     }
 
-    /** Why the last call of [measured] failed (the core refused); null when it worked or there is no core. */
-    private var measureError: Throwable? = null
+    /** Which state of the measurement was told last: an answer of the core to an earlier one comes too late. */
+    private var measureTold = 0
 
-    /** The numbers of a measurement come from the core (`measure_points`); null when there is no core or it refuses. */
-    private fun measured(kind: String, points: List<Point2>): org.json.JSONObject? {
-        measureError = null
-        val result = core?.measurePoints(kind, points) ?: return null
-        return result.onFailure { measureError = it }.getOrNull()
-    }
-
-    /** What the readout says when the numbers could not be had: the reason, never a zero that looks like a result. */
-    private fun measureFailed(): String {
-        val why = measureError?.let { DrawingEditor.message(it) }?.takeIf { it.isNotBlank() }
-        return if (why != null) context.getString(R.string.measure_failed_why, why) else context.getString(R.string.measure_failed)
-    }
-
-    private fun formatDistance(): String? {
-        val start = measureStart ?: return null
-        val end = measureEnd ?: return null
-        val d = measured("distance", listOf(start, end))?.optDouble("distance") ?: return measureFailed()
-        return context.getString(R.string.s0021, length(d))
-    }
-
-    private fun formatAngleState(): String {
-        return when (anglePoints.size) {
-            0 -> measureHint(MeasureMode.ANGLE)
-            1 -> context.getString(R.string.s0022, DrawingUnits.number(anglePoints[0].x), DrawingUnits.number(anglePoints[0].y))
-            2 -> context.getString(R.string.s0023)
-            else -> {
-                val degrees = measured("angle", anglePoints)?.optDouble("degrees") ?: return measureFailed()
-                context.getString(R.string.s0024).format(degrees)
+    /**
+     * Tells the readout what the measurement is as it stands. The numbers come from the core (`measure_points`); when they
+     * cannot be had the reason is told, never a zero that looks like a result. [closed]: the area is that of the
+     * points as they are, closed or not.
+     */
+    private fun tellMeasurement(closed: Boolean = false) {
+        val told = ++measureTold
+        val (kind, points) = when (measureMode) {
+            MeasureMode.NONE -> return
+            MeasureMode.DISTANCE -> "distance" to listOf(measureStart ?: return, measureEnd ?: return)
+            MeasureMode.ANGLE -> {
+                val p = anglePoints.toList()
+                if (p.size < 3) {
+                    listener?.onMeasureUpdated(
+                        when (p.size) {
+                            0 -> measureHint(MeasureMode.ANGLE)
+                            1 -> context.getString(R.string.s0022, DrawingUnits.number(p[0].x), DrawingUnits.number(p[0].y))
+                            else -> context.getString(R.string.s0023)
+                        }
+                    )
+                    return
+                }
+                "angle" to p
+            }
+            MeasureMode.AREA -> {
+                val p = areaPoints.toList()
+                if (p.size < 2 || !(closed || (areaAutoClose && p.size >= 3))) {
+                    listener?.onMeasureUpdated(
+                        when {
+                            p.isEmpty() -> measureHint(MeasureMode.AREA)
+                            p.size < 2 -> context.getString(R.string.s0025, p.size)
+                            else -> context.getString(R.string.s0026, p.size)
+                        }
+                    )
+                    return
+                }
+                "area" to p
             }
         }
-    }
-
-    private fun formatAreaState(forceClosed: Boolean = false): String {
-        if (areaPoints.isEmpty()) return measureHint(MeasureMode.AREA)
-        if (areaPoints.size < 2) return context.getString(R.string.s0025, areaPoints.size)
-        val closed = forceClosed || (areaAutoClose && areaPoints.size >= 3)
-        if (!closed) {
-            return context.getString(R.string.s0026, areaPoints.size)
+        val ed = core
+        answers.ask(LiveAnswers.Stroke(), passing = false, { ed?.measurePoints(kind, points) }) { answer ->
+            if (told != measureTold) return@ask
+            val r = answer?.getOrNull()
+            listener?.onMeasureUpdated(
+                when {
+                    r == null -> {
+                        val why = answer?.exceptionOrNull()?.let { DrawingEditor.message(it) }?.takeIf { it.isNotBlank() }
+                        if (why != null) context.getString(R.string.measure_failed_why, why) else context.getString(R.string.measure_failed)
+                    }
+                    kind == "distance" -> context.getString(R.string.s0021, length(r.optDouble("distance")))
+                    kind == "angle" -> context.getString(R.string.s0024).format(r.optDouble("degrees"))
+                    else -> context.getString(R.string.s0027, area(r.optDouble("area")), length(r.optDouble("perimeter")))
+                }
+            )
         }
-        val numbers = measured("area", areaPoints) ?: return measureFailed()
-        return context.getString(R.string.s0027, area(numbers.optDouble("area")), length(numbers.optDouble("perimeter")))
     }
 
     private fun measureHint(mode: MeasureMode): String {

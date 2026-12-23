@@ -8,6 +8,7 @@
 //!
 //! Draw `i` has id `i + 1` in the image's id buffer; id 0 is the background.
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::raster::camera::{bulk_box, cross, dot, BBox, OUTLIER_SAMPLES, V3};
 use crate::scene::{Meta, Prim, Scene};
@@ -39,7 +40,7 @@ pub struct Draw {
     pub bands: Option<Bands>,
     /// С24: the linetype of the lines of a drawing (positive dash, negative gap, zero dot), in drawing units, scaled
     /// by LTSCALE and the entity's own scale: the raster dashes `segs` by it as the screen does. `None`: solid.
-    pub dash: Option<std::sync::Arc<[f64]>>,
+    pub dash: Option<Arc<[f64]>>,
 }
 
 /// The layers of a wall as bands of colour on its cut face: a point `p` of the cut is in band `k` when
@@ -76,7 +77,8 @@ pub enum SceneKind {
 #[derive(Clone, Debug)]
 pub struct RenderScene {
     pub kind: SceneKind,
-    pub draws: Vec<Draw>,
+    /// Shared: the scene after an edit takes over what the edit did not reach.
+    pub draws: Vec<Arc<Draw>>,
     /// Parallel to `draws`.
     pub infos: Vec<Info>,
     /// World box of all draws (empty box when there is nothing to draw).
@@ -182,8 +184,9 @@ impl Draw {
 }
 
 impl RenderScene {
-    pub fn new(kind: SceneKind, draws: Vec<Draw>, infos: Vec<Info>) -> RenderScene {
+    pub fn new(kind: SceneKind, draws: Vec<impl Into<Arc<Draw>>>, infos: Vec<Info>) -> RenderScene {
         assert_eq!(draws.len(), infos.len());
+        let draws: Vec<Arc<Draw>> = draws.into_iter().map(Into::into).collect();
         let mut bbox = BBox::EMPTY;
         for d in &draws {
             bbox.union(&d.bbox);
@@ -233,7 +236,7 @@ impl RenderScene {
     }
 
     pub fn triangle_count(&self) -> usize {
-        self.draws.iter().map(Draw::triangle_count).sum()
+        self.draws.iter().map(|d| d.triangle_count()).sum()
     }
 
     /// Drawings (DXF/DWG): primitives -> lines and triangles. Coordinates are
@@ -372,7 +375,7 @@ fn push_cad_draw(draws: &mut Vec<Draw>, infos: &mut Vec<Info>, basis: [V3; 3], o
     draw.lw = meta.lw.max(0) as u16;
     // С24: the pattern of a dashed line goes with its segments (a hatch's pattern lines are already its dashes)
     if !meta.lt.is_empty() && meta.ty != "HATCH" && !draw.segs.is_empty() {
-        draw.dash = Some(std::sync::Arc::from(meta.lt.as_slice()));
+        draw.dash = Some(Arc::from(meta.lt.as_slice()));
     }
     draws.push(draw);
     infos.push(Info {

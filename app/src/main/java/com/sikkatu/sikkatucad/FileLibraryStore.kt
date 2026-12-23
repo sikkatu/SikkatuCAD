@@ -7,7 +7,6 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
-import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.DataInputStream
@@ -125,21 +124,14 @@ class FileLibraryStore(context: Context) {
         prefs.edit().putString("tree_root_uri", uri?.toString()).apply()
     }
 
-    fun getBrowseUri(): String? = prefs.getString("browse_uri", null)
+    /** The folders that the person went through from the opened one to where they are; empty: in the opened one itself. */
+    fun browsePath(): List<Uri> = runCatching {
+        val path = JSONArray(prefs.getString("browse_path", null) ?: "[]")
+        List(path.length()) { Uri.parse(path.getString(it)) }
+    }.getOrDefault(emptyList())
 
-    fun setBrowseUri(uri: Uri?) {
-        prefs.edit().putString("browse_uri", uri?.toString()).apply()
-    }
-
-    fun resolveTreeRoot(context: Context): DocumentFile? {
-        val uri = getTreeRootUri()?.let(Uri::parse) ?: return null
-        return DocumentFile.fromTreeUri(context, uri)
-    }
-
-    fun resolveBrowseDirectory(context: Context): DocumentFile? {
-        val root = resolveTreeRoot(context) ?: return null
-        val browseUri = getBrowseUri()?.let(Uri::parse) ?: return root
-        return if (browseUri == root.uri) root else findDocument(root, browseUri)
+    fun setBrowsePath(path: List<Uri>) {
+        prefs.edit().putString("browse_path", JSONArray(path.map { it.toString() }).toString()).apply()
     }
 
     fun managedRootDirectory(): File {
@@ -361,18 +353,6 @@ class FileLibraryStore(context: Context) {
             )
         }
         prefs.edit().putString(key, array.toString()).apply()
-    }
-
-    private fun findDocument(directory: DocumentFile, targetUri: Uri): DocumentFile? {
-        if (directory.uri == targetUri) return directory
-        directory.listFiles().forEach { child ->
-            if (child.uri == targetUri) return child
-            if (child.isDirectory) {
-                val found = findDocument(child, targetUri)
-                if (found != null) return found
-            }
-        }
-        return null
     }
 
     private fun sanitizeFileName(name: String): String {

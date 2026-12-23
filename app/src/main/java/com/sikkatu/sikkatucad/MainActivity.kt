@@ -114,7 +114,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 )
             }
             libraryStore.setTreeRootUri(it)
-            libraryStore.setBrowseUri(it)
+            libraryStore.setBrowsePath(emptyList())
             currentPanelTab = FilePanelTab.ALL_FILES
             renderFilePanel()
         }
@@ -126,11 +126,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         if (uri == null) {
             export?.discard()
             binding.statusText.text = getString(R.string.save_cancelled)
+            tellEditsLost()
             return@registerForActivityResult
         }
-        // the edits of a process that is gone are in this file: they are lost only if it cannot be written
-        val holdsLost = editsLost && export?.holds != null
-        if (holdsLost) editsLost = false
+        writing = true
         worker.execute {
             val done = runCatching {
                 if (export == null) {
@@ -141,13 +140,17 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             }
             export?.discard()
             runOnUiThread {
-                if (done.isSuccess && export?.holds != null && export.holds == shownRevision()) dirty = false
+                writing = false
+                if (done.isSuccess) export?.holds?.let {
+                    editsLost = false // if the edits of a process that is gone had no copy, they are in this file
+                    heldByFile(it)
+                }
                 if (isDestroyed) return@runOnUiThread
                 binding.statusText.text = done.fold(
                     { getString(R.string.s0039) },
                     { getString(R.string.s0040, it.message ?: getString(R.string.s0475)) },
                 )
-                if (done.isFailure && holdsLost) tellEditsLost()
+                tellEditsLost()
             }
         }
     }
@@ -161,8 +164,29 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     /** The state of the drawing on the screen: an agent may have changed it since a file was written. */
     private fun shownRevision(): PendingExport.Revision? = currentSession?.let { PendingExport.Revision(it, lastRev) }
 
-    /** The process was taken out of memory with edits that no file had: the person is told, once. */
+    /** Whether the drawing has edits that no file has. As long as it does, a copy of it is kept ([Backups]). */
+    private fun edited(yes: Boolean) {
+        dirty = yes
+        // a drawing that the app made is written into its own file after every edit
+        if (!yes) OpenDrawing.dropCopy() else if (ownDrawingFile() == null) OpenDrawing.keepCopy(this)
+    }
+
+    private var written = Written()
+
+    /** A file of the person's holds the drawing in this state: saved, if it is the one on the screen. */
+    private fun heldByFile(state: PendingExport.Revision?) {
+        written.to(state ?: return)
+        if (written.holds(shownRevision())) edited(false)
+    }
+
+    /** The file that the person has chosen a place for is being written. */
+    private var writing = false
+
+    /** The process was taken out of memory with edits that no file had, and no copy either: the person is told, once. */
     private var editsLost = false
+
+    /** The process was taken out of memory with edits: the drawing comes back with them, if there is a copy. */
+    private var editsAway = false
 
     companion object {
         /** Set (true) on an intent that opens one of the recent files: no new import, as the recent list opens them. */
@@ -402,14 +426,19 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         if (pendingExport == null) worker.execute { PendingExport.clean(this, EXPORT_NAME) }
         if (currentParsed != null) bringBack() else offerLast()
         when {
-            state == null -> handleIntent(intent)
+            state == null -> {
+                handleIntent(intent)
+                if (currentUri == null && intent?.data == null && ForegroundTracker.requestOf(intent) == null) offerCopies()
+            }
             currentParsed == null -> {
                 if (currentUri == null && OpenDrawing.next == null) {
                     currentUri = state.getString(STATE_URI)?.let { Uri.parse(it) }
-                    editsLost = currentUri != null && state.getBoolean(STATE_DIRTY)
+                    editsAway = currentUri != null && state.getBoolean(STATE_DIRTY)
                 }
                 // after what the screen before this one still has the worker do: it may be bringing a file in
                 worker.execute { onScreen { openUnfinished() } }
+                // the launcher brings this screen back alone, without the viewer that was above it
+                if (ViewerMemory.toReopen(true) == null) offerCopies()
             }
         }
     }
@@ -449,11 +478,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     override fun onResume() {
         super.onResume()
         inboxBadge.start()
-        // not earlier: a file that waited for its place may have held the edits (see [exportDocument])
-        if (editsLost && pendingExport == null) tellEditsLost()
+        tellEditsLost()
     }
 
+    /** Says so, once; not before the person has chosen: a file that waits for its place may hold the edits. */
     private fun tellEditsLost() {
+        if (!editsLost || pendingExport != null || writing || !seen) return
         editsLost = false
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.ed_unsaved_title))
@@ -466,6 +496,22 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         inboxBadge.stop()
         super.onPause()
     }
+
+    override fun onStart() {
+        super.onStart()
+        seen = true
+        if (editor != null) look()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        seen = false
+        uiHandler.removeCallbacks(pollAgent)
+        Keeper.hurry() // Android may take the app away from now on
+    }
+
+    /** The screen is seen (another one may be beside it, or a question over it). */
+    private var seen = false
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -524,6 +570,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private var panelAgain: (() -> Unit)? = null
 
     private fun showSidePanel(active: View?, title: String) {
+        fileTask.stop = true // the panel shows something else now
         panelAgain = null
         if (drawing != null) stopDrawing()
         if (binding.dxfCanvasView.isMoving) endFingerMove()
@@ -545,6 +592,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     }
 
     private fun hideSidePanel() {
+        fileTask.stop = true
         if (binding.sidePanel.visibility != View.VISIBLE) return
         answers.covered(isBusy)
         binding.sidePanel.animate().cancel()
@@ -727,7 +775,11 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
     }
 
-    private fun openUriNow(uri: Uri, persistPermission: Boolean) {
+    /**
+     * [copy]: the edits of this file that the app could not save the last time ([Backups]), taken back or not; null: ask.
+     * [name]: what the file is called, when that is known.
+     */
+    private fun openUriNow(uri: Uri, persistPermission: Boolean, copy: Boolean? = null, name: String? = null) {
         ViewerMemory.closedByUser() // another file: the old viewer must not come back
         if (apiNameOf(uri) == null) {
             pendingSelect = null // a `show` that was never carried out must not select in this file
@@ -741,7 +793,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 )
             }
         }
-        val fileName = nameOf(uri)
+        val fileName = name ?: nameOf(uri)
         if (isModelName(fileName)) {
             // IFC has no 2D drawing: it goes straight to the 3D viewer (phase 4B).
             if (apiNameOf(uri) == null) libraryStore.addRecentFile(uri, fileName) // exchange files: the Inbox lists them
@@ -758,19 +810,40 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         binding.statusText.text = getString(R.string.s0065, fileName)
         showEmpty()
         val exchangeName = apiNameOf(uri)
+        val away = editsAway // Android took the app away with the edits, and brings the screen back: nobody is asked
+        editsAway = false
+        if (!away) written = Written()
         worker.execute {
+            Keeper.finish() // it may be the file that is being written
+            val kept = if (copy == false) null else Backups.of(this, uri.toString())
+            if (copy == false) Backups.drop(this, uri.toString())
+            if (kept != null && copy == null && !away) {
+                onScreen { if (currentUri == uri && currentParsed == null) CopyQuestion.ask(this, kept) { take -> openUriNow(uri, false, take) } }
+                return@execute
+            }
             // before the file is read: a change after that shows
             val known = exchangeName?.let { ExchangeInbox.Known.of(ApiRuntime.apiDir(this), it) }
-            val read = runCatching { parser.parse(uri, fileName) }
+            val restored = kept?.let { runCatching { parser.restored(it) }.getOrNull() }
+            val read = if (restored != null) Result.success(restored) else runCatching { parser.parse(uri, fileName) }
+            if (kept != null && restored == null) Backups.drop(this, uri.toString()) // it is no good
             runOnUiThread {
                 if (isDestroyed) {
                     // the screen was made anew meanwhile: the new one reads the file ([openUnfinished])
                     read.getOrNull()?.sessionId?.let { OpenDrawing.closeSession(it) }
                     return@runOnUiThread
                 }
+                if (restored == null && (away || kept != null) && !written.any) {
+                    editsLost = true
+                    tellEditsLost()
+                }
+                if (restored != null) { // the file itself may not tell its name any more
+                    currentFileName = kept.name
+                    binding.fileNameText.text = kept.name
+                }
                 read.onSuccess { parsed ->
                     render(parsed)
                     OpenDrawing.known = known
+                    if (restored != null) takenBack(kept.was)
                 }.onFailure { error ->
                     binding.statusText.text = getString(R.string.s0066, fileName)
                     renderMessageCard(
@@ -783,8 +856,38 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
     }
 
+    /**
+     * The app was started anew: the edits that it could not save before it was taken away, one document after the other. Over
+     * an open drawing only those of models, which have a screen of their own.
+     */
+    private fun offerCopies(): Unit = worker.execute {
+        val copies = Backups.all(this)
+        onScreen {
+            val copy = copies.firstOrNull { it.isModel || currentUri == null } ?: return@onScreen
+            CopyQuestion.ask(this, copy) { take ->
+                when {
+                    !take -> {
+                        Backups.drop(this, copy.uri.toString())
+                        worker.execute { Keeper.finish() }
+                        offerCopies()
+                    }
+                    copy.isModel -> start3dViewer(copy.uri, copy.name, takeCopy = true)
+                    else -> openUriNow(copy.uri, persistPermission = false, copy = true, name = copy.name)
+                }
+            }
+        }
+    }
+
+    /** The drawing on the screen has come from a copy of its edits, where it was in the state [was]. */
+    private fun takenBack(was: PendingExport.Revision) {
+        written.cameBack(was, shownRevision() ?: return)
+        if (written.holds(shownRevision())) return Backups.drop(this, currentUri.toString()) // the person has just saved it
+        edited(true)
+        binding.statusText.text = getString(R.string.copy_taken)
+    }
+
     /** The 3D viewer opens its own session on a copy of the file: nothing is shared with this activity. */
-    private fun start3dViewer(uri: Uri, fileName: String) {
+    private fun start3dViewer(uri: Uri, fileName: String, takeCopy: Boolean = false) {
         ViewerMemory.opened(uri.toString(), fileName)
         val select = pendingSelect
         val filter = pendingFilter
@@ -794,6 +897,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             Intent(this, Viewer3dActivity::class.java)
                 .setData(uri)
                 .putExtra(Viewer3dActivity.EXTRA_TITLE, fileName)
+                .putExtra(Viewer3dActivity.EXTRA_TAKE_COPY, takeCopy)
                 .putExtra(ShowRequest.EXTRA_SELECT, select)
                 .putStringArrayListExtra(ShowRequest.EXTRA_HIGHLIGHT, ArrayList(filter.highlight))
                 .putStringArrayListExtra(ShowRequest.EXTRA_ISOLATE, ArrayList(filter.isolate))
@@ -830,6 +934,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             is ParsedCadFile.Dxf -> parsed.document
             is ParsedCadFile.Dwg -> parsed.document
         }
+        editor?.has(currentPreviewDocument)
+        lastRev = currentPreviewDocument?.rev ?: 0L
         layers.reset(switchedOff(currentPreviewDocument))
         currentSelection = null
         present()
@@ -1257,7 +1363,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     }
 
     private fun deleteOwn(ref: StoredFileRef) = worker.execute {
-        // on the worker: a save of the drawing that is under way would bring its file back
+        // a save of the drawing that is under way would bring its file back
+        ref.localPath?.let { Keeper.drop("own:$it") }
+        Keeper.finish()
         val deleted = libraryStore.deleteManagedFile(ref)
         if (deleted) underlays.drop(ref.uri)
         onScreen {
@@ -1278,6 +1386,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun exportOwnFiles() {
         val out = PendingExport.file(this, "$EXPORT_NAME.zip")
         worker.execute {
+            Keeper.finish()
             val packed = runCatching { libraryStore.zipOwnFiles(out) }
             onScreen {
                 packed.onSuccess { n ->
@@ -1311,6 +1420,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun adoptSession(newSession: Long?) {
         stopDrawing()
         val old = currentSession
+        if (old != null && old != newSession) OpenDrawing.dropCopy() // the person was asked, or there was nothing to lose
         currentSession = newSession
         attachEditor(newSession)
         translationItems = emptyList()
@@ -1379,9 +1489,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             )
             return
         }
-        translationItems.forEach { item ->
-            translationRowsContainer.addView(translationRowView(item))
-        }
+        val items = translationItems
+        GrowingRows(translationRowsContainer, items.size) { translationRowView(items[it]) }
     }
 
     private fun translationRowView(item: CadBridge.TextItem): View {
@@ -1553,7 +1662,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         )
         val c = android.graphics.Canvas(bitmap)
         c.drawColor(android.graphics.Color.rgb(18, 28, 44))
-        canvasView.draw(c)
+        canvasView.drawComplete(c)
         val bytes = java.io.ByteArrayOutputStream().use { out ->
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
             out.toByteArray()
@@ -1685,36 +1794,55 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         )
     }
 
+    /** The reading of a folder or the search that the panel "Files" shows; another one puts an end to it. */
+    private var fileTask = TreeFolder.Task()
+
+    private fun nextFileTask(): TreeFolder.Task {
+        fileTask.stop = true
+        return TreeFolder.Task().also { fileTask = it }
+    }
+
     private fun renderAllFiles() {
-        val root = libraryStore.resolveTreeRoot(this)
+        val root = libraryStore.getTreeRootUri()?.let(Uri::parse)
         if (root == null) {
             binding.sideContent.addView(actionRow(R.string.s0092) { openDocumentTree.launch(null) })
             return
         }
-        val directory = libraryStore.resolveBrowseDirectory(this) ?: root
-        if (directory.uri != root.uri) {
-            binding.sideContent.addView(actionRow(R.string.s0142) {
-                val parent = findParentDocument(root, directory.uri)
-                libraryStore.setBrowseUri(parent?.uri ?: root.uri)
-                renderFilePanel()
-            })
+        val path = libraryStore.browsePath()
+        fun go(to: List<Uri>) {
+            libraryStore.setBrowsePath(to)
+            renderFilePanel()
         }
-        val children = directory.listFiles()
-            .sortedWith(compareBy<DocumentFile> { !it.isDirectory }.thenBy { it.name?.lowercase(Locale.getDefault()) ?: "" })
-        if (children.isEmpty()) return
-        children.forEach { child ->
-            val label = if (child.isDirectory) getString(R.string.s0145, child.name) else child.name ?: getString(R.string.s0033)
-            if (child.isDirectory) {
-                binding.sideContent.addView(listRow(label) {
-                    libraryStore.setBrowseUri(child.uri)
-                    renderFilePanel()
-                })
-            } else if (libraryStore.isSupportedCadFile(child.name.orEmpty())) {
-                binding.sideContent.addView(listRow(label) {
-                    openUri(child.uri, persistPermission = false)
-                })
+        if (path.isNotEmpty()) binding.sideContent.addView(actionRow(R.string.s0142) { go(path.dropLast(1)) })
+        val wait = panelNote(getString(R.string.files_reading))
+        binding.sideContent.addView(wait)
+        val task = nextFileTask()
+        TreeFolder.thread.execute {
+            if (task.stop) return@execute
+            val read = runCatching { TreeFolder.list(this, path.lastOrNull() ?: root) }
+            onScreen {
+                if (task.stop || wait.parent == null) return@onScreen
+                binding.sideContent.removeView(wait)
+                val items = read.getOrElse {
+                    binding.sideContent.addView(panelNote(getString(R.string.files_unreadable)))
+                    binding.sideContent.addView(actionRow(R.string.s0092) { openDocumentTree.launch(null) })
+                    return@onScreen
+                }.filter { it.isFolder || libraryStore.isSupportedCadFile(it.name) }
+                GrowingRows(binding.sideContent, items.size) { i ->
+                    val item = items[i]
+                    if (item.isFolder) listRow(getString(R.string.s0145, item.name)) { go(path + item.uri) }
+                    else listRow(item.name.ifBlank { getString(R.string.s0033) }) { openUri(item.uri, persistPermission = false) }
+                }
             }
         }
+    }
+
+    /** A line of the panel that only says something. */
+    private fun panelNote(words: String): TextView = TextView(this).apply {
+        text = words
+        textSize = 13f
+        setTextColor(getColor(R.color.panelTextSecondary))
+        setPadding(12.dp, 10.dp, 12.dp, 10.dp)
     }
 
     private fun renderSearchPanel() {
@@ -1751,7 +1879,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     }
 
     private fun performSearch(query: String) {
-        val root = libraryStore.resolveTreeRoot(this)
+        val root = libraryStore.getTreeRootUri()?.let(Uri::parse)
         if (root == null) {
             binding.statusText.text = getString(R.string.s0151)
             return
@@ -1761,28 +1889,19 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             return
         }
         binding.statusText.text = getString(R.string.s0153, query)
-        worker.execute {
-            val results = mutableListOf<StoredFileRef>()
-            searchDocuments(root, query.lowercase(Locale.getDefault()), results)
+        renderFilePanel()
+        val task = nextFileTask()
+        // what was found up to here is shown, as at the end of the search
+        val stop = actionRow(R.string.files_stop) { task.stop = true }
+        binding.sideContent.addView(stop)
+        val words = query.lowercase(Locale.getDefault())
+        TreeFolder.thread.execute {
+            val found = TreeFolder.search(this, root, task) { libraryStore.isSupportedCadFile(it) && it.lowercase(Locale.getDefault()).contains(words) }
             onScreen {
+                if (fileTask !== task || currentPanelTab != FilePanelTab.SEARCH || !stop.isShown) return@onScreen
                 renderFilePanel()
-                results.take(80).forEach { ref ->
-                    binding.sideContent.addView(listRow(ref.name) {
-                        openUri(Uri.parse(ref.uri), persistPermission = false)
-                    })
-                }
-                binding.statusText.text = getString(R.string.s0157, results.size)
-            }
-        }
-    }
-
-    private fun searchDocuments(directory: DocumentFile, query: String, results: MutableList<StoredFileRef>) {
-        directory.listFiles().forEach { file ->
-            val name = file.name.orEmpty()
-            if (file.isDirectory) {
-                searchDocuments(file, query, results)
-            } else if (libraryStore.isSupportedCadFile(name) && name.lowercase(Locale.getDefault()).contains(query)) {
-                results += StoredFileRef(file.uri.toString(), name)
+                GrowingRows(binding.sideContent, found.size) { i -> listRow(found[i].name) { openUri(found[i].uri, persistPermission = false) } }
+                binding.statusText.text = getString(R.string.s0157, found.size)
             }
         }
     }
@@ -1988,10 +2107,11 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 val st = ed.status().getOrNull()
                 if (st != null && editor === ed) checkSourceFile(ed, st)
                 if (st != null) onScreen { if (editor === ed) showSteps(st) }
-                if (st != null && editor === ed && st.rev != lastRev) {
+                if (st != null && editor === ed && st.rev != lastRev && tries.now()) {
                     val doc = ed.scene(currentFileName ?: "drawing").getOrNull()
+                    tries.done(doc != null)
                     if (doc != null) {
-                        lastRev = st.rev
+                        lastRev = doc.rev ?: st.rev // the agent may have gone on since [st]
                         edited(ed) {
                             applyScene(doc)
                             binding.statusText.text = getString(R.string.ed_agent_changed)
@@ -2002,6 +2122,14 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             }
             uiHandler.postDelayed(this, 1000)
         }
+    }
+
+    private val tries = Tries()
+
+    /** Looks now whether an agent has changed the drawing, and every second from now on as long as the screen is seen. */
+    private fun look() {
+        uiHandler.removeCallbacks(pollAgent)
+        if (seen) uiHandler.post(pollAgent)
     }
 
     /** The last [DrawingEditor.Status] of the open drawing: is there a step to undo, one to do again? */
@@ -2040,7 +2168,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
      */
     private fun edited(ed: DrawingEditor, show: () -> Unit) = runOnUiThread {
         if (editor !== ed) return@runOnUiThread
-        dirty = true
+        edited(true)
         if (isDestroyed) lastRev = NOT_SHOWN else show()
     }
 
@@ -2099,6 +2227,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                     return@runOnUiThread
                 }
                 adoptSession(session)
+                editor?.has(doc)
                 OpenDrawing.known = known
                 currentParsed = parsed
                 applyScene(doc)
@@ -2190,7 +2319,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             val st = ed.status().getOrNull()
             onScreen { if (editor === ed) showSteps(st) }
         }
-        uiHandler.postDelayed(pollAgent, 1000)
+        if (seen) uiHandler.postDelayed(pollAgent, 1000)
         binding.dxfCanvasView.post { refreshSketch() }
     }
 
@@ -2244,6 +2373,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             block(ed).onSuccess { reply ->
                 lastRev = reply.optLong("rev", lastRev)
                 val scene = ed.scene(currentFileName ?: "drawing")
+                lastRev = scene.getOrNull()?.rev ?: NOT_SHOWN // read again at the next look
                 val status = ed.status().getOrNull()
                 edited(ed) {
                     showSteps(status)
@@ -2279,6 +2409,18 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             proceed()
             return
         }
+        // the app's own drawing is only on its way to its file
+        if (ownDrawingFile() != null) {
+            worker.execute {
+                Keeper.finish()
+                onScreen { if (dirty) askUnsaved(proceed) else proceed() }
+            }
+            return
+        }
+        askUnsaved(proceed)
+    }
+
+    private fun askUnsaved(proceed: () -> Unit) {
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.ed_unsaved_title))
             .setMessage(getString(R.string.ed_unsaved_text))
@@ -3529,14 +3671,18 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         return doc.copy(declaredBounds = declared ?: HouseSketch.emptySheet(doc.layers, doc.units))
     }
 
-    /** Write the session back to the drawing's own file after a change; a failure keeps [dirty] set and says so. */
+    /**
+     * Write the session back to the drawing's own file after a change; a failure keeps [dirty] set and says so. The next
+     * edits do not wait for the file: the writer takes the drawing as it is when its turn comes ([Keeper]).
+     */
     private fun autosaveOwnDrawing(ed: DrawingEditor) {
         val file = ownDrawingFile() ?: return
-        worker.execute {
+        Keeper.write("own:${file.path}") {
+            val holds = revisionOf(ed)
             val saved = ed.saveAs("dxf", file.absolutePath, true)
             runOnUiThread {
                 if (editor !== ed) return@runOnUiThread
-                dirty = saved.isFailure
+                if (saved.isSuccess) heldByFile(holds)
                 saved.onFailure { if (!isDestroyed) binding.statusText.text = getString(R.string.ed_save_failed, DrawingEditor.message(it)) }
             }
         }
@@ -3604,7 +3750,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 if (written != null) {
                     ExchangeInbox.markSeen(dir, name, ApiRuntime.seen(this)) // the person's own file is not "new"
                     if (editor === ed) OpenDrawing.known = written
-                    if (holds == shownRevision()) dirty = false
+                    heldByFile(holds)
                 }
                 if (isDestroyed) return@runOnUiThread
                 saved.onSuccess { reply ->
@@ -3662,18 +3808,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 renderFilePanel()
             }
         }
-    }
-
-    private fun findParentDocument(root: DocumentFile, targetUri: Uri): DocumentFile? {
-        if (root.uri == targetUri) return null
-        root.listFiles().forEach { child ->
-            if (child.uri == targetUri) return root
-            if (child.isDirectory) {
-                val found = findParentDocument(child, targetUri)
-                if (found != null) return found
-            }
-        }
-        return null
     }
 
     /** A small oval button; neighbouring ones stand side by side in a framed group (see [SideColumn]). */
@@ -4087,13 +4221,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         if (uri.scheme == "file") {
             return uri.lastPathSegment?.substringAfterLast('/')
         }
-        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (cursor.moveToFirst() && nameIndex >= 0) {
-                return cursor.getString(nameIndex)
+        return runCatching { // the right to read it may have gone with the process that was given it
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (cursor.moveToFirst() && nameIndex >= 0) cursor.getString(nameIndex) else null
             }
-        }
-        return null
+        }.getOrNull()
     }
 
     private val Int.dp: Int

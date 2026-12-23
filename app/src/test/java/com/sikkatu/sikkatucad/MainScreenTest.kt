@@ -320,7 +320,9 @@ class MainScreenTest : ScreenTest() {
         next.postCreate(state).resume().visible()
         opened("plan")
         assertEquals("objects in the file", objects, objectsIn(target))
-        assertNull("the edits are in the file: nothing is lost", question())
+        assertEquals("the drawing is as the person left it", objects, shown)
+        assertFalse("and its edits are in that file", OpenDrawing.dirty)
+        assertNull("nothing is lost", question())
     }
 
     @Test
@@ -331,6 +333,7 @@ class MainScreenTest : ScreenTest() {
         press(c.get(), R.id.actionFile, R.string.ed_save_dxf)
         val request = askedWhere(c.get())
         val state = processIsGone(c)
+        noCopies() // there was no room for one, say
 
         val next = Robolectric.buildActivity(MainActivity::class.java).create(state).start().restoreInstanceState(state)
         choose(next.get(), request, null)

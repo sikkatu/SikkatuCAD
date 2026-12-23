@@ -45,21 +45,31 @@ object CadBridge {
     private external fun cbApiRead(request: String, allowPath: Boolean): String
     private external fun cbApiBytes(request: String, allowPath: Boolean): ByteArray
 
+    /** Hears of every call before it is made, on the thread that makes it: a test sees that the screen waits for none. */
+    internal var listener: ((String) -> Unit)? = null
+
+    private fun asked(what: String) {
+        listener?.invoke(what)
+    }
+
     fun open(path: String): Result<Long> = runCatching {
+        asked("cbOpen")
         val r = cbOpen(path)
         if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
         r.trim().toLongOrNull() ?: error("bad session id: $r")
     }
 
-    fun close(sessionId: Long) = runCatching { cbClose(sessionId) }
+    fun close(sessionId: Long) = runCatching { asked("cbClose"); cbClose(sessionId) }
 
     fun sourceFormat(sessionId: Long): Result<String> = runCatching {
+        asked("cbSourceFormat")
         val r = cbSourceFormat(sessionId)
         if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
         r.trim()
     }
 
     fun extractTexts(sessionId: Long): Result<List<TextItem>> = runCatching {
+        asked("cbExtractTexts")
         val r = cbExtractTexts(sessionId)
         if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
         val arr = JSONArray(r)
@@ -84,29 +94,35 @@ object CadBridge {
         edits.forEach { (id, text) ->
             arr.put(JSONObject().put("id", id).put("text", text))
         }
+        asked("cbApplyTexts")
         val r = cbApplyTexts(sessionId, arr.toString())
         if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
         r.removePrefix("OK:").trim().toIntOrNull() ?: 0
     }
 
     fun saveDxf(sessionId: Long, path: String): Result<Unit> = runCatching {
+        asked("cbSaveDxf")
         val r = cbSaveDxf(sessionId, path)
         if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
     }
 
     fun saveDwg(sessionId: Long, path: String): Result<Unit> = runCatching {
+        asked("cbSaveDwg")
         val r = cbSaveDwg(sessionId, path)
         if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
     }
 
     fun probeDump(sessionId: Long): Result<String> = runCatching {
+        asked("cbProbeDump")
         val r = cbProbeDump(sessionId)
         if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
         r
     }
     /** Unified JSON API (spec 5.2): {"op":...} request -> {"ok","data"|"error"} reply. */
     fun call(sessionId: Long, request: JSONObject): Result<JSONObject> = runCatching {
-        val r = cbCall(sessionId, request.toString())
+        val text = request.toString()
+        asked(text)
+        val r = cbCall(sessionId, text)
         if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
         val reply = JSONObject(r)
         if (!reply.optBoolean("ok", false)) {
@@ -124,11 +140,14 @@ object CadBridge {
 
     /** Binary payload variant (PNG/GLB) — same envelope, data are raw bytes. */
     fun callBytes(sessionId: Long, request: JSONObject): Result<ByteArray> = runCatching {
-        cbCallBytes(sessionId, request.toString())
+        val text = request.toString()
+        asked(text)
+        cbCallBytes(sessionId, text)
     }
 
     /** Phase 5: the directory that `"file"` names of the API requests refer to. */
     fun apiSetDir(path: String): Result<Unit> = runCatching {
+        asked("cbApiSetDir")
         val r = cbApiSetDir(path)
         if (r.startsWith("ERR:")) error(r.removePrefix("ERR:"))
     }
@@ -137,13 +156,22 @@ object CadBridge {
      * Phase 5: the global API entry for the Intent and HTTP transports (no session bookkeeping on this side).
      * Returns `"<HTTP status> <JSON envelope>"`, e.g. `200 {"data":{...},"ok":true}`.
      */
-    fun api(request: String, allowPath: Boolean): String = cbApi(request, allowPath)
+    fun api(request: String, allowPath: Boolean): String {
+        asked(request)
+        return cbApi(request, allowPath)
+    }
 
     /** [api] for a token that only reads (C18.7): an op that changes something answers `403 forbidden`. */
-    fun apiRead(request: String, allowPath: Boolean): String = cbApiRead(request, allowPath)
+    fun apiRead(request: String, allowPath: Boolean): String {
+        asked(request)
+        return cbApiRead(request, allowPath)
+    }
 
     /** Phase 5: binary reply of `view` / `view_set` / `mesh_buffers` / `glb`, or an empty array on failure. */
-    fun apiBytes(request: String, allowPath: Boolean): ByteArray = cbApiBytes(request, allowPath)
+    fun apiBytes(request: String, allowPath: Boolean): ByteArray {
+        asked(request)
+        return cbApiBytes(request, allowPath)
+    }
 
     /** Parse a translation JSON file: [{"id", "<lang>", ...}] -> (id -> lang -> translated text). */
     fun parseTranslationJson(json: String): Map<String, Map<String, String>> {

@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 
 use super::ifc_edit::is_a;
 use super::*;
-use crate::{Doc, Session};
+use crate::sessions::{Doc, Session, Slot};
 
 /// The attributes of an object that hold words, with the `type` a text of it gets.
 const FIELDS: &[(&str, &str)] =
@@ -60,7 +60,7 @@ impl IfcDoc {
                 }
             }
         }
-        let props = self.props.get_or_init(|| resolved_properties(&self.model).0);
+        let props = self.props.get_or_init(|| Arc::new(resolved_properties(&self.model).0));
         for (id, sets) in props.iter() {
             let Some(guid) = self.guid_of(*id) else { continue };
             let class = self.model.get(*id).map(|e| self.class_name(&e.type_name)).unwrap_or_default();
@@ -100,7 +100,15 @@ impl IfcDoc {
 /// `apply_texts` on a session of an IFC model: `{"texts":[{"id","text"}, ...]}`. Texts that equal the present ones
 /// are left alone, ids that name nothing are counted in `unknown`, an edit that the model refuses is listed in
 /// `failed` and does not stop the others. What changed is one history step per 1000 edits (`steps`).
-pub(crate) fn apply_texts(s: &mut Session, v: &Value) -> Result<Value, ApiErr> {
+pub(crate) fn apply_texts(slot: &Slot, v: &Value) -> Result<Value, ApiErr> {
+    if v.get("dry_run").and_then(|x| x.as_bool()) == Some(true) {
+        return apply_texts_in(&mut slot.look(Session::apart), v);
+    }
+    slot.change(|s| apply_texts_in(s, v))
+}
+
+/// The same in a session that the caller holds.
+pub(crate) fn apply_texts_in(s: &mut Session, v: &Value) -> Result<Value, ApiErr> {
     let list = v
         .get("texts")
         .and_then(|x| x.as_array())
@@ -161,7 +169,7 @@ pub(crate) fn apply_texts(s: &mut Session, v: &Value) -> Result<Value, ApiErr> {
     for (chunk, chunk_ids) in &batches {
         // C18.2: a dry run tries every step against the model as it is (the steps touch different texts)
         let req = json!({"op": "edit_batch", "edits": chunk, "atomic": false, "validate": false, "dry_run": dry});
-        let done = crate::edit::run(s, "edit_batch", &req)?;
+        let done = crate::edit::run_in(s, "edit_batch", &req)?;
         let results = done.get("results").and_then(|x| x.as_array()).cloned().unwrap_or_default();
         let before = applied;
         for (i, r) in results.iter().enumerate() {

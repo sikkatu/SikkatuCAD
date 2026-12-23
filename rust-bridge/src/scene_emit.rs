@@ -1268,18 +1268,30 @@ fn effective_line_weight(raw: i16, layer: &str, layer_lw: &std::collections::Has
 fn resolve_line_weights(doc: &CadDocument, prims: &mut [Prim]) {
     let layer_lw: std::collections::HashMap<String, i16> =
         doc.layers.iter().map(|l| (l.name.clone(), l.line_weight.value())).collect();
-    let mut insert_lw: std::collections::HashMap<String, i16> = std::collections::HashMap::new();
-    for e in doc.model_space_entities() {
-        if let EntityType::Insert(_) = e {
-            let raw = e.common().line_weight.value();
-            insert_lw.insert(entity_handle(e), effective_line_weight(raw, &e.common().layer, &layer_lw, None));
-        }
-    }
+    let insert_lw = by_insert(doc, prims, |e| effective_line_weight(e.common().line_weight.value(), &e.common().layer, &layer_lw, None));
     for p in prims.iter_mut() {
         let meta = prim_meta_mut(p);
         let block = meta.h.split('/').next().filter(|_| meta.h.contains('/')).and_then(|h| insert_lw.get(h)).copied();
         meta.lw = effective_line_weight(meta.lw, &meta.l, &layer_lw, block);
     }
+}
+
+/// `f` of every INSERT of the model that some of these primitives are inside of, by its handle.
+fn by_insert<T>(doc: &CadDocument, prims: &[Prim], f: impl Fn(&EntityType) -> T) -> std::collections::HashMap<String, T> {
+    let mut out = std::collections::HashMap::new();
+    let mut last = "";
+    for p in prims {
+        let Some((h, _)) = prim_meta(p).h.split_once('/') else { continue };
+        if h == last || out.contains_key(h) {
+            continue;
+        }
+        last = h;
+        let e = u64::from_str_radix(h, 16).ok().and_then(|n| doc.get_entity(acadrust::types::Handle::from(n)));
+        if let Some(e) = e.filter(|e| matches!(e, EntityType::Insert(_))) {
+            out.insert(h.to_string(), f(e));
+        }
+    }
+    out
 }
 
 /// Gives every primitive the pattern of the linetype it is drawn with: its own, else its layer's, else (by block)
@@ -1290,14 +1302,10 @@ fn resolve_line_types(doc: &CadDocument, prims: &mut [Prim]) {
         doc.layers.iter().map(|l| (l.name.clone(), l.line_type.clone())).collect();
     let by = |n: &str, k: &str| n.eq_ignore_ascii_case(k);
     let of_layer = |layer: &str| layer_lt.get(layer).cloned().unwrap_or_default();
-    let mut insert_lt: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    for e in doc.model_space_entities() {
-        if let EntityType::Insert(_) = e {
-            let raw = e.common().linetype.clone();
-            let name = if raw.is_empty() || by(&raw, "bylayer") { of_layer(&e.common().layer) } else { raw };
-            insert_lt.insert(entity_handle(e), name);
-        }
-    }
+    let insert_lt = by_insert(doc, prims, |e| {
+        let raw = e.common().linetype.clone();
+        if raw.is_empty() || by(&raw, "bylayer") { of_layer(&e.common().layer) } else { raw }
+    });
     for p in prims.iter_mut() {
         let meta = prim_meta_mut(p);
         let name = if meta.ltn.is_empty() || by(&meta.ltn, "bylayer") {
@@ -1373,8 +1381,11 @@ pub fn scene_layers(doc: &CadDocument) -> Vec<LayerInfo> {
 /// `bounds` computed from produced prims (spec: "по примитивам") and
 /// `declared_bounds` straight from the header $EXTMIN/$EXTMAX.
 pub fn build_scene(doc: &CadDocument) -> Scene {
-    build_scene_limited(doc, 2_000_000)
+    build_scene_limited(doc, MAX_PRIMS)
 }
+/// The most primitives of a scene (spec 5.1).
+pub(crate) const MAX_PRIMS: usize = 2_000_000;
+
 /// Same as `build_scene` but with a custom primitive cap — used to exercise
 /// the global limit (review item 3) without allocating two million prims;
 /// production code always uses the spec's 2,000,000.
@@ -1384,6 +1395,16 @@ pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
 
 /// The scene of the given top-level entities: model space, or (С30) the entities of a paper layout.
 pub fn build_scene_of<'a>(doc: &'a CadDocument, entities: impl Iterator<Item = &'a EntityType>, max_prims: usize) -> Scene {
+    build_scene_marked(doc, entities, max_prims, &mut |_| {})
+}
+
+/// The same; `mark` hears before each entity how many primitives there are so far.
+pub(crate) fn build_scene_marked<'a>(
+    doc: &'a CadDocument,
+    entities: impl Iterator<Item = &'a EntityType>,
+    max_prims: usize,
+    mark: &mut dyn FnMut(usize),
+) -> Scene {
     let mut prims = Vec::new();
     let mut counts = std::collections::HashMap::new();
     let mut unsupported = std::collections::HashMap::new();
@@ -1398,6 +1419,7 @@ pub fn build_scene_of<'a>(doc: &'a CadDocument, entities: impl Iterator<Item = &
         if ctx.truncated {
             break;
         }
+        mark(prims.len());
         let tag = type_tag(e);
         *counts.entry(tag.clone()).or_insert(0) += 1;
         if e.common().invisible {
@@ -1428,16 +1450,28 @@ pub fn build_scene_of<'a>(doc: &'a CadDocument, entities: impl Iterator<Item = &
             prim_meta_mut(p).l = layer;
         }
     }
+    whole_scene(doc, prims, layers, counts, unsupported, truncated, &ctx.notes)
+}
 
+/// The scene of these primitives: what is said of all of them together. `notes` are the warnings of single entities.
+pub(crate) fn whole_scene(
+    doc: &CadDocument,
+    prims: Vec<Prim>,
+    layers: Vec<LayerInfo>,
+    counts: std::collections::HashMap<String, usize>,
+    unsupported: std::collections::HashMap<String, usize>,
+    truncated: bool,
+    notes: &[(String, String)],
+) -> Scene {
     // Bounds from the produced primitives (spec 5.1: computed across prims).
     let mut bounds = [0.0f64; 6]; // minx,miny,minz,maxx,maxy,maxz
     let mut have_point = false;
     for p in &prims {
-        for pt in prim_points(p) {
+        each_point(p, |pt| {
             if !have_point {
                 bounds = [pt[0], pt[1], pt[2], pt[0], pt[1], pt[2]];
                 have_point = true;
-                continue;
+                return;
             }
             bounds[0] = bounds[0].min(pt[0]);
             bounds[1] = bounds[1].min(pt[1]);
@@ -1445,7 +1479,7 @@ pub fn build_scene_of<'a>(doc: &'a CadDocument, entities: impl Iterator<Item = &
             bounds[3] = bounds[3].max(pt[0]);
             bounds[4] = bounds[4].max(pt[1]);
             bounds[5] = bounds[5].max(pt[2]);
-        }
+        });
     }
 
     // $EXTMIN/$EXTMAX from the header (spec 5.1: `declared_bounds`).
@@ -1477,7 +1511,7 @@ pub fn build_scene_of<'a>(doc: &'a CadDocument, entities: impl Iterator<Item = &
             warnings.push(serde_json::json!({"type": "solid3d_not_meshed", "handle": m.h}));
         }
     }
-    for (ty, h) in ctx.notes.iter().take(200) {
+    for (ty, h) in notes.iter().take(200) {
         warnings.push(serde_json::json!({"type": ty, "handle": h}));
     }
     Scene {
@@ -1510,16 +1544,17 @@ pub fn view_bounds(prims: &[Prim]) -> Option<[f64; 4]> {
     let mut boxes: Vec<[f64; 4]> = Vec::new();
     let mut open_group: Option<String> = None;
     for p in prims {
-        let pts = prim_points(p);
-        if pts.is_empty() {
-            continue;
-        }
         let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-        for q in &pts {
+        let mut points = 0;
+        each_point(p, |q| {
+            points += 1;
             b[0] = b[0].min(q[0]);
             b[1] = b[1].min(q[1]);
             b[2] = b[2].max(q[0]);
             b[3] = b[3].max(q[1]);
+        });
+        if points == 0 {
+            continue;
         }
         if !b.iter().all(|v| v.is_finite()) {
             continue;
@@ -1541,18 +1576,13 @@ pub fn view_bounds(prims: &[Prim]) -> Option<[f64; 4]> {
     if boxes.len() < 20 {
         return None;
     }
-    let sorted = |mut v: Vec<f64>| {
-        v.sort_by(|a, b| a.total_cmp(b));
-        v
-    };
+    // the one that would stand at `k` if they were sorted
+    let nth = |mut v: Vec<f64>, k: usize| *v.select_nth_unstable_by(k, |a, b| a.total_cmp(b)).1;
     let cx: Vec<f64> = boxes.iter().map(|b| (b[0] + b[2]) / 2.0).collect();
     let cy: Vec<f64> = boxes.iter().map(|b| (b[1] + b[3]) / 2.0).collect();
-    let mx = sorted(cx.clone())[cx.len() / 2];
-    let my = sorted(cy.clone())[cy.len() / 2];
-    let p90 = |c: &[f64], m: f64| {
-        let d = sorted(c.iter().map(|v| (v - m).abs()).collect());
-        d[(d.len() * 9 / 10).min(d.len() - 1)]
-    };
+    let mx = nth(cx.clone(), cx.len() / 2);
+    let my = nth(cy.clone(), cy.len() / 2);
+    let p90 = |c: &[f64], m: f64| nth(c.iter().map(|v| (v - m).abs()).collect(), (c.len() * 9 / 10).min(c.len() - 1));
     let (hx, hy) = (4.0 * p90(&cx, mx), 4.0 * p90(&cy, my));
     let union = |it: &mut dyn Iterator<Item = &[f64; 4]>| {
         let mut u = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
@@ -1582,33 +1612,20 @@ pub fn view_bounds(prims: &[Prim]) -> Option<[f64; 4]> {
 }
 
 /// All coordinate triplets covered by one primitive (for bounds math).
-pub(crate) fn prim_points(p: &Prim) -> Vec<[f64; 3]> {
+pub(crate) fn each_point(p: &Prim, mut f: impl FnMut([f64; 3])) {
+    let flat = |v: &[f64], f: &mut dyn FnMut([f64; 3])| v.chunks_exact(3).for_each(|c| f([c[0], c[1], c[2]]));
     match p {
-        Prim::Line { p, .. } => vec![[p[0], p[1], p[2]], [p[3], p[4], p[5]]],
-        Prim::Poly { p, .. } => p
-            .chunks_exact(3)
-            .map(|c| [c[0], c[1], c[2]])
-            .collect(),
-        Prim::Circle { c, r, .. } => vec![
-            [c[0] - r, c[1] - r, c[2]],
-            [c[0] + r, c[1] + r, c[2]],
-        ],
-        Prim::Arc { c, r, .. } => vec![
-            [c[0] - r, c[1] - r, c[2]],
-            [c[0] + r, c[1] + r, c[2]],
-        ],
-        Prim::Text { p, .. } => vec![[p[0], p[1], p[2]]],
-        Prim::Point { p, .. } => vec![[p[0], p[1], p[2]]],
-        Prim::Face { p, .. } => p
-            .chunks_exact(3)
-            .map(|c| [c[0], c[1], c[2]])
-            .collect(),
-        Prim::Fill { loops, .. } => loops
-            .iter()
-            .flat_map(|l| l.chunks_exact(3).map(|c| [c[0], c[1], c[2]]))
-            .collect(),
+        Prim::Line { p, .. } => flat(p, &mut f),
+        Prim::Poly { p, .. } | Prim::Face { p, .. } => flat(p, &mut f),
+        Prim::Circle { c, r, .. } | Prim::Arc { c, r, .. } => {
+            f([c[0] - r, c[1] - r, c[2]]);
+            f([c[0] + r, c[1] + r, c[2]]);
+        }
+        Prim::Text { p, .. } | Prim::Point { p, .. } => f(*p),
+        Prim::Fill { loops, .. } => loops.iter().for_each(|l| flat(l, &mut f)),
     }
 }
+
 /// Ellipse -> POLY: approximate with chords at <=5 degree angular step,
 /// bypassing `EntityType::explode()` which bails out on degenerate ellipses
 /// (major_axis_length < 1e-10 -> Vec::new() empties). Review item 6, second

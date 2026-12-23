@@ -35,15 +35,18 @@ pub mod wall_sheet;
 pub mod notes;
 // Phase 5: the one global entry (sessions by name, HTTP-style status) that the CLI, Intent and HTTP transports use.
 pub mod api_global;
+mod backup;
+mod drawing;
 mod edit;
 mod draw_ops;
 mod linetypes;
+mod sessions;
 mod snap;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::Mutex;
+use std::sync::Arc;
 
 use acadrust::document::CadDocument;
 use acadrust::entities::EntityType;
@@ -51,63 +54,8 @@ use acadrust::types::Vector3;
 use acadrust::io::dwg::DwgWriter;
 use acadrust::io::dxf::DxfWriter;
 
-/// What a session holds: a drawing (DWG/DXF through acadrust) or an IFC model.
-// A few sessions at most, each holding one: the size of the drawing in place costs nothing worth a box.
-#[allow(clippy::large_enum_variant)]
-enum Doc {
-    Cad(CadDocument),
-    Ifc(Box<ifc_doc::IfcDoc>),
-}
-
-struct Session {
-    doc: Doc,
-    source_format: &'static str, // "dwg" | "dxf" | "ifc"
-    /// Where it was opened from, and the file's (length, mtime ms) then: a changed file is opened afresh.
-    path: String,
-    stamp: (u64, u128),
-    /// Opened through the global API (`api_global`), not by the app's own screen.
-    api: bool,
-    /// Opened by a request that named a file (not by `open`): the oldest of these is dropped when the cap is hit.
-    auto: bool,
-    /// Held by the app's own screen: the drawing or the model the person has open. The API works in it like in any other
-    /// session, but no request closes it, a new version of its file does not push it out, and it takes none of the places
-    /// of [`api_global::MAX_API_SESSIONS`]: only the app closes it (`cb_close`).
-    screen: bool,
-    /// Logical clock of the last use.
-    used: u64,
-    /// Phase 6: revision counter and undo/redo history of this session (`edit.rs`).
-    edit: edit::EditState,
-    /// SHA-256 and size of the bytes the session was read from: the base of every edit made here (the passport of
-    /// a saved file names it). `None` for a drawing made from nothing.
-    source: Option<(String, u64)>,
-    /// The scene of the drawing as `pick_at` and `snap_at` read it, kept between touches and dropped when the
-    /// drawing changes (`cad_mut`, every `edit`, `undo` and `redo`).
-    pick: Option<std::sync::Arc<snap::PickIndex>>,
-}
-
-/// A session over a drawing that has no file yet (`new_dxf`). Its `saved_rev` is `None`: it holds nothing a file has.
-pub(crate) fn new_cad_session(doc: CadDocument) -> u64 {
-    let id = next_session_id();
-    let used = tick();
-    let mut edit = edit::EditState::default();
-    edit.mark_unsaved();
-    with_sessions(|m| {
-        m.insert(id, Session { doc: Doc::Cad(doc), source_format: "dxf", path: String::new(), stamp: (0, 0), api: false, auto: false, screen: false, used, edit, source: None, pick: None });
-    });
-    id
-}
-
-/// A session over a model that has no file yet (`new_ifc`, stage C10): unsaved until a `save` with a target.
-pub(crate) fn new_ifc_session(doc: ifc_doc::IfcDoc) -> u64 {
-    let id = next_session_id();
-    let used = tick();
-    let mut edit = edit::EditState::default();
-    edit.mark_unsaved();
-    with_sessions(|m| {
-        m.insert(id, Session { doc: Doc::Ifc(Box::new(doc)), source_format: "ifc", path: String::new(), stamp: (0, 0), api: false, auto: false, screen: false, used, edit, source: None, pick: None });
-    });
-    id
-}
+use drawing::Drawing;
+use sessions::{Doc, Facts, Session, Slot, NOT_A_DRAWING};
 
 /// (length, mtime in ms) of a file; `(0, 0)` when it cannot be read.
 fn file_stamp(path: &str) -> (u64, u128) {
@@ -125,61 +73,16 @@ fn file_stamp(path: &str) -> (u64, u128) {
     }
 }
 
-static CLOCK: Mutex<u64> = Mutex::new(0);
-
-fn tick() -> u64 {
-    let mut c = CLOCK.lock().unwrap_or_else(|e| e.into_inner());
-    *c += 1;
-    *c
+/// The document of a session of the caller, as it is now.
+fn doc_of(session_id: u64) -> Result<Doc, String> {
+    sessions::find(session_id).map(|s| s.doc().0).ok_or_else(|| "no session".to_string())
 }
 
-const NOT_A_DRAWING: &str = "not a drawing";
-
-/// The most primitives of a drawing whose scene a session keeps for `pick_at` and `snap_at`.
-const PICK_CACHE_MAX_PRIMS: usize = 300_000;
-
-impl Session {
-    /// The scene that `pick_at` and `snap_at` read: built on the first touch, then reused until the drawing changes.
-    fn pick_scene(&mut self) -> Result<std::sync::Arc<snap::PickIndex>, String> {
-        if let Some(sc) = &self.pick {
-            return Ok(sc.clone());
-        }
-        let sc = std::sync::Arc::new(snap::PickIndex::build(scene_emit::build_scene(self.cad()?)));
-        // a scene of millions of primitives would sit in memory for as long as the session: that one is built per touch
-        if sc.scene.prims.len() <= PICK_CACHE_MAX_PRIMS {
-            self.pick = Some(sc.clone());
-        }
-        Ok(sc)
+fn drawing_of(session_id: u64) -> Result<Drawing, String> {
+    match doc_of(session_id)? {
+        Doc::Cad(d) => Ok(d),
+        Doc::Ifc(_) => Err(NOT_A_DRAWING.to_string()),
     }
-
-    /// The drawing, or `Err("not a drawing")` on an IFC session.
-    fn cad(&self) -> Result<&CadDocument, String> {
-        match &self.doc {
-            Doc::Cad(d) => Ok(d),
-            Doc::Ifc(_) => Err(NOT_A_DRAWING.to_string()),
-        }
-    }
-    fn cad_mut(&mut self) -> Result<&mut CadDocument, String> {
-        self.pick = None;
-        match &mut self.doc {
-            Doc::Cad(d) => Ok(d),
-            Doc::Ifc(_) => Err(NOT_A_DRAWING.to_string()),
-        }
-    }
-}
-
-static SESSIONS: Mutex<Option<HashMap<u64, Session>>> = Mutex::new(None);
-static NEXT_ID: Mutex<u64> = Mutex::new(1);
-
-fn with_sessions<F, R>(f: F) -> R
-where
-    F: FnOnce(&mut HashMap<u64, Session>) -> R,
-{
-    let mut guard = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
-    if guard.is_none() {
-        *guard = Some(HashMap::new());
-    }
-    f(guard.as_mut().unwrap())
 }
 
 fn cstr_to_string(p: *const c_char) -> Result<String, String> {
@@ -266,25 +169,10 @@ pub(crate) fn read_cad_bytes(bytes: Vec<u8>, is_dwg: bool) -> Result<CadDocument
 
 /// The body of `cb_open` as a Rust function (the global API uses it too): read, recognise by content, register.
 pub(crate) fn open_path(path: &str) -> Result<u64, String> {
-    let session = read_session(path)?;
-    let id = next_session_id();
-    with_sessions(|m| {
-        m.insert(id, session);
-    });
-    Ok(id)
+    Ok(sessions::put_in(Slot::new(read_session(path)?, Facts::default())).id)
 }
 
-/// A new session number (never given twice in one process).
-pub(crate) fn next_session_id() -> u64 {
-    let mut next = NEXT_ID.lock().unwrap_or_else(|e| e.into_inner());
-    let id = *next;
-    *next += 1;
-    id
-}
-
-/// Reads and parses a file into a session that is not yet in the table: the slow part of opening, done without
-/// holding the table, so that other requests go on meanwhile (С23: the global API inserts it and runs its operation
-/// under one hold of the table).
+/// Reads and parses a file into a session that is not yet in the table.
 pub(crate) fn read_session(path: &str) -> Result<Session, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("read: {e}"))?;
     let stamp = file_stamp(path);
@@ -297,9 +185,9 @@ pub(crate) fn read_session(path: &str) -> Result<Session, String> {
     let is_ifc = ifc_doc::looks_like_ifc(&bytes);
     let is_dwg = !is_ifc && bytes.len() >= 6 && &bytes[..2] == b"AC";
     let doc = if is_ifc {
-        Doc::Ifc(Box::new(ifc_doc::IfcDoc::open(bytes)?))
+        Doc::Ifc(Arc::new(ifc_doc::IfcDoc::open(bytes)?))
     } else {
-        Doc::Cad(read_cad_bytes(bytes, is_dwg)?)
+        Doc::Cad(Drawing::new(read_cad_bytes(bytes, is_dwg)?))
     };
     let source_format = if is_ifc {
         "ifc"
@@ -308,33 +196,24 @@ pub(crate) fn read_session(path: &str) -> Result<Session, String> {
     } else {
         "dxf"
     };
-    let used = tick();
     let path = path.to_string();
     // the passport next to the file, when it describes exactly these bytes, carries the chain of edits on
     let mut edit = edit::EditState::default();
     if let Some((hash, _)) = &source {
         edit.prior = edit::read_prior(&path, hash);
     }
-    Ok(Session { doc, source_format, path, stamp, api: false, auto: false, screen: false, used, edit, source, pick: None })
+    Ok(Session { doc, source_format, path, stamp, edit, source })
 }
 
 #[no_mangle]
 pub extern "C" fn cb_close(session_id: u64) {
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        with_sessions(|m| {
-            m.remove(&session_id);
-        });
-    }));
+    let _ = catch_unwind(AssertUnwindSafe(|| sessions::close(session_id)));
 }
 
 #[no_mangle]
 pub extern "C" fn cb_source_format(session_id: u64) -> *mut c_char {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<String, String> {
-        with_sessions(|m| {
-            m.get(&session_id)
-                .map(|s| s.source_format.to_string())
-                .ok_or_else(|| "no session".to_string())
-        })
+        sessions::find(session_id).map(|s| s.source_format.to_string()).ok_or_else(|| "no session".to_string())
     }));
     match result {
         Ok(Ok(s)) => c_string(s),
@@ -348,32 +227,30 @@ pub extern "C" fn cb_source_format(session_id: u64) -> *mut c_char {
 #[no_mangle]
 pub extern "C" fn cb_extract_texts(session_id: u64) -> *mut c_char {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<String, String> {
-        with_sessions(|m| {
-            let sess = m.get(&session_id).ok_or_else(|| "no session".to_string())?;
-            let mut out: Vec<serde_json::Value> = Vec::new();
-            for entity in sess.cad()?.entities() {
-                let (kind, text) = match entity {
-                    EntityType::Text(t) => ("TEXT", Some(t.value.clone())),
-                    EntityType::MText(t) => ("MTEXT", Some(t.value.clone())),
-                    EntityType::AttributeEntity(a) => ("ATTRIB", Some(a.value.clone())),
-                    EntityType::AttributeDefinition(a) => ("ATTDEF", Some(a.default_value.clone())),
-                    _ => continue,
-                };
-                let text = match text {
-                    Some(t) if !t.is_empty() => t,
-                    _ => continue,
-                };
-                let handle = entity.common().handle;
-                let layer = entity.common().layer.clone();
-                out.push(serde_json::json!({
-                    "id": format!("{}", handle),
-                    "type": kind,
-                    "text": text,
-                    "layer": layer,
-                }));
-            }
-            serde_json::to_string(&out).map_err(|e| e.to_string())
-        })
+        let drawing = drawing_of(session_id)?;
+        let mut out: Vec<serde_json::Value> = Vec::new();
+        for entity in drawing.doc().entities() {
+            let (kind, text) = match entity {
+                EntityType::Text(t) => ("TEXT", Some(t.value.clone())),
+                EntityType::MText(t) => ("MTEXT", Some(t.value.clone())),
+                EntityType::AttributeEntity(a) => ("ATTRIB", Some(a.value.clone())),
+                EntityType::AttributeDefinition(a) => ("ATTDEF", Some(a.default_value.clone())),
+                _ => continue,
+            };
+            let text = match text {
+                Some(t) if !t.is_empty() => t,
+                _ => continue,
+            };
+            let handle = entity.common().handle;
+            let layer = entity.common().layer.clone();
+            out.push(serde_json::json!({
+                "id": format!("{}", handle),
+                "type": kind,
+                "text": text,
+                "layer": layer,
+            }));
+        }
+        serde_json::to_string(&out).map_err(|e| e.to_string())
     }));
     match result {
         Ok(Ok(json)) => c_string(json),
@@ -421,10 +298,15 @@ pub extern "C" fn cb_apply_texts(session_id: u64, json: *const c_char) -> *mut c
         let edits: Vec<serde_json::Value> =
             serde_json::from_str(&json).map_err(|e| format!("json: {e}"))?;
         let map = texts_by_id(&edits);
-        with_sessions(|m| {
-            let sess = m.get_mut(&session_id).ok_or_else(|| "no session".to_string())?;
-            let (changed, _) = put_texts(sess.cad_mut()?, &map);
-            Ok(format!("OK:{changed}"))
+        let slot = sessions::find(session_id).ok_or_else(|| "no session".to_string())?;
+        slot.change(|s| {
+            let was = s.doc.clone();
+            edit::guarded(|| s.drawing_mut().map(|d| put_texts(d, &map).0).map_err(|m| ("internal".to_string(), m)))
+                .map(|changed| format!("OK:{changed}"))
+                .map_err(|e| {
+                    s.doc = was;
+                    e.1
+                })
         })
     }));
     match result {
@@ -563,12 +445,10 @@ pub(crate) fn save_drawing(doc: &mut CadDocument, path: &str, as_dwg: bool) -> R
 fn save_impl(session_id: u64, path: *const c_char, as_dwg: bool) -> *mut c_char {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<String, String> {
         let path = cstr_to_string(path)?;
-        with_sessions(|m| {
-            let sess = m.get_mut(&session_id).ok_or_else(|| "no session".to_string())?;
-            let doc = sess.cad_mut()?;
-            save_drawing(doc, &path, as_dwg)?;
-            Ok("OK".to_string())
-        })
+        let mut doc = drawing_of(session_id)?.doc().clone();
+        let _one = sessions::lock(&sessions::WRITING);
+        save_drawing(&mut doc, &path, as_dwg)?;
+        Ok("OK".to_string())
     }));
     match result {
         Ok(Ok(s)) => c_string(s),
@@ -581,23 +461,21 @@ fn save_impl(session_id: u64, path: *const c_char, as_dwg: bool) -> *mut c_char 
 #[no_mangle]
 pub extern "C" fn cb_probe_dump(session_id: u64) -> *mut c_char {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<String, String> {
-        with_sessions(|m| {
-            let sess = m.get(&session_id).ok_or_else(|| "no session".to_string())?;
-            let items: Vec<serde_json::Value> = sess
-                .cad()?
-                .entities()
-                .map(|e| {
-                    let mut v = serde_json::to_value(e).unwrap_or(serde_json::Value::Null);
-                    if let serde_json::Value::Object(ref mut m) = v {
-                        let tag = format!("{:?}", std::mem::discriminant(e));
-                        m.insert("__type".into(), serde_json::Value::String(type_name_of(e)));
-                        let _ = tag;
-                    }
-                    v
-                })
-                .collect();
-            serde_json::to_string(&items).map_err(|e| e.to_string())
-        })
+        let drawing = drawing_of(session_id)?;
+        let items: Vec<serde_json::Value> = drawing
+            .doc()
+            .entities()
+            .map(|e| {
+                let mut v = serde_json::to_value(e).unwrap_or(serde_json::Value::Null);
+                if let serde_json::Value::Object(ref mut m) = v {
+                    let tag = format!("{:?}", std::mem::discriminant(e));
+                    m.insert("__type".into(), serde_json::Value::String(type_name_of(e)));
+                    let _ = tag;
+                }
+                v
+            })
+            .collect();
+        serde_json::to_string(&items).map_err(|e| e.to_string())
     }));
     match result {
         Ok(Ok(json)) => c_string(json),
@@ -663,19 +541,10 @@ pub extern "C" fn cb_call(session_id: u64, request: *const c_char) -> *mut c_cha
         if session_id == 0 {
             return api_global::new_for_screen(&req);
         }
-        with_sessions(|sessions| {
-            let session = sessions
-                .get_mut(&session_id)
-                .ok_or_else(|| {
-                    (
-                        "no_session".to_string(),
-                        format!("unknown session {session_id}"),
-                    )
-                })?;
-            // JNI and cadtool are trusted callers: absolute `path` in save ops is allowed here. The transports for
-            // agents come through `cb_api_call*`, so a session that is shared here is one of the app's own screen.
-            api_global::run_op(session, session_id, &req, true, true)
-        })
+        let slot = sessions::find(session_id).ok_or_else(|| ("no_session".to_string(), format!("unknown session {session_id}")))?;
+        // JNI and cadtool are trusted callers: absolute `path` in save ops is allowed here. The transports for
+        // agents come through `cb_api_call*`, so a session that is shared here is one of the app's own screen.
+        api_global::run_op(&slot, &req, true, true)
     }));
     // Response envelope (spec 5.2): {"ok":true,"data":...} or
     // {"ok":false,"error":{"code","msg"}}, one JSON string either way.
@@ -702,11 +571,7 @@ pub extern "C" fn cb_call_bytes(session_id: u64, request: *const c_char) -> Byte
         return ByteBuf::from_vec(Vec::new());
     };
     let bytes = catch_unwind(AssertUnwindSafe(|| {
-        with_sessions(|sessions| match sessions.get(&session_id).map(|s| &s.doc) {
-            Some(Doc::Ifc(doc)) => doc.dispatch_bytes(&req).unwrap_or_default(),
-            Some(Doc::Cad(doc)) => api::dispatch_bytes(&req, doc).unwrap_or_default(),
-            None => Vec::new(),
-        })
+        sessions::find(session_id).and_then(|slot| api_global::run_bytes(&slot, &req)).unwrap_or_default()
     }))
     .unwrap_or_default();
     ByteBuf::from_vec(bytes)

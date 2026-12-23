@@ -55,6 +55,11 @@ impl ViewSource for CadView {
     }
 }
 
+/// See [`view::mesh_bundle`].
+pub(crate) fn mesh_bundle(doc: &acadrust::document::CadDocument, v: &Value, rev: u64) -> Result<Vec<u8>, ApiErr> {
+    view::mesh_bundle(&CadView::of(doc), v, rev)
+}
+
 /// Dispatch one JSON request against `doc`. Returns the `data` payload of
 /// the reply on success, or an `(code, msg)` error pair on failure. The
 /// wrapping into `{"ok":...}` envelopes is done by the transport layer

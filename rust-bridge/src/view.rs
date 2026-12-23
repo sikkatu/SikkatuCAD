@@ -1270,6 +1270,16 @@ pub fn mesh_buffers(src: &dyn ViewSource, req: &Value) -> Result<(Value, Vec<u8>
     Ok((meta, out))
 }
 
+/// `mesh_buffers` with `"bundle": true` (binary call only): the reply and the buffers in one piece ([`pack`]), so that
+/// both are of the same state of the document whatever is edited meanwhile. The reply also says which state that is
+/// (`rev`) and how the model is (`health`, null for a drawing).
+pub(crate) fn mesh_bundle(src: &dyn ViewSource, req: &Value, rev: u64) -> Result<Vec<u8>, ApiErr> {
+    let (mut meta, bytes) = mesh_buffers(src, req)?;
+    meta["rev"] = json!(rev);
+    meta["health"] = health_json(&src.health());
+    Ok(pack(&[meta.to_string().as_bytes(), &bytes]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

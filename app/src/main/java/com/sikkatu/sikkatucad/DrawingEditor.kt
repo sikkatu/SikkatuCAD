@@ -123,8 +123,22 @@ class DrawingEditor(val session: Long) {
 
     fun redo(): Result<JSONObject> = request("redo")
 
-    /** The whole drawing as the canvas draws it. */
-    fun scene(fileName: String): Result<DxfDocument> = request("scene").map { SceneLoader.fromSceneJson(fileName, it) }
+    /** The scene that the screen has: the core tells the next one as what has changed since. */
+    @Volatile private var shown: DxfDocument? = null
+
+    /** The screen has [document] of this session: what [scene] gave another editor of it. */
+    fun has(document: DxfDocument?) {
+        shown = document?.takeIf { it.rev != null }
+    }
+
+    /** The drawing as the canvas draws it: the whole of it the first time, then only what has changed goes over from the core. */
+    fun scene(fileName: String): Result<DxfDocument> {
+        val had = shown
+        return request("scene") {
+            put("keep", true)
+            had?.rev?.let { put("since", it) }
+        }.mapCatching { SceneLoader.fromSceneJson(fileName, it, had).prepared() }.onSuccess { shown = it }
+    }
 
     /** С30: a paper layout of the drawing; [scales] are the model units per paper unit of its viewports (50 = 1:50). */
     data class Sheet(val name: String, val scales: List<Double>)
