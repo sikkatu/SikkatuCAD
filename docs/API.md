@@ -254,6 +254,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `spaces_detect` | `storey` (GlobalId or name) | C14.4: the rooms the walls of the storey enclose: `{storey, total, spaces, derived, rooms:[{outline, holes, area, perimeter, height, height_from, volume, walls, label_at}]}`. The middle lines of the walls (and of the boundaries `add_boundary`) make a plane graph; its faces less the wall bodies are the rooms, in whole millimetres. `height` is from the top of the floor slab to the bottom of the slab above (`height_from: slab`), else to the top of the walls round it (`walls`); `label_at` the point inside farthest from the edges. `spaces` and `derived` count the `IfcSpace` of the storey and those made by `add_spaces` | yes | no |
 | `quick_report` | `guid` | C14.6, "Сведения": the numbers of one element. A wall: `length`, `thickness`, `height`, `area_gross`, `area_net` (less its openings), `volume`, `openings`, `justify`, `layers:[{material, thickness}]`; a room: `area` (of its floor), `perimeter`, `height`, `volume`, `walls`; a slab or a roof: `area` (of its upper side, along the slope), `area_plan` (of a pitched one: its projection), `perimeter`, `thickness`, `volume`; a segment or fitting of a run: `length`, `diameter`, `systems`, `run: {elements, length, length_by_class, open_ends}`. Always `guid`, `class`, `name`, `storey`, `kind`. Areas and volumes are those of the body: a wall with a level top is its length by its height, one under a roof or a curved one counts by its middle plane. `volume` is of the closed body with its openings cut out; an element with openings also has `volume_gross` (a slab `area_gross` too) and `not_cut`, true when they could not be cut | yes | no |
 | `takeoff` | `storey?` (GlobalId or name), `kinds?` (one or a list), `waste?` (percent, 0 to 100: a number for all kinds or `{"wall": 5, "roof": 10}`), `elements?`, `format?` (`json`, `csv`) | The bill of quantities: `{total, count, totals: {<kind>: {count, ...sums}}, rows:[{kind, count, ...}]}`. Elements that are bought or built alike are one row: the same `type`, `material`, size (`thickness`, or `width` and `height`, or `diameter`, in metres), `external`, `system` (the kind of the system of a run); a room is a row of its own (`name`, `guid`). `kind`, in this order: `wall`, `slab`, `roof`, `covering`, `window`, `door`, `column`, `beam`, `member`, `plate`, `pile`, `footing`, `stair`, `railing`, `pipe`, `duct`, `cable`, `run`, `fitting`, `equipment`, `furniture`, `other` (with `class`), `space`. Sums where they mean something: `length`, `area` (a wall: one side less its openings; a slab: from above; a roof: along the slope; a window or a door: its width by its height; a duct: its sheet), `area_gross` (with the openings), `area_plan`, `perimeter`, `volume` (openings cut out); every one is the sum of the numbers of its elements rounded to three decimals. Nothing is left out or counted twice: `unmeasured` elements of a row have no body, `not_cut` still have their openings in; the slabs of an `IfcRoof` are the roof, the flights of a stair the stair, an assembly without a body is its parts. A run of another program is measured by its body, bent pipes and ducts along their axis; `diameter` is then the outer one unless the file gives the nominal one. With `waste` a row and a total also have `waste` and what has to be bought, beside the measured numbers: `area_with_waste` and `volume_with_waste` of walls, slabs and roofs, `length_with_waste` (and the volume) of columns, beams, members and piles, `volume_with_waste` of plates, footings and stairs, `length_with_waste` of runs (and the sheet of ducts), `area_with_waste` of coverings, `count_with_waste` of the rest, whole pieces row by row; rooms have none. With `"elements": true` also `elements:[{row, guid, name, storey, ...sums}]`, `row` the place in `rows` | yes | no |
+| `compare` | `with` (the older version: `{"session": N}` or a number, `{"file": "NAME"}` or a text, `{"saved": true}` for the file of this session as it lies on the disk), `tolerance?` (metres of a model, 0.0005 by default; units of a drawing, a tenth of a millimetre by default) | What this document has that the older one had not: `{format, same, total, totals: {added, removed, changed, unchanged}, renumbered, tolerance, changes: [...]}`. One edit is one entry of `changes`; what followed from it stands in its `with`. See *Two versions* below | yes | yes |
 | `layouts` | | C30: the paper layouts of a drawing in the order of their tabs: `{layouts: [{name, tab, paper: [w, h], viewports: [{h, center, size, scale, frozen}]}]}`; `scale` is model units per paper unit (50 for 1:50), `frozen` the layers frozen in the viewport | `not_supported_for_format` | yes |
 | `sketch` | | C25: the house sketch read back with the checks of Sikkatu (see *House sketch* below): `{sketch, ok, issues, plot, rooms, storeys, openings, stairs, entries, north}` | `not_supported_for_format` | yes |
 | `bbox` | filters (below) | `{bbox:[x0,y0,z0,x1,y1,z1], size, center, count, unit, core_bbox?, far_elements?}` | yes | yes |
@@ -344,6 +345,53 @@ drawing: the main part of the drawing is below 1 cm or above 100 km on its long 
 probably wrong); `model_broken` (IFC: more than 5 % of the products failed to mesh); `no_units` (drawing without
 a length unit); `no_geometry`. `hint` explains the verdict in words. For a drawing the size is measured on the
 main part (see §4), `extent` is the full extents and `core_extent` the main part (`null` when there are no far objects).
+
+### Two versions
+
+`compare` answers what a document has that an older version of it had not. The session of the request is the newer one.
+
+```json
+{"op": "compare", "session": 2, "with": {"session": 1}}
+```
+
+```json
+{"format": "ifc", "same": false, "total": 1, "renumbered": 0, "tolerance": 0.0005,
+ "totals": {"added": 1, "removed": 1, "changed": 7, "unchanged": 210},
+ "changes": [{"kind": "changed", "guid": "...", "class": "IfcWall", "name": "wal-15", "storey": "Этаж 1", "box": [[...], [...]],
+   "what": [{"field": "moved", "by": [0, 0.2, 0], "distance": 0.2}, {"field": "length", "old": 3.3, "new": 3.55}],
+   "with": [{"kind": "changed", "class": "IfcDoor", "name": "opn-2", "what": [...]}, {"kind": "removed", "class": "IfcWall", "name": "wal-2"}]}]}
+```
+
+One edit is one entry. Under `with` stands what followed from it: what moved by the same way; doors and windows of a moved
+wall; walls, lines and dimensions of which only an end moved; rooms, slabs and coverings beside it with another outline; a
+wall cut in two or joined into one; the parts of a whole. The same change of many objects (one property, one layer, the
+content of a block) is one entry too. `totals` count the objects themselves. `box` is where it is, in both versions
+together: metres of the world for a model, `[[x0, y0], [x1, y1]]` in drawing units for a drawing.
+
+A drawing also says the `units` it counts in.
+
+`kind` is `added`, `removed` or `changed`. Every entry of `what` has a `field` and mostly `old` and `new`:
+
+| `field` | Of | Meaning |
+|---|---|---|
+| `moved` | both | `by` (a vector) and `distance`; metres or drawing units |
+| `turned` | both | `degrees`, counter-clockwise from above |
+| `length`, `width`, `thickness`, `height` | both | a size along the axes the element had; `height` of a text is that of its letters |
+| `radius` | drawing | of a circle or an arc |
+| `shape` | both | another shape in the same box, or one that has no single size |
+| `attribute`, `property`, `quantity` | model | with `name` and `set`; quantities of an element whose body changed are left out, except the area of a room |
+| `class`, `type`, `material`, `storey` | model | |
+| `text`, `layer`, `color`, `linetype`, `linetype_scale`, `lineweight`, `block` | drawing | what the object says of itself |
+| `scale`, `view` | drawing | of a viewport of a sheet |
+| `redrawn` | drawing | `added` and `removed` objects in one place, all of them in `with`: the entry has no object of its own |
+| `units`, `color`, `ltype`, `off`, `frozen` | drawing | of the drawing (`type` `DRAWING`) and of its layers (`type` `LAYER`) |
+
+An element of a model is known by its `GlobalId`, else by the same body in the same place, else by a class and a name that
+only one is left with. An object of a drawing is known by its handle as long as most handles of the two files stand for the
+same objects; a program that writes the whole drawing anew gives them out again, and then it is known by its place, by the
+`GlobalId` in its XDATA `SKT`, or by its shape a little way off. `renumbered` counts what was found so, `old_guid` or `old_h`
+name the number it had. What is drawn is compared and not how the file says it: a DWG and the DXF of it are the same.
+A sheet is compared by its own objects (`layout` names it); what its viewports show is the model.
 
 ### Edit, undo, history
 

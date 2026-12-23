@@ -53,6 +53,7 @@ pub(crate) mod ifc_takeoff;
 pub(crate) mod ifc_check_rooms;
 pub(crate) mod ifc_standard;
 pub(crate) mod ifc_check;
+pub(crate) mod ifc_compare;
 pub(crate) mod ifc_door;
 
 /// `(code, message)` as in `api.rs`; codes are the fixed set of spec 8.4.

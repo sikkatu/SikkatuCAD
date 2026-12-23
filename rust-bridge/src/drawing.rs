@@ -180,6 +180,11 @@ impl Order {
 }
 
 impl Seen {
+    /// Where the primitives of each object of the model are, in the order of the objects.
+    pub(crate) fn stretches(&self) -> impl Iterator<Item = std::ops::Range<usize>> + '_ {
+        self.order.starts.windows(2).map(|w| w[0] as usize..w[1] as usize)
+    }
+
     fn build(doc: &Arc<CadDocument>) -> Seen {
         let mut starts = Vec::new();
         let scene = build_scene_marked(doc, doc.model_space_entities(), scene_emit::MAX_PRIMS, &mut |n| starts.push(n as u32));

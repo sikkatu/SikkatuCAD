@@ -7,6 +7,55 @@ import org.json.JSONObject
 /** The values of an object (`get` of the core) as the words of a CAD program, not as JSON; [Say] gives the words. */
 object ObjectText {
 
+    /** The type of an object of a drawing (`LWPOLYLINE`) or of a drawing tool in words. */
+    fun typeName(type: String, say: Say): String = when (type) {
+        "LINE" -> say.word(R.string.ed_type_LINE)
+        "CIRCLE" -> say.word(R.string.ed_type_CIRCLE)
+        "ARC" -> say.word(R.string.ed_type_ARC)
+        "LWPOLYLINE" -> say.word(R.string.ed_type_LWPOLYLINE)
+        "RECT" -> say.word(R.string.ed_type_RECT)
+        "POLYGON" -> say.word(R.string.ed_type_POLYGON)
+        "ELLIPSE" -> say.word(R.string.ed_type_ELLIPSE)
+        "TEXT" -> say.word(R.string.ed_type_TEXT)
+        "MTEXT" -> say.word(R.string.ed_type_MTEXT)
+        "POINT" -> say.word(R.string.ed_type_POINT)
+        "DIMENSION" -> say.word(R.string.ed_type_DIMENSION)
+        "CIRCLE2P" -> say.word(R.string.ed_type_CIRCLE2P)
+        "CIRCLE3P" -> say.word(R.string.ed_type_CIRCLE3P)
+        "ARC3P" -> say.word(R.string.ed_type_ARC3P)
+        "LEADER" -> say.word(R.string.ed_type_LEADER)
+        "BLOCK", "INSERT" -> say.word(R.string.ed_type_BLOCK)
+        "SMARTPEN" -> say.word(R.string.ed_type_SMARTPEN)
+        "POLYLINE", "POLYLINE2D", "POLYLINE3D" -> say.word(R.string.ed_type_LWPOLYLINE)
+        "SPLINE" -> say.word(R.string.ed_type_SPLINE)
+        "HATCH" -> say.word(R.string.ed_type_HATCH)
+        "SOLID" -> say.word(R.string.ed_type_SOLID)
+        "3DFACE" -> say.word(R.string.ed_type_3DFACE)
+        "3DSOLID", "BODY" -> say.word(R.string.ed_type_3DSOLID)
+        "ATTRIB", "ATTDEF" -> say.word(R.string.ed_type_ATTRIB)
+        "TABLE" -> say.word(R.string.ed_type_TABLE)
+        "MLEADER" -> say.word(R.string.ed_type_LEADER)
+        "IMAGE" -> say.word(R.string.ed_type_IMAGE)
+        "WIPEOUT" -> say.word(R.string.ed_type_WIPEOUT)
+        "TOLERANCE" -> say.word(R.string.ed_type_TOLERANCE)
+        "XLINE", "RAY" -> say.word(R.string.ed_type_XLINE)
+        "VIEWPORT" -> say.word(R.string.ed_type_VIEWPORT)
+        "MLINE" -> say.word(R.string.ed_type_MLINE)
+        "MESH", "POLYFACEMESH", "POLYGONMESH" -> say.word(R.string.ed_type_MESH)
+        "REGION" -> say.word(R.string.ed_type_REGION)
+        "HELIX" -> say.word(R.string.ed_type_HELIX)
+        "SHAPE" -> say.word(R.string.ed_type_SHAPE)
+        "LIGHT" -> say.word(R.string.ed_type_LIGHT)
+        "SURFACE" -> say.word(R.string.ed_type_SURFACE)
+        "UNDERLAY" -> say.word(R.string.ed_type_UNDERLAY)
+        "SECTIONSYMBOL" -> say.word(R.string.ed_type_SECTIONSYMBOL)
+        "VIEWBORDER" -> say.word(R.string.ed_type_VIEWBORDER)
+        "OLE2FRAME" -> say.word(R.string.ed_type_OLE2FRAME)
+        "UNKNOWN", "EXTENDED" -> say.word(R.string.ed_type_UNKNOWN)
+        "XREF" -> say.word(R.string.ed_type_XREF)
+        else -> type
+    }
+
     /** `{"aci":252}` -> `ACI 252`; 256 is by layer, 0 by block, 257 none; `{"rgb":[255,0,0]}` -> `RGB 255, 0, 0`. */
     fun color(value: Any?, say: Say): String {
         val o = value as? JSONObject ?: return "-"
