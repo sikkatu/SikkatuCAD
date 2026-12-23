@@ -210,7 +210,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 {"format": "sikkatucad-edit", "version": 1,
  "source": {"name": "model.ifc", "sha256": "…", "bytes": 1234567},
  "saved":  {"name": "model.edited.ifc", "sha256": "…", "bytes": 1240000, "at": "2026-12-08T12:34:56Z"},
- "app":    {"name": "SikkatuCAD", "version": "1.4.0"},
+ "app":    {"name": "SikkatuCAD", "version": "1.4.1"},
  "sessions": 1,
  "journal": [{"rev": 1, "session": 1, "action": "move", "target": "<GlobalId or handle>", "params": {"dx": 0, "dy": 0.6}, "at": "…"}]}
 ```
@@ -1249,7 +1249,7 @@ A sheet that did not come through an exchange folder asks for the folder, or goe
  "run": "plan-ccabff890268", "choice": "c2",
  "variants": [{"id": "c1", "score": 3, "remark": null}, {"id": "c2", "score": 5, "remark": "…"}],
  "notes": [{"variant": "c2", "storey": 1, "near": "Kitchen", "at": [23500, -12000], "text": "…"}],
- "text": "…", "language": "en", "time": "2026-12-22T17:11:09Z", "app": "1.4.0"}
+ "text": "…", "language": "en", "time": "2026-12-22T17:11:09Z", "app": "1.4.1"}
 ```
 
 `run` and `choice` are the `run` and the `candidate` of Sikkatu's `plan.apply`; `choice` is `null` when the person chose

@@ -1,0 +1,7 @@
+• New tools for drawings: trim, extend, round corners, parallel lines, stretch, many objects at once, dimensions by touch, find and replace text, count blocks
+• New: compare two versions of a drawing or a model
+• New: clashes of pipes with beams and walls; requirements by IDS
+• 3D: hide storeys, colour by any number, cut any way
+• Circles and arcs saved as short lines become real ones
+• A magnifier at the finger
+• Installs over 1.4.0

@@ -4,18 +4,20 @@ La app no envía nada a ningún lado ni abre conexiones de red: todo se hace en 
 
 Funciones
 • Abre dibujos DXF / DWG y modelos IFC (vista 2D, vista 3D con OpenGL ES 3.0); hojas con marco, cuadro de datos y ventanas gráficas a escala
-• Selecciona un objeto con un toque; mueve, gira, escala, copia, refleja, haz matrices, descompón, borra; cambia capa, color, tipo y grosor de línea; edita textos y coordenadas
-• Dibuja línea, polilínea, rectángulo, polígono, círculo (también por 2 o 3 puntos), arco (también por 3 puntos), elipse, texto, punto, cota y directriz; la pluma inteligente convierte un trazo a mano en una figura; inserta bloques o créalos desde objetos; empieza un dibujo nuevo vacío; administra capas
-• Se dibujan sombreados, tablas y cotas con flechas y números; los textos quedan donde el archivo los pone, con su alineación y altura reales
-• Edita modelos IFC: cambia atributos y propiedades (con los conjuntos de propiedades estándar de IFC2X3, IFC4 e IFC4X3); mueve, copia y gira con una vista previa y números en vivo, sobre el piso o en el eje Z; borra; cambia el tipo; asigna a un nivel; desliza una puerta o ventana en su muro, cambia el tamaño de un vano, recorre un muro con sus vanos; empieza un modelo nuevo desde cero
-• Construye: niveles, muros de capas de material que se unen en sus esquinas (también los de otros programas, adoptados), losas, columnas, trabes, vanos, puertas y ventanas, espacios encontrados a partir de los muros, escaleras según las normas de Tailandia o Rusia, elementos de cualquier clase IFC4; una paleta de elementos listos con imágenes y una paleta propia
+• Selecciona un objeto con un toque o varios con un marco; mueve, gira, escala, copia, refleja, haz matrices, descompón, borra; cambia capa, color, tipo y grosor de línea; edita textos y coordenadas
+• Dibuja línea, polilínea, rectángulo, polígono, círculo (también por 2 o 3 puntos), arco (también por 3 puntos), elipse, texto, punto, cota y directriz; la pluma inteligente convierte un trazo a mano en una figura; inserta bloques o créalos desde objetos; empieza un dibujo nuevo; administra capas
+• Recorta, alarga, redondea o achaflana esquinas, líneas paralelas, estira; cotas con un toque; reemplaza texto; cuenta bloques
+• Se dibujan sombreados, tablas y cotas con flechas y números; los textos quedan donde el archivo los pone
+• Edita modelos IFC: cambia atributos y propiedades (con los conjuntos estándar de IFC2X3, IFC4 e IFC4X3); mueve, copia y gira con una vista previa y números en vivo, sobre el piso o en el eje Z; borra; cambia el tipo; asigna a un nivel; desliza una puerta o ventana en su muro, cambia el tamaño de un vano, recorre un muro con sus vanos; empieza un modelo nuevo desde cero
+• Construye: niveles, muros de capas de material que se unen en sus esquinas (también los de otros programas), losas, columnas, trabes, vanos, puertas y ventanas, espacios a partir de los muros, escaleras según las normas de Tailandia o Rusia, elementos de cualquier clase IFC4; paletas de elementos listos y propios
 • Tuberías, ductos y charolas portacables trazados con toques, con los codos del sistema, puertos, tes y sistemas; vanos y camisas donde los trazos cruzan muros y losas; una tabla de vanos y alzados de muro para la fábrica (DXF)
 • Cuantificación del modelo por tipo, material y medida, con desperdicio; se guarda en .ods, .xlsx o .csv
-• Revisa el modelo y las redes; notas en BCF 2.1 que leen otros programas BIM; mide distancia, ángulo y área en 3D
+• Revisa el modelo y las redes; choques de tuberías y ductos con la estructura; requisitos IDS; notas en BCF 2.1 que leen otros programas BIM; mide distancia, ángulo y área en 3D
+• Compara dos versiones de un dibujo o modelo; colorea el modelo por nivel, material o cualquier número
 • Deshacer y rehacer; guarda como DXF, DWG o IFC
-• Traduce etiquetas de texto (TEXT / MTEXT / ATTRIB) entre cualquier idioma: exporta los textos a JSON, tradúcelos e impórtalos de nuevo
-• Mediciones: distancia, ángulo, área, con referencia a extremos, puntos medios, centros, nodos, intersecciones y punto más cercano; los números se ven en una ventanita junto al dedo; acotado automático; exporta a PNG la vista actual
-• Bandeja de entrada para archivos que otros programas dejan para la app: se marcan los nuevos y los actualizados, un archivo se abre donde está, Guardar escribe el resultado junto al original con un pasaporte de edición; si otro programa cambia un archivo abierto, se vuelve a leer o eliges entre versiones; salta de un elemento del dibujo al modelo IFC de la misma carpeta; resalta y aísla elementos en 3D y en dibujos
+• Traduce textos entre cualquier idioma: expórtalos a JSON, tradúcelos e impórtalos de nuevo
+• Mediciones: distancia, ángulo, área, con referencia a extremos, puntos medios, centros, nodos, intersecciones y punto más cercano; números en vivo y lupa junto al dedo; medidas totales; exporta a PNG la vista actual
+• Bandeja de entrada para archivos que otros programas dejan para la app: se marcan los nuevos y los actualizados, Guardar escribe el resultado junto al original con un pasaporte de edición; salta de un elemento del dibujo al modelo IFC de la misma carpeta; resalta y aísla elementos
 • Croquis de casa para Sikkatu: terreno, espacios con nombre, puertas, ventanas, escaleras, acceso y norte en las capas que lee Sikkatu; revisión del croquis antes de enviarlo
 • API opcional para agentes de IA (apagada de fábrica): un agente en el mismo dispositivo puede leer y editar archivos con una API HTTP local
 
