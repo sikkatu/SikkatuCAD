@@ -65,9 +65,6 @@
     <string name="ed_about">Центр: x, y (пусто: центр объекта)</string>
     <string name="ed_factor">Коэффициент</string>
     <string name="ed_count">Число копий (1..500)</string>
-    <string name="ed_m_p1">Ось зеркала: точка 1</string>
-    <string name="ed_m_p2">Ось зеркала: точка 2</string>
-    <string name="ed_keep">Оставить оригинал</string>
     <string name="ed_aci">Индекс цвета 0..256 (0 по блоку, 256 по слою)</string>
     <string name="ed_ltype">Имя типа линии (ByLayer, Continuous, DASHED …)</string>
     <string name="ed_lweight">Вес линии в 1/100 мм (-1 по слою)</string>

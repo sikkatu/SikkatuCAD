@@ -81,9 +81,41 @@ fn point_at(degree: usize, knots: &[f64], net: &[[f64; 4]], k: usize, t: f64) ->
     Vector3::new(x / w, y / w, z / w)
 }
 
-/// The cubic through the fit points: smooth to the second derivative, its parameter runs along the chords (or as
-/// `knot_parameterization` says).
-fn through_points(sp: &Spline) -> Vec<Vector3> {
+/// The curve as degree, knots and net (x, y, z times the weight, and the weight), however the file tells it; `None` when no
+/// curve can be made of it. What cuts a spline works on this, and what is drawn is the same curve.
+pub(crate) fn net_of(sp: &Spline) -> Option<(usize, Vec<f64>, Vec<[f64; 4]>)> {
+    let plain = |net: Vec<Vector3>| net.iter().map(|p| [p.x, p.y, p.z, 1.0]).collect::<Vec<_>>();
+    if let Some((net, knots)) = sp.periodic_to_clamped_cubic() {
+        return Some((3, knots, plain(net)));
+    }
+    let n = sp.control_points.len();
+    if n >= 2 {
+        let degree = sp.degree.clamp(1, (n - 1) as i32) as usize;
+        let fits = sp.knots.len() > n + degree && sp.knots.windows(2).all(|w| w[0] <= w[1]);
+        let knots = if fits { sp.knots[..n + degree + 1].to_vec() } else { Spline::generate_clamped_knots(degree, n) };
+        let weight = |i: usize| if sp.weights.len() == n { sp.weights[i] } else { 1.0 };
+        let net = sp.control_points.iter().enumerate().map(|(i, p)| (weight(i), p)).map(|(w, p)| [p.x * w, p.y * w, p.z * w, w]);
+        return Some((degree, knots, net.collect()));
+    }
+    // a cubic between every two of the points: each piece has four points of its own and shares the outer ones
+    let (q, h, d) = joints(sp).ok()?;
+    let mut knots = vec![0.0; 4];
+    let mut net = vec![q[0]];
+    let mut t = 0.0;
+    for i in 0..h.len() {
+        t += h[i];
+        knots.extend([t; 3]);
+        net.extend([q[i] + d[i] * (h[i] / 3.0), q[i + 1] - d[i + 1] * (h[i] / 3.0), q[i + 1]]);
+    }
+    knots.push(t);
+    Some((3, knots, plain(net)))
+}
+
+/// The fit points, the steps of the parameter between them and the derivatives at them: a cubic that is smooth to the second
+/// derivative, its parameter runs along the chords (or as `knot_parameterization` says). `Err` has the points when there is
+/// no curve to bend.
+#[allow(clippy::type_complexity)]
+fn joints(sp: &Spline) -> Result<(Vec<Vector3>, Vec<f64>, Vec<Vector3>), Vec<Vector3>> {
     let mut q: Vec<Vector3> = Vec::with_capacity(sp.fit_points.len());
     for p in &sp.fit_points {
         if q.last().is_none_or(|last| (*p - *last).length() > 1e-12) {
@@ -93,7 +125,7 @@ fn through_points(sp: &Spline) -> Vec<Vector3> {
     let n = q.len();
     let no_ends = sp.begin_tangent == Vector3::ZERO && sp.end_tangent == Vector3::ZERO;
     if n < 2 || (n == 2 && no_ends) {
-        return q;
+        return Err(q);
     }
     let chord: Vec<f64> = q.windows(2).map(|w| (w[1] - w[0]).length()).collect();
     let h: Vec<f64> = chord
@@ -134,6 +166,15 @@ fn through_points(sp: &Spline) -> Vec<Vector3> {
         let (_, b, c, r) = rows[i];
         d[i] = if i + 1 < n { (r - d[i + 1] * c) * (1.0 / b) } else { r * (1.0 / b) };
     }
+    Ok((q, h, d))
+}
+
+fn through_points(sp: &Spline) -> Vec<Vector3> {
+    let (q, h, d) = match joints(sp) {
+        Ok(x) => x,
+        Err(points) => return points,
+    };
+    let n = q.len();
     let per = chords(n - 1);
     let mut out = Vec::with_capacity((n - 1) * per + 1);
     out.push(q[0]);
@@ -158,6 +199,29 @@ mod tests {
 
     fn at(x: f64, y: f64) -> Vector3 {
         Vector3::new(x, y, 0.0)
+    }
+
+    /// What the tools cut is the curve that is drawn: by its net and knots, by an old file without knots, by the points that it
+    /// goes through.
+    #[test]
+    fn the_net_is_the_curve_that_is_drawn() {
+        let net = vec![at(0.0, 0.0), at(10.0, 30.0), at(20.0, -30.0), at(35.0, 10.0), at(50.0, 0.0)];
+        let mut through = Spline::from_fit_points(net.clone());
+        let mut kinds = vec![Spline::from_control_points(3, net.clone()), through.clone()];
+        kinds[0].knots.clear();
+        through.begin_tangent = at(0.0, 1.0);
+        kinds.push(through);
+        for sp in kinds {
+            let (degree, knots, points) = net_of(&sp).expect("a curve");
+            let curve = crate::plane_curves::Nurbs::new(degree as i32, &knots, points).expect("its numbers fit");
+            let drawn = spline_points(&sp);
+            let curve = crate::plane_curves::Curve::Spline(curve);
+            for p in &drawn {
+                assert!(curve.nearest([p.x, p.y]).1 < 1e-6, "{p:?}");
+            }
+            let chain: f64 = drawn.windows(2).map(|w| w[0].distance(&w[1])).sum();
+            assert!((curve.length() / chain - 1.0).abs() < 2e-3, "{} {chain}", curve.length());
+        }
     }
 
     /// A quarter of a circle is an exact rational curve: every point must lie on the circle, from the first control

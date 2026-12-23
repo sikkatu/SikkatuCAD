@@ -55,6 +55,11 @@ impl ViewSource for CadView {
     }
 }
 
+/// The scene of a drawing that no session keeps, ready for a question.
+fn index(doc: &acadrust::document::CadDocument) -> crate::snap::PickIndex {
+    crate::snap::PickIndex::build(build_scene(doc))
+}
+
 /// See [`view::mesh_bundle`].
 pub(crate) fn mesh_bundle(doc: &acadrust::document::CadDocument, v: &Value, rev: u64) -> Result<Vec<u8>, ApiErr> {
     view::mesh_bundle(&CadView::of(doc), v, rev)
@@ -112,6 +117,9 @@ pub fn dispatch(
         // С25: the house sketch for Sikkatu: what it holds, its numbers and its findings
         "sketch" => Ok(crate::sketch::op_read(doc)),
         "measure" => crate::draw_ops::measure(doc, &v),
+        "select" => crate::group::select(doc, &index(doc), &v),
+        "find_text" => crate::words::find(doc, &index(doc), &v),
+        "preview" => crate::modify::preview(doc, &index(doc), &v),
         "line_circles" => crate::line_circles::list(doc, &crate::line_circles::Rings::find(doc), &v),
         // Phase 3 operations that exist for IFC models only (spec 8.4: the
         // fixed code for "this op does not apply to this file kind").

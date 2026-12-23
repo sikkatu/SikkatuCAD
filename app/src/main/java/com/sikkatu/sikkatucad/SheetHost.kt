@@ -21,6 +21,9 @@ interface SheetHost {
 
     fun closePanel()
 
+    /** Brings [area] of the drawing to the middle of what the panel leaves of the sheet; on a phone that is too little, and the panel goes. */
+    fun showPlace(area: RectBounds)
+
     /** The line at the bottom of the screen. */
     fun say(text: String)
 
@@ -55,6 +58,12 @@ interface SheetHost {
 
     /** A move of something on the sheet began or ended: the buttons over it follow. */
     fun modeChanged()
+
+    /** Whatever else a finger did on the sheet is put away, and so is the panel at the side. */
+    fun makeRoom()
+
+    /** An edit named [label] that opens no panel: [then] gets the reply once the sheet shows it, [failed] why there is none. */
+    fun change(label: String, then: (JSONObject) -> Unit = {}, failed: (String) -> Unit = {}, what: (DrawingEditor) -> Result<JSONObject>)
 }
 
 /** The words of a shape that is drawn to say something and not to be added: the button that takes it, and what to do. */

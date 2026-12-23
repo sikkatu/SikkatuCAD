@@ -323,6 +323,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         onBackPressedDispatcher.addCallback(this) {
             when {
                 underlay.putBack != null -> underlay.putBack?.invoke()
+                tools.isOn -> tools.back()
                 binding.dxfCanvasView.isMoving -> endFingerMove()
                 placeAsked != null -> noPlace()
                 drawing != null -> onDrawCancel()
@@ -360,6 +361,14 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
 
         override fun closePanel() = hideSidePanel()
+
+        override fun showPlace(area: RectBounds) {
+            val covered = binding.sidePanel.takeIf { it.visibility == View.VISIBLE }?.width ?: 0
+            val hides = covered > 0.7f * canvas.width
+            if (hides) hideSidePanel()
+            canvas.showArea(area, if (hides) 0 else covered)
+        }
+
         override fun say(text: String) {
             binding.statusText.text = text
         }
@@ -383,6 +392,85 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         override fun draw(kind: String, words: DrawWords, then: (List<Point2>?) -> Unit) = beginDrawing(kind, null, words, then)
         override fun askPlace(hint: String, then: (Point2?) -> Unit) = this@MainActivity.askPlace(hint, then)
         override fun modeChanged() = updateStepButtons()
+
+        override fun makeRoom() {
+            stopDrawing()
+            noPlace()
+            setMeasureMode(MeasureMode.NONE)
+            if (canvas.isMoving) endFingerMove()
+            selectedHandle = null
+            currentSelection = null
+            canvas.clearSelection(notify = false)
+            hideSidePanel()
+        }
+
+        override fun change(label: String, then: (JSONObject) -> Unit, failed: (String) -> Unit, what: (DrawingEditor) -> Result<JSONObject>) {
+            var reply = JSONObject()
+            runEdit(label, reselect = false, onDone = { then(reply) }, stay = true) { ed ->
+                what(ed).onSuccess { reply = it }.onFailure { e -> onScreen { failed(DrawingEditor.message(e)) } }
+            }
+        }
+    }
+
+    // ---- the tools of the sheet
+
+    private val tools: SheetTools by lazy { SheetTools(sheetHost) }
+    private val textPanel: TextPanel by lazy { TextPanel(sheetHost) }
+    private val blocksPanel: BlocksPanel by lazy {
+        BlocksPanel(sheetHost, choose = { name -> chooseMany { it.take(add = false) { put("block", name) } } }, save = ::saveTable)
+    }
+
+    private val groupLook = object : GroupTool.GroupLook {
+        override fun type(type: String) = typeLabel(type)
+        override fun length(v: Double) = DrawingUnits.length(v, currentPreviewDocument?.units, say)
+        override fun area(v: Double) = DrawingUnits.area(v, currentPreviewDocument?.units, say)
+        override fun row(key: String, value: String): View = infoLine(key, value)
+        override val layers get() = drawLayers().ifEmpty { listOf("0") }
+        override fun askColor(then: (JSONObject) -> Unit) = ColorPicker.show(this@MainActivity, getString(R.string.ed_set_color), null) { then(it.params()) }
+        override fun askLinetype(then: (String) -> Unit) = withLinetypes { entries -> LinetypePicker.show(this@MainActivity, getString(R.string.ed_set_linetype), "", entries, onPick = then) }
+    }
+
+    /** A tool of the sheet takes the finger; a drawing has to be open, and its model on the screen. */
+    private fun openTool(make: (SheetTools) -> SheetTool) {
+        when {
+            editor == null -> binding.statusText.text = getString(R.string.ed_no_doc)
+            sheet != null -> binding.statusText.text = getString(R.string.c30_view_only)
+            else -> tools.open(make(tools))
+        }
+    }
+
+    /** Many objects are chosen: [first] to begin with, or what [find] finds. */
+    private fun chooseMany(first: List<String> = emptyList(), find: ((GroupTool) -> Unit)? = null) = openTool { t ->
+        GroupTool(t, first, groupLook).also { tool -> find?.let { f -> binding.root.post { if (t.active === tool) f(tool) } } }
+    }
+
+    /** A finger rests on the sheet: the object under it is the first of many, and the same finger may go on with a frame. */
+    override fun onCanvasHold(x: Double, y: Double, tolerance: Double) {
+        if (editor == null || sheet != null || isSketch() || isBusy || tools.isOn) return
+        val ed = editor ?: return
+        binding.dxfCanvasView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        val tool = GroupTool(tools, emptyList(), groupLook)
+        tools.open(tool)
+        tool.from(Point2(x, y))
+        val hidden = layers.hidden
+        worker.execute {
+            val h = ed.pickAt(x, y, tolerance, hidden).getOrNull()?.optJSONArray("hits")?.optJSONObject(0)?.optString("h")
+            onScreen { if (tools.active === tool && !h.isNullOrBlank()) tool.also(h) }
+        }
+    }
+
+    /** A table on its way to a file, in the open format or in that of Excel. */
+    private fun saveTable(name: String, table: Table.Sheet) {
+        val formats = listOf(R.string.takeoff_format_ods to Table.Format.ODS, R.string.takeoff_format_xlsx to Table.Format.XLSX)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.takeoff_save)
+            .setAdapter(CadUi.dialogItems(this, formats.map { getString(it.first) })) { _, i ->
+                val format = formats[i].second
+                val bytes = java.io.ByteArrayOutputStream().also { format.write(listOf(table), it) }.toByteArray()
+                export(bytes, "${(currentFileName ?: name).substringBeforeLast('.')}_$name.${format.extension}")
+            }
+            .setNegativeButton(R.string.s0134, null)
+            .show()
     }
 
     private val underlays by lazy { UnderlayStore(File(filesDir, "underlays")) }
@@ -402,6 +490,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     private fun askPlace(hint: String, then: (Point2?) -> Unit) {
         noPlace()
+        tools.close()
         setMeasureMode(MeasureMode.NONE)
         placeAsked = then
         placeStrip = CadUi.strip(binding.viewerHost, hint, getString(R.string.s0134), ButtonGlyphs.of(R.string.s0134), CadUi.Look.DANGER) { noPlace() }
@@ -576,6 +665,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun showSidePanel(active: View?, title: String) {
         fileTask.stop = true // the panel shows something else now
         panelAgain = null
+        if (!tools.opensPanel) tools.close()
         if (drawing != null) stopDrawing()
         if (binding.dxfCanvasView.isMoving) endFingerMove()
         noPlace()
@@ -598,7 +688,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun hideSidePanel() {
         fileTask.stop = true
         if (binding.sidePanel.visibility != View.VISIBLE) return
-        answers.covered(isBusy)
+        answers.covered(isBusy || tools.isOn)
+        tools.panelGone()
         binding.sidePanel.animate().cancel()
         binding.sidePanel.animate()
             .translationX(resources.displayMetrics.widthPixels.toFloat())
@@ -1977,6 +2068,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             prefs(this).edit().putBoolean(KEY_LINE_WEIGHTS, on).apply()
             showLayerPanel()
         })
+        binding.sideContent.addView(modeRow(R.string.tool_loupe, Loupe.isOn(this)) {
+            Loupe.set(this, !Loupe.isOn(this))
+            showLayerPanel()
+        })
         // С28: the numbers of the drawing screen (frames, touches, snapping) into a file
         binding.sideContent.addView(actionRow(R.string.viewer_fps_test) { runDrawingFpsTest() })
         binding.sideContent.addView(actionRow(R.string.s0172) {
@@ -2057,7 +2152,26 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         currentSession?.let { id ->
             binding.sideContent.addView(actionRow(R.string.cmp_title) { CompareActivity.start(this, id, OpenDrawing.fileName.orEmpty(), currentUri, model = false) })
         }
+        if (editor != null && sheet == null) addSheetTools(binding.sideContent)
     }
+
+    /** The tools for what is drawn already: one touch away from the sheet. */
+    private fun addSheetTools(sc: SideColumn) {
+        sc.newGroup()
+        sc.addView(actionRow(R.string.tool_group) { chooseMany() })
+        sc.addView(actionRow(R.string.tool_trim) { openTool { CutTool(it) } })
+        sc.addView(actionRow(R.string.tool_extend) { openTool { CutTool(it, longer = true) } })
+        sc.addView(actionRow(R.string.tool_fillet) { openTool { CornerTool(it) } })
+        sc.addView(actionRow(R.string.tool_parallel) { openTool { ParallelTool(it) } })
+        sc.addView(actionRow(R.string.tool_stretch) { openTool { StretchTool(it) } })
+        sc.addView(dimensionRow())
+        sc.newGroup()
+        sc.addView(actionRow(R.string.tool_text) { textPanel.open() })
+        sc.addView(actionRow(R.string.tool_blocks) { blocksPanel.open() })
+    }
+
+    private fun dimensionRow(): View =
+        actionRow(R.string.tool_dimension) { openTool { DimensionTool(it) { drawLayer?.takeIf { l -> l in drawLayers() } ?: "0" } } }
 
     /** Turn the measuring tool [mode] on, or off when it is the one that is on already. */
     private fun toggleMeasure(mode: MeasureMode) {
@@ -2070,6 +2184,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
      */
     private fun setMeasureMode(mode: MeasureMode) {
         val wasOn = measureMode != MeasureMode.NONE
+        if (mode != MeasureMode.NONE) tools.close()
         measureMode = mode
         updateStepButtons()
         val canvas = binding.dxfCanvasView
@@ -2162,7 +2277,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         get() = drawing != null || measureMode != MeasureMode.NONE || binding.dxfCanvasView.isMoving || placeAsked != null
 
     private fun updateStepButtons() {
-        if (isBusy) answers.covered(true) else if (binding.sidePanel.visibility != View.VISIBLE) answers.covered(false)
+        if (isBusy || tools.isOn) answers.covered(true) else if (binding.sidePanel.visibility != View.VISIBLE) answers.covered(false)
         val free = editor != null && sheet == null && !isBusy
         for ((button, can) in listOf(binding.btnUndo to (steps?.canUndo == true), binding.btnRedo to (steps?.canRedo == true))) {
             button.isEnabled = free && can
@@ -2298,6 +2413,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     /** A new session is on the screen: build its editor, show it to agents, start watching for their edits. */
     private fun attachEditor(session: Long?) {
+        tools.close()
         selectedHandle = null
         dirty = false
         lastRev = 0L
@@ -2363,6 +2479,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         binding.dxfCanvasView.clearSelection(notify = false)
         updateChips()
         refreshSketch()
+        tools.sheetChanged()
     }
 
     /**
@@ -2624,7 +2741,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.addView(actionRow(R.string.ed_rotate) { askRotate(h) })
         sc.addView(actionRow(R.string.ed_scale) { askScale(h) })
         sc.addView(actionRow(R.string.ed_copy) { askCopy(h) })
-        sc.addView(actionRow(R.string.ed_mirror) { askMirror(h) })
+        sc.addView(actionRow(R.string.ed_mirror) { openTool { MirrorTool(it, listOf(h)) { showObject(h, asObject) } } })
+        if (ty in SheetTool.LINES) sc.addView(actionRow(R.string.tool_parallel) { openTool { ParallelTool(it, currentSelection?.takeIf { p -> p.handle == h }) { showObject(h, asObject) } } })
         sc.addView(actionRow(R.string.ed_explode) {
             runEdit(getString(R.string.ed_explode), reselect = false) { it.edit(h, "explode") }
         })
@@ -2639,6 +2757,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.addView(actionRow(R.string.ed_set_lineweight) { askLineweight(h) })
 
         sc.newGroup()
+        sc.addView(actionRow(R.string.tool_group) { chooseMany(listOf(h)) })
+        sc.addView(actionRow(R.string.tool_like) { chooseMany(listOf(h)) { it.take(add = true) { put("like", h) } } })
         if (ty != "INSERT") sc.addView(actionRow(R.string.ed_make_block) { askMakeBlock(h) })
         sc.addView(actionRow(R.string.ed_undo) { undoStep() })
         sc.addView(actionRow(R.string.ed_redo) { redoStep() })
@@ -2803,15 +2923,6 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         )
     ) { p -> runEdit(getString(R.string.ed_copy)) { it.edit(h, "clone", p) } }
 
-    private fun askMirror(h: String) = askForm(
-        getString(R.string.ed_mirror),
-        listOf(
-            pointField("p1", R.string.ed_m_p1, "0, 0"),
-            pointField("p2", R.string.ed_m_p2, "0, 100"),
-            flagField("keep", R.string.ed_keep, true)
-        )
-    ) { p -> runEdit(getString(R.string.ed_mirror)) { it.edit(h, "mirror", p) } }
-
     private fun askLayer(h: String, current: String) = askForm(
         getString(R.string.ed_set_layer),
         listOf(textField("layer", R.string.ed_f_layer, current))
@@ -2915,6 +3026,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 val glyph = Glyph(ButtonGlyphs.forObjectType(kind), R.string.tip_add_object)
                 sc.addView(addObjectRow(typeLabel(kind), glyph) { startDrawing(kind) })
             }
+            if ("DIMENSION" in group) sc.addView(dimensionRow())
         }
 
         sc.newGroup()
@@ -2979,6 +3091,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     private fun beginDrawing(kind: String, block: String?, words: DrawWords? = null, then: ((List<Point2>?) -> Unit)? = null) {
         if (editor == null) return
+        tools.close()
         stopDrawing()
         noPlace()
         setMeasureMode(MeasureMode.NONE)

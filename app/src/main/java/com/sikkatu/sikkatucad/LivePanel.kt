@@ -38,11 +38,13 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
     private val boxes = LinkedHashMap<String, EditText>()
     private val formats = HashMap<String, Int>()
     private var info: TextView? = null
+    private var title: TextView? = null
+    private var hint: TextView? = null
     private var buttons: FlowLayout? = null
     private var cancel: (() -> Unit)? = null
     private var apply: (() -> Unit)? = null
     private var cancelText = ""
-    private var applyText = ""
+    private var applyText: String? = null
     /** True while the card writes a number itself: a box changed by a finger is no typing. */
     private var writing = false
 
@@ -54,14 +56,14 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
     /**
      * Shows the card [bottomMarginPx] above the bottom of the host, [endMarginPx] from its right edge (a tool strip
      * may stand there). [onTyped] gets the key and the number of a box the person typed into (null while it is no
-     * number yet).
+     * number yet). Without an [applyLabel] there is nothing to apply: the finger does it.
      */
     fun show(
         title: String,
         hint: String,
         fields: List<Field>,
         steps: List<Step>,
-        applyLabel: String,
+        applyLabel: String?,
         cancelLabel: String,
         bottomMarginPx: Int,
         endMarginPx: Int,
@@ -79,18 +81,20 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
             setPadding(pad, CadUi.dp(c, 10), pad, CadUi.dp(c, 10))
             isClickable = true // touches on the card do not reach the model under it
         }
-        root.addView(TextView(c).apply {
+        this.title = TextView(c).apply {
             text = title
             textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             CadUi.darkText(this)
-        })
-        root.addView(TextView(c).apply {
+        }
+        root.addView(this.title)
+        this.hint = TextView(c).apply {
             text = hint
             textSize = 12f
             CadUi.darkText(this, secondary = true)
             setPadding(0, CadUi.dp(c, 2), 0, CadUi.dp(c, 6))
-        })
+        }
+        root.addView(this.hint)
         val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         boxes.clear()
         formats.clear()
@@ -177,7 +181,7 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
         row.removeAllViews()
         for (s in steps) row.addView(CadUi.pill(c, s.label, s.look, s.glyph?.let { ButtonGlyphs.of(it) }, s.onClick))
         row.addView(CadUi.pill(c, cancelText, CadUi.Look.DANGER, ButtonGlyphs.of(R.string.s0134)) { cancel?.invoke() })
-        row.addView(CadUi.pill(c, applyText, CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.ed_apply)) { apply?.invoke() })
+        applyText?.let { row.addView(CadUi.pill(c, it, CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.ed_apply)) { apply?.invoke() }) }
     }
 
     /** New buttons under the numbers (a switch that was touched shows its new state); the numbers stay as they are. */
@@ -209,6 +213,14 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
     /** The number in the box [key], null when it is none. */
     fun value(key: String): Double? = parse(boxes[key]?.text?.toString())
 
+    fun setTitle(text: String) {
+        title?.text = text
+    }
+
+    fun setHint(text: String) {
+        hint?.text = text
+    }
+
     fun setInfo(text: String) {
         info?.text = text
         info?.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
@@ -225,6 +237,8 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
         card = null
         boxes.clear()
         info = null
+        title = null
+        hint = null
         buttons = null
         cancel = null
         apply = null

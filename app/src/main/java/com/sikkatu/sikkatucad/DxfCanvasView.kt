@@ -48,6 +48,8 @@ class DxfCanvasView @JvmOverloads constructor(
         fun onSelectionChanged(selection: Picked?)
         /** A tap that [onSelectionChanged] did not take: model coordinates and the touch tolerance in drawing units. */
         fun onCanvasTap(x: Double, y: Double, tolerance: Double) {}
+        /** A finger rests on the sheet: model coordinates and the touch tolerance, as in [onCanvasTap]. */
+        fun onCanvasHold(x: Double, y: Double, tolerance: Double) {}
         /** Live drawing: the shape changed (a finger placed or moved a point); the numbers and buttons follow it. */
         fun onDrawChanged() {}
     }
@@ -180,6 +182,8 @@ class DxfCanvasView @JvmOverloads constructor(
             late.clear()
         }
         this.document = document
+        chosenAt = null
+        movePartsAt = null
         hiddenLayers = emptySet()
         selected = null
         clearMeasurement()
@@ -416,6 +420,7 @@ class DxfCanvasView @JvmOverloads constructor(
         val written = notes?.on(screen).orEmpty()
         val look = SheetLook(hiddenLayers, emphasis, faintLayer, written.mapNotNull { it.instead }.toSet(), lineWeightsOn)
         val visible = doc.index.within(place.seen(SheetPicture.EDGE_PX))
+        drawChosen(canvas, doc, place)
         drawObjects(canvas, doc, visible, look, place)
         drawSelectionOverlay(canvas, viewBounds, baseScale)
         drawMarks(canvas, written, screen)
@@ -424,6 +429,193 @@ class DxfCanvasView @JvmOverloads constructor(
         drawMeasureOverlay(canvas, viewBounds, baseScale)
         drawToolOverlay(canvas, viewBounds, baseScale)
         drawMoveGhost(canvas, viewBounds, baseScale)
+        hand?.draw(pen.on(canvas, place))
+        loupe.at?.let { drawLoupe(canvas, doc, viewBounds, baseScale, look, it) }
+    }
+
+    /**
+     * What the finger covers, larger, in the window of the [loupe]: the same drawing and the same marks over it, once more
+     * for a sheet that stands three times as near with its middle at the finger.
+     */
+    private fun drawLoupe(canvas: Canvas, doc: DxfDocument, bounds: RectBounds, baseScale: Double, look: SheetLook, at: Pair<Float, Float>) {
+        val window = loupe.window(width, height)
+        val middle = screenToModel(at.first, at.second)
+        val (z, x, y) = Triple(zoom, panX, panY)
+        zoom = z * Loupe.TIMES
+        panX = 0f
+        panY = 0f
+        val there = placeOf(bounds, baseScale)
+        panX = window.centerX() - there.x(middle.x)
+        panY = window.centerY() - there.y(middle.y)
+        try {
+            val place = placeOf(bounds, baseScale)
+            val half = window.width() / 2 / place.k
+            val seen = doc.index.within(RectBounds(middle.x - half, middle.y - half, middle.x + half, middle.y + half))
+            loupe.draw(canvas, window) {
+                canvas.drawRect(window, backgroundPaint)
+                backdrop.draw(canvas, if (moveKind == MoveKind.BACKDROP) moveShiftNow() else null) { mapPoint(it, bounds, baseScale) }
+                drawSelectionHalo(canvas, bounds, baseScale)
+                if (seen.size <= SheetPicture.CROWD) painter.paint(canvas, doc, seen, look, place)
+                drawSnapOverlay(canvas, bounds, baseScale, words = false)
+                drawToolOverlay(canvas, bounds, baseScale)
+                drawMoveGhost(canvas, bounds, baseScale)
+                hand?.draw(pen.on(canvas, place))
+            }
+        } finally {
+            zoom = z
+            panX = x
+            panY = y
+        }
+    }
+
+    // ---- many objects chosen at once
+
+    /** The objects that are chosen, by their handles in the drawing: they stand on a halo. */
+    var chosen: Set<String> = emptySet()
+        set(value) {
+            field = value
+            chosenAt = null
+            invalidate()
+        }
+
+    /** Their numbers in the drawing on the screen, found when they are first drawn. */
+    private var chosenAt: IntArray? = null
+
+    private fun drawChosen(canvas: Canvas, doc: DxfDocument, place: SheetPlace) {
+        if (chosen.isEmpty()) return
+        val all = chosenAt ?: numbersOf(doc, chosen).also { chosenAt = it }
+        val area = place.seen(SheetPicture.EDGE_PX)
+        val list = ArrayList<DxfEntity>()
+        for (i in all) if (doc.index.touches(i, area) && !isLayerHidden(doc.entities[i].layer)) {
+            if (list.size == MOST_HALOS) break
+            list += doc.entities[i]
+        }
+        painter.halo(canvas, list, CHOSEN_COLOR, place)
+    }
+
+    private fun numbersOf(doc: DxfDocument, handles: Set<String>): IntArray =
+        doc.entities.indices.filter { i -> doc.entities[i].handle?.substringBefore('/') in handles }.toIntArray()
+
+    // ---- a tool holds the finger
+
+    private var hand: SheetHand? = null
+    private val pen by lazy {
+        SheetPen(context, object : SheetPainterOf {
+            override val capRatio get() = painter.capRatio
+            override fun objects(canvas: Canvas, handles: Set<String>, place: SheetPlace, mirror: Double?) {
+                val doc = document ?: return
+                val at = if (handles == chosen) chosenAt ?: numbersOf(doc, handles).also { chosenAt = it } else numbersOf(doc, handles)
+                painter.mirror = mirror
+                for (i in 0 until minOf(at.size, MOST_HALOS)) painter.draw(canvas, doc.entities[at[i]], place)
+                painter.mirror = null
+            }
+        })
+    }
+
+    val isHeld: Boolean get() = hand != null
+
+    /** From now on one finger is for [tool]; null: the canvas selects and moves as before. */
+    fun hold(tool: SheetHand?) {
+        hand?.drop()
+        handStroke.over = true
+        handStroke = LiveAnswers.Stroke() // a finger that is down already goes on with the new tool
+        handMulti = false
+        hand = tool
+        snapPreview = null
+        loupe.away()
+        invalidate()
+    }
+
+    private var handStroke = LiveAnswers.Stroke()
+    private var handMulti = false
+
+    private fun handleHandTouch(tool: SheetHand, event: MotionEvent): Boolean {
+        scaleDetector.onTouchEvent(event)
+        val aim = { Aim(screenToModel(event.x, event.y), selectionTolerance(), event.eventTime - event.downTime) }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                handStroke = LiveAnswers.Stroke()
+                handMulti = false
+                tool.down(aim())
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                handStroke.over = true
+                handMulti = true
+                snapPreview = null
+                tool.drop()
+                focusOf(event).let { (x, y) -> lastFocusX = x; lastFocusY = y }
+            }
+            MotionEvent.ACTION_MOVE -> if (handMulti || event.pointerCount > 1 || scaleDetector.isInProgress) {
+                val f = focusOf(event)
+                document?.takeIf { !scaleDetector.isInProgress }?.let { doc ->
+                    panX += f.first - lastFocusX
+                    panY += f.second - lastFocusY
+                    val bounds = activeBounds(doc)
+                    clampPan(bounds, baseScale(bounds))
+                }
+                lastFocusX = f.first
+                lastFocusY = f.second
+            } else {
+                tool.move(aim())
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                handMulti = true
+                focusOf(event, skip = event.actionIndex).let { (x, y) -> lastFocusX = x; lastFocusY = y }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!handMulti) tool.up(aim())
+                snapPreview = null
+                handMulti = false
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                handStroke.over = true
+                snapPreview = null
+                tool.drop()
+                handMulti = false
+            }
+        }
+        invalidate()
+        return true
+    }
+
+    /**
+     * For the tool that holds the finger: the point of the drawing near [raw], or [raw] when there is none; it is marked on
+     * the sheet. A finger that [pulls] is drawn to ends, middles, centres and crossings only: some line is near everywhere,
+     * and what is pulled out of a line ([own]) must not be drawn back to it.
+     */
+    fun drawnTo(raw: Point2, passing: Boolean, pulls: Boolean = false, own: String? = null, then: (point: Point2, found: Boolean) -> Unit) {
+        val stroke = handStroke
+        snapped(stroke, raw, passing, false, if (pulls) POINTS else null, own, { null }) { snap, _ ->
+            snapPreview = snap.takeIf { passing }
+            then(snap.point, snap.point != raw)
+        }
+    }
+
+    /** The layers that the screen does not show. */
+    val layersAway: Set<String> get() = hiddenLayers
+
+    // ---- the magnifier
+
+    private val loupe = Loupe(context)
+    private val showLoupe = Runnable {
+        loupeAim?.let { (x, y) -> loupe.aim(x, y) }
+        invalidate()
+    }
+    private var loupeAim: Pair<Float, Float>? = null
+
+    /** A finger looks for a place on the sheet: after a moment the magnifier shows what it covers. A pen and a mouse cover nothing. */
+    private fun followLoupe(event: MotionEvent) {
+        val looks = hand != null || (drawTool != null && drawTool?.freehand != true) || measureMode != MeasureMode.NONE || moveListener != null
+        val covers = event.getToolType(0).let { it != MotionEvent.TOOL_TYPE_STYLUS && it != MotionEvent.TOOL_TYPE_MOUSE }
+        val down = event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE
+        if (!looks || !covers || !down || event.pointerCount > 1 || drawMultiTouch || measureMulti || moveMulti || handMulti || !Loupe.isOn(context)) {
+            removeCallbacks(showLoupe)
+            loupeAim = null
+            loupe.away()
+            return
+        }
+        loupeAim = event.x to event.y
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) postDelayed(showLoupe, Loupe.AFTER_MS) else if (loupe.at != null) loupe.aim(event.x, event.y)
     }
 
     private val painter = SheetPainter(context)
@@ -511,10 +703,19 @@ class DxfCanvasView @JvmOverloads constructor(
         backdrop.picture = picture
     }
 
-    /** Fits [area] of the drawing to the screen. */
-    fun showArea(area: RectBounds) {
+    /** Fits [area] of the drawing to the screen, or to what a panel over the right side of it leaves free: it takes [covered] pixels. */
+    fun showArea(area: RectBounds, covered: Int = 0) {
         resetViewport()
-        frame = area
+        val free = width - covered
+        frame = if (covered <= 0 || free <= 0) {
+            area
+        } else {
+            val k = baseScale(area, free, height)
+            val (w, h) = (width - 2 * RIM) / k to (height - 2 * RIM) / k
+            val x = area.minX + area.width / 2 - (free / 2.0 - RIM) / k
+            val y = area.minY + area.height / 2 - h / 2
+            RectBounds(x, y, x + w, y + h)
+        }
         invalidate()
     }
 
@@ -569,6 +770,7 @@ class DxfCanvasView @JvmOverloads constructor(
         try {
             return handleTouch(event)
         } finally {
+            followLoupe(event)
             touchTimes.since(t0)
         }
     }
@@ -607,6 +809,7 @@ class DxfCanvasView @JvmOverloads constructor(
     private fun handleTouch(event: MotionEvent): Boolean {
         drawTool?.let { return handleDrawTouch(it, event) }
         moveListener?.let { return handleMoveTouch(it, event) }
+        hand?.let { return handleHandTouch(it, event) }
         if (measureMode != MeasureMode.NONE) return handleMeasureTouch(event)
         scaleDetector.onTouchEvent(event)
         gestureDetector.onTouchEvent(event)
@@ -1214,6 +1417,11 @@ class DxfCanvasView @JvmOverloads constructor(
 
     /** The objects that go with the picked one (a room takes its name, its doors and its windows along). */
     private var moveParts: Set<String> = emptySet()
+        set(value) {
+            field = value
+            movePartsAt = null
+        }
+    private var movePartsAt: IntArray? = null
 
     /** A finger carries by whole steps of this many drawing units; 0: as it goes. */
     private var moveGrid = 0.0
@@ -1398,7 +1606,6 @@ class DxfCanvasView @JvmOverloads constructor(
      */
     private fun drawMoveGhost(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
         if (moveListener == null || moveKind != MoveKind.OBJECT) return
-        val picked = selected ?: return
         val from = moveFrom
         val to = moveTo
         val (dx, dy) = moveShiftNow()
@@ -1413,10 +1620,12 @@ class DxfCanvasView @JvmOverloads constructor(
         }
         canvas.save()
         canvas.translate((dx * s).toFloat(), (-dy * s).toFloat())
-        picked.shapes.forEach { strokePickShape(canvas, it, bounds, baseScale) }
-        if (moveParts.isNotEmpty()) {
+        selected?.shapes?.forEach { strokePickShape(canvas, it, bounds, baseScale) }
+        val doc = document
+        if (moveParts.isNotEmpty() && doc != null) {
             val place = placeOf(bounds, baseScale)
-            document?.entities?.forEach { if (it.handle?.substringBefore('/') in moveParts) painter.draw(canvas, it, place) }
+            val at = movePartsAt ?: numbersOf(doc, moveParts).also { movePartsAt = it }
+            for (i in 0 until minOf(at.size, MOST_HALOS)) painter.draw(canvas, doc.entities[at[i]], place)
         }
         canvas.restore()
         accentPaint.strokeWidth = 2f
@@ -1558,12 +1767,13 @@ class DxfCanvasView @JvmOverloads constructor(
         }
     }
 
-    private fun drawSnapOverlay(canvas: Canvas, bounds: RectBounds, baseScale: Double) {
+    private fun drawSnapOverlay(canvas: Canvas, bounds: RectBounds, baseScale: Double, words: Boolean = true) {
         val preview = snapPreview ?: return
         val mapped = mapPoint(preview.point, bounds, baseScale)
         canvas.drawCircle(mapped.first, mapped.second, 11f, snapMarkerPaint)
         canvas.drawLine(mapped.first - 14f, mapped.second, mapped.first + 14f, mapped.second, snapMarkerPaint)
         canvas.drawLine(mapped.first, mapped.second - 14f, mapped.first, mapped.second + 14f, snapMarkerPaint)
+        if (!words) return
         textPaint.color = Color.parseColor("#9fe8ff")
         textPaint.textSize = 24f
         canvas.drawText(preview.label, mapped.first + 16f, mapped.second - 12f, textPaint)
@@ -1574,19 +1784,20 @@ class DxfCanvasView @JvmOverloads constructor(
      * nothing is near, or a [free] one, stays where it is.
      */
     private fun snapped(stroke: LiveAnswers.Stroke, raw: Point2, passing: Boolean, free: Boolean = false, then: (SnapPreview) -> Unit) =
-        snapped(stroke, raw, passing, free, { null }) { snap, _ -> then(snap) }
+        snapped(stroke, raw, passing, free, more = { null }) { snap, _ -> then(snap) }
 
-    /** The same; [more] is asked of the core with the point that was found. */
+    /** The same; only to points of these [kinds], and to none of the object [own]; [more] is asked of the core with the point that was found. */
     private fun <T> snapped(
-        stroke: LiveAnswers.Stroke, raw: Point2, passing: Boolean, free: Boolean = false, more: (Point2) -> T?, then: (SnapPreview, T?) -> Unit,
+        stroke: LiveAnswers.Stroke, raw: Point2, passing: Boolean, free: Boolean = false, kinds: Collection<String>? = null, own: String? = null,
+        more: (Point2) -> T?, then: (SnapPreview, T?) -> Unit,
     ) {
         val asked = System.nanoTime()
         val ed = core.takeIf { !free }
         val tolerance = selectionTolerance() * 1.25
         val hidden = hiddenLayers
         answers.ask(stroke, passing, {
-            val hit = ed?.snapAt(raw.x, raw.y, tolerance, hidden)?.getOrNull()?.optJSONObject("snap")
-                ?.takeIf { it.optDouble("x").isFinite() && it.optDouble("y").isFinite() }
+            val hit = ed?.snapAt(raw.x, raw.y, tolerance, hidden, kinds)?.getOrNull()?.optJSONObject("snap")
+                ?.takeIf { it.optDouble("x").isFinite() && it.optDouble("y").isFinite() && (own == null || it.optString("h") != own) }
             val point = hit?.let { Point2(it.optDouble("x"), it.optDouble("y")) } ?: raw
             Triple(point, hit?.optString("kind"), more(point))
         }) { (point, kind, answer) ->
@@ -1672,6 +1883,7 @@ class DxfCanvasView @JvmOverloads constructor(
                 val c = mapPoint(Point2(shape.x, shape.y), bounds, baseScale)
                 canvas.drawCircle(c.first, c.second, 7f, selectionEndPaint)
             }
+            is PickShape.Words -> Unit // a picked text is outlined by its box
         }
     }
 
@@ -1808,6 +2020,11 @@ class DxfCanvasView @JvmOverloads constructor(
             return true
         }
 
+        override fun onLongPress(e: MotionEvent) {
+            val model = screenToModel(e.x, e.y)
+            listener?.onCanvasHold(model.x, model.y, selectionTolerance())
+        }
+
         override fun onDoubleTap(e: MotionEvent): Boolean {
             resetViewport()
             invalidate()
@@ -1818,6 +2035,16 @@ class DxfCanvasView @JvmOverloads constructor(
 
 /** The sizes of the drawing: their lines and their numbers. */
 private const val SIZE_COLOR = 0xffffcf5a.toInt()
+
+/** The halo of the chosen objects, and how many of them get one: more are too much for a frame, and the finger waits. */
+private const val CHOSEN_COLOR = 0xb08be9fd.toInt()
+private const val MOST_HALOS = 6000
+
+/** What the sheet leaves free round a drawing that is fitted to it. */
+private const val RIM = 32.0
+
+/** The kinds of `snap_at` that are points of the drawing, and not the nearest place on some line. */
+private val POINTS = listOf("end", "intersection", "mid", "center", "node")
 
 private data class SnapPreview(
     val point: Point2,

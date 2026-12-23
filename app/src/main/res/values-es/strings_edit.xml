@@ -62,9 +62,6 @@
     <string name="ed_about">Centro: x, y (vacío: centro del objeto)</string>
     <string name="ed_factor">Factor</string>
     <string name="ed_count">Número de copias (1..500)</string>
-    <string name="ed_m_p1">Línea de reflejo: punto 1</string>
-    <string name="ed_m_p2">Línea de reflejo: punto 2</string>
-    <string name="ed_keep">Conservar el original</string>
     <string name="ed_aci">Índice de color 0..256 (0 por bloque, 256 por capa)</string>
     <string name="ed_ltype">Nombre del tipo de línea (ByLayer, Continuous, DASHED …)</string>
     <string name="ed_lweight">Grosor de línea en 1/100 mm (-1 por capa)</string>

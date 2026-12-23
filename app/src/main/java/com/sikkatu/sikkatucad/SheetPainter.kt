@@ -12,6 +12,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import kotlin.math.abs
+import kotlin.math.cos
 
 /** What of a drawing is shown, and how: the layers that are hidden, what steps back, what stands out. */
 data class SheetLook(
@@ -116,6 +117,30 @@ internal class SheetPainter(context: Context) {
         pass { shown(it) && !(back && faint(it)) }
     }
 
+    /** A pale halo of [color] under the objects of [list]: they are chosen. */
+    fun halo(canvas: Canvas, list: List<DxfEntity>, color: Int, place: SheetPlace) {
+        val own = haloPaint.color
+        haloPaint.color = color
+        haloPass = true
+        for (e in list) if (e is DxfText) underText(canvas, e, place) else draw(canvas, e, place)
+        haloPass = false
+        haloPaint.color = own
+    }
+
+    /** The halo of a text is a bar under its letters. */
+    private fun underText(canvas: Canvas, e: DxfText, place: SheetPlace) {
+        val w = (DrawingText.frameWidth(e.text, e.height, e.width) * place.k).toFloat()
+        val (x, y) = place.x(e.position.x) to place.y(e.position.y)
+        val mid = y - (e.height * place.k / 2).toFloat()
+        val width = haloPaint.strokeWidth
+        haloPaint.strokeWidth = (e.height * place.k).toFloat() + width / 2
+        canvas.save()
+        if (abs(e.rotationDegrees) >= 0.01) canvas.rotate((-e.rotationDegrees).toFloat(), x, y)
+        canvas.drawLine(x, mid, x + w, mid, haloPaint)
+        canvas.restore()
+        haloPaint.strokeWidth = width
+    }
+
     /** One entity of the drawing, in its own colour, weight and pattern. */
     fun draw(canvas: Canvas, entity: DxfEntity, place: SheetPlace) {
         when (entity) {
@@ -195,6 +220,9 @@ internal class SheetPainter(context: Context) {
         }
     }
 
+    /** The canvas is one that mirrors, over a line of this direction (degrees, as angles of the drawing are); null: it does not. */
+    var mirror: Double? = null
+
     /**
      * One row of a drawing's text (С22). The core gives the left end of its baseline with the alignment of the file
      * applied, the height of a capital and, when the place depended on it, its width: the capitals are drawn as high as
@@ -222,6 +250,14 @@ internal class SheetPainter(context: Context) {
             textPaint.textScaleX = 1f
             val own = textPaint.measureText(entity.text).toDouble()
             textPaint.textScaleX = DrawingText.scaleX(entity.width?.times(place.k), own)
+            mirror?.let { axis ->
+                // the letters are turned back in their place: a copy in the mirror stays a text that can be read
+                val upright = cos(Math.toRadians(2 * axis - entity.rotationDegrees)) > -1e-9
+                val (cx, cy) = x + (own * textPaint.textScaleX / 2).toFloat() to y - (capPx / 2).toFloat()
+                canvas.translate(cx, cy)
+                canvas.scale(if (upright) 1f else -1f, if (upright) -1f else 1f)
+                canvas.translate(-cx, -cy)
+            }
             canvas.drawText(entity.text, x, y, textPaint)
         }
         canvas.restore()

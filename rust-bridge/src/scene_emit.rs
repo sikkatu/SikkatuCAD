@@ -738,6 +738,7 @@ pub fn emit_walk(
                         .map(|p| match p {
                             crate::dim_build::Part::Line(p) => Prim::Line { p, meta: meta.clone() },
                             crate::dim_build::Part::Poly(p, closed) => Prim::Poly { p, closed, meta: meta.clone() },
+                            crate::dim_build::Part::Arc { c, r, a0, a1 } => Prim::Arc { c, r, a0, a1, meta: meta.clone() },
                             crate::dim_build::Part::Text { p, s, h, rot, w } => Prim::Text { p, s, h, rot, w, meta: meta.clone() },
                         })
                         .collect();
@@ -1645,8 +1646,8 @@ pub fn ellipse_poly_prim(
     let minor_dir = cross(normalize(ell.normal), major_dir);
     let full = ell.is_full();
     let t_start = ell.start_parameter;
-    let t_end = if full { t_start + std::f64::consts::TAU } else { ell.end_parameter };
-    let dt = t_end - t_start;
+    // counter-clockwise from the start: an arc over the end of the long axis goes from 270 to 90 degrees
+    let dt = if full { std::f64::consts::TAU } else { (ell.end_parameter - t_start).rem_euclid(std::f64::consts::TAU) };
     let steps = (dt.abs().to_degrees() / 5.0).ceil().max(2.0) as usize;
     let _ = px; // divisor reserved for future parameter tuning
     let mut pts: Vec<f64> = Vec::with_capacity((steps + 1) * 3);

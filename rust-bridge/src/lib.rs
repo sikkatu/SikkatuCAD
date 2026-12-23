@@ -35,16 +35,25 @@ pub mod layout;
 pub mod view;
 pub mod wall_sheet;
 pub mod notes;
+mod corner;
+mod dim_new;
+mod modify;
+mod outline;
+mod parallel;
+mod plane_curves;
 // Phase 5: the one global entry (sessions by name, HTTP-style status) that the CLI, Intent and HTTP transports use.
 pub mod api_global;
 mod backup;
 mod drawing;
 mod edit;
 mod draw_ops;
+mod group;
 mod line_circles;
 mod linetypes;
 mod sessions;
 mod snap;
+mod stretch;
+mod words;
 // requirements of a client (IDS): the reader of XML, its patterns and the file itself
 mod ids;
 mod solids;
@@ -440,6 +449,8 @@ pub(crate) fn assign_missing_handles(doc: &mut CadDocument) {
 
 /// Write a drawing as DXF or DWG (what `cb_save_*` and the API ops `save_as_*` do).
 pub(crate) fn save_drawing(doc: &mut CadDocument, path: &str, as_dwg: bool) -> Result<(), String> {
+    // a program that draws a dimension only from its block shows ours too
+    dim_build::add_blocks(doc);
     normalize_blocks(doc);
     assign_missing_handles(doc);
     let doc = cad_write::fit(doc, as_dwg);

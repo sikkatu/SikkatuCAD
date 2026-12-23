@@ -19,6 +19,43 @@ sealed interface PickShape {
     class Arc(val x: Double, val y: Double, val r: Double, val a0: Double, val a1: Double) : PickShape
 
     class Dot(val x: Double, val y: Double) : PickShape
+
+    /** Letters that start at ([x], [y]), capitals [height] high, turned by [degrees]; [width] is what the row takes. */
+    class Words(val x: Double, val y: Double, val text: String, val height: Double, val degrees: Double, val width: Double?) : PickShape
+
+    companion object {
+        /** The shapes as the core writes them (`geom` of `pick_at`, `gone` and `come` of `preview`). */
+        fun listOf(a: JSONArray?): List<PickShape> {
+            if (a == null) return emptyList()
+            val out = ArrayList<PickShape>(a.length())
+            for (i in 0 until a.length()) {
+                val s = a.optJSONObject(i) ?: continue
+                val p = s.optJSONArray("p")
+                val c = s.optJSONArray("c")
+                when (s.optString("k")) {
+                    "line" -> if (p != null && p.length() >= 4) {
+                        out += Line(p.optDouble(0), p.optDouble(1), p.optDouble(2), p.optDouble(3))
+                    }
+                    "poly" -> if (p != null && p.length() >= 4) {
+                        out += Poly(DoubleArray(p.length() / 2 * 2) { p.optDouble(it) }, s.optBoolean("closed", false))
+                    }
+                    "circle" -> if (c != null && c.length() >= 2) {
+                        out += Circle(c.optDouble(0), c.optDouble(1), s.optDouble("r"))
+                    }
+                    "arc" -> if (c != null && c.length() >= 2) {
+                        out += Arc(c.optDouble(0), c.optDouble(1), s.optDouble("r"), s.optDouble("a0"), s.optDouble("a1"))
+                    }
+                    "point" -> if (p != null && p.length() >= 2) {
+                        out += Dot(p.optDouble(0), p.optDouble(1))
+                    }
+                    "text" -> if (p != null && p.length() >= 2) {
+                        out += Words(p.optDouble(0), p.optDouble(1), s.optString("s"), s.optDouble("h"), s.optDouble("rot"), s.optDouble("w").takeIf { it.isFinite() })
+                    }
+                }
+            }
+            return out
+        }
+    }
 }
 
 /**
@@ -61,37 +98,9 @@ class Picked(
                 layer = if (hit.isNull("layer")) null else hit.optString("layer"),
                 guid = if (hit.isNull("g")) null else hit.optString("g").takeIf { it.isNotBlank() },
                 box = box,
-                shapes = shapesOf(hit.optJSONArray("geom")),
+                shapes = PickShape.listOf(hit.optJSONArray("geom")),
                 truncated = hit.optBoolean("geom_truncated", false),
             )
-        }
-
-        private fun shapesOf(a: JSONArray?): List<PickShape> {
-            if (a == null) return emptyList()
-            val out = ArrayList<PickShape>(a.length())
-            for (i in 0 until a.length()) {
-                val s = a.optJSONObject(i) ?: continue
-                val p = s.optJSONArray("p")
-                val c = s.optJSONArray("c")
-                when (s.optString("k")) {
-                    "line" -> if (p != null && p.length() >= 4) {
-                        out += PickShape.Line(p.optDouble(0), p.optDouble(1), p.optDouble(2), p.optDouble(3))
-                    }
-                    "poly" -> if (p != null && p.length() >= 4) {
-                        out += PickShape.Poly(DoubleArray(p.length() / 2 * 2) { p.optDouble(it) }, s.optBoolean("closed", false))
-                    }
-                    "circle" -> if (c != null && c.length() >= 2) {
-                        out += PickShape.Circle(c.optDouble(0), c.optDouble(1), s.optDouble("r"))
-                    }
-                    "arc" -> if (c != null && c.length() >= 2) {
-                        out += PickShape.Arc(c.optDouble(0), c.optDouble(1), s.optDouble("r"), s.optDouble("a0"), s.optDouble("a1"))
-                    }
-                    "point" -> if (p != null && p.length() >= 2) {
-                        out += PickShape.Dot(p.optDouble(0), p.optDouble(1))
-                    }
-                }
-            }
-            return out
         }
     }
 }

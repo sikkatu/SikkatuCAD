@@ -17,6 +17,15 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
   perimeter or area); any object, text, block, dimension and hatch included, is outlined;
 - **Edit**: move (the object stays as a ghost where it goes, the shift is shown live and can be typed), rotate, scale, copy (also as a row of copies), mirror, explode, delete;
   change layer, colour, linetype and lineweight; edit text; edit coordinates, radius, angles and polyline vertices;
+- **Trim, extend, round or cut a corner, parallel line, stretch, mirror**: while the finger is on the sheet, red shows what
+  will go and green what will come; lifting the finger does it. One slide across many lines trims or extends all of them; a
+  magnifier shows the place that the finger covers;
+- **Many objects at once**: choose them with a frame, by taps, or all similar ones, then move, turn, copy, join, delete them
+  or change their layer and colour in one step;
+- **Dimension of an object**: touch a line, an arc or a circle and pull the dimension out of it: length, radius, diameter,
+  arc length, the angle or the distance between two lines;
+- **Find and replace text** in labels, attributes, tables and blocks; **count blocks**, with those that lie exactly on one
+  another, as a table;
 - **Circles and arcs made of lines**: some programs save every curve as a chain of short lines; a tap chooses the whole
   circle or arc with its size and centre, and one button turns it, or all of them, into real ones, inside blocks too;
 - **Draw** (live: the shape is previewed under your finger before it is added): line, polyline, rectangle,

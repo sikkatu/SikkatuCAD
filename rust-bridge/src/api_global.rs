@@ -449,6 +449,9 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
             }
             "line_circles" => return crate::line_circles::list(drawing.doc(), drawing.rings(), &v),
             "snap_at" => return crate::snap::snap_at(&drawing.seen().index, &v),
+            "select" => return crate::group::select(drawing.doc(), &drawing.seen().index, &v),
+            "find_text" => return crate::words::find(drawing.doc(), &drawing.seen().index, &v),
+            "preview" => return crate::modify::preview(drawing.doc(), &drawing.seen().index, &v),
             // the app's own screen: with `keep` it is given only what has changed since the scene it has
             "scene" if own && v.get("keep").and_then(|x| x.as_bool()) == Some(true) => {
                 return Ok(drawing.scene_since(&slot.shown, v.get("since").and_then(|x| x.as_u64()), rev));
@@ -550,6 +553,8 @@ pub const API_OPS: &[&str] = &[
     "blocks", "measure", "linetypes",
     // Circles that the drawing holds as straight pieces
     "line_circles",
+    // Many objects at once, words in the drawing, and what a tool would do
+    "select", "find_text", "preview",
     // Stage С25: the house sketch for Sikkatu
     "sketch",
     // Stage С30: the paper layouts of a drawing (and `scene` with `layout`)
