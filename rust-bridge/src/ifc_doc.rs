@@ -49,6 +49,7 @@ pub(crate) mod ifc_walls;
 pub(crate) mod ifc_take_over;
 pub(crate) mod ifc_spaces;
 pub(crate) mod ifc_report;
+pub(crate) mod ifc_takeoff;
 pub(crate) mod ifc_check_rooms;
 pub(crate) mod ifc_standard;
 pub(crate) mod ifc_check;
@@ -295,6 +296,7 @@ impl IfcDoc {
                 let id = self.resolve(&v)?;
                 ifc_report::op_quick_report(&self.model, self.schema, id)
             }
+            "takeoff" => ifc_takeoff::op_takeoff(&self.model, self.schema, &v),
             "summary" => Ok(self.op_summary()),
             _ => Err(err("bad_args", format!("unknown op: {op}"))),
         }

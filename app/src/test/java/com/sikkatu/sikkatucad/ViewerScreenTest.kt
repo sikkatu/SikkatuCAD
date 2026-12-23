@@ -6,6 +6,7 @@ package com.sikkatu.sikkatucad
 import android.content.DialogInterface.BUTTON_NEUTRAL
 import android.content.DialogInterface.BUTTON_POSITIVE
 import android.os.Bundle
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ListView
 import android.widget.Spinner
@@ -138,6 +139,68 @@ class ViewerScreenTest : ScreenTest() {
         until("the element is on the other storey; the viewer says \"${screen.banner}\"") { screen.hasUnsavedEdits() }
         ready(screen)
         assertEquals("Этаж 2", nameOf(screen, door, "storey"))
+    }
+
+    // ---- the bill of quantities
+
+    /** The bill of the whole model, of one storey, the walls of a line lit up, and the table of it. */
+    @Test
+    fun theModelIsCountedAndSavedAsATable() {
+        val screen = viewerWith(house).get()
+        press(screen, R.id.actionIfcEdit, R.string.ifc_takeoff)
+        val whole = rows(list())
+        assertEquals("Change the waste allowance", whole[0])
+        assertEquals("Walls: 51 pcs, 149.10 m, 354.27 m², 54.030 m³\nwith 5 % waste: 371.98 m², 56.731 m³", whole[1])
+        assertEquals("AAC block G2 · 100 mm · inside: 23 pcs, 71.10 m, 168.24 m², 16.824 m³\nwith 5 % waste: 176.65 m², 17.665 m³", whole[2])
+        assertTrue("$whole", "Roof: 4 pcs, 144.59 m², 36.148 m³\nwith 10 % waste: 159.05 m², 39.763 m³" in whole)
+        assertTrue("windows are bought as they are counted: $whole", "Окно 1200 · 1200 × 1200 mm · outside: 11 pcs, 15.84 m²" in whole)
+
+        // the waste of the walls is the person's own from now on; an empty box is the common number
+        list().performItemClick(null, 0, 0)
+        val boxes = generateSequence(listOf(ShadowDialog.getLatestDialog().window!!.decorView)) { all -> all.filterIsInstance<ViewGroup>().flatMap { g -> List(g.childCount) { g.getChildAt(it) } }.ifEmpty { null } }
+            .flatten().filterIsInstance<EditText>().toList()
+        assertEquals("5", boxes[0].text.toString())
+        boxes[0].setText("12,5")
+        answer(BUTTON_POSITIVE)
+        fun billOf(what: String, right: (List<String>) -> Boolean): List<String> {
+            until(what) { (ShadowDialog.getLatestDialog() as? AlertDialog)?.listView?.let { l -> l.count > 3 && right(rows(l)) } == true }
+            return rows(list())
+        }
+        billOf("the bill with the new waste") { "with 12.5 % waste: 398.55 m²" in it[1] }
+
+        // one storey of it
+        answer(BUTTON_NEUTRAL)
+        val storeys = list()
+        assertEquals(listOf("Whole model", "Этаж 1 (0.00 m)", "Этаж 2 (3.10 m)"), rows(storeys))
+        storeys.performItemClick(null, 2, 2)
+        billOf("the bill of the storey") { it[1].startsWith("Walls") && !it[1].startsWith("Walls: 51") && "12.5 %" in it[1] }
+
+        // the table waits for its place: in the open format, in that of Excel, as plain text
+        fun saved(format: Int, name: String): File {
+            answer(BUTTON_POSITIVE)
+            list().performItemClick(null, format, format.toLong())
+            until("$name is written") { screen.privately<PendingExport?>("pendingExport")?.file?.name?.endsWith(name) == true }
+            return screen.privately<PendingExport>("pendingExport").file
+        }
+        fun part(file: File, name: String) = java.util.zip.ZipFile(file).use { zip -> zip.getInputStream(zip.getEntry(name)).reader().readText() }
+        val open = part(saved(0, ".ods"), "content.xml")
+        assertTrue("AAC block G2" in open && "of:=SUM(" in open && "Этаж 2" in open && "office:value=\"12.5\"" in open)
+        press(screen, screen.getString(R.string.ifc_takeoff))
+        billOf("the bill again") { it[1].startsWith("Walls: 51") }
+        val excel = part(saved(1, ".xlsx"), "xl/worksheets/sheet1.xml")
+        assertTrue("AAC block G2" in excel && "SUM(" in excel)
+        press(screen, screen.getString(R.string.ifc_takeoff))
+        billOf("the bill once more") { it[1].startsWith("Walls: 51") }
+        val text = saved(2, ".csv").readText().lines()
+        assertTrue(text[0], text[0].startsWith("kind,class,name,type,material"))
+        assertTrue(text[1], text[1].startsWith("wall,") && ",12.5," in text[1])
+
+        // a line lights up its elements
+        press(screen, screen.getString(R.string.ifc_takeoff))
+        billOf("the bill to look at") { it[1].startsWith("Walls: 51") }
+        list().performItemClick(null, 1, 1)
+        until("the walls are lit up") { screen.banner == whole[1].lines()[0] }
+        assertFalse("counting changes nothing", screen.hasUnsavedEdits())
     }
 
     /** The lists of the forms showed what the core takes: "same", "new", "inner", "axes", "FLOORING", "l", "u". */

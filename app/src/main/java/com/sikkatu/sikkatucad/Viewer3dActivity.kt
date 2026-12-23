@@ -34,6 +34,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.addTextChangedListener
 import com.sikkatu.sikkatucad.databinding.ActivityViewer3dBinding
 import java.io.File
+import java.io.OutputStream
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
@@ -1062,10 +1063,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     /** A text made from the model (a table, a sheet, a translation file) on its way to the file that the person chooses. */
-    private fun export(text: String, extension: String, launch: (PendingExport) -> Unit) {
+    private fun export(text: String, extension: String, launch: (PendingExport) -> Unit) =
+        export(extension, { it.write(text.toByteArray(Charsets.UTF_8)) }, launch)
+
+    /** The same for a file that is more than text: [write] puts its bytes. */
+    private fun export(extension: String, write: (OutputStream) -> Unit, launch: (PendingExport) -> Unit) {
         val out = PendingExport.file(this, "$EXPORT_NAME.$extension")
         worker.execute {
-            val written = runCatching { out.writeText(text, Charsets.UTF_8) }
+            val written = runCatching { out.outputStream().use(write) }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 written.onSuccess { launch(PendingExport(out)) }
@@ -1344,6 +1349,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_model_check) { askModelCheck() },
             EditTool(R.string.ifc_penetrations) { guarded { askPenetrations() } },
             EditTool(R.string.ifc_penetration_table) { savePenetrationTable() },
+            EditTool(R.string.ifc_takeoff) { showTakeoff() },
             EditTool(R.string.ifc_wall_sheets) { askWallSheets() },
             guid?.let { g -> EditTool(R.string.ifc_network) { showNetwork(g) } },
             // C12.2: a tee into the selected segment of a pipe, duct or cable carrier
@@ -2399,6 +2405,95 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     }
                     export(t.optString("text"), "csv") { askWhere(it, "_openings.csv") }
                 }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /**
+     * The bill of quantities of the model or of one [storey]: a tap on a line lights up its elements, the first line
+     * changes the waste, "Save as table" makes a file of it.
+     */
+    private fun showTakeoff(storey: IfcEditor.Storey? = null) {
+        val ed = ifcEditor ?: return
+        val waste = JSONObject(TakeoffPrefs.waste(this))
+        showBanner(getString(R.string.takeoff_busy))
+        worker.execute {
+            val got = ed.read("takeoff") {
+                put("elements", true)
+                put("max_reply_bytes", 0)
+                put("waste", waste)
+                storey?.let { put("storey", it.guid) }
+            }.mapCatching { r ->
+                Takeoff(r, { id, args -> getString(id, *args) }) { kind -> SYSTEM_TYPES.firstOrNull { it.first == kind }?.let { getString(it.second) } ?: kind }
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { bill ->
+                    binding.bannerText.visibility = View.GONE
+                    val lines = bill.lines()
+                    val dialog = AlertDialog.Builder(this)
+                        .setTitle(listOfNotNull(getString(R.string.ifc_takeoff), storey?.let { storeyText(it) }).joinToString(" · "))
+                        .setNegativeButton(R.string.s0134, null)
+                    if (bill.isEmpty) dialog.setMessage(R.string.takeoff_empty) else {
+                        val rows = lines.map { CadUi.headed(listOfNotNull(it.text, it.bought).joinToString("\n"), it.heading) }
+                        dialog.setAdapter(CadUi.dialogItems(this, listOf(getString(R.string.takeoff_waste_change)) + rows)) { _, which ->
+                            if (which == 0) askWaste(bill, storey) else lightUp(lines[which - 1].guids, lines[which - 1].text)
+                        }
+                        dialog.setPositiveButton(R.string.takeoff_save) { _, _ -> saveTakeoff(bill, storey) }
+                    }
+                    if (storeys.size > 1) {
+                        dialog.setNeutralButton(R.string.ifc_f_storey) { _, _ ->
+                            val names = listOf(getString(R.string.takeoff_all_storeys)) + storeys.map { storeyText(it) }
+                            chooseOne(R.string.ifc_f_storey, names, storeys.indexOfFirst { it.guid == storey?.guid } + 1) { showTakeoff(storeys.getOrNull(it - 1)) }
+                        }
+                    }
+                    dialog.show()
+                }.onFailure { showBanner(DrawingEditor.message(it)) }
+            }
+        }
+    }
+
+    /** The waste of the kinds that the [bill] has; an empty box is the common number again. */
+    private fun askWaste(bill: Takeoff, storey: IfcEditor.Storey?) {
+        val kinds = bill.waste
+        askIfc(getString(R.string.takeoff_waste_title), kinds.map { (kind, name, percent) -> FormField(kind, name, FormField.Kind.NUMBER, EditForm.fmt(percent)) }) { p ->
+            val wrong = kinds.firstOrNull { (kind, _, _) -> p.has(kind) && p.optDouble(kind) !in 0.0..100.0 }
+            if (wrong != null) {
+                showBanner(getString(R.string.ed_bad_number, wrong.second))
+                return@askIfc
+            }
+            TakeoffPrefs.setWaste(this, kinds.associate { (kind, _, _) -> kind to if (p.has(kind)) p.optDouble(kind) else null })
+            showTakeoff(storey)
+        }
+    }
+
+    /** In which format: the open one first, that of Excel, or plain text with the columns of the API. */
+    private fun saveTakeoff(bill: Takeoff, storey: IfcEditor.Storey?) {
+        val names = listOf(R.string.takeoff_format_ods, R.string.takeoff_format_xlsx, R.string.takeoff_format_csv).map { getString(it) }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.takeoff_save)
+            .setAdapter(CadUi.dialogItems(this, names)) { _, which ->
+                val format = Table.Format.entries.getOrNull(which) ?: return@setAdapter saveTakeoffText(storey)
+                val sheets = bill.sheets(getString(R.string.ifc_takeoff), (intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.'))
+                export(format.extension, { format.write(sheets, it) }) { askWhere(it, "_quantities.${format.extension}") }
+            }
+            .setNegativeButton(R.string.s0134, null)
+            .show()
+    }
+
+    private fun saveTakeoffText(storey: IfcEditor.Storey?) {
+        val ed = ifcEditor ?: return
+        val waste = JSONObject(TakeoffPrefs.waste(this))
+        worker.execute {
+            val got = ed.read("takeoff") {
+                put("format", "csv")
+                put("max_reply_bytes", 0)
+                put("waste", waste)
+                storey?.let { put("storey", it.guid) }
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                got.onSuccess { t -> export(t.optString("text"), "csv") { askWhere(it, "_quantities.csv") } }.onFailure { showBanner(DrawingEditor.message(it)) }
             }
         }
     }

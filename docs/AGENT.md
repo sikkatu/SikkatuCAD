@@ -28,6 +28,8 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * Rooms: `spaces_detect {storey}` reads them from the walls; `add_spaces {storey}` makes them as spaces, which follow
   the walls afterwards. Where rooms are open to each other without a wall, `add_boundary` first. `quick_report {guid}`
   gives the numbers of one wall, room, slab or run.
+* How much of everything: `takeoff {storey?, kinds?, waste?}` is the bill of quantities (counts, lengths, areas and volumes
+  by type, material and size); `waste` in percent adds what has to be bought; `format: "csv"` gives it as a table.
 * Openings for pipes and ducts through walls and slabs: `add_penetrations` (the gap of each system comes from the
   palette; `merge: true` joins openings closer than twice the larger); they follow the run when it moves.
   `penetration_table` (`format: "csv"`) is the list for the factory, in the columns of SIKKATU.

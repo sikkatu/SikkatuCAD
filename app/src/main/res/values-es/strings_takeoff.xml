@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bill of quantities of a model: the list, and the words of its table. -->
+<resources>
+    <string name="ifc_takeoff">Cuantificación</string>
+    <string name="tip_ifc_takeoff">Cuánto hay de cada cosa en el modelo: muros, losas, techo, ventanas, puertas, tuberías, y cuánto comprar con desperdicio; se guarda como tabla (.ods, .xlsx, .csv)</string>
+    <string name="takeoff_busy">Calculando…</string>
+    <string name="takeoff_empty">Aquí no hay nada que contar</string>
+    <string name="takeoff_save">Guardar como tabla</string>
+    <string name="takeoff_all_storeys">Todo el modelo</string>
+    <string name="takeoff_pieces">%1$d pzas</string>
+    <string name="takeoff_what">Nombre</string>
+    <string name="takeoff_kind">Partida</string>
+    <string name="takeoff_mark">Marca</string>
+    <string name="takeoff_size">Medida, mm</string>
+    <string name="takeoff_place">Lugar, sistema</string>
+    <string name="takeoff_count">Cantidad, pzas</string>
+    <string name="takeoff_note">Nota</string>
+    <string name="takeoff_elements">Elementos</string>
+    <string name="takeoff_area_gross">Área con vanos</string>
+    <string name="takeoff_external">exterior</string>
+    <string name="takeoff_internal">interior</string>
+    <string name="takeoff_unmeasured">sin medidas: %1$d</string>
+    <string name="takeoff_not_cut">vanos sin descontar: %1$d</string>
+    <string name="takeoff_waste_change">Cambiar el desperdicio</string>
+    <string name="takeoff_waste_title">Desperdicio, %</string>
+    <string name="takeoff_waste">Desperdicio, %%</string>
+    <string name="takeoff_with_waste">con %1$s %% de desperdicio: %2$s</string>
+    <string name="takeoff_purchase">Por comprar</string>
+    <string name="takeoff_waste_hint">Cambia un porcentaje amarillo y los números se recalculan</string>
+    <string name="takeoff_format_ods">OpenDocument (.ods)\nformato abierto: LibreOffice, OnlyOffice, Google Sheets, Excel</string>
+    <string name="takeoff_format_xlsx">Libro de Excel (.xlsx)</string>
+    <string name="takeoff_format_csv">CSV (.csv)\ntexto simple para otros programas</string>
+    <string name="takeoff_k_wall">Muros</string>
+    <string name="takeoff_k_slab">Losas</string>
+    <string name="takeoff_k_roof">Techo</string>
+    <string name="takeoff_k_covering">Acabados</string>
+    <string name="takeoff_k_window">Ventanas</string>
+    <string name="takeoff_k_door">Puertas</string>
+    <string name="takeoff_k_column">Columnas</string>
+    <string name="takeoff_k_beam">Vigas</string>
+    <string name="takeoff_k_member">Cabios, postes y barras</string>
+    <string name="takeoff_k_plate">Placas y paneles</string>
+    <string name="takeoff_k_pile">Pilotes</string>
+    <string name="takeoff_k_footing">Cimientos</string>
+    <string name="takeoff_k_stair">Escaleras y rampas</string>
+    <string name="takeoff_k_railing">Barandales</string>
+    <string name="takeoff_k_pipe">Tuberías</string>
+    <string name="takeoff_k_duct">Ductos</string>
+    <string name="takeoff_k_cable">Cables y charolas</string>
+    <string name="takeoff_k_run">Otras rutas</string>
+    <string name="takeoff_k_fitting">Conexiones</string>
+    <string name="takeoff_k_equipment">Equipos y accesorios</string>
+    <string name="takeoff_k_furniture">Muebles</string>
+    <string name="takeoff_k_other">Otros</string>
+</resources>
