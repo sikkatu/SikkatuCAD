@@ -246,13 +246,13 @@ abstract class ScreenTest {
     // ---- the 3D viewer
 
     /** The 3D viewer with the model [file], as the main screen starts it. */
-    protected fun viewerWith(file: File): ActivityController<Viewer3dActivity> = viewerOf(file).also { ready(it.get()) }
+    protected fun viewerWith(file: File, more: Intent.() -> Unit = {}): ActivityController<Viewer3dActivity> = viewerOf(file, more).also { ready(it.get()) }
 
     /** The viewer on its way to [file], which may not open. */
-    protected fun viewerOf(file: File): ActivityController<Viewer3dActivity> {
+    protected fun viewerOf(file: File, more: Intent.() -> Unit = {}): ActivityController<Viewer3dActivity> {
         val uri = Uri.fromFile(file)
         ViewerMemory.opened(uri.toString(), file.name)
-        val intent = Intent(app, Viewer3dActivity::class.java).setData(uri).putExtra(Viewer3dActivity.EXTRA_TITLE, file.name)
+        val intent = Intent(app, Viewer3dActivity::class.java).setData(uri).putExtra(Viewer3dActivity.EXTRA_TITLE, file.name).apply(more)
         return Robolectric.buildActivity(Viewer3dActivity::class.java, intent).setup()
     }
 

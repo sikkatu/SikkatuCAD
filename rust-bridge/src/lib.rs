@@ -56,6 +56,8 @@ mod stretch;
 mod words;
 // requirements of a client (IDS): the reader of XML, its patterns and the file itself
 mod ids;
+mod layer;
+mod loads;
 mod solids;
 mod xml;
 mod xsd_regex;

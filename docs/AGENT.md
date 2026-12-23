@@ -87,6 +87,11 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * What a client requires of a model comes as a file `.ids`: `{"op":"ids_check","ids":"NAME.ids"}`. `fix` of a group is the
   edit that meets the requirement: add `value` (one of `values`; when there are none, ask the person or take it from the
   drawings, do not invent it) and send all `items` in one `edit_batch`.
+* The loads of a house that SIKKATU made lie beside its model as `NAME.loads.json`: `{"op":"loads","file":"house-1/model.ifc"}`
+  tells the weight, the load cases, the columns and the piles; `"of": GUID` what one part carries and where it goes. For a
+  picture add `"loads"` to `view`, for the screen of the person to `show`: `"way"`, `{"mode":"bear","kind":"pile"}`,
+  `{"mode":"loads","storey":"Level 2","combination":"cmb-8"}`. When `model` is not `same`, say that the loads are of
+  another version of the model.
 
 ## 3. Before and after an edit
 

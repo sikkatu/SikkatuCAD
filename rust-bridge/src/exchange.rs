@@ -86,6 +86,11 @@ const MOST_VALUES: usize = 5000;
 /// The colours that a `show` asks for, checked as far as that goes without the model.
 fn look_of(v: &Value) -> Result<Option<Value>, ApiErr> {
     let of = |k: &str| v.get(k).filter(|x| !x.is_null());
+    // the loads of the house over the model have colours of their own
+    if let Some(l) = of("loads") {
+        crate::loads::Ask::parse(l)?;
+        return Ok(Some(json!({ "loads": if l.is_string() { json!({ "mode": l }) } else { l.clone() } })));
+    }
     let Some(by) = of("color_by") else {
         return match ["scale", "values", "no_value"].iter().find(|k| of(k).is_some()) {
             Some(k) => Err(err("bad_args", format!("\"{k}\" goes with \"color_by\""))),

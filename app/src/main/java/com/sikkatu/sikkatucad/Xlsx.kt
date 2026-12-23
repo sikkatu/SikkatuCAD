@@ -20,8 +20,8 @@ object Xlsx {
     private const val TYPES = "application/vnd.openxmlformats-officedocument.spreadsheetml"
     private const val DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
 
-    /** The number formats of [Table.DIGITS]: as it is, whole, two digits after the sign, three. */
-    private val FORMATS = listOf(0, 3, 4, 164)
+    /** The number formats of [Table.DIGITS]: as it is, whole, two digits after the sign, three, one. */
+    private val FORMATS = listOf(0, 3, 4, 164, 165)
 
     fun write(sheets: List<Sheet>, to: OutputStream) {
         val names = Table.names(sheets)
@@ -77,7 +77,7 @@ object Xlsx {
 
     /** The styles in the order of [Look], each for words and then for the numbers of [Table.DIGITS]. */
     private fun styles(): String = buildString {
-        append("<styleSheet xmlns=\"$MAIN\"><numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"#,##0.000\"/></numFmts>")
+        append("<styleSheet xmlns=\"$MAIN\"><numFmts count=\"2\"><numFmt numFmtId=\"164\" formatCode=\"#,##0.000\"/><numFmt numFmtId=\"165\" formatCode=\"#,##0.0\"/></numFmts>")
         append("<fonts count=\"3\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"14\"/><name val=\"Calibri\"/></font></fonts>")
         append("<fills count=\"5\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>")
         for (rgb in listOf("FFD9E1EA", "FFF1F4F7", "FFFFF6D6")) append("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"$rgb\"/><bgColor indexed=\"64\"/></patternFill></fill>")

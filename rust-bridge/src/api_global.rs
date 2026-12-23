@@ -464,6 +464,8 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
             Some(Doc::Ifc(other)) => crate::ifc_doc::ifc_clash::clash(doc, Some(&other), &v),
             Some(Doc::Cad(_)) => Err(err("not_supported_for_format", "\"with\" is a second model (IFC), not a drawing")),
         },
+        Doc::Ifc(doc) if op == "loads" => op_loads(slot, &facts, doc, &v, allow_path).map(|x| x.0),
+        Doc::Ifc(doc) if with_loads(&v) => view_loads(slot, &facts, doc, &v).map(|o| o.reply()),
         // a file of requirements that lies beside the model, named as any other file
         Doc::Ifc(doc) if op == "ids_check" && v.get("text").is_none() && v.get("ids").is_some() => {
             let named = match &v["ids"] {
@@ -519,7 +521,89 @@ fn older(v: &Value, facts: &Facts, allow_path: bool, own: bool) -> Result<Doc, A
     Ok(doc)
 }
 
-/// One binary op (`view`, `view_set`, `mesh_buffers`, `glb`) against one open session; `None` when it failed.
+/// The loads of the house of this session: those that `with` gives, or the file beside the model. Told with it: what the
+/// file is called, and whether the model is the one that they were reckoned for (`same`, `changed` since, `other`).
+fn loads_of(slot: &Slot, facts: &Facts, v: &Value, allow_path: bool) -> Result<(Arc<crate::loads::Loads>, String, &'static str), ApiErr> {
+    let mut held = lock(&slot.loads);
+    if let Some(with) = v.get("with").filter(|w| !w.is_null()) {
+        let name = |p: &str| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if let Some(text) = with.get("text").and_then(|t| t.as_str()) {
+            crate::loads::give(&mut held, text.as_bytes(), with.get("name").and_then(|n| n.as_str()).unwrap_or(""))?;
+        } else {
+            let named = if with.is_string() { json!({ "file": with }) } else { with.clone() };
+            let path = resolve_input(&named, allow_path)?;
+            crate::loads::give(&mut held, &crate::loads::bytes_of(std::path::Path::new(&path))?, &name(&path))?;
+        }
+    }
+    let loads = crate::loads::of(&mut held, &facts.path)?;
+    let same = match (facts.source_sha256.as_deref(), facts.rev) {
+        (Some(sha), _) if sha != loads.sha256 => "other",
+        (Some(_), 0) => "same",
+        _ => "changed",
+    };
+    Ok((loads, held.as_ref().map(|h| h.name.clone()).unwrap_or_default(), same))
+}
+
+/// `loads`: the loads of a house on its model (`ifc_doc/ifc_loads.rs`). With `mode` the bytes of the layer go behind the
+/// reply, for the 3D view of the app.
+fn op_loads(slot: &Slot, facts: &Facts, doc: &crate::ifc_doc::IfcDoc, v: &Value, allow_path: bool) -> Result<(Value, Vec<u8>), ApiErr> {
+    use crate::ifc_doc::ifc_loads as il;
+    let (loads, name, same) = loads_of(slot, facts, v, allow_path)?;
+    let ask = crate::loads::Ask::parse(v)?;
+    if let Some(guid) = v.get("of").and_then(|x| x.as_str()) {
+        return Ok((il::of_part(doc, &loads, &ask, guid)?, Vec::new()));
+    }
+    if let Some(i) = v.get("load").and_then(|x| x.as_u64()) {
+        return Ok((il::of_load(doc, &loads, &ask, i as usize)?, Vec::new()));
+    }
+    if v.get("mode").is_none_or(|m| m.is_null()) {
+        return Ok((il::summary(doc, &loads, &name, same)?, Vec::new()));
+    }
+    let p = il::picture(doc, &loads, &ask)?;
+    let bb = crate::view::ViewSource::scene_for(doc, true).0.bbox;
+    let centre = if bb.is_empty() { [0.0; 3] } else { bb.centre() };
+    let mut out = json!({
+        "model": same, "factors": ask.factors(&loads)?, "centre": centre, "items": p.items, "sums": p.sums.iter().map(|x| (x * 100.0).round() / 100.0).collect::<Vec<_>>(),
+        "labels": p.layer.labels.iter().map(|l| { let mut o = l.data.clone(); o["at"] = json!(l.at); o["text"] = json!(l.text); o["weight"] = json!(l.weight); o }).collect::<Vec<_>>(),
+        "vertices": p.layer.solids.len() + p.layer.veils.len() + p.layer.lines.len(),
+    });
+    if v.get("bundle").and_then(|b| b.as_bool()) == Some(true) {
+        out["paint"] = crate::view::paint(doc, &p.look)?;
+        out["binary"] = json!(true);
+        out["parts"] = json!(["json", "layer"]);
+        return Ok((out, p.layer.bytes(centre)));
+    }
+    Ok((out, Vec::new()))
+}
+
+/// `view` with the loads of the house over the model.
+fn view_loads(slot: &Slot, facts: &Facts, doc: &crate::ifc_doc::IfcDoc, v: &Value) -> Result<crate::view::ViewOut, ApiErr> {
+    let (loads, _, same) = loads_of(slot, facts, &Value::Null, false)?;
+    let ask = crate::loads::Ask::parse(&v["loads"])?;
+    let p = crate::ifc_doc::ifc_loads::picture(doc, &loads, &ask)?;
+    let mut req = v.clone();
+    for (k, x) in p.look.as_object().into_iter().flatten() {
+        if k != "filter" {
+            req[k.as_str()] = x.clone();
+        }
+    }
+    // what the request hides stays hidden
+    for (k, x) in p.look["filter"].as_object().into_iter().flatten() {
+        let mut all = req["filter"][k.as_str()].as_array().cloned().unwrap_or_default();
+        all.extend(x.as_array().into_iter().flatten().cloned());
+        req["filter"][k.as_str()] = json!(all);
+    }
+    let mut out = crate::view::view_with(doc, &req, Some(&p.layer))?;
+    let sums: Vec<f64> = p.sums.iter().map(|x| (x * 100.0).round() / 100.0).collect();
+    out.json["loads"] = json!({"model": same, "factors": ask.factors(&loads)?, "sums": sums});
+    Ok(out)
+}
+
+fn with_loads(v: &Value) -> bool {
+    v.get("op").and_then(|x| x.as_str()) == Some("view") && v.get("loads").is_some_and(|l| !l.is_null())
+}
+
+/// One binary op (`view`, `view_set`, `mesh_buffers`, `glb`, `loads`) against one open session; `None` when it failed.
 pub(crate) fn run_bytes(slot: &Slot, request: &str) -> Option<Vec<u8>> {
     slot.note(|f| f.used = tick());
     let (doc, rev) = slot.doc();
@@ -532,6 +616,11 @@ pub(crate) fn run_bytes(slot: &Slot, request: &str) -> Option<Vec<u8>> {
         .ok();
     }
     match doc {
+        Doc::Ifc(d) if with_loads(&v) => view_loads(slot, &slot.facts(), &d, &v).ok().map(|o| o.bundle()),
+        // the reply and the layer in one piece, of one state of the document
+        Doc::Ifc(d) if v.get("op").and_then(|x| x.as_str()) == Some("loads") => {
+            op_loads(slot, &slot.facts(), &d, &v, false).ok().map(|(j, b)| crate::view::pack(&[j.to_string().as_bytes(), &b]))
+        }
         Doc::Ifc(d) => d.dispatch_bytes(request).ok(),
         Doc::Cad(d) => crate::api::dispatch_bytes(request, d.doc()).ok(),
     }
@@ -579,6 +668,8 @@ pub const API_OPS: &[&str] = &[
     "compare",
     // pipes, ducts and cable trays that run into beams, walls and each other
     "clash",
+    // the loads of a house, as SIKKATU writes them beside the model
+    "loads",
     // the colours of the elements without the picture, and what they can be coloured by
     "paint", "color_options",
 ];

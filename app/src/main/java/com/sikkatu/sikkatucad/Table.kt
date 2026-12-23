@@ -57,7 +57,7 @@ object Table {
     const val AS_IT_IS = -1
 
     /** What [Number.decimals] can be; the place in this list is that of its style. */
-    val DIGITS = listOf(AS_IT_IS, 0, 2, 3)
+    val DIGITS = listOf(AS_IT_IS, 0, 2, 3, 1)
 
     /** The letters of a column: 0 is A, 26 is AA. */
     fun column(index: Int): String {

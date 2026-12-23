@@ -174,6 +174,7 @@ class ResourceStringsTest {
         "app_name", "open_3d", "prop_guid", "prop_no_value", "api_intent_title", "api_token_title",
         "ui_guid", "color_rgb_line", "meas_xy", "meas_xyz", "meas_shift", "meas_shift3", "meas_angle",
         "ifc_layer_mm", "scale_unit_mm", "scale_unit_cm", "scale_unit_m", "scale_unit_km", "live_x", "live_y", "live_z",
+        "loads_u_t", "loads_u_kn", "loads_u_kg_m2", "loads_u_kpa", "loads_u_kg_m", "loads_u_kn_m", "loads_u_kg_m3", "loads_u_kn_m3", "loads_t_kn",
         "unit_dm", "unit_um", "unit_nm", "unit_yd", "unit_mi", "unit_squared", "unit_cubed",
         "s0109", "inbox_file_line", "sk_area", "ifc_take_over_left", "c30_sheet_item",
         // words that are the same in Spanish

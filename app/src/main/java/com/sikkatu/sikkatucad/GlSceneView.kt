@@ -240,6 +240,15 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         requestRender()
     }
 
+    /**
+     * What a calculation puts over the model (the loads of a house), null takes it away; [flows]: the stripes of its
+     * streams run. A tap on a thing of it comes to [Listener.onPicked] as its number with [SceneLayer.PICKED].
+     */
+    fun setLayer(layer: SceneLayer?, flows: Boolean = false) {
+        queueEvent { renderer.layer.set(layer, flows) }
+        requestRender()
+    }
+
     /** Items drawn over the model (the points and lines of a measurement, the window with its numbers); empty clears them. */
     fun setOverlay(items: List<OverlayItem>) {
         queueEvent { renderer.overlay = items }
@@ -745,6 +754,8 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         var cuts: List<CutPlane> = emptyList()
         private val cutValues = FloatArray(MAX_CUTS * 4)
 
+        val layer = LayerPainter()
+
         /** What the elements look like, and the same as a texture. */
         private var look: LookTable? = null
         private var lookDirty = false
@@ -857,6 +868,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             program = 0
+            layer.forget()
             try {
                 program = buildProgram(readRaw(R.raw.viewer3d_vert), readRaw(R.raw.viewer3d_frag))
             } catch (e: RuntimeException) {
@@ -935,6 +947,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             drawScene(0)
             reportScale()
             projectOverlay()
+            if (layer.flows) {
+                main.removeCallbacks(nextFrame) // frames drawn for a finger ask for no more than one next
+                main.postDelayed(nextFrame, LayerPainter.FRAME_MS)
+            }
             // С28: the first frame that shows a model, told once (the time to the first frame of the FPS test)
             if (!firstFrameTold && model?.isEmpty == false) {
                 firstFrameTold = true
@@ -943,6 +959,8 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
 
         private var firstFrameTold = false
+
+        private val nextFrame = Runnable { requestRender() }
 
         /** The overlay as pixels for the camera of this frame, to the view that draws it (it follows every orbit and zoom). */
         private fun projectOverlay() {
@@ -1193,6 +1211,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
             if (mode == 0 && look?.shadows == true) drawShadows()
+            if (!layer.isEmpty) drawCalculated(mode)
             val g = ghost
             if (mode == 0 && g != null && m.element(g.id) != null) drawGhost(g)
             if (mode == 0) drawPreview()
@@ -1230,6 +1249,34 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glDepthFunc(GLES20.GL_LESS)
             GLES20.glUniform1i(uPass, 0)
             GLES20.glUniform1i(uMode, 0)
+        }
+
+        /** What a calculation puts over the model. */
+        private fun drawCalculated(mode: Int) {
+            if (!layer.ready) {
+                try {
+                    layer.created(buildProgram(readRaw(R.raw.layer3d_vert), readRaw(R.raw.layer3d_frag)))
+                } catch (e: RuntimeException) {
+                    layer.set(null, false)
+                    return fail(e.message ?: "shader")
+                }
+            }
+            if (mode == 0 && look?.shadows == true) forgetShadows()
+            layer.draw(mode == 2, view, proj)
+            GLES20.glUseProgram(program)
+        }
+
+        /** A shadow hides nothing of what lies over the model: only the depth of the other elements is kept. */
+        private fun forgetShadows() {
+            GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
+            if (uploadedOpaque == 0) return
+            GLES20.glColorMask(false, false, false, false)
+            GLES30.glBindVertexArray(vaos[0])
+            GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glPolygonOffset(1f, 1f)
+            GLES20.glDrawElements(GLES20.GL_TRIANGLES, uploadedOpaque, GLES20.GL_UNSIGNED_INT, 0)
+            GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glColorMask(true, true, true, true)
         }
 
         /**
