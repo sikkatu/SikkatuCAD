@@ -504,6 +504,8 @@ pub const API_OPS: &[&str] = &[
     "port_at",
     // Stage C18.5: the model in short; stage C16: the check of the model; stage C17: where runs pass walls and slabs
     "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "notes", "add_note", "resolve_note", "delete_note", "spaces_detect", "quick_report", "standard_sets",
+    // how much of what a model has
+    "takeoff",
 ];
 
 /// C18.7: the ops that change a model, a file or the set of models; every other op only reads. A read-only token

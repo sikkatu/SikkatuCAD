@@ -10,6 +10,7 @@ Features
 • Edit IFC models: change attributes and properties (with the standard property sets of IFC2X3, IFC4 and IFC4X3); move, copy and turn with a ghost and live numbers, along the floor or up and down the Z axis; delete; change the type; assign to a storey; slide a door or window along its wall, resize an opening, shift a wall with its openings; start a new model from scratch
 • Build: storeys, walls of material layers that join at their corners (walls of other programs can be taken over), slabs, columns, beams, openings, doors and windows, rooms found from the walls, stairs by the norms of Thailand or Russia, elements of any IFC4 class; a palette of ready elements with pictures, and a palette of your own
 • Pipes, ducts and cable trays laid with taps, with the bends of the system, ports, tees and systems; openings and sleeves where runs pass walls and slabs; a table of openings and wall sheets for the factory (DXF)
+• Bill of quantities of a model: pieces, metres, m² and m³ by type, material and size, with a waste allowance; saved as .ods, .xlsx or .csv
 • Check the model and the networks; notes in BCF 2.1 that other BIM programs read; measure distance, angle and area in 3D
 • Undo and redo; save as DXF, DWG or IFC
 • Translate text labels (TEXT / MTEXT / ATTRIB) between any languages: export the texts to JSON, translate them, import them back

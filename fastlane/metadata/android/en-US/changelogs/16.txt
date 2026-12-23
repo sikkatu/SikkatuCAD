@@ -1,0 +1,6 @@
+• New: bill of quantities of a 3D model with a waste allowance, saved as .ods, .xlsx or .csv
+• The app no longer freezes on large files; undo keeps 20 steps
+• Unsaved edits survive when Android closes the app
+• DWG is written for good and read back; a damaged file says so
+• Drawings: right colours, attributes, tidy sizes
+• House sketch: rooms move with doors and windows, a photo or PDF under the sheet, plan variants answered on screen

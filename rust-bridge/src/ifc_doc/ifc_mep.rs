@@ -517,7 +517,7 @@ pub(super) fn prop_real(m: &Model, schema: &Schema, id: EntityId, pset: &str, pr
 }
 
 /// `IfcProperty.Name` (a property is not an `IfcRoot`).
-fn name_of_prop(m: &Model, schema: &Schema, id: EntityId) -> Option<String> {
+pub(super) fn name_of_prop(m: &Model, schema: &Schema, id: EntityId) -> Option<String> {
     attr(m, schema, id, "Name")
         .and_then(|v| v.unwrap_typed().as_text())
         .map(str::to_string)

@@ -5,7 +5,11 @@ package com.sikkatu.sikkatucad
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
+import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -146,6 +150,10 @@ object CadUi {
     /** The rows of a dialog that are commands (AlertDialog.Builder.setAdapter in place of setItems). */
     fun dialogItems(context: Context, items: List<CharSequence>): DarkList =
         DarkList(dialogContext(context), items, android.R.layout.select_dialog_item)
+
+    /** A row of [dialogItems] that heads the ones under it. */
+    fun headed(text: String, heading: Boolean): CharSequence =
+        if (!heading) text else SpannableString(text).apply { setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
 
     /** The rows of a dialog where one is chosen, with its mark (setSingleChoiceItems with an adapter). */
     fun dialogChoices(context: Context, items: List<CharSequence>): DarkList =

@@ -343,7 +343,7 @@ fn segment_ids(m: &Model, schema: &Schema) -> Vec<EntityId> {
 }
 
 /// The axis of a segment: between its two ports farthest apart, or along the longest side of its box.
-fn axis_of(m: &Model, schema: &Schema, units: &ifc::geometry::units::UnitScale, seg: EntityId, b: Option<&Body>) -> Option<(V3, V3)> {
+pub(super) fn axis_of(m: &Model, schema: &Schema, units: &ifc::geometry::units::UnitScale, seg: EntityId, b: Option<&Body>) -> Option<(V3, V3)> {
     let at: Vec<V3> = ports_of(m, schema, seg)
         .into_iter()
         .map(|p| port_info(m, schema, units, p).at)
@@ -373,7 +373,7 @@ fn axis_of(m: &Model, schema: &Schema, units: &ifc::geometry::units::UnitScale, 
 }
 
 /// The outer size of a segment: SikkatuCAD's own set, the size of its ports, or its box across the axis.
-fn size_of(m: &Model, schema: &Schema, units: &ifc::geometry::units::UnitScale, seg: EntityId, b: Option<&Body>, axis: V3) -> Option<Size> {
+pub(super) fn size_of(m: &Model, schema: &Schema, units: &ifc::geometry::units::UnitScale, seg: EntityId, b: Option<&Body>, axis: V3) -> Option<Size> {
     let k = units.length_to_metres;
     if let Some(d) = prop_real(m, schema, seg, MEP_SET, "NominalDiameter") {
         return Some(Size::Round(d * k));
@@ -444,7 +444,7 @@ pub(super) struct Pen {
 }
 
 /// The type of the first system a segment is in.
-fn system_type(m: &Model, schema: &Schema, seg: EntityId) -> Option<String> {
+pub(super) fn system_type(m: &Model, schema: &Schema, seg: EntityId) -> Option<String> {
     systems_of(m, schema, seg).into_iter().find_map(|s| attr_enum(m, schema, s, "PredefinedType")).filter(|t| t != "NOTDEFINED" && t != "USERDEFINED")
 }
 
@@ -1169,7 +1169,12 @@ pub(super) const CSV_COLUMNS: &[&str] = &[
 ];
 
 fn csv(rows: &[J]) -> String {
-    let mut out = CSV_COLUMNS.join(",");
+    csv_of(CSV_COLUMNS, rows)
+}
+
+/// Rows as CSV text with these columns, in this order.
+pub(super) fn csv_of(columns: &[&str], rows: &[J]) -> String {
+    let mut out = columns.join(",");
     out.push('\n');
     let cell = |v: &J| -> String {
         let s = match v {
@@ -1184,7 +1189,7 @@ fn csv(rows: &[J]) -> String {
         }
     };
     for r in rows {
-        out.push_str(&CSV_COLUMNS.iter().map(|c| cell(&r[*c])).collect::<Vec<_>>().join(","));
+        out.push_str(&columns.iter().map(|c| cell(&r[*c])).collect::<Vec<_>>().join(","));
         out.push('\n');
     }
     out

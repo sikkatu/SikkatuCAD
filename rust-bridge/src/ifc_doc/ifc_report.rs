@@ -17,12 +17,12 @@ use serde_json::{json, Value as J};
 
 use super::ifc_edit::{cross, dot, guid, is_a, unit, V3};
 use super::ifc_mep::{attr, name_of, op_trace, port_info, ports_of, prop_real, systems_of};
-use super::ifc_penetration::{bodies, prop_text, ray_triangle, AUTO_SET};
+use super::ifc_penetration::{bodies, prop_text, ray_triangle, Body, AUTO_SET};
 use super::ifc_shape::sub;
 use super::ifc_walls::{axis_of, layers, walls_of, WALL_SET};
 use super::*;
 
-fn r3(x: f64) -> f64 {
+pub(super) fn r3(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
 }
 
@@ -150,7 +150,20 @@ fn side_areas([len, t, h]: [f64; 3], gross: Option<&Shape>, net: Option<&Shape>)
     }
 }
 
+/// The length, the thickness and the height of the walls of other programs, read off their boxes.
+pub(super) type WallSizes = HashMap<EntityId, [f64; 3]>;
+
+pub(super) fn wall_sizes(m: &Model, schema: &Schema) -> WallSizes {
+    walls_of(m, schema, None, false).into_iter().map(|w| (w.id, [w.len(), w.t, w.z1 - w.z0])).collect()
+}
+
 pub(super) fn op_quick_report(m: &Model, schema: &Schema, id: EntityId) -> Result<J, ApiErr> {
+    Ok(report(m, schema, id, None)?.0)
+}
+
+/// The numbers of one element and its body. A table asks for many: it hands over the sizes of the walls, read once, and
+/// does without the run that a segment belongs to.
+pub(super) fn report(m: &Model, schema: &Schema, id: EntityId, table: Option<&WallSizes>) -> Result<(J, Option<Body>), ApiErr> {
     let class = m.get(id).and_then(|e| schema.entity(&e.type_name).map(|d| d.name.clone())).unwrap_or_default();
     let mut out = json!({
         "guid": guid(m, schema, id),
@@ -174,9 +187,9 @@ pub(super) fn op_quick_report(m: &Model, schema: &Schema, id: EntityId) -> Resul
                 prop_real(m, schema, id, WALL_SET, "Height").map(|h| h * k).unwrap_or_else(|| body.as_ref().map_or(0.0, |b| b.hi[2] - b.lo[2])),
             ),
             _ => {
-                let w = walls_of(m, schema, None, false).into_iter().find(|w| w.id == id);
-                match w {
-                    Some(w) => (w.len(), w.t, w.z1 - w.z0),
+                let size = table.map_or_else(|| wall_sizes(m, schema).get(&id).copied(), |all| all.get(&id).copied());
+                match size {
+                    Some([len, t, h]) => (len, t, h),
                     None => return Err(err("not_supported_for_format", "this wall has no body to measure")),
                 }
             }
@@ -221,7 +234,7 @@ pub(super) fn op_quick_report(m: &Model, schema: &Schema, id: EntityId) -> Resul
             out["walls"] = json!(from.split_whitespace().collect::<Vec<_>>());
             out["derived"] = json!(prop_text(m, schema, id, AUTO_SET, "Source"));
         }
-    } else if is_a(m, schema, id, "IfcSlab") {
+    } else if is_a(m, schema, id, "IfcSlab") || is_a(m, schema, id, "IfcRoof") && body.is_some() {
         out["kind"] = json!("slab");
         if let Some(b) = &body {
             let of = |s: &Shape| s.upper_side().iter().map(|f| f.area).sum::<f64>();
@@ -242,6 +255,15 @@ pub(super) fn op_quick_report(m: &Model, schema: &Schema, id: EntityId) -> Resul
                 _ => b.extent(b.thin_axis()),
             }));
         }
+    } else if is_a(m, schema, id, "IfcCovering") && body.is_some() {
+        // a floor or a ceiling is measured from above, a cladding is its volume by its thickness
+        out["kind"] = json!("covering");
+        if let (Some(b), Some(s)) = (&body, net.as_ref().or(gross.as_ref())) {
+            let t = b.extent(b.thin_axis());
+            let area = if b.axis(b.thin_axis())[2].abs() > 0.5 { s.upper_side().iter().map(|f| f.area).sum() } else { s.volume.filter(|_| t > 1e-6).map_or(0.0, |v| v / t) };
+            out["area"] = json!(r3(area));
+            out["thickness"] = json!(r3(t));
+        }
     } else if class.ends_with("Segment") || class.ends_with("Fitting") {
         out["kind"] = json!("run");
         let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
@@ -254,15 +276,17 @@ pub(super) fn op_quick_report(m: &Model, schema: &Schema, id: EntityId) -> Resul
             out["diameter"] = json!(r3(d));
         }
         out["systems"] = json!(systems_of(m, schema, id).into_iter().filter_map(|s| name_of(m, schema, s).or_else(|| guid(m, schema, s))).collect::<Vec<_>>());
-        let run = op_trace(m, schema, id, 5000)?;
-        let total: f64 = run["length_by_class"].as_object().map(|o| o.values().filter_map(|v| v.as_f64()).sum()).unwrap_or(0.0);
-        out["run"] = json!({
-            "elements": run["total"],
-            "length": r3(total),
-            "length_by_class": run["length_by_class"],
-            "open_ends": run["open_ports"].as_array().map_or(0, |a| a.len()),
-            "truncated": run["truncated"],
-        });
+        if table.is_none() {
+            let run = op_trace(m, schema, id, 5000)?;
+            let total: f64 = run["length_by_class"].as_object().map(|o| o.values().filter_map(|v| v.as_f64()).sum()).unwrap_or(0.0);
+            out["run"] = json!({
+                "elements": run["total"],
+                "length": r3(total),
+                "length_by_class": run["length_by_class"],
+                "open_ends": run["open_ports"].as_array().map_or(0, |a| a.len()),
+                "truncated": run["truncated"],
+            });
+        }
     } else {
         out["kind"] = json!("other");
         if let Some(b) = &body {
@@ -280,5 +304,5 @@ pub(super) fn op_quick_report(m: &Model, schema: &Schema, id: EntityId) -> Resul
         }
         out["not_cut"] = json!(net.is_none() && gross.is_some());
     }
-    Ok(out)
+    Ok((out, body))
 }

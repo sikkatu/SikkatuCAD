@@ -3,6 +3,93 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## 1.4.0
+
+A bill of quantities, a drawing under the finger that no longer freezes, DWG files that other programs open, and a house
+sketch that is answered on the screen.
+
+### Bill of quantities (new)
+
+- **What the model has, counted**: walls, slabs, roof, windows, doors, frame, stairs, pipes, ducts, equipment and rooms of
+  the model or of one storey. Elements of the same type, material and size are one row: pieces, metres, m² and m³. A tap
+  on a row lights its elements up.
+- **What has to be bought**: the waste is added in percent, for each kind its own. The app begins with 5 % for concrete
+  and masonry and 10 % for what is cut to a size; the numbers are yours to change and stay on the device. What was
+  measured stands beside it as it was.
+- **Saved as a table**: OpenDocument (`.ods`), the open format of LibreOffice; Excel (`.xlsx`); or plain text (`.csv`).
+  The sums and the waste are formulas: change a percent in the table and it counts again. A sheet lists every element
+  with its `GlobalId`.
+- Every volume of the two sample houses is that of IfcOpenShell; the lengths of 2206 pipes and ducts in three models of
+  Revit are within 1 % of those written there.
+
+### Speed
+
+- **The app does not freeze.** The screen no longer waits for a picture that an agent asked for, a large file or a folder.
+  A drawing of 170 000 objects shows a new line after 0.2–0.3 s (3.3 s before) and has 20 steps of undo (one before); the
+  bodies of a 27 MB model are ready again 19 ms after an edit (3.8 s before).
+- A DXF of 40 000 lines opens in 0.16 s (8.2 s before), one of 170 000 lines in 0.72 s (148 s before).
+
+### Your work is kept
+
+- **Edits survive** the app being taken out of memory: a copy is kept until they are saved or given up, and the app offers
+  it when it comes back. A turn of the tablet, another language or larger letters leave the open drawing alone.
+- Another file asks about unsaved edits before the drawing is closed. A cancelled "Save as" or a picture saved after it is
+  no saved drawing. "Save" in an exchange folder does not write over the edits of another day.
+
+### Drawings (DXF / DWG)
+
+- **DWG is written for good, not as an experiment.** Every DWG is read back after it is written and its objects are
+  counted. LibreDWG read all 460 test files that the app wrote, with the same objects.
+- **A damaged or half-downloaded file says so.** It opened as an empty sheet or without a part of its objects, and some
+  damaged ones closed the app. A drawing with a password and one older than R10 say what they are.
+- **Shown as it is**: arcs of polylines, splines, hatches, multilines, leaders and turned arrays stand where they belong;
+  fills, faces and dimensions have their own colours; the values of attributes (marks of axes, title blocks, numbers of
+  doors) are drawn; what is invisible or on a frozen layer is not. What cannot be drawn yet is named when the file opens.
+  A binary DXF opens.
+- **A hidden layer does not answer** a touch or a snap.
+- **"Overall size" is tidy**: each size looks for a place of its own, never over another number or a name, and more of them
+  come as you look closer.
+- An area is in square metres, a measurement in the unit of the drawing and to its thousandth.
+
+### House sketch for Sikkatu
+
+- **A room is one thing**: it moves, turns, mirrors, is copied and deleted with its name, its doors and its windows. A
+  storey can be made from another one.
+- **A photo, a scan or a page of a PDF lies under the sketch**, one for each storey. A line along a known size puts it to
+  scale and straightens it.
+- **The variants of a plan are answered on the screen**: stars, a choice and remarks at places. The answer lies beside the
+  sheet as `NAME.answer.json`.
+- The areas and the sides of the rooms are written at any zoom, the name of a room stays inside it.
+- The sketch is read as Sikkatu reads it (its PR 3.13); the units that it suggests are set in one tap.
+
+### IFC models
+
+- **"Details" measures the body**: a wall under a roof, a pitched roof and a room in an attic have their areas, and a
+  volume is without the openings.
+- **A stair of another program is measured** and checked by the norms of Thailand or Russia.
+- Another type and another storey are chosen from a list by name; the forms have words in place of codes.
+
+### Installing
+
+- **From now on a new version installs over the old one.** The APKs of the GitHub releases are signed with one permanent
+  key; up to 1.3.5 every version had a key of its own. So the step to 1.4.0 is the last one where Android asks to remove
+  the old version first. That deletes the drawings made in the app: save them before with "My drawings as ZIP".
+- The APK of a release is a release build and no longer a debug one. How to check its signature: `docs/SIGNING.md`.
+
+### Interface
+
+- The texts of the screens are written anew in English, Russian, Chinese and Spanish.
+- Undo and redo lie over the sheet. The panels fit a phone.
+- A file that does not open says why.
+
+### Local API and library
+
+- New: `takeoff` (the bill of quantities, JSON or CSV), `sketch_copy_storey`, `with_parts` of the edits of a room,
+  `hidden_layers` of `pick_at` and `snap_at`, a stair measured by its body in `stair_measure`.
+- Each document has a lock of its own: whoever reads a document is not held up by an edit of another one, and the token
+  that only reads cannot edit.
+- `acadrust` 0.6.9 (0.5.5 before), `serde_json` 1.0.157.
+
 ## 1.3.5
 
 Fixes after checking 1.3.4 and comparing it with Sikkatu (`main` `ab8b066`).

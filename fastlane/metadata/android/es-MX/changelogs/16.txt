@@ -1,0 +1,6 @@
+• Nuevo: cuantificación del modelo 3D con desperdicio; se guarda en .ods, .xlsx o .csv
+• La app ya no se congela con archivos grandes; 20 pasos para deshacer
+• Los cambios sin guardar se conservan si Android cierra la app
+• DWG confiable; un archivo dañado lo avisa
+• Dibujos: colores correctos, atributos, cotas ordenadas
+• Croquis: los cuartos se mueven con puertas y ventanas, foto o PDF bajo el dibujo, respuesta a las variantes del plano
