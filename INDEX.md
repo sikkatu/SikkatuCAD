@@ -5,6 +5,7 @@
 | [build-apk/acadrust-0.6.9](build-apk/acadrust-0.6.9/SUMMARY.md) | Build APK | success | `6b813d8` | 2026-12-22T15:33:54Z |
 | [build-apk/c18-c12](build-apk/c18-c12/SUMMARY.md) | Build APK | success | `aadd979` | 2026-12-12T11:19:30Z |
 | [build-apk/clear-words](build-apk/clear-words/SUMMARY.md) | Build APK | success | `ab5aa7d` | 2026-12-22T16:19:18Z |
+| [build-apk/compare-versions](build-apk/compare-versions/SUMMARY.md) | Build APK | success | `91f7edc` | 2026-12-23T12:27:23Z |
 | [build-apk/ifc-props-dialogs](build-apk/ifc-props-dialogs/SUMMARY.md) | Build APK | success | `f218d2e` | 2026-12-12T15:55:40Z |
 | [build-apk/live-ghost-dock](build-apk/live-ghost-dock/SUMMARY.md) | Build APK | success | `49b762b` | 2026-12-12T20:19:49Z |
 | [build-apk/main](build-apk/main/SUMMARY.md) | Build APK | success | `6e1aa77` | 2026-12-23T10:49:05Z |
