@@ -177,7 +177,7 @@ class ResourceStringsTest {
         "unit_dm", "unit_um", "unit_nm", "unit_yd", "unit_mi", "unit_squared", "unit_cubed",
         "s0109", "inbox_file_line", "sk_area", "ifc_take_over_left", "c30_sheet_item",
         // words that are the same in Spanish
-        "panel_default", "ifc_layer_material", "ifc_layers_total", "ed_factor", "ed_f_visible", "sys_gas", "cmp_no", "lc_center", "look_no",
+        "panel_default", "ifc_layer_material", "ifc_layers_total", "ed_factor", "ed_f_visible", "sys_gas", "cmp_no", "lc_center", "look_no", "clash_t_xyz", "ids_material",
     )
 
     @Test

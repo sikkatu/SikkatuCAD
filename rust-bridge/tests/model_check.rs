@@ -283,7 +283,7 @@ fn the_reply_names_every_code_and_refuses_an_unknown_one() {
     let _g = setup();
     let s = model(1);
     let all = ok(json!({"op":"model_check","session":s}));
-    assert_eq!(all["codes"].as_array().unwrap().len(), 19, "{all}");
+    assert_eq!(all["codes"].as_array().unwrap().len(), 20, "{all}");
     for k in ["errors", "warnings", "info", "counts", "findings"] {
         assert!(!all[k].is_null(), "{k}: {all}");
     }

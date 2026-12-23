@@ -317,6 +317,8 @@ The file is not changed: the bytes of an open and save without edits are those o
 | `mesh_report` | `detail`: `"problems"` | how many products meshed, which failed, `bbox_m`, verdict | yes | no |
 | `units_report` | | the unit and the real size in metres, with a verdict | yes | yes |
 | `model_check` | `storey?`, `codes?` (a list), `door_approach?` (metres, 0.9), `wheelchair?` | C16: `{errors, warnings, info, counts, findings:[{code, severity, guids, ids, msg, message, at, hint}], codes}` (below); `ids` and `message` are `guids` and `msg` again, by the names of the report of HarnessBIM | yes | no |
+| `clash` | `with?` (a second model), `kinds?`, `tolerance?`, `clearance?`, `storey?`, `moves?`, `reach?`, `proxies?`, `limit?` | pipes, ducts and cable trays that run into what is built and into each other, with the shifts that free them: see *Runs against what is built* | yes | no |
+| `ids_check` | `text` or `ids`, `only?`, `limit?` | the model against a file of requirements (IDS 1.0), with the edits that meet them: see *Requirements (IDS)* | yes | no |
 
 `model_check` codes of this release (stairs come with stage C15):
 
@@ -331,6 +333,7 @@ The file is not changed: the bytes of an open and save without edits are those o
 | `storey_empty` | info | a storey contains no element | |
 | `derived_orphan` | info | a derived element (`SKT_Auto`) names a source the model does not have | |
 | `run_through_host` | warning | a pipe, duct or cable carrier passes a wall or slab without an opening | |
+| `run_through_structure` | error | a pipe, duct or cable carrier runs into a beam, a column, a member, a plate or a footing; `hint` tells the shortest shift that frees it. `clash` tells more and checks against a second model | more than touching: a shift of 5 mm does not part them |
 | `penetration_edge` | warning | an opening for a run is too near a door or window opening or the end of its wall | 300 mm (palette `openings.edge_distance`, the rule of SIKKATU) |
 | `penetration_spacing` | warning | two openings for runs in one host are too near each other, edge to edge | twice the larger of the two |
 | `wall_layers_mismatch` | warning | the layers of a wall add up to another thickness than its body | 2 mm |
@@ -349,6 +352,87 @@ drawing: the main part of the drawing is below 1 cm or above 100 km on its long 
 probably wrong); `model_broken` (IFC: more than 5 % of the products failed to mesh); `no_units` (drawing without
 a length unit); `no_geometry`. `hint` explains the verdict in words. For a drawing the size is measured on the
 main part (see §4), `extent` is the full extents and `core_extent` the main part (`null` when there are no far objects).
+
+### Runs against what is built
+
+`clash` finds where pipes, ducts and cable trays run into beams, walls and each other, in one model or between two
+releases of a building: `with` names the second model as `compare` does (`{"session"}`, `{"file"}`).
+
+```json
+{"op": "clash", "session": 1, "with": {"file": "structure.ifc"}, "kinds": ["structure"]}
+```
+
+```json
+{"total": 1, "counts": {"structure": 1}, "near": 0, "checked": 12, "tolerance": 0.005, "clearance": 0, "truncated": false,
+ "models": [{"runs": 40, "structure": 0, "walls": 0, "other": 0, "proxies_as_runs": false, "left_out": {}}, {...}], "warnings": [],
+ "groups": [{"id": 0, "runs": [{"file": 0, "guid": "...", "class": "IfcPipeSegment", "name": "...", "storey": "Level 1", "system": "HW"}],
+   "size": {"diameter": 0.1}, "findings": [0],
+   "moves": [{"dir": "down", "way": [0, 0, -1], "by": 0.17, "openings": 0},
+             {"dir": "up", "way": [0, 0, 1], "by": 0.3, "stopped_by": {"file": 1, "class": "IfcSlab", "name": "..."}}]}],
+ "findings": [{"kind": "structure", "group": 0, "a": {...}, "b": {...}, "guids": ["...", "..."], "at": [1, 0, 2.7],
+   "depth": 0.15, "inside": false, "zone": [0.2, 0.1, 0.1], "size": {"diameter": 0.1},
+   "place": {"length": 6, "from_end": 3, "height": 0.4, "width": 0.2, "from_bottom": 0.1}, "msg": "..."}]}
+```
+
+| `kind` | A run against |
+|---|---|
+| `structure` | a beam, a column, a member, a plate, a footing, a pile |
+| `walls` | a wall or a slab where it has no opening for the run |
+| `runs` | a run that it is not joined to |
+| `other` | a door, a window, a stair, a railing |
+
+* `a` is always the run. `depth` is the shortest way out of this one body, in metres, `null` when it is 3 m or more; `at`
+  the middle of the place, `zone` its size. The deepest come first.
+* What only touches is no finding: when a shift of `tolerance` (5 mm) in one of the ways that the two bodies look parts
+  them, they lie side by side. The tolerance is not a depth: a pipe through a web of 6 mm is a finding.
+* An opening is cut out before the check. A pipe and its fitting, two ducts that meet end to end, a pipe and its insulation
+  are one run and no finding.
+* `clearance` (metres, 0): runs that are nearer than this are told too, with `gap` in place of `depth`; `near` counts them.
+* `groups`: the straight pieces of one line with their fittings are one thing to move. `moves` are its shifts down, up and
+  to both sides that free it of everything around it, other runs too, up to `reach` (1 m), with 20 mm left to every side
+  and in steps of 10 mm, the shortest first. Where a slab, a ceiling or a wall along the run is in the way, or nothing is
+  free within the reach, there is `stopped_by`. `openings`: walls that the run goes through at its new place, which need an
+  opening there. To make a shift: `move` one piece of the run by `way` × `by` with `"drag_runs": true`, and what is joined to it
+  follows. `"moves": false` leaves the shifts out.
+* `place`: where in the beam the run passes, from its lower face and from its nearer end, for whoever calculates the opening.
+  A column has `section` and `from_bottom`, the height over its foot.
+* `proxies`: `IfcBuildingElementProxy` count as runs. Without the parameter they do when a second model is given and the
+  model has no other runs; `left_out` counts those that were passed over, and the elements that both files hold.
+* `warnings`: `no_runs`, `nothing_built`, `models_apart` (the two models do not stand at the same place).
+* A finding that a note names both elements of has `note: {guid, status}`. A closed note says that somebody looked at it and
+  it is meant to be so.
+
+### Requirements (IDS)
+
+`ids_check` holds a model against a file of requirements: the Information Delivery Specification of buildingSMART, version
+1.0. `text` is the content of the file, or `ids` names it: a name of the API directory (`"handover.ids"`), `{"file"}` or `{"path"}`.
+
+```json
+{"op": "ids_check", "session": 1, "ids": "handover.ids"}
+```
+
+```json
+{"status": "fail", "schema": "IFC4", "info": {"title": "Handover", "author": "client@example.com", ...}, "problems": [],
+ "counts": {"specs": 1, "passed": 0, "failed": 1, "invalid": 0, "not_applicable": 0, "elements": 3, "elements_failed": 2, "checks": 3, "checks_failed": 2},
+ "specs": [{"index": 0, "name": "Walls", "status": "fail", "occurs": "required", "applicable": 3, "passed": 1, "failed": 2, "applies": [...], "problems": [],
+   "requirements": [{"index": 0, "cardinality": "required", "wants": {"kind": "property", "set": {"is": "Pset_WallCommon"}, "name": {"is": "FireRating"}, "value": {"one_of": ["REI 60", "REI 120"]}},
+     "passed": 1, "failed": 2,
+     "groups": [{"reason": "property_value", "args": ["Pset_WallCommon", "FireRating"], "found": "F90", "msg": "...", "n": 2, "items": [{"id": 88, "guid": "...", "entity": "IfcWall", "name": "...", "storey": "Level 1"}, ...],
+       "fix": {"action": "set_prop", "params": {"pset": "Pset_WallCommon", "name": "FireRating", "type": "IFCLABEL"}, "values": ["REI 60", "REI 120"], "kind": "text", "unit": null}}]}]}]}
+```
+
+* `status` of a specification: `pass`, `fail`, `not_applicable` (the model has none of what it is about, and need not have),
+  `invalid` (it asks for what no model can have: a class that does not exist, a number written with a comma). `problems` say
+  what is wrong in the file, with the `line` of it.
+* All six kinds of requirements: class, attribute, property, classification, material, part of a whole; with values given
+  as one value, a list, bounds, a length or a pattern of XML Schema. Values with a unit are compared in SI, as the standard says.
+* `groups` put together the elements that fail for one reason. `reason` is a word for a program, `msg` one for a person.
+* `fix`: the edit that gives them what is asked for: `action` and `params` for `edit` or `edit_batch`, to which `value` is
+  added: one of `values` (already in the unit of the model), or your own when it is empty; `unit: {si, factor}` turns a value
+  in SI into that of the model. There is no `fix` where no edit of the app does it.
+* `only`: the indexes of the specifications to check. `limit`: elements told per group (200); `n` counts them all.
+
+The 334 cases of the standard (`tests/data/ids_cases`) come out as they are named.
 
 ### Two versions
 
@@ -820,8 +904,9 @@ How the sketch is read (PR 3.13 of Sikkatu):
   directory (uploaded like any file): `params: {payload_file: "house.json"}`.
 * Notes (BCF 2.1, `NAME.bcf` beside the model file): `notes {status?}`, `add_note {text, title?, author?, guids?,
   camera?: {position, direction, up, fov}, snapshot?}` (`snapshot: true`: a PNG of the note's view with its elements
-  lit up, `snapshot.png` of the topic), `resolve_note {guid}`, `delete_note {guid}`; `model_check` and
-  `mep_check` with `as_notes: true` turn findings into notes (`notes_added`). A model without a file has no notes
+  lit up, `snapshot.png` of the topic), `resolve_note {guid}`, `delete_note {guid}`; `model_check`,
+  `mep_check`, `clash` (one note for one run) and `ids_check` (one for all elements that fail for one reason) with
+  `as_notes: true` turn findings into notes (`notes_added`); of the last two, what is noted already is not noted again. A model without a file has no notes
   (`bad_args`). The passport of a save names the notes resolved in the session (`notes_closed`). A topic already in
   the file — of another program or an earlier note — is written back as it was: comments, labels, assignments,
   viewpoints, documents and the project files of the BCF stay; `resolve_note {guid, author?}` changes only its

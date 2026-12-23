@@ -123,7 +123,7 @@ class CompareScreenTest : ScreenTest() {
         press(main.get(), R.id.actionMeasure, R.string.cmp_title)
         val screen = compared(main.get()).get()
         val bad = File(folder.root, "bad.dwg").apply { writeText("no drawing") }
-        CompareActivity::class.java.declaredMethods.single { it.name == "compareWith" }.apply { isAccessible = true }.invoke(screen, android.net.Uri.fromFile(bad), "bad.dwg")
+        CompareActivity::class.java.declaredMethods.single { it.name == "chosenFile" }.apply { isAccessible = true }.invoke(screen, android.net.Uri.fromFile(bad), "bad.dwg")
         until("the reason and the choice again; ${rows(screen)}") { rows(screen).any { it == "Choose a file" } && rows(screen).none { "Comparing" in it } }
         assertTrue(rows(screen).toString(), rows(screen).none { "code=" in it })
     }

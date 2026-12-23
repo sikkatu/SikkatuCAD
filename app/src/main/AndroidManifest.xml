@@ -76,6 +76,20 @@
             android:label="@string/cmp_title"
             android:theme="@style/Theme.SikkatuCAD" />
 
+        <activity
+            android:name="com.sikkatu.sikkatucad.ClashActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
+            android:exported="false"
+            android:label="@string/clash_title"
+            android:theme="@style/Theme.SikkatuCAD" />
+
+        <activity
+            android:name="com.sikkatu.sikkatucad.RequirementsActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
+            android:exported="false"
+            android:label="@string/ids_title"
+            android:theme="@style/Theme.SikkatuCAD" />
+
         <service
             android:name="com.sikkatu.sikkatucad.ApiService"
             android:exported="false"

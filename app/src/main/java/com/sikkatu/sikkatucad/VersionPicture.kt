@@ -97,6 +97,12 @@ object VersionPicture {
         return MeshModel.parse(joined(parts), parts.flatMap { it.first.ids })
     }
 
+    /** One model or two in one picture: the elements of [marks] in their colours, all the rest steps back. */
+    fun marked(models: List<Meshes>, marks: Map<String, Int>): MeshModel {
+        val paint = { id: String -> marks[id]?.let { rgba(it, 1f) } ?: rgba(REST, FAINT) }
+        return MeshModel.parse(joined(models.map { it to paint }), models.flatMap { it.ids })
+    }
+
     /** How much is seen of the old body of a changed element, and of what did not change. */
     private const val OLD_BODY = 0.42f
     private const val FAINT = 0.14f

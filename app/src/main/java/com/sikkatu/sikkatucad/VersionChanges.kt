@@ -88,13 +88,11 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
     // ---- names
 
     /** What many objects of a kind are called: "Walls", "Line". */
-    private fun groupOf(c: JSONObject): String = if (isModel) classWord(c.optString("class")) else ObjectText.typeName(c.optString("type"), say)
-
-    private fun classWord(cls: String): String = CLASSES[cls.removeSuffix("StandardCase")]?.let { say.word(it) } ?: cls.removePrefix("Ifc")
+    private fun groupOf(c: JSONObject): String = if (isModel) classWord(c.optString("class"), say) else ObjectText.typeName(c.optString("type"), say)
 
     private fun titleOf(c: JSONObject, beside: String?): String {
         val name = text(c, "name")
-        if (isModel) return listOfNotNull(classWord(c.optString("class")) + (name?.let { ": $it" } ?: ""), text(c, "storey")?.takeIf { it != beside }).joinToString(" · ")
+        if (isModel) return listOfNotNull(classWord(c.optString("class"), say) + (name?.let { ": $it" } ?: ""), text(c, "storey")?.takeIf { it != beside }).joinToString(" · ")
         return when (val type = c.optString("type")) {
             "" -> say.word(R.string.cmp_place)
             "LAYER" -> say.word(R.string.ed_f_layer) + ": " + name.orEmpty()
@@ -203,9 +201,12 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
             "IfcOpeningElement" to R.string.q_openings, "IfcSpace" to R.string.ifc_spaces, "IfcBuildingStorey" to R.string.ifc_f_storeys,
         )
 
-        private fun text(o: JSONObject, key: String): String? = if (o.isNull(key)) null else o.optString(key).ifBlank { null }
+        /** What elements of a class are called: "Walls"; a class without a word of its own keeps its name. */
+        fun classWord(cls: String, say: Say): String = CLASSES[cls.removeSuffix("StandardCase")]?.let { say.word(it) } ?: cls.removePrefix("Ifc")
 
-        private fun objects(a: JSONArray?): List<JSONObject> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
+        fun text(o: JSONObject, key: String): String? = if (o.isNull(key)) null else o.optString(key).ifBlank { null }
+
+        fun objects(a: JSONArray?): List<JSONObject> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
 
         private fun numbers(a: JSONArray?): List<Double> = (0 until (a?.length() ?: 0)).map { a!!.optDouble(it, 0.0) }
     }
