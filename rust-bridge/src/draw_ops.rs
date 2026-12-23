@@ -652,7 +652,7 @@ pub(crate) fn get(doc: &CadDocument, v: &Value) -> Result<Value, ApiErr> {
     let c = e.common();
     let bb = e.as_entity().bounding_box();
     let geom = geom_of(e);
-    Ok(json!({
+    let mut out = json!({
         "h": key_of(h),
         "g": guid_from_xdata(e),
         "ty": type_name(e),
@@ -663,7 +663,11 @@ pub(crate) fn get(doc: &CadDocument, v: &Value) -> Result<Value, ApiErr> {
         "geom": geom,
         "geom_editable": geom.is_some(),
         "bbox": [bb.min.x, bb.min.y, bb.max.x, bb.max.y],
-    }))
+    });
+    if let EntityType::Insert(i) = e {
+        out["block"] = json!(i.block_name);
+    }
+    Ok(out)
 }
 
 fn set_pt(target: &mut Vector3, new: Option<Vector3>) {

@@ -2536,6 +2536,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             val info = ed.get(handle)
             // what can be measured (a line, a circle, a closed polyline ...) shows its length / perimeter / area
             val measured = if (info.isSuccess) ed.measure(handle).getOrNull() else null
+            val curves = info.getOrNull()?.optString("block")?.ifBlank { null }?.let { ed.lineCirclesOf(it).getOrNull() } ?: 0
             // the `.ifc` of the same folder that holds this element's GlobalId (stage С4.6)
             val model = info.getOrNull()?.let { ObjectText.guid(it) }?.let { g ->
                 apiName?.let { ExchangeInbox.ifcWithGuid(ApiRuntime.apiDir(this), it, g) }
@@ -2543,7 +2544,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             onScreen {
                 info.onSuccess {
                     val room = if (asObject) null else roomOf(handle)
-                    if (room == null) renderObjectPanel(handle, it, measured, model, asObject) else openRoom(room)
+                    if (room == null) renderObjectPanel(handle, it, measured, model, asObject, curves) else openRoom(room)
                     showNumbers()
                 }
                     .onFailure {
@@ -2554,12 +2555,16 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
     }
 
-    private fun renderObjectPanel(h: String, info: JSONObject, measured: JSONObject? = null, model: String? = null, asObject: Boolean = false) {
+    /** [curves]: how many circles and arcs made of lines the block has that this object is a reference of. */
+    private fun renderObjectPanel(h: String, info: JSONObject, measured: JSONObject?, model: String?, asObject: Boolean, curves: Int) {
         showSidePanel(null, getString(R.string.ed_selected))
         panelAgain = { showObject(h, asObject, gone = { hideSidePanel() }) } // an undo may take the object itself back
         val sc = binding.sideContent
         sc.removeAllViews()
         sc.addView(infoLine(getString(R.string.ed_prop_type), typeLabel(info.optString("ty"))))
+        val block = info.optString("block")
+        // a name with a star is the program's own, one for each reference
+        if (block.isNotBlank() && !block.startsWith("*")) sc.addView(infoLine(getString(R.string.dr_f_block), block))
         sc.addView(infoLine(getString(R.string.s0214), info.optString("layer")))
         sc.addView(infoLine(getString(R.string.ed_prop_color), ObjectText.color(info.opt("color"), say)))
         sc.addView(infoLine(getString(R.string.ed_prop_linetype), ObjectText.linetype(info.optString("linetype"), say)))
@@ -2582,6 +2587,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 }
                 sc.addView(infoLine(getString(label), text))
             }
+        }
+
+        if (curves > 0) {
+            sc.newGroup()
+            val label = getString(R.string.lc_make_block, curves)
+            sc.addView(actionRow(label, ButtonGlyphs.of(R.string.lc_make_block)) { runEdit(label, stay = true) { it.makeBlockCircles(block) } })
         }
 
         val geom = info.optJSONObject("geom")
@@ -2639,7 +2650,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.addView(actionRow(R.string.ed_close) { letGo() })
     }
 
-    /** A line was touched that is one of those that a circle is drawn with: the circle as a whole. */
+    /** A line was touched that is one of those that a circle or an arc is drawn with: the curve as a whole. */
     private fun showLineCircle(touched: Picked, circle: LineCircle) {
         currentSelection = touched
         selectedHandle = touched.handle
@@ -2648,12 +2659,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         panelAgain = { letGo() } // an undo may take its lines back
         val sc = binding.sideContent
         sc.removeAllViews()
-        sc.addView(infoLine(getString(R.string.ed_prop_type), resources.getQuantityString(R.plurals.lc_type, circle.pieces, circle.pieces)))
+        val (type, make) = if (circle.arc == null) R.plurals.lc_type to R.string.lc_make else R.plurals.lc_type_arc to R.string.lc_make_arc
+        sc.addView(infoLine(getString(R.string.ed_prop_type), resources.getQuantityString(type, circle.pieces, circle.pieces)))
         sc.addView(infoLine(getString(R.string.s0214), touched.layer ?: getString(R.string.s0215)))
         circle.rows(currentPreviewDocument?.units, say).forEach { (label, text) -> sc.addView(infoLine(getString(label), text)) }
         sc.newGroup()
-        sc.addView(primaryActionRow(R.string.lc_make) {
-            runEdit(getString(R.string.lc_make)) { it.makeCircles(circle.handle) }
+        sc.addView(primaryActionRow(make) {
+            runEdit(getString(make)) { it.makeCircles(circle.handle) }
         })
         if (circle.all > 1) {
             val label = getString(R.string.lc_make_all, circle.all)

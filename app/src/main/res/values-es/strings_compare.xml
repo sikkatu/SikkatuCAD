@@ -36,6 +36,12 @@
     <string name="cmp_frozen">Congelada</string>
     <string name="cmp_yes">sí</string>
     <string name="cmp_no">no</string>
+    <string name="cmp_t_edit">Edición</string>
+    <string name="cmp_t_kind">Tipo</string>
+    <string name="cmp_t_added">Agregado</string>
+    <string name="cmp_t_removed">Eliminado</string>
+    <string name="cmp_t_changed">Cambiado</string>
+    <string name="cmp_t_what">Qué cambió</string>
     <plurals name="cmp_edits">
         <item quantity="one">%1$d cambio</item>
         <item quantity="many">%1$d de cambios</item>

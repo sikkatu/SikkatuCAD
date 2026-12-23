@@ -36,6 +36,12 @@
     <string name="cmp_frozen">已冻结</string>
     <string name="cmp_yes">是</string>
     <string name="cmp_no">否</string>
+    <string name="cmp_t_edit">修改</string>
+    <string name="cmp_t_kind">类型</string>
+    <string name="cmp_t_added">新增</string>
+    <string name="cmp_t_removed">删除</string>
+    <string name="cmp_t_changed">更改</string>
+    <string name="cmp_t_what">差异</string>
     <plurals name="cmp_edits">
         <item quantity="other">%1$d 处修改</item>
     </plurals>

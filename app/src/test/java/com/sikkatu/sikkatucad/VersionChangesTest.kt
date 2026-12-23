@@ -3,6 +3,7 @@
 
 package com.sikkatu.sikkatucad
 
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 import org.json.JSONObject
 import org.junit.After
@@ -61,6 +62,25 @@ class VersionChangesTest {
         assertEquals(listOf("≠ Pump", "Fire: — → yes", "Turned by -30°"), lines(pump))
         assertEquals("O", pump.things.single().was)
         assertNull("it has no place", pump.box)
+    }
+
+    /** The list as a table: a line for an edit, then one for each object that followed, all with the number of the edit. */
+    @Test
+    fun theListIsATable() {
+        val sheet = read(model).sheets("Compare versions", "a.ifc → b.ifc").single()
+        val rows = sheet.rows.map { row -> row.map { c -> (c as? Table.Text)?.text ?: (c as? Table.Number)?.let { Table.shown(it) } } }
+        assertEquals(listOf(listOf("Compare versions"), listOf("a.ifc → b.ifc"), listOf("Edit", "Kind", "Name", "What is different", "GUID")), rows.take(3))
+        assertEquals(listOf("1", "Changed", "Walls: wal-15 · 1", "Moved by 206.2 mm (Y +200, Z −50); Length: 3,300 mm → 3,550 mm", "W"), rows[3])
+        assertEquals(listOf("1", "Removed", "Walls: wal-2", null, "V"), rows[4])
+        assertEquals(listOf("2", "Changed", "Pump", "Fire: — → yes; Turned by -30°", "N"), rows.last())
+        assertEquals(3 + 5, rows.size)
+        assertEquals(listOf(Table.Look.SECTION, Table.Look.PLAIN), sheet.rows.slice(3..4).map { it[0]!!.look })
+        val drawn = read(drawing).sheets("Compare versions", "").single().rows
+        assertEquals("Handle", (drawn[2][4] as Table.Text).text)
+        assertEquals("Text «Kitchen new» · T · Sheet “A3”", (drawn[3][2] as Table.Text).text)
+        // a layer has no number
+        assertNull(drawn[4][4])
+        for (f in listOf(Table.Format.ODS, Table.Format.XLSX)) f.write(read(drawing).sheets("Compare versions", ""), ByteArrayOutputStream())
     }
 
     @Test

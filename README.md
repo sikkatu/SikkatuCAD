@@ -17,8 +17,8 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
   perimeter or area); any object, text, block, dimension and hatch included, is outlined;
 - **Edit**: move (the object stays as a ghost where it goes, the shift is shown live and can be typed), rotate, scale, copy (also as a row of copies), mirror, explode, delete;
   change layer, colour, linetype and lineweight; edit text; edit coordinates, radius, angles and polyline vertices;
-- **Circles made of lines**: some programs save every circle as a ring of short lines; a tap chooses the whole circle with
-  its diameter and centre, and one button turns it, or all of them, into real circles;
+- **Circles and arcs made of lines**: some programs save every curve as a chain of short lines; a tap chooses the whole
+  circle or arc with its size and centre, and one button turns it, or all of them, into real ones, inside blocks too;
 - **Draw** (live: the shape is previewed under your finger before it is added): line, polyline, rectangle,
   polygon, circle (also by 2 or 3 points), arc (also by 3 points), ellipse, text, multiline text, point, dimension,
   leader with a note; exact coordinates and sizes are typed in the **Numbers** panel;
@@ -68,7 +68,7 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Pipes, ducts and cable trays**: runs laid with taps, turning only by the bends the system really has, from the "+" at a free port or from a tee put into a pipe; systems, "Show network" and "Check networks";
 - **Openings and sleeves for runs**: openings are cut where runs pass walls and slabs and follow the run when it moves; sleeves for water, sewage and refrigerant lines; the table of openings (CSV); **wall sheets for the factory** (DXF) with the openings, sleeves, marks and dimensions;
 - **Bill of quantities**: walls, slabs, roof, windows, doors, frame, pipes and ducts of the model or of one storey by type, material and size: pieces, metres, m² and m³, and what to buy with a waste allowance; a tap lights the elements up; saved as a table with formulas in the open format OpenDocument (`.ods`), as `.xlsx` or `.csv`;
-- **Compare versions**: two releases of a model (.ifc) or of a drawing (.dwg, .dxf) in one picture: added green, removed red, changed amber where it was and where it is. One edit is one entry: a moved wall with its door, the walls that end at it and the new areas of the rooms; a tap goes to the place. "This file as it is saved" shows what you have not saved yet
+- **Compare versions**: two releases of a model (.ifc) or of a drawing (.dwg, .dxf) in one picture: added green, removed red, changed amber where it was and where it is. One edit is one entry: a moved wall with its door, the walls that end at it and the new areas of the rooms; a tap goes to the place. "This file as it is saved" shows what you have not saved yet; the list is saved as a table (`.ods` or `.xlsx`);
 - **Check model**: crossing walls, short gaps, overlaps, runs without openings, the headroom of stairs, rooms that cannot be reached, a door blocked by furniture; a tap on a finding lights its elements up;
 - **Notes** (BCF 2.1) on an element, with a picture of the view, which other BIM programs read; markers over the elements of open notes;
 - **Highlight and isolate**: elements that another program asked to show are painted and the rest dimmed, or only they are kept; the button "Whole" returns the whole model;

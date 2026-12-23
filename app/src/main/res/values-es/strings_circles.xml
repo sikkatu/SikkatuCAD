@@ -1,18 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A circle that a drawing holds as straight pieces. -->
+<!-- A circle or an arc that a drawing holds as straight pieces. -->
 <resources>
     <string name="lc_diameter">Diámetro</string>
     <string name="lc_center">%1$s; %2$s</string>
     <string name="lc_deviation">Desviación de las líneas</string>
     <string name="lc_make">Convertir en círculo</string>
     <string name="tip_lc_make">Un solo círculo en lugar de estas líneas, en la misma capa y del mismo color</string>
-    <string name="lc_make_all">Todos los círculos así (%1$d)</string>
-    <string name="tip_lc_make_all">Todos los círculos del dibujo hechos de líneas pasan a ser círculos; se revierte con un solo Deshacer</string>
+    <string name="lc_make_arc">Convertir en arco</string>
+    <string name="tip_lc_make_arc">Un solo arco en lugar de estas líneas, en la misma capa y del mismo color</string>
+    <string name="lc_angle">Ángulo</string>
+    <string name="lc_make_all">Todos los círculos y arcos así (%1$d)</string>
+    <string name="tip_lc_make_all">Todos los círculos y arcos del dibujo hechos de líneas pasan a ser reales, también dentro de los bloques; se revierte con un solo Deshacer</string>
+    <string name="lc_make_block">Convertir en círculos y arcos (%1$d)</string>
+    <string name="tip_lc_make_block">Los círculos y arcos de este bloque hechos de líneas pasan a ser reales, en todos los lugares donde está el bloque</string>
     <string name="lc_one">Solo esta línea</string>
     <string name="tip_lc_one">Elegir solo la línea bajo el dedo</string>
     <plurals name="lc_type">
         <item quantity="one">Círculo de %1$d línea</item>
         <item quantity="many">Círculo de %1$d de líneas</item>
         <item quantity="other">Círculo de %1$d líneas</item>
+    </plurals>
+    <plurals name="lc_type_arc">
+        <item quantity="one">Arco de %1$d línea</item>
+        <item quantity="many">Arco de %1$d de líneas</item>
+        <item quantity="other">Arco de %1$d líneas</item>
     </plurals>
 </resources>

@@ -6,7 +6,9 @@ package com.sikkatu.sikkatucad
 import android.app.Activity
 import android.content.Intent
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import java.io.File
+import java.util.zip.ZipFile
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -15,6 +17,7 @@ import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
+import org.robolectric.shadows.ShadowDialog
 
 /** "Compare versions" from the button to the list and the picture, for a model and for a drawing. */
 class CompareScreenTest : ScreenTest() {
@@ -70,6 +73,19 @@ class CompareScreenTest : ScreenTest() {
 
         touch(screen, "Walls: wal-15")
         assertTrue("every object of the edit is told: ${rows(screen)}", rows(screen).any { "Area: 24.32 m² → 25.02 m²" in it && "Rooms: spc-1 Гостиная: " in it })
+        // the list goes to a file, in the open format first
+        while (shadowOf(screen).nextStartedActivityForResult != null) Unit // the start of this screen is one of them
+        touch(screen, "Save as table")
+        val formats = (ShadowDialog.getLatestDialog() as AlertDialog).listView
+        assertTrue(formats.adapter.getItem(0).toString().startsWith("OpenDocument"))
+        formats.performItemClick(null, 0, 0)
+        val asked = askedWhere(screen)
+        assertEquals("second_changes.ods", asked.intent.getStringExtra(Intent.EXTRA_TITLE))
+        val table = newDocument("second_changes.ods")
+        choose(screen, asked, table)
+        until("the table is written") { table.length() > 0 }
+        val content = ZipFile(table).use { z -> z.getInputStream(z.getEntry("content.xml")).readBytes().toString(Charsets.UTF_8) }
+        for (w in listOf("first.ifc → second.ifc", "Walls: wal-15", "Moved by 200 mm (Y +200)", "Area: 24.32 m² → 25.02 m²")) assertTrue(w, w in content)
         // the other way round
         touch(screen, "Swap")
         until(screen, "Moved by 200 mm (Y −200)")

@@ -23,7 +23,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 import java.util.concurrent.Executors
@@ -74,6 +76,29 @@ class CompareActivity : AppCompatActivity(), DxfCanvasView.Listener, GlSceneView
 
     private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { compareWith(it, nameOf(it)) } }
 
+    /** The list on its way to the file that the person chooses. */
+    private var pendingExport: PendingExport? = null
+
+    private val saveList = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val export = pendingExport
+        pendingExport = null
+        if (uri == null) {
+            export?.discard()
+            return@registerForActivityResult note(getString(R.string.save_cancelled))
+        }
+        worker.execute {
+            val done = runCatching {
+                if (export == null) {
+                    PendingExport.removeEmpty(this, uri)
+                    error(getString(R.string.s0041))
+                }
+                export.writeTo(this, uri)
+            }
+            export?.discard()
+            runOnUiThread { if (!isDestroyed) note(done.fold({ getString(R.string.s0039) }, { getString(R.string.ed_save_failed, DrawingEditor.message(it)) })) }
+        }
+    }
+
     /** The language chosen in Settings applies to this screen too (see [AppLanguageContext]). */
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguageContext.wrap(newBase))
@@ -83,6 +108,8 @@ class CompareActivity : AppCompatActivity(), DxfCanvasView.Listener, GlSceneView
         super.onCreate(savedInstanceState)
         mine = intent.getLongExtra(EXTRA_SESSION, 0L)
         isModel = intent.getBooleanExtra(EXTRA_MODEL, false)
+        pendingExport = PendingExport.decode(savedInstanceState?.getString(STATE_EXPORT))
+        if (pendingExport == null) worker.execute { PendingExport.clean(this, EXPORT_NAME) }
         build()
         val again = savedInstanceState?.getString(STATE_OTHER)?.let { Uri.parse(it) }
         if (again != null) {
@@ -98,6 +125,7 @@ class CompareActivity : AppCompatActivity(), DxfCanvasView.Listener, GlSceneView
         other?.let { outState.putString(STATE_OTHER, it.toString()) }
         outState.putString(STATE_NAME, otherName)
         outState.putBoolean(STATE_SWAPPED, swapped)
+        pendingExport?.let { outState.putString(STATE_EXPORT, it.encode()) }
     }
 
     override fun onResume() {
@@ -386,6 +414,33 @@ class CompareActivity : AppCompatActivity(), DxfCanvasView.Listener, GlSceneView
 
     // ---------------------------------------------------------------- the list
 
+    private fun note(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    /** The list as a table, in the open format or in that of Excel; the system asks where it goes. */
+    private fun askFormat(all: VersionChanges) {
+        val formats = listOf(R.string.takeoff_format_ods to Table.Format.ODS, R.string.takeoff_format_xlsx to Table.Format.XLSX)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.takeoff_save)
+            .setAdapter(CadUi.dialogItems(this, formats.map { getString(it.first) })) { _, which -> save(all, formats[which].second) }
+            .setNegativeButton(R.string.s0134, null)
+            .show()
+    }
+
+    private fun save(all: VersionChanges, format: Table.Format) {
+        val out = PendingExport.file(this, "$EXPORT_NAME.${format.extension}")
+        val (words, versions) = getString(R.string.cmp_title) to heading.text.toString()
+        worker.execute {
+            val written = runCatching { out.outputStream().use { format.write(all.sheets(words, versions), it) } }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                written.onSuccess {
+                    pendingExport = PendingExport(out)
+                    saveList.launch("${title.substringBeforeLast('.')}_changes.${format.extension}")
+                }.onFailure { note(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
+            }
+        }
+    }
+
     private fun showList(all: VersionChanges) {
         column.removeAllViews()
         scroll.scrollTo(0, 0)
@@ -404,6 +459,7 @@ class CompareActivity : AppCompatActivity(), DxfCanvasView.Listener, GlSceneView
             }
         }
         column.newGroup()
+        if (all.changes.isNotEmpty()) column.addView(CadUi.pill(this, getString(R.string.takeoff_save), glyph = Glyph(R.drawable.ic_save, R.string.takeoff_save)) { askFormat(all) })
         column.addView(CadUi.pill(this, getString(R.string.cmp_swap), glyph = Glyph(R.drawable.ic_i_compare, R.string.tip_cmp_swap)) {
             swapped = !swapped
             compare()
@@ -523,6 +579,10 @@ class CompareActivity : AppCompatActivity(), DxfCanvasView.Listener, GlSceneView
         private const val STATE_OTHER = "other"
         private const val STATE_NAME = "other_name"
         private const val STATE_SWAPPED = "swapped"
+        private const val STATE_EXPORT = "export"
+
+        /** The files of this screen that wait for a place. */
+        private const val EXPORT_NAME = "changes"
 
         private const val WIDE_DP = 700
         private const val LIST_DP = 360

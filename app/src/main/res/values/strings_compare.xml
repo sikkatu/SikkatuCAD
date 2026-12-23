@@ -36,6 +36,12 @@
     <string name="cmp_frozen">Frozen</string>
     <string name="cmp_yes">yes</string>
     <string name="cmp_no">no</string>
+    <string name="cmp_t_edit">Edit</string>
+    <string name="cmp_t_kind">Kind</string>
+    <string name="cmp_t_added">Added</string>
+    <string name="cmp_t_removed">Removed</string>
+    <string name="cmp_t_changed">Changed</string>
+    <string name="cmp_t_what">What is different</string>
     <plurals name="cmp_edits">
         <item quantity="one">%1$d edit</item>
         <item quantity="other">%1$d edits</item>

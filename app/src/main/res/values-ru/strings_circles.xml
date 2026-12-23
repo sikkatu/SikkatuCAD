@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A circle that a drawing holds as straight pieces. -->
+<!-- A circle or an arc that a drawing holds as straight pieces. -->
 <resources>
     <string name="lc_diameter">Диаметр</string>
     <string name="lc_center">%1$s; %2$s</string>
     <string name="lc_deviation">Отклонение отрезков</string>
     <string name="lc_make">Сделать окружностью</string>
     <string name="tip_lc_make">Одна окружность вместо этих отрезков, на том же слое и того же цвета</string>
-    <string name="lc_make_all">Все такие круги (%1$d)</string>
-    <string name="tip_lc_make_all">Все круги чертежа из отрезков станут окружностями; вернуть можно одной отменой</string>
+    <string name="lc_make_arc">Сделать дугой</string>
+    <string name="tip_lc_make_arc">Одна дуга вместо этих отрезков, на том же слое и того же цвета</string>
+    <string name="lc_angle">Угол</string>
+    <string name="lc_make_all">Все такие круги и дуги (%1$d)</string>
+    <string name="tip_lc_make_all">Все круги и дуги чертежа из отрезков станут настоящими, внутри блоков тоже; вернуть можно одной отменой</string>
+    <string name="lc_make_block">Сделать круги и дуги (%1$d)</string>
+    <string name="tip_lc_make_block">Круги и дуги этого блока из отрезков станут настоящими, во всех местах, где стоит блок</string>
     <string name="lc_one">Только этот отрезок</string>
     <string name="tip_lc_one">Выбрать один отрезок под пальцем</string>
     <plurals name="lc_type">
@@ -15,5 +20,11 @@
         <item quantity="few">Круг из %1$d отрезков</item>
         <item quantity="many">Круг из %1$d отрезков</item>
         <item quantity="other">Круг из %1$d отрезка</item>
+    </plurals>
+    <plurals name="lc_type_arc">
+        <item quantity="one">Дуга из %1$d отрезка</item>
+        <item quantity="few">Дуга из %1$d отрезков</item>
+        <item quantity="many">Дуга из %1$d отрезков</item>
+        <item quantity="other">Дуга из %1$d отрезка</item>
     </plurals>
 </resources>

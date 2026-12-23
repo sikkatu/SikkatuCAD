@@ -139,6 +139,8 @@ object ButtonGlyphs {
         R.string.ifc_penetrations to g(R.drawable.ic_i_opening, R.string.tip_ifc_penetrations),
         R.string.ifc_penetration_table to g(R.drawable.ic_doc, R.string.tip_ifc_penetration_table),
         R.string.lc_make to g(R.drawable.ic_t_circle, R.string.tip_lc_make),
+        R.string.lc_make_arc to g(R.drawable.ic_t_arc, R.string.tip_lc_make_arc),
+        R.string.lc_make_block to g(R.drawable.ic_t_circle, R.string.tip_lc_make_block),
         R.string.lc_make_all to g(R.drawable.ic_t_circle, R.string.tip_lc_make_all),
         R.string.lc_one to g(R.drawable.ic_t_line, R.string.tip_lc_one),
         R.string.cmp_title to g(R.drawable.ic_i_compare, R.string.tip_cmp),
