@@ -17,6 +17,7 @@ use ifc::geometry::Transform;
 use ifc::{DeclaredType, Entity, Guid, Inverse, SimpleType};
 use serde_json::{json, Map, Value as J};
 
+use super::ifc_built::Change;
 use super::*;
 use crate::refusal::Refusal;
 
@@ -93,17 +94,6 @@ pub(crate) fn edit_failed(index: usize, cause: &ApiErr) -> ApiErr {
 
 // ------------------------------------------------------------------------------------------------ running
 
-/// What a dry run (C18.2) puts back: the model as it was, with its revision (so the undo history still describes it),
-/// and the caches built for it.
-pub(crate) struct Kept {
-    model: Model,
-    props: OnceLock<ResolvedProperties>,
-    quants: OnceLock<ResolvedQuantities>,
-    meshes: OnceLock<(MeshRun, u128)>,
-    render: OnceLock<RenderScene>,
-    render_net: OnceLock<(RenderScene, usize, usize, u128)>,
-}
-
 /// Elements (`IfcElement` but not openings and other feature elements) and storeys of a model: what an edit must not
 /// take down to none (C18.3).
 fn elements_and_storeys(m: &Model, schema: &Schema) -> (usize, usize) {
@@ -117,30 +107,6 @@ fn elements_and_storeys(m: &Model, schema: &Schema) -> (usize, usize) {
 }
 
 impl IfcDoc {
-    /// Before a dry run: a copy of the model and the caches of the model as it is.
-    pub(crate) fn keep(&mut self) -> Kept {
-        Kept {
-            model: self.model.clone(),
-            props: std::mem::take(&mut self.props),
-            quants: std::mem::take(&mut self.quants),
-            meshes: std::mem::take(&mut self.meshes),
-            render: std::mem::take(&mut self.render),
-            render_net: std::mem::take(&mut self.render_net),
-        }
-    }
-
-    /// After a dry run: the model and its caches as they were before it.
-    pub(crate) fn put_back(&mut self, k: Kept) {
-        self.model = k.model;
-        self.guid_index = GlobalIdIndex::build(&self.model, self.schema);
-        self.tree = SpatialTree::build(&self.model);
-        self.props = k.props;
-        self.quants = k.quants;
-        self.meshes = k.meshes;
-        self.render = k.render;
-        self.render_net = k.render_net;
-    }
-
     /// `mep_check` of the model as it is (for `check` of an edit).
     pub(crate) fn mep_check_now(&self) -> Option<J> {
         super::ifc_mep::op_mep_check(&self.model, self.schema, super::ifc_mep::GAP_TOL).ok()
@@ -151,19 +117,12 @@ impl IfcDoc {
         super::ifc_check::op_model_check(&self.model, self.schema, &json!({})).ok()
     }
 
-    /// Rebuild what depends on the model after it changed (GlobalId index, spatial tree, every cache).
-    pub(crate) fn refresh(&mut self) {
-        self.guid_index = GlobalIdIndex::build(&self.model, self.schema);
-        self.tree = SpatialTree::build(&self.model);
-        self.props = OnceLock::new();
-        self.quants = OnceLock::new();
-        self.meshes = OnceLock::new();
-        self.render = OnceLock::new();
-        self.render_net = OnceLock::new();
-    }
-
     /// Validate and keep the findings (spec 9.5). `Err` when the schema has no validator.
     pub(crate) fn findings(&self) -> Result<Findings, ApiErr> {
+        crate::edit::guarded(|| self.findings_now())
+    }
+
+    fn findings_now(&self) -> Result<Findings, ApiErr> {
         let report = ifc::validate::validate_declared(&self.model)
             .map_err(|e| err("not_supported_for_format", format!("validate: {e}")))?;
         let mut f = Findings {
@@ -245,7 +204,7 @@ impl IfcDoc {
         let mut failure: Option<(usize, ApiErr)> = None;
         let ((), inverse) = Inverse::record(&mut self.model, |m| {
             for (i, e) in edits.iter().enumerate() {
-                let (res, inv) = Inverse::record(m, |m| apply_one(m, schema, e));
+                let (res, inv) = Inverse::record(m, |m| crate::edit::guarded(|| apply_one(m, schema, e)));
                 match res {
                     Ok(t) => {
                         let mut line = json!({"ok": true, "action": e["action"], "target": e["target"]});
@@ -278,6 +237,7 @@ impl IfcDoc {
             }
         });
         let pushed = !inverse.is_empty();
+        let written = inverse.summary(&self.model); // of taking it back: `created` are those that the edit removed
         // One spare place, so that a step that has to be taken back never pushes the oldest real step out.
         history.set_limit(crate::edit::MAX_UNDO + 1);
         history.push(inverse);
@@ -286,7 +246,7 @@ impl IfcDoc {
                 let _ = history.rollback(&mut this.model);
             }
             history.set_limit(crate::edit::MAX_UNDO);
-            this.refresh();
+            // the model is as it was, and so is everything built from it
         };
         if let Some((i, cause)) = failure {
             drop_step(self, history);
@@ -313,7 +273,6 @@ impl IfcDoc {
                     "elements_after": counts_after.0, "storeys_after": counts_after.1}))
                 .into());
         }
-        self.refresh();
         if !pushed {
             history.set_limit(crate::edit::MAX_UNDO);
             return Ok(IfcDone {
@@ -361,6 +320,14 @@ impl IfcDoc {
                 *baseline = None;
             }
         }
+        let mut change = Change::default();
+        if !(written.created.is_empty() && written.modified.is_empty()) && history.undo(&mut self.model).is_ok() {
+            // the model as it was before the edit, for a moment
+            change.see_before(&self.model, schema, &written);
+            history.redo(&mut self.model).map_err(|e| err("internal", format!("the edit could not be brought back: {e}")))?;
+        }
+        change.see_after(&self.model, schema, &written);
+        self.changed(change);
         history.set_limit(crate::edit::MAX_UNDO);
         Ok(IfcDone {
             applied,
@@ -376,18 +343,13 @@ impl IfcDoc {
 impl IfcDoc {
     /// Undo or redo the newest step of `history`; `Err` (nothing applied) when the model was changed outside it.
     pub(crate) fn step_history(&mut self, history: &mut ifc::History, undo: bool) -> Result<(), ApiErr> {
-        let done = if undo {
-            history.undo(&mut self.model)
-        } else {
-            history.redo(&mut self.model)
-        };
-        done.map_err(|e| {
-            err(
-                "internal",
-                format!("the history does not describe the model any more: {e}"),
-            )
-        })?;
-        self.refresh();
+        let lost = |e| err("internal", format!("the history does not describe the model any more: {e}"));
+        let written = if undo { history.peek_undo(&self.model) } else { history.peek_redo(&self.model) }.map_err(lost)?;
+        let mut change = Change::default();
+        change.see_before(&self.model, self.schema, &written);
+        if undo { history.undo(&mut self.model) } else { history.redo(&mut self.model) }.map_err(lost)?;
+        change.see_after(&self.model, self.schema, &written);
+        self.changed(change);
         Ok(())
     }
 }
@@ -523,6 +485,8 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     let action = e["action"].as_str().unwrap_or("");
     let walls_before = matches!(action, "delete" | "retype").then(|| super::ifc_walls::before(m, schema));
     let mut t = apply_action(m, schema, e)?;
+    #[cfg(test)]
+    crate::edit::broken::here();
     // C14: the joins of walls, then the rooms they bound, in the same step
     super::ifc_walls::follow(m, schema, walls_before.as_ref(), &mut t)?;
     if action != "add_spaces" {
@@ -1821,6 +1785,12 @@ pub(super) fn cascade_remove(
 // ------------------------------------------------------------------------------------------------ save
 
 impl IfcDoc {
+    /// The model as a file, as it is: nothing is read back.
+    pub(crate) fn write_to(&self, path: &str) -> Result<(), String> {
+        let bytes = ifc::StepCodec.write_bytes(&self.model).map_err(|e| format!("ifc write: {e}"))?;
+        std::fs::write(path, &bytes).map_err(|e| format!("write {path}: {e}"))
+    }
+
     /// Write the model (spec 9.4): to `tmp`, read it back, compare the entity count per class and the set
     /// of GlobalIds with the model in memory, and only then rename `tmp` to `target`. A difference is a
     /// `save_mismatch` error and the written file stays as `tmp` (`.partial`).

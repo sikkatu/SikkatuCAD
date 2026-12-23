@@ -228,12 +228,13 @@ class ViewerScreenTest : ScreenTest() {
     }
 
     /** The screen of a new process, after Android took the old one away under "Save as"; the answer comes before it is shown. */
-    private fun afterTheProcessWasGone(c: ActivityController<Viewer3dActivity>, target: File?): Viewer3dActivity {
+    private fun afterTheProcessWasGone(c: ActivityController<Viewer3dActivity>, target: File?, copies: Boolean = true): Viewer3dActivity {
         save(c.get())
         val request = askedWhere(c.get())
         val state = Bundle()
         c.pause().stop().saveInstanceState(state).destroy()
         ViewerMemory.closedByUser() // what is kept in memory goes with the process, the file on the disk stays
+        if (!copies) noCopies()
         val next = Robolectric.buildActivity(Viewer3dActivity::class.java, c.get().intent).create(state).start().restoreInstanceState(state)
         choose(next.get(), request, target)
         next.postCreate(state).resume().visible()
@@ -249,14 +250,17 @@ class ViewerScreenTest : ScreenTest() {
         val screen = afterTheProcessWasGone(c, target)
         until("the file is written") { screen.banner == screen.getString(R.string.s0039) }
         assertEquals("storeys in the file", storeys + 1, storeysIn(target))
+        ready(screen)
+        assertEquals("the model is as the person left it", storeys + 1, storeysOf(screen.model))
+        assertFalse("and its edits are in that file", screen.hasUnsavedEdits())
     }
 
     @Test
     fun editsThatWentWithTheAppAreNotPassedOverInSilence() {
         val c = viewerWith(house)
         c.get().addStorey()
-        val screen = afterTheProcessWasGone(c, null)
-        assertEquals(screen.getString(R.string.viewer_edits_lost), screen.banner)
+        val screen = afterTheProcessWasGone(c, null, copies = false)
+        until("the person is told; the viewer says \"${screen.banner}\"") { screen.banner == screen.getString(R.string.viewer_edits_lost) }
     }
 
     @Test

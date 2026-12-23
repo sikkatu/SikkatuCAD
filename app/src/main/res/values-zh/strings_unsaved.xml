@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_title">未保存的修改</string>
+    <string name="copy_text">应用在“%1$s”的修改保存之前就关闭了（%2$s）。要恢复这些修改吗？</string>
+    <string name="copy_take">恢复修改</string>
+    <string name="copy_leave">放弃修改</string>
+    <string name="copy_taken">未保存的修改已恢复。请保存文件以保留它们。</string>
+    <string name="files_reading">正在读取文件夹…</string>
+    <string name="files_unreadable">无法读取该文件夹。请重新打开它。</string>
+    <string name="files_stop">停止搜索</string>
+    <string name="tip_search_stop">结束搜索，并列出目前已找到的文件</string>
+</resources>

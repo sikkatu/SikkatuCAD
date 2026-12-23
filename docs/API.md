@@ -54,9 +54,12 @@ names are never read as lengths.
   down, see *Exchange folders*). The first request that names a file
   opens it; the next ones reuse it. At most **4** files stay open; the least recently used one that was opened
   this way is closed to make room. A file that changed on disk is opened again; a session of the earlier version that
-  holds unsaved edits stays open under its number beside the new one. The file is opened and the operation
-  runs under one hold of the table of sessions (stage C23), so requests in parallel threads never lose the session that
-  another request opened for them, however many files they name.
+  holds unsaved edits stays open under its number beside the new one. A session that a request works with is never
+  closed to make room (stage C23), so requests in parallel threads do not lose the session that was opened for them,
+  however many files they name.
+* Requests in parallel threads do not wait for each other. One that reads (a picture, a check, a save) works on the
+  document as it was when the request came: edits made meanwhile are not in its answer. The edits of one session are made
+  one after the other.
 * `"session": N`: a session made by `{"op":"open","file":"NAME"}`. Sessions made by `open` are never closed
   behind your back; close them with `{"op":"close","session":N}` (or `{"op":"close_all"}`).
 * What the person has open **on the screen of the app** is a session too, with `screen: true` in `sessions`. A request
@@ -362,9 +365,10 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
   and forth between the numbers of their states. So a number stands for one state only: after 1, 2 and an `undo` (1)
   the next edit is 3. To see whether something changed, look whether `rev` is another one, not whether it is larger. A
   batch is one step. A new edit throws away what could be redone.
-* The history keeps **20 steps** and about **200 MB** (drawings are kept as copies of the document, estimated at
-  four times the file size per step; an IFC step is small and exact). A session that was edited is never closed
-  to make room for another one: close it yourself.
+* The history keeps **20 steps** and about **200 MB**. A step keeps what the edit replaced, not a copy of the document:
+  the objects that a drawing had before the step and the list of all its objects (about 60 bytes for each, so some 10 MB
+  a step for a drawing of 170 000 objects), the lines of the file for an IFC model. A session that was edited is never
+  closed to make room for another one: close it yourself.
 * `atomic: true` (the default of `edit_batch`): the first refused edit undoes the whole batch and the answer is
   `edit_failed` with `error.index`. With `atomic: false` the edits that worked stay and `results` says which did not.
   A single `edit` is all or nothing as well.
@@ -481,7 +485,7 @@ and the saved file is the same as before it.
 A `LEADER` with a `text` gets the note as an `MTEXT` next to its far end, its middle at the height of the end, on the
 side the leader comes from; the file format does not tie the two
 together, so moving the leader later does not move the note. Angles of the API are degrees (the library keeps radians). A bad number, a missing parameter or a layer name with
-`/` is `bad_args` and nothing changes. A drawing step costs a copy of the document (see the history limits above).
+`/` is `bad_args` and nothing changes.
 
 A `DIMENSION` made by this API or the app gets a dimension style named `SKT_` and the text height (for example `SKT_2_5e0`), whose text height and arrow size are about a thirtieth of the length being measured, so the figure is readable at any scale; one that names a style the drawing already has keeps that style. The scene of a dimension without a block of its own is drawn from `dim_build`: two extension lines, the dimension line with two arrow heads and the number (`dimdec`, `dimzin` and `dimtxt` of the style; the text of the dimension overrides it). Angular, ordinate and arc dimensions are drawn as before.
 

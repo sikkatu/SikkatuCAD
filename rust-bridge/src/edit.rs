@@ -5,10 +5,12 @@
 //! and the rules of `save`.
 //!
 //! One engine for both kinds of file. An IFC model is edited through `ifc_doc::ifc_edit` and its undo history
-//! holds the library's `Inverse` records (small, exact). A drawing keeps a copy of the document taken before
-//! each edit. Both live in the session, in memory only; a session that has been edited is never dropped from
+//! holds the library's `Inverse` records (small, exact). A drawing keeps the document as it was before each edit, which
+//! shares every untouched object with the one after it. Both live in the session, in memory only; a session that has been edited is never dropped from
 //! the API cache behind the caller's back.
 use std::collections::BTreeMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use acadrust::document::CadDocument;
@@ -20,11 +22,11 @@ use serde_json::{json, Value};
 
 use crate::ifc_doc::ifc_edit::{edit_failed, Findings, Touched};
 use crate::ifc_doc::ApiErr;
-use crate::{Doc, Session};
+use crate::sessions::{self, Doc, Session, Slot};
 
 /// Undo steps kept (spec 9.3).
 pub const MAX_UNDO: usize = 20;
-/// Memory the drawing snapshots may take together (spec 9.3), estimated from the file size.
+/// Memory the drawing snapshots may take together (spec 9.3), see [`crate::drawing::own_bytes`].
 pub const MAX_BYTES: u64 = 200 * 1024 * 1024;
 /// Edits in one `edit_batch`.
 pub const MAX_BATCH: usize = 1000;
@@ -50,8 +52,9 @@ fn bad(msg: impl Into<String>) -> ApiErr {
 pub enum Snap {
     /// IFC: the step itself is in `EditState::ifc` (the library's `History`, which re-bases the steps).
     Ifc,
-    /// A drawing: the whole document as it was.
-    Cad(Box<CadDocument>),
+    /// A drawing: the whole document as it was, and about how many bytes it takes besides what it shares with the
+    /// document as it is now.
+    Cad(Arc<CadDocument>, u64),
 }
 
 struct Entry {
@@ -84,6 +87,11 @@ pub struct JRec {
 impl JRec {
     fn json(&self) -> Value {
         json!({"rev": self.rev, "action": self.action, "target": self.target, "params": self.params, "at": self.at})
+    }
+
+    fn from_json(v: &Value) -> JRec {
+        let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+        JRec { rev: v["rev"].as_u64().unwrap_or(0), action: text("action"), target: text("target"), params: v["params"].clone(), at: text("at") }
     }
 }
 
@@ -205,6 +213,82 @@ impl EditState {
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
+
+    /// What a copy of the document has to say besides itself (`backup.rs`): the number of the state, the chain of edits.
+    pub(crate) fn for_backup(&self) -> Value {
+        json!({
+            "rev": self.rev,
+            "journal": self.journal.iter().map(JRec::json).collect::<Vec<_>>(),
+            "journal_dropped": self.journal_dropped,
+            "prior": self.prior.as_ref().map(|p| json!({
+                "source": p.source, "previous": p.previous, "journal": p.journal, "dropped": p.dropped, "sessions": p.sessions,
+            })),
+        })
+    }
+
+    /// The other way round. No file holds this state, and there is nothing to undo.
+    pub(crate) fn from_backup(v: &Value) -> EditState {
+        let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+        let number = |v: &Value| v.as_u64().unwrap_or(0);
+        let rev = number(&v["rev"]);
+        let p = &v["prior"];
+        EditState {
+            rev,
+            last_rev: rev,
+            saved_rev: None,
+            journal: list(&v["journal"]).iter().map(JRec::from_json).collect(),
+            journal_dropped: number(&v["journal_dropped"]) as usize,
+            prior: p.is_object().then(|| Prior {
+                source: p["source"].clone(),
+                previous: p["previous"].clone(),
+                journal: list(&p["journal"]),
+                dropped: number(&p["dropped"]),
+                sessions: number(&p["sessions"]),
+            }),
+            ..EditState::default()
+        }
+    }
+
+    /// For a session of its own that something is tried on: the same number and the same chain of edits, no history.
+    pub(crate) fn apart(&self) -> EditState {
+        EditState {
+            rev: self.rev,
+            last_rev: self.last_rev,
+            saved_rev: self.saved_rev,
+            baseline: self.baseline.clone(),
+            sikkatu_folder: self.sikkatu_folder,
+            sikkatu_noted: self.sikkatu_noted,
+            ..EditState::default()
+        }
+    }
+}
+
+/// Runs an edit so that a panic inside it is an error like any other, and not a document that is left half changed: the
+/// caller puts back what there was before, as after a refusal.
+pub(crate) fn guarded<R>(f: impl FnOnce() -> Result<R, ApiErr>) -> Result<R, ApiErr> {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|panic| {
+        let what = panic.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| panic.downcast_ref::<String>().cloned());
+        Err(err("internal", format!("the program failed inside this edit and took it back: {}", what.unwrap_or_default())))
+    })
+}
+
+/// A test has an edit fail like this in the middle: a panic that is known beforehand is a mistake to be mended.
+#[cfg(test)]
+pub(crate) mod broken {
+    use std::cell::Cell;
+    thread_local!(static ON: Cell<bool> = const { Cell::new(false) });
+
+    pub(crate) fn during<R>(f: impl FnOnce() -> R) -> R {
+        ON.set(true);
+        let out = f();
+        ON.set(false);
+        out
+    }
+
+    /// Called where an edit has written and is not done yet.
+    pub(crate) fn here() {
+        assert!(!ON.get(), "broken on purpose");
+    }
 }
 
 /// `2026-12-07T12:34:56Z` for a time in milliseconds since 1970 (civil date from the day count, no time zones).
@@ -235,21 +319,28 @@ fn now_ms() -> u128 {
         .unwrap_or(0)
 }
 
-/// `edit`, `edit_batch`, `undo`, `redo`, `history`.
-pub(crate) fn run(s: &mut Session, op: &str, v: &Value) -> Result<Value, ApiErr> {
-    // whatever happens next, what `pick_at` and `snap_at` kept of the drawing is no longer to be trusted
-    s.pick = None;
+/// `edit`, `edit_batch`, `undo`, `redo`.
+pub(crate) fn run(slot: &Slot, op: &str, v: &Value) -> Result<Value, ApiErr> {
+    // a dry run takes the document as it is and changes nothing: nobody has to wait for it
+    if matches!(op, "edit" | "edit_batch") && v.get("dry_run").and_then(|x| x.as_bool()) == Some(true) {
+        let mut apart = slot.look(Session::apart);
+        return run_in(&mut apart, op, v);
+    }
+    slot.change(|s| run_in(s, op, v))
+}
+
+/// The same in a session that the caller holds.
+pub(crate) fn run_in(s: &mut Session, op: &str, v: &Value) -> Result<Value, ApiErr> {
     match op {
         "edit" => edit(s, v, false),
         "edit_batch" => edit(s, v, true),
         "undo" => step(s, true),
         "redo" => step(s, false),
-        "history" => Ok(history(s)),
         _ => Err(bad(format!("unknown op: {op}"))),
     }
 }
 
-fn history(s: &Session) -> Value {
+pub(crate) fn history(s: &Session) -> Value {
     let list = |v: &Vec<Entry>| -> Vec<Value> {
         v.iter()
             .map(|e| json!({"rev": e.rev_after, "action": e.action, "target": e.target, "params": e.params, "at": e.at, "ts": e.ts}))
@@ -347,11 +438,12 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
     } else {
         (format!("batch of {}", edits.len()), String::new())
     };
-    let est = (s.stamp.0.max(1 << 20)).saturating_mul(4);
+    let file = s.stamp.0;
     let (snap, touched, validate_json, warning_level, results, applied) = match &mut s.doc {
         Doc::Ifc(doc) => {
-            let done =
-                doc.edit_batch(&edits, batch, atomic, validate, allow_empty, &mut s.edit.baseline, &mut s.edit.ifc)?;
+            let done = Arc::make_mut(doc).edit_batch(
+                &edits, batch, atomic, validate, allow_empty, &mut s.edit.baseline, &mut s.edit.ifc,
+            )?;
             // edits that changed nothing are not a step: no revision, nothing to undo
             let applied = if done.pushed { done.applied } else { 0 };
             (
@@ -364,9 +456,18 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
             )
         }
         Doc::Cad(doc) => {
-            let before = Box::new(doc.clone());
-            let (touched, results, applied) = cad_batch(doc, &before, &edits, batch, atomic)?;
-            (Snap::Cad(before), touched, None, None, results, applied)
+            let was = doc.clone();
+            match guarded(|| cad_batch(doc.change(), &edits, batch, atomic)) {
+                Ok((touched, results, applied)) if applied > 0 => {
+                    let bytes = crate::drawing::own_bytes(was.doc(), doc.doc(), file);
+                    (Snap::Cad(was.version(), bytes), touched, None, None, results, applied)
+                }
+                other => {
+                    *doc = was; // as it was, with the scene that was built of it
+                    let (touched, results, applied) = other?;
+                    (Snap::Cad(doc.version(), 0), touched, None, None, results, applied)
+                }
+            }
         }
     };
     if applied == 0 {
@@ -382,7 +483,6 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
         s.edit.saved_rev = None; // the saved state belonged to the branch that this edit discards
     }
     s.edit.redo.clear();
-    s.auto = false; // an edited session is kept until it is closed: the edits exist only here
     // the journal: every edit that applied, all with the revision of this step
     let at = now_iso();
     let mut recs: Vec<JRec> = Vec::new();
@@ -429,7 +529,7 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
         deleted: touched.deleted.clone(),
         snap,
     });
-    trim(s, est);
+    trim(s);
     let mut out = json!({
         "changed": touched.changed,
         "created": touched.created,
@@ -477,11 +577,10 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
     Ok(out)
 }
 
-/// The edits of a drawing, one after the other on `doc`. A failing edit of an atomic batch (or a single edit) puts the
-/// document back as `before` and refuses; in a non-atomic batch it is reported and the rest goes on.
+/// The edits of a drawing, one after the other on `doc`. A failing edit of an atomic batch (or a single edit) refuses
+/// all of them (the caller puts the document back); in a non-atomic batch it is reported and the rest goes on.
 fn cad_batch(
     doc: &mut CadDocument,
-    before: &CadDocument,
     edits: &[Value],
     batch: bool,
     atomic: bool,
@@ -508,7 +607,6 @@ fn cad_batch(
             }
             Err(cause) => {
                 if atomic || !batch {
-                    *doc = before.clone();
                     return Err(if batch { edit_failed(i, &cause) } else { cause });
                 }
                 results.push(json!({
@@ -582,10 +680,10 @@ fn mep_after(s: &Session, before: Option<&Value>) -> Value {
     }
 }
 
-/// C18.2: the edit is made and checked as usual, its reply built, then everything goes back: the model (with the
-/// revision its undo history describes), the history, the journal, `rev` and the passport stay as they were.
+/// C18.2: the edit is made and checked as usual and its reply built, on a session apart ([`Session::apart`]): this one
+/// keeps its document, its history, its journal, `rev` and the passport.
 fn dry_run(
-    s: &mut Session,
+    s: &Session,
     edits: &[Value],
     batch: bool,
     atomic: bool,
@@ -594,32 +692,23 @@ fn dry_run(
     check_mep: bool,
     check_model: bool,
 ) -> Result<Value, ApiErr> {
+    let s = &mut s.apart();
     let mep_before = if check_mep { mep_now(s) } else { None };
     let model_before = if check_model { model_now(s) } else { None };
     let mut model_after: Option<Option<Value>> = None;
     let (touched, results, applied, validate_json, warning_level, checks) = match &mut s.doc {
         Doc::Ifc(doc) => {
-            let kept = doc.keep();
-            let mut history = s.edit.ifc.clone();
-            let mut baseline = s.edit.baseline.clone();
-            let done = doc.edit_batch(edits, batch, atomic, validate, allow_empty, &mut baseline, &mut history);
-            let checks = match (&done, check_mep) {
-                (Ok(_), true) => Some(doc.mep_check_now()),
-                _ => None,
-            };
-            if done.is_ok() && check_model {
+            let doc = Arc::make_mut(doc);
+            let done = doc.edit_batch(edits, batch, atomic, validate, allow_empty, &mut s.edit.baseline, &mut s.edit.ifc)?;
+            let checks = check_mep.then(|| doc.mep_check_now());
+            if check_model {
                 model_after = Some(doc.model_check_now());
             }
-            doc.put_back(kept);
-            let done = done?;
             let applied = if done.pushed { done.applied } else { 0 };
             (done.touched, done.results, applied, done.validate, done.warning_level, checks)
         }
         Doc::Cad(doc) => {
-            let before = doc.clone();
-            let out = cad_batch(doc, &before, edits, batch, atomic);
-            *doc = before;
-            let (touched, results, applied) = out?;
+            let (touched, results, applied) = guarded(|| cad_batch(doc.change(), edits, batch, atomic))?;
             (touched, results, applied, None, None, None)
         }
     };
@@ -717,19 +806,21 @@ fn diff_mep(now: &Value, before: Option<&Value>) -> Value {
     })
 }
 
-/// Drop the oldest steps beyond the limits.
-fn trim(s: &mut Session, est_cad_bytes: u64) {
-    while s.edit.undo.len() > MAX_UNDO {
-        s.edit.undo.remove(0);
+/// Drop the oldest steps beyond the limits; the last one stays whatever it takes.
+fn trim(s: &mut Session) {
+    let bytes = |e: &Entry| match e.snap {
+        Snap::Cad(_, n) => n,
+        Snap::Ifc => 0,
+    };
+    let EditState { undo, redo, .. } = &mut s.edit;
+    let mut all: u64 = undo.iter().chain(redo.iter()).map(bytes).sum();
+    let mut drop = undo.len().saturating_sub(MAX_UNDO);
+    all -= undo[..drop].iter().map(bytes).sum::<u64>();
+    while all > MAX_BYTES && drop + 1 < undo.len() {
+        all -= bytes(&undo[drop]);
+        drop += 1;
     }
-    let cad = |e: &Entry| matches!(e.snap, Snap::Cad(_));
-    loop {
-        let n = s.edit.undo.iter().filter(|e| cad(e)).count() + s.edit.redo.iter().filter(|e| cad(e)).count();
-        if n as u64 * est_cad_bytes <= MAX_BYTES || s.edit.undo.len() <= 1 {
-            break;
-        }
-        s.edit.undo.remove(0);
-    }
+    undo.drain(..drop);
 }
 
 // ------------------------------------------------------------------------------------- undo, redo
@@ -757,7 +848,7 @@ fn step(s: &mut Session, undo: bool) -> Result<Value, ApiErr> {
     } = entry;
     let new_snap = match (&mut s.doc, snap) {
         (Doc::Ifc(doc), Snap::Ifc) => {
-            if let Err(e) = doc.step_history(&mut s.edit.ifc, undo) {
+            if let Err(e) = Arc::make_mut(doc).step_history(&mut s.edit.ifc, undo) {
                 // nothing was applied: the entry goes back where it came from
                 let back = Entry {
                     rev_before,
@@ -781,17 +872,13 @@ fn step(s: &mut Session, undo: bool) -> Result<Value, ApiErr> {
             }
             Snap::Ifc
         }
-        (Doc::Cad(doc), Snap::Cad(saved)) => {
-            let old = std::mem::replace(doc, *saved);
-            Snap::Cad(Box::new(old))
-        }
+        (Doc::Cad(doc), Snap::Cad(saved, bytes)) => Snap::Cad(doc.replace(saved), bytes),
         (_, _) => {
             // cannot happen: a session never changes its kind of document
             return Err(err("internal", "the history does not match the document"));
         }
     };
     s.edit.baseline = None;
-    s.auto = false;
     let (rev_now, back) = if undo { (rev_before, true) } else { (rev_after, false) };
     s.edit.rev = rev_now;
     let report = if undo {
@@ -967,6 +1054,8 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
             "set_units" => t.info = set_units(doc, &p)?,
             _ => t.info = crate::draw_ops::delete_layer(doc, &p)?,
         }
+        #[cfg(test)]
+        broken::here();
         return Ok(t);
     }
     let target_text = e
@@ -1150,6 +1239,8 @@ pub(crate) fn cad_edit(doc: &mut CadDocument, e: &Value) -> Result<Touched, ApiE
         "set_lineweight" => crate::draw_ops::set_lineweight(doc, handle, &p)?,
         _ => unreachable!("checked against CAD_ACTIONS"),
     }
+    #[cfg(test)]
+    broken::here();
     Ok(t)
 }
 
@@ -1229,8 +1320,9 @@ fn same_file(a: &str, b: &str) -> bool {
 
 /// The document written to `target` in the format that `op` names (`save`: its own, `source_format`), through
 /// `<target>.partial`.
-fn write_doc(doc: &mut Doc, op: &str, source_format: &str, target: &str, allow_loss: bool) -> Result<Value, ApiErr> {
+fn write_doc(doc: &Doc, op: &str, source_format: &str, target: &str, allow_loss: bool) -> Result<Value, ApiErr> {
     let tmp = format!("{target}.partial");
+    let _one = sessions::lock(&sessions::WRITING);
     match doc {
         Doc::Ifc(doc) => {
             if op != "save" {
@@ -1241,68 +1333,57 @@ fn write_doc(doc: &mut Doc, op: &str, source_format: &str, target: &str, allow_l
             }
             doc.save_checked(target, &tmp)
         }
-        Doc::Cad(doc) => {
+        Doc::Cad(drawing) => {
             let as_dwg = match op {
                 "save_as_dwg" => true,
                 "save_as_dxf" => false,
                 _ => source_format == "dwg",
             };
-            save_cad(doc, target, &tmp, as_dwg, allow_loss)
+            // what the writer needs changed (a base point of a block at zero, a handle for every record) is for the file
+            save_cad(&mut drawing.doc().clone(), target, &tmp, as_dwg, allow_loss)
         }
     }
 }
 
 /// A translated copy (`texts` of a save, `[{id, text}]` with the ids of `extract_texts`): the words go into the file and
-/// not into the document of the session, which keeps its own, with its history, its `rev` and what is unsaved. A
-/// drawing is written from a clone; a model takes the texts, is written and is put back, as after a dry run.
-fn save_translated(s: &mut Session, op: &str, texts: &[Value], target: &str, allow_loss: bool) -> Result<Value, ApiErr> {
-    let (reply, put) = match &mut s.doc {
-        Doc::Cad(doc) => {
-            let mut copy = doc.clone();
+/// not into the document of the session, which keeps its own, with its history, its `rev` and what is unsaved. `s` is
+/// a session apart: the words go in there.
+fn save_translated(mut s: Session, op: &str, texts: &[Value], target: &str, allow_loss: bool) -> Result<Value, ApiErr> {
+    let put = match &mut s.doc {
+        Doc::Cad(drawing) => {
             let by_id = crate::texts_by_id(texts);
-            let (applied, same) = crate::put_texts(&mut copy, &by_id);
-            let put = json!({"applied": applied, "unchanged": same, "unknown": by_id.len() - applied - same, "failed": []});
-            (write_doc(&mut Doc::Cad(copy), op, s.source_format, target, allow_loss), put)
+            let (applied, same) = crate::put_texts(drawing.change(), &by_id);
+            json!({"applied": applied, "unchanged": same, "unknown": by_id.len() - applied - same, "failed": []})
         }
-        Doc::Ifc(doc) => {
-            let kept = doc.keep();
-            let (own, auto) = (std::mem::take(&mut s.edit), s.auto);
-            let put = crate::ifc_doc::ifc_text::apply_texts(s, &json!({"texts": texts}));
-            let reply = match &put {
-                Ok(_) => write_doc(&mut s.doc, op, s.source_format, target, allow_loss),
-                Err(e) => Err(e.clone()),
-            };
-            (s.edit, s.auto) = (own, auto);
-            if let Doc::Ifc(doc) = &mut s.doc {
-                doc.put_back(kept);
-            }
-            let mut put = put.unwrap_or(Value::Null);
+        Doc::Ifc(_) => {
+            let mut put = crate::ifc_doc::ifc_text::apply_texts_in(&mut s, &json!({"texts": texts}))?;
             if let Some(o) = put.as_object_mut() {
                 o.remove("steps"); // of the history, which is not touched
                 o.remove("rev");
             }
-            (reply, put)
+            put
         }
     };
-    let mut reply = reply?;
-    reply["overwrote_source"] = json!(false);
-    reply["copy"] = json!(true);
-    reply["unsaved"] = json!(s.edit.unsaved());
+    let mut reply = write_doc(&s.doc, op, s.source_format, target, allow_loss)?;
     reply["texts"] = put;
     Ok(reply)
 }
 
 /// `save`, `save_as_dxf`, `save_as_dwg` (spec 9.4): never over the source file unless `overwrite:true`, written
 /// to `<name>.partial` and renamed when it checks out. With `texts` the file is a translated copy ([`save_translated`]).
-pub(crate) fn save(s: &mut Session, op: &str, v: &Value, allow_path: bool, has_session: bool) -> Result<Value, ApiErr> {
+///
+/// What is written is the document as it is when the save begins. Edits go on meanwhile; they are not in the file, and
+/// the session says so (`unsaved`).
+pub(crate) fn save(slot: &Slot, op: &str, v: &Value, allow_path: bool, has_session: bool) -> Result<Value, ApiErr> {
     let overwrite = v.get("overwrite").and_then(|x| x.as_bool()).unwrap_or(false);
     let allow_loss = v.get("allow_loss").and_then(|x| x.as_bool()).unwrap_or(false);
+    let source_path = slot.facts().path;
     // "file" names the output only when the request names the session by `session`; otherwise it is the input.
     let explicit = v.get("path").is_some() || (has_session && v.get("file").is_some());
     let target = if explicit {
         crate::api_global::resolve_path(v, allow_path)?
     } else if overwrite {
-        s.path.clone()
+        source_path.clone()
     } else {
         return Err(bad(
             "save needs a target: \"path\" (or \"file\" together with \"session\"), or \"overwrite\": true to write over the source file",
@@ -1314,7 +1395,7 @@ pub(crate) fn save(s: &mut Session, op: &str, v: &Value, allow_path: bool, has_s
             let _ = std::fs::create_dir_all(parent);
         }
     }
-    let over_source = same_file(&target, &s.path);
+    let over_source = same_file(&target, &source_path);
     if over_source && !overwrite {
         return Err(bad(
             "that is the source file: pass \"overwrite\": true to replace it, or save to another name",
@@ -1326,24 +1407,33 @@ pub(crate) fn save(s: &mut Session, op: &str, v: &Value, allow_path: bool, has_s
         if over_source || passport {
             return Err(bad("\"texts\" make a translated copy: name another file than the source, and no passport"));
         }
-        return save_translated(s, op, texts, &target, allow_loss);
+        let mut reply = save_translated(slot.look(Session::apart), op, texts, &target, allow_loss)?;
+        reply["overwrote_source"] = json!(false);
+        reply["copy"] = json!(true);
+        reply["unsaved"] = json!(slot.facts().unsaved);
+        return Ok(reply);
     }
-    let mut reply = write_doc(&mut s.doc, op, s.source_format, &target, allow_loss)?;
-    if over_source {
-        s.stamp = crate::file_stamp(&target);
-    }
+    let (doc, rev, chain) = slot.look(|s| (s.doc.clone(), s.edit.rev, passport.then(|| Chain::of(s))));
+    let mut reply = write_doc(&doc, op, slot.source_format, &target, allow_loss)?;
     reply["overwrote_source"] = json!(over_source);
     // 1.3.5 (А4): a copy elsewhere leaves the source file without the edits, so the session stays unsaved; a save
     // over the source, or of a session that has no source file (new_dxf, new_ifc), saves it.
-    if !s.path.is_empty() && !over_source {
+    let copy = !source_path.is_empty() && !over_source;
+    if copy {
         reply["copy"] = json!(true);
-        reply["unsaved"] = json!(s.edit.unsaved());
-    } else {
-        s.edit.saved_rev = Some(s.edit.rev);
-        reply["unsaved"] = json!(false);
     }
-    if passport {
-        let (passport, file) = write_passport(s, &target, v)?;
+    let unsaved = slot.change(|s| {
+        if over_source {
+            s.stamp = crate::file_stamp(&target);
+        }
+        if !copy {
+            s.edit.saved_rev = Some(rev);
+        }
+        s.edit.unsaved()
+    });
+    reply["unsaved"] = json!(unsaved);
+    if let Some(chain) = chain {
+        let (passport, file) = write_passport(&chain, &target, v)?;
         reply["passport"] = passport;
         reply["passport_file"] = json!(file);
     }
@@ -1361,16 +1451,37 @@ fn base_name(path: &str) -> String {
     std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// What a passport says of a session, taken together with the document that is written.
+struct Chain {
+    path: String,
+    source: Option<(String, u64)>,
+    prior: Option<Prior>,
+    journal: Vec<JRec>,
+    dropped: usize,
+}
+
+impl Chain {
+    fn of(s: &Session) -> Chain {
+        Chain {
+            path: s.path.clone(),
+            source: s.source.clone(),
+            prior: s.edit.prior.clone(),
+            journal: s.edit.journal.clone(),
+            dropped: s.edit.journal_dropped,
+        }
+    }
+}
+
 /// The passport of an edit (С4.3): what the edit started from, what was saved, who did it, and the edits in force.
 /// It is written next to the saved file, to a temporary file first and then renamed.
 ///
 /// When the file this session opened had a passport of its own that describes it (`Prior`), the chain goes on: `source`
 /// stays what the first edit started from, `previous` is the file this session started from, `journal` is the earlier
 /// records and then this session's, every record with the `session` that made it, and `sessions` counts them.
-pub fn passport_of(s: &Session, saved: &str, app_version: &str) -> Result<Value, ApiErr> {
+fn passport_of(s: &Chain, saved: &str, app_version: &str) -> Result<Value, ApiErr> {
     let sha = crate::sha256::hex_of_file(saved).map_err(|e| err("io", format!("read back {saved}: {e}")))?;
     let bytes = std::fs::metadata(saved).map(|m| m.len()).unwrap_or(0);
-    let (source, previous, sessions, mut journal, mut dropped) = match &s.edit.prior {
+    let (source, previous, sessions, mut journal, mut dropped) = match &s.prior {
         Some(p) => (p.source.clone(), Some(p.previous.clone()), p.sessions + 1, p.journal.clone(), p.dropped),
         None => {
             let own = match &s.source {
@@ -1380,12 +1491,12 @@ pub fn passport_of(s: &Session, saved: &str, app_version: &str) -> Result<Value,
             (own, None, 1, Vec::new(), 0)
         }
     };
-    journal.extend(s.edit.journal.iter().map(|r| {
+    journal.extend(s.journal.iter().map(|r| {
         let mut j = r.json();
         j["session"] = json!(sessions);
         j
     }));
-    dropped += s.edit.journal_dropped as u64;
+    dropped += s.dropped as u64;
     if journal.len() > MAX_JOURNAL {
         let over = journal.len() - MAX_JOURNAL;
         journal.drain(..over);
@@ -1414,7 +1525,7 @@ pub fn passport_of(s: &Session, saved: &str, app_version: &str) -> Result<Value,
     Ok(out)
 }
 
-fn write_passport(s: &Session, saved: &str, v: &Value) -> Result<(Value, String), ApiErr> {
+fn write_passport(s: &Chain, saved: &str, v: &Value) -> Result<(Value, String), ApiErr> {
     let version = v.get("app_version").and_then(|x| x.as_str()).unwrap_or(env!("CARGO_PKG_VERSION"));
     let passport = passport_of(s, saved, version)?;
     let target = passport_path(saved);

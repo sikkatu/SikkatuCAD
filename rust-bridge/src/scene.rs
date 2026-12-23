@@ -152,10 +152,15 @@ pub struct Scene {
 
 impl Scene {
     pub fn to_json(&self) -> Value {
-        let prims: Vec<Value> = self.prims.iter().map(|p| p.to_json()).collect();
+        let mut out = self.about_json();
+        out["prims"] = Value::Array(self.prims.iter().map(|p| p.to_json()).collect());
+        out
+    }
+
+    /// Everything but the primitives.
+    pub(crate) fn about_json(&self) -> Value {
         let layers: Vec<Value> = self.layers.iter().map(|l| l.to_json()).collect();
         let mut out = json!({
-            "prims": prims,
             "layers": layers,
             "counts": self.counts,
             "unsupported": self.unsupported,

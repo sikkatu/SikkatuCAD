@@ -29,6 +29,7 @@ object ButtonGlyphs {
         R.string.s0103 to g(R.drawable.ic_history, R.string.tip_history_all),
         R.string.s0107 to g(R.drawable.ic_trash, R.string.tip_history_clear),
         R.string.s0148 to g(R.drawable.ic_search, R.string.tip_search),
+        R.string.files_stop to g(R.drawable.ic_close, R.string.tip_search_stop),
         R.string.s0142 to g(R.drawable.ic_back, R.string.tip_up),
         R.string.s0362 to g(R.drawable.ic_back, R.string.tip_back_files),
         R.string.s0381 to g(R.drawable.ic_back, R.string.tip_back_import),

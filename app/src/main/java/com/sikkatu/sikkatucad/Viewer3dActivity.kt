@@ -36,6 +36,8 @@ import com.sikkatu.sikkatucad.databinding.ActivityViewer3dBinding
 import java.io.File
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Executors
 
 /**
@@ -228,18 +230,51 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             known = parked.known
             ignoredSha = parked.ignoredSha
             texts = parked.texts
-        } else if (savedInstanceState?.getBoolean(STATE_DIRTY) == true) {
-            // the process was killed: the session is gone, the model is read from the file again
-            editsLost = true
-            // a file that waits for its place holds the edits: whether they are lost is known when the person has chosen
-            if (pendingExport?.holds == null) binding.root.post { showBanner(getString(R.string.viewer_edits_lost)) }
-        }
-        worker.execute {
-            val result = runCatching {
-                val sid = if (parked != null) adoptSession(parked) else openSession(uri, title)
-                Viewer3dLoader.load(sid, viewFilter).getOrThrow()
+            worker.execute {
+                val result = runCatching { Viewer3dLoader.load(adoptSession(parked), viewFilter).getOrThrow() }
+                runOnUiThread { if (!isDestroyed) onLoaded(result) }
             }
-            runOnUiThread { if (!isDestroyed) onLoaded(result) }
+            return
+        }
+        // The process was killed: the session is gone. Its edits are in the copy that [Backups] keeps, and nobody is asked
+        // whether they are wanted: the person has not left the model.
+        val away = savedInstanceState?.getBoolean(STATE_DIRTY) == true
+        openModel(uri, title, if (away || intent.getBooleanExtra(EXTRA_TAKE_COPY, false)) true else null, away)
+    }
+
+    /**
+     * Reads the model. [copy]: the edits that the app could not save the last time ([Backups]) are taken back or not; null:
+     * the person is asked, if there are any. [away]: the model had edits when Android took the app out of memory.
+     */
+    private fun openModel(uri: Uri, title: String, copy: Boolean?, away: Boolean): Unit = worker.execute {
+        Keeper.finish() // it may be the file that is being written
+        if (copy == false) Backups.drop(this, uri.toString())
+        val kept = if (copy == false) null else Backups.of(this, uri.toString())
+        if (kept != null && copy == null) {
+            runOnUiThread { if (!isDestroyed) CopyQuestion.ask(this, kept) { take -> openModel(uri, title, take, away) } }
+            return@execute
+        }
+        val restored = kept?.let { k ->
+            runCatching {
+                val sid = k.open().getOrThrow()
+                session = sid
+                Viewer3dLoader.load(sid, viewFilter).onFailure { CadBridge.close(sid) }.getOrThrow()
+            }.getOrNull()
+        }
+        if (kept != null && restored == null) Backups.drop(this, uri.toString()) // it is no good
+        if (restored != null) apiFile?.let { known = knownFile(it) }
+        val result = if (restored != null) Result.success(restored) else runCatching { Viewer3dLoader.load(openSession(uri, title), viewFilter).getOrThrow() }
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            onLoaded(result)
+            if (restored != null) {
+                written.cameBack(kept.was, PendingExport.Revision(session, restored.rev))
+                edited(!written.holds(PendingExport.Revision(session, restored.rev)))
+                if (dirty) showBanner(getString(R.string.copy_taken))
+            } else if ((away || kept != null) && !written.any) {
+                editsLost = true
+                tellEditsLost()
+            }
         }
     }
 
@@ -248,10 +283,19 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.glView.onResume()
     }
 
+    override fun onStart() {
+        super.onStart()
+        seen = true
+        if (ifcEditor != null) look()
+    }
+
     override fun onStop() {
         super.onStop()
+        seen = false
+        pollHandler.removeCallbacks(pollAgent)
         // a model of the app's own (made with "New 3D model") keeps its edits when the viewer goes to the background
         if (!isChangingConfigurations) saveOwn(quiet = true)
+        Keeper.hurry() // Android may take the app away from now on
     }
 
     override fun onPause() {
@@ -324,11 +368,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val uri = uriText
         val parked = sid > 0L && uri != null && ViewerMemory.leave(uri, memoryOwner, sid, keep = !leaving)
         if (!parked) {
-            // Closed on the worker, behind anything still running with the session.
-            worker.execute {
-                if (sid > 0L) CadBridge.close(sid)
-                tmp?.delete()
-            }
+            // Closed behind anything still running with the session, on the worker and in the writer of files.
+            worker.execute { closeBehind(sid, tmp) }
         }
         worker.shutdown()
         measureExec.shutdown()
@@ -343,7 +384,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         return p.session
     }
 
-    /** Worker thread: copies the file into the cache and opens a session on it. */
+    /**
+     * Worker thread: copies the file into the cache and opens a session on it. Every viewer has a folder of its own for it:
+     * two of them, one that is going and one that is coming, wrote over each other's file.
+     */
     private fun openSession(uri: android.net.Uri, title: String): Long {
         apiFile?.let { f -> // an exchange file: opened where it lies, so the passport names the real file
             known = knownFile(f)
@@ -352,7 +396,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             return sid
         }
         val ext = title.substringAfterLast('.', "").lowercase(Locale.ROOT).ifEmpty { "ifc" }
-        val tmp = File(cacheDir, "viewer3d_src.$ext")
+        val copies = File(cacheDir, "viewer")
+        // what an app that was taken out of memory left behind: nothing of this process is there yet
+        if (!swept.getAndSet(true)) copies.deleteRecursively()
+        val tmp = File(File(copies, UUID.randomUUID().toString()).apply { mkdirs() }, "viewer3d_src.$ext")
         tempFile = tmp
         contentResolver.openInputStream(uri)?.use { input ->
             tmp.outputStream().use { output -> input.copyTo(output) }
@@ -373,8 +420,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             return
         }
         loaded = l
+        // an adopted session may have gone on without a viewer: the first look finds that out
+        lastRev = adoptedRev ?: l.rev
+        newestRev = lastRev
+        adoptedRev = null
         if (l.kind == "ifc") attachEditor()
-        adoptedRev?.let { lastRev = it; adoptedRev = null }
         binding.glView.setModel(l.mesh)
         loadBands(l)
         binding.btnFitAll.visibility = if (l.mesh.hasOutliers) View.VISIBLE else View.GONE
@@ -806,30 +856,64 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** Changed here (or by an agent) and not yet written to a file the user chose. */
     private var dirty = false
 
+    /** Whether the model has edits that no file has. As long as it does, a copy of it is kept ([Backups]). */
+    private fun edited(yes: Boolean) {
+        dirty = yes
+        val uri = uriText ?: return
+        // a model that the app made is written into its own file after every edit
+        if (!yes) Backups.drop(this, uri) else if (session > 0L && ownModel() == null) Backups.keep(this, uri, binding.titleText.text.toString(), session)
+    }
+
+    /** The revision that is on the screen. */
     @Volatile private var lastRev = 0L
+
+    /** The newest revision that the viewer has heard of. The screen may be behind it: the model is still being read. */
+    @Volatile private var newestRev = 0L
+
+    private val tries = Tries()
+
+    /** The viewer is seen (another app may be beside it, or a question over it): only then it asks for the edits of agents. */
+    private var seen = false
     private val pollHandler = Handler(Looper.getMainLooper())
     private val pollAgent = object : Runnable {
         override fun run() {
             val ed = ifcEditor ?: return
-            worker.execute {
-                val st = ed.status().getOrNull()
-                if (st != null && ifcEditor === ed) checkSourceFile(ed, st)
-                if (st != null && ifcEditor === ed && st.rev != lastRev) {
-                    lastRev = st.rev
-                    runOnUiThread { dirty = true } // see [runEdit]
-                    val fresh = Viewer3dLoader.load(session, viewFilter).getOrNull()
-                    if (fresh != null) {
-                        runOnUiThread {
-                            if (!isDestroyed) {
-                                textsOutOfDate()
-                                applyEdited(fresh)
-                                showBanner(getString(R.string.ed_agent_changed))
-                            }
-                        }
-                    }
-                }
-            }
+            worker.execute { lookForEdits(ed) }
             pollHandler.postDelayed(this, 1000)
+        }
+    }
+
+    /** Looks now whether an agent has changed the model, and every second from now on as long as the viewer is seen. */
+    private fun look() {
+        pollHandler.removeCallbacks(pollAgent)
+        if (seen) pollHandler.post(pollAgent)
+    }
+
+    /**
+     * Worker thread: the model that is on the screen is not the one of the session any more, so it is read again. A reading
+     * that fails (there was no memory for it) leaves the screen behind, and the next looks try again.
+     */
+    private fun lookForEdits(ed: IfcEditor) {
+        val st = ed.status().getOrNull() ?: return
+        if (ifcEditor !== ed) return
+        checkSourceFile(ed, st)
+        if (st.rev == lastRev) return
+        val byAgent = st.rev != newestRev
+        if (byAgent) {
+            newestRev = st.rev
+            tries.anew()
+            runOnUiThread { if (ifcEditor === ed) edited(true) } // see [runEdit]
+        }
+        if (!tries.now()) return
+        val fresh = Viewer3dLoader.load(session, viewFilter).onSuccess { lastRev = it.rev }
+        tries.done(fresh.isSuccess)
+        runOnUiThread {
+            if (isDestroyed || ifcEditor !== ed) return@runOnUiThread
+            fresh.onSuccess {
+                textsOutOfDate()
+                applyEdited(it)
+                if (byAgent) showBanner(getString(R.string.ed_agent_changed)) else binding.bannerText.visibility = View.GONE
+            }.onFailure { showBanner(DrawingEditor.whyNotOpened(this, it, R.string.viewer_load_failed)) }
         }
     }
 
@@ -890,15 +974,17 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             runOnUiThread {
                 rereading = false
                 if (isDestroyed) {
-                    fresh.getOrNull()?.let { CadBridge.close(it.first) }
+                    fresh.getOrNull()?.let { (sid, _) -> Keeper.after { CadBridge.close(sid) } }
                     return@runOnUiThread
                 }
                 fresh.onSuccess { (sid, l) ->
                     pollHandler.removeCallbacks(pollAgent)
+                    edited(false) // of the old session: the copy of its edits goes too
                     session = sid
-                    if (old > 0L && old != sid) worker.execute { CadBridge.close(old) }
+                    if (old > 0L && old != sid) worker.execute { closeBehind(old, null) }
                     known = asRead
-                    dirty = false
+                    lastRev = l.rev
+                    newestRev = l.rev
                     textsOutOfDate()
                     applyEdited(l)
                     attachEditor()
@@ -914,17 +1000,37 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** A file that waits for the person to choose its place (see [PendingExport]). */
     private var pendingExport: PendingExport? = null
 
-    /** The process was taken out of memory with edits that no file had. */
+    private val written = Written()
+
+    /** A file of the person's holds the model in this state: saved, if nothing has been changed since. */
+    private fun heldByFile(state: PendingExport.Revision?) {
+        written.to(state ?: return)
+        if (written.holds(PendingExport.Revision(session, newestRev))) edited(false)
+    }
+
+    /** The file that the person has chosen a place for is being written. */
+    private var writing = false
+
+    /** The process was taken out of memory with edits that no file had, and no copy either. */
     private var editsLost = false
+
+    /** Says so, once; not before the person has chosen: a file that waits for its place may hold the edits. */
+    private fun tellEditsLost() {
+        if (!editsLost || pendingExport != null || writing) return
+        editsLost = false
+        showBanner(getString(R.string.viewer_edits_lost))
+    }
 
     private val saveModel = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val export = pendingExport
         pendingExport = null
         if (uri == null) {
             export?.discard()
-            showBanner(getString(if (editsLost && export?.holds != null) R.string.viewer_edits_lost else R.string.save_cancelled))
+            showBanner(getString(R.string.save_cancelled))
+            tellEditsLost()
             return@registerForActivityResult
         }
+        writing = true
         worker.execute {
             val done = runCatching {
                 if (export == null) {
@@ -935,12 +1041,16 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             }
             export?.discard()
             runOnUiThread {
+                writing = false
                 if (isDestroyed) return@runOnUiThread
                 done.onSuccess {
-                    // the model is saved when the file holds it as it is now (an agent may have gone on meanwhile)
-                    if (export?.holds == PendingExport.Revision(session, lastRev)) dirty = false
+                    export?.holds?.let {
+                        editsLost = false // if the edits of a process that is gone had no copy, they are in this file
+                        heldByFile(it)
+                    }
                     showBanner(getString(R.string.s0039))
                 }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
+                tellEditsLost()
             }
         }
     }
@@ -970,12 +1080,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (sid <= 0L) return
         val ed = IfcEditor(sid)
         ifcEditor = ed
-        lastRev = 0L
         binding.actionIfcEdit.visibility = View.VISIBLE
         binding.btnTexts.visibility = View.VISIBLE
         worker.execute { ed.share() }
         refreshStoreys(ed)
-        pollHandler.postDelayed(pollAgent, 1000)
+        if (seen) pollHandler.postDelayed(pollAgent, 1000)
         // the person keeps the tools of "Edit" on the right: they are there as soon as the model is
         if (EditDockPrefs.isOn(this)) binding.root.post { showDock() }
     }
@@ -1050,13 +1159,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             var said: String? = null // C27: what the edit itself says, in place of "done"
             val outcome = block(ed).mapCatching { reply ->
                 if (describe != null) said = describe(reply)
-                lastRev = reply.optLong("rev", lastRev)
+                newestRev = reply.optLong("rev", newestRev)
                 // at once: a large model is read for seconds, and the viewer may be closed or the reading fail meanwhile
-                runOnUiThread { dirty = true }
+                runOnUiThread { edited(true) }
                 orphans = reply.optJSONArray("orphaned_fillings")?.length() ?: 0
                 sikkatuNotice = reply.has("sikkatu_notice")
                 newGuid = reply.optString("new_guid").ifEmpty { null }
-                Viewer3dLoader.load(session, viewFilter).getOrThrow() to (reply.optJSONArray("warnings")?.length() ?: 0)
+                // if this fails, the looks for the edits of agents bring the model later (see [lookForEdits])
+                Viewer3dLoader.load(session, viewFilter).getOrThrow().also { lastRev = it.rev } to (reply.optJSONArray("warnings")?.length() ?: 0)
             }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
@@ -3068,7 +3178,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 }
             )
         }
-        texts.entries.take(MAX_TEXT_ROWS).forEach { sc.addView(textRow(it)) }
+        val rows = texts.entries.toList()
+        GrowingRows(sc, rows.size) { textRow(rows[it]) }
     }
 
     private fun textRow(item: TextTranslations.Entry): View {
@@ -3133,7 +3244,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 read.onSuccess { list ->
                     texts.setEntries(list)
                     if (panelKind == PanelKind.TEXTS && binding.sidePanel.visibility == View.VISIBLE) renderTextsPanel()
-                    showBanner(getString(R.string.ifc_texts_found, list.size, minOf(list.size, MAX_TEXT_ROWS)))
+                    showBanner(getString(R.string.texts_found, list.size))
                 }.onFailure { showBanner(DrawingEditor.message(it)) }
             }
         }
@@ -3910,32 +4021,29 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }.getOrNull()
     }
 
-    /** The number of the last write asked of [saveOwn]: only the last one may say the model is saved. */
-    private var ownSaveSeq = 0
+    /** The person asked for the write into the model's own file, and hears of it. */
+    private var tellSaved = false
 
     /**
-     * Writes the edits into the model's own file (see [ownModel]); [done] gets whether it worked (or had nothing to do).
-     * Every call is a write on the worker, after the edits before it (the worker runs one task after the other, and
-     * finishes them when the viewer closes); only the last one asked clears [dirty].
+     * Writes the edits into the model's own file (see [ownModel]). The person goes on meanwhile: the writer takes the model as
+     * it is when its turn comes ([Keeper]), so of several writes that wait only one is made.
      */
-    private fun saveOwn(quiet: Boolean, done: ((Boolean) -> Unit)? = null) {
+    private fun saveOwn(quiet: Boolean) {
         val ed = ifcEditor
         val file = ownModel()
-        if (ed == null || file == null || !dirty || worker.isShutdown) {
-            done?.invoke(!dirty)
-            return
-        }
-        val seq = ++ownSaveSeq
-        worker.execute {
+        if (ed == null || file == null || !dirty) return
+        if (!quiet) tellSaved = true
+        Keeper.write("own:${file.path}") {
+            val holds = revisionOf(ed)
             val saved = ed.save(file.absolutePath)
             runOnUiThread {
                 saved.onSuccess {
-                    if (seq == ownSaveSeq) dirty = false
-                    if (!quiet && !isDestroyed) showBanner(getString(R.string.ifc_saved_here, file.name))
+                    heldByFile(holds)
+                    if (tellSaved && !isDestroyed) showBanner(getString(R.string.ifc_saved_here, file.name))
                 }.onFailure {
                     if (!isDestroyed) showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it)))
                 }
-                done?.invoke(saved.isSuccess)
+                tellSaved = false
             }
         }
     }
@@ -3964,7 +4072,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 if (isDestroyed) return@runOnUiThread
                 setControlsEnabled(true)
                 saved.onSuccess {
-                    if (holds == PendingExport.Revision(session, lastRev)) dirty = false
+                    heldByFile(holds)
                     val earlier = ExchangeInbox.earlierEdits(dir, name, before)
                     showBanner(if (earlier == null) getString(R.string.save_next_done, name) else getString(R.string.save_next_beside, name, earlier))
                 }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
@@ -3979,7 +4087,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         // a model of the app's own is saved where it lies, then the viewer goes; if that fails the question comes
         if (ownModel() != null && ifcEditor != null) {
-            saveOwn(quiet = false) { ok -> if (ok) proceed() else askLeave(proceed) }
+            saveOwn(quiet = false)
+            Keeper.after { runOnUiThread { if (!isDestroyed) if (dirty) askLeave(proceed) else proceed() } }
             return
         }
         askLeave(proceed)
@@ -3989,7 +4098,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.ed_unsaved_title))
             .setMessage(getString(R.string.ed_unsaved_text))
-            .setPositiveButton(getString(R.string.ed_leave)) { _, _ -> proceed() }
+            .setPositiveButton(getString(R.string.ed_leave)) { _, _ ->
+                uriText?.let { Backups.drop(this, it) } // the person gave the edits up
+                proceed()
+            }
             .setNegativeButton(getString(R.string.ed_stay), null)
             .show()
     }
@@ -4141,6 +4253,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         )
 
         const val EXTRA_TITLE = "com.sikkatu.sikkatucad.viewer3d.TITLE"
+
+        /** The person has already said that the edits of this model that were not saved come back (see [Backups]). */
+        const val EXTRA_TAKE_COPY = "com.sikkatu.sikkatucad.viewer3d.TAKE_COPY"
         private const val STATE_POSE = "viewer3d.pose"
         private const val STATE_SELECTED = "viewer3d.selected"
         private const val STATE_SECTION = "viewer3d.section"
@@ -4152,14 +4267,22 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         private const val STATE_HIGHLIGHT = "viewer3d.highlight"
         private const val STATE_ISOLATE = "viewer3d.isolate"
 
-        /** A parked session nobody took: closed off the UI thread (the file copy stays: the next viewer writes over it). */
-        private fun closeParked(p: ViewerMemory.Parked) {
-            Thread { CadBridge.close(p.session) }.start()
-        }
-        private const val BENCH_MS = 5000L
+        /** Whether the copies that an earlier process left in the cache are gone (see [openSession]). */
+        private val swept = AtomicBoolean()
 
-        /** Rows of texts drawn in the panel; the translation file and the copies hold all of them. */
-        private const val MAX_TEXT_ROWS = 300
+        /** A parked session nobody took. The copy of its unsaved edits stays: the person is asked when the file is opened again. */
+        private fun closeParked(p: ViewerMemory.Parked) {
+            Keeper.hurry()
+            closeBehind(p.session, p.tempPath?.let { File(it) })
+        }
+
+        /** Closes [session] when its files are written, and takes its copy in the cache away. */
+        private fun closeBehind(session: Long, copy: File?) = Keeper.after {
+            if (session > 0L) CadBridge.close(session)
+            copy?.parentFile?.deleteRecursively()
+        }
+
+        private const val BENCH_MS = 5000L
 
         /** Recent files shown in the Files panel. */
         private const val MAX_RECENT_ROWS = 8

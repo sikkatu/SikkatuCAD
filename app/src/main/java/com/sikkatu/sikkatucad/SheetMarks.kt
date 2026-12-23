@@ -3,6 +3,8 @@
 
 package com.sikkatu.sikkatucad
 
+import android.graphics.Paint
+
 /**
  * Words and numbers that the app writes over a drawing and that are no part of its file: the areas and the sides of a
  * house sketch ([SketchNumbers]), the answer on a sheet of plans ([PlanSheet]). They keep the size of letters whatever
@@ -49,6 +51,14 @@ class SheetScreen(
     companion object {
         /** The top of the sheet is under a row of buttons, dp: what is written there is not seen. */
         const val BUTTONS = 50f
+
+        /** The screen with the sheet at [place]; what is written is measured with [letters]. */
+        internal fun of(place: SheetPlace, dp: Float, letters: Paint, sized: Boolean) = SheetScreen(
+            place.width, place.height, place.k, dp,
+            at = { place.x(it.x) to place.y(it.y) },
+            measure = { text, size -> letters.textSize = size; letters.measureText(text) },
+            sized = sized,
+        )
     }
 }
 

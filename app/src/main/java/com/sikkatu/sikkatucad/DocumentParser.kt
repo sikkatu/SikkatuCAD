@@ -37,6 +37,19 @@ class DocumentParser(private val activity: MainActivity) {
         }
     }
 
+    /** The drawing with the edits that the app could not save before it was taken away. */
+    fun restored(copy: Backups.Copy): ParsedCadFile {
+        val session = copy.open().getOrThrow()
+        val document = DrawingEditor(session).scene(copy.name).getOrElse {
+            CadBridge.close(session)
+            throw it
+        }
+        if (!copy.isDwg) return ParsedCadFile.Dxf(document, session)
+        // the file itself may be out of reach by now: the copy does not need it
+        val preview = runCatching { parseDwg(copy.uri, copy.name, note = "") }.getOrElse { DwgPreview(copy.name, "", activity.getString(R.string.s0005), "") }
+        return ParsedCadFile.Dwg(preview, document, session)
+    }
+
     /** Cheap content sniff for the `else` extension branch (fix C4): a real
      *  DXF carries a SECTION chain or the AutoCAD Binary DXF signature. */
     private fun looksLikeDxf(uri: Uri): Boolean {

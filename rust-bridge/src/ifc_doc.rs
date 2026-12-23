@@ -10,8 +10,7 @@
 //! `cb_call_bytes`): `ping`, `info`, `tree`, `get`, `find`, `validate`,
 //! `mesh_report`, `scene`, `save`, `glb`.
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::OnceLock;
-use std::time::Instant;
+use std::sync::{Arc, OnceLock};
 
 use ifc::properties::{
     resolved_properties, resolved_quantities, MeasureValue, Property, PropertyValue, Quantity,
@@ -19,14 +18,15 @@ use ifc::properties::{
 };
 use ifc::selector::{Selector, SelectorIndex};
 use ifc::spatial::{SpatialKind, SpatialTree};
-use ifc::{Codec, EntityId, GlobalIdIndex, Guid, Model, Schema, SchemaVersion};
+use ifc::{Codec, EntityId, Guid, Model, Schema, SchemaVersion};
 use serde_json::{json, Map, Value};
 
 use crate::glb::{build_glb, GlbNode, GlbOut};
-use crate::render_scene::{Draw, Info, RenderScene, SceneKind};
+use crate::render_scene::RenderScene;
 use crate::view::{self, Health, Storey, ViewSource};
 
 pub(crate) mod ifc_edit;
+mod ifc_built;
 pub(crate) mod ifc_author;
 pub(crate) mod ifc_opening;
 pub(crate) mod ifc_text;
@@ -61,24 +61,24 @@ fn err(code: &str, msg: impl Into<String>) -> ApiErr {
     (code.to_string(), msg.into())
 }
 
-type MeshRun = Vec<(EntityId, ifc::geometry::GeometryResult<ifc::ProductMesh>)>;
-
-/// An opened IFC file.
+/// An opened IFC file. A clone shares what was built from the model (the bodies, the tree of storeys): it costs the copy
+/// of the entities.
+#[derive(Clone)]
 pub struct IfcDoc {
     model: Model,
     schema: &'static Schema,
     schema_token: String,
-    guid_index: GlobalIdIndex,
-    tree: SpatialTree,
-    props: OnceLock<ResolvedProperties>,
-    quants: OnceLock<ResolvedQuantities>,
-    /// Every product mesh, built on first use, with the milliseconds it took.
-    meshes: OnceLock<(MeshRun, u128)>,
+    tree: Arc<SpatialTree>,
+    props: OnceLock<Arc<ResolvedProperties>>,
+    quants: OnceLock<Arc<ResolvedQuantities>>,
+    /// Every product mesh, built on first use.
+    meshes: OnceLock<Arc<ifc_built::Meshes>>,
     /// The same meshes as `Draw`s for the renderers (phase 4), built on first use.
-    render: OnceLock<RenderScene>,
-    /// The scene with doors and windows cut out of their hosts (net geometry):
-    /// scene, hosts cut, hosts left gross, milliseconds.
-    render_net: OnceLock<(RenderScene, usize, usize, u128)>,
+    render: OnceLock<Arc<RenderScene>>,
+    /// The scene with doors and windows cut out of their hosts (net geometry).
+    render_net: OnceLock<Arc<ifc_built::NetScene>>,
+    /// What was built before the last edits: the next building takes over what they did not reach.
+    built: Option<ifc_built::Built>,
 }
 
 /// `ISO-10303-21` in the first bytes (after optional BOM / whitespace).
@@ -125,19 +125,18 @@ impl IfcDoc {
             .ok_or_else(|| format!("ifc: schema {token} is not supported"))?;
         let schema = ifc::schema::for_version(version)
             .map_err(|e| format!("ifc: schema {token} is not bundled: {e}"))?;
-        let guid_index = GlobalIdIndex::build(&model, schema);
-        let tree = SpatialTree::build(&model);
+        let tree = Arc::new(SpatialTree::build(&model));
         Ok(IfcDoc {
             model,
             schema,
             schema_token: token,
-            guid_index,
             tree,
             props: OnceLock::new(),
             quants: OnceLock::new(),
             meshes: OnceLock::new(),
             render: OnceLock::new(),
             render_net: OnceLock::new(),
+            built: None,
         })
     }
 
@@ -319,13 +318,13 @@ impl IfcDoc {
         if let Some(text) = v.get("guid").and_then(|x| x.as_str()) {
             let guid = Guid::parse(text)
                 .ok_or_else(|| err("bad_args", format!("{text} is not a GlobalId")))?;
-            return match self.guid_index.get(&guid) {
-                Ok(Some(id)) => Ok(id),
-                Ok(None) => Err(err("not_found", format!("no entity with guid {text}"))),
-                Err(dup) => Err(err(
-                    "bad_args",
-                    format!("guid {text} is not unique ({} entities)", dup.entities.len()),
-                )),
+            // the model keeps this index through every edit
+            let is_root = |id: &&EntityId| self.model.get(**id).is_some_and(|e| self.schema.is_a(&e.type_name, "IfcRoot"));
+            let found: Vec<EntityId> = self.model.global_id_candidates(&guid).iter().filter(is_root).copied().collect();
+            return match found.as_slice() {
+                [id] => Ok(*id),
+                [] => Err(err("not_found", format!("no entity with guid {text}"))),
+                more => Err(err("bad_args", format!("guid {text} is not unique ({} entities)", more.len()))),
             };
         }
         if let Some(n) = v.get("id").and_then(|x| x.as_u64()) {
@@ -667,7 +666,7 @@ impl IfcDoc {
         }
         out["attributes"] = Value::Array(attributes);
 
-        let props = self.props.get_or_init(|| resolved_properties(&self.model).0);
+        let props = self.props.get_or_init(|| Arc::new(resolved_properties(&self.model).0));
         out["property_sets"] = Value::Array(
             props
                 .get(&id)
@@ -686,7 +685,7 @@ impl IfcDoc {
                 })
                 .unwrap_or_default(),
         );
-        let quants = self.quants.get_or_init(|| resolved_quantities(&self.model).0);
+        let quants = self.quants.get_or_init(|| Arc::new(resolved_quantities(&self.model).0));
         out["quantity_sets"] = Value::Array(
             quants
                 .get(&id)
@@ -833,14 +832,6 @@ impl IfcDoc {
 
     // ---------------------------------------------------------------- meshes
 
-    fn meshes(&self) -> &(MeshRun, u128) {
-        self.meshes.get_or_init(|| {
-            let t = Instant::now();
-            let run = ifc::product_meshes(&self.model, None);
-            (run, t.elapsed().as_millis())
-        })
-    }
-
     /// `x, y, z` of vertex `v` of `mesh` in world metres.
     fn world(mesh: &ifc::ProductMesh, v: usize) -> [f64; 3] {
         let (x, y, z) = (
@@ -928,7 +919,7 @@ impl IfcDoc {
 
     fn op_mesh_report(&self, req: &Value) -> Value {
         let all = req.get("detail").and_then(|x| x.as_str()) != Some("problems");
-        let (run, ms) = self.meshes();
+        let ifc_built::Meshes { run, ms } = self.meshes();
         let (mut ok, mut empty, mut failed, mut triangles) = (0usize, 0usize, 0usize, 0usize);
         let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
         let mut lo = [f64::INFINITY; 3];
@@ -936,7 +927,7 @@ impl IfcDoc {
         let mut products = Vec::new();
         for (id, r) in run {
             let mut item = self.ident(*id);
-            match r {
+            match &**r {
                 Ok(m) if m.indices.is_empty() => {
                     empty += 1;
                     item["status"] = json!("empty");
@@ -988,12 +979,12 @@ impl IfcDoc {
 
     /// Counts and verdict of the mesh run (what `mesh_report` says, for `view`).
     fn mesh_health(&self) -> Health {
-        let (run, _) = self.meshes();
+        let run = &self.meshes().run;
         let (mut ok, mut empty, mut failed) = (0usize, 0usize, 0usize);
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
         for (_, r) in run {
-            match r {
+            match &**r {
                 Ok(m) if m.indices.is_empty() => empty += 1,
                 Ok(m) => {
                     ok += 1;
@@ -1008,130 +999,6 @@ impl IfcDoc {
             }
         }
         Health { verdict: verdict_for(ok, failed, lo, hi), ok, failed, empty }
-    }
-
-    /// Every product mesh as a `Draw` (placement kept apart from the local
-    /// vertices), with the names the view filters and labels by.
-    fn render_scene(&self) -> &RenderScene {
-        self.render.get_or_init(|| {
-            let (run, _) = self.meshes();
-            let mut draws = Vec::new();
-            let mut infos = Vec::new();
-            for (id, r) in run {
-                let Ok(m) = r else { continue };
-                if m.indices.is_empty() {
-                    continue;
-                }
-                let mut d = Draw::new(
-                    Self::colour_of(m),
-                    m.closure == ifc::geometry::compile::MeshClosure::Solid,
-                    m.world.basis,
-                    m.world.origin,
-                    m.positions.clone(),
-                    m.indices.clone(),
-                    Vec::new(),
-                );
-                // C14.2: the layers of a wall of SikkatuCAD as bands of its cut face
-                if ifc_edit::is_a(&self.model, self.schema, *id, "IfcWall") {
-                    d.bands = ifc_walls::bands_of(&self.model, self.schema, *id, m.world.basis, m.world.origin, &m.positions);
-                }
-                draws.push(d);
-                let who = ifc::root_identity(&self.model, self.schema, *id);
-                infos.push(Info {
-                    guid: who
-                        .and_then(|w| w.global_id)
-                        .map(str::to_string)
-                        .unwrap_or_else(|| format!("#{}", id.0)),
-                    class: self
-                        .model
-                        .get(*id)
-                        .map(|e| self.class_name(&e.type_name))
-                        .unwrap_or_default(),
-                    name: who.and_then(|w| w.name).map(str::to_string),
-                    storey: self.storey_of(*id).and_then(|s| self.name_of(s)),
-                    layer: None,
-                    entity: id.0,
-                });
-            }
-            RenderScene::new(SceneKind::Ifc, draws, infos)
-        })
-    }
-
-    /// Hosts of at least one `IfcRelVoidsElement` (walls and slabs with openings).
-    fn voided_hosts(&self) -> HashSet<EntityId> {
-        self.model
-            .ids_of_type("IFCRELVOIDSELEMENT")
-            .iter()
-            .filter_map(|rel| {
-                let v = ifc::attribute_by_name(&self.model, self.schema, *rel, "RelatingBuildingElement")
-                    .ok()
-                    .flatten()?;
-                match v.unwrap_typed() {
-                    ifc::Value::Ref(id) => Some(*id),
-                    _ => None,
-                }
-            })
-            .collect()
-    }
-
-    /// `None` when no element of the model has an opening. Otherwise the
-    /// scene whose hosts are net bodies; a host the library cannot cut stays
-    /// gross and is counted.
-    fn render_scene_net(&self) -> Option<&(RenderScene, usize, usize, u128)> {
-        let hosts = self.voided_hosts();
-        if hosts.is_empty() {
-            return None;
-        }
-        Some(self.render_net.get_or_init(|| {
-            let t = Instant::now();
-            let gross = self.render_scene();
-            let (mut cut, mut kept_gross) = (0usize, 0usize);
-            let mut draws = Vec::with_capacity(gross.draws.len());
-            for (d, info) in gross.draws.iter().zip(&gross.infos) {
-                let id = EntityId(info.entity);
-                if !hosts.contains(&id) {
-                    draws.push(d.clone());
-                    continue;
-                }
-                match ifc::geometry::compile::compile_product_mesh_net(
-                    &self.model,
-                    id,
-                    ifc::geometry::compile::Tolerance::MILLIMETRE,
-                ) {
-                    Ok(Some(net)) if !net.mesh.indices.is_empty() => {
-                        // World metres: rebase on the box centre so f32 stays exact.
-                        let mut bb = crate::raster::camera::BBox::EMPTY;
-                        for p in &net.mesh.positions {
-                            bb.grow([p.x, p.y, p.z]);
-                        }
-                        let c = bb.centre();
-                        let pos: Vec<f32> = net
-                            .mesh
-                            .positions
-                            .iter()
-                            .flat_map(|p| [(p.x - c[0]) as f32, (p.y - c[1]) as f32, (p.z - c[2]) as f32])
-                            .collect();
-                        let mut nd = Draw::new(
-                            d.file_rgba,
-                            net.closure == ifc::geometry::compile::MeshClosure::Solid,
-                            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-                            c,
-                            pos,
-                            net.mesh.indices.clone(),
-                            Vec::new(),
-                        );
-                        nd.bands = d.bands.clone();
-                        draws.push(nd);
-                        cut += 1;
-                    }
-                    _ => {
-                        draws.push(d.clone());
-                        kept_gross += 1;
-                    }
-                }
-            }
-            (RenderScene::new(SceneKind::Ifc, draws, gross.infos.clone()), cut, kept_gross, t.elapsed().as_millis())
-        }))
     }
 
     // ----------------------------------------------------------------- scene
@@ -1149,7 +1016,7 @@ impl IfcDoc {
     }
 
     fn op_scene(&self) -> Value {
-        let (run, _) = self.meshes();
+        let run = &self.meshes().run;
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         let mut unsupported: BTreeMap<String, usize> = BTreeMap::new();
         let mut lo = [f64::INFINITY; 3];
@@ -1168,7 +1035,7 @@ impl IfcDoc {
                 .and_then(|s| self.name_of(s))
                 .map(Value::from)
                 .unwrap_or(Value::Null);
-            match r {
+            match &**r {
                 Ok(m) => {
                     let bb = Self::mesh_bbox(m);
                     if let Some((a, b)) = bb {
@@ -1239,13 +1106,13 @@ impl IfcDoc {
             }
             Some(_) => return Err(err("bad_args", "guids must be an array")),
         };
-        let (run, _) = self.meshes();
+        let run = &self.meshes().run;
         let mut nodes: Vec<GlbNode<'_>> = Vec::new();
         for (id, r) in run {
             if wanted.as_ref().is_some_and(|w| !w.contains(id)) {
                 continue;
             }
-            let Ok(m) = r else { continue };
+            let Ok(m) = &**r else { continue };
             if m.indices.is_empty() {
                 continue; // e.g. IfcAnnotation: placed, but no triangles
             }
@@ -1333,8 +1200,8 @@ impl ViewSource for IfcDoc {
 
     fn scene_for(&self, cut_openings: bool) -> (&RenderScene, view::OpeningsInfo) {
         if cut_openings {
-            if let Some((scene, cut, fallback, ms)) = self.render_scene_net() {
-                return (scene, view::OpeningsInfo { cut: *cut, fallback: *fallback, ms: *ms, applied: true });
+            if let Some(n) = self.render_scene_net() {
+                return (&n.scene, view::OpeningsInfo { cut: n.cut, fallback: n.kept_whole, ms: n.ms, applied: true });
             }
         }
         (self.render_scene(), view::OpeningsInfo::default())

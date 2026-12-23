@@ -8,6 +8,8 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -69,10 +71,30 @@ abstract class ScreenTest {
         if (System.getenv("CI") != null) assertTrue(advice, library.isFile) else assumeTrue(advice, library.isFile)
     }
 
+    /** The questions to the core that a screen waited for: on the UI thread, whatever the core has to do before. */
+    private val waited = ArrayList<String>()
+
+    @Before
+    fun whoWaitsForTheCoreIsWrittenDown() {
+        if (!library.isFile) return
+        CadBridge.listener = { what ->
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                // a test asks the core itself on the same thread: what counts is who stands behind the classes that only pass it on
+                val passOn = setOf("CadBridge", "DrawingEditor", "IfcEditor", "SceneLoader", "Viewer3dLoader", "Backups", "ApiReply")
+                val asks = Throwable().stackTrace.dropWhile { it.className != CadBridge::class.java.name }
+                    .filter { it.className.startsWith("com.sikkatu.sikkatucad.") }
+                    .first { it.className.substringAfterLast('.').substringBefore('$') !in passOn }
+                if (!asks.className.substringBefore('$').endsWith("Test")) waited += "$asks: ${what.take(200)}"
+            }
+        }
+    }
+
     @After
     fun nothingStaysOpen() {
         if (!library.isFile) return
         forget()
+        CadBridge.listener = null
+        assertEquals("the screen waited for the core", emptyList<String>(), waited)
         ViewerMemory.closedByUser()
         AppLanguageContext.save(app, "")
         CadBridge.api("""{"op":"close_all"}""", false)
@@ -108,6 +130,23 @@ abstract class ScreenTest {
     }
 
     // ---- files
+
+    /** The writer of files ([Keeper]) has nothing under way, nor anything that waits for quiet. */
+    protected fun written() {
+        Keeper.hurry()
+        val done = AtomicBoolean()
+        Keeper.after { done.set(true) }
+        until("the files are written") { done.get() }
+    }
+
+    /** The folder of the copies of unsaved edits ([Backups]). */
+    protected val copies: File get() = File(app.noBackupFilesDir, "unsaved")
+
+    /** No copy of unsaved edits is left. */
+    protected fun noCopies() {
+        written()
+        copies.deleteRecursively()
+    }
 
     /** A copy of a drawing or model of the fixtures of the core, under the name [name]. */
     protected fun copyOf(fixture: String, name: String = fixture): File {
@@ -180,6 +219,29 @@ abstract class ScreenTest {
     }
 
     protected fun line(ed: DrawingEditor): Result<JSONObject> = ed.add("LINE", "0", JSONObject("""{"start":[0,0],"end":[1000,1000]}"""))
+
+    /** Where [point] of the drawing is on the canvas, in pixels. */
+    protected fun DxfCanvasView.pixel(point: Point2): Pair<Float, Float> {
+        val model = DxfCanvasView::class.java.getDeclaredMethod("screenToModel", Float::class.java, Float::class.java).apply { isAccessible = true }
+        val a = model.invoke(this, 0f, 0f) as Point2
+        val b = model.invoke(this, 100f, 100f) as Point2
+        return ((point.x - a.x) / (b.x - a.x) * 100).toFloat() to ((point.y - a.y) / (b.y - a.y) * 100).toFloat()
+    }
+
+    /** A finger goes down on the first of [points] of the drawing, over the others, and up from the last one. */
+    protected fun DxfCanvasView.finger(vararg points: Point2) {
+        val at = points.map { pixel(it) }
+        val down = SystemClock.uptimeMillis()
+        fun touch(action: Int, to: Pair<Float, Float>) {
+            pass(20)
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, to.first, to.second, 0)
+            onTouchEvent(event)
+            event.recycle()
+        }
+        touch(MotionEvent.ACTION_DOWN, at.first())
+        at.drop(1).forEach { touch(MotionEvent.ACTION_MOVE, it) }
+        touch(MotionEvent.ACTION_UP, at.last())
+    }
 
     // ---- the 3D viewer
 

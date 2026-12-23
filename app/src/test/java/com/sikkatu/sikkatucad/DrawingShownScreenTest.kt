@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -73,12 +74,21 @@ class DrawingShownScreenTest : ScreenTest() {
         layers.choose("WALL", drawn = false)
         screen.canvas.setHiddenLayers(layers.hidden)
         assertNull("what is not seen is not picked", screen.touch(1.0, 0.0))
-        val free = Point2(2.3539, 0.0001)
-        val snap = DxfCanvasView::class.java.getDeclaredMethod("snapMeasurementPoint", Point2::class.java).apply { isAccessible = true }
-        assertEquals("nothing draws the point to it", free, snap.invoke(screen.canvas, free)!!.privately<Point2>("point"))
+        val near = Point2(2.35, 0.004)
+        val free = screen.canvas.snapped(near)
+        assertTrue("nothing draws the point to it: $free", hypot(free.x - near.x, free.y - near.y) < 1e-3 && free != Point2(2.354, 0.0))
         layers.choose("WALL", drawn = true)
         screen.canvas.setHiddenLayers(layers.hidden)
-        assertEquals(Point2(2.354, 0.0), snap.invoke(screen.canvas, free)!!.privately<Point2>("point"))
+        assertEquals(Point2(2.354, 0.0), screen.canvas.snapped(near))
+    }
+
+    /** Where the first point of a measurement lands when the finger puts it at [point]. */
+    private fun DxfCanvasView.snapped(point: Point2): Point2 {
+        setMeasureMode(MeasureMode.NONE)
+        setMeasureMode(MeasureMode.DISTANCE)
+        finger(point)
+        until("the point is there") { privately<Point2?>("measureStart") != null }
+        return privately("measureStart")
     }
 
     @Test
@@ -96,6 +106,6 @@ class DrawingShownScreenTest : ScreenTest() {
         val put = DxfCanvasView::class.java.getDeclaredMethod("commitMeasurementPoint", Point2::class.java).apply { isAccessible = true }
         put.invoke(screen.canvas, Point2(0.0, 0.0))
         put.invoke(screen.canvas, Point2(2.354, 0.0))
-        assertEquals("Расстояние: 2,354 м", told)
+        until("the core has measured; it says \"$told\"") { told == "Расстояние: 2,354 м" }
     }
 }

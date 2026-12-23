@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_title">Unsaved edits</string>
+    <string name="copy_text">The app was closed before the edits of “%1$s” were saved (%2$s). Take them back?</string>
+    <string name="copy_take">Take them back</string>
+    <string name="copy_leave">Discard them</string>
+    <string name="copy_taken">The edits that were not saved are back. Save the file to keep them.</string>
+    <string name="files_reading">Reading the folder…</string>
+    <string name="files_unreadable">The folder cannot be read. Open it once more.</string>
+    <string name="files_stop">Stop the search</string>
+    <string name="tip_search_stop">Ends the search; what was found up to now is listed</string>
+</resources>

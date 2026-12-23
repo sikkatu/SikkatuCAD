@@ -20,8 +20,7 @@ object SceneLoader {
     data class LoadedScene(
         val document: DxfDocument,
         val sessionId: Long,
-        val sourceFormat: String,
-        val truncated: Boolean
+        val sourceFormat: String
     )
 
     /**
@@ -45,17 +44,7 @@ object SceneLoader {
         val sessionId = CadBridge.open(path).getOrThrow()
         try {
             val format = CadBridge.sourceFormat(sessionId).getOrDefault("dxf")
-            val reply = CadBridge.call(
-                sessionId,
-                JSONObject().put("op", "scene").put("session", sessionId)
-            ).getOrThrow()
-
-            LoadedScene(
-                document = fromSceneJson(fileName, reply),
-                sessionId = sessionId,
-                sourceFormat = format,
-                truncated = reply.optBoolean("truncated", false)
-            )
+            LoadedScene(DrawingEditor(sessionId).scene(fileName).getOrThrow(), sessionId, format)
         } catch (t: Throwable) {
             runCatching { CadBridge.close(sessionId) }   // E3: no orphan Rust session on a failed load
             throw t
@@ -71,18 +60,45 @@ object SceneLoader {
         return f.takeIf { it.canonicalPath.startsWith(root) }
     }
 
-    /** Map the Rust `Scene` JSON (spec 5.1) to a Kotlin `DxfDocument`. */
-    fun fromSceneJson(fileName: String, scene: JSONObject): DxfDocument {
-        val prims = scene.optJSONArray("prims") ?: org.json.JSONArray()
+    /**
+     * Map the Rust `Scene` JSON (spec 5.1) to a Kotlin `DxfDocument`. A scene that says only what has changed since [had]
+     * (`parts`) takes the objects that have not from there.
+     */
+    fun fromSceneJson(fileName: String, scene: JSONObject, had: DxfDocument? = null): DxfDocument {
+        val parts = scene.optJSONArray("parts")
+        if (parts == null) return document(fileName, scene, entitiesOf(scene.optJSONArray("prims")), emptyList())
+        val old = requireNotNull(had) { "the scene is told as changes to one that is not there" }.entities
+        val entities = ArrayList<DxfEntity>(old.size + 16)
+        val fresh = ArrayList<DxfEntity>()
+        for (i in 0 until parts.length()) {
+            val part = parts.getJSONObject(i)
+            val prims = part.optJSONArray("prims")
+            if (prims == null) {
+                val from = part.getInt("from")
+                entities.addAll(old.subList(from, from + part.getInt("count")))
+            } else {
+                entitiesOf(prims).let {
+                    entities.addAll(it)
+                    fresh.addAll(it)
+                }
+            }
+        }
+        return document(fileName, scene, entities, fresh)
+    }
+
+    private fun entitiesOf(list: org.json.JSONArray?): List<DxfEntity> {
+        val prims = list ?: org.json.JSONArray()
         val entities = ArrayList<DxfEntity>(prims.length())
         val patterns = LinePattern.Interner()
+        // tens of thousands of objects lie on a few layers: one name each
+        val names = HashMap<String, String>()
         for (i in 0 until prims.length()) {
             val p = prims.getJSONObject(i)
             // B4: org.json's optString renders JSON null as the literal
             // "null" on Android — route every optional string through str().
             val handle = p.str("h")
             val guid = p.str("g")
-            val layer = p.str("l")
+            val layer = p.str("l")?.let { names.getOrPut(it) { it } }
             val color = p.optInt("col", -1).takeIf { it >= 0 }
             val dash = p.optJSONArray("lt")?.let { a ->
                 patterns.of(List(a.length()) { k -> a.optDouble(k, 0.0) })
@@ -210,6 +226,10 @@ object SceneLoader {
             }
         }
 
+        return entities
+    }
+
+    private fun document(fileName: String, scene: JSONObject, entities: List<DxfEntity>, fresh: List<DxfEntity>): DxfDocument {
         val layersArr = scene.optJSONArray("layers") ?: org.json.JSONArray()
         val layerInfos = ArrayList<DxfLayerInfo>(layersArr.length())
         for (i in 0 until layersArr.length()) {
@@ -247,7 +267,9 @@ object SceneLoader {
                 "unsupported" to scene.optJSONObject("unsupported")?.toString().orEmpty(),
                 // B1: solid3d_not_meshed & co. (spec 5.6 / fix A6).
                 "warnings" to scene.optJSONArray("warnings")?.toString().orEmpty()
-            )
+            ),
+            rev = if (scene.has("rev")) scene.getLong("rev") else null,
+            fresh = fresh,
         )
     }
 

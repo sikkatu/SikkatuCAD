@@ -6,7 +6,6 @@
     <string name="tip_ifc_extract">Read the names, descriptions and text properties of the elements of the model</string>
     <string name="ifc_save_lang">Save IFC (%1$s)</string>
     <string name="tip_save_translated_ifc">Save a copy of the model with the translated texts</string>
-    <string name="ifc_texts_found">Texts: %1$d, rows shown: %2$d</string>
     <string name="ifc_texts_applied">Translation %1$s: %2$d texts changed</string>
     <string name="ifc_texts_failed_some">%1$d texts could not be changed</string>
     <string name="tip_bar_texts">Extract and translate the names and text properties of the model</string>

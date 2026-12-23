@@ -131,20 +131,50 @@ data class DxfDocument(
     /** H2: robust initial viewport from the Rust scene (`view_bounds`); null
      *  for ordinary drawings. Only the canvas fit uses it — `bounds` stays the
      *  honest extents shown in the info panel. */
-    val viewBoundsOverride: RectBounds? = null
+    val viewBoundsOverride: RectBounds? = null,
+    /** The number of the state of the session that this is (`rev`): the next scene is asked for as what has changed since. */
+    val rev: Long? = null,
+    /** The objects that the document before this one did not have ([SceneLoader.fromSceneJson]). */
+    val fresh: List<DxfEntity> = emptyList(),
 ) {
     val bounds: RectBounds by lazy { declaredBounds ?: RectBounds.fromEntities(entities) }
     val viewBounds: RectBounds get() = viewBoundsOverride ?: bounds
     val entityBounds: RectBounds by lazy { RectBounds.fromEntities(entities) }
+    /** Where the objects lie, for the frames of the canvas. */
+    val index: SheetIndex by lazy { SheetIndex(entities) }
     val layers: List<String> by lazy {
-        (layerInfos.map { it.name } + entities.mapNotNull { it.layer?.takeIf(String::isNotBlank) })
-            .distinct()
-            .sorted()
+        val names = HashSet<String>()
+        layerInfos.forEach { names += it.name }
+        entities.forEach { e -> e.layer?.let { if (it !in names && it.isNotBlank()) names += it } }
+        names.sorted()
     }
     /** How many objects draw something on each layer: a block or a dimension is one, however many lines it is made of. */
     val entityCountByLayer: Map<String, Int> by lazy {
-        entities.groupBy({ it.layer?.takeIf(String::isNotBlank) ?: "0" }, { it.handle?.substringBefore('/') })
-            .mapValues { (_, handles) -> handles.count { it == null } + handles.filterNotNull().toSet().size }
+        val counts = HashMap<String, Int>()
+        // the lines of one object follow each other: on which layers it was seen already
+        var whole: String? = null
+        val on = HashSet<String>()
+        for (e in entities) {
+            val handle = e.handle
+            if (handle == null || whole == null || !handle.isPartOf(whole)) {
+                whole = handle?.substringBefore('/')
+                on.clear()
+            }
+            val layer = e.layer?.takeIf(String::isNotBlank) ?: "0"
+            if (on.add(layer)) counts[layer] = (counts[layer] ?: 0) + 1
+        }
+        counts
+    }
+
+    private fun String.isPartOf(whole: String): Boolean = startsWith(whole) && (length == whole.length || this[whole.length] == '/')
+
+    /** What the screen will ask for: for the thread that made the document, so that the screen does not wait for it. */
+    fun prepared(): DxfDocument = apply {
+        index
+        layers
+        entityCountByLayer
+        viewBounds
+        entityBounds
     }
 }
 
@@ -163,8 +193,8 @@ data class RectBounds(
 
     companion object {
         fun fromEntities(entities: List<DxfEntity>): RectBounds {
-            val xs = mutableListOf<Double>()
-            val ys = mutableListOf<Double>()
+            val xs = Span()
+            val ys = Span()
             entities.forEach { entity ->
                 when (entity) {
                     is DxfLine -> {
@@ -222,10 +252,22 @@ data class RectBounds(
                     }
                 }
             }
-            if (xs.isEmpty() || ys.isEmpty()) {
+            if (xs.isEmpty || ys.isEmpty) {
                 return RectBounds(0.0, 0.0, 100.0, 100.0)
             }
-            return RectBounds(xs.min(), ys.min(), xs.max(), ys.max())
+            return RectBounds(xs.min, ys.min, xs.max, ys.max)
+        }
+
+        /** The least and the greatest of the numbers that were added. */
+        private class Span {
+            var min = Double.POSITIVE_INFINITY
+            var max = Double.NEGATIVE_INFINITY
+            val isEmpty get() = min > max
+
+            operator fun plusAssign(v: Double) {
+                if (v < min) min = v
+                if (v > max) max = v
+            }
         }
     }
 }
@@ -249,5 +291,4 @@ sealed interface ParsedCadFile {
         override val sessionId: Long? = null
     ) : ParsedCadFile
 }
-
 

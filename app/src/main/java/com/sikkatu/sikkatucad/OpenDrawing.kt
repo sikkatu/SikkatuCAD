@@ -3,6 +3,7 @@
 
 package com.sikkatu.sikkatucad
 
+import android.content.Context
 import android.net.Uri
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -83,11 +84,30 @@ object OpenDrawing {
     /** A screen takes the drawing over; the number is its name as the [owner]. */
     fun take(): Int = ++owner
 
-    /** Closes a session behind everything that the worker still has to do with it. */
-    fun closeSession(id: Long) = worker.execute { CadBridge.close(id) }
+    /** Closes a session behind everything that the worker, and the writer of its file, still have to do with it. */
+    fun closeSession(id: Long) = worker.execute { Keeper.after { CadBridge.close(id) } }
+
+    /** The document that [Backups] has a copy of, or is about to write one of; null when its edits are safe or none. */
+    private var copied: Pair<Context, String>? = null
+
+    /** The drawing has an edit that no file has: a copy of it is kept for the case that Android takes the app away. */
+    fun keepCopy(context: Context) {
+        val uri = uri?.toString() ?: return
+        copied = context.applicationContext to uri
+        Backups.keep(context, uri, fileName.orEmpty(), session ?: return)
+    }
+
+    /** The edits are in a file by now, or the person gave them up. */
+    fun dropCopy() {
+        copied?.let { (context, uri) -> Backups.drop(context, uri) }
+        copied = null
+    }
 
     /** The person left the app: the drawing is closed, and nothing of it waits for a next screen. */
     fun close() {
+        // edits that nobody was asked about (the app was wiped off the list of open ones) are offered at the next start
+        if (dirty) Keeper.hurry() else dropCopy()
+        copied = null
         session?.let { closeSession(it) }
         export?.discard()
         uri = null
