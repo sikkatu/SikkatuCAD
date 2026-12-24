@@ -5,6 +5,7 @@ package com.sikkatu.sikkatucad
 
 import android.content.DialogInterface.BUTTON_NEGATIVE
 import android.content.DialogInterface.BUTTON_POSITIVE
+import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
@@ -341,6 +342,57 @@ class MainScreenTest : ScreenTest() {
         opened("plan")
         assertEquals("the file is open again, as it was", objects - 1, shown)
         assertEquals(next.get().getString(R.string.viewer_edits_lost), question())
+    }
+
+    // ---- one main screen, and the other screens above it
+
+    /** A main screen that Android has started above another one, or in the task of another app. */
+    private fun second(intent: Intent): MainActivity = Robolectric.buildActivity(MainActivity::class.java, intent).let {
+        shadowOf(it.get()).setIsTaskRoot(false)
+        it.create().get()
+    }
+
+    @Test
+    fun theIconOfTheAppClosesNothing() {
+        // with `singleTask` Android closes every screen above the main one when its icon is touched
+        val info = app.packageManager.getActivityInfo(android.content.ComponentName(app, MainActivity::class.java), 0)
+        assertEquals(android.content.pm.ActivityInfo.LAUNCH_SINGLE_TOP, info.launchMode)
+        assertEquals(android.content.pm.ActivityInfo.DOCUMENT_LAUNCH_NEVER, info.documentLaunchMode)
+        val first = mainWith(copyOf("sikkatu-p01.dxf", "plan.dxf")).get()
+        val objects = shown
+        first.addLine()
+        val icon = second(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER))
+        assertTrue("the second main screen goes", icon.isFinishing)
+        assertNull("and starts nothing", shadowOf(icon).nextStartedActivity)
+        assertEquals("the drawing stays with the first", objects + 1, shown)
+        first.addLine()
+        assertEquals(objects + 2, shown)
+    }
+
+    @Test
+    fun aFileOfAnotherAppGoesToTheOneMainScreen() {
+        mainWith(copyOf("sikkatu-p01.dxf", "plan.dxf"))
+        val file = viewOf(copyOf("sikkatu-p02.dxf", "other.dxf")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val second = second(file)
+        assertTrue(second.isFinishing)
+        val on = shadowOf(second).nextStartedActivity
+        assertEquals(MainActivity::class.java.name, on.component!!.className)
+        assertEquals(file.action to file.data, on.action to on.data)
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_GRANT_READ_URI_PERMISSION
+        assertEquals(flags, on.flags and flags)
+        // it is passed on once: a screen that finds no other one shows the file itself
+        assertFalse(second(on).isFinishing)
+        // other apps find the door that does the same, also when the app is there with that very file
+        val door = app.packageManager.queryIntentActivities(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://files/1"), "application/dxf"), 0).map { it.activityInfo }
+        assertEquals(listOf(OpenActivity::class.java.name), door.filter { it.packageName == app.packageName }.map { it.name })
+        val open = Robolectric.buildActivity(OpenActivity::class.java, file).create().get()
+        assertTrue("it is never seen", open.isFinishing)
+        val sent = shadowOf(open).nextStartedActivity
+        assertEquals(MainActivity::class.java.name to file.data, sent.component!!.className to sent.data)
+        assertEquals(flags, sent.flags and flags)
+        // the app's own requests close what is above the main screen, as a file of another app does
+        val own = ForegroundTracker.intentFor(app, ShowRequest("a.dxf", null, emptyList(), emptyList()))
+        assertEquals(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP, own.flags)
     }
 
     // ---- "Save" next to a file of an exchange folder

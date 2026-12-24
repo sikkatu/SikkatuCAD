@@ -31,7 +31,10 @@ import kotlin.math.sin
  * A photograph of a note, to look at from near by and to draw on: a finger shows what is meant. What is drawn becomes a part
  * of the picture when it is kept.
  */
-class PhotoActivity : AppCompatActivity() {
+class PhotoActivity : AppCompatActivity(), UnsavedEdits {
+    /** There is a note under it that is being written. */
+    override fun hasUnsavedEdits(): Boolean = true
+
     private lateinit var board: PhotoBoard
     private lateinit var tools: FlowLayout
     private lateinit var file: File

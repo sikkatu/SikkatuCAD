@@ -1727,11 +1727,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         } else {
             ViewerMemory.closedByUser()
             startActivity(
-                Intent(this, MainActivity::class.java)
+                MainScreens.toTheOne(Intent(this, MainActivity::class.java))
                     .setAction(Intent.ACTION_VIEW)
                     .setData(uri)
                     .putExtra(MainActivity.EXTRA_OPEN_STORED, stored)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             )
         }
         finish()

@@ -111,6 +111,19 @@ class NoteDraft(val dir: File) {
         .put("voice", JSONArray(voice.map { JSONArray().put(it.first.name).put(it.second) }))
         .put("removed", JSONArray(removed)).put("shot", shot?.name)
 
+    /** Writes down what there is so far, and [about], what it is for: the screen may not come back ([left]). */
+    fun keep(about: JSONObject) {
+        dir.mkdirs()
+        val new = File(dir, "$NOTE.new")
+        new.writeText(JSONObject().put("about", about).put("draft", json()).toString())
+        if (!new.renameTo(File(dir, NOTE))) new.delete()
+    }
+
+    /** There is nothing to go on with any more. */
+    fun forget() {
+        File(dir, NOTE).delete()
+    }
+
     fun read(j: JSONObject) {
         fun names(key: String) = j.optJSONArray(key)?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
         text = j.optString("text")
@@ -128,9 +141,21 @@ class NoteDraft(val dir: File) {
         private const val KEPT = "kept"
         private const val DAY = 24 * 3600 * 1000L
 
-        /** Drafts that a screen left which never came back go after a day. */
+        private const val NOTE = "draft.json"
+
+        /** Files that belong to no note go after a day; a note that was begun waits for the person ([left]). */
         fun clean(but: File, now: Long = System.currentTimeMillis()) {
-            but.parentFile?.listFiles()?.filter { it != but && now - it.lastModified() > DAY }?.forEach { it.deleteRecursively() }
+            but.parentFile?.listFiles()?.filter { it != but && !File(it, NOTE).isFile && now - it.lastModified() > DAY }?.forEach { it.deleteRecursively() }
+        }
+
+        /** A note that was begun and neither saved nor given up: the app was swept away, or another file was opened over it. */
+        class Left(val draft: NoteDraft, val about: JSONObject, val at: Long)
+
+        /** The notes under [root] that were not finished, the last one first. */
+        fun left(root: File): List<Left> = root.listFiles().orEmpty().mapNotNull { of(it) }.sortedByDescending { it.at }
+
+        fun of(dir: File): Left? = File(dir, NOTE).takeIf { it.isFile }?.let { f ->
+            runCatching { JSONObject(f.readText()).let { j -> Left(NoteDraft(dir).apply { read(j.getJSONObject("draft")) }, j.getJSONObject("about"), f.lastModified()) } }.getOrNull()
         }
     }
 }

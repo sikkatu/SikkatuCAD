@@ -192,6 +192,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private var editsAway = false
 
     companion object {
+        /** Notes that were not finished, and that the person wants to be asked about another time. */
+        private val notesForLater = HashSet<String>()
+
         /** Set (true) on an intent that opens one of the recent files: no new import, as the recent list opens them. */
         const val EXTRA_OPEN_STORED = "com.sikkatu.sikkatucad.OPEN_STORED"
         private const val PREFS_NAME = "cad_prefs"
@@ -241,9 +244,14 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         recreate()
     }
 
+    /** This is a second main screen: it goes at once and has nothing of its own. */
+    private var passing = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        passing = savedInstanceState == null && MainScreens.passOn(this)
+        if (passing) return
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         libraryStore.pruneMissingManagedFiles()
@@ -661,11 +669,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // The launcher (the tablet taskbar too) starts this singleTask activity again and the system closes the
-        // 3D viewer above it: bring the viewer back, unless the user left it himself (ViewerMemory).
-        val launcherStart = intent.data == null && intent.action == Intent.ACTION_MAIN &&
-            intent.hasCategory(Intent.CATEGORY_LAUNCHER)
-        val back = ViewerMemory.toReopen(launcherStart)
+        // A 3D viewer that the system has closed comes back, unless the user left it himself (ViewerMemory).
+        val back = ViewerMemory.toReopen(MainScreens.isIcon(intent))
         if (back != null) {
             Log.i("SikkatuCAD", "launcher start: bringing the 3D viewer back for ${back.title}")
             binding.root.post { start3dViewer(Uri.parse(back.uri), back.title) }
@@ -678,6 +683,32 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         super.onResume()
         inboxBadge.start()
         tellEditsLost()
+        offerNote()
+    }
+
+    private var noteQuestion: AlertDialog? = null
+
+    /**
+     * A note that was begun is not lost with its screen: whoever is at this screen is at no note, so one that is written down
+     * was swept away with the app, or closed when another file was opened. Asked once; "Later" waits for the next start.
+     */
+    private fun offerNote() {
+        if (noteQuestion?.isShowing == true) return
+        val left = NoteDraft.left(NoteActivity.drafts(this)).firstOrNull { it.draft.dir.name !in notesForLater } ?: return
+        val d = left.draft
+        val more = listOfNotNull(
+            d.photos.size.takeIf { it > 0 }?.let { getString(R.string.nt_photos_n, it) },
+            d.voice.takeIf { it.isNotEmpty() }?.let { getString(R.string.nt_voice) },
+        ).joinToString(", ")
+        val said = listOf(d.text.trim().take(200), more).filter { it.isNotEmpty() }.joinToString("\n")
+        noteQuestion = AlertDialog.Builder(this)
+            .setTitle(R.string.nt_left_title)
+            .setMessage(getString(R.string.nt_left_text, NoteActivity.fileOf(left).name, AppLanguage.formatHistoryTime(left.at), said))
+            .setPositiveButton(R.string.nt_left_go_on) { _, _ -> startActivity(NoteActivity.goOn(this, left)) }
+            .setNegativeButton(R.string.nt_leave) { _, _ -> d.dir.deleteRecursively() }
+            .setNeutralButton(R.string.nt_left_later) { q, _ -> q.cancel() }
+            .setOnCancelListener { notesForLater += d.dir.name }
+            .show()
     }
 
     /** Says so, once; not before the person has chosen: a file that waits for its place may hold the edits. */
@@ -721,6 +752,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     override fun onDestroy() {
         super.onDestroy()
+        if (passing) return
         inboxBadge.release()
         uiHandler.removeCallbacks(pollAgent)
         if (isFinishing) ViewerMemory.closedByUser() // the app is closed: a session parked for the viewer is let go

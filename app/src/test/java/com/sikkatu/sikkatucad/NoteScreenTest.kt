@@ -163,6 +163,88 @@ class NoteScreenTest : ScreenTest() {
         assertFalse(notes.exists())
     }
 
+    // ---- a note that is not finished
+
+    private val drafts: File get() = NoteActivity.drafts(app)
+
+    @Test
+    fun aNoteThatWasSweptAwayIsGoneOnWith() {
+        val screen = mainWith(plan())
+        val main = screen.get()
+        placed(main, Point2(1000.0, 1000.0))
+        val c = noteOf(main)
+        c.get().say(R.string.nt_text, "A crack here")
+        val (code, _) = shoot(c.get())
+        c.get().activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent())
+        idle(c.get())
+        assertTrue("an agent does not open a file over it", c.get().hasUnsavedEdits())
+        // the person goes to another app, and Android takes this one away without a word
+        c.pause().stop()
+        screen.pause().stop()
+        assertEquals(1, NoteDraft.left(drafts).size)
+        screen.restart().resume()
+        val asked = question().orEmpty()
+        assertTrue(asked, "A crack here" in asked && ".dxf" in asked && main.getString(R.string.nt_photos_n, 1) in asked)
+        answer(AlertDialog.BUTTON_POSITIVE)
+        val next = noteOf(main).get()
+        assertTrue("A crack here" in views(next).filterIsInstance<EditText>().map { it.text.toString() })
+        saved(next)
+        assertTrue("nothing is left of it", NoteDraft.left(drafts).isEmpty())
+        until("the pin is on the sheet") { main.panel.look(); main.pins.size == 1 }
+        val n = main.pins.single()
+        assertEquals("A crack here" to 1, n.text to n.photos.size)
+        assertEquals("where the finger was", 1000.0, n.at!!.x, 1.0)
+    }
+
+    @Test
+    fun aNoteThatIsSavedOrGivenUpIsNotAskedAbout() {
+        val screen = mainWith(plan())
+        val main = screen.get()
+        fun away(c: ActivityController<NoteActivity>) = c.pause().stop()
+        fun back(): String? = screen.pause().resume().let { question() }
+        placed(main, Point2(1000.0, 1000.0))
+        val first = noteOf(main)
+        first.get().say(R.string.nt_text, "One")
+        away(first)
+        first.restart().resume()
+        saved(first.get())
+        assertNull(back())
+        // nothing was said in the end
+        placed(main, Point2(2000.0, 1000.0))
+        val second = noteOf(main)
+        second.get().say(R.string.nt_text, "Two")
+        away(second)
+        second.restart().resume()
+        second.get().say(R.string.nt_text, "")
+        away(second)
+        assertNull(back())
+        // "Later" is for the next start, "Do not save" for good
+        second.restart().resume()
+        second.get().say(R.string.nt_text, "Three")
+        away(second)
+        assertNotNull(back())
+        answer(AlertDialog.BUTTON_NEUTRAL)
+        assertNull(back())
+        assertEquals(1, NoteDraft.left(drafts).size)
+        MainActivity::class.java.getDeclaredField("notesForLater").apply { isAccessible = true }.let { (it.get(null) as MutableSet<*>).clear() }
+        assertNotNull(back())
+        answer(AlertDialog.BUTTON_NEGATIVE)
+        assertNull(back())
+        assertTrue(NoteDraft.left(drafts).isEmpty())
+    }
+
+    @Test
+    fun aNumberOfASessionOfAnotherProcessIsNotUsed() {
+        val main = mainWith(plan()).get()
+        placed(main, Point2(1000.0, 1000.0))
+        val c = noteOf(main)
+        // the same screen after the app was taken away: number so-and-so may be another drawing now
+        val again = Intent(c.get().intent).putExtra("process", "the one before")
+        val book = Robolectric.buildActivity(NoteActivity::class.java, again).setup().get().privately<NoteBook>("book")
+        assertEquals(0L, book.session)
+        assertTrue(c.get().privately<NoteBook>("book").session != 0L)
+    }
+
     // ---- photographs and the voice
 
     /** The camera puts a photograph where it was told to. */

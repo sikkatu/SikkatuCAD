@@ -45,7 +45,7 @@ import org.json.JSONObject
  * What is typed, photographed and spoken lies in files of this app until "Save" puts all of it into the notes of the drawing
  * at once. It outlives this screen, and the whole app: the camera is a large program, and Android may make room for it.
  */
-class NoteActivity : AppCompatActivity() {
+class NoteActivity : AppCompatActivity(), UnsavedEdits {
 
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "sikkatu-note").apply { isDaemon = true } }
     private lateinit var book: NoteBook
@@ -97,15 +97,18 @@ class NoteActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val unit = intent.getDoubleExtra(EXTRA_UNIT, 0.0).takeIf { it > 0 }
-        book = NoteBook(intent.getLongExtra(EXTRA_SESSION, 0L), File(intent.getStringExtra(EXTRA_FILE).orEmpty()), unit)
-        val fresh = savedInstanceState == null
-        draft = NoteDraft(File(File(filesDir, "note_drafts"), savedInstanceState?.getString(STATE_DRAFT) ?: java.util.UUID.randomUUID().toString()))
-        if (fresh) NoteDraft.clean(draft.dir)
-        savedInstanceState?.getString(STATE_WORDS)?.let { draft.read(JSONObject(it)) }
+        // a number of a session means nothing in another process: it may be another drawing there
+        val session = if (intent.getStringExtra(EXTRA_PROCESS) == PROCESS) intent.getLongExtra(EXTRA_SESSION, 0L) else 0L
+        book = NoteBook(session, File(intent.getStringExtra(EXTRA_FILE).orEmpty()), unit)
+        val dir = File(drafts(this), savedInstanceState?.getString(STATE_DRAFT) ?: intent.getStringExtra(EXTRA_DRAFT) ?: java.util.UUID.randomUUID().toString())
+        val begun = savedInstanceState?.getString(STATE_WORDS)?.let { w -> NoteDraft(dir).apply { read(JSONObject(w)) } } ?: NoteDraft.of(dir)?.draft
+        draft = begun ?: NoteDraft(dir)
+        goesOn = begun != null
+        NoteDraft.clean(dir)
         build()
         fill()
         onBackPressedDispatcher.addCallback(this) { leave() }
-        load(fresh)
+        load(begun == null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -119,7 +122,37 @@ class NoteActivity : AppCompatActivity() {
         // nobody is recorded who has left this screen
         if (recorder.isOn) stopRecording()
         player.stop()
+        keep()
         super.onStop()
+    }
+
+    /** The person has saved the note or given it up: nothing of it is kept here. */
+    private var settled = false
+
+    private fun settle() {
+        settled = true
+        draft.dir.deleteRecursively()
+        finish()
+    }
+
+    /** This screen has taken over what another one had begun. */
+    private var goesOn = false
+
+    /** Whether there is something here that the note does not have yet. */
+    private fun isBegun(): Boolean {
+        keepWords()
+        return if (guid == null) !draft.isEmpty else note?.let { draft.changes(it) } ?: goesOn
+    }
+
+    override fun hasUnsavedEdits(): Boolean = recorder.isOn || isBegun()
+
+    /** The screen may go without a word from the person: what is here is written down, and the main screen asks about it. */
+    private fun keep() {
+        if (settled) return
+        if (!isBegun()) return draft.forget()
+        val about = JSONObject()
+        for (k in listOf(EXTRA_FILE, EXTRA_GUID, EXTRA_WHAT)) intent.getStringExtra(k)?.let { about.put(k, it) }
+        runCatching { draft.keep(about.put(EXTRA_UNIT, intent.getDoubleExtra(EXTRA_UNIT, 0.0))) }
     }
 
     override fun onDestroy() {
@@ -135,7 +168,7 @@ class NoteActivity : AppCompatActivity() {
             people = all.flatMap { listOf(it.assigned, it.author) + it.comments.map { c -> c.author } }.filter { it.isNotBlank() && it != "SikkatuCAD" }.distinct()
             CadUi.suggestions(assigned, people)
             val g = guid ?: return@work
-            val n = all.firstOrNull { it.guid == g } ?: return@work tell(getString(R.string.nt_gone)).also { finish() }
+            val n = all.firstOrNull { it.guid == g } ?: return@work tell(getString(R.string.nt_gone)).also { settle() }
             note = n
             if (fresh) draft.from(n)
             fill()
@@ -371,6 +404,7 @@ class NoteActivity : AppCompatActivity() {
         r.onSuccess {
             draft.photos += it
             showPictures()
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) keep()
         }.onFailure { tell(getString(R.string.nt_no_picture)) }
     }
 
@@ -432,9 +466,8 @@ class NoteActivity : AppCompatActivity() {
         }) { r ->
             busy = false
             r.onSuccess {
-                draft.dir.deleteRecursively()
                 setResult(RESULT_OK)
-                finish()
+                settle()
             }.onFailure { tell(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }
         }
     }
@@ -445,10 +478,7 @@ class NoteActivity : AppCompatActivity() {
             .setMessage(R.string.nt_delete_ask)
             .setPositiveButton(R.string.nt_delete) { _, _ ->
                 work({ book.delete(g).getOrThrow() }) { r ->
-                    r.onSuccess {
-                        draft.dir.deleteRecursively()
-                        finish()
-                    }.onFailure { tell(DrawingEditor.message(it)) }
+                    r.onSuccess { settle() }.onFailure { tell(DrawingEditor.message(it)) }
                 }
             }
             .setNegativeButton(R.string.s0134, null)
@@ -456,20 +486,12 @@ class NoteActivity : AppCompatActivity() {
     }
 
     private fun leave() {
-        keepWords()
         if (recorder.isOn) stopRecording()
-        val same = if (guid == null) draft.isEmpty else note?.let { !draft.changes(it) } ?: true
-        if (same) {
-            draft.dir.deleteRecursively()
-            return finish()
-        }
+        if (!isBegun()) return settle()
         AlertDialog.Builder(this)
             .setMessage(R.string.nt_leave_ask)
             .setPositiveButton(R.string.nt_save) { _, _ -> save() }
-            .setNegativeButton(R.string.nt_leave) { _, _ ->
-                draft.dir.deleteRecursively()
-                finish()
-            }
+            .setNegativeButton(R.string.nt_leave) { _, _ -> settle() }
             .setNeutralButton(R.string.s0134, null)
             .show()
     }
@@ -480,6 +502,8 @@ class NoteActivity : AppCompatActivity() {
         private const val EXTRA_UNIT = "unit"
         private const val EXTRA_GUID = "guid"
         private const val EXTRA_WHAT = "what"
+        private const val EXTRA_DRAFT = "draft"
+        private const val EXTRA_PROCESS = "process"
         private const val STATE_DRAFT = "draft"
         private const val STATE_WORDS = "words"
         private const val SNAPSHOT = "snapshot.png"
@@ -487,8 +511,25 @@ class NoteActivity : AppCompatActivity() {
         /** The longer side of a photograph in a note, pixels: a crack in a wall is seen, and fifty of them can still be sent. */
         const val PHOTO_SIDE = 2048
 
+        /** Tells this process from the next one, whose sessions are other ones. */
+        private val PROCESS = java.util.UUID.randomUUID().toString()
+
+        /** Where the notes that are not saved yet have their files. */
+        fun drafts(c: Context): File = File(c.filesDir, "note_drafts")
+
         private fun intent(c: Context, book: NoteBook): Intent = Intent(c, NoteActivity::class.java)
-            .putExtra(EXTRA_SESSION, book.session).putExtra(EXTRA_FILE, book.file.path).putExtra(EXTRA_UNIT, book.unit ?: 0.0)
+            .putExtra(EXTRA_PROCESS, PROCESS).putExtra(EXTRA_SESSION, book.session).putExtra(EXTRA_FILE, book.file.path).putExtra(EXTRA_UNIT, book.unit ?: 0.0)
+
+        /** The file that the note was begun for. */
+        fun fileOf(left: NoteDraft.Companion.Left): File = File(left.about.optString(EXTRA_FILE))
+
+        /** Goes on with a note that was not finished; the notes of its file are written without the file being open. */
+        fun goOn(c: Context, left: NoteDraft.Companion.Left): Intent {
+            val book = NoteBook(0L, fileOf(left), left.about.optDouble(EXTRA_UNIT, 0.0).takeIf { it > 0 })
+            return intent(c, book).putExtra(EXTRA_DRAFT, left.draft.dir.name).apply {
+                for (k in listOf(EXTRA_GUID, EXTRA_WHAT)) left.about.optString(k).takeIf { it.isNotEmpty() }?.let { putExtra(k, it) }
+            }
+        }
 
         fun open(c: Context, book: NoteBook, guid: String): Intent = intent(c, book).putExtra(EXTRA_GUID, guid)
 

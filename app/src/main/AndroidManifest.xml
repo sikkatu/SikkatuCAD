@@ -33,11 +33,14 @@
         <!-- configChanges: a turn of the tablet, a split screen or a keyboard that is plugged in leaves the screen as it
              is, with what the person is doing on it. What still makes a screen anew (the language, the size of the
              letters) finds the open drawing in OpenDrawing and the open model in ViewerMemory. -->
+        <!-- The main screen is not `singleTask`: with that the icon of the app closes every screen above it, a note that is
+             being written among them. MainActivity itself sees to it that there is one main screen (MainScreens). -->
         <activity
             android:name="com.sikkatu.sikkatucad.MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
+            android:documentLaunchMode="never"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:screenOrientation="unspecified"
             android:theme="@style/Theme.SikkatuCAD.Starting">
             <intent-filter>
@@ -45,7 +48,17 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
 
+        <!-- A file that another app opens. Never seen: it hands the file to the main screen, whatever is above that one. -->
+        <activity
+            android:name="com.sikkatu.sikkatucad.OpenActivity"
+            android:documentLaunchMode="never"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
