@@ -1,12 +1,12 @@
 # Build APK on main: success
 
-- commit: `ef89fd547ed6dc19e18820a9fe7f550ccc4deefa` Merge pull request #67 from sikkatu/release-1.4.1
-- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/51450112701 (attempt 1, event push)
-- written: 2026-12-23T22:29:12Z
+- commit: `9decbcb54676969d8a19f921f0c95be72d65090c` Merge remote-tracking branch 'origin/loads'
+- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/51467881150 (attempt 1, event push)
+- written: 2026-12-24T00:07:05Z
 
 | Job | Result | Minutes | Failed steps |
 | --- | --- | --- | --- |
-| build | success | 18 |  |
-| sign | success | 0.2 |  |
+| build | success | 11.5 |  |
+| sign | success | 0.3 |  |
 
 Logs: `logs/<job>.log`, the last 3000 lines of each finished job.
