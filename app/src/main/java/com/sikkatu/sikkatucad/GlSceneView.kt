@@ -360,6 +360,16 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         requestRender()
     }
 
+    /** [fitView], unless the place [at] (centre-relative) is on the screen already. */
+    fun keepInSight(at: DoubleArray) {
+        val (w, h) = width to height
+        queueEvent {
+            val p = renderer.camera.project(at[0], at[1], at[2], w, h)
+            if (p == null || p[0] !in 0.0..w.toDouble() || p[1] !in 0.0..h.toDouble()) renderer.fitTo(false)
+        }
+        requestRender()
+    }
+
     /** The whole model, far-away stray geometry included. Only differs from [fitView] if [MeshModel.hasOutliers]. */
     fun fitAll() {
         queueEvent { renderer.fitTo(true) }
@@ -432,6 +442,9 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var pinTap: ((String) -> Unit)? = null
     private val pinShape = PinPainter(resources.displayMetrics.density)
 
+    /** A tap is for what is under a pin: an element is being asked for. */
+    var throughPins = false
+
     /** The pins of the notes: seen through everything, whatever else is over the model. A tap on one tells its guid to [onTap]. */
     fun setPins(items: List<OverlayItem.Pin>, onTap: (String) -> Unit) {
         pins = items
@@ -443,7 +456,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** The pin under the pixel, the one drawn last first; like [markerAt]. */
     private fun pinAt(xPx: Float, yPx: Float, done: (OverlayItem.Pin?) -> Unit) {
         val all = pins
-        if (all.isEmpty()) return done(null)
+        if (throughPins || all.isEmpty()) return done(null)
         val (w, h) = width to height
         queueEvent {
             val hit = all.lastOrNull { p -> renderer.camera.project(p.at[0], p.at[1], p.at[2], w, h)?.let { pinShape.isUnder(xPx, yPx, it[0].toFloat(), it[1].toFloat()) } == true }

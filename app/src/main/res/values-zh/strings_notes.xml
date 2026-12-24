@@ -59,6 +59,7 @@
     <string name="nt_left_text">%1$s，%2$s\n\n%3$s</string>
     <string name="nt_left_go_on">继续编写</string>
     <string name="nt_left_later">稍后</string>
+    <string name="nt_touch_element">请点按备注所指的构件</string>
     <string name="nt_say_something">请填写文字、拍照或录音。</string>
     <string name="nt_gone">此备注已被删除。</string>
     <string name="nt_no_camera">没有相机应用。</string>

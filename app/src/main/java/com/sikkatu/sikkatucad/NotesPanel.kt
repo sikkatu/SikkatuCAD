@@ -3,6 +3,7 @@
 
 package com.sikkatu.sikkatucad
 
+import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -42,6 +43,8 @@ class NotesPanel(
     val notes: List<SheetNote> get() = page?.notes.orEmpty()
 
     private fun say(@StringRes id: Int, vararg args: Any): String = host.screen.getString(id, *args)
+
+    private val list = NoteList(host.screen, { n -> if (n.at != null) showPlace(n) else book?.let { open(it, n) } }, { n -> book?.let { open(it, n) } })
 
     /** The drawing of [book] is on the sheet, with its model or with a paper [sheet]; null: none is. */
     fun on(book: NoteBook?, sheet: String?) {
@@ -109,19 +112,8 @@ class NotesPanel(
     private fun show() {
         val sc = host.panel(say(R.string.nt_title)) { show() }
         isOpen = true
-        sc.addView(button(R.string.nt_new, CadUi.Look.PRIMARY) { add() })
-        if (notes.isEmpty()) {
-            sc.addView(text(say(R.string.nt_none), 13f, secondary = true))
-            return
-        }
-        val done = notes.count { it.done }
-        if (done > 0) {
-            sc.newGroup()
-            sc.addView(CadUi.pill(host.screen, say(R.string.nt_filter_open, notes.size - done), if (all) CadUi.Look.NORMAL else CadUi.Look.PRIMARY) { filter(false) })
-            sc.addView(CadUi.pill(host.screen, say(R.string.nt_filter_all, notes.size), if (all) CadUi.Look.PRIMARY else CadUi.Look.NORMAL) { filter(true) })
-        }
-        val today = NoteWords.day(System.currentTimeMillis())
-        seen().forEach { sc.addView(rowOf(it, today)) }
+        list.fill(sc, notes, all, R.string.nt_none, ::add, ::filter)
+        if (notes.isEmpty()) return
         sc.newGroup()
         sc.addView(button(R.string.nt_report) { report() })
         sc.addView(button(R.string.nt_share) { page?.file?.let(share) })
@@ -138,8 +130,36 @@ class NotesPanel(
         show()
     }
 
+    private fun button(@StringRes label: Int, onClick: () -> Unit) = CadUi.pill(host.screen, say(label), glyph = ButtonGlyphs.of(label), onClick = onClick)
+
+    /** A new note: the finger shows where. */
+    fun add() {
+        val b = book ?: return
+        val on = sheet
+        tools().let { t -> t.open(NoteTool(t) { p, shapes -> make(b, p, on, shapes) }) }
+    }
+}
+
+/** The list of the notes of a drawing or of a model at the side: a touch goes to what the note is on, a button opens it. */
+class NoteList(private val c: Context, private val go: (SheetNote) -> Unit, private val open: (SheetNote) -> Unit) {
+    /** [all]: those that are done too. [none] is said where there is no note yet. */
+    fun fill(sc: SideColumn, notes: List<SheetNote>, all: Boolean, @StringRes none: Int, add: () -> Unit, filter: (Boolean) -> Unit) {
+        sc.addView(CadUi.pill(c, c.getString(R.string.nt_new), CadUi.Look.PRIMARY, ButtonGlyphs.of(R.string.nt_new), add))
+        if (notes.isEmpty()) {
+            sc.addView(text(c.getString(none), 13f, secondary = true))
+            return
+        }
+        val done = notes.count { it.done }
+        if (done > 0) {
+            sc.newGroup()
+            sc.addView(CadUi.pill(c, c.getString(R.string.nt_filter_open, notes.size - done), if (all) CadUi.Look.NORMAL else CadUi.Look.PRIMARY) { filter(false) })
+            sc.addView(CadUi.pill(c, c.getString(R.string.nt_filter_all, notes.size), if (all) CadUi.Look.PRIMARY else CadUi.Look.NORMAL) { filter(true) })
+        }
+        val today = NoteWords.day(System.currentTimeMillis())
+        notes.filter { all || !it.done }.forEach { sc.addView(rowOf(it, today)) }
+    }
+
     private fun rowOf(n: SheetNote, today: String): View {
-        val c = host.screen
         val number = TextView(c).apply {
             text = "${n.number}"
             textSize = 13f
@@ -162,32 +182,22 @@ class NotesPanel(
             setPadding(CadUi.dp(c, 10), CadUi.dp(c, 6), CadUi.dp(c, 6), CadUi.dp(c, 6))
             isClickable = true
             isFocusable = true
-            contentDescription = say(R.string.nt_row, n.number, n.title)
-            setOnClickListener { if (n.at != null) showPlace(n) else open(book ?: return@setOnClickListener, n) }
+            contentDescription = c.getString(R.string.nt_row, n.number, n.title)
+            setOnClickListener { go(n) }
             addView(number, LinearLayout.LayoutParams(side, side))
             addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = CadUi.dp(c, 10) })
-            addView(CadUi.iconButton(c, say(R.string.nt_open_it), glyph = ButtonGlyphs.of(R.string.nt_open_it)) { book?.let { open(it, n) } }, LinearLayout.LayoutParams(CadUi.dp(c, 42), CadUi.dp(c, 42)))
+            addView(CadUi.iconButton(c, c.getString(R.string.nt_open_it), glyph = ButtonGlyphs.of(R.string.nt_open_it)) { open(n) }, LinearLayout.LayoutParams(CadUi.dp(c, 42), CadUi.dp(c, 42)))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = CadUi.dp(c, 5) }
         }
     }
 
-    private fun saying(id: Int, args: Array<Any>): String = host.screen.getString(id, *args)
+    private fun saying(id: Int, args: Array<Any>): String = c.getString(id, *args)
 
-    private fun text(words: String, size: Float, secondary: Boolean = false) = TextView(host.screen).apply {
+    private fun text(words: String, size: Float, secondary: Boolean = false) = TextView(c).apply {
         text = words
         textSize = size
         CadUi.darkText(this, secondary)
         setPadding(0, CadUi.dp(context, 2), 0, CadUi.dp(context, 2))
-    }
-
-    private fun button(@StringRes label: Int, look: CadUi.Look = CadUi.Look.NORMAL, onClick: () -> Unit) =
-        CadUi.pill(host.screen, say(label), look, ButtonGlyphs.of(label), onClick)
-
-    /** A new note: the finger shows where. */
-    fun add() {
-        val b = book ?: return
-        val on = sheet
-        tools().let { t -> t.open(NoteTool(t) { p, shapes -> make(b, p, on, shapes) }) }
     }
 }
 

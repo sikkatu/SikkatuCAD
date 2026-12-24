@@ -187,6 +187,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.btnSettings.setOnClickListener { togglePanel(PanelKind.SETTINGS) }
         CadUi.tip(binding.btnFiles, getString(R.string.tip_bar_files))
         binding.btnFiles.setOnClickListener { togglePanel(PanelKind.FILES) }
+        binding.bannerText.setOnClickListener { hideBanner.run() }
         CadUi.tip(binding.btnScaleCorner, getString(R.string.tip_scale_corner))
         binding.btnScaleCorner.setOnClickListener {
             ScaleCornerPrefs.set(this, !ScaleCornerPrefs.isOn(this))
@@ -218,7 +219,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 steps.mode != MeasureMode.NONE -> stopMeasure()
                 live != null -> endLive()
                 laying != null -> endLaying()
-                binding.glView.pointsActive -> stopTaps()
+                binding.glView.pointsActive || asksForNote -> stopTaps()
                 binding.sidePanel.visibility == View.VISIBLE -> hideEditPanel()
                 binding.propertyPanel.visibility == View.VISIBLE -> clearSelection()
                 else -> leave()
@@ -301,7 +302,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     override fun onResume() {
         super.onResume()
         binding.glView.onResume()
-        readNotes()
+        readNotes(back = noteOpened)
+        noteOpened = false
     }
 
     override fun onStart() {
@@ -513,6 +515,35 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun showBanner(message: String) {
         binding.bannerText.text = message
         binding.bannerText.visibility = View.VISIBLE
+        layoutBanner()
+    }
+
+    private val hideBanner = Runnable { binding.bannerText.visibility = View.GONE }
+
+    /** So much of the width is not under the panel at the side. */
+    private fun freeWidth(): Int {
+        val panel = binding.sidePanel
+        val screen = resources.displayMetrics.widthPixels
+        if (panel.visibility != View.VISIBLE) return screen
+        val lp = panel.layoutParams as ViewGroup.MarginLayoutParams
+        return screen - lp.width - lp.rightMargin
+    }
+
+    /**
+     * What is said stands in the middle of the model that is seen. Beside a panel on a narrow screen there is no room for
+     * it: it is over the panel for a while then, and a touch takes it away.
+     */
+    private fun layoutBanner() {
+        val banner = binding.bannerText
+        banner.removeCallbacks(hideBanner)
+        if (banner.visibility != View.VISIBLE) return
+        val screen = resources.displayMetrics.widthPixels
+        val free = freeWidth()
+        val over = free < dp(LEAST_FREE_DP)
+        banner.translationX = if (over) 0f else (free - screen) / 2f
+        val room = (if (over) screen else free) - dp(32)
+        if (banner.maxWidth != room) banner.maxWidth = room
+        if (over) banner.postDelayed(hideBanner, 6000)
     }
 
     /**
@@ -630,7 +661,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     override fun onPicked(id: Int) {
         if (isDestroyed) return
-        if (id == 0) clearSelection() else select(id)
+        when {
+            asksForNote -> noteOn(id)
+            id == 0 -> clearSelection()
+            else -> select(id)
+        }
     }
 
     private fun select(id: Int) {
@@ -1368,6 +1403,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             p.alpha = 0f
             p.visibility = View.VISIBLE
         }
+        layoutBanner()
         p.animate().translationX(0f).alpha(1f).setDuration(140L).start()
     }
 
@@ -1384,6 +1420,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 p.visibility = View.GONE
                 p.translationX = 0f
                 p.alpha = 1f
+                layoutBanner()
             }
             .start()
     }
@@ -1394,8 +1431,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val lp = p.layoutParams as android.widget.FrameLayout.LayoutParams
         val screen = resources.displayMetrics.widthPixels
         val end = if (dockShown) dp(DOCK_WIDTH_DP + 16) else dp(8)
-        // beside the panel "View" as much of the model stays in sight as can be: what is chosen there is seen there
-        val wide = if (panelKind == PanelKind.LOOK) dp(LOOK_WIDTH_DP) else maxOf((screen * 0.54f).toInt(), dp(300))
+        // beside "View" and the notes as much of the model stays in sight as can be: what is chosen there is seen there
+        val wide = if (panelKind == PanelKind.LOOK || panelKind == PanelKind.NOTES) dp(LOOK_WIDTH_DP) else maxOf((screen * 0.54f).toInt(), dp(300))
         val width = wide.coerceAtMost(screen - end - dp(8))
         val bottom = binding.bottomArea.height + dp(8)
         if (lp.width != width || lp.bottomMargin != bottom || lp.rightMargin != end) {
@@ -1404,6 +1441,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             lp.rightMargin = end
             lp.marginEnd = end
             p.layoutParams = lp
+            layoutBanner()
         }
     }
 
@@ -1445,7 +1483,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             // C14.7: the storey once more, above or under
             EditTool(R.string.ifc_duplicate_storey) { guarded { askDuplicateStorey() } },
             // C19: notes beside the model (BCF)
-            EditTool(R.string.ifc_notes) { showNotes() },
+            EditTool(R.string.ifc_notes) { togglePanel(PanelKind.NOTES) },
         )
         // stage C10: ready elements of every section, systems and the check of the networks
         groups += listOfNotNull(
@@ -1627,7 +1665,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     // ------------------------------------------------------------------ side panels: edit, texts, settings
 
-    private enum class PanelKind { EDIT, TEXTS, SETTINGS, FILES, PALETTE, LOOK }
+    private enum class PanelKind { EDIT, TEXTS, SETTINGS, FILES, PALETTE, LOOK, NOTES }
 
     private var panelKind = PanelKind.EDIT
 
@@ -1671,6 +1709,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             PanelKind.PALETTE -> {
                 binding.sideTitle.setText(R.string.ifc_palette_title)
                 renderPalettePanel()
+            }
+            PanelKind.NOTES -> {
+                binding.sideTitle.setText(R.string.ifc_notes)
+                renderNotesPanel()
+                readNotes()
             }
         }
     }
@@ -1909,6 +1952,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private fun stopTaps() {
         binding.glView.stopPoints()
+        asksForNote = false
+        binding.glView.throughPins = false
         tapBar?.hide()
         binding.bannerText.visibility = View.GONE
     }
@@ -2270,6 +2315,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     /** Ends a placing or a run being drawn, writing nothing: the ghost and the card go. */
     private fun endLaying() {
+        if (asksForNote) stopTaps()
         if (laying == null) return
         laying = null
         binding.glView.stopMove()
@@ -3844,54 +3890,90 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** The notes of the model lie beside its file, and not beside the copy that this screen has opened. */
     private fun noteBook(): NoteBook? = intent.data?.let { NoteBook(session, NoteBook.fileOf(this, it, binding.titleText.text.toString()), unit = null) }
 
-    /** C19: a note on the selected element, kept beside the model (BCF), with a picture of the element. */
+    /** C19: a note on the element [guid], kept beside the model (BCF), with a picture of the element. */
     private fun askNote(guid: String) {
         val book = noteBook() ?: return
+        noteOpened = true
         startActivity(NoteActivity.of(this, book, JSONObject().put("guids", JSONArray().put(guid)).put("snapshot", true)))
     }
 
     private fun openNote(guid: String) {
+        noteOpened = true
         startActivity(NoteActivity.open(this, noteBook() ?: return, guid))
+    }
+
+    /** The person has gone to the screen of a note from here. */
+    private var noteOpened = false
+
+    /** The next tap says which element a new note is about. */
+    private var asksForNote = false
+
+    /** A new note from the list: on the selected element, or on the one that is touched next. */
+    private fun newNote() {
+        selectedGuid()?.let { return askNote(it) }
+        stopMeasure()
+        endLive()
+        endLaying()
+        hideEditPanel()
+        asksForNote = true
+        binding.glView.throughPins = true
+        showBanner(getString(R.string.nt_touch_element))
+        showTapBar(listOf(TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() }))
+    }
+
+    private fun noteOn(id: Int) {
+        val guid = loaded?.mesh?.guidOf(id) ?: return // beside the model: the person tries again
+        stopTaps()
+        askNote(guid)
+    }
+
+    /** The notes that are done are in the list too. */
+    private var allNotes = false
+
+    private fun renderNotesPanel() {
+        val sc = binding.sideContent
+        sc.removeAllViews()
+        NoteList(this, go = { n -> showNote(n.guid) }, open = { n -> openNote(n.guid) })
+            .fill(sc, notes.map { SheetNote.of(it) }, allNotes, R.string.ifc_notes_none, ::newNote) {
+                allNotes = it
+                renderNotesPanel()
+            }
+    }
+
+    /** The element of a note is selected, whatever was hidden before; a note on nothing that is here is opened. */
+    private fun showNote(guid: String) {
+        val on = guidsOf(notes.firstOrNull { it.optString("guid") == guid }?.optJSONArray("guids"))
+        val id = on.firstNotNullOfOrNull { loaded?.mesh?.idOf(it) } ?: return openNote(guid)
+        viewerLook.reveal(on)
+        select(id)
+        if (freeWidth() < dp(LEAST_FREE_DP)) hideEditPanel()
+        loaded?.mesh?.element(id)?.let { e -> binding.glView.keepInSight(DoubleArray(3) { 0.5 * (e.lo[it] + e.hi[it]) }) }
     }
 
     /** The notes of the model as they were last read, and what the core calls that state of their file. */
     private var notes: List<JSONObject> = emptyList()
     private var notesStamp: String? = null
 
-    /** Reads the notes if somebody has changed them: the screen of a note, an agent. Somebody who asked for them gets [then], or why not. */
-    private fun readNotes(then: (() -> Unit)? = null) {
+    /** Reads the notes if somebody has changed them: an agent, the screen of a note that the person comes [back] from. */
+    private fun readNotes(back: Boolean = false) {
         val ed = ifcEditor ?: return
         val had = notesStamp
         worker.execute {
             val got = ed.read("notes") { had?.let { put("stamp", it) } }
             runOnUiThread {
                 if (isDestroyed || ifcEditor !== ed) return@runOnUiThread
+                val listed = panelKind == PanelKind.NOTES && binding.sidePanel.visibility == View.VISIBLE
                 got.onSuccess { r ->
-                    if (!r.optBoolean("same")) {
-                        notes = r.optJSONArray("notes")?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
-                        notesStamp = r.optString("stamp")
-                        pinNotes()
-                    }
-                    then?.invoke()
-                }.onFailure { if (then != null) showBanner(DrawingEditor.message(it)) }
+                    if (r.optBoolean("same")) return@onSuccess
+                    notes = r.optJSONArray("notes")?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
+                    notesStamp = r.optString("stamp")
+                    pinNotes()
+                    // the note is written or deleted: the red of its element would look like a mark of it
+                    if (back) clearSelection()
+                    if (listed) renderNotesPanel()
+                }.onFailure { if (listed) showBanner(DrawingEditor.message(it)) }
             }
         }
-    }
-
-    /** C19: the notes of the model; a tap lights up the elements of one and shows its words. */
-    private fun showNotes() = readNotes {
-        if (notes.isEmpty()) return@readNotes showBanner(getString(R.string.ifc_notes_none))
-        val labels = notes.map { n -> (if (n.optString("status") == "resolved") "\u2714 " else "\u25CB ") + n.optString("title") }
-        AlertDialog.Builder(this).setTitle(R.string.ifc_notes).setAdapter(CadUi.dialogItems(this, labels)) { _, i ->
-            val n = notes[i]
-            lightUp(guidsOf(n.optJSONArray("guids")), n.optString("text"))
-            AlertDialog.Builder(this)
-                .setTitle(n.optString("title"))
-                .setMessage(n.optString("text"))
-                .setPositiveButton(R.string.nt_open_it) { _, _ -> openNote(n.optString("guid")) }
-                .setNegativeButton(android.R.string.ok, null)
-                .show()
-        }.setNegativeButton(R.string.s0134, null).show()
     }
 
     /** C14.2: the layers of walls as bands of the cut of the section, from the core. */
@@ -4448,6 +4530,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
         /** The width of the panel "View", dp. */
         private const val LOOK_WIDTH_DP = 344
+
+        /** Less than this beside a panel is no room for the model or for words. */
+        private const val LEAST_FREE_DP = 240
 
         /** The width of the strip of the tools of "Edit" on the right, dp. */
         private const val DOCK_WIDTH_DP = 58
