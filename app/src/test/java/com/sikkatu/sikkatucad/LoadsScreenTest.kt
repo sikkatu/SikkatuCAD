@@ -72,14 +72,15 @@ class LoadsScreenTest : ScreenTest() {
         touch(screen, first)
         until(screen, "Column ${first.substringBefore(" ")}\ncarries")
         val card = rows(screen).first { it.startsWith("Column ${first.substringBefore(" ")}\n") }
-        assertTrue(card, "Lies on it:" in card && "Comes to it:" in card && "Hands on:\n  Raft ftg-1" in card)
+        assertTrue(card, "Lies on it:" in card && "Comes to it:" in card && "Hands on:\n  Raft 1–4/" in card)
 
         // the piles by what they may carry; the combination changes nothing of it
         touch(screen, "Piles")
-        until("the piles: ${rows(screen)}") { rows(screen).any { "·  104 %" in it } }
+        // one of several at a column: by its number, with its place
+        until("the piles: ${rows(screen)}") { rows(screen).any { it == "1 (1/А)  ·  104 %" } }
         touch(screen, "Combination: as it is")
         (ShadowDialog.getLatestDialog() as AlertDialog).listView.performItemClick(null, 1, 1)
-        until(screen, "Combination: strength, all loads · 1.1 · 1.3 · 1.3 · 1.3 · 1.17")
+        until(screen, "Combination: Прочность: вес дома + люди и мебель + работы на кровле (90 %)")
         until("still the piles: ${rows(screen)}") { rows(screen).any { "·  104 %" in it } }
 
         // the table, in the open format, for the combination that is on
@@ -92,7 +93,7 @@ class LoadsScreenTest : ScreenTest() {
         choose(screen, asked, table)
         until("the table is written") { table.length() > 0 }
         val content = ZipFile(table).use { z -> z.getInputStream(z.getEntry("content.xml")).readBytes().toString(Charsets.UTF_8) }
-        for (w in listOf("Columns", "Piles", "Load cases", "2/Г", "pil-1", "плитка 12 мм, стяжка 50 мм — 120 kg/m²", "1.1 · 1.3 · 1.3 · 1.3 · 1.17")) assertTrue(w, w in content)
+        for (w in listOf("Columns", "Piles", "Load cases", "2/Г", "1 (1/А)", "плитка 12 мм, стяжка 50 мм — 120 kg/m²", "Прочность: вес дома")) assertTrue(w, w in content)
         val styles = Regex("""table:style-name="([^"]+)"""").findAll(content).map { it.groupValues[1] }.toSet()
         for (s in styles) assertTrue("the style $s is there", "style:name=\"$s\"" in content)
         // the other format takes the same numbers
@@ -122,7 +123,7 @@ class LoadsScreenTest : ScreenTest() {
         screen.onPicked(SceneLayer.PICKED or (at + 1))
         until(screen, "плитка 12 мм, стяжка 50 мм — 120 kg/m²")
         val card = rows(screen).first { "плитка" in it }
-        assertTrue(card, card.startsWith("Полы\nfrom: ") && "\non: Slab slb-" in card && "данные проекта" in card)
+        assertTrue(card, card.startsWith("Полы\nfrom: ") && "\non: Slab 1–2/" in card && "данные проекта" in card)
         touch(screen, "kN and kPa")
         until(screen, "The house weighs 3,262 kN")
         // a touch on nothing changes nothing
@@ -153,7 +154,7 @@ class LoadsScreenTest : ScreenTest() {
         val viewer = viewerWith(file) { putExtra(ShowRequest.EXTRA_LOOK, look) }.get()
         val screen = opened(viewer)
         until("the streams") { labels(screen).size == 38 }
-        until(screen, "Combination: strength, all loads")
+        until(screen, "Combination: Прочность")
         until(screen, "–  Кровля")
         assertTrue("the rest of the look is as it was", viewer.privately<ViewerLook>("viewerLook").look.isPlain)
     }

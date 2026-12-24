@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Sikkatu
 
 //! What a calculation puts over a model: translucent bodies, solid ones, lines and words, all of them outside of the model
-//! and its file. The loads of a house are the first to use it (`ifc_doc/ifc_loads.rs`); displacements, forces and
-//! reactions need nothing else.
+//! and its file. The loads of a house (`ifc_doc/ifc_loads.rs`) and the results of its calculation (`ifc_doc/ifc_results.rs`)
+//! are such.
 //!
 //! The app draws the same triangles with OpenGL ([`Layer::bytes`]) that `view` draws into its picture ([`Layer::paint`]).
 use serde_json::Value;
@@ -20,7 +20,8 @@ pub struct Vertex {
     /// Which thing of the layer it belongs to, counted from 1; 0: none, a finger goes through it.
     pub id: u32,
     pub rgba: [u8; 4],
-    /// Metres along a stream; stripes run along it. Below zero: a body without stripes.
+    /// Metres along a stream; stripes run along it. Below zero: a body without stripes; [`FLAT`]: and without light, so
+    /// that its colour is that of the scale from every side.
     pub along: f32,
 }
 
@@ -45,8 +46,12 @@ pub struct Layer {
     /// What the colours stand for, and what stands over them. A line without a colour is only said.
     pub legend: Vec<(Option<Rgb>, String)>,
     pub heading: String,
+    /// What the picture does not say and whoever looks at it has to know: small, under the legend.
+    pub notes: Vec<String>,
 }
 
+/// See [`Vertex::along`].
+pub const FLAT: f32 = -2.0;
 /// So long is one stripe of a stream with the gap behind it, metres.
 pub const STRIPE: f32 = 0.625;
 const TIP: (f64, f64) = (0.055, 0.2);
@@ -64,6 +69,18 @@ impl Layer {
         let c = [rgb[0], rgb[1], rgb[2], a];
         Self::tri(&mut self.veils, [p[0], p[1], p[2]], id, c);
         Self::tri(&mut self.veils, [p[0], p[2], p[3]], id, c);
+    }
+
+    pub fn veil3(&mut self, p: [V3; 3], id: u32, rgb: Rgb, a: u8) {
+        Self::tri(&mut self.veils, p, id, [rgb[0], rgb[1], rgb[2], a]);
+    }
+
+    /// A solid face with a colour at each corner; `flat`: a map, whose colours are read by a scale.
+    pub fn face(&mut self, p: &[V3], rgb: &[Rgb], id: u32, flat: bool) {
+        let v = |i: usize| Vertex { at: p[i], id, rgba: [rgb[i][0], rgb[i][1], rgb[i][2], 255], along: if flat { FLAT } else { -1.0 } };
+        for i in 2..p.len() {
+            self.solids.extend([v(0), v(i - 1), v(i)]);
+        }
     }
 
     pub fn line(&mut self, a: V3, b: V3, rgb: Rgb, alpha: u8) {
@@ -169,7 +186,7 @@ impl Layer {
         let proj = Projector::new(cam, frame.canvas.w, frame.canvas.h);
         for t in self.solids.chunks_exact(3) {
             let n = normalize(cross(sub(t[1].at, t[0].at), sub(t[2].at, t[0].at)));
-            let lit = 0.72 + 0.28 * dot(n, proj.b.f).abs();
+            let lit = if t[0].along <= FLAT { 1.0 } else { 0.72 + 0.28 * dot(n, proj.b.f).abs() };
             face(frame, &proj, t, |c, along| {
                 let stripe = if along < 0.0 { 0.0 } else { stripe_at(along / STRIPE) * 0.55 };
                 (c.map(|x| ((f64::from(x) + (255.0 - f64::from(x)) * f64::from(stripe)) * lit).round() as u8), 1.0)
@@ -195,23 +212,31 @@ impl Layer {
         let mut taken: Vec<[i64; 4]> = Vec::new();
         // the legend has its corner first
         if canvas.w >= 400 && canvas.h >= 300 && (!self.legend.is_empty() || !self.heading.is_empty()) {
-            let (row, pad) = (text_height(k) as i64 + 5 * k as i64, 5 * k as i64);
-            let wide = self.legend.iter().map(|l| text_width(&l.1, k) as i64 + if l.0.is_some() { row } else { 0 }).chain([text_width(&self.heading, k) as i64]).max().unwrap_or(0) + 2 * pad;
-            let tall = row * (self.legend.len() as i64 + i64::from(!self.heading.is_empty())) + 2 * pad - 5 * k as i64;
+            let (row, small, pad) = (text_height(k) as i64 + 5 * k as i64, text_height(1) as i64 + 4, 5 * k as i64);
+            // a long line goes on in the next one
+            let most = canvas.w * 2 / 5;
+            let lines: Vec<(Option<Rgb>, String)> = std::iter::once((None, self.heading.clone()))
+                .filter(|l| !l.1.is_empty())
+                .chain(self.legend.iter().cloned())
+                .flat_map(|(rgb, text)| wrap(&text, k, most).into_iter().enumerate().map(move |(i, t)| (rgb.filter(|_| i == 0), t)))
+                .collect();
+            let notes: Vec<String> = self.notes.iter().flat_map(|t| wrap(t, 1, most)).collect();
+            let wide = lines.iter().map(|l| text_width(&l.1, k) as i64 + if l.0.is_some() { row } else { 0 }).chain(notes.iter().map(|t| text_width(t, 1) as i64)).max().unwrap_or(0) + 2 * pad;
+            let tall = row * lines.len() as i64 + small * notes.len() as i64 + 2 * pad - if notes.is_empty() { 5 * k as i64 } else { 0 };
             let (x, mut y) = (pad, h - tall - pad);
             canvas.fill_rect(x, y, wide, tall, PAPER, 0.88);
             taken.push([x, y, x + wide, y + tall]);
             y += pad;
-            if !self.heading.is_empty() {
-                canvas.draw_text(x + pad, y, &self.heading, k, INK, None);
-                y += row;
-            }
-            for (rgb, text) in &self.legend {
+            for (rgb, text) in &lines {
                 if let Some(rgb) = rgb {
                     canvas.fill_rect(x + pad, y - k as i64, row - 3 * k as i64, row - 3 * k as i64, *rgb, 1.0);
                 }
                 canvas.draw_text(x + pad + if rgb.is_some() { row } else { 0 }, y, text, k, INK, None);
                 y += row;
+            }
+            for text in &notes {
+                canvas.draw_text(x + pad, y, text, 1, INK, None);
+                y += small;
             }
         }
         let mut order: Vec<&Label> = self.labels.iter().collect();
@@ -232,6 +257,22 @@ impl Layer {
             }
         }
     }
+}
+
+/// `text` in lines no wider than `most` pixels, broken between words.
+fn wrap(text: &str, k: usize, most: usize) -> Vec<String> {
+    let mut out: Vec<String> = vec![String::new()];
+    for word in text.split(' ') {
+        let last = &out[out.len() - 1];
+        let longer = if last.is_empty() { word.to_string() } else { format!("{last} {word}") };
+        if last.is_empty() || text_width(&longer, k) <= most {
+            let n = out.len() - 1;
+            out[n] = longer;
+        } else {
+            out.push(word.to_string());
+        }
+    }
+    out
 }
 
 /// The numbers of translucent triangles in the order that they are drawn in: what is nearer lies over what is behind it.
@@ -352,5 +393,30 @@ mod tests {
         assert_eq!(ids([18.0, 2.0, 5.0]), [1, 4, 3, 2]);
         // from below the lowest is the nearest
         assert_eq!(ids([-8.0, 2.0, -5.0]), [2, 3, 4, 1]);
+    }
+
+    /// A map is read by its scale: seen from aside it has the colour that it was given, a body beside it is darker.
+    #[test]
+    fn a_map_has_no_light_on_it() {
+        let square = |x: f64| [[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x + 1.0, 1.0, 0.0], [x, 1.0, 0.0]];
+        let mut l = Layer::default();
+        l.face(&square(0.0), &[[200, 100, 40]; 4], 1, true);
+        l.face(&square(2.0), &[[200, 100, 40]; 4], 2, false);
+        assert_eq!((l.solids.len(), l.solids[0].along, l.solids[6].along), (12, FLAT, -1.0));
+        let cam = Camera { eye: [1.5, -20.0, 6.0], target: [1.5, 0.5, 0.0], up: [0.0, 0.0, 1.0], fov_deg: 30.0, ortho_height: Some(2.0), near: 0.1, far: 100.0 };
+        let mut f = Frame { canvas: Canvas::new(80, 40, [255; 3]), depth: vec![f32::NEG_INFINITY; 80 * 40], ids: vec![0; 80 * 40], submitted: 0, visible: 0 };
+        l.paint(&mut f, &cam);
+        let seen: std::collections::BTreeSet<[u8; 3]> = f.canvas.rgb.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).filter(|c| *c != [255; 3]).collect();
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert!(seen.contains(&[200, 100, 40]) && seen.iter().all(|c| c[0] <= 200), "{seen:?}");
+    }
+
+    #[test]
+    fn a_long_line_goes_on_in_the_next_one() {
+        let text = "Strength is not checked here: there is no reinforcement yet.";
+        let lines = wrap(text, 1, 120);
+        assert!(lines.len() > 2 && lines.iter().all(|l| text_width(l, 1) <= 120), "{lines:?}");
+        assert_eq!(lines.join(" "), text);
+        assert_eq!((wrap("", 1, 120), wrap("unbreakable", 2, 10)), (vec![String::new()], vec!["unbreakable".to_string()]));
     }
 }

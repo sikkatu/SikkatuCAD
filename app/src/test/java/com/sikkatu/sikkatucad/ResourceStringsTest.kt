@@ -175,6 +175,7 @@ class ResourceStringsTest {
         "ui_guid", "color_rgb_line", "meas_xy", "meas_xyz", "meas_shift", "meas_shift3", "meas_angle",
         "ifc_layer_mm", "scale_unit_mm", "scale_unit_cm", "scale_unit_m", "scale_unit_km", "live_x", "live_y", "live_z",
         "loads_u_t", "loads_u_kn", "loads_u_kg_m2", "loads_u_kpa", "loads_u_kg_m", "loads_u_kn_m", "loads_u_kg_m3", "loads_u_kn_m3", "loads_t_kn",
+        "results_u_mm", "results_u_t_m", "results_u_kn_m", "results_u_kg_m_m", "results_u_kn_m_m",
         "unit_dm", "unit_um", "unit_nm", "unit_yd", "unit_mi", "unit_squared", "unit_cubed",
         "s0109", "inbox_file_line", "nt_said", "nt_left_text", "sk_area", "ifc_take_over_left", "c30_sheet_item",
         // words that are the same in Spanish

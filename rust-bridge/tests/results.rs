@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+// The results of the calculation of a house, as SIKKATU writes them beside its model: `results`, and `results` of `view`
+// and `show`.
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
+use cadbridge::api_global::{call, call_bytes, set_dir};
+use cadbridge::view::unpack;
+use serde_json::{json, Value};
+
+static SERIAL: Mutex<()> = Mutex::new(());
+static DIR: OnceLock<PathBuf> = OnceLock::new();
+
+fn setup() -> MutexGuard<'static, ()> {
+    let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    DIR.get_or_init(|| {
+        let d = std::env::temp_dir().join(format!("sikkatu-results-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        set_dir(d.to_str().unwrap()).unwrap();
+        d
+    });
+    ok(json!({"op": "close_all"}));
+    guard
+}
+
+fn ask(req: &Value) -> (u16, Value) {
+    let (s, b) = call(&req.to_string(), true);
+    (s, serde_json::from_str(&b).unwrap_or_else(|e| panic!("not JSON ({e}): {b}")))
+}
+
+fn ok(req: Value) -> Value {
+    let (s, v) = ask(&req);
+    assert_eq!(s, 200, "{req} -> {v}");
+    v["data"].clone()
+}
+
+fn no(req: Value) -> String {
+    let (s, v) = ask(&req);
+    assert_ne!(s, 200, "{req} -> {v}");
+    v["error"]["reason"].as_str().unwrap_or_else(|| panic!("{v}")).to_string()
+}
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)
+}
+
+fn text() -> String {
+    std::fs::read_to_string(fixture("sikkatu-house-b.results.json")).unwrap()
+}
+
+fn open(path: &Path) -> u64 {
+    ok(json!({"op": "open", "path": path}))["session"].as_u64().unwrap()
+}
+
+fn house() -> u64 {
+    open(&fixture("sikkatu-house-b.ifc"))
+}
+
+fn results(s: u64, more: Value) -> Value {
+    let mut q = json!({"op": "results", "session": s});
+    q.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    ok(q)
+}
+
+fn near(v: &Value, wanted: f64, by: f64) {
+    assert!((v.as_f64().unwrap_or(f64::NAN) - wanted).abs() <= by, "{v} is not {wanted}");
+}
+
+fn numbers(v: &Value) -> Vec<f64> {
+    v.as_array().unwrap_or_else(|| panic!("{v}")).iter().map(|x| x.as_f64().unwrap()).collect()
+}
+
+/// The file itself, to reckon what has to come out.
+struct File(Value);
+
+impl File {
+    fn read() -> File {
+        File(serde_json::from_str(&text()).unwrap())
+    }
+
+    fn list(&self, key: &str) -> &Vec<Value> {
+        self.0[key].as_array().unwrap()
+    }
+
+    /// The GlobalId of the part with this id: `bem-14`.
+    fn guid(&self, id: &str) -> String {
+        self.0["elements"].as_object().unwrap().iter().find(|e| e.1["id"] == id).unwrap().0.clone()
+    }
+
+    fn of(&self, list: &str, id: &str) -> &Value {
+        let g = self.guid(id);
+        self.list(list).iter().find(|b| b["on"] == g).unwrap()
+    }
+
+    fn factors(&self, id: &str) -> Vec<f64> {
+        numbers(&self.list("combinations").iter().find(|c| c["id"] == id).unwrap()["factors"])
+    }
+
+    fn storey(&self, guid: &Value) -> &Value {
+        &self.0["elements"][guid.as_str().unwrap()]["storey"]
+    }
+
+    /// A force under a combination, place by place.
+    fn under(&self, force: &Value, factors: &[f64]) -> Vec<f64> {
+        let cases: Vec<Vec<f64>> = force["cases"].as_array().unwrap().iter().map(numbers).collect();
+        (0..cases[0].len()).map(|i| cases.iter().zip(factors).map(|(c, k)| c[i] * k).sum()).collect()
+    }
+
+    /// So far down goes the lowest place of the house, mm.
+    fn lowest(&self, factors: &[f64]) -> f64 {
+        let down = |x: &Value| -> Vec<f64> {
+            let cases = x["shift_mm"].as_array().unwrap();
+            (0..cases[0].as_array().unwrap().len()).map(|i| -cases.iter().zip(factors).map(|(c, k)| c[i][2].as_f64().unwrap() * k).sum::<f64>()).collect()
+        };
+        self.list("bars").iter().chain(self.list("slabs")).flat_map(down).fold(0.0, f64::max)
+    }
+}
+
+/// The JSON and the bytes of a binary call.
+fn bundle(q: Value) -> (Value, Vec<u8>) {
+    let b = call_bytes(&q.to_string(), true);
+    let parts = unpack(&b).unwrap();
+    assert!(parts.len() > 1, "{q}: {}", ask(&q).1);
+    (serde_json::from_slice(parts[0]).unwrap(), parts[1].to_vec())
+}
+
+struct Vertex {
+    at: [f64; 3],
+    id: u32,
+    rgb: [u8; 3],
+    along: f32,
+}
+
+/// A layer as the app reads it.
+struct Sent {
+    solids: Vec<Vertex>,
+    veils: Vec<Vertex>,
+}
+
+fn sent(s: u64, more: Value) -> (Value, Sent) {
+    let mut q = json!({"op": "results", "session": s, "bundle": true});
+    q.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    let (meta, b) = bundle(q);
+    assert_eq!(&b[..4], b"SKLY");
+    let word = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+    let real = |i: usize| f32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+    let (n, m, l, stride) = (word(8) as usize, word(12) as usize, word(16) as usize, word(20) as usize);
+    assert_eq!((word(4), b.len()), (1, 48 + (n + m + l) * stride));
+    let centre = [24, 32, 40].map(|i| f64::from_le_bytes(b[i..i + 8].try_into().unwrap()));
+    let vertex = |i: usize| {
+        let p = 48 + i * stride;
+        Vertex { at: [0, 1, 2].map(|k| centre[k] + f64::from(real(p + 4 * k))), id: word(p + 12), rgb: [b[p + 16], b[p + 17], b[p + 18]], along: real(p + 20) }
+    };
+    (meta, Sent { solids: (0..n).map(vertex).collect(), veils: (n..n + m).map(vertex).collect() })
+}
+
+/// The parts that a picture has something of.
+fn parts_of(d: &Value) -> BTreeSet<&str> {
+    d["items"].as_array().unwrap().iter().map(|i| i["guid"].as_str().unwrap()).collect()
+}
+
+fn label<'a>(d: &'a Value, guid: &str) -> Vec<&'a Value> {
+    d["labels"].as_array().unwrap().iter().filter(|l| l["guid"] == guid).collect()
+}
+
+#[test]
+fn the_file_beside_the_model_is_read_and_says_what_is_nearest_to_its_limit() {
+    let _g = setup();
+    let (s, f) = (house(), File::read());
+    let d = results(s, json!({}));
+    assert_eq!((&d["model"], &d["file"], &d["missing"]), (&json!("same"), &json!("sikkatu-house-b.results.json"), &json!([])), "{d}");
+    assert_eq!((&d["columns"], &d["beams"], &d["slabs"], &d["piles"], &d["elements"]), (&json!(19), &json!(58), &json!(12), &json!(19), &json!(108)));
+    // what the numbers do not say goes with them, as it is in the file
+    assert_eq!(d["notes"], f.0["notes"]);
+    let checks = d["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), f.0["elements"].as_object().unwrap().values().map(|e| e["checks"].as_array().unwrap().len()).sum::<usize>());
+    assert_eq!((&checks[0]["name"], &checks[0]["share"], &checks[0]["check"], &checks[0]["axes"]), (&json!("pil-1"), &json!(1.04), &json!("Нагрузка на сваю"), &json!("1/А")));
+    assert!(checks.windows(2).all(|w| w[0]["share"].as_f64() >= w[1]["share"].as_f64()));
+    assert_eq!(d["most"]["pile"], 1.04);
+    near(&d["most"]["sag"], 5.1 / 18.0, 0.001);
+    assert_eq!(d["unchecked"], 20, "the columns and the raft");
+    // what norms reckon sags by, and what there is to look at apart
+    assert_eq!((&d["sags_by"], &d["combinations"][3]["name"]), (&json!("cmb-4"), &f.list("combinations")[3]["name"]));
+    let parts: Vec<(&str, u64, u64)> = d["parts"].as_array().unwrap().iter().map(|p| (p["name"].as_str().unwrap_or_else(|| p["key"].as_str().unwrap()), p["bars"].as_u64().unwrap(), p["slabs"].as_u64().unwrap())).collect();
+    assert_eq!(parts, [("base", 0, 1), ("Этаж 1", 19, 0), ("Этаж 2", 29, 11), ("roof", 29, 0)]);
+    assert_eq!(d["what"], json!(["moment", "shear", "axial", "moment_x", "moment_y", "moment_xy"]));
+}
+
+#[test]
+fn a_table_has_every_part_with_its_ends() {
+    let _g = setup();
+    let (s, f) = (house(), File::read());
+    assert_eq!(results(s, json!({}))["table"], Value::Null, "only when it is asked for");
+    let t = results(s, json!({"all": true}))["table"].clone();
+    for k in ["bars", "slabs", "piles"] {
+        assert_eq!(t[k].as_array().unwrap().len(), f.list(k).len(), "{k}");
+    }
+    let beam = t["bars"].as_array().unwrap().iter().find(|b| b["name"] == "bem-14").unwrap();
+    let own = f.of("bars", "bem-14")["forces"][0].clone();
+    near(&beam["forces"][0]["most"], numbers(&own["most"]).into_iter().fold(f64::MIN, f64::max), 0.001);
+    assert_eq!((&beam["length_mm"], &beam["storey"]), (&json!(3600.0), f.storey(&beam["guid"])));
+    // the columns first, by their axes; the piles as people count
+    assert_eq!((&t["bars"][0]["class"], &t["bars"][0]["axes"], &t["piles"][0]["name"]), (&json!("IfcColumn"), &json!("1/А"), &json!("pil-1")));
+    assert_eq!((t["piles"][0]["kn"].as_array().unwrap().len(), &t["piles"][1]["name"]), (5, &json!("pil-2")));
+    assert_eq!(t["slabs"][11]["role"], "raft");
+}
+
+#[test]
+fn a_part_is_coloured_by_how_much_of_its_limit_it_has_used() {
+    let _g = setup();
+    let (s, f) = (house(), File::read());
+    let (d, layer) = sent(s, json!({"mode": "used"}));
+    assert_eq!((&d["checked"], &d["unchecked"]), (&json!(88), &json!(20)));
+    assert!(layer.solids.is_empty() && layer.veils.is_empty(), "the parts themselves have the colours");
+    let pile = &label(&d, &f.guid("pil-1"))[0];
+    assert_eq!((&pile["text"], &pile["share"]), (&json!("104 %"), &json!(1.04)));
+    // what has not been compared with anything has no colour, and is not said to be good
+    assert!(label(&d, &f.guid("col-1")).is_empty());
+    let shown = d["paint"]["shown"].as_array().unwrap();
+    assert_eq!(shown.iter().filter(|x| **x == 2).count(), 88);
+    // a small share is no news
+    assert!(d["labels"].as_array().unwrap().iter().all(|l| l["share"].as_f64().unwrap() >= 0.1));
+    let (d, _) = sent(s, json!({"mode": "used", "storey": "base"}));
+    assert_eq!((&d["checked"], &d["unchecked"]), (&json!(19), &json!(1)));
+    assert_eq!(no(json!({"op": "results", "session": s, "mode": "used", "storey": "Этаж 1"})), "results_no_checks");
+}
+
+#[test]
+fn the_house_goes_down_as_far_as_its_cases_together_say() {
+    let _g = setup();
+    let (s, f) = (house(), File::read());
+    let (d, layer) = sent(s, json!({"mode": "shape"}));
+    let calm = f.factors("cmb-4");
+    assert_eq!((&d["combination"], &d["labels_are"]), (&json!("cmb-4"), &json!("sag")));
+    let most = f.lowest(&calm);
+    near(&d["most"], most, 0.02);
+    let times = d["times"].as_f64().unwrap();
+    assert!((0.5..1.3).contains(&(times * most / 1000.0)), "about a metre on the picture: ×{times}");
+    // the lowest corner of the raft is drawn so much under where it is
+    let raft = f.of("slabs", "ftg-1");
+    let z = raft["points"][12][2].as_f64().unwrap() / 1000.0;
+    let down = raft["shift_mm"].as_array().unwrap().iter().zip(&calm).map(|(c, k)| c[12][2].as_f64().unwrap() * k).sum::<f64>();
+    let here = parts_of(&d).contains(raft["on"].as_str().unwrap()) && layer.solids.iter().any(|v| (v.at[2] - (z + down * times / 1000.0)).abs() < 0.002);
+    assert!(here, "{z} {down}");
+    // the words are the sags between supports, which have a limit, and not the way down
+    let beam = f.guid("bem-14");
+    let said = label(&d, &beam);
+    assert_eq!((said.len(), &said[0]["text"]), (1, &json!("5,1 мм")));
+    assert!(layer.solids.iter().all(|v| v.id > 0 && v.along == -1.0));
+
+    // under another combination the checks are not of this picture: how far down each slab goes
+    let (d, _) = sent(s, json!({"mode": "shape", "combination": "cmb-1", "times": 25, "storey": "Этаж 2"}));
+    near(&d["most"], f.lowest(&f.factors("cmb-1")), 0.02);
+    assert_eq!((&d["times"], &d["labels_are"], d["labels"].as_array().unwrap().len()), (&json!(25.0), &json!("down"), 11));
+    let storey = d["items"].as_array().unwrap().iter().map(|i| f.storey(&i["guid"])).collect::<Vec<_>>();
+    assert!(storey.windows(2).all(|w| w[0] == w[1]) && parts_of(&d).len() == 40, "{}", parts_of(&d).len());
+    // people alone
+    let (d, _) = sent(s, json!({"mode": "shape", "cases": ["lc-4"]}));
+    assert_eq!((&d["factors"], &d["combination"], &d["labels_are"]), (&json!([0.0, 0.0, 0.0, 1.0, 0.0]), &Value::Null, &json!("down")));
+    assert_eq!(no(json!({"op": "results", "session": s, "mode": "shape", "combination": "worst"})), "results_no_worst");
+}
+
+#[test]
+fn forces_stand_on_the_side_that_the_file_says() {
+    let _g = setup();
+    let (s, f) = (house(), File::read());
+    let beam = f.of("bars", "bem-14");
+    let of = |b: &Value, what: &str| b["forces"].as_array().unwrap().iter().find(|x| x["what"] == what).unwrap().clone();
+    let all = |k: &str| f.list("bars").iter().flat_map(|b| b["forces"].as_array().unwrap()).filter(|x| x["what"] == "moment" && x["side"][2] != 0).map(|x| numbers(&x[k])).collect::<Vec<_>>().concat();
+    let largest = all("most").into_iter().chain(all("least")).map(f64::abs).fold(0.0, f64::max);
+
+    // at worst: the ends over all combinations, which no sum of the cases gives
+    let (d, layer) = sent(s, json!({"mode": "bars", "kind": "beam"}));
+    assert_eq!((&d["combination"], &d["what"], &d["unit"], &d["name"]), (&json!("worst"), &json!("moment"), &json!("kN·m"), &json!("Изгибающий момент")));
+    near(&d["most"], largest, 0.01);
+    let m = of(beam, "moment");
+    let (hi, lo) = (numbers(&m["most"]).into_iter().fold(f64::MIN, f64::max), numbers(&m["least"]).into_iter().fold(f64::MAX, f64::min));
+    let told: Vec<f64> = label(&d, beam["on"].as_str().unwrap()).iter().map(|l| l["moment"].as_f64().unwrap()).collect();
+    assert_eq!((told.len(), told[0], told[1]), (2, hi, lo), "{told:?}");
+    assert!(hi > f.under(&m, &f.factors("cmb-1")).into_iter().fold(f64::MIN, f64::max) + 0.1);
+    // what stretches the bottom hangs under the axis in one colour, the largest a metre and a quarter high
+    let z = beam["points"][0][2].as_f64().unwrap() / 1000.0;
+    let own: Vec<&Vertex> = layer.veils.iter().filter(|v| d["items"][v.id as usize - 1]["guid"] == beam["on"]).collect();
+    let (low, high) = own.iter().fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(v.at[2]), h.max(v.at[2])));
+    assert!((low - (z - hi * 1.25 / largest)).abs() < 0.002 && (high - (z - lo * 1.25 / largest)).abs() < 0.002, "{low} {high}");
+    for v in &own {
+        let warm = v.rgb == [0xF4, 0x72, 0x30];
+        assert!(if v.at[2] < z - 0.001 { warm } else { v.at[2] < z + 0.001 || !warm }, "{:?} {}", v.at, z);
+    }
+    let bent = f.list("bars").iter().filter(|b| b["forces"].as_array().unwrap().iter().any(|x| x["what"] == "moment" && x["side"][2] != 0));
+    assert_eq!(parts_of(&d).len(), bent.count(), "no column");
+
+    // a combination: the sum of the cases with their factors, one line
+    let (d, _) = sent(s, json!({"mode": "bars", "what": "shear", "kind": "beam", "storey": "Этаж 2", "combination": "cmb-3", "unit": "kN"}));
+    let k = f.factors("cmb-3");
+    let v = f.under(&of(beam, "shear"), &k);
+    let told: Vec<f64> = label(&d, beam["on"].as_str().unwrap()).iter().map(|l| l["force"].as_f64().unwrap()).collect();
+    near(&json!(told[0]), v.iter().copied().fold(f64::MIN, f64::max), 0.01);
+    near(&json!(told[1]), v.iter().copied().fold(f64::MAX, f64::min), 0.01);
+    assert!(label(&d, beam["on"].as_str().unwrap())[0]["text"].as_str().unwrap().ends_with(" кН"));
+    // the scale is that of the house: another storey does not change it
+    let (all_of, _) = sent(s, json!({"mode": "bars", "what": "shear", "kind": "beam", "combination": "cmb-3"}));
+    assert_eq!(d["most"], all_of["most"]);
+
+    // the columns are pressed: below zero, in the other colour
+    let (d, layer) = sent(s, json!({"mode": "bars", "what": "axial", "kind": "column"}));
+    assert!(layer.veils.iter().all(|v| v.rgb == [0x25, 0x7D, 0xE0]) && !layer.veils.is_empty());
+    assert_eq!(parts_of(&d).len(), 19);
+    let q = |more: Value| { let mut q = json!({"op": "results", "session": s, "mode": "bars"}); q.as_object_mut().unwrap().extend(more.as_object().unwrap().clone()); q };
+    assert_eq!(no(q(json!({"what": "twist"}))), "results_no_force");
+    assert_eq!(no(q(json!({"storey": "Attic"}))), "results_no_storey");
+    assert_eq!(no(q(json!({"combination": "cmb-99"}))), "results_no_combination");
+}
+
+#[test]
+fn a_slab_has_two_maps_at_worst_and_one_under_a_combination() {
+    let _g = setup();
+    let (s, f) = (house(), File::read());
+    let moments = |what: &str| f.list("slabs").iter().map(|x| (x["on"].clone(), x["moments"].as_array().unwrap().iter().find(|m| m["what"] == what).unwrap().clone())).collect::<Vec<_>>();
+    let greatest = |k: &str, sign: f64| moments("moment_x").iter().flat_map(|m| numbers(&m.1[k])).map(|x| x * sign).fold(0.0, f64::max);
+    let (bottom, below) = sent(s, json!({"mode": "slabs"}));
+    let (top, over) = sent(s, json!({"mode": "slabs", "side": "top"}));
+    near(&bottom["most"], greatest("most", 1.0), 0.01);
+    near(&top["most"], greatest("least", -1.0), 0.01);
+    assert_ne!(bottom["scale"]["colors"], top["scale"]["colors"]);
+    let cells: usize = f.list("slabs").iter().map(|x| x["cells"].as_array().unwrap().len()).sum();
+    assert_eq!((below.solids.len(), over.solids.len()), (cells * 6, cells * 6), "every cell, whatever is in it");
+    // a map is read by its scale: no light on it
+    assert!(below.solids.iter().all(|v| v.along == -2.0));
+    // over its slab, and not in it
+    let slab = f.of("slabs", "slb-1");
+    let z = below.solids.iter().filter(|v| bottom["items"][v.id as usize - 1]["guid"] == slab["on"]).map(|v| v.at[2]).fold(f64::MAX, f64::min);
+    assert!(z > slab["points"][0][2].as_f64().unwrap() / 1000.0 + 0.05, "{z}");
+
+    let (d, _) = sent(s, json!({"mode": "slabs", "what": "moment_y", "combination": "cmb-2"}));
+    let k = f.factors("cmb-2");
+    let most = moments("moment_y").iter().flat_map(|m| f.under(&m.1, &k)).map(f64::abs).fold(0.0, f64::max);
+    near(&d["most"], most, 0.01);
+    assert_eq!((&d["scale"]["from"], d["scale"]["colors"].as_array().unwrap().len()), (&json!(-d["most"].as_f64().unwrap()), 9));
+}
+
+#[test]
+fn a_touch_tells_all_that_is_known_of_a_part_and_of_a_place() {
+    let _g = setup();
+    let (s, f) = (house(), File::read());
+    let beam = f.of("bars", "bem-14");
+    let g = beam["on"].as_str().unwrap();
+    let d = results(s, json!({"of": g, "mode": "bars", "at": 2, "combination": "cmb-1"}));
+    assert_eq!((&d["class"], &d["name"], &d["checks"][0]["span_mm"], &d["checks"][0]["limit"]), (&json!("IfcBeam"), &json!("bem-14"), &json!(3600.0), &json!(18.0)));
+    let m = &beam["forces"][0];
+    let here = &d["here"]["forces"][0];
+    assert_eq!((&d["here"]["mm"], &here["most"], &here["least"], &here["axis"]), (&json!(1800.0), &m["most"][2], &m["least"][2], &Value::Null), "{d}");
+    near(&here["now"][0], f.under(m, &f.factors("cmb-1"))[2], 0.01);
+    near(&d["forces"][0]["least"], numbers(&m["least"]).into_iter().fold(f64::MAX, f64::min), 0.001);
+    // a column bends in two planes, each has its axis
+    let column = f.list("bars").iter().find(|b| b["forces"].as_array().unwrap().len() == 3).unwrap();
+    let d = results(s, json!({"of": column["on"]}));
+    let axes: Vec<&Value> = d["forces"].as_array().unwrap().iter().map(|x| &x["axis"]).collect();
+    assert_eq!(axes, [&json!("y"), &json!("x"), &Value::Null], "{d}");
+    assert_eq!(d["checks"], json!([]));
+
+    let slab = f.of("slabs", "slb-1");
+    let d = results(s, json!({"of": slab["on"], "cell": 5, "mode": "shape"}));
+    assert_eq!((&d["here"]["moments"][1]["most"], &d["here"]["moments"][1]["name"]), (&slab["moments"][1]["most"][5], &json!("Изгибающий момент вдоль Y")));
+    assert!(d["here"]["moved_mm"][2].as_f64().unwrap() < -1.0, "{}", d["here"]);
+
+    // a pile: what each load case gives it, all of them without factors, and how far it goes down
+    let pile = f.of("piles", "pil-1");
+    let d = results(s, json!({"of": pile["on"]}));
+    let up: f64 = pile["kn"].as_array().unwrap().iter().map(|k| k[2].as_f64().unwrap()).sum();
+    near(&d["kn"], up, 0.01);
+    near(&d["down_mm"], numbers(&pile["down_mm"]).iter().sum(), 0.01);
+    assert_eq!((d["by_case"].as_array().unwrap().len(), &d["axes"], &d["storey"]), (5, &json!("1/А"), &json!("base")));
+    assert_eq!(no(json!({"op": "results", "session": s, "of": "1oe63b1sM7zf7SWu$SON3h"})), "results_no_element");
+    for (g, k, n) in [(g, "at", 99), (slab["on"].as_str().unwrap(), "cell", 16)] {
+        let mut q = json!({"op": "results", "session": s, "of": g});
+        q[k] = json!(n);
+        assert_eq!(no(q), "param_out_of_range");
+    }
+}
+
+#[test]
+fn a_picture_for_a_report_has_the_notes_on_it_and_the_app_is_asked_the_same() {
+    let _g = setup();
+    let s = house();
+    let q = |r: Value| json!({"op": "view", "session": s, "size": [640, 420], "camera": {"preset": "iso_sw"}, "results": r});
+    let mut seen = vec![bundle(q(Value::Null)).1];
+    for r in [json!("used"), json!("shape"), json!("bars"), json!("slabs"), json!({"mode": "slabs", "combination": "cmb-1"}), json!({"mode": "used", "walls": true})] {
+        let (d, png) = bundle(q(r.clone()));
+        assert_eq!(&png[..4], b"\x89PNG");
+        assert_eq!((&d["results"]["model"], d["results"]["notes"].as_array().unwrap().len()), (&json!("same"), 2), "{r}: {}", d["results"]);
+        assert!(!seen.contains(&png), "{r}");
+        seen.push(png);
+    }
+    let dir = DIR.get().unwrap().join("house-1");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(fixture("sikkatu-house-b.ifc"), dir.join("model.ifc")).unwrap();
+    let show = |r: Value| json!({"op": "show", "file": "house-1/model.ifc", "results": r});
+    for (r, look) in [
+        (json!({"mode": "bars", "what": "moment", "kind": "beam", "storey": "Этаж 2", "combination": "cmb-4"}), json!({"mode": "bars", "what": "moment", "kind": "beam", "storey": "Этаж 2", "combination": "cmb-4"})),
+        (json!("used"), json!({"mode": "used"})),
+    ] {
+        ok(show(r));
+        let asked = ok(json!({"op": "show_take", "pending": true}));
+        assert_eq!(asked["requests"][0]["look"], json!({"results": look}), "{asked}");
+    }
+    for (bad, reason) in [(json!({"mode": "bear"}), "param_unknown_value"), (json!({"mode": "slabs", "what": "shear"}), "param_unknown_value"), (json!(5), "param_not_object"), (json!({"mode": "shape", "times": "big"}), "param_out_of_range")] {
+        assert_eq!(no(show(bad.clone())), reason);
+        assert_eq!(no(q(bad)), reason);
+    }
+}
+
+#[test]
+fn a_file_that_is_not_there_or_not_right_is_said_so() {
+    let _g = setup();
+    let d = DIR.get().unwrap().join("beside");
+    std::fs::create_dir_all(&d).unwrap();
+    let ifc = d.join("home.ifc");
+    std::fs::copy(fixture("sikkatu-house-b.ifc"), &ifc).unwrap();
+    let s = open(&ifc);
+    let why = |s: u64| no(json!({"op": "results", "session": s}));
+    assert_eq!(why(s), "results_missing");
+    let put = |t: &str| std::fs::write(d.join("home.results.json"), t).unwrap();
+    let text = text();
+    // the loads beside the same model are another file
+    let loads = std::fs::read_to_string(fixture("sikkatu-house-b.loads.json")).unwrap();
+    let other = |from: &str, to: &str| {
+        assert!(text.contains(from), "{from}");
+        text.replacen(from, to, 1)
+    };
+    for (t, reason) in [
+        ("{".to_string(), "results_damaged"),
+        (loads, "not_results"),
+        (other("\"version\": 1", "\"version\": 2"), "results_newer"),
+        // a number too many, a corner that is not there, a limit of nothing
+        (other("\"at_mm\":[", "\"at_mm\":[0,"), "results_damaged"),
+        (other("\"cells\":[[", "\"cells\":[[99,"), "results_damaged"),
+        (other("\"limit\":", "\"limit\":0,\"was\":"), "results_damaged"),
+    ] {
+        put(&t);
+        assert_eq!(why(s), reason, "{}", &t[..t.len().min(60)]);
+    }
+    // a check and a force that are not known yet are read and named as the file does
+    put(&other("\"checks\":[]", "\"checks\":[{\"what\":\"strength\",\"value\":3,\"limit\":2,\"unit\":\"kN·m\"}]").replacen("\"axial\":\"", "\"strength\":\"Прочность\",\"axial\":\"", 1).replacen("\"what\":\"shear\"", "\"what\":\"warp\"", 1));
+    let r = results(s, json!({}));
+    assert_eq!((&r["checks"][0]["check"], &r["checks"][0]["share"], &r["model"]), (&json!("Прочность"), &json!(1.5), &json!("same")));
+    assert_eq!(results(s, json!({"mode": "used"}))["checked"], 89);
+
+    // the house was edited since: what is gone is said
+    put(&text);
+    let g = File::read().guid("bem-14");
+    ok(json!({"op": "edit", "session": s, "action": "delete", "target": g}));
+    let r = results(s, json!({}));
+    assert_eq!((&r["model"], &r["missing"]), (&json!("changed"), &json!([g])));
+    for mode in ["used", "shape", "bars", "slabs"] {
+        results(s, json!({ "mode": mode }));
+    }
+    // given by hand, for a model that has none beside it
+    std::fs::copy(fixture("sikkatu-house-b.ifc"), d.join("alone.ifc")).unwrap();
+    let s = open(&d.join("alone.ifc"));
+    assert_eq!(why(s), "results_missing");
+    let r = results(s, json!({"with": {"text": text, "name": "from mail.json"}}));
+    assert_eq!((&r["file"], &r["model"]), (&json!("from mail.json"), &json!("same")));
+    let s = ok(json!({"op": "new_dxf", "name": "sheet"}))["session"].as_u64().unwrap();
+    let (_, v) = ask(&json!({"op": "results", "session": s}));
+    assert_eq!(v["error"]["code"], "not_supported_for_format", "{v}");
+}
