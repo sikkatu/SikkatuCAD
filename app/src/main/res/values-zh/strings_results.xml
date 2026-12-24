@@ -24,7 +24,7 @@
     <string name="results_m_bars">内力图</string>
     <string name="results_m_slabs">板弯矩</string>
     <string name="results_a_used">各构件已用掉限值的多少。浅色的构件尚未与任何限值比较</string>
-    <string name="results_a_shape">房屋如何下沉和变形，放大了许多倍。数字是支座之间的挠度，规范限制的正是它</string>
+    <string name="results_a_shape">房屋如何下沉和变形，放大了许多倍。数字是支座之间的最大挠度，规范限制的正是它</string>
     <string name="results_a_shape_by">房屋如何下沉和变形，放大了许多倍。数字是每块板随房屋一起下沉的量</string>
     <string name="results_a_bars">梁和柱沿长度的内力。弯矩画在受拉一侧：那里需要钢筋</string>
     <string name="results_a_slabs">板每米宽度的弯矩。按它选配钢筋网</string>
@@ -41,8 +41,8 @@
     <string name="results_l_pull">受拉</string>
     <string name="results_worst">强度最不利</string>
     <string name="results_worst_note">人群荷载放在最不利的板上。按这些数值选配钢筋</string>
-    <string name="results_calm">规范按此组合计算挠度</string>
-    <string name="results_calm_choice">规范计算挠度所用的组合</string>
+    <string name="results_calm">长期荷载中最重的组合：挠度按长期荷载校核</string>
+    <string name="results_calm_choice">长期荷载中最重的组合</string>
     <string name="results_only">仅 %1$s</string>
     <string name="results_times">放大 %1$s 倍</string>
     <string name="results_high">最大内力图高 %1$s m</string>
@@ -52,6 +52,7 @@
     <string name="results_of">%1$s / %2$s</string>
     <string name="results_check">%1$s：%2$s，容许 %3$s。已用 %4$s</string>
     <string name="results_check_span">%1$s：%2$s，跨度 %4$s m 时容许 %3$s。已用 %5$s</string>
+    <string name="results_check_by">最不利组合：%1$s</string>
     <string name="results_none">尚未与任何限值比较</string>
     <string name="results_range">%1$s：%2$s 至 %3$s</string>
     <string name="results_now">%1$s：%2$s（最不利时 %3$s 至 %4$s）</string>
@@ -82,6 +83,7 @@
     <string name="results_t_limit">容许值</string>
     <string name="results_t_unit">单位</string>
     <string name="results_t_span">跨度，m</string>
+    <string name="results_t_by">组合</string>
     <string name="results_t_force">内力</string>
     <string name="results_t_least">最小值</string>
     <string name="results_t_most">最大值</string>

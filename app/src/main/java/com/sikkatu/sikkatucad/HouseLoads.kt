@@ -115,9 +115,11 @@ class HouseLoads(o: JSONObject) : HouseFile {
     class Place(val key: String, val name: String?)
 
     /** A column or a pile, and what goes through it by load cases. */
-    class Bearer(val guid: String, val axes: String?, val name: String?, val kn: List<Double>, val allow: Double?) {
+    class Bearer(val guid: String, val axes: String?, val name: String?, val kn: List<Double>, val allow: Double?, val most: Double?) {
         val all: Double get() = kn.sum()
-        val share: Double? get() = allow?.let { all / it }
+
+        /** Of what a pile may carry: at worst, when the file knows it. */
+        val share: Double? get() = allow?.let { (most ?: all) / it }
     }
 
     override val file: String = o.optString("file")
@@ -125,6 +127,9 @@ class HouseLoads(o: JSONObject) : HouseFile {
     /** `same`: the model is the one that these loads are of; `changed`: it was edited since; `other`: it is another. */
     val model: String = o.optString("model")
     val houseKn: Double = o.optDouble("house_t", 0.0) * LoadsWords.G
+
+    /** The piles are of the calculation of the whole frame, not shared out by levers. */
+    val calculated: Boolean = !o.isNull("run")
 
     /** Null when the house has no piles in the file. */
     val whole: Boolean? = if (o.isNull("adds_up")) null else o.optBoolean("adds_up")
@@ -206,11 +211,12 @@ class HouseLoads(o: JSONObject) : HouseFile {
         val names = used.map { text("${it.name}, ${say.word(R.string.loads_t_kn)}", Table.Look.HEAD) }
         val first = top + listOf(head(R.string.loads_t_axes, R.string.loads_t_all_t, R.string.loads_t_all_kn) + names + head(R.string.ui_guid)) +
             columns.map { listOf(text(it.axes ?: it.name), number(sum(it) / LoadsWords.G, 1), number(sum(it), 1)) + parts(it) + text(it.guid) }
-        val second = top + listOf(head(R.string.loads_1_pile, R.string.loads_t_used, R.string.loads_t_allow, R.string.loads_t_all_kn) + names + head(R.string.ui_guid)) +
+        val most = piles.any { it.most != null }
+        val second = top + listOf(head(R.string.loads_1_pile, R.string.loads_t_used, R.string.loads_t_allow) + (if (most) head(R.string.loads_t_most_kn) else emptyList()) + head(R.string.loads_t_all_kn) + names + head(R.string.ui_guid)) +
             piles.map {
                 // what a pile may carry is held against the loads without factors
-                val plain = it.kn.filterIndexed { i, _ -> factors[i] != 0.0 }.sum()
-                listOf(text(pileOf(it.name, it.axes)), it.allow?.let { a -> number(plain / a * 100, 0) }, it.allow?.let { a -> number(a, 1) }, number(sum(it), 1)) + parts(it) + text(it.guid)
+                val plain = it.most?.takeIf { look.off.isEmpty() } ?: it.kn.filterIndexed { i, _ -> factors[i] != 0.0 }.sum()
+                listOf(text(pileOf(it.name, it.axes)), it.allow?.let { a -> number(plain / a * 100, 0) }, it.allow?.let { a -> number(a, 1) }) + (if (most) listOf(it.most?.let { m -> number(m, 1) }) else emptyList()) + listOf(number(sum(it), 1)) + parts(it) + text(it.guid)
             }
         val section = Table.Look.SECTION
         val third = top + listOf(head(R.string.loads_cases, R.string.loads_t_t, R.string.loads_t_kn, R.string.loads_t_gamma, R.string.loads_t_made, R.string.loads_t_source)) +
@@ -220,7 +226,7 @@ class HouseLoads(o: JSONObject) : HouseFile {
             }
         return listOfNotNull(
             Table.Sheet(say.word(R.string.loads_k_column), listOf(14, 12, 12) + used.map { 22 } + 26, first, 3, filter = true).takeIf { columns.isNotEmpty() },
-            Table.Sheet(say.word(R.string.loads_k_pile), listOf(16, 12, 16, 12) + used.map { 22 } + 26, second, 3, filter = true).takeIf { piles.isNotEmpty() },
+            Table.Sheet(say.word(R.string.loads_k_pile), listOf(16, 12, 16) + (if (most) listOf(18) else emptyList()) + 12 + used.map { 22 } + 26, second, 3, filter = true).takeIf { piles.isNotEmpty() },
             Table.Sheet(say.word(R.string.loads_cases), listOf(34, 10, 10, 20, 60, 80), third, 3),
         )
     }
@@ -233,7 +239,7 @@ class HouseLoads(o: JSONObject) : HouseFile {
         fun amount(v: Value, words: LoadsWords): String = if (v.per == "volume") words.density(v.value) else words.press(v.value)
 
         private fun bearers(a: JSONArray?): List<Bearer> = objects(a).map {
-            Bearer(it.optString("guid"), text(it, "axes"), text(it, "name"), numbers(it.optJSONArray("kn")), if (it.isNull("allow_kn")) null else it.optDouble("allow_kn"))
+            Bearer(it.optString("guid"), text(it, "axes"), text(it, "name"), numbers(it.optJSONArray("kn")), if (it.isNull("allow_kn")) null else it.optDouble("allow_kn"), if (it.isNull("most_kn")) null else it.optDouble("most_kn"))
         }
 
         /** Where a part is: a column `3/B`, a beam `2/A–B`; a pile by its number, for those of one cap are at the same place: `17 (3/B)`. */
@@ -287,11 +293,15 @@ class HouseLoads(o: JSONObject) : HouseFile {
             ) + made + together
         }
 
-        /** The card of a part of the frame (`of` of the core): how much it carries, of what, and where it goes. */
-        fun partCard(o: JSONObject, words: LoadsWords, say: Say): Pair<String, List<String>> {
+        /** The card of a part of the frame (`of` of the core): how much it carries, of what, and where it goes. [whole]: of all the load cases. */
+        fun partCard(o: JSONObject, whole: Boolean, words: LoadsWords, say: Say): Pair<String, List<String>> {
             val lines = ArrayList<String>()
             lines += say.tell(R.string.loads_carries, words.mass(o.optDouble("kn", 0.0)))
-            if (!o.isNull("allow_kn")) lines += say.tell(R.string.loads_used, words.mass(o.getDouble("allow_kn")), words.share(o.optDouble("share", 0.0)))
+            if (!o.isNull("allow_kn")) {
+                val (allow, share) = words.mass(o.getDouble("allow_kn")) to words.share(o.optDouble("share", 0.0))
+                // with load cases switched off nobody knows the worst
+                lines += if (o.isNull("most_kn") || !whole) say.tell(R.string.loads_used, allow, share) else say.tell(R.string.loads_used_most, words.mass(o.getDouble("most_kn")), allow, share)
+            }
             fun block(@StringRes head: Int, key: String, name: (JSONObject) -> String) {
                 val all = objects(o.optJSONArray(key)).filter { Math.abs(it.optDouble("kn", 0.0)) >= 0.05 }
                 if (all.isEmpty()) return

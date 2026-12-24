@@ -24,7 +24,7 @@
     <string name="results_m_bars">Эпюры</string>
     <string name="results_m_slabs">Плиты</string>
     <string name="results_a_used">Какую долю предела уже занимает каждая часть. Бледное ещё ни с чем не сравнивали</string>
-    <string name="results_a_shape">Как дом осядет и прогнётся, во много раз больше, чем на самом деле. На подписях — прогиб между опорами: его и ограничивают нормы</string>
+    <string name="results_a_shape">Как дом осядет и прогнётся, во много раз больше, чем на самом деле. На подписях — наибольший прогиб между опорами: его и ограничивают нормы</string>
     <string name="results_a_shape_by">Как дом осядет и прогнётся, во много раз больше, чем на самом деле. На подписях — на сколько опустится каждая плита вместе с домом</string>
     <string name="results_a_bars">Силы вдоль балок и колонн. Изгиб отложен в ту сторону, которую он растягивает: там нужна арматура</string>
     <string name="results_a_slabs">Изгиб плит на метр ширины. По нему подбирают сетки арматуры</string>
@@ -41,8 +41,8 @@
     <string name="results_l_pull">растяжение</string>
     <string name="results_worst">наихудшее для прочности</string>
     <string name="results_worst_note">Люди стоят на тех плитах, где от них хуже. По этим числам подбирают арматуру</string>
-    <string name="results_calm">По этому сочетанию нормы считают прогибы</string>
-    <string name="results_calm_choice">то, по которому нормы считают прогибы</string>
+    <string name="results_calm">Самые тяжёлые из долгих нагрузок: по долгим и проверяют прогиб</string>
+    <string name="results_calm_choice">самые тяжёлые из долгих нагрузок</string>
     <string name="results_only">только «%1$s»</string>
     <string name="results_times">Увеличено в %1$s раз</string>
     <string name="results_high">Самая большая эпюра высотой %1$s м</string>
@@ -52,6 +52,7 @@
     <string name="results_of">%1$s из %2$s</string>
     <string name="results_check">%1$s: %2$s, можно %3$s. Занято %4$s</string>
     <string name="results_check_span">%1$s: %2$s, можно %3$s на пролёте %4$s м. Занято %5$s</string>
+    <string name="results_check_by">хуже всего при сочетании: %1$s</string>
     <string name="results_none">Ещё ни с чем не сравнивали</string>
     <string name="results_range">%1$s: от %2$s до %3$s</string>
     <string name="results_now">%1$s: %2$s (в худшем случае от %3$s до %4$s)</string>
@@ -82,6 +83,7 @@
     <string name="results_t_limit">Можно</string>
     <string name="results_t_unit">Единица</string>
     <string name="results_t_span">Пролёт, м</string>
+    <string name="results_t_by">Сочетание</string>
     <string name="results_t_force">Сила</string>
     <string name="results_t_least">Наименьшее</string>
     <string name="results_t_most">Наибольшее</string>

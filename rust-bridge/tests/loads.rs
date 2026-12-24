@@ -293,6 +293,63 @@ fn a_touch_tells_what_a_number_is_made_of() {
     assert_eq!(no(json!({"op": "loads", "session": s, "load": 99999})), "loads_no_load");
 }
 
+/// The piles of a calculated house: their numbers are those of its calculation, and what a pile may carry is held against the
+/// largest load that it can get, which no sum of the cases gives.
+#[test]
+fn a_pile_of_a_calculated_house_is_held_against_its_worst() {
+    let _g = setup();
+    let s = house();
+    let mut v = File::read().0;
+    let (g, _) = v["elements"].as_object().unwrap().iter().find(|e| e.1["id"] == "pil-1").map(|(g, e)| (g.clone(), e.clone())).unwrap();
+    assert_eq!(loads(s, json!({}))["run"], Value::Null, "by levers");
+    v["run"] = json!("solve-1");
+    v["elements"][&g]["most_kn"] = json!(194.7);
+    let with = json!({"text": v.to_string()});
+    let d = loads(s, json!({"with": with}));
+    assert_eq!((&d["run"], &d["piles"][0]["most_kn"], &d["piles"][1]["most_kn"], &d["adds_up"]), (&json!("solve-1"), &json!(194.7), &Value::Null, &json!(true)));
+    let share = |more: Value| {
+        let mut q = json!({"mode": "bear", "kind": "pile"});
+        q.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let d = loads(s, q.clone());
+        let label = d["labels"].as_array().unwrap().iter().find(|l| l["guid"] == g).unwrap()["share"].clone();
+        q["of"] = json!(g);
+        let card = loads(s, q);
+        assert_eq!(card["share"], label);
+        assert_eq!(card["most_kn"], 194.7);
+        label
+    };
+    assert_eq!(share(json!({})), 1.1);
+    // the limit is held against all the loads without factors, whatever combination is looked at
+    assert_eq!(share(json!({"combination": "cmb-2"})), 1.1);
+    let all: Vec<&str> = v["cases"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(share(json!({ "cases": all })), 1.1);
+    // of some of the loads alone nobody knows the worst: what they add up to
+    near(&share(json!({"cases": ["lc-1", "lc-2"]})), File::read().kn(&g, &[1.0, 1.0, 0.0, 0.0, 0.0]) / 177.0, 0.001);
+}
+
+/// What the customer calls heavy comes as a load of a kind of its own, with a word for it in the file.
+#[test]
+fn a_kind_of_load_that_is_new_has_the_word_of_the_file() {
+    let _g = setup();
+    let s = house();
+    let mut v = File::read().0;
+    let list = v["loads"].as_array_mut().unwrap();
+    let mut tank = list.iter().find(|l| l["kind"] == "point").unwrap().clone();
+    tank["what"] = json!("tank");
+    tank["kn"] = json!(12.5);
+    let on = tank["on"].as_str().unwrap().to_string();
+    list.push(tank);
+    v["names"]["tank"] = json!("Бак с водой");
+    let d = loads(s, json!({"with": {"text": v.to_string()}}));
+    assert_eq!(d["skipped"], 0);
+    let d = loads(s, json!({ "of": on }));
+    let lies = d["lies"].as_array().unwrap().iter().find(|l| l["what"] == "tank").unwrap_or_else(|| panic!("{d}"));
+    assert_eq!((&lies["name"], &lies["kn"]), (&json!("Бак с водой"), &json!(12.5)));
+    let d = loads(s, json!({"mode": "loads"}));
+    let last = d["items"].as_array().unwrap().iter().filter_map(|i| i["load"].as_u64()).find(|i| loads(s, json!({ "load": i }))["what"] == "tank");
+    assert_eq!(loads(s, json!({"load": last.unwrap()}))["name"], "Бак с водой", "it is on the picture and can be touched");
+}
+
 #[test]
 fn the_way_down_goes_through_every_part_that_hands_something_on() {
     let _g = setup();

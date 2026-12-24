@@ -48,8 +48,8 @@ abstract class HouseFileActivity<H : HouseFile, L : HouseLook> : PictureListActi
     protected var house: H? = null
         private set
 
-    /** The other of the two lies beside the model too. */
-    @Volatile protected var neighbour = false
+    /** What the core says of the other of the two, which lies beside the model too; null: it does not. */
+    @Volatile protected var neighbour: JSONObject? = null
         private set
 
     protected abstract fun fileOf(o: JSONObject): H
@@ -137,7 +137,7 @@ abstract class HouseFileActivity<H : HouseFile, L : HouseLook> : PictureListActi
                     JSONObject().put("text", bytes.toString(Charsets.UTF_8)).put("name", name)
                 }
                 val said = fileOf(request { with?.let { put("with", it) } })
-                neighbour = CadBridge.call(mine, JSONObject().put("op", KINDS.first { it != op })).isSuccess
+                neighbour = CadBridge.call(mine, JSONObject().put("op", KINDS.first { it != op })).getOrNull()
                 val body = if (needed) meshes(mine) else null
                 Triple(said, body, body?.let { MeshModel.parse(it.bytes, it.ids) })
             }
@@ -275,7 +275,7 @@ abstract class HouseFileActivity<H : HouseFile, L : HouseLook> : PictureListActi
 
     /** From the loads to the results and back, when both lie beside the model. */
     protected fun neighbourPill(): Pill? {
-        if (!neighbour) return null
+        if (neighbour == null) return null
         val other = KINDS.first { it != op }
         val word = if (other == "loads") R.string.loads_title else R.string.results_title
         return CadUi.pill(this, getString(word), glyph = ButtonGlyphs.of(word)) {

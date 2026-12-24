@@ -24,7 +24,7 @@
     <string name="results_m_bars">Diagramas</string>
     <string name="results_m_slabs">Mapas de losas</string>
     <string name="results_a_used">Qué parte del límite usa ya cada elemento. Lo pálido aún no se ha comparado con nada</string>
-    <string name="results_a_shape">Cómo baja y se flexiona la casa, muchas veces más grande que en la realidad. Los números son la deflexión entre apoyos: es la que limitan las normas</string>
+    <string name="results_a_shape">Cómo baja y se flexiona la casa, muchas veces más grande que en la realidad. Los números son la mayor deflexión entre apoyos: es la que limitan las normas</string>
     <string name="results_a_shape_by">Cómo baja y se flexiona la casa, muchas veces más grande que en la realidad. Los números dicen cuánto baja cada losa junto con la casa</string>
     <string name="results_a_bars">Las fuerzas a lo largo de vigas y columnas. La flexión se dibuja en el lado que estira: ahí se necesita el acero</string>
     <string name="results_a_slabs">La flexión de las losas por metro de ancho. Con ella se elige el armado</string>
@@ -41,8 +41,8 @@
     <string name="results_l_pull">tensión</string>
     <string name="results_worst">lo más desfavorable</string>
     <string name="results_worst_note">Las personas están en las losas donde más perjudican. Con estos números se elige el armado</string>
-    <string name="results_calm">Con esta combinación calculan las normas las deflexiones</string>
-    <string name="results_calm_choice">la que usan las normas para las deflexiones</string>
+    <string name="results_calm">Las más pesadas de las cargas de larga duración: con estas se revisa la deflexión</string>
+    <string name="results_calm_choice">las más pesadas de larga duración</string>
     <string name="results_only">solo %1$s</string>
     <string name="results_times">Aumentado %1$s veces</string>
     <string name="results_high">El diagrama más grande mide %1$s m</string>
@@ -52,6 +52,7 @@
     <string name="results_of">%1$s de %2$s</string>
     <string name="results_check">%1$s: %2$s, se permite %3$s. Uso %4$s</string>
     <string name="results_check_span">%1$s: %2$s, se permite %3$s en un claro de %4$s m. Uso %5$s</string>
+    <string name="results_check_by">lo peor con: %1$s</string>
     <string name="results_none">Aún sin comparar con ningún límite</string>
     <string name="results_range">%1$s: de %2$s a %3$s</string>
     <string name="results_now">%1$s: %2$s (en el peor caso de %3$s a %4$s)</string>
@@ -82,6 +83,7 @@
     <string name="results_t_limit">Permitido</string>
     <string name="results_t_unit">Unidad</string>
     <string name="results_t_span">Claro, m</string>
+    <string name="results_t_by">Combinación</string>
     <string name="results_t_force">Fuerza</string>
     <string name="results_t_least">Mínimo</string>
     <string name="results_t_most">Máximo</string>

@@ -128,6 +128,7 @@ class LoadsActivity : HouseFileActivity<HouseLoads, LoadsLook>() {
         fun much(l: JSONObject) = if (l.isNull("share")) l.optDouble("kn", 0.0) else l.getDouble("share")
         val rows = at.labels.sortedByDescending { much(it) }
         column.addView(caption(getString(look.kind.word)))
+        if (look.kind == LoadsLook.Kind.PILE && house?.calculated == true) column.addView(caption(getString(R.string.loads_by_run)))
         GrowingRows(column, rows.size) { i ->
             val l = rows[i]
             val name = HouseLoads.placeOf(l) ?: VersionChanges.text(l, "id").orEmpty()
@@ -142,5 +143,5 @@ class LoadsActivity : HouseFileActivity<HouseLoads, LoadsLook>() {
         if (thing.isNull("load")) open(thing.optString("guid"), go = false)
         else ask({ put("load", thing.getInt("load")) }) { HouseLoads.loadCard(it, LoadsWords(say, look.newtons), say) }
 
-    override fun partCard(o: JSONObject) = HouseLoads.partCard(o, LoadsWords(say, look.newtons), say)
+    override fun partCard(o: JSONObject) = HouseLoads.partCard(o, look.off.isEmpty(), LoadsWords(say, look.newtons), say)
 }

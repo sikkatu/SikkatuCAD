@@ -3914,14 +3914,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun showBeside(what: String, asked: String? = null) =
         HouseFileActivity.start(this, what, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data, asked)
 
-    /** The button of each is there when its file lies beside the model, one that cannot be read too: its screen says why. */
+    /** The button of each is there when its file lies beside the model, one that cannot be read or that SIKKATU left out too: its screen says why. */
     private fun findBeside(l: Viewer3dLoader.Loaded) {
         if (l.kind != "ifc" || l.mesh.isEmpty) return
         askedBeside?.let { (what, asked) -> showBeside(what, asked) }
         askedBeside = null
         val id = session
         worker.execute {
-            val there = listOf("loads", "results").filter { what -> CadBridge.call(id, JSONObject().put("op", what)).fold({ true }, { "code=not_found" !in it.message.orEmpty() }) }
+            val there = listOf("loads", "results").filter { what -> CadBridge.call(id, JSONObject().put("op", what)).fold({ true }, { "code=not_found" !in it.message.orEmpty() || LEFT_OUT in it.message.orEmpty() }) }
             runOnUiThread {
                 if (isDestroyed || loaded !== l) return@runOnUiThread
                 beside = there
@@ -4433,6 +4433,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     companion object {
+        /** How the core begins when the manifest beside the model says why there is no file (`beside.rs`). */
+        private const val LEFT_OUT = "msg=SIKKATU left the "
+
         /** C14.2: which line of a wall is the one drawn, as the core names it, and its label. */
         private val WALL_LINES = listOf(
             "axis" to R.string.ifc_justify_axis,

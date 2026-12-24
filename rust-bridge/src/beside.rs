@@ -168,6 +168,8 @@ pub trait Beside: Sized {
     fn sha256(&self) -> &str;
     /// Said when there is none.
     fn missing() -> &'static str;
+    /// Said when SIKKATU has left it out and tells why.
+    fn left_out(why: &str) -> String;
 }
 
 /// The file that a session has: found beside its model, or given by whoever asked.
@@ -182,10 +184,31 @@ pub struct Held<T> {
 /// `house.loads.json` beside `house.ifc`. An edited copy (`house.edited.ifc`, `house.edited-2.ifc`) has the file of the
 /// house it was made from, when it has none of its own.
 pub fn path_of(model: &str, what: &str) -> Option<PathBuf> {
-    let p = Path::new(model);
-    let stem = p.file_stem()?.to_str()?;
+    stems_of(model).into_iter().map(|s| Path::new(model).with_file_name(format!("{s}.{what}.json"))).find(|f| f.is_file())
+}
+
+/// The name of the model without its end, and that of the model it is an edited copy of.
+fn stems_of(model: &str) -> Vec<&str> {
+    let Some(stem) = Path::new(model).file_stem().and_then(|s| s.to_str()) else { return Vec::new() };
     let source = stem.rsplit_once(".edited").filter(|(_, n)| n.is_empty() || n.strip_prefix('-').is_some_and(|n| n.parse::<u32>().is_ok())).map(|x| x.0);
-    [Some(stem), source].into_iter().flatten().map(|s| p.with_file_name(format!("{s}.{what}.json"))).find(|f| f.is_file())
+    [Some(stem), source].into_iter().flatten().collect()
+}
+
+/// Why SIKKATU has not put the file beside the model, when it says so: `manifest.json` lies there too.
+fn why_none<T: Beside>(model: &str) -> Option<ApiErr> {
+    let what = T::WHAT;
+    let path = Path::new(model).with_file_name("manifest.json");
+    std::fs::metadata(&path).ok().filter(|m| m.is_file() && m.len() <= 4 << 20)?;
+    let v: Value = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
+    let name = |v: &Value| v["path"].as_str().and_then(|p| Path::new(p).file_name()).map(|n| n.to_string_lossy().into_owned());
+    let stems = stems_of(model);
+    if let Some(o) = v["left_out"].as_array()?.iter().find(|o| name(o).is_some_and(|n| stems.iter().any(|s| n == format!("{s}.{what}.json")))) {
+        let why = o["message"].as_str().filter(|m| !m.trim().is_empty()).or(o["code"].as_str())?;
+        return Some(Refusal::new("not_found", &format!("{what}_left_out"), T::left_out(why)).param(what).details(json!({ "code": o["code"], "message": o["message"] })).into());
+    }
+    // a house that is in the manifest and was never calculated
+    let known = v["files"].as_array()?.iter().any(|f| name(f).is_some_and(|n| stems.iter().any(|s| n == format!("{s}.ifc"))));
+    (known && what == "results" && v.get("run_id").is_some_and(Value::is_null)).then(|| Refusal::new("not_found", "results_not_run", "SIKKATU has not calculated this house yet").param(what).into())
 }
 
 /// The file for the model read from `model`; what `held` has is taken when it is still the same one.
@@ -195,6 +218,9 @@ pub fn of<T: Beside>(held: &mut Option<Held<T>>, model: &str) -> Result<Arc<T>, 
     }
     let Some(path) = path_of(model, T::WHAT) else {
         *held = None;
+        if let Some(why) = why_none::<T>(model) {
+            return Err(why);
+        }
         return Err(Refusal::new("not_found", &format!("{}_missing", T::WHAT), T::missing()).param(T::WHAT).into());
     };
     let stamp = crate::file_stamp(&path.to_string_lossy());

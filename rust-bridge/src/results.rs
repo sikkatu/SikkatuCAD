@@ -26,6 +26,9 @@ pub struct Check {
     pub at: Option<V3>,
     /// Of a sag: between the supports, or twice the length of a free end.
     pub span_mm: Option<f64>,
+    /// The combination that it is worst under, by its place in `Results::combinations`. A pile has none: it is held against
+    /// all the loads without factors.
+    pub combination: Option<usize>,
 }
 
 impl Check {
@@ -198,6 +201,10 @@ impl Beside for Results {
     fn missing() -> &'static str {
         "there are no results of a calculation beside this model: SIKKATU writes NAME.results.json beside NAME.ifc"
     }
+
+    fn left_out(why: &str) -> String {
+        format!("SIKKATU left the results out: {why}")
+    }
 }
 
 fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
@@ -220,7 +227,12 @@ fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
                 return Err(c.no("limit", "a limit above zero"));
             }
             let at = if c.v["at"].is_null() { None } else { Some(c.point(&c.v["at"], "at")?) };
-            Ok(Check { what: c.text("what")?, value: c.number("value")?, limit, unit: c.text("unit")?, at, span_mm: c.v["span_mm"].as_f64() })
+            let combination = match c.v["combination"].as_u64().map(|i| i as usize) {
+                None if c.v["combination"].is_null() => None,
+                Some(i) if i < combinations.len() => Some(i),
+                _ => return Err(c.no("combination", "a place in the list of combinations")),
+            };
+            Ok(Check { combination, what: c.text("what")?, value: c.number("value")?, limit, unit: c.text("unit")?, at, span_mm: c.v["span_mm"].as_f64() })
         };
         let checks = e.list("checks")?.iter().map(check).collect::<Result<_, _>>()?;
         parts.insert(g, Part { id: e.maybe("id").unwrap_or_default(), axes: e.maybe("axes"), storey: e.maybe("storey"), checks });
@@ -300,8 +312,9 @@ impl Results {
         self.names.get(what).map_or(what, String::as_str)
     }
 
-    /// The combination that norms reckon sags by, which the checks of this file are of: for deflections, of what acts
-    /// long, the heaviest.
+    /// The combination that the house is shown under as it moves, when none is asked for: for deflections, of what acts
+    /// long, the heaviest. Norms hold a sag against its limit under those of what acts long; which of them is the worst
+    /// differs from beam to beam, and a check tells it itself.
     pub fn calm(&self) -> Option<usize> {
         (0..self.combinations.len()).filter(|i| self.combinations[*i].state == "SLS" && self.combinations[*i].duration == "long").max_by(|a, b| {
             let kn = |i: usize| self.combinations[i].total_kn;
@@ -355,7 +368,7 @@ pub struct Ask {
     pub kind: &'static str,
     /// Of the slabs at worst: where the top is stretched, not the bottom.
     pub top: bool,
-    /// None: at worst for strength; of the shape, what norms reckon sags by.
+    /// None: at worst for strength; of the shape, the heaviest of what acts long.
     pub acting: Option<Acting>,
     pub storey: Option<String>,
     /// So many times larger the movements are drawn; none: as fits the house.

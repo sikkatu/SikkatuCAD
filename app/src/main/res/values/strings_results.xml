@@ -25,7 +25,7 @@
     <string name="results_m_bars">Diagrams</string>
     <string name="results_m_slabs">Slab maps</string>
     <string name="results_a_used">How much of its limit each part has used already. What is pale has not been compared with anything yet</string>
-    <string name="results_a_shape">How the house goes down and bends, many times larger than it is. The numbers are the sags between supports: those have a limit</string>
+    <string name="results_a_shape">How the house goes down and bends, many times larger than it is. The numbers are the largest sags between supports: those have a limit</string>
     <string name="results_a_shape_by">How the house goes down and bends, many times larger than it is. The numbers say how far each slab goes down together with the house</string>
     <string name="results_a_bars">The forces along beams and columns. Bending is drawn on the side that it stretches: that is where reinforcement is needed</string>
     <string name="results_a_slabs">How the slabs bend, on a metre of width. Their reinforcement is chosen by it</string>
@@ -42,8 +42,8 @@
     <string name="results_l_pull">tension</string>
     <string name="results_worst">at worst for strength</string>
     <string name="results_worst_note">People stand on those slabs where they do the most harm. Reinforcement is chosen by these numbers</string>
-    <string name="results_calm">Norms reckon sags by this combination</string>
-    <string name="results_calm_choice">the one that norms reckon sags by</string>
+    <string name="results_calm">The heaviest of the loads that act long: sags are held against their limits under such</string>
+    <string name="results_calm_choice">the heaviest of what acts long</string>
     <string name="results_only">only %1$s</string>
     <string name="results_times">Drawn %1$s times larger</string>
     <string name="results_high">The largest diagram is %1$s m high</string>
@@ -53,6 +53,7 @@
     <string name="results_of">%1$s of %2$s</string>
     <string name="results_check">%1$s: %2$s, may be %3$s. Used %4$s</string>
     <string name="results_check_span">%1$s: %2$s, may be %3$s over a span of %4$s m. Used %5$s</string>
+    <string name="results_check_by">worst under: %1$s</string>
     <string name="results_none">Not compared with anything yet</string>
     <string name="results_range">%1$s: from %2$s to %3$s</string>
     <string name="results_now">%1$s: %2$s (at worst from %3$s to %4$s)</string>
@@ -83,6 +84,7 @@
     <string name="results_t_limit">May be</string>
     <string name="results_t_unit">Unit</string>
     <string name="results_t_span">Span, m</string>
+    <string name="results_t_by">Combination</string>
     <string name="results_t_force">Force</string>
     <string name="results_t_least">Least</string>
     <string name="results_t_most">Greatest</string>

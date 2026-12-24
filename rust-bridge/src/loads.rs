@@ -62,6 +62,9 @@ pub struct Part {
     pub axes: Option<String>,
     /// Of a pile, what it may carry: against the loads without factors.
     pub allow_kn: Option<f64>,
+    /// Of a pile: the largest load on it, with the people there where it is worst for it. It is what `allow_kn` is held
+    /// against; without it, what the load cases together give.
+    pub most_kn: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -69,6 +72,8 @@ pub struct Loads {
     pub sha256: String,
     pub title: String,
     pub language: String,
+    /// The calculation of the house that the piles are of; none: they are reckoned by levers, as everything else is.
+    pub run: Option<String>,
     pub house_t: f64,
     pub names: BTreeMap<String, String>,
     pub cases: Vec<Case>,
@@ -98,6 +103,10 @@ impl Beside for Loads {
 
     fn missing() -> &'static str {
         "there is no file of loads beside this model: SIKKATU writes NAME.loads.json beside NAME.ifc"
+    }
+
+    fn left_out(why: &str) -> String {
+        format!("SIKKATU left the loads out: {why}")
     }
 }
 
@@ -186,7 +195,7 @@ fn read(bytes: &[u8]) -> Result<Loads, ApiErr> {
         .collect::<Result<Vec<_>, ApiErr>>()?;
     let mut parts = HashMap::new();
     for (g, e) in top.members("elements")? {
-        parts.insert(g, Part { kn: e.numbers("kn", n)?, axes: e.maybe("axes"), allow_kn: e.v["allow_kn"].as_f64().filter(|x| *x > 0.0) });
+        parts.insert(g, Part { kn: e.numbers("kn", n)?, axes: e.maybe("axes"), allow_kn: e.v["allow_kn"].as_f64().filter(|x| *x > 0.0), most_kn: e.v["most_kn"].as_f64().filter(|x| x.is_finite()) });
     }
     Ok(Loads {
         sha256: v["model"]["sha256"].as_str().unwrap_or("").to_ascii_lowercase(),
@@ -194,6 +203,7 @@ fn read(bytes: &[u8]) -> Result<Loads, ApiErr> {
         language: top.maybe("language").unwrap_or_default(),
         house_t: top.number("house_t")?,
         names: v["names"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), x.as_str()?.to_string()))).collect(),
+        run: top.maybe("run"),
         cases,
         combinations,
         loads,
@@ -207,6 +217,15 @@ impl Loads {
     /// The word for a kind of load; one that the file does not name is as the file writes it.
     pub fn name<'a>(&'a self, what: &'a str) -> &'a str {
         self.names.get(what).map_or(what, String::as_str)
+    }
+
+    /// How much of what a part may carry it carries: at worst when that is known, or the loads without factors. With load cases
+    /// switched off by `ask`, what is left of them, for which nobody knows the worst.
+    pub fn share(&self, p: &Part, ask: &Ask, factors: &[f64]) -> Option<f64> {
+        let allow = p.allow_kn?;
+        let all = ask.acting.cases.as_ref().is_none_or(|on| self.cases.iter().all(|c| on.contains(&c.id)));
+        let plain = || p.kn.iter().zip(factors).filter(|(_, f)| **f != 0.0).map(|(k, _)| k).sum();
+        Some(p.most_kn.filter(|_| all).unwrap_or_else(plain) / allow)
     }
 
     /// Whether everything that lies on the house comes out at the piles: the file is whole.

@@ -56,7 +56,7 @@ const SAID: [(&str, Said); 5] = [
             used: "Used of the limit",
             unchecked: "Not checked yet",
             down: "Goes down (drawn larger: ×{})",
-            sags: "The numbers: sag between supports",
+            sags: "The numbers: largest sag between supports",
             lows: "The numbers: how far it goes down",
             bottom: "bottom stretched",
             top: "top stretched",
@@ -74,7 +74,7 @@ const SAID: [(&str, Said); 5] = [
             used: "Занято от допустимого",
             unchecked: "Ещё не проверялось",
             down: "Опустится (увеличено в {} раз)",
-            sags: "На подписях: прогиб между опорами",
+            sags: "На подписях: наибольший прогиб между опорами",
             lows: "На подписях: на сколько опустится",
             bottom: "растянут низ",
             top: "растянут верх",
@@ -92,7 +92,7 @@ const SAID: [(&str, Said); 5] = [
             used: "已用限值",
             unchecked: "尚未校核",
             down: "下沉（放大 {} 倍）",
-            sags: "数字：支座之间的挠度",
+            sags: "数字：支座之间的最大挠度",
             lows: "数字：下沉量",
             bottom: "下侧受拉",
             top: "上侧受拉",
@@ -110,7 +110,7 @@ const SAID: [(&str, Said); 5] = [
             used: "Uso del límite",
             unchecked: "Aún sin revisar",
             down: "Baja (aumentado ×{})",
-            sags: "Los números: deflexión entre apoyos",
+            sags: "Los números: mayor deflexión entre apoyos",
             lows: "Los números: cuánto baja",
             bottom: "tensión abajo",
             top: "tensión arriba",
@@ -128,7 +128,7 @@ const SAID: [(&str, Said); 5] = [
             used: "ใช้ไปจากค่าที่ยอมให้",
             unchecked: "ยังไม่ได้ตรวจ",
             down: "ทรุดลง (ขยาย {} เท่า)",
-            sags: "ตัวเลข: การแอ่นระหว่างจุดรองรับ",
+            sags: "ตัวเลข: การแอ่นสูงสุดระหว่างจุดรองรับ",
             lows: "ตัวเลข: ระยะที่ทรุดลง",
             bottom: "ด้านล่างรับแรงดึง",
             top: "ด้านบนรับแรงดึง",
@@ -193,7 +193,7 @@ fn told(house: &House, r: &Results, guid: &str) -> J {
 }
 
 fn check_json(r: &Results, c: &Check) -> J {
-    json!({"what": c.what, "name": r.name(&c.what), "value": c.value, "limit": c.limit, "unit": c.unit, "share": r3(c.share()), "span_mm": c.span_mm, "at": c.at})
+    json!({"what": c.what, "name": r.name(&c.what), "value": c.value, "limit": c.limit, "unit": c.unit, "share": r3(c.share()), "span_mm": c.span_mm, "at": c.at, "combination": c.combination.map(|i| &r.combinations[i].id)})
 }
 
 fn r3(x: f64) -> f64 {
@@ -311,7 +311,8 @@ impl Maker<'_> {
                 }
             }
         }
-        // where they are reckoned by what norms reckon sags by, the numbers are the sags; otherwise how far down it is
+        // under what acts long the numbers are the sags that have been held against their limits, each at its worst;
+        // otherwise how far down it is
         if calm {
             for (g, p) in r.parts.iter().filter(|x| self.shown(x.0)).collect::<Vec<_>>() {
                 for c in p.checks.iter().filter(|c| c.what == "sag" && c.value >= 0.5) {
@@ -667,7 +668,7 @@ pub(crate) fn summary(doc: &IfcDoc, r: &Results, name: &str, same: &str, all: bo
         "file": name, "model": same, "title": r.title, "language": r.language, "run": r.run, "summary": said_json(r), "notes": r.notes, "names": r.names,
         "cases": r.cases.iter().map(|c| json!({"id": c.id, "name": c.name, "permanent": c.permanent, "total_kn": c.total_kn})).collect::<Vec<_>>(),
         "combinations": r.combinations.iter().map(|c| json!({"id": c.id, "name": c.name, "state": c.state, "duration": c.duration, "factors": c.factors, "total_kn": c.total_kn})).collect::<Vec<_>>(),
-        "sags_by": r.calm().map(|i| &r.combinations[i].id),
+        "shape_by": r.calm().map(|i| &r.combinations[i].id),
         "checks": checks.iter().map(|(g, c)| {
             let mut o = told(&house, r, g);
             o["storey"] = json!(of(g));
