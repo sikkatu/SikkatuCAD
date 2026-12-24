@@ -23,6 +23,7 @@
 | [build-apk/release-1.3.5](build-apk/release-1.3.5/SUMMARY.md) | Build APK | success | `0ad988b` | 2026-12-16T13:05:25Z |
 | [build-apk/release-1.4.0](build-apk/release-1.4.0/SUMMARY.md) | Build APK | success | `6ce36b5` | 2026-12-23T10:23:42Z |
 | [build-apk/release-1.4.1](build-apk/release-1.4.1/SUMMARY.md) | Build APK | success | `561860e` | 2026-12-23T21:35:21Z |
+| [build-apk/results-faces](build-apk/results-faces/SUMMARY.md) | Build APK | success | `e822f71` | 2026-12-24T11:00:59Z |
 | [build-apk/results](build-apk/results/SUMMARY.md) | Build APK | success | `dce3cbb` | 2026-12-24T10:21:16Z |
 | [build-apk/shown-right](build-apk/shown-right/SUMMARY.md) | Build APK | success | `eea660f` | 2026-12-22T21:30:30Z |
 | [build-apk/sketch-3.13](build-apk/sketch-3.13/SUMMARY.md) | Build APK | success | `c973f8c` | 2026-12-21T09:31:08Z |
