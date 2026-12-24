@@ -13,6 +13,12 @@
     <string name="results_is_other">El cálculo es de otra versión del modelo: los números y lugares pueden no coincidir</string>
     <string name="results_is_changed">El modelo se editó después del cálculo: los números corresponden al modelo anterior</string>
     <string name="results_notes">Lo que estos números no dicen</string>
+    <string name="results_said">Qué muestra el cálculo</string>
+    <string name="results_aside">Este lugar está dentro de un apoyo o sobre él: aquí los números no dicen nada, el acero se elige al lado, en su borde</string>
+    <string name="results_l_inside">dentro de los apoyos, no cuenta</string>
+    <string name="results_l_over">sobre los apoyos, no cuenta</string>
+    <string name="results_t_least_by">Mínimo: combinación</string>
+    <string name="results_t_most_by">Máximo: combinación</string>
     <string name="results_m_used">Reserva</string>
     <string name="results_m_shape">Deformación</string>
     <string name="results_m_bars">Diagramas</string>
@@ -55,7 +61,7 @@
     <string name="results_down">baja %1$s</string>
     <string name="results_along">En toda su longitud:</string>
     <string name="results_over">En toda la losa:</string>
-    <string name="results_ends">De y a: entre todas las combinaciones de resistencia</string>
+    <string name="results_ends">De y a: entre todas las combinaciones de resistencia, entre los bordes de los apoyos</string>
     <string name="results_answers">Sostiene la casa con %1$s:</string>
     <string name="results_sinks">Se asienta %1$s</string>
     <string name="results_loads_differ">En la pantalla de cargas este pilote tiene un número un poco distinto. Ambos los calcula SIKKATU: allí el peso se reparte con la regla simple de la palanca, aquí se calcula toda la estructura junta, y es más exacto</string>

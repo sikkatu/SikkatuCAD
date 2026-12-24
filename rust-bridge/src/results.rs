@@ -45,6 +45,26 @@ pub struct Part {
     pub checks: Vec<Check>,
 }
 
+/// The largest number above zero or below it, there where norms take it: between the faces of the supports and at them. On
+/// the axis of a column and over a pile a number grows as the net gets finer, for a support is a point there.
+#[derive(Clone, Debug)]
+pub struct Peak {
+    pub value: f64,
+    pub at: V3,
+    /// The combination that it stands under, by its place in `Results::combinations`.
+    pub combination: usize,
+}
+
+/// What the calculation shows, in a sentence of the file.
+#[derive(Clone, Debug)]
+pub struct Said {
+    pub text: String,
+    /// The part that it is about.
+    pub on: Option<String>,
+    /// Something is not right here; such stand first.
+    pub bad: bool,
+}
+
 /// One force, by places of a bar or by cells of a slab.
 #[derive(Clone, Debug)]
 pub struct Force {
@@ -57,6 +77,8 @@ pub struct Force {
     /// The ends over all combinations for strength, with the people on those slabs where they are worst.
     pub most: Vec<f64>,
     pub least: Vec<f64>,
+    /// None: a file of before.
+    pub peaks: Option<Vec<Peak>>,
 }
 
 /// A column, a beam or a grade beam.
@@ -69,6 +91,8 @@ pub struct Bar {
     pub forces: Vec<Force>,
     /// Millimetres along X, along Y and up, by load cases and then by places.
     pub shift: Vec<Vec<V3>>,
+    /// Metres from the beginning: the stretches between the faces of what holds the bar. None: a file of before.
+    pub free: Option<Vec<[f64; 2]>>,
 }
 
 impl Bar {
@@ -77,6 +101,25 @@ impl Bar {
         let d = [0, 1, 2].map(|k| b[k] - a[k]);
         let long = crate::raster::camera::len(d).max(1e-9);
         [0, 1, 2].map(|k| a[k] + d[k] / long * self.at[i])
+    }
+
+    /// The stretch from the place before `i` to `i` is between the faces of the supports. A place that stands twice has no
+    /// stretch between its two.
+    pub fn is_free(&self, i: usize) -> bool {
+        const NEAR: f64 = 0.0006;
+        let Some(free) = &self.free else { return i > 0 && i < self.at.len() };
+        i > 0 && i < self.at.len() && self.at[i] - self.at[i - 1] > 1e-6 && free.iter().any(|f| self.at[i - 1] >= f[0] - NEAR && self.at[i] <= f[1] + NEAR)
+    }
+
+    /// The numbers of the place `i` are those of the bar, not of the inside of a support.
+    pub fn counts(&self, i: usize) -> bool {
+        self.is_free(i) || self.is_free(i + 1)
+    }
+
+    /// The places whose numbers count; all of a bar that is nowhere free.
+    pub fn counting(&self) -> Vec<usize> {
+        let some: Vec<usize> = (0..self.at.len()).filter(|i| self.counts(*i)).collect();
+        if some.is_empty() { (0..self.at.len()).collect() } else { some }
     }
 }
 
@@ -90,12 +133,20 @@ pub struct Slab {
     /// In the middle of each cell, on a metre of width.
     pub moments: Vec<Force>,
     pub shift: Vec<Vec<V3>>,
+    /// By cells: it lies over a beam, a column or a pile, and its numbers say nothing.
+    pub over: Vec<bool>,
 }
 
 impl Slab {
     pub fn middle(&self, cell: usize) -> V3 {
         let c = &self.cells[cell];
         [0, 1, 2].map(|k| c.iter().map(|i| self.points[*i][k]).sum::<f64>() / c.len() as f64)
+    }
+
+    /// The cells whose numbers count; all of a slab that lies on its supports everywhere.
+    pub fn counting(&self) -> Vec<usize> {
+        let some: Vec<usize> = (0..self.cells.len()).filter(|i| !self.over[*i]).collect();
+        if some.is_empty() { (0..self.cells.len()).collect() } else { some }
     }
 }
 
@@ -115,6 +166,8 @@ pub struct Results {
     pub language: String,
     /// Which calculation it was.
     pub run: String,
+    /// What the calculation shows, the most important first.
+    pub summary: Vec<Said>,
     /// What these numbers do not say. They are shown with the results, as they are.
     pub notes: Vec<String>,
     /// A word for each `what`.
@@ -174,7 +227,12 @@ fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
     }
     let force = |f: &At, places: usize, bar: bool| -> Result<Force, ApiErr> {
         let side = if bar { f.numbers("side", 3)? } else { vec![0.0; 3] };
-        Ok(Force { what: f.text("what")?, side: [side[0], side[1], side[2]], cases: f.table("cases", n, places)?, most: f.numbers("most", places)?, least: f.numbers("least", places)? })
+        let peak = |p: &At| -> Result<Peak, ApiErr> {
+            let combination = p.v["combination"].as_u64().map(|i| i as usize).filter(|i| *i < combinations.len()).ok_or_else(|| p.no("combination", "a place in the list of combinations"))?;
+            Ok(Peak { value: p.number("value")?, at: p.point(&p.v["at"], "at")?, combination })
+        };
+        let peaks = if f.v["peaks"].is_null() { None } else { Some(f.list("peaks")?.iter().map(peak).collect::<Result<_, _>>()?) };
+        Ok(Force { what: f.text("what")?, side: [side[0], side[1], side[2]], cases: f.table("cases", n, places)?, most: f.numbers("most", places)?, least: f.numbers("least", places)?, peaks })
     };
     let mut bars = Vec::new();
     for b in top.list("bars")? {
@@ -186,7 +244,12 @@ fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
         }
         let at: Vec<f64> = b.numbers("at_mm", places)?.iter().map(|x| x / 1000.0).collect();
         let forces = b.list("forces")?.iter().map(|f| force(f, places, true)).collect::<Result<_, _>>()?;
-        bars.push(Bar { on: b.text("on")?, points: [from, to], at, forces, shift: b.vectors("shift_mm", n, places)? });
+        let free = match &b.v["free_mm"] {
+            Value::Null => None,
+            Value::Array(a) => Some(a.iter().map(|s| b.numbers_of(s, "free_mm", 2).map(|s| [s[0] / 1000.0, s[1] / 1000.0])).collect::<Result<_, _>>()?),
+            _ => return Err(b.no("free_mm", "a list of stretches [from, to]")),
+        };
+        bars.push(Bar { on: b.text("on")?, points: [from, to], at, forces, shift: b.vectors("shift_mm", n, places)?, free });
     }
     let mut slabs = Vec::new();
     for s in top.list("slabs")? {
@@ -197,7 +260,14 @@ fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
         };
         let cells = s.v["cells"].as_array().and_then(|a| a.iter().map(corners).collect::<Option<Vec<_>>>()).ok_or_else(|| s.no("cells", "a list of cells, each with its corners"))?;
         let moments = s.list("moments")?.iter().map(|m| force(m, cells.len(), false)).collect::<Result<_, _>>()?;
-        slabs.push(Slab { on: s.text("on")?, shift: s.vectors("shift_mm", n, points.len())?, points, cells, moments });
+        let mut over = vec![false; cells.len()];
+        if !s.v["over"].is_null() {
+            let a = s.v["over"].as_array().ok_or_else(|| s.no("over", "a list of cells"))?;
+            for i in a {
+                *i.as_u64().and_then(|i| over.get_mut(i as usize)).ok_or_else(|| s.no("over", "a list of cells"))? = true;
+            }
+        }
+        slabs.push(Slab { on: s.text("on")?, shift: s.vectors("shift_mm", n, points.len())?, points, cells, moments, over });
     }
     let mut piles = Vec::new();
     for p in top.list("piles")? {
@@ -205,12 +275,14 @@ fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
         let kn = kn.iter().map(|k| p.numbers_of(k, "kn", 3).map(|k| [k[0], k[1], k[2]])).collect::<Result<_, _>>()?;
         piles.push(Pile { on: p.text("on")?, kn, down_mm: p.numbers("down_mm", n)? });
     }
+    let summary = if v["summary"].is_null() { Vec::new() } else { top.list("summary")?.iter().map(|s| Ok(Said { text: s.text("text")?, on: s.maybe("on"), bad: s.v["bad"] == true })).collect::<Result<_, ApiErr>>()? };
     let words = |k: &str| v[k].as_array().into_iter().flatten().filter_map(|t| t.as_str()).map(str::to_string).collect();
     Ok(Results {
         sha256: v["model"]["sha256"].as_str().unwrap_or("").to_ascii_lowercase(),
         title: v["project"]["title"].as_str().unwrap_or("").to_string(),
         language: v["language"].as_str().unwrap_or("").to_string(),
         run: v["run"].as_str().unwrap_or("").to_string(),
+        summary,
         notes: words("notes"),
         names: v["names"].as_object().map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()).unwrap_or_default(),
         cases,
@@ -338,6 +410,18 @@ impl Ask {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A column of two storeys: a force jumps at the faces of the beams, and the number before the step is that of the inside.
+    #[test]
+    fn a_step_at_the_face_of_a_support_counts_on_its_free_side_only() {
+        let bar = |free: Option<Vec<[f64; 2]>>| Bar { on: String::new(), points: [[0.0; 3], [0.0, 0.0, 6.7]], at: vec![0.0, 0.2, 0.2, 0.4, 3.3, 3.6, 3.6, 6.4, 6.7], forces: Vec::new(), shift: Vec::new(), free };
+        let b = bar(Some(vec![[0.4, 3.3], [3.6, 6.4]]));
+        assert_eq!(b.counting(), [3, 4, 6, 7]);
+        assert_eq!((1..9).filter(|i| b.is_free(*i)).collect::<Vec<_>>(), [4, 7]);
+        // nothing is known of the faces, or all of it is inside
+        assert_eq!((bar(None).counting().len(), bar(Some(Vec::new())).counting().len()), (9, 9));
+        assert!(bar(None).counts(0) && !bar(Some(Vec::new())).counts(4));
+    }
 
     #[test]
     fn what_is_asked_for_is_told_apart() {

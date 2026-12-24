@@ -110,6 +110,12 @@ impl File {
         (0..cases[0].len()).map(|i| cases.iter().zip(factors).map(|(c, k)| c[i] * k).sum()).collect()
     }
 
+    /// The places of a bar whose numbers count, as the file has them: at the faces of its supports and between them.
+    fn counting(&self, bar: &Value) -> Vec<usize> {
+        let (at, free) = (numbers(&bar["at_mm"]), numbers(&bar["free_mm"][0]));
+        (0..at.len()).filter(|i| at[*i] >= free[0] && at[*i] <= free[1]).collect()
+    }
+
     /// So far down goes the lowest place of the house, mm.
     fn lowest(&self, factors: &[f64]) -> f64 {
         let down = |x: &Value| -> Vec<f64> {
@@ -174,6 +180,10 @@ fn the_file_beside_the_model_is_read_and_says_what_is_nearest_to_its_limit() {
     let d = results(s, json!({}));
     assert_eq!((&d["model"], &d["file"], &d["missing"]), (&json!("same"), &json!("sikkatu-house-b.results.json"), &json!([])), "{d}");
     assert_eq!((&d["columns"], &d["beams"], &d["slabs"], &d["piles"], &d["elements"]), (&json!(19), &json!(58), &json!(12), &json!(19), &json!(108)));
+    // what the calculation shows, in the words of the file and by its order: what is bad stands first
+    let said = d["summary"].as_array().unwrap();
+    assert_eq!((said.len(), &said[0]["bad"], &said[0]["on"], &said[1]["on"]), (3, &json!(true), &json!(f.guid("pil-1")), &Value::Null));
+    assert_eq!(said[2]["text"], f.0["summary"][2]["text"]);
     // what the numbers do not say goes with them, as it is in the file
     assert_eq!(d["notes"], f.0["notes"]);
     let checks = d["checks"].as_array().unwrap();
@@ -201,7 +211,7 @@ fn a_table_has_every_part_with_its_ends() {
     }
     let beam = t["bars"].as_array().unwrap().iter().find(|b| b["name"] == "bem-14").unwrap();
     let own = f.of("bars", "bem-14")["forces"][0].clone();
-    near(&beam["forces"][0]["most"], numbers(&own["most"]).into_iter().fold(f64::MIN, f64::max), 0.001);
+    assert_eq!((&beam["forces"][0]["most"], &beam["forces"][0]["least"]), (&own["peaks"][0]["value"], &own["peaks"][1]["value"]));
     assert_eq!((&beam["length_mm"], &beam["storey"]), (&json!(3600.0), f.storey(&beam["guid"])));
     // the columns first, by their axes; the piles as people count
     assert_eq!((&t["bars"][0]["class"], &t["bars"][0]["axes"], &t["piles"][0]["name"]), (&json!("IfcColumn"), &json!("1/А"), &json!("pil-1")));
@@ -270,7 +280,10 @@ fn forces_stand_on_the_side_that_the_file_says() {
     let (s, f) = (house(), File::read());
     let beam = f.of("bars", "bem-14");
     let of = |b: &Value, what: &str| b["forces"].as_array().unwrap().iter().find(|x| x["what"] == what).unwrap().clone();
-    let all = |k: &str| f.list("bars").iter().flat_map(|b| b["forces"].as_array().unwrap()).filter(|x| x["what"] == "moment" && x["side"][2] != 0).map(|x| numbers(&x[k])).collect::<Vec<_>>().concat();
+    let all = |k: &str| -> Vec<f64> {
+        let own = |b: &Value| { let on = f.counting(b); b["forces"].as_array().unwrap().iter().filter(|x| x["what"] == "moment" && x["side"][2] != 0).flat_map(|x| { let v = numbers(&x[k]); on.iter().map(|i| v[*i]).collect::<Vec<_>>() }).collect::<Vec<_>>() };
+        f.list("bars").iter().flat_map(own).collect()
+    };
     let largest = all("most").into_iter().chain(all("least")).map(f64::abs).fold(0.0, f64::max);
 
     // at worst: the ends over all combinations, which no sum of the cases gives
@@ -278,7 +291,7 @@ fn forces_stand_on_the_side_that_the_file_says() {
     assert_eq!((&d["combination"], &d["what"], &d["unit"], &d["name"]), (&json!("worst"), &json!("moment"), &json!("kN·m"), &json!("Изгибающий момент")));
     near(&d["most"], largest, 0.01);
     let m = of(beam, "moment");
-    let (hi, lo) = (numbers(&m["most"]).into_iter().fold(f64::MIN, f64::max), numbers(&m["least"]).into_iter().fold(f64::MAX, f64::min));
+    let (hi, lo) = (m["peaks"][0]["value"].as_f64().unwrap(), m["peaks"][1]["value"].as_f64().unwrap());
     let told: Vec<f64> = label(&d, beam["on"].as_str().unwrap()).iter().map(|l| l["moment"].as_f64().unwrap()).collect();
     assert_eq!((told.len(), told[0], told[1]), (2, hi, lo), "{told:?}");
     assert!(hi > f.under(&m, &f.factors("cmb-1")).into_iter().fold(f64::MIN, f64::max) + 0.1);
@@ -286,11 +299,19 @@ fn forces_stand_on_the_side_that_the_file_says() {
     let z = beam["points"][0][2].as_f64().unwrap() / 1000.0;
     let own: Vec<&Vertex> = layer.veils.iter().filter(|v| d["items"][v.id as usize - 1]["guid"] == beam["on"]).collect();
     let (low, high) = own.iter().fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(v.at[2]), h.max(v.at[2])));
-    assert!((low - (z - hi * 1.25 / largest)).abs() < 0.002 && (high - (z - lo * 1.25 / largest)).abs() < 0.002, "{low} {high}");
-    for v in &own {
-        let warm = v.rgb == [0xF4, 0x72, 0x30];
-        assert!(if v.at[2] < z - 0.001 { warm } else { v.at[2] < z + 0.001 || !warm }, "{:?} {}", v.at, z);
+    let end = numbers(&m["least"]).into_iter().fold(f64::MAX, f64::min);
+    assert!(end < lo - 0.5, "inside the column it is larger: {end} {lo}");
+    assert!((low - (z - hi * 1.25 / largest)).abs() < 0.002 && (high - (z - end * 1.25 / largest)).abs() < 0.002, "{low} {high}");
+    // what is inside the columns, 150 mm at each end, is pale
+    let (from, to) = (beam["points"][0][0].as_f64().unwrap() / 1000.0, beam["points"][1][0].as_f64().unwrap() / 1000.0);
+    let pale = |v: &Vertex| v.rgb.iter().all(|c| *c > 0xB0);
+    for t in own.chunks(3) {
+        let middle = t.iter().map(|v| v.at[0]).sum::<f64>() / 3.0;
+        assert_eq!(t.iter().all(|v| pale(v)), middle < from + 0.15 || middle > to - 0.15, "{middle}");
+        let side = t.iter().map(|v| v.at[2]).sum::<f64>() / 3.0 - z;
+        assert!(pale(t[0]) || side.abs() < 0.0001 || (t[0].rgb == [0xF4, 0x72, 0x30]) == (side < 0.0), "{side}");
     }
+    assert!(d["aside"].is_string());
     let bent = f.list("bars").iter().filter(|b| b["forces"].as_array().unwrap().iter().any(|x| x["what"] == "moment" && x["side"][2] != 0));
     assert_eq!(parts_of(&d).len(), bent.count(), "no column");
 
@@ -298,6 +319,7 @@ fn forces_stand_on_the_side_that_the_file_says() {
     let (d, _) = sent(s, json!({"mode": "bars", "what": "shear", "kind": "beam", "storey": "Этаж 2", "combination": "cmb-3", "unit": "kN"}));
     let k = f.factors("cmb-3");
     let v = f.under(&of(beam, "shear"), &k);
+    let v: Vec<f64> = f.counting(beam).iter().map(|i| v[*i]).collect();
     let told: Vec<f64> = label(&d, beam["on"].as_str().unwrap()).iter().map(|l| l["force"].as_f64().unwrap()).collect();
     near(&json!(told[0]), v.iter().copied().fold(f64::MIN, f64::max), 0.01);
     near(&json!(told[1]), v.iter().copied().fold(f64::MAX, f64::min), 0.01);
@@ -308,7 +330,9 @@ fn forces_stand_on_the_side_that_the_file_says() {
 
     // the columns are pressed: below zero, in the other colour
     let (d, layer) = sent(s, json!({"mode": "bars", "what": "axial", "kind": "column"}));
-    assert!(layer.veils.iter().all(|v| v.rgb == [0x25, 0x7D, 0xE0]) && !layer.veils.is_empty());
+    let colors: BTreeSet<[u8; 3]> = layer.veils.iter().map(|v| v.rgb).collect();
+    assert_eq!(colors.len(), 2, "one, and the same pale where a beam stands on them: {colors:?}");
+    assert!(colors.contains(&[0x25, 0x7D, 0xE0]));
     assert_eq!(parts_of(&d).len(), 19);
     let q = |more: Value| { let mut q = json!({"op": "results", "session": s, "mode": "bars"}); q.as_object_mut().unwrap().extend(more.as_object().unwrap().clone()); q };
     assert_eq!(no(q(json!({"what": "twist"}))), "results_no_force");
@@ -321,16 +345,22 @@ fn a_slab_has_two_maps_at_worst_and_one_under_a_combination() {
     let _g = setup();
     let (s, f) = (house(), File::read());
     let moments = |what: &str| f.list("slabs").iter().map(|x| (x["on"].clone(), x["moments"].as_array().unwrap().iter().find(|m| m["what"] == what).unwrap().clone())).collect::<Vec<_>>();
-    let greatest = |k: &str, sign: f64| moments("moment_x").iter().flat_map(|m| numbers(&m.1[k])).map(|x| x * sign).fold(0.0, f64::max);
+    let greatest = |sign: f64| moments("moment_x").iter().flat_map(|m| m.1["peaks"].as_array().unwrap().clone()).map(|p| p["value"].as_f64().unwrap() * sign).fold(0.0, f64::max);
     let (bottom, below) = sent(s, json!({"mode": "slabs"}));
     let (top, over) = sent(s, json!({"mode": "slabs", "side": "top"}));
-    near(&bottom["most"], greatest("most", 1.0), 0.01);
-    near(&top["most"], greatest("least", -1.0), 0.01);
+    near(&bottom["most"], greatest(1.0), 0.01);
+    near(&top["most"], greatest(-1.0), 0.01);
     assert_ne!(bottom["scale"]["colors"], top["scale"]["colors"]);
     let cells: usize = f.list("slabs").iter().map(|x| x["cells"].as_array().unwrap().len()).sum();
     assert_eq!((below.solids.len(), over.solids.len()), (cells * 6, cells * 6), "every cell, whatever is in it");
     // a map is read by its scale: no light on it
     assert!(below.solids.iter().all(|v| v.along == -2.0));
+    // what lies on a column is grey, whatever its number is
+    let grey = |v: &Vertex| v.rgb == [0xB9, 0xBE, 0xC3];
+    for v in &over.solids {
+        let i = top["items"][v.id as usize - 1]["cell"].as_u64().unwrap();
+        assert_eq!(grey(v), [0, 3, 12, 15].contains(&i), "cell {i}");
+    }
     // over its slab, and not in it
     let slab = f.of("slabs", "slb-1");
     let z = below.solids.iter().filter(|v| bottom["items"][v.id as usize - 1]["guid"] == slab["on"]).map(|v| v.at[2]).fold(f64::MAX, f64::min);
@@ -338,9 +368,39 @@ fn a_slab_has_two_maps_at_worst_and_one_under_a_combination() {
 
     let (d, _) = sent(s, json!({"mode": "slabs", "what": "moment_y", "combination": "cmb-2"}));
     let k = f.factors("cmb-2");
-    let most = moments("moment_y").iter().flat_map(|m| f.under(&m.1, &k)).map(f64::abs).fold(0.0, f64::max);
+    let over = |i: usize| [0, 3, 12, 15].contains(&i);
+    let most = moments("moment_y").iter().flat_map(|m| f.under(&m.1, &k).into_iter().enumerate().filter(|x| !over(x.0)).map(|x| x.1).collect::<Vec<_>>()).map(f64::abs).fold(0.0, f64::max);
     near(&d["most"], most, 0.01);
     assert_eq!((&d["scale"]["from"], d["scale"]["colors"].as_array().unwrap().len()), (&json!(-d["most"].as_f64().unwrap()), 9));
+}
+
+/// The four fields may be missing: then every number counts, and the largest of the net are the largest.
+#[test]
+fn a_file_without_faces_is_shown_as_it_is() {
+    let _g = setup();
+    let (s, f) = (house(), File::read());
+    let mut old = f.0.clone();
+    old.as_object_mut().unwrap().remove("summary");
+    for (list, forces, own) in [("bars", "forces", "free_mm"), ("slabs", "moments", "over")] {
+        for x in old[list].as_array_mut().unwrap() {
+            assert!(x.as_object_mut().unwrap().remove(own).is_some());
+            for m in x[forces].as_array_mut().unwrap() {
+                assert!(m.as_object_mut().unwrap().remove("peaks").is_some());
+            }
+        }
+    }
+    let (new, _) = sent(s, json!({"mode": "bars", "kind": "beam"}));
+    assert_eq!(results(s, json!({"with": {"text": old.to_string()}}))["summary"], json!([]));
+    let (d, layer) = sent(s, json!({"mode": "bars", "kind": "beam"}));
+    let beam = f.of("bars", "bem-14");
+    let least = numbers(&beam["forces"][0]["least"]).into_iter().fold(f64::MAX, f64::min);
+    assert!(label(&d, beam["on"].as_str().unwrap()).iter().any(|l| l["moment"] == least), "{least}");
+    assert!(d["most"].as_f64() > new["most"].as_f64() && d["aside"].is_null() && !new["aside"].is_null());
+    assert_eq!(layer.veils.iter().map(|v| v.rgb).collect::<BTreeSet<_>>().len(), 2, "nothing is pale");
+    let of = results(s, json!({"of": beam["on"], "at": 0}));
+    assert_eq!((&of["forces"][0]["least"], &of["here"]["counts"], &of["forces"][0]["peaks"]), (&json!(least), &json!(true), &Value::Null));
+    let (d, layer) = sent(s, json!({"mode": "slabs"}));
+    assert!(d["aside"].is_null() && layer.solids.iter().all(|v| v.rgb != [0xB9, 0xBE, 0xC3]));
 }
 
 #[test]
@@ -349,13 +409,16 @@ fn a_touch_tells_all_that_is_known_of_a_part_and_of_a_place() {
     let (s, f) = (house(), File::read());
     let beam = f.of("bars", "bem-14");
     let g = beam["on"].as_str().unwrap();
-    let d = results(s, json!({"of": g, "mode": "bars", "at": 2, "combination": "cmb-1"}));
+    let d = results(s, json!({"of": g, "mode": "bars", "at": 3, "combination": "cmb-1"}));
     assert_eq!((&d["class"], &d["name"], &d["checks"][0]["span_mm"], &d["checks"][0]["limit"]), (&json!("IfcBeam"), &json!("bem-14"), &json!(3600.0), &json!(18.0)));
     let m = &beam["forces"][0];
     let here = &d["here"]["forces"][0];
-    assert_eq!((&d["here"]["mm"], &here["most"], &here["least"], &here["axis"]), (&json!(1800.0), &m["most"][2], &m["least"][2], &Value::Null), "{d}");
-    near(&here["now"][0], f.under(m, &f.factors("cmb-1"))[2], 0.01);
-    near(&d["forces"][0]["least"], numbers(&m["least"]).into_iter().fold(f64::MAX, f64::min), 0.001);
+    assert_eq!((&d["here"]["mm"], &here["most"], &here["least"], &here["axis"]), (&json!(1800.0), &m["most"][3], &m["least"][3], &Value::Null), "{d}");
+    near(&here["now"][0], f.under(m, &f.factors("cmb-1"))[3], 0.01);
+    // the whole beam: the largest numbers between its supports, each with what it stands under; the axis of a column says nothing
+    assert_eq!((&d["forces"][0]["least"], &d["forces"][0]["peaks"][1]["combination"], &d["here"]["counts"]), (&m["peaks"][1]["value"], &json!("cmb-2"), &json!(true)));
+    let d = results(s, json!({"of": g, "at": 0}));
+    assert_eq!((&d["here"]["forces"][0]["least"], &d["here"]["counts"]), (&m["least"][0], &json!(false)));
     // a column bends in two planes, each has its axis
     let column = f.list("bars").iter().find(|b| b["forces"].as_array().unwrap().len() == 3).unwrap();
     let d = results(s, json!({"of": column["on"]}));
@@ -367,6 +430,8 @@ fn a_touch_tells_all_that_is_known_of_a_part_and_of_a_place() {
     let d = results(s, json!({"of": slab["on"], "cell": 5, "mode": "shape"}));
     assert_eq!((&d["here"]["moments"][1]["most"], &d["here"]["moments"][1]["name"]), (&slab["moments"][1]["most"][5], &json!("Изгибающий момент вдоль Y")));
     assert!(d["here"]["moved_mm"][2].as_f64().unwrap() < -1.0, "{}", d["here"]);
+    assert_eq!((&d["here"]["counts"], &d["moments"][0]["most"]), (&json!(true), &slab["moments"][0]["peaks"][0]["value"]));
+    assert_eq!(results(s, json!({"of": slab["on"], "cell": 3}))["here"]["counts"], false);
 
     // a pile: what each load case gives it, all of them without factors, and how far it goes down
     let pile = f.of("piles", "pil-1");
@@ -440,6 +505,10 @@ fn a_file_that_is_not_there_or_not_right_is_said_so() {
         (other("\"at_mm\":[", "\"at_mm\":[0,"), "results_damaged"),
         (other("\"cells\":[[", "\"cells\":[[99,"), "results_damaged"),
         (other("\"limit\":", "\"limit\":0,\"was\":"), "results_damaged"),
+        // a combination, a cell and a stretch that are not there
+        (other("\"combination\":0", "\"combination\":99"), "results_damaged"),
+        (other("\"over\":[0,", "\"over\":[99,"), "results_damaged"),
+        (other("\"free_mm\":[[", "\"free_mm\":[[0,"), "results_damaged"),
     ] {
         put(&t);
         assert_eq!(why(s), reason, "{}", &t[..t.len().min(60)]);

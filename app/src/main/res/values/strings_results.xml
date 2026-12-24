@@ -14,6 +14,12 @@
     <string name="results_is_other">These are the results for another version of the model: numbers and places may not match it</string>
     <string name="results_is_changed">The model was edited after the calculation: these are the results for the model before that</string>
     <string name="results_notes">What these numbers do not say</string>
+    <string name="results_said">What the calculation shows</string>
+    <string name="results_aside">This place is inside a support or over it: the numbers here say nothing, reinforcement is chosen beside it, at its face</string>
+    <string name="results_l_inside">inside the supports, does not count</string>
+    <string name="results_l_over">over the supports, does not count</string>
+    <string name="results_t_least_by">Least: combination</string>
+    <string name="results_t_most_by">Greatest: combination</string>
     <string name="results_m_used">Reserve</string>
     <string name="results_m_shape">Sag</string>
     <string name="results_m_bars">Diagrams</string>
@@ -56,7 +62,7 @@
     <string name="results_down">goes down by %1$s</string>
     <string name="results_along">Along the whole length:</string>
     <string name="results_over">Over the whole slab:</string>
-    <string name="results_ends">From and to: over all combinations for strength</string>
+    <string name="results_ends">From and to: over all combinations for strength, between the faces of the supports</string>
     <string name="results_answers">Holds the house up with %1$s:</string>
     <string name="results_sinks">Goes down by %1$s</string>
     <string name="results_loads_differ">The screen of the loads has a slightly different number for this pile. SIKKATU reckons both: there the weight is shared out by the simple rule of the lever, here the whole frame is calculated at once, which is more exact</string>

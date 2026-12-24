@@ -13,6 +13,12 @@
     <string name="results_is_other">Расчёт сделан для другой версии модели: числа и места могут не совпасть с ней</string>
     <string name="results_is_changed">Модель изменена после расчёта: числа посчитаны для модели до правок</string>
     <string name="results_notes">Чего эти числа не говорят</string>
+    <string name="results_said">Что показал расчёт</string>
+    <string name="results_aside">Это место внутри опоры или над ней: числа здесь ничего не говорят, арматуру подбирают рядом, у её края</string>
+    <string name="results_l_inside">внутри опор, не считается</string>
+    <string name="results_l_over">над опорами, не считается</string>
+    <string name="results_t_least_by">Наименьшее: сочетание</string>
+    <string name="results_t_most_by">Наибольшее: сочетание</string>
     <string name="results_m_used">Запас</string>
     <string name="results_m_shape">Прогиб</string>
     <string name="results_m_bars">Эпюры</string>
@@ -55,7 +61,7 @@
     <string name="results_down">опустится на %1$s</string>
     <string name="results_along">По всей длине:</string>
     <string name="results_over">По всей плите:</string>
-    <string name="results_ends">«От» и «до» — по всем сочетаниям на прочность</string>
+    <string name="results_ends">«От» и «до» — по всем сочетаниям на прочность, между краями опор</string>
     <string name="results_answers">Держит дом с силой %1$s:</string>
     <string name="results_sinks">Осядет на %1$s</string>
     <string name="results_loads_differ">На экране нагрузок у этой сваи немного другое число. Оба посчитал SIKKATU: там вес делится по простому правилу рычага, здесь весь каркас считается целиком, и это точнее</string>

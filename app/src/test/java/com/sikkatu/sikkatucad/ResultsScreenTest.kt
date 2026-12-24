@@ -68,13 +68,18 @@ class ResultsScreenTest : ScreenTest() {
         button.performClick()
         val screen = opened(viewer)
         until(screen, "Piles that carry more than they may: 1 (up to 104 %)")
-        until(screen, "Slabs and beams sag by no more than 28 % of what is allowed.")
         until(screen, "Not compared with anything yet: 20 of 108 parts.")
         // what the numbers do not say stands with them, as the file has it
         until(screen, "What these numbers do not say\n•  Это не расчёт дома, а числа для проверки программы.\n•  Прочность балок")
         until("the picture") { labels(screen).isNotEmpty() }
-        assertTrue("the model is the one of the file: ${rows(screen)}", rows(screen).none { "⚠" in it })
+        assertTrue("the model is the one of the file: ${rows(screen)}", rows(screen).none { "version of the model" in it || "was edited after" in it })
 
+        // the sentences of the file: what is bad first, and one of a part leads to it
+        until(screen, "What the calculation shows")
+        until(screen, "⚠ Свая 1 перегружена")
+        assertTrue("the file says the sags itself", rows(screen).none { "sag by no more than" in it })
+        touch(screen, "Сильнее всего прогнётся балка 2–3/Д")
+        until(screen, "Beam 2–3/Д\nПрогиб: 5.1 mm")
         // piles and floors do not stand in one line
         until(screen, "Нагрузка на сваю: nearest to the limit")
         until(screen, "Прогиб: nearest to the limit")
@@ -84,7 +89,7 @@ class ResultsScreenTest : ScreenTest() {
         touch(screen, "Beam 2–3/Д  ·  28 %")
         until(screen, "Прогиб: 5.1 mm, may be 18 mm over a span of 3.6 m. Used 28 %")
         val card = rows(screen).first { it.startsWith("Beam 2–3/Д\n") }
-        assertTrue(card, "\nAlong the whole length:\n  Изгибающий момент: from " in card && card.endsWith("From and to: over all combinations for strength"))
+        assertTrue(card, "\nAlong the whole length:\n  Изгибающий момент: from " in card && card.endsWith("between the faces of the supports"))
         touch(screen, "Pile 1 (1/А)  ·  104 %")
         until(screen, "Goes down by 6 mm")
         val pile = rows(screen).first { it.startsWith("Pile 1 (1/А)\n") }
@@ -99,6 +104,7 @@ class ResultsScreenTest : ScreenTest() {
         until(screen, "Reserve")
         touch(screen, "Sag")
         until("the shape") { mode(screen) == "shape" }
+        until(screen, "Slabs and beams sag by no more than 28 % of what is allowed.")
         until(screen, "Combination: Прогибы, долгие нагрузки")
         until(screen, "Norms reckon sags by this combination")
         val times = meta(screen).getDouble("times")
@@ -117,14 +123,19 @@ class ResultsScreenTest : ScreenTest() {
         until("the bars") { mode(screen) == "bars" }
         until(screen, "Combination: at worst for strength")
         assertEquals("worst", meta(screen).getString("combination"))
-        until(screen, "■  bottom stretched\n■  top stretched")
+        until(screen, "■  bottom stretched\n■  top stretched\n■  inside the supports, does not count")
         val all = items(screen).size
         touch(screen, "Этаж 2")
         until("one storey of it") { items(screen).size in 1 until all }
         // a touch on a diagram tells of that place
         val beam = labels(screen).first { it.optString("id") == "bem-14" }.getString("guid")
-        screen.onPicked(SceneLayer.PICKED or (items(screen).indexOfFirst { it.getString("guid") == beam && it.getInt("at") == 2 } + 1))
+        screen.onPicked(SceneLayer.PICKED or (items(screen).indexOfFirst { it.getString("guid") == beam && it.getInt("at") == 3 } + 1))
         until(screen, "Here, 1.8 m from the beginning:\n  Изгибающий момент: from ")
+        // of the whole beam: what each of its largest numbers stands under
+        val card = rows(screen).first { "Here, 1.8 m" in it }
+        assertTrue(card, "t·m — Прочность: вес дома + " in card.substringAfter("Along the whole length:") && "inside a support" !in card)
+        screen.onPicked(SceneLayer.PICKED or (items(screen).indexOfFirst { it.getString("guid") == beam && it.getInt("at") == 7 } + 1))
+        until("7") { rows(screen).any { "Here, 3.6 m from the beginning:\n  This place is inside a support or over it" in it } }
         touch(screen, "Columns")
         until(screen, "Nothing to show here")
         touch(screen, "Whole house")
@@ -134,6 +145,7 @@ class ResultsScreenTest : ScreenTest() {
 
         touch(screen, "Slab maps")
         until("the slabs") { mode(screen) == "slabs" }
+        until(screen, "■  over the supports, does not count")
         val bottom = meta(screen).getDouble("most")
         touch(screen, "top stretched")
         until("the other map") { meta(screen).getDouble("most") != bottom }
@@ -170,7 +182,7 @@ class ResultsScreenTest : ScreenTest() {
         choose(screen, asked, table)
         until("the table is written") { table.length() > 0 }
         val content = ZipFile(table).use { z -> z.getInputStream(z.getEntry("content.xml")).readBytes().toString(Charsets.UTF_8) }
-        for (w in listOf("Checks", "Forces", "Slabs", "Piles", "Pile 1 (1/А)", "Beam 2–3/Д", "Raft", "Этаж 2", "Продольная сила", "Изгибающий момент along X", "Изгибающий момент вдоль Y", "Это не расчёт дома")) assertTrue(w, w in content)
+        for (w in listOf("Checks", "Forces", "Slabs", "Piles", "Pile 1 (1/А)", "Beam 2–3/Д", "Raft", "Этаж 2", "Продольная сила", "Изгибающий момент along X", "Изгибающий момент вдоль Y", "Это не расчёт дома", "Greatest: combination", "Прочность: вес дома + ")) assertTrue(w, w in content)
         val styles = Regex("""table:style-name="([^"]+)"""").findAll(content).map { it.groupValues[1] }.toSet()
         for (s in styles) assertTrue("the style $s is there", "style:name=\"$s\"" in content)
         val all = CadBridge.call(viewer.privately("session"), JSONObject().put("op", "results").put("all", true)).getOrThrow()

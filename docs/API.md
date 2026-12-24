@@ -511,12 +511,14 @@ where they do the most harm; no sum of the cases gives that, it stands in the fi
 ```
 
 ```json
-{"file": "house.results.json", "model": "same", "missing": [], "run": "...", "notes": ["...", "..."], "elements": 108, "unchecked": 20, "most": {"pile": 1.04, "sag": 0.283},
+{"file": "house.results.json", "model": "same", "missing": [], "run": "...", "summary": [{"text": "...", "on": "...", "bad": false}, ...], "notes": ["...", "..."], "elements": 108, "unchecked": 20, "most": {"pile": 1.04, "sag": 0.283},
  "checks": [{"guid": "...", "class": "IfcPile", "name": "pil-1", "axes": "1/A", "storey": "base", "what": "pile", "check": "...", "value": 184.08, "limit": 177.0, "unit": "kN", "share": 1.04, "at": [3.0, 4.0, -0.45]}, ...],
  "sags_by": "cmb-4", "combinations": [{"id": "cmb-1", "name": "...", ...}, ...], "cases": [{"id": "lc-1", "name": "..."}, ...],
  "parts": [{"key": "base", "bars": 0, "slabs": 1}, ...], "what": ["moment", "shear", "axial", "moment_x", "moment_y", "moment_xy"], "columns": 19, "beams": 58, "slabs": 12, "piles": 19}
 ```
 
+* `summary`: what the calculation shows, in the sentences of the file, the most important first; `on` is the part that one is about,
+  `bad`: something is not right there. Tell them as they are.
 * **`notes` say what these numbers do not: pass them on with every number and picture**, as they are. A part without `checks`
   (`unchecked` counts them) has not been compared with anything, which is not the same as good.
 * `checks`: the nearest to its limit first; `share` is `value / limit`. A sag is held against its span (`span_mm`) under the
@@ -526,8 +528,14 @@ where they do the most harm; no sum of the cases gives that, it stands in the fi
   each with `least` and `most`, and with `now` when a combination or cases are given; of a pile `kn`, `by_case`, `down_mm`. `at` (a
   place of a bar) and `cell` (of a slab) add `here`: the same at this place alone, and how far it moves (`moved_mm`: along X, along Y, up).
   Numbers are kN, kN·m, and kN·m on a metre of a slab.
+* A support is a point in the calculation: on the axis of a column and over a pile a number grows without end as the net gets finer,
+  and norms take the force at the face of the support. So `least` and `most` of a part are those between the faces, and `peaks` are its
+  largest numbers above and below zero, each with its place `at` and the `combination` that it stands under. `here.counts` is
+  `false` for a place inside a support or over it: its numbers say nothing. A file of before without `free_mm`, `over` and
+  `peaks` has no faces: every number of it counts.
 * `mode` asks for a picture, and the reply tells what is in it: `labels`, `items` (what each thing of the layer is: `guid` with `at` or
-  `cell`), `most` with its `unit`, `combination` (an id or `worst`), `factors`, `scale`, `notes`.
+  `cell`), `most` with its `unit`, `combination` (an id or `worst`), `factors`, `scale`, `notes`, and
+  `aside`, the colour of what lies on the supports: pale stretches of the diagrams, grey cells of the slabs. That is not in the scale.
 
 | `mode` | |
 |---|---|
