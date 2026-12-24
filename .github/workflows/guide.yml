@@ -1,0 +1,77 @@
+name: Guide
+
+# What a release has beside its APK: the beginner's guide (docs/guide) as four PDF files, English, Russian, Chinese and
+# Spanish, to which the READMEs link, and `release-notes.md`, the text of the release (tools/release_notes.py). All of it is
+# the artifact `SikkatuCAD-guide` of the run.
+#
+# Runs when it is started by hand (Actions, Guide, "Run workflow"), after a change of the guide, and on every version tag:
+# GitHub does not apply the path filter to tag pushes.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**", "!ci-evidence"]
+    tags: ["v*"]
+    paths:
+      - "docs/guide/**"
+      - ".github/workflows/guide.yml"
+
+jobs:
+  guide:
+    # Chrome is there; the fonts of this version are the ones that the pages were laid out with
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Fonts and qpdf
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends fonts-inter fonts-noto-cjk qpdf
+
+      - name: Python packages
+        run: |
+          python3 -m venv "$RUNNER_TEMP/guide"
+          "$RUNNER_TEMP/guide/bin/pip" install -q -r docs/guide/requirements.txt
+
+      - name: Every word, button and picture is there
+        run: '"$RUNNER_TEMP/guide/bin/python" docs/guide/build.py --check'
+
+      - name: The four PDF files
+        run: |
+          "$RUNNER_TEMP/guide/bin/python" docs/guide/build.py
+          for f in docs/guide/out/*.pdf; do qpdf --check "$f"; done
+          { echo '### Guide'; ls -l docs/guide/out/*.pdf | awk '{ print "- " $9 ": " $5 " bytes" }'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The text of the release
+        run: python3 tools/release_notes.py > docs/guide/out/release-notes.md
+
+      - name: Upload the PDF files and the text
+        uses: actions/upload-artifact@v4
+        with:
+          name: SikkatuCAD-guide
+          path: |
+            docs/guide/out/*.pdf
+            docs/guide/out/release-notes.md
+          if-no-files-found: error
+
+  # Results of this run on the branch ci-evidence, readable with git without a GitHub login
+  # (git fetch origin ci-evidence && git show FETCH_HEAD:INDEX.md).
+  evidence:
+    needs: [guide]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Results on the branch ci-evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci-evidence.sh

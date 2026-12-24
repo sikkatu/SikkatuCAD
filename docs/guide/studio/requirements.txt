@@ -1,0 +1,5 @@
+# for studio.py, clips.py and film.py
+cairocffi>=1.6
+numpy>=1.26
+opencv-python-headless>=4.8
+pillow>=11.3,<14

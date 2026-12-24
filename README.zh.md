@@ -4,13 +4,56 @@
 
 ![SikkatuCAD](docs/readme-image.jpg)
 
-Android 上的 CAD / BIM 编辑器。可打开、绘制并编辑 **DXF**、**DWG** 和 **IFC** 文件：点击选中对象、修改、添加新对象、撤销、保存。
-应用还提供本地 API，因此同一设备上的 AI 智能体可以编辑你正打开的文件。
-界面语言：English / Русский / 中文 / Español (México)。
+**把房子拿在手里：图纸、三维模型和计算结果，都在平板和手机上。** SikkatuCAD 可打开、绘制并编辑 **DXF**、**DWG** 和 **IFC** 文件。免费、开源、无广告、无需账号、无需联网。
 
-## 功能
+界面语言：English / Русский / 中文 / Español (México)。通过本地 API，同一设备上的 AI 智能体可以编辑您正打开的文件。
+
+**[下载应用（APK）](https://github.com/sikkatu/SikkatuCAD/releases/latest)** · **[新手指南（PDF）](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf)** · [Telegram 群聊](https://t.me/sikkatuCAD) · [示例文件](https://github.com/sikkatu/samples_dxf_dwg_ifc)
+
+<img src="docs/media/zh/hero.avif" width="100%" alt="平板上的应用：用手指剖开房子，然后是荷载、计算结果、两个版本的比较、工程量清单、管线碰撞、图纸修剪和风管布置">
+
+## 看看实际效果
+
+以下都是应用的真实界面，全部用同一栋房子录制。
+
+<p align="center">
+<img src="docs/media/zh/loads.avif" width="410" alt="房屋荷载。房子重 511.8 t：谁承担多少一目了然。哪里有什么：楼面、墙、人、水箱。点一下，看这个数由什么组成。每一吨传到哪里，一直到桩。">
+<img src="docs/media/zh/analysis.avif" width="410" alt="计算结果与内力图。离极限还有多远。房子会怎样沉降和弯曲。梁和柱的内力图。楼板弯矩分布图。">
+<img src="docs/media/zh/section.avif" width="410" alt="剖切与着色。按高度剖切：手指一滑。任意方向剖切。按楼层、按材料着色。">
+<img src="docs/media/zh/compare.avif" width="410" alt="比较版本。模型的两个版本，同一张图。什么动了、往哪里、动了多少。DWG 和 DXF 图纸也一样。">
+<img src="docs/media/zh/takeoff.avif" width="410" alt="工程量清单。全部算好，含损耗。点一行，对应的构件就亮起来。存为表格：ODS、XLSX 或 CSV。">
+<img src="docs/media/zh/checks.avif" width="410" alt="检查模型。风管穿过了梁？自动找到。告诉您往哪移，并且帮您移好。检查业主的要求（IDS）。">
+<img src="docs/media/zh/edit.avif" width="410" alt="三维编辑。现成构件，指哪放哪。风管自动带上弯头。">
+<img src="docs/media/zh/draw.avif" width="410" alt="用手指画图。手指一划，多余的线都剪掉。用手指拉出尺寸。线段拼成的圆变回真正的圆。">
+<img src="docs/media/zh/paper.avif" width="410" alt="备注与打印。直接在图纸上写备注。文字、照片和语音。按精确比例打印到纸上。">
+<img src="docs/media/zh/sketch.avif" width="410" alt="与 SIKKATU 设计房子。用手指画出平面图。SIKKATU 送来方案，您来选。最后得到完整的三维房子。">
+</p>
+
+## SikkatuCAD 能做什么
+
+- **荷载和计算结果直接显示在模型上。** 各构件承受多少、每一吨如何传到桩、变形、内力图、板弯矩图。点一下，就知道一个数由什么组成。
+- **任意方向剖切：** 按高度，或沿着墙、楼面、屋面。可按楼层、材料或文件中的任意数值着色。
+- **两个版本，一张图。** 绿色为新增，红色为删除，黄色为修改，模型和图纸都可以。
+- **含损耗的工程量清单。** 连同公式一起保存为 `.ods`、`.xlsx` 或 `.csv`。
+- **碰撞既能找到，也能改正。** 风管穿过了梁：显示位置和深度，点一下按钮就移开。还能检查业主的要求（IDS）。
+- **能编辑，不只是查看。** DWG 和 DXF：修剪、标注、块、图层。IFC：墙、门、管道，以及带弯头的风管。
+- **按精确比例导出 PDF，备注可附照片和语音。** 1:50 时，一米在纸上就是 20 毫米。
+- **一切都留在您的设备上。** 应用不联网，不需要账号，不显示广告。全部源代码都在这里。
+
+## 新手指南
+
+[42 页图文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf)：点哪里，会得到什么。
+
+<a href="https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf"><img src="docs/media/zh/guide.avif" width="100%" alt="新手指南的页面"></a>
+
+[中文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf) · [English](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf) · [Русский](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-ru.pdf) · [Español](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf)
+
+## 全部功能
 
 ### 图纸（DXF / DWG）
+
+<details>
+<summary>完整列表</summary>
 
 - **打开和查看**建筑图纸（立面图、平面图、剖面图），2D 和 3D；
 - 点击**选中**对象并查看其属性（图层、颜色、线型、线宽、几何，以及长度、周长或面积）；任何对象都会被描出轮廓，包括文字、块、标注和填充；
@@ -46,7 +89,12 @@ Android 上的 CAD / BIM 编辑器。可打开、绘制并编辑 **DXF**、**DWG
 - **图标和提示**：每个按钮都有图标（标签中没有省略号），长按显示提示；
   完整版 README 可在应用内阅读（EN / RU / ZH / ES）。
 
+</details>
+
 ### IFC 模型
+
+<details>
+<summary>完整列表</summary>
 
 - **三维打开和查看**（OpenGL ES 3.0）：旋转、平移、缩放，适配视图（“全部”），按高度剖切（墙体按材料颜色显示各层），点击构件查看属性；“信息”给出其数值（墙的长度、面积、体积和构造层；房间的面积和体积；管线长度）；
 - **只看重点**：隐藏某一楼层、某类构件或单个构件，或只保留它；按楼层、材料、类型、测得的尺寸或文件中的任意属性给模型着色；数值带有图例分级、自定限值，并可在构件上显示数值（若计算程序已写入文件，可看出每根梁用了多少承载力）；轻触某一级只保留该级构件，着色结果可存为表格；点一下墙、楼板或屋面，即可作与其平行的垂直或倾斜剖切，并可与按高度的剖切同时使用；
@@ -73,7 +121,12 @@ Android 上的 CAD / BIM 编辑器。可打开、绘制并编辑 **DXF**、**DWG
 - **常用工具**：“编辑”中的工具可以放在右侧工具栏中；
 - **撤销 / 重做**，**保存**为 IFC。
 
+</details>
+
 ### 与其他程序交换文件
+
+<details>
+<summary>完整列表</summary>
 
 - **收件箱**（“设置”中；有新内容时，标题栏会出现带数字的小按钮）：程序和智能体放在应用交换目录中的文件夹，最新的在前，
   标记为*新*、*已更新*或*请求显示*；文件在原处打开，而不是复制；应用会在文件夹中最新文件满 30 天后删除该文件夹（其中有你保存的改动时除外），单个文件一天后删除；
@@ -84,7 +137,12 @@ Android 上的 CAD / BIM 编辑器。可打开、绘制并编辑 **DXF**、**DWG
 - **在模型中显示**：从带 GlobalId 的图纸元素跳到同一文件夹中 IFC 模型里的同一构件；
 - 程序可以请求应用显示某个元素：应用会打开文件并选中它；还可以按 GlobalId 高亮或只显示这些元素，IFC 模型和图纸都可以（“全部显示”恢复全部）。
 
+</details>
+
 ### 面向 AI 智能体
+
+<details>
+<summary>完整列表</summary>
 
 - **可选的 AI 智能体 API**（默认关闭）：Termux 或 PRoot 中的智能体、脚本或 `adb` 可以读取、搜索、测量、渲染并**编辑**
   IFC 模型和图纸，既可处理文件，也可处理应用中打开的文档。该 API 是 JSON，通过 `cadtool` 命令行、
@@ -98,6 +156,8 @@ Android 上的 CAD / BIM 编辑器。可打开、绘制并编辑 **DXF**、**DWG
 cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
 cadtool call plan.dxf '{"op":"bbox"}'
 ```
+
+</details>
 
 ## 示例文件
 

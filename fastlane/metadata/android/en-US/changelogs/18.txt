@@ -1,0 +1,7 @@
+• New: the loads of a house over its model: who carries how much, what lies where, the way down to the piles
+• New: the results of its calculation: reserve, sag, diagrams, maps of the slabs
+• New: PDF and print at an exact scale
+• New: notes on drawings with photos and voice, as PDF or BCF
+• A guide for beginners in pictures on the project page
+• The icon of the app brings back the screen that was open
+• Installs over 1.4.1

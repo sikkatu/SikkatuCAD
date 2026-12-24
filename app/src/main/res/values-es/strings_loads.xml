@@ -62,6 +62,8 @@
     <string name="loads_u_kg_m3">%1$s kg/m³</string>
     <string name="loads_u_kn_m3">%1$s kN/m³</string>
     <string name="loads_carries">carga %1$s</string>
+    <string name="loads_gives">carga %1$s sobre la casa</string>
+    <string name="loads_made_of">De eso:</string>
     <string name="loads_used">de %1$s permitidos: %2$s</string>
     <string name="loads_used_most">en el peor caso %1$s de %2$s permitidos: %3$s</string>
     <string name="loads_lies">Tiene encima:</string>

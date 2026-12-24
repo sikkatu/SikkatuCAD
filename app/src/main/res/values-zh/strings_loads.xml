@@ -62,6 +62,8 @@
     <string name="loads_u_kg_m3">%1$s kg/m³</string>
     <string name="loads_u_kn_m3">%1$s kN/m³</string>
     <string name="loads_carries">承受 %1$s</string>
+    <string name="loads_gives">对房屋的荷载：%1$s</string>
+    <string name="loads_made_of">其中：</string>
     <string name="loads_used">容许 %1$s，已用 %2$s</string>
     <string name="loads_used_most">最不利时 %1$s，容许 %2$s，已用 %3$s</string>
     <string name="loads_lies">其上荷载：</string>

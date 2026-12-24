@@ -1,0 +1,3 @@
+# for build.py
+pillow>=11.3,<14
+pypdf>=5,<7

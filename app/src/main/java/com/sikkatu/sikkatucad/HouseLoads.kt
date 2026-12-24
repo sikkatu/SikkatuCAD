@@ -259,6 +259,8 @@ class HouseLoads(o: JSONObject) : HouseFile {
                 "raft" -> R.string.loads_1_raft
                 else -> ONE[cls]
             }
+            // a tank or a piano: the word of the file for it
+            text(o, "says")?.let { return it.replaceFirstChar { c -> c.uppercaseChar() } }
             val own = placeOf(o) ?: text(o, "name")
             // the names that SIKKATU gives are ids of its project: a room is better told by its name alone
             if (cls == "IfcSpace" && own != null) return own
@@ -293,10 +295,15 @@ class HouseLoads(o: JSONObject) : HouseFile {
             ) + made + together
         }
 
-        /** The card of a part of the frame (`of` of the core): how much it carries, of what, and where it goes. [whole]: of all the load cases. */
+        /**
+         * The card of a part of the frame (`of` of the core): how much it carries, of what, and where it goes. [whole]: of all the
+         * load cases. Of what is no part of it, a wall or a water tank: how much it puts on the frame, what that is made of, and who takes it.
+         */
         fun partCard(o: JSONObject, whole: Boolean, words: LoadsWords, say: Say): Pair<String, List<String>> {
             val lines = ArrayList<String>()
-            lines += say.tell(R.string.loads_carries, words.mass(o.optDouble("kn", 0.0)))
+            val gives = o.optBoolean("gives")
+            lines += say.tell(if (gives) R.string.loads_gives else R.string.loads_carries, words.mass(o.optDouble("kn", 0.0)))
+            if (gives) lines += values(o.optJSONArray("values")).map { it.text }.filter { it.isNotBlank() }.distinct().take(MOST)
             if (!o.isNull("allow_kn")) {
                 val (allow, share) = words.mass(o.getDouble("allow_kn")) to words.share(o.optDouble("share", 0.0))
                 // with load cases switched off nobody knows the worst
@@ -309,7 +316,8 @@ class HouseLoads(o: JSONObject) : HouseFile {
                 all.take(MOST).forEach { lines += "  ${name(it)} — ${words.mass(it.optDouble("kn", 0.0))}" }
                 if (all.size > MOST) lines += "  " + say.tell(R.string.loads_more, all.size - MOST)
             }
-            block(R.string.loads_lies, "lies") { it.optString("name") }
+            // of a wall there is nothing to say but that it is a wall
+            if (!gives || (o.optJSONArray("lies")?.length() ?: 0) > 1) block(if (gives) R.string.loads_made_of else R.string.loads_lies, "lies") { it.optString("name") }
             block(R.string.loads_comes, "comes") { nameOf(it, say) }
             block(R.string.loads_goes, "goes") { nameOf(it, say) }
             return nameOf(o, say) to lines

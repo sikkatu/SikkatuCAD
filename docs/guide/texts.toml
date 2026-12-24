@@ -1,0 +1,1777 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Sikkatu
+#
+# The words of the beginner's guide in four languages. build.py makes the PDF files from them and from `pictures`.
+#
+#   [[key]]         a button by the name that the app gives it: `key` is the name of its string in app/src/main/res/values
+#   [[key|x]]       the same, with x in the place of %1$s or %1$d
+#   **words**       bold
+#
+# A page has one picture or two. `marks` are the places on the picture that get a number, by their order in
+# pictures/LANG/marks.json; the first step belongs to the first of them, and so on.
+
+[guide]
+title.en = "Beginner's guide"
+title.ru = "Руководство для новичков"
+title.zh = "新手指南"
+title.es = "Guía para principiantes"
+sub.en = "DXF and DWG drawings, IFC models, loads and analysis of a house on a tablet or a phone"
+sub.ru = "Чертежи DXF и DWG, модели IFC, нагрузки и расчёт дома на планшете и телефоне"
+sub.zh = "在平板和手机上处理 DXF、DWG 图纸和 IFC 模型，查看房屋荷载与计算结果"
+sub.es = "Planos DXF y DWG, modelos IFC, cargas y cálculo de una casa en la tableta o el teléfono"
+contents.en = "Contents"
+contents.ru = "Содержание"
+contents.zh = "目录"
+contents.es = "Contenido"
+tip.en = "Tip"
+tip.ru = "Совет"
+tip.zh = "提示"
+tip.es = "Consejo"
+back.en = "contents"
+back.ru = "к содержанию"
+back.zh = "目录"
+back.es = "contenido"
+free.en = "Free, open source, no ads. It sends nothing to the internet."
+free.ru = "Бесплатно, с открытым кодом, без рекламы. Ничего не отправляет в интернет."
+free.zh = "免费、开源、无广告，不向互联网发送任何内容。"
+free.es = "Gratis, de código abierto, sin anuncios. No envía nada a internet."
+how.en = "The number in the picture is the number of the step beside it"
+how.ru = "Номер на картинке = номер шага рядом"
+how.zh = "图中的数字与旁边步骤的数字对应"
+how.es = "El número en la imagen es el número del paso"
+version.en = "Version {version}"
+version.ru = "Версия {version}"
+version.zh = "版本 {version}"
+version.es = "Versión {version}"
+
+[[chapter]]
+id = "first"
+en = "First steps"
+ru = "Первые шаги"
+zh = "入门"
+es = "Primeros pasos"
+
+[[chapter]]
+id = "drawings"
+en = "DXF and DWG drawings"
+ru = "Чертежи DXF и DWG"
+zh = "DXF 和 DWG 图纸"
+es = "Planos DXF y DWG"
+
+[[chapter]]
+id = "models"
+en = "IFC models in 3D"
+ru = "Модели IFC в 3D"
+zh = "三维 IFC 模型"
+es = "Modelos IFC en 3D"
+
+[[chapter]]
+id = "sikkatu"
+en = "A house with SIKKATU"
+ru = "Дом вместе с SIKKATU"
+zh = "与 SIKKATU 设计房子"
+es = "Una casa con SIKKATU"
+
+[[chapter]]
+id = "more"
+en = "Good to know"
+ru = "Ещё полезное"
+zh = "更多帮助"
+es = "Más ayuda"
+
+
+# -------------------- First steps
+
+[[page]]
+id = "start"
+chapter = "first"
+title.en = "Installing and first start"
+title.ru = "Установка и первый запуск"
+title.zh = "安装与首次启动"
+title.es = "Instalación y primer inicio"
+before.en = "Download the APK from the page of releases: github.com/sikkatu/SikkatuCAD/releases. Open it and allow the installation. You need Android 7 or newer and a 64-bit processor (arm64)."
+before.ru = "Скачайте файл APK на странице выпусков: github.com/sikkatu/SikkatuCAD/releases. Откройте его и разрешите установку. Нужен Android 7 или новее и 64-битный процессор (arm64)."
+before.zh = "在发布页面下载 APK：github.com/sikkatu/SikkatuCAD/releases。打开并允许安装。需要 Android 7 或更高版本，以及 64 位处理器（arm64）。"
+before.es = "Descarga el APK en la página de versiones: github.com/sikkatu/SikkatuCAD/releases. Ábrelo y permite la instalación. Necesitas Android 7 o posterior y un procesador de 64 bits (arm64)."
+tip.en = "No files of your own? Ready houses and drawings are at github.com/sikkatu/samples_dxf_dwg_ifc"
+tip.ru = "Нет своих файлов? Готовые дома и чертежи лежат на github.com/sikkatu/samples_dxf_dwg_ifc"
+tip.zh = "还没有文件？示例房屋和图纸在 github.com/sikkatu/samples_dxf_dwg_ifc"
+tip.es = "¿No tienes archivos? Hay casas y planos de muestra en github.com/sikkatu/samples_dxf_dwg_ifc"
+
+[[page.picture]]
+name = "start"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[language_picker]]: English, Russian, Chinese or Spanish."
+ru = "[[language_picker]]: русский, английский, китайский или испанский."
+zh = "[[language_picker]]：中文、英文、俄文或西班牙文。"
+es = "[[language_picker]]: español, inglés, ruso o chino."
+
+[[page.picture.step]]
+en = "[[s0357]]: choose a DXF, DWG or IFC file."
+ru = "[[s0357]]: выберите файл DXF, DWG или IFC."
+zh = "[[s0357]]：选择 DXF、DWG 或 IFC 文件。"
+es = "[[s0357]]: elige un archivo DXF, DWG o IFC."
+
+[[page.picture.step]]
+en = "[[action_file]]: recent files, your folder, a new drawing and a new 3D model."
+ru = "[[action_file]]: недавние файлы, ваша папка, новый чертёж и новая 3D-модель."
+zh = "[[action_file]]：最近的文件、您的文件夹、新建图纸和三维模型。"
+es = "[[action_file]]: archivos recientes, tu carpeta, un dibujo nuevo y un modelo 3D nuevo."
+
+[[page]]
+id = "screen"
+chapter = "first"
+title.en = "The screen of a drawing: what is where"
+title.ru = "Экран чертежа: где что"
+title.zh = "图纸界面：各按钮的位置"
+title.es = "La pantalla del plano: qué hay y dónde"
+tip.en = "Not sure what a button does? Hold your finger on it: a hint comes up."
+tip.ru = "Не знаете, что делает кнопка? Подержите на ней палец: появится подсказка."
+tip.zh = "不知道按钮的作用？手指长按按钮，就会出现提示。"
+tip.es = "¿No sabes qué hace un botón? Mantén el dedo sobre él: aparece una ayuda."
+
+[[page.picture]]
+name = "screen"
+marks = [0, 1, 2, 3, 4, 5, 6, 7]
+
+[[page.picture.step]]
+en = "[[s0357]]: another file."
+ru = "[[s0357]]: другой файл."
+zh = "[[s0357]]：打开其他文件。"
+es = "[[s0357]]: otro archivo."
+
+[[page.picture.step]]
+en = "[[action_file]]: a new drawing, save, recent files."
+ru = "[[action_file]]: новый чертёж, сохранить, недавние файлы."
+zh = "[[action_file]]：新建图纸、保存、最近的文件。"
+es = "[[action_file]]: dibujo nuevo, guardar, archivos recientes."
+
+[[page.picture.step]]
+en = "[[action_layers]]: layers, sheets, lineweights, magnifier."
+ru = "[[action_layers]]: слои, листы, вес линий, лупа."
+zh = "[[action_layers]]：图层、图纸布局、线宽、放大镜。"
+es = "[[action_layers]]: capas, hojas, grosores de línea, lupa."
+
+[[page.picture.step]]
+en = "[[action_measure]]: measuring, drawing, editing, comparing, notes, printing."
+ru = "[[action_measure]]: замеры, рисование, правка, сравнение, замечания, печать."
+zh = "[[action_measure]]：测量、绘图、编辑、比较、备注、打印。"
+es = "[[action_measure]]: medir, dibujar, editar, comparar, notas, imprimir."
+
+[[page.picture.step]]
+en = "[[action_texts]]: translation of the labels."
+ru = "[[action_texts]]: перевод надписей чертежа."
+zh = "[[action_texts]]：翻译图纸上的文字。"
+es = "[[action_texts]]: traducción de los textos."
+
+[[page.picture.step]]
+en = "[[action_settings]]: language, inbox, links."
+ru = "[[action_settings]]: язык, входящие, ссылки."
+zh = "[[action_settings]]：语言、收件箱、链接。"
+es = "[[action_settings]]: idioma, bandeja de entrada, enlaces."
+
+[[page.picture.step]]
+en = "The arrows: undo the last step and bring it back."
+ru = "Стрелки: отменить последний шаг и вернуть его."
+zh = "箭头：撤销上一步，或恢复。"
+es = "Las flechas: deshacer el último paso y recuperarlo."
+
+[[page.picture.step]]
+en = "[[ui_scale_corner]]: show or hide the corner with the size of the grid."
+ru = "[[ui_scale_corner]]: показать или скрыть уголок с размером клетки."
+zh = "[[ui_scale_corner]]：显示或隐藏左下角的比例尺。"
+es = "[[ui_scale_corner]]: mostrar u ocultar la esquina con el tamaño de la cuadrícula."
+
+[[page]]
+id = "files"
+chapter = "first"
+title.en = "Open a file"
+title.ru = "Открыть файл"
+title.zh = "打开文件"
+title.es = "Abrir un archivo"
+tip.en = "A file opens from a mail, a messenger or a file manager too: tap it and choose SikkatuCAD."
+tip.ru = "Файл можно открыть и прямо из почты, мессенджера или файлового менеджера: нажмите на него и выберите SikkatuCAD."
+tip.zh = "也可以直接从邮件、聊天软件或文件管理器中打开：点一下文件，选择 SikkatuCAD。"
+tip.es = "También se abre desde el correo, un mensajero o el administrador de archivos: tócalo y elige SikkatuCAD."
+
+[[page.picture]]
+name = "files"
+marks = [3, 2, 0, 1]
+
+[[page.picture.step]]
+en = "[[s0357]]: Android shows your files. DXF, DWG, IFC and a ZIP archive with them will do."
+ru = "[[s0357]]: Android покажет ваши файлы. Подходят DXF, DWG, IFC и архив ZIP с ними."
+zh = "[[s0357]]：Android 会显示您的文件。支持 DXF、DWG、IFC 以及包含它们的 ZIP 压缩包。"
+es = "[[s0357]]: Android muestra tus archivos. Sirven DXF, DWG, IFC y un ZIP que los contenga."
+
+[[page.picture.step]]
+en = "[[s0355]]: choose a folder once, and its files are listed here."
+ru = "[[s0355]]: выберите папку один раз, и её файлы будут здесь списком."
+zh = "[[s0355]]：选定一次文件夹，其中的文件就会列在这里。"
+es = "[[s0355]]: elige una carpeta una vez y sus archivos quedan aquí en una lista."
+
+[[page.picture.step]]
+en = "[[ed_new_title]]: an empty sheet."
+ru = "[[ed_new_title]]: пустой лист."
+zh = "[[ed_new_title]]：空白图纸。"
+es = "[[ed_new_title]]: una hoja en blanco."
+
+[[page.picture.step]]
+en = "[[ifc_new_model]]: an empty house with storeys."
+ru = "[[ifc_new_model]]: пустой дом с этажами."
+zh = "[[ifc_new_model]]：带楼层的空模型。"
+es = "[[ifc_new_model]]: una casa vacía con niveles."
+
+[[page]]
+id = "fingers"
+chapter = "first"
+kind = "fingers"
+title.en = "Moving with your fingers"
+title.ru = "Двигаться пальцами"
+title.zh = "手势操作"
+title.es = "Moverse con los dedos"
+tip.en = "Hold your finger on a drawing for a while: choosing several objects begins."
+tip.ru = "Долго держите палец на чертеже: начнётся выбор нескольких объектов."
+tip.zh = "在图纸上长按：开始选择多个对象。"
+tip.es = "Mantén el dedo un momento sobre el plano: empieza la selección de varios objetos."
+
+[[page.step]]
+en = "**One finger.** Moves the sheet of a drawing; turns the house in 3D."
+ru = "**Один палец.** На чертеже двигает лист, в 3D поворачивает дом."
+zh = "**单指。** 在图纸上移动画面；在三维中旋转房屋。"
+es = "**Un dedo.** Mueve la hoja del plano; en 3D gira la casa."
+
+[[page.step]]
+en = "**Two fingers.** Spread them to come nearer, pinch to go back. In 3D they also move the house."
+ru = "**Два пальца.** Разведите, чтобы приблизить, сведите, чтобы отдалить. В 3D ещё и двигают дом."
+zh = "**双指。** 张开放大，捏合缩小；在三维中还可以平移房屋。"
+es = "**Dos dedos.** Sepáralos para acercar, júntalos para alejar. En 3D también mueven la casa."
+
+[[page.step]]
+en = "**Two quick taps.** The whole drawing or the whole house is on the screen again."
+ru = "**Два быстрых касания.** Весь чертёж или весь дом снова на экране."
+zh = "**快速点两下。** 整张图纸或整栋房屋重新显示在屏幕上。"
+es = "**Dos toques rápidos.** Todo el plano o toda la casa vuelve a la pantalla."
+
+[[page.step]]
+en = "**One tap.** Chooses the object under the finger."
+ru = "**Одно касание.** Выбирает объект под пальцем."
+zh = "**点一下。** 选中手指下的对象。"
+es = "**Un toque.** Elige el objeto bajo el dedo."
+
+
+# -------------------- DXF and DWG drawings
+
+[[page]]
+id = "select"
+chapter = "drawings"
+title.en = "Touch an object"
+title.ru = "Коснитесь объекта"
+title.zh = "点选对象"
+title.es = "Toca un objeto"
+tip.en = "Hard to hit? Come nearer with two fingers. The cross at the top right lets the object go."
+tip.ru = "Не попадаете? Приблизьте двумя пальцами. Крестик справа вверху снимает выбор."
+tip.zh = "点不中？先用双指放大。右上角的叉号取消选择。"
+tip.es = "¿No le atinas? Acerca con dos dedos. La cruz de arriba a la derecha quita la selección."
+
+[[page.picture]]
+name = "select"
+marks = [0, 1]
+
+[[page.picture.step]]
+en = "Touch any line of an object: it lights up. Here it is a sofa."
+ru = "Коснитесь любой линии объекта: он подсветится. Здесь выбран диван."
+zh = "点一下对象的任意线条，对象就会高亮。这里选中的是沙发。"
+es = "Toca cualquier línea del objeto: se ilumina. Aquí es un sofá."
+
+[[page.picture.step]]
+en = "On the right is all about it: type, layer, colour, length or area. Scroll down for the buttons that change it."
+ru = "Справа всё о нём: тип, слой, цвет, длина или площадь. Прокрутите вниз: там кнопки правки."
+zh = "右侧显示它的全部信息：类型、图层、颜色、长度或面积。向下滚动可以看到编辑按钮。"
+es = "A la derecha está todo sobre él: tipo, capa, color, longitud o área. Desplázate hacia abajo: ahí están los botones para editarlo."
+
+[[page]]
+id = "move"
+chapter = "drawings"
+title.en = "Move, copy, turn"
+title.ru = "Переместить, скопировать, повернуть"
+title.zh = "移动、复制、旋转"
+title.es = "Mover, copiar, girar"
+
+[[page.picture]]
+name = "actions"
+marks = [0, 1, 2, 3]
+
+[[page.picture.step]]
+en = "[[ed_move]]: the object goes with your finger."
+ru = "[[ed_move]]: объект поедет за пальцем."
+zh = "[[ed_move]]：对象跟着手指走。"
+es = "[[ed_move]]: el objeto sigue tu dedo."
+
+[[page.picture.step]]
+en = "[[ed_copy]]: one more like it, or a whole row."
+ru = "[[ed_copy]]: ещё один такой же, или целый ряд."
+zh = "[[ed_copy]]：再来一个，或者一整排。"
+es = "[[ed_copy]]: otro igual, o toda una fila."
+
+[[page.picture.step]]
+en = "[[ed_rotate]] by any angle."
+ru = "[[ed_rotate]] на любой угол."
+zh = "[[ed_rotate]]：任意角度。"
+es = "[[ed_rotate]] en cualquier ángulo."
+
+[[page.picture.step]]
+en = "[[ed_delete]]. Changed your mind? The arrow over the drawing brings it back."
+ru = "[[ed_delete]]. Передумали? Стрелка назад над чертежом вернёт."
+zh = "[[ed_delete]]。后悔了？点图纸上方的返回箭头即可恢复。"
+es = "[[ed_delete]]. ¿Te arrepentiste? La flecha sobre el plano lo devuelve."
+
+[[page.picture]]
+name = "move"
+marks = [0, 1]
+
+[[page.picture.step]]
+en = "Drag: a ghost shows the new place, the shift is written in numbers and can be typed. [[ed_apply]] puts the object there."
+ru = "Ведите пальцем: на новом месте виден призрак, сдвиг написан цифрами, его можно набрать. [[ed_apply]] ставит объект на место."
+zh = "用手指拖动：新位置显示虚影，位移以数字显示，也可以直接输入。点[[ed_apply]]完成。"
+es = "Arrastra: una sombra muestra el nuevo lugar y el desplazamiento está en números, que se pueden escribir. [[ed_apply]] lo deja ahí."
+
+[[page.picture.step]]
+en = "[[s0134]]: nothing changes."
+ru = "[[s0134]]: ничего не изменится."
+zh = "[[s0134]]：什么都不会改变。"
+es = "[[s0134]]: nada cambia."
+
+[[page]]
+id = "measure"
+chapter = "drawings"
+title.en = "Measure"
+title.ru = "Измерить"
+title.zh = "测量"
+title.es = "Medir"
+tip.en = "[[s0186]]: three points. [[s0188]]: touch the corners of a room one after another."
+tip.ru = "[[s0186]]: три точки. [[s0188]]: коснитесь углов комнаты по кругу."
+tip.zh = "[[s0186]]：三个点。[[s0188]]：依次点房间的各个角。"
+tip.es = "[[s0186]]: tres puntos. [[s0188]]: toca las esquinas del cuarto una tras otra."
+
+[[page.picture]]
+name = "measure"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[action_measure]] → [[s0184]]. Put a finger near a corner: the magnifier shows the point, and the line snaps to the corner. Lift the finger."
+ru = "[[action_measure]] → [[s0184]]. Поставьте палец у угла: лупа покажет точку, и линия сама прилипнет к углу. Отпустите."
+zh = "[[action_measure]] → [[s0184]]。把手指放在角点附近：放大镜显示位置，并自动吸附到角点。松开手指。"
+es = "[[action_measure]] → [[s0184]]. Pon el dedo cerca de una esquina: la lupa muestra el punto y la línea se pega sola a la esquina. Levanta el dedo."
+
+[[page.picture.step]]
+en = "The second point the same way."
+ru = "Так же вторая точка."
+zh = "用同样方法定第二个点。"
+es = "El segundo punto, igual."
+
+[[page.picture.step]]
+en = "The length is written at the top. [[s0190]] puts the ruler away."
+ru = "Длина написана сверху. [[s0190]] убирает линейку."
+zh = "长度显示在上方。[[s0190]]退出测量。"
+es = "La longitud aparece arriba. [[s0190]] guarda la regla."
+
+[[page]]
+id = "layers"
+chapter = "drawings"
+title.en = "Layers and sheets"
+title.ru = "Слои и листы"
+title.zh = "图层与图纸布局"
+title.es = "Capas y hojas"
+tip.en = "A layer that is hidden here does not get into the PDF either."
+tip.ru = "Слой, скрытый здесь, не попадёт и в PDF."
+tip.zh = "在这里隐藏的图层也不会出现在 PDF 中。"
+tip.es = "Una capa oculta aquí tampoco sale en el PDF."
+
+[[page.picture]]
+name = "layers"
+marks = [0, 1, 2, 3]
+
+[[page.picture.step]]
+en = "Take the tick away and the layer leaves the screen: doors or dimensions, for example."
+ru = "Снимите галочку, и слой исчезнет с экрана: например, двери или размеры."
+zh = "取消勾选，该图层就从屏幕上隐藏，例如门或尺寸。"
+es = "Quita la palomita y la capa desaparece de la pantalla: por ejemplo, puertas o cotas."
+
+[[page.picture.step]]
+en = "[[s0172]]: all layers are back."
+ru = "[[s0172]]: все слои снова на экране."
+zh = "[[s0172]]：所有图层重新显示。"
+es = "[[s0172]]: todas las capas vuelven."
+
+[[page.picture.step]]
+en = "[[c30_sheets]]: sheets with their frame and title block, as in AutoCAD."
+ru = "[[c30_sheets]]: листы с рамкой и штампом, как в AutoCAD."
+zh = "[[c30_sheets]]：带图框和标题栏的图纸布局，与 AutoCAD 一样。"
+es = "[[c30_sheets]]: hojas con marco y cuadro de datos, como en AutoCAD."
+
+[[page.picture.step]]
+en = "[[ui_fit_drawing]]: the whole drawing."
+ru = "[[ui_fit_drawing]]: чертёж целиком."
+zh = "[[ui_fit_drawing]]：显示整张图纸。"
+es = "[[ui_fit_drawing]]: el plano completo."
+
+[[page]]
+id = "draw"
+chapter = "drawings"
+title.en = "Draw something new"
+title.ru = "Нарисовать новое"
+title.zh = "绘制新图形"
+title.es = "Dibujar algo nuevo"
+
+[[page.picture]]
+name = "drawpanel"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[action_measure]] → [[s0198]]. Choose a shape, a [[ed_type_LINE]] for example…"
+ru = "[[action_measure]] → [[s0198]]. Выберите фигуру, например [[ed_type_LINE]]…"
+zh = "[[action_measure]] → [[s0198]]。选择图形，例如[[ed_type_LINE]]……"
+es = "[[action_measure]] → [[s0198]]. Elige una figura, por ejemplo [[ed_type_LINE]]…"
+
+[[page.picture.step]]
+en = "…or a [[ed_type_RECT]]."
+ru = "…или [[ed_type_RECT]]."
+zh = "……或[[ed_type_RECT]]。"
+es = "…o [[ed_type_RECT]]."
+
+[[page.picture.step]]
+en = "[[ed_type_SMARTPEN]]: draw by hand, and a crooked stroke becomes a straight line, a circle or a rectangle."
+ru = "[[ed_type_SMARTPEN]]: нарисуйте от руки, и кривой штрих станет ровной линией, кругом или прямоугольником."
+zh = "[[ed_type_SMARTPEN]]：随手画，歪线会自动变成直线、圆或矩形。"
+es = "[[ed_type_SMARTPEN]]: dibuja a mano y el trazo chueco se vuelve línea recta, círculo o rectángulo."
+
+[[page.picture]]
+name = "draw"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "Drag from corner to corner. The sizes show at once; exact numbers can be typed on the right."
+ru = "Проведите пальцем от угла до угла. Размеры видны сразу; точные числа можно набрать справа, в «Цифрах»."
+zh = "从一个角拖到另一个角。尺寸即时显示；右侧可以输入精确数值。"
+es = "Arrastra de esquina a esquina. Las medidas se ven al momento; a la derecha puedes escribir los números exactos."
+
+[[page.picture.step]]
+en = "[[ed_add]]: the shape is in the drawing."
+ru = "[[ed_add]]: фигура на чертеже."
+zh = "[[ed_add]]：图形加入图纸。"
+es = "[[ed_add]]: la figura queda en el plano."
+
+[[page.picture.step]]
+en = "[[s0134]]: nothing is added."
+ru = "[[s0134]]: ничего не добавится."
+zh = "[[s0134]]：不添加任何内容。"
+es = "[[s0134]]: no se agrega nada."
+
+[[page]]
+id = "trim"
+chapter = "drawings"
+title.en = "Trim and extend lines"
+title.ru = "Обрезать и удлинить линии"
+title.zh = "修剪和延伸线条"
+title.es = "Recortar y alargar líneas"
+tip.en = "More tools beside it: [[tool_fillet]], [[tool_parallel]], [[tool_stretch]]."
+tip.ru = "Рядом ещё инструменты: [[tool_fillet]], [[tool_parallel]], [[tool_stretch]]."
+tip.zh = "旁边还有其他工具：[[tool_fillet]]、[[tool_parallel]]、[[tool_stretch]]。"
+tip.es = "Al lado hay más herramientas: [[tool_fillet]], [[tool_parallel]], [[tool_stretch]]."
+
+[[page.picture]]
+name = "trim"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[action_measure]] → [[tool_trim]]. Slide a finger over the ends that are too long: red shows what will go. Lift the finger and they are cut."
+ru = "[[action_measure]] → [[tool_trim]]. Проведите пальцем по лишним хвостам: красным показано, что исчезнет. Отпустите палец, и всё обрезано."
+zh = "[[action_measure]] → [[tool_trim]]。手指划过多余的线头：红色表示将被剪掉的部分。松开手指就剪好了。"
+es = "[[action_measure]] → [[tool_trim]]. Pasa el dedo por lo que sobra: en rojo se ve lo que se irá. Levanta el dedo y queda recortado."
+
+[[page.picture.step]]
+en = "[[tool_extend]]: the other way round, lines are drawn on to the next one."
+ru = "[[tool_extend]]: наоборот, дотянуть линии до следующей."
+zh = "[[tool_extend]]：相反，把线延长到下一条线。"
+es = "[[tool_extend]]: al revés, las líneas llegan hasta la siguiente."
+
+[[page.picture.step]]
+en = "[[ed_close]] when you are done."
+ru = "[[ed_close]], когда готово."
+zh = "完成后点[[ed_close]]。"
+es = "[[ed_close]] cuando termines."
+
+[[page]]
+id = "dimension"
+chapter = "drawings"
+title.en = "Put a dimension"
+title.ru = "Поставить размер"
+title.zh = "标注尺寸"
+title.es = "Poner una cota"
+tip.en = "On a circle you get the radius or the diameter in the same way. Touch a second line for the angle or the distance between the two."
+tip.ru = "На круге так же получится радиус или диаметр. Коснитесь второй линии: будет угол или расстояние между ними."
+tip.zh = "在圆上同样可以得到半径或直径。再点第二条线，可得到两线的夹角或距离。"
+tip.es = "En un círculo sale igual el radio o el diámetro. Toca una segunda línea y tendrás el ángulo o la distancia entre ambas."
+
+[[page.picture]]
+name = "dimension"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[action_measure]] → [[tool_dimension]]. Put a finger on a line…"
+ru = "[[action_measure]] → [[tool_dimension]]. Поставьте палец на линию…"
+zh = "[[action_measure]] → [[tool_dimension]]。把手指放在线上……"
+es = "[[action_measure]] → [[tool_dimension]]. Pon el dedo en una línea…"
+
+[[page.picture.step]]
+en = "…and pull the dimension to where it should stand."
+ru = "…и вытяните размер туда, где он должен стоять."
+zh = "……把尺寸拉到合适的位置。"
+es = "…y jala la cota hasta su lugar."
+
+[[page.picture.step]]
+en = "[[ed_apply]]: the dimension is in the drawing."
+ru = "[[ed_apply]]: размер на чертеже."
+zh = "[[ed_apply]]：尺寸加入图纸。"
+es = "[[ed_apply]]: la cota queda en el plano."
+
+[[page]]
+id = "circle"
+chapter = "drawings"
+title.en = "Turn a circle of lines into a circle"
+title.ru = "Круг из отрезков сделать кругом"
+title.zh = "把线段拼成的圆变回圆"
+title.es = "Volver círculo un círculo de segmentos"
+tip.en = "When there are many of them, a button beside it mends them all at once, inside blocks too."
+tip.ru = "Если таких кругов много, рядом появится кнопка, которая исправит их все сразу, и внутри блоков тоже."
+tip.zh = "如果有很多这样的圆，旁边会出现一个按钮，一次全部转换，块内的也包括在内。"
+tip.es = "Si hay muchos, al lado aparece un botón que los arregla todos a la vez, también dentro de los bloques."
+
+[[page.picture]]
+name = "circle"
+marks = [0, 1]
+
+[[page.picture.step]]
+en = "Many programs save a circle as dozens of short lines. Touch it: the app knows the whole circle and writes its diameter."
+ru = "Многие программы сохраняют круг десятками коротких отрезков. Коснитесь его: приложение узнаёт круг целиком и пишет диаметр."
+zh = "很多软件把圆保存成几十段短线。点一下，应用就能识别整个圆并写出直径。"
+es = "Muchos programas guardan un círculo como decenas de segmentos. Tócalo: la app reconoce el círculo completo y escribe su diámetro."
+
+[[page.picture.step]]
+en = "[[lc_make]]: now it is a real circle. Arcs are known in the same way."
+ru = "[[lc_make]]: теперь это настоящий круг. Дуги узнаются так же."
+zh = "[[lc_make]]：现在是真正的圆了。圆弧也一样。"
+es = "[[lc_make]]: ahora es un círculo de verdad. Con los arcos es igual."
+
+[[page]]
+id = "many"
+chapter = "drawings"
+title.en = "Many objects at once"
+title.ru = "Много объектов сразу"
+title.zh = "一次处理多个对象"
+title.es = "Muchos objetos a la vez"
+tip.en = "[[tool_like]] chooses all of the same kind: all doors of one type, for example."
+tip.ru = "[[tool_like]] выберет все такие же: например, все двери одного вида."
+tip.zh = "[[tool_like]]会选中所有同类对象，例如同一种门。"
+tip.es = "[[tool_like]] elige todos los iguales: por ejemplo, todas las puertas de un tipo."
+
+[[page.picture]]
+name = "many"
+marks = [0, 1]
+
+[[page.picture.step]]
+en = "[[action_measure]] → [[tool_group]]. Draw a frame from left to right round what you want. A tap adds or drops one object."
+ru = "[[action_measure]] → [[tool_group]]. Обведите рамкой слева направо то, что нужно. Касание добавит или уберёт один объект."
+zh = "[[action_measure]] → [[tool_group]]。从左到右拉框选中需要的对象。点一下可增减单个对象。"
+es = "[[action_measure]] → [[tool_group]]. Encierra con un marco, de izquierda a derecha, lo que necesitas. Un toque agrega o quita un objeto."
+
+[[page.picture.step]]
+en = "[[tool_group_actions]]: move, copy, delete, change the layer or colour of all of them."
+ru = "[[tool_group_actions]]: переместить, скопировать, удалить, сменить слой или цвет сразу у всех."
+zh = "[[tool_group_actions]]：一次移动、复制、删除，或更改图层和颜色。"
+es = "[[tool_group_actions]]: mover, copiar, borrar, cambiar la capa o el color de todos."
+
+[[page]]
+id = "cmpplan"
+chapter = "drawings"
+title.en = "Compare two versions of a drawing"
+title.ru = "Сравнить два выпуска чертежа"
+title.zh = "比较图纸的两个版本"
+title.es = "Comparar dos versiones de un plano"
+
+[[page.picture]]
+name = "cmpchoose"
+marks = [1, 0]
+
+[[page.picture.step]]
+en = "Open the new drawing, press [[action_measure]] → [[cmp_title]] and choose the old one from the list…"
+ru = "Откройте новый чертёж, нажмите [[action_measure]] → [[cmp_title]] и выберите старый из списка…"
+zh = "打开新图纸，点[[action_measure]] → [[cmp_title]]，从列表中选择旧图纸……"
+es = "Abre el plano nuevo, toca [[action_measure]] → [[cmp_title]] y elige el viejo en la lista…"
+
+[[page.picture.step]]
+en = "…or look for it with [[cmp_pick]]."
+ru = "…или найдите его через [[cmp_pick]]."
+zh = "……或用[[cmp_pick]]查找。"
+es = "…o búscalo con [[cmp_pick]]."
+
+[[page.picture]]
+name = "cmpplan"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "Green was added, red was removed, amber was changed. [[cmp_was]] and [[cmp_now]] show each version alone."
+ru = "Зелёное добавили, красное убрали, жёлтое изменили. [[cmp_was]] и [[cmp_now]] показывают каждый выпуск отдельно."
+zh = "绿色为新增，红色为删除，黄色为修改。[[cmp_was]]和[[cmp_now]]分别显示两个版本。"
+es = "Verde: se agregó; rojo: se quitó; ámbar: cambió. [[cmp_was]] y [[cmp_now]] muestran cada versión por separado."
+
+[[page.picture.step]]
+en = "Touch a line: the drawing goes to that place."
+ru = "Коснитесь строки: чертёж сам покажет это место."
+zh = "点一行，图纸就跳到对应位置。"
+es = "Toca una línea: el plano va a ese lugar."
+
+[[page.picture.step]]
+en = "[[takeoff_save]]: the list of changes as a file."
+ru = "[[takeoff_save]]: список правок в файле."
+zh = "[[takeoff_save]]：把修改清单存为文件。"
+es = "[[takeoff_save]]: la lista de cambios en un archivo."
+
+[[page]]
+id = "notes"
+chapter = "drawings"
+title.en = "A note right on the drawing"
+title.ru = "Замечание прямо на чертеже"
+title.zh = "在图纸上写备注"
+title.es = "Una nota sobre el plano"
+
+[[page.picture]]
+name = "noteplace"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[action_measure]] → [[nt_title]] → [[nt_new]]. Choose [[nt_cloud]], a point or an arrow."
+ru = "[[action_measure]] → [[nt_title]] → [[nt_new]]. Выберите [[nt_cloud]], точку или стрелку."
+zh = "[[action_measure]] → [[nt_title]] → [[nt_new]]。选择[[nt_cloud]]、点或箭头。"
+es = "[[action_measure]] → [[nt_title]] → [[nt_new]]. Elige [[nt_cloud]], un punto o una flecha."
+
+[[page.picture.step]]
+en = "Draw round the place with a finger."
+ru = "Обведите пальцем место."
+zh = "用手指圈出位置。"
+es = "Encierra el lugar con el dedo."
+
+[[page.picture.step]]
+en = "[[nt_write]]."
+ru = "[[nt_write]]."
+zh = "[[nt_write]]。"
+es = "[[nt_write]]."
+
+[[page.picture]]
+name = "note"
+marks = [0, 1, 2, 3, 4]
+
+[[page.picture.step]]
+en = "Write what has to be done."
+ru = "Напишите, что сделать."
+zh = "写下要做什么。"
+es = "Escribe qué hay que hacer."
+
+[[page.picture.step]]
+en = "Take a photo: you can draw on it."
+ru = "Снимите фото: на нём можно рисовать."
+zh = "拍张照片，还可以在上面画。"
+es = "Toma una foto: puedes dibujar encima."
+
+[[page.picture.step]]
+en = "Or say it."
+ru = "Или скажите голосом."
+zh = "也可以录音。"
+es = "O dilo con tu voz."
+
+[[page.picture.step]]
+en = "Who sees to it."
+ru = "Кто займётся."
+zh = "谁来负责。"
+es = "Quién se encarga."
+
+[[page.picture.step]]
+en = "[[nt_save]]: a pin with a number stands on the drawing."
+ru = "[[nt_save]]: на чертеже появится метка с номером."
+zh = "[[nt_save]]：图纸上出现带编号的标记。"
+es = "[[nt_save]]: en el plano queda una marca con número."
+
+[[page]]
+id = "notelist"
+chapter = "drawings"
+title.en = "The list of notes"
+title.ru = "Список замечаний"
+title.zh = "备注列表"
+title.es = "La lista de notas"
+tip.en = "The drawing itself does not change: the notes lie beside it in a file of their own."
+tip.ru = "Сам чертёж не меняется: замечания лежат рядом, в отдельном файле."
+tip.zh = "图纸本身不会改变：备注保存在旁边的单独文件中。"
+tip.es = "El plano no cambia: las notas quedan al lado, en su propio archivo."
+
+[[page.picture]]
+name = "notelist"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[action_measure]] → [[nt_title]]: all notes of the drawing are here. A line opens its note, where you can answer and mark it [[nt_done]]."
+ru = "[[action_measure]] → [[nt_title]]: здесь все замечания чертежа. Строка открывает своё, там же можно ответить и отметить [[nt_done]]."
+zh = "[[action_measure]] → [[nt_title]]：这里是图纸的全部备注。点一行打开备注，可以回复或标记为[[nt_done]]。"
+es = "[[action_measure]] → [[nt_title]]: aquí están todas las notas del plano. Una línea abre su nota; ahí puedes responder y marcarla como [[nt_done]]."
+
+[[page.picture.step]]
+en = "[[nt_report]]: a report with a picture of every place and the photos."
+ru = "[[nt_report]]: отчёт с картинкой каждого места и фотографиями."
+zh = "[[nt_report]]：包含每个位置的图片和照片的报告。"
+es = "[[nt_report]]: un informe con la imagen de cada lugar y las fotos."
+
+[[page.picture.step]]
+en = "[[nt_share]]: a file that other building programs read."
+ru = "[[nt_share]]: файл, который читают другие строительные программы."
+zh = "[[nt_share]]：其他建筑软件可以读取的文件。"
+es = "[[nt_share]]: un archivo que leen otros programas de construcción."
+
+[[page]]
+id = "paper"
+chapter = "drawings"
+title.en = "On paper at an exact scale"
+title.ru = "На бумагу в точном масштабе"
+title.zh = "按精确比例打印"
+title.es = "Al papel a escala exacta"
+
+[[page.picture]]
+name = "paper"
+marks = [0, 1, 2, 3]
+
+[[page.picture.step]]
+en = "[[action_measure]] → [[pl_open]] → [[pl_model]]. Type the scale: 100 means 1:100."
+ru = "[[action_measure]] → [[pl_open]] → [[pl_model]]. Наберите масштаб: 100 значит 1:100."
+zh = "[[action_measure]] → [[pl_open]] → [[pl_model]]。输入比例：100 表示 1:100。"
+es = "[[action_measure]] → [[pl_open]] → [[pl_model]]. Escribe la escala: 100 significa 1:100."
+
+[[page.picture.step]]
+en = "The size of the paper: A5 to A0."
+ru = "Размер бумаги: от A5 до A0."
+zh = "纸张大小：A5 到 A0。"
+es = "El tamaño del papel: de A5 a A0."
+
+[[page.picture.step]]
+en = "Move the frame to the place with a finger."
+ru = "Подвиньте рамку пальцем на нужное место."
+zh = "用手指把图框移到需要的位置。"
+es = "Mueve el marco con el dedo al lugar que quieres."
+
+[[page.picture.step]]
+en = "[[pl_make]]."
+ru = "[[pl_make]]."
+zh = "[[pl_make]]。"
+es = "[[pl_make]]."
+
+[[page.picture]]
+name = "pdf"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[pl_save]] to a file."
+ru = "[[pl_save]] в файл."
+zh = "[[pl_save]]到文件。"
+es = "[[pl_save]] en un archivo."
+
+[[page.picture.step]]
+en = "[[pl_print]]: print at 100 %, not fitted to the page. The ruler at the foot must be exactly 100 mm."
+ru = "[[pl_print]]: печатайте без подгонки под страницу, 100 %. Линейка внизу листа должна быть ровно 100 мм."
+zh = "[[pl_print]]：按 100 % 打印，不要“适应页面”。页脚的标尺应正好 100 毫米。"
+es = "[[pl_print]]: imprime al 100 %, sin ajustar a la página. La regla de abajo debe medir justo 100 mm."
+
+[[page.picture.step]]
+en = "[[pl_share]] by mail or messenger."
+ru = "[[pl_share]] в почту или мессенджер."
+zh = "[[pl_share]]到邮件或聊天软件。"
+es = "[[pl_share]] por correo o mensajero."
+
+[[page]]
+id = "texts"
+chapter = "drawings"
+title.en = "Translate the labels"
+title.ru = "Перевести надписи"
+title.zh = "翻译图纸文字"
+title.es = "Traducir los textos"
+tip.en = "The button [[ui_add_lang]] adds any language."
+tip.ru = "Любой язык добавляет кнопка [[ui_add_lang]]."
+tip.zh = "用[[ui_add_lang]]可以添加任何语言。"
+tip.es = "El botón [[ui_add_lang]] agrega cualquier idioma."
+
+[[page.picture]]
+name = "texts"
+marks = [0, 1, 2, 3]
+
+[[page.picture.step]]
+en = "[[action_texts]] → [[ui_extract]]: all labels become a list. A translation can be written under each of them."
+ru = "[[action_texts]] → [[ui_extract]]: все надписи станут списком. Перевод можно вписать прямо под каждой."
+zh = "[[action_texts]] → [[ui_extract]]：所有文字列成清单，可以直接在每条下面填写译文。"
+es = "[[action_texts]] → [[ui_extract]]: todos los textos quedan en una lista. Puedes escribir la traducción debajo de cada uno."
+
+[[page.picture.step]]
+en = "Or [[ui_export_json]]: give the file to a translator or an AI."
+ru = "Или [[ui_export_json]]: отдайте файл переводчику или ИИ."
+zh = "或者[[ui_export_json]]：把文件交给译者或人工智能。"
+es = "O [[ui_export_json]]: dale el archivo a un traductor o a una IA."
+
+[[page.picture.step]]
+en = "[[ui_load_json]]: the finished translation comes back."
+ru = "[[ui_load_json]]: готовый перевод вернётся в чертёж."
+zh = "[[ui_load_json]]：载入完成的译文。"
+es = "[[ui_load_json]]: la traducción terminada regresa."
+
+[[page.picture.step]]
+en = "Save the drawing in the new language, as DXF or DWG."
+ru = "Сохраните чертёж на новом языке, как DXF или DWG."
+zh = "将图纸保存为新语言版本，DXF 或 DWG。"
+es = "Guarda el plano en el nuevo idioma, como DXF o DWG."
+
+[[page]]
+id = "save"
+chapter = "drawings"
+title.en = "A new drawing, and saving"
+title.ru = "Новый чертёж и сохранение"
+title.zh = "新建图纸与保存"
+title.es = "Un plano nuevo y guardar"
+
+[[page.picture]]
+name = "newplan"
+marks = [0, 2]
+
+[[page.picture.step]]
+en = "[[action_file]] → [[ed_new_title]]. Give it a name."
+ru = "[[action_file]] → [[ed_new_title]]. Дайте имя."
+zh = "[[action_file]] → [[ed_new_title]]。输入名称。"
+es = "[[action_file]] → [[ed_new_title]]. Ponle nombre."
+
+[[page.picture.step]]
+en = "[[ed_new_create]]. Such a drawing saves itself while you draw."
+ru = "[[ed_new_create]]. Такой чертёж сохраняется сам, пока вы рисуете."
+zh = "[[ed_new_create]]。这样的图纸在绘制时会自动保存。"
+es = "[[ed_new_create]]. Un plano así se guarda solo mientras dibujas."
+
+[[page.picture]]
+name = "save"
+marks = [0, 1]
+
+[[page.picture.step]]
+en = "[[ed_save_dxf]]: a copy with your changes, where you want it. The file that you opened stays as it was."
+ru = "[[ed_save_dxf]]: копия чертежа с вашими правками туда, куда вы укажете. Исходный файл остаётся как был."
+zh = "[[ed_save_dxf]]：把带有修改的副本保存到您指定的位置。原文件保持不变。"
+es = "[[ed_save_dxf]]: una copia con tus cambios, donde tú indiques. El archivo original queda como estaba."
+
+[[page.picture.step]]
+en = "[[ed_save_dwg]]: the same as DWG."
+ru = "[[ed_save_dwg]]: то же в формате DWG."
+zh = "[[ed_save_dwg]]：同样，保存为 DWG。"
+es = "[[ed_save_dwg]]: lo mismo en formato DWG."
+
+
+# -------------------- IFC models in 3D
+
+[[page]]
+id = "three"
+chapter = "models"
+title.en = "The screen of a model: what is where"
+title.ru = "Экран модели: где что"
+title.zh = "模型界面：各按钮的位置"
+title.es = "La pantalla del modelo: qué hay y dónde"
+
+[[page.picture]]
+name = "three"
+marks = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+
+[[page.picture.step]]
+en = "[[action_file]]: open, save."
+ru = "[[action_file]]: открыть, сохранить."
+zh = "[[action_file]]：打开、保存。"
+es = "[[action_file]]: abrir, guardar."
+
+[[page.picture.step]]
+en = "[[viewer_fit]]: the whole house."
+ru = "[[viewer_fit]]: дом целиком."
+zh = "[[viewer_fit]]：显示整栋房屋。"
+es = "[[viewer_fit]]: toda la casa."
+
+[[page.picture.step]]
+en = "[[look_open]]: storeys, colours, cuts."
+ru = "[[look_open]]: этажи, цвета, разрезы."
+zh = "[[look_open]]：楼层、颜色、剖切。"
+es = "[[look_open]]: niveles, colores, cortes."
+
+[[page.picture.step]]
+en = "[[loads_title]]: what the house weighs and who carries it."
+ru = "[[loads_title]]: сколько весит дом и кто его несёт."
+zh = "[[loads_title]]：房屋多重、由谁承担。"
+es = "[[loads_title]]: cuánto pesa la casa y quién la carga."
+
+[[page.picture.step]]
+en = "[[results_title]]: reserve, sag, diagrams. Both buttons are there when the files of SIKKATU lie beside the model."
+ru = "[[results_title]]: запас, прогиб, эпюры. Обе кнопки видны, если рядом с моделью лежат файлы SIKKATU."
+zh = "[[results_title]]：余量、变形、内力图。模型旁有 SIKKATU 文件时，这两个按钮才会出现。"
+es = "[[results_title]]: reserva, deformación, diagramas. Los dos botones aparecen si junto al modelo están los archivos de SIKKATU."
+
+[[page.picture.step]]
+en = "[[ifc_tools]]: measuring, walls, furniture, pipes, quantities, checks."
+ru = "[[ifc_tools]]: замеры, стены, мебель, трубы, ведомость, проверки."
+zh = "[[ifc_tools]]：测量、墙、家具、管道、工程量、检查。"
+es = "[[ifc_tools]]: medir, muros, muebles, tuberías, cantidades, revisiones."
+
+[[page.picture.step]]
+en = "[[action_texts]]: translation of the names."
+ru = "[[action_texts]]: перевод названий."
+zh = "[[action_texts]]：翻译名称。"
+es = "[[action_texts]]: traducción de los nombres."
+
+[[page.picture.step]]
+en = "[[action_settings]]."
+ru = "[[action_settings]]."
+zh = "[[action_settings]]。"
+es = "[[action_settings]]."
+
+[[page.picture.step]]
+en = "The slider: a cut by height."
+ru = "Ползунок: разрез по высоте."
+zh = "滑块：按高度剖切。"
+es = "El control deslizante: corte por altura."
+
+[[page]]
+id = "section"
+chapter = "models"
+title.en = "Look inside: cuts"
+title.ru = "Заглянуть внутрь: разрезы"
+title.zh = "看内部：剖切"
+title.es = "Mirar adentro: cortes"
+
+[[page.picture]]
+name = "section"
+marks = [0]
+
+[[page.picture.step]]
+en = "Slide to the left: roof and walls go, and the rooms can be seen. The height is written at the left. All the way right: the house is whole again."
+ru = "Ведите ползунок влево: крыша и стены уходят, видны комнаты. Высота написана слева. Вправо до конца: дом снова целый."
+zh = "向左拖动滑块：屋顶和墙体被切掉，露出房间。左侧显示高度。拖到最右，房屋恢复完整。"
+es = "Desliza a la izquierda: el techo y los muros se van y se ven los cuartos. La altura está escrita a la izquierda. Todo a la derecha: la casa vuelve completa."
+
+[[page.picture]]
+name = "cut"
+marks = [1, 0, 3, 2]
+
+[[page.picture.step]]
+en = "[[look_open]] → [[look_cut_along]]: an upright cut."
+ru = "[[look_open]] → [[look_cut_along]]: вертикальный разрез."
+zh = "[[look_open]] → [[look_cut_along]]：竖向剖切。"
+es = "[[look_open]] → [[look_cut_along]]: un corte vertical."
+
+[[page.picture.step]]
+en = "[[look_cut_wall]]: touch a wall, a floor or a slope of the roof, and the cut goes along it."
+ru = "[[look_cut_wall]]: коснитесь стены, пола или ската крыши, и разрез пройдёт вдоль них."
+zh = "[[look_cut_wall]]：点一下墙、楼板或屋面坡面，剖切面就与它平行。"
+es = "[[look_cut_wall]]: toca un muro, un piso o la pendiente del techo, y el corte va paralelo."
+
+[[page.picture.step]]
+en = "The second slider moves the cut."
+ru = "Второй ползунок двигает разрез."
+zh = "第二个滑块移动剖切面。"
+es = "El segundo control mueve el corte."
+
+[[page.picture.step]]
+en = "[[look_cut_off]]."
+ru = "[[look_cut_off]]."
+zh = "[[look_cut_off]]。"
+es = "[[look_cut_off]]."
+
+[[page]]
+id = "look"
+chapter = "models"
+title.en = "Hide and colour"
+title.ru = "Скрыть лишнее и раскрасить"
+title.zh = "隐藏与着色"
+title.es = "Ocultar y colorear"
+tip.en = "Further down in the panel: walls, windows, doors, pipes. Any kind can be hidden, or be the only one left."
+tip.ru = "Ниже в той же панели: стены, окна, двери, трубы. Любой вид можно скрыть или оставить только его."
+tip.zh = "面板下方还有墙、窗、门、管道等类别，都可以隐藏或单独显示。"
+tip.es = "Más abajo en el panel: muros, ventanas, puertas, tuberías. Cualquier tipo se puede ocultar o dejar solo."
+
+[[page.picture]]
+name = "look"
+marks = [2, 0, 1, 3]
+
+[[page.picture.step]]
+en = "[[look_open]]. [[look_only]] leaves one storey. The eye at the left hides it and brings it back."
+ru = "[[look_open]]. [[look_only]] оставит один этаж. Глаз слева скрывает и возвращает."
+zh = "[[look_open]]。[[look_only]]只保留一个楼层。左侧的眼睛图标用于隐藏和恢复。"
+es = "[[look_open]]. [[look_only]] deja un solo nivel. El ojo de la izquierda oculta y regresa."
+
+[[page.picture.step]]
+en = "[[look_c_storey]]: every storey in a colour of its own."
+ru = "[[look_c_storey]]: свой цвет у каждого этажа."
+zh = "[[look_c_storey]]：每层一种颜色。"
+es = "[[look_c_storey]]: un color para cada nivel."
+
+[[page.picture.step]]
+en = "[[look_c_material]]: you see where concrete is and where masonry."
+ru = "[[look_c_material]]: видно, где бетон, где кладка."
+zh = "[[look_c_material]]：一眼看出哪里是混凝土、哪里是砌体。"
+es = "[[look_c_material]]: se ve dónde hay concreto y dónde mampostería."
+
+[[page.picture.step]]
+en = "The legend: touch a line, and only its elements stay."
+ru = "Легенда: коснитесь строки, и останутся только эти элементы."
+zh = "图例：点一行，只保留对应的构件。"
+es = "La leyenda: toca una línea y quedan solo esos elementos."
+
+[[page]]
+id = "props"
+chapter = "models"
+title.en = "What an element is"
+title.ru = "Сведения об элементе"
+title.zh = "构件信息"
+title.es = "Los datos de un elemento"
+tip.en = "For a chosen element, [[ifc_tools]] has more buttons: [[ed_move]], [[ifc_clone]], [[ed_rotate]], [[ed_delete]], [[ifc_quick_report]]."
+tip.ru = "Для выбранного элемента в «[[ifc_tools]]» появляются новые кнопки: [[ed_move]], [[ed_copy]], [[ed_rotate]], [[ed_delete]], [[ifc_quick_report]]."
+tip.zh = "选中构件后，[[ifc_tools]]里会出现更多按钮：[[ed_move]]、[[ifc_clone]]、[[ed_rotate]]、[[ed_delete]]、[[ifc_quick_report]]。"
+tip.es = "Con un elemento elegido, [[ifc_tools]] muestra más botones: [[ed_move]], [[ifc_clone]], [[ed_rotate]], [[ed_delete]], [[ifc_quick_report]]."
+
+[[page.picture]]
+name = "props"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "Touch an element: it turns red."
+ru = "Коснитесь элемента: он станет красным."
+zh = "点一下构件，它会变红。"
+es = "Toca un elemento: se pone rojo."
+
+[[page.picture.step]]
+en = "Below are its name, class, storey, materials and properties. Touch a value with a pencil to change it."
+ru = "Внизу его имя, класс, этаж, материалы и свойства. Значение с карандашом можно изменить касанием."
+zh = "下方显示名称、类别、楼层、材料和属性。带铅笔图标的数值点一下即可修改。"
+es = "Abajo están su nombre, clase, nivel, materiales y propiedades. Toca un valor con lápiz para cambiarlo."
+
+[[page.picture.step]]
+en = "The cross closes the card."
+ru = "Крестик закрывает карточку."
+zh = "叉号关闭卡片。"
+es = "La cruz cierra la ficha."
+
+[[page]]
+id = "measure3"
+chapter = "models"
+title.en = "Measure in space"
+title.ru = "Измерить в пространстве"
+title.zh = "三维测量"
+title.es = "Medir en el espacio"
+tip.en = "Want to turn the house without leaving the measurement? Press [[m3_aim]]: the finger turns the view again."
+tip.ru = "Нужно повернуть дом, не бросая замера? Нажмите [[m3_aim]]: палец снова вращает вид."
+tip.zh = "测量时想旋转房屋？点[[m3_aim]]，手指又可以旋转视图。"
+tip.es = "¿Quieres girar la casa sin dejar la medición? Toca [[m3_aim]]: el dedo vuelve a girar la vista."
+
+[[page.picture]]
+name = "measure3"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[ifc_tools]] → [[s0184]]. Aim at the first point with a finger and lift it."
+ru = "[[ifc_tools]] → [[s0184]]. Наведите палец на первую точку и отпустите."
+zh = "[[ifc_tools]] → [[s0184]]。用手指瞄准第一个点，然后松开。"
+es = "[[ifc_tools]] → [[s0184]]. Apunta con el dedo al primer punto y levántalo."
+
+[[page.picture.step]]
+en = "The second one the same way."
+ru = "Так же вторую."
+zh = "第二个点同样操作。"
+es = "El segundo, igual."
+
+[[page.picture.step]]
+en = "At the top: the distance, the shift along three axes, the length in plan and the slope."
+ru = "Сверху расстояние, сдвиг по трём осям, длина в плане и уклон."
+zh = "上方显示距离、三个方向的差值、平面长度和坡度。"
+es = "Arriba: la distancia, el desplazamiento en tres ejes, la longitud en planta y la pendiente."
+
+[[page]]
+id = "new3"
+chapter = "models"
+title.en = "A new 3D model"
+title.ru = "Новая 3D-модель"
+title.zh = "新建三维模型"
+title.es = "Un modelo 3D nuevo"
+tip.en = "Such a model saves itself after every change."
+tip.ru = "Такая модель сохраняется сама после каждой правки."
+tip.zh = "这样的模型每次修改后都会自动保存。"
+tip.es = "Un modelo así se guarda solo después de cada cambio."
+
+[[page.picture]]
+name = "new3"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[action_file]] → [[ifc_new_model]]. Give the house a name."
+ru = "[[action_file]] → [[ifc_new_model]]. Дайте имя дому."
+zh = "[[action_file]] → [[ifc_new_model]]。给房屋起个名字。"
+es = "[[action_file]] → [[ifc_new_model]]. Ponle nombre a la casa."
+
+[[page.picture.step]]
+en = "How many storeys, and how high they are."
+ru = "Сколько этажей и какой они высоты."
+zh = "几层，每层多高。"
+es = "Cuántos niveles y de qué altura."
+
+[[page.picture.step]]
+en = "[[ed_new_create]]: the model is open and ready for walls."
+ru = "[[ed_new_create]]: модель открыта и готова для стен."
+zh = "[[ed_new_create]]：模型已打开，可以开始画墙。"
+es = "[[ed_new_create]]: el modelo está abierto y listo para los muros."
+
+[[page]]
+id = "edit"
+chapter = "models"
+title.en = "Walls, storeys, rooms"
+title.ru = "Стены, этажи, комнаты"
+title.zh = "墙、楼层、房间"
+title.es = "Muros, niveles, cuartos"
+
+[[page.picture]]
+name = "editpanel"
+marks = [0, 1, 2, 3]
+
+[[page.picture.step]]
+en = "[[ifc_add_wall]], a slab, a column or a beam."
+ru = "[[ifc_add_wall]], плиту, колонну или балку."
+zh = "[[ifc_add_wall]]、楼板、柱或梁。"
+es = "[[ifc_add_wall]], una losa, una columna o una viga."
+
+[[page.picture.step]]
+en = "[[ifc_add_storey]]."
+ru = "[[ifc_add_storey]]."
+zh = "[[ifc_add_storey]]。"
+es = "[[ifc_add_storey]]."
+
+[[page.picture.step]]
+en = "[[ifc_spaces]]: rooms from the walls, with their areas."
+ru = "[[ifc_spaces]]: комнаты по стенам, с площадью."
+zh = "[[ifc_spaces]]：由墙体自动生成房间和面积。"
+es = "[[ifc_spaces]]: cuartos a partir de los muros, con su área."
+
+[[page.picture.step]]
+en = "[[ifc_palette]]: furniture, pipes, equipment."
+ru = "[[ifc_palette]]: мебель, трубы, оборудование."
+zh = "[[ifc_palette]]：家具、管道、设备。"
+es = "[[ifc_palette]]: muebles, tuberías, equipos."
+
+[[page.picture]]
+name = "wall"
+marks = [0, 1, 2, 3]
+
+[[page.picture.step]]
+en = "The wall goes from this point…"
+ru = "Стена от этой точки…"
+zh = "墙从这个点……"
+es = "El muro va de este punto…"
+
+[[page.picture.step]]
+en = "…to this one, in metres."
+ru = "…до этой, в метрах."
+zh = "……到这个点，单位为米。"
+es = "…a este, en metros."
+
+[[page.picture.step]]
+en = "The thickness. Below it the height."
+ru = "Толщина. Ниже высота."
+zh = "厚度，下面是高度。"
+es = "El espesor. Debajo, la altura."
+
+[[page.picture.step]]
+en = "[[ed_add]]. The corners with other walls join by themselves."
+ru = "[[ed_add]]. Углы со соседними стенами срастутся сами."
+zh = "[[ed_add]]。与相邻墙体的转角会自动连接。"
+es = "[[ed_add]]. Las esquinas con otros muros se unen solas."
+
+[[page]]
+id = "palette"
+chapter = "models"
+title.en = "Ready elements"
+title.ru = "Готовые элементы"
+title.zh = "现成构件"
+title.es = "Elementos listos"
+
+[[page.picture]]
+name = "palette"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[ifc_tools]] → [[ifc_palette]]. Choose a section: furniture, sanitary, electric…"
+ru = "[[ifc_tools]] → [[ifc_palette]]. Выберите раздел: мебель, сантехника, электрика…"
+zh = "[[ifc_tools]] → [[ifc_palette]]。选择类别：家具、卫浴、电气……"
+es = "[[ifc_tools]] → [[ifc_palette]]. Elige una sección: muebles, sanitarios, eléctricos…"
+
+[[page.picture.step]]
+en = "Tap an element, look at its sizes, then [[ifc_place]]."
+ru = "Нажмите на элемент, проверьте размеры, затем [[ifc_place]]."
+zh = "点一个构件，核对尺寸，然后点[[ifc_place]]。"
+es = "Toca un elemento, revisa sus medidas y luego [[ifc_place]]."
+
+[[page.picture.step]]
+en = "Not in the list? Any class of IFC is here."
+ru = "Нет в списке? Здесь любой класс IFC."
+zh = "列表里没有？这里有全部 IFC 类别。"
+es = "¿No está en la lista? Aquí hay cualquier clase IFC."
+
+[[page.picture]]
+name = "placing"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "The blue box shows the place. Drag it with a finger."
+ru = "Голубой ящик показывает место. Ведите его пальцем."
+zh = "蓝色方框表示位置，用手指拖动。"
+es = "La caja azul muestra el lugar. Arrástrala con el dedo."
+
+[[page.picture.step]]
+en = "Turn it by 90°."
+ru = "Поверните на 90°."
+zh = "旋转 90°。"
+es = "Gírala 90°."
+
+[[page.picture.step]]
+en = "[[ifc_place]]: the element stands there."
+ru = "[[ifc_place]]: элемент стоит."
+zh = "[[ifc_place]]：构件就位。"
+es = "[[ifc_place]]: el elemento queda ahí."
+
+[[page]]
+id = "route"
+chapter = "models"
+title.en = "Pipes and ducts"
+title.ru = "Трубы и воздуховоды"
+title.zh = "管道与风管"
+title.es = "Tuberías y ductos"
+tip.en = "The button [[ifc_penetrations]] in [[ifc_tools]] cuts the openings for pipes in walls."
+tip.ru = "Отверстия в стенах под трубы сделает кнопка [[ifc_penetrations]] в «[[ifc_tools]]»."
+tip.zh = "[[ifc_tools]]里的[[ifc_penetrations]]会自动在墙上为管道开洞。"
+tip.es = "El botón [[ifc_penetrations]] en [[ifc_tools]] abre los huecos para los tubos en los muros."
+
+[[page.picture]]
+name = "route"
+marks = [0, 1, 2, 3]
+
+[[page.picture.step]]
+en = "[[ifc_tools]] → [[ifc_palette]] → ventilation, water or sewer → a pipe or a duct. Tap where it begins."
+ru = "[[ifc_tools]] → [[ifc_palette]] → раздел вентиляции, воды или канализации → труба. Коснитесь, где она начинается."
+zh = "[[ifc_tools]] → [[ifc_palette]] → 通风、给水或排水 → 管道。点一下起点。"
+es = "[[ifc_tools]] → [[ifc_palette]] → ventilación, agua o drenaje → un tubo o ducto. Toca donde empieza."
+
+[[page.picture.step]]
+en = "Tap where it turns."
+ru = "Коснитесь, где поворот."
+zh = "点一下拐弯处。"
+es = "Toca donde da vuelta."
+
+[[page.picture.step]]
+en = "Tap where it ends."
+ru = "Коснитесь, где конец."
+zh = "点一下终点。"
+es = "Toca donde termina."
+
+[[page.picture.step]]
+en = "[[ifc_route_done]]: bends and joints are put in by themselves."
+ru = "[[ifc_route_done]]: отводы и соединения встанут сами."
+zh = "[[ifc_route_done]]：弯头和接头自动生成。"
+es = "[[ifc_route_done]]: los codos y las uniones se ponen solos."
+
+[[page]]
+id = "takeoff"
+chapter = "models"
+title.en = "Bill of quantities"
+title.ru = "Ведомость объёмов"
+title.zh = "工程量清单"
+title.es = "Cuantificación"
+
+[[page.picture]]
+name = "takeoff"
+marks = [0, 1, 3, 2]
+
+[[page.picture.step]]
+en = "[[ifc_tools]] → [[ifc_takeoff]]. The waste allowance of each material is changed here."
+ru = "[[ifc_tools]] → [[ifc_takeoff]]. Запас на отходы для каждого материала меняется здесь."
+zh = "[[ifc_tools]] → [[ifc_takeoff]]。在这里修改各种材料的损耗率。"
+es = "[[ifc_tools]] → [[ifc_takeoff]]. Aquí se cambia el desperdicio de cada material."
+
+[[page.picture.step]]
+en = "Pieces, metres, area and volume. Touch a line: these elements light up in the model."
+ru = "Штуки, метры, площадь и объём. Коснитесь строки: эти элементы загорятся в модели."
+zh = "数量、长度、面积和体积。点一行，对应构件会在模型中亮起。"
+es = "Piezas, metros, área y volumen. Toca una línea: esos elementos se iluminan en el modelo."
+
+[[page.picture.step]]
+en = "[[ifc_f_storey]]: count one storey only."
+ru = "[[ifc_f_storey]]: посчитать только один этаж."
+zh = "[[ifc_f_storey]]：只统计一个楼层。"
+es = "[[ifc_f_storey]]: contar un solo nivel."
+
+[[page.picture.step]]
+en = "[[takeoff_save]]: in the open format ODS, as XLSX or CSV."
+ru = "[[takeoff_save]]: в открытом формате ODS, в XLSX или CSV."
+zh = "[[takeoff_save]]：开放格式 ODS，或 XLSX、CSV。"
+es = "[[takeoff_save]]: en el formato abierto ODS, en XLSX o CSV."
+
+[[page]]
+id = "cmpmodel"
+chapter = "models"
+title.en = "Compare two models"
+title.ru = "Сравнить две модели"
+title.zh = "比较两个模型"
+title.es = "Comparar dos modelos"
+tip.en = "Choose this same file as it is saved: you see what you have changed and not saved yet."
+tip.ru = "Выберите в списке этот же файл, как он сохранён: увидите свои правки, которые ещё не сохранили."
+tip.zh = "在列表中选择同一文件的已保存版本，就能看到尚未保存的修改。"
+tip.es = "Elige este mismo archivo como está guardado: verás lo que cambiaste y aún no guardas."
+
+[[page.picture]]
+name = "cmpmodel"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[ifc_tools]] → [[cmp_title]] → choose the other version. [[cmp_was]], [[cmp_now]] or both: green was added, red was removed, amber was changed."
+ru = "[[ifc_tools]] → [[cmp_title]] → выберите другой выпуск. [[cmp_was]], [[cmp_now]] или всё вместе: зелёное добавили, красное убрали, жёлтое изменили."
+zh = "[[ifc_tools]] → [[cmp_title]] → 选择另一个版本。[[cmp_was]]、[[cmp_now]]或合并显示：绿色新增，红色删除，黄色修改。"
+es = "[[ifc_tools]] → [[cmp_title]] → elige la otra versión. [[cmp_was]], [[cmp_now]] o las dos: verde se agregó, rojo se quitó, ámbar cambió."
+
+[[page.picture.step]]
+en = "One edit is one line: a moved wall together with its door. A touch shows the place."
+ru = "Одна правка — одна строка: сдвинутая стена вместе с дверью. Касание показывает место."
+zh = "一处修改对应一行：移动的墙连同它的门。点一下就能看到位置。"
+es = "Un cambio es una línea: un muro movido junto con su puerta. Un toque muestra el lugar."
+
+[[page.picture.step]]
+en = "[[takeoff_save]] for the builders."
+ru = "[[takeoff_save]] для строителей."
+zh = "[[takeoff_save]]，发给施工人员。"
+es = "[[takeoff_save]] para los constructores."
+
+[[page]]
+id = "clash"
+chapter = "models"
+title.en = "Pipes through beams"
+title.ru = "Трубы сквозь балки"
+title.zh = "管道穿梁"
+title.es = "Tubos que atraviesan vigas"
+tip.en = "The house in one file and the pipes in another? Press [[clash_second]]."
+tip.ru = "Дом в одном файле, а трубы в другом? Нажмите [[clash_second]]."
+tip.zh = "房屋和管道在两个文件里？点[[clash_second]]。"
+tip.es = "¿La casa en un archivo y los tubos en otro? Toca [[clash_second]]."
+
+[[page.picture]]
+name = "clash"
+marks = [0, 1, 2, 3]
+
+[[page.picture.step]]
+en = "[[ifc_tools]] → [[clash_title]]. Touch a line: you see what runs into what, how deep, and where to move it."
+ru = "[[ifc_tools]] → [[clash_title]]. Коснитесь строки: видно, что во что упирается, насколько и куда сдвинуть."
+zh = "[[ifc_tools]] → [[clash_title]]。点一行：能看到什么撞到什么、深入多少、该往哪移。"
+es = "[[ifc_tools]] → [[clash_title]]. Toca una línea: se ve qué choca con qué, cuánto entra y hacia dónde moverlo."
+
+[[page.picture.step]]
+en = "One press moves the run to where nothing is in its way."
+ru = "Одно нажатие, и труба сдвинута туда, где ничего не мешает."
+zh = "点一下，管道就移到没有障碍的位置。"
+es = "Un toque y el tubo se mueve a donde nada estorba."
+
+[[page.picture.step]]
+en = "[[clash_accept]]: this place is not shown again."
+ru = "[[clash_accept]]: больше не показывать это место."
+zh = "[[clash_accept]]：不再显示这一处。"
+es = "[[clash_accept]]: este lugar ya no se muestra."
+
+[[page.picture.step]]
+en = "[[takeoff_save]]."
+ru = "[[takeoff_save]]."
+zh = "[[takeoff_save]]。"
+es = "[[takeoff_save]]."
+
+[[page]]
+id = "ids"
+chapter = "models"
+title.en = "The requirements of a client"
+title.ru = "Требования заказчика"
+title.zh = "业主的要求"
+title.es = "Los requisitos del cliente"
+
+[[page.picture]]
+name = "idschoose"
+marks = [0]
+
+[[page.picture.step]]
+en = "[[ifc_tools]] → [[ids_title]]. Take the .ids file of the client or the ready check: [[ids_basic]]."
+ru = "[[ifc_tools]] → [[ids_title]]. Возьмите файл .ids от заказчика или готовую проверку: [[ids_basic]]."
+zh = "[[ifc_tools]] → [[ids_title]]。使用业主的 .ids 文件，或内置的[[ids_basic]]。"
+es = "[[ifc_tools]] → [[ids_title]]. Usa el archivo .ids del cliente o la revisión lista: [[ids_basic]]."
+
+[[page.picture]]
+name = "ids"
+marks = [0, 1]
+
+[[page.picture.step]]
+en = "A red line is not met. Touch it to see which elements lack what."
+ru = "Красная строка: не выполнено. Коснитесь: видно, у каких элементов чего не хватает."
+zh = "红色行表示未满足。点一下可查看哪些构件缺少什么。"
+es = "Una línea roja no se cumple. Tócala y verás a qué elementos les falta algo."
+
+[[page.picture.step]]
+en = "Fill in the missing value for all of them at once."
+ru = "Заполните недостающее значение сразу у всех."
+zh = "一次为所有构件填写缺少的值。"
+es = "Llena el valor que falta en todos a la vez."
+
+[[page]]
+id = "save3"
+chapter = "models"
+title.en = "Save the model"
+title.ru = "Сохранить модель"
+title.zh = "保存模型"
+title.es = "Guardar el modelo"
+tip.en = "The same buttons are in [[action_file]]. If the app was closed with unsaved changes, it offers to go on with them at the next start."
+tip.ru = "Те же кнопки есть в «[[action_file]]». Если приложение закрылось с несохранёнными правками, при следующем запуске оно предложит продолжить с них."
+tip.zh = "[[action_file]]里也有这些按钮。如果应用关闭时有未保存的修改，下次启动会提示继续。"
+tip.es = "Los mismos botones están en [[action_file]]. Si la app se cerró con cambios sin guardar, la próxima vez ofrece seguir con ellos."
+
+[[page.picture]]
+name = "editpanel2"
+marks = [4, 5]
+
+[[page.picture.step]]
+en = "[[ed_undo]]: a step back. Beside it is [[ed_redo]]."
+ru = "[[ed_undo]]: шаг назад. Рядом [[ed_redo]]."
+zh = "[[ed_undo]]：退回一步。旁边是[[ed_redo]]。"
+es = "[[ed_undo]]: un paso atrás. Al lado está [[ed_redo]]."
+
+[[page.picture.step]]
+en = "[[ifc_save]]: a file where you want it. The one that you opened stays as it was."
+ru = "[[ifc_save]]: файл туда, куда вы укажете. Исходный файл остаётся как был."
+zh = "[[ifc_save]]：保存到您指定的位置。原文件保持不变。"
+es = "[[ifc_save]]: un archivo donde tú indiques. El original queda como estaba."
+
+
+# -------------------- A house with SIKKATU
+
+[[page]]
+id = "sketch"
+chapter = "sikkatu"
+title.en = "A sketch of your house"
+title.ru = "Эскиз своего дома"
+title.zh = "画出您的房子"
+title.es = "Un croquis de tu casa"
+
+[[page.picture]]
+name = "sketchtools"
+marks = [0, 1, 2, 3, 4, 5]
+
+[[page.picture.step]]
+en = "A new drawing with the tick [[sk_new_sketch]]. First the [[sk_plot]]."
+ru = "Новый чертёж с галочкой [[sk_new_sketch]]. Сначала [[sk_plot]]."
+zh = "新建图纸时勾选[[sk_new_sketch]]。先画[[sk_plot]]。"
+es = "Un dibujo nuevo con la palomita [[sk_new_sketch]]. Primero el [[sk_plot]]."
+
+[[page.picture.step]]
+en = "[[sk_room]]: every room."
+ru = "[[sk_room]]: каждая комната."
+zh = "[[sk_room]]：逐个画房间。"
+es = "[[sk_room]]: cada cuarto."
+
+[[page.picture.step]]
+en = "[[sk_door]], windows, stair, entrance, north."
+ru = "[[sk_door]], окна, лестница, вход, север."
+zh = "[[sk_door]]、窗、楼梯、入口、北向。"
+es = "[[sk_door]], ventanas, escalera, entrada, norte."
+
+[[page.picture.step]]
+en = "The next storey."
+ru = "Следующий этаж."
+zh = "下一层。"
+es = "El siguiente nivel."
+
+[[page.picture.step]]
+en = "[[sk_check]]: what is still to mend."
+ru = "[[sk_check]]: что ещё поправить."
+zh = "[[sk_check]]：还需要改什么。"
+es = "[[sk_check]]: qué falta corregir."
+
+[[page.picture.step]]
+en = "[[sk_send]]."
+ru = "[[sk_send]]."
+zh = "[[sk_send]]。"
+es = "[[sk_send]]."
+
+[[page.picture]]
+name = "sketchroom"
+marks = [0, 1]
+
+[[page.picture.step]]
+en = "Drag from corner to corner: sizes and area are counted for you."
+ru = "Проведите пальцем от угла до угла: размеры и площадь считаются сами."
+zh = "从一角拖到另一角：尺寸和面积自动计算。"
+es = "Arrastra de esquina a esquina: las medidas y el área se calculan solas."
+
+[[page.picture.step]]
+en = "[[ed_add]], then choose the name of the room."
+ru = "[[ed_add]] и выберите название комнаты."
+zh = "点[[ed_add]]，再选择房间名称。"
+es = "[[ed_add]] y elige el nombre del cuarto."
+
+[[page]]
+id = "variants"
+chapter = "sikkatu"
+title.en = "Choose a plan"
+title.ru = "Выбрать план"
+title.zh = "选择方案"
+title.es = "Elegir un plano"
+
+[[page.picture]]
+name = "variants"
+marks = [0, 1, 2, 3]
+
+[[page.picture.step]]
+en = "SIKKATU sends a sheet with variants. Press [[an_answer]] and give stars."
+ru = "SIKKATU присылает лист с вариантами. Нажмите [[an_answer]] и поставьте звёзды."
+zh = "SIKKATU 会发来方案图。点[[an_answer]]并打星。"
+es = "SIKKATU envía una hoja con variantes. Toca [[an_answer]] y pon estrellas."
+
+[[page.picture.step]]
+en = "[[an_choose]] the one to build."
+ru = "[[an_choose]] тот, который строить."
+zh = "[[an_choose]]要建的方案。"
+es = "[[an_choose]] la que se va a construir."
+
+[[page.picture.step]]
+en = "[[an_remark]]: what to change. You can point at a place of the plan too."
+ru = "[[an_remark]]: что изменить. Можно указать и место на плане."
+zh = "[[an_remark]]：需要修改什么，也可以指出图上的位置。"
+es = "[[an_remark]]: qué cambiar. También puedes señalar un lugar del plano."
+
+[[page.picture.step]]
+en = "[[an_send]]."
+ru = "[[an_send]]."
+zh = "[[an_send]]。"
+es = "[[an_send]]."
+
+[[page]]
+id = "loads"
+chapter = "sikkatu"
+title.en = "The loads of a house"
+title.ru = "Нагрузки дома"
+title.zh = "房屋荷载"
+title.es = "Las cargas de la casa"
+
+[[page.picture]]
+name = "loads"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[loads_title]] → [[loads_m_bear]]: the darker a part, the more it carries."
+ru = "[[loads_title]] → [[loads_m_bear]]: чем темнее деталь, тем больше она несёт."
+zh = "[[loads_title]] → [[loads_m_bear]]：颜色越深，承受越大。"
+es = "[[loads_title]] → [[loads_m_bear]]: entre más oscura una parte, más carga."
+
+[[page.picture.step]]
+en = "[[loads_m_loads]]: the weight of floors, walls, people, the roof."
+ru = "[[loads_m_loads]]: вес полов, стен, людей, крыши."
+zh = "[[loads_m_loads]]：楼面、墙、人、屋顶的重量。"
+es = "[[loads_m_loads]]: el peso de pisos, muros, gente y techo."
+
+[[page.picture.step]]
+en = "[[loads_m_way]]: how the weight gets down to the piles."
+ru = "[[loads_m_way]]: как вес доходит до свай."
+zh = "[[loads_m_way]]：重量如何传到桩。"
+es = "[[loads_m_way]]: cómo baja el peso hasta los pilotes."
+
+[[page.picture]]
+name = "loads2"
+marks = [0]
+
+[[page.picture.step]]
+en = "Touch a place to see what its number is made of. Here is a water tank: 1030 kg on 1.10 × 1.10 m."
+ru = "Коснитесь места: видно, из чего сложено число. Здесь бак с водой: 1030 кг на площадке 1,10 × 1,10 м."
+zh = "点一处，就能看到数值的组成。这里是水箱：1.10 × 1.10 米上有 1030 公斤。"
+es = "Toca un lugar y verás de qué se compone su número. Aquí hay un tanque de agua: 1030 kg en 1.10 × 1.10 m."
+
+[[page]]
+id = "results"
+chapter = "sikkatu"
+title.en = "Analysis: reserve and sag"
+title.ru = "Расчёт: запас и прогиб"
+title.zh = "计算结果：余量与变形"
+title.es = "Cálculo: reserva y deformación"
+
+[[page.picture]]
+name = "results"
+marks = [0, 1, 2, 3]
+
+[[page.picture.step]]
+en = "[[results_title]] → [[results_m_used]]: how much of its limit every pile, beam and slab has used."
+ru = "[[results_title]] → [[results_m_used]]: какую часть предела уже заняла каждая свая, балка и плита."
+zh = "[[results_title]] → [[results_m_used]]：每根桩、梁和板用掉了限值的多少。"
+es = "[[results_title]] → [[results_m_used]]: cuánto de su límite usa ya cada pilote, viga y losa."
+
+[[page.picture.step]]
+en = "[[results_m_shape]]: the picture on the right."
+ru = "[[results_m_shape]]: картинка справа."
+zh = "[[results_m_shape]]：见右图。"
+es = "[[results_m_shape]]: la imagen de la derecha."
+
+[[page.picture.step]]
+en = "[[results_m_bars]] of the forces in beams and columns."
+ru = "[[results_m_bars]] сил в балках и колоннах."
+zh = "[[results_m_bars]]：梁和柱中的内力。"
+es = "[[results_m_bars]] de las fuerzas en vigas y columnas."
+
+[[page.picture.step]]
+en = "[[results_m_slabs]]: where and how the floors bend."
+ru = "[[results_m_slabs]]: где и как гнутся перекрытия."
+zh = "[[results_m_slabs]]：楼板哪里弯、弯多少。"
+es = "[[results_m_slabs]]: dónde y cuánto se flexionan las losas."
+
+[[page.picture]]
+name = "results2"
+marks = [0]
+
+[[page.picture.step]]
+en = "[[results_m_shape]]: how the house goes down and bends. [[results_more]] makes the picture larger; the numbers stay true."
+ru = "[[results_m_shape]]: как дом осядет и прогнётся. [[results_more]] увеличивает рисунок, числа остаются настоящими."
+zh = "[[results_m_shape]]：房屋如何下沉和变形。[[results_more]]放大图形，数值不变。"
+es = "[[results_m_shape]]: cómo baja y se flexiona la casa. [[results_more]] agranda el dibujo; los números siguen siendo los reales."
+
+[[page]]
+id = "results2"
+chapter = "sikkatu"
+title.en = "Analysis: diagrams and slabs"
+title.ru = "Расчёт: эпюры и плиты"
+title.zh = "计算结果：内力图与板"
+title.es = "Cálculo: diagramas y losas"
+tip.en = "SIKKATU calculates the numbers, the app shows them. Read on the screen what they do not say as well: an engineer decides."
+tip.ru = "Числа считает SIKKATU, приложение их показывает. Прочтите на экране и то, чего они не говорят: решение принимает инженер."
+tip.zh = "数值由 SIKKATU 计算，应用负责显示。也请阅读屏幕上“这些数值没有说明的内容”：最终由工程师决定。"
+tip.es = "SIKKATU calcula los números y la app los muestra. Lee también en la pantalla lo que no dicen: decide un ingeniero."
+
+[[page.picture]]
+name = "results3"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[results_f_moment]]: where a beam is stretched at the bottom and where at the top. That is where reinforcement goes."
+ru = "[[results_f_moment]]: где балка растянута снизу, а где сверху. Там нужна арматура."
+zh = "[[results_f_moment]]：梁哪里下侧受拉、哪里上侧受拉，那里需要钢筋。"
+es = "[[results_f_moment]]: dónde la viga se estira abajo y dónde arriba. Ahí va el acero."
+
+[[page.picture.step]]
+en = "[[results_f_shear]], axial force, torsion."
+ru = "[[results_f_shear]], сжатие, кручение."
+zh = "[[results_f_shear]]、轴力、扭矩。"
+es = "[[results_f_shear]], fuerza axial, torsión."
+
+[[page.picture.step]]
+en = "One storey is easier to read."
+ru = "Один этаж читать легче."
+zh = "只看一层更清楚。"
+es = "Un solo nivel se lee mejor."
+
+[[page.picture]]
+name = "results4"
+marks = []
+
+[[page.picture.step]]
+en = "[[results_m_slabs]]: the darker the spot, the more the slab bends there."
+ru = "[[results_m_slabs]]: чем темнее пятно, тем сильнее гнётся плита в этом месте."
+zh = "[[results_m_slabs]]：颜色越深，该处的弯矩越大。"
+es = "[[results_m_slabs]]: entre más oscura la mancha, más se flexiona ahí la losa."
+
+
+# -------------------- Good to know
+
+[[page]]
+id = "settings"
+chapter = "more"
+title.en = "Inbox, helpers, contact"
+title.ru = "Входящие, помощники, связь"
+title.zh = "收件箱、助手与联系"
+title.es = "Bandeja, asistentes, contacto"
+tip.en = "Something is missing that a paid program has? Write to us: we will build it, open and free."
+tip.ru = "Чего-то не хватает, а в платной программе есть? Напишите: сделаем открытым и бесплатным."
+tip.zh = "缺少某个付费软件才有的功能？告诉我们，我们会做成开源免费的。"
+tip.es = "¿Falta algo que tiene un programa de pago? Escríbenos: lo haremos abierto y gratis."
+
+[[page.picture]]
+name = "settings"
+marks = [0, 1, 2]
+
+[[page.picture.step]]
+en = "[[inbox_title]]: files that other programs left, SIKKATU for example."
+ru = "[[inbox_title]]: файлы, которые оставили другие программы, например SIKKATU."
+zh = "[[inbox_title]]：其他程序留下的文件，例如 SIKKATU。"
+es = "[[inbox_title]]: archivos que dejaron otros programas, por ejemplo SIKKATU."
+
+[[page.picture.step]]
+en = "[[api_menu_row]]: an AI helper on the same device can read and edit the open file. It is off until you switch it on."
+ru = "[[api_menu_row]]: ИИ-помощник на том же устройстве может читать и править открытый файл. Выключено, пока вы не включите."
+zh = "[[api_menu_row]]：同一设备上的人工智能助手可以读取和编辑打开的文件。默认关闭，由您开启。"
+es = "[[api_menu_row]]: un asistente de IA en el mismo dispositivo puede leer y editar el archivo abierto. Está apagado hasta que tú lo enciendas."
+
+[[page.picture.step]]
+en = "[[ui_link_tg_chat]]: ask, tell about a fault, suggest something new."
+ru = "[[ui_link_tg_chat]]: спросить, рассказать об ошибке, предложить новое."
+zh = "[[ui_link_tg_chat]]：提问、反馈问题、提出建议。"
+es = "[[ui_link_tg_chat]]: preguntar, contar una falla, proponer algo nuevo."
+
+[[page]]
+id = "trouble"
+chapter = "more"
+kind = "faq"
+title.en = "If something goes wrong"
+title.ru = "Если что-то не так"
+title.zh = "遇到问题怎么办"
+title.es = "Si algo sale mal"
+
+[[page.step]]
+en = "**A file does not open.** The app says why. Most often it was not downloaded to the end: download it again."
+ru = "**Файл не открывается.** Приложение пишет причину. Чаще всего файл скачался не до конца: скачайте ещё раз."
+zh = "**文件打不开。** 应用会说明原因。多数情况是没有下载完整，请重新下载。"
+es = "**Un archivo no abre.** La app dice por qué. Casi siempre no se descargó completo: descárgalo otra vez."
+
+[[page.step]]
+en = "**The screen is empty.** Press [[viewer_fit]] or tap twice. In a drawing look at the layers: [[action_layers]] → [[s0172]]."
+ru = "**На экране пусто.** Нажмите [[viewer_fit]] или коснитесь экрана дважды. На чертеже проверьте слои: [[action_layers]] → [[s0172]]."
+zh = "**屏幕上什么都没有。** 点[[viewer_fit]]或快速点两下屏幕。图纸请检查图层：[[action_layers]] → [[s0172]]。"
+es = "**La pantalla está vacía.** Toca [[viewer_fit]] o toca dos veces. En un plano revisa las capas: [[action_layers]] → [[s0172]]."
+
+[[page.step]]
+en = "**Sizes are a thousand times too large or small.** The drawing does not say its unit. When you print, the app asks what one unit is: a millimetre, a centimetre or a metre."
+ru = "**Размеры в тысячу раз больше или меньше.** В чертеже не записаны единицы. При печати приложение спросит, что значит одна единица: миллиметр, сантиметр или метр."
+zh = "**尺寸差了一千倍。** 图纸里没有写单位。打印时应用会询问一个单位是毫米、厘米还是米。"
+es = "**Las medidas salen mil veces más grandes o chicas.** El plano no dice su unidad. Al imprimir, la app pregunta qué es una unidad: milímetro, centímetro o metro."
+
+[[page.step]]
+en = "**There are no buttons Loads and Analysis.** The files model.loads.json and model.results.json of SIKKATU must lie beside model.ifc."
+ru = "**Нет кнопок «Нагрузки» и «Расчёт».** Рядом с model.ifc должны лежать model.loads.json и model.results.json из SIKKATU."
+zh = "**没有“荷载”和“计算结果”按钮。** SIKKATU 的 model.loads.json 和 model.results.json 必须与 model.ifc 放在一起。"
+es = "**No aparecen los botones Cargas y Cálculo.** Junto a model.ifc deben estar model.loads.json y model.results.json de SIKKATU."
+
+[[page.step]]
+en = "**A large model turns slowly.** Hide what you do not need in [[look_open]], or leave one storey."
+ru = "**Большая модель крутится медленно.** Скройте лишнее в [[look_open]] или оставьте один этаж."
+zh = "**大模型旋转很慢。** 在[[look_open]]中隐藏不需要的内容，或只保留一层。"
+es = "**Un modelo grande gira lento.** Oculta lo que no necesitas en [[look_open]], o deja un solo nivel."
+
+[[page.step]]
+en = "**Removing the app?** The drawings made in it go with it. Save them first: [[action_file]] → [[export_mine]]."
+ru = "**Удаляете приложение?** Чертежи, созданные в нём, исчезнут вместе с ним. Сначала сохраните их: [[action_file]] → [[export_mine]]."
+zh = "**要卸载应用？** 在应用中创建的图纸会一起删除。请先保存：[[action_file]] → [[export_mine]]。"
+es = "**¿Vas a desinstalar la app?** Los planos hechos en ella se van también. Guárdalos antes: [[action_file]] → [[export_mine]]."

@@ -4,13 +4,56 @@
 
 ![SikkatuCAD](docs/readme-image.jpg)
 
-Editor CAD y BIM para Android. Abre, dibuja y edita archivos **DXF**, **DWG** e **IFC**: selecciona un objeto con un toque, cámbialo, agrega otros nuevos, deshaz, guarda.
-También tiene una API local, para que un agente de IA en el mismo dispositivo pueda editar el archivo que tienes abierto.
-Interfaz: English / Русский / 中文 / Español (México).
+**La casa en tus manos: sus planos, su modelo 3D y su cálculo, en la tableta o el teléfono.** SikkatuCAD abre, dibuja y edita archivos **DXF**, **DWG** e **IFC**. Es gratis y de código abierto, sin anuncios, sin cuenta y sin internet.
 
-## Funciones
+Interfaz: English / Русский / 中文 / Español (México). Con una API local, un agente de IA en el mismo dispositivo puede editar el archivo que tienes abierto.
+
+**[Descargar la app (APK)](https://github.com/sikkatu/SikkatuCAD/releases/latest)** · **[Guía para principiantes (PDF)](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf)** · [Chat de Telegram](https://t.me/sikkatuCAD) · [Archivos de ejemplo](https://github.com/sikkatu/samples_dxf_dwg_ifc)
+
+<img src="docs/media/es/hero.avif" width="100%" alt="La app en una tableta: una casa se corta con el dedo, y siguen sus cargas, los resultados de su cálculo, dos versiones comparadas, la cuantificación, una interferencia, un plano que se recorta y un ducto que se traza">
+
+## Míralo en acción
+
+Son las pantallas reales de la app, todas filmadas con una misma casa.
+
+<p align="center">
+<img src="docs/media/es/loads.avif" width="410" alt="Cargas de la casa. La casa pesa 511.8 t: quién carga cuánto. Qué hay en cada lugar: pisos, muros, gente. Toca: de qué se compone este número. Adónde va cada tonelada, hasta los pilotes.">
+<img src="docs/media/es/analysis.avif" width="410" alt="Cálculo y diagramas. Cuánto del límite ya se usa. Cómo bajará y se flexionará la casa. Diagramas de fuerzas en vigas y columnas. Mapas de momentos en las losas.">
+<img src="docs/media/es/section.avif" width="410" alt="Cortes y colores. Corte por altura: desliza el dedo. Corte en cualquier dirección. Colores por nivel y por material.">
+<img src="docs/media/es/compare.avif" width="410" alt="Comparación de versiones. Dos versiones del modelo en una imagen. Qué se movió, hacia dónde y cuánto. Igual con planos DWG y DXF.">
+<img src="docs/media/es/takeoff.avif" width="410" alt="Cuantificación. Todo está contado, también el desperdicio. Toca una línea: estos son sus elementos. Como tabla: ODS, XLSX o CSV.">
+<img src="docs/media/es/checks.avif" width="410" alt="Revisión del modelo. ¿Un ducto atraviesa una viga? Lo encuentra. Dice hacia dónde moverlo, y lo mueve. Revisa los requisitos del cliente (IDS).">
+<img src="docs/media/es/edit.avif" width="410" alt="Edición en 3D. Los elementos quedan donde tú indiques. El ducto recibe sus codos solo.">
+<img src="docs/media/es/draw.avif" width="410" alt="Dibujar con el dedo. Un solo trazo recorta todo lo que sobra. La cota se saca con el dedo. El círculo de segmentos vuelve a ser círculo.">
+<img src="docs/media/es/paper.avif" width="410" alt="Notas e impresión. Una nota sobre el plano. Con palabras, foto y voz. Al papel a escala exacta.">
+<img src="docs/media/es/sketch.avif" width="410" alt="Tu casa con SIKKATU. Dibuja la planta con el dedo. SIKKATU envía variantes: elige una. Y regresa la casa terminada en 3D.">
+</p>
+
+## Qué hace SikkatuCAD
+
+- **Las cargas y el cálculo de la casa, sobre su modelo.** Quién carga cuánto, el camino de cada tonelada hasta los pilotes, la deformación, los diagramas de fuerzas y los mapas de momentos en las losas. Un toque dice de qué se compone un número.
+- **Cortes en cualquier dirección:** por altura, o a lo largo de un muro, de un piso o de un techo. Colores por nivel, por material o por cualquier número del archivo.
+- **Dos versiones en una imagen.** Lo verde se agregó, lo rojo se quitó, lo ámbar cambió: en un modelo y en un plano.
+- **Cuantificación con desperdicio.** Se guarda con sus fórmulas en `.ods`, `.xlsx` o `.csv`.
+- **Las interferencias se encuentran y se corrigen.** Un ducto atraviesa una viga: ves dónde y cuánto, y un botón lo aparta. También revisa los requisitos del cliente (IDS).
+- **Edita, no solo muestra.** En DWG y DXF: recortar, acotar, bloques, capas. En IFC: muros, puertas, tuberías y ductos con sus codos.
+- **PDF a escala exacta, notas con fotos y voz.** A 1:50, un metro son 20 mm en la hoja.
+- **Todo se queda en tu dispositivo.** La app no se conecta a internet, no pide cuenta y no muestra anuncios. Todo su código fuente está aquí.
+
+## Guía para principiantes
+
+[42 páginas con imágenes](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf): qué tocar y qué resulta.
+
+<a href="https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf"><img src="docs/media/es/guide.avif" width="100%" alt="Páginas de la guía para principiantes"></a>
+
+[Español](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf) · [English](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf) · [Русский](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-ru.pdf) · [中文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf)
+
+## Todas las funciones
 
 ### Dibujos (DXF / DWG)
+
+<details>
+<summary>La lista completa</summary>
 
 - **Abrir y ver** dibujos de construcción (fachadas, plantas, cortes), en 2D y 3D;
 - **Seleccionar** un objeto con un toque y ver sus propiedades (capa, color, tipo de línea, grosor de línea, geometría y
@@ -69,7 +112,12 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Íconos y sugerencias**: cada botón tiene un ícono (sin puntos suspensivos en las etiquetas) y una sugerencia al mantenerlo presionado;
   el README completo se puede leer en la app (EN / RU / ZH / ES).
 
+</details>
+
 ### Modelos IFC
+
+<details>
+<summary>La lista completa</summary>
 
 - **Abrir y ver en 3D** (OpenGL ES 3.0): orbitar, desplazar y hacer zoom, ajustar la vista ("Todo"), corte por altura (los muros muestran sus capas con los colores de sus materiales), tocar un elemento para ver sus propiedades; "Datos" da sus números (longitud, área, volumen, capas de un muro; área y volumen de un cuarto; la longitud de una ruta);
 - **Ver lo importante**: ocultar un nivel, un tipo de elementos o un solo elemento, o dejar solo ese; colorear el modelo por nivel, material, tipo, una medida tomada por la app o cualquier propiedad del archivo; los números llevan escala con leyenda, un límite propio y el número sobre cada elemento (cuánta de su resistencia usa cada trabe, si un cálculo lo escribió en el archivo), un toque en un escalón deja solo sus elementos y lo coloreado se guarda como tabla; un corte vertical o inclinado paralelo al muro, piso o techo que tocas, junto con el corte por altura;
@@ -96,7 +144,12 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Herramientas a la mano**: las herramientas de Editar pueden quedar como una franja de íconos a la derecha;
 - **Deshacer / rehacer** y **guardar** como IFC.
 
+</details>
+
 ### Intercambio con otros programas
+
+<details>
+<summary>La lista completa</summary>
 
 - **Bandeja de entrada** (Ajustes; mientras hay algo nuevo aparece un botoncito con un número en el encabezado): las carpetas que
   los programas y agentes dejan en la carpeta de intercambio de la app, las más nuevas primero, marcadas *nuevo*, *actualizado* o *piden mostrarlo*;
@@ -111,7 +164,12 @@ Interfaz: English / Русский / 中文 / Español (México).
 - un programa puede pedirle a la app que muestre un elemento: la app abre el archivo y lo selecciona; también puede resaltar o
   aislar elementos por su GlobalId, en un modelo IFC y en una hoja de dibujo ("Mostrar todo" regresa todo).
 
+</details>
+
 ### Para agentes de IA
+
+<details>
+<summary>La lista completa</summary>
 
 - **API opcional para agentes de IA** (apagada por defecto): un agente en Termux o PRoot, un script o `adb` puede leer, buscar, medir, generar imágenes y **editar**
   modelos IFC y dibujos, tanto archivos como el documento que tienes abierto en la app. La API es JSON por la línea de comandos `cadtool`,
@@ -125,6 +183,8 @@ Interfaz: English / Русский / 中文 / Español (México).
 cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
 cadtool call plan.dxf '{"op":"bbox"}'
 ```
+
+</details>
 
 ## Archivos de ejemplo
 

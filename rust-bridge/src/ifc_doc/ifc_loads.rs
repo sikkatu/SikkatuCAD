@@ -79,12 +79,18 @@ fn part_of(house: &House, l: &Load) -> Part {
     house.part_at(l.points.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min))
 }
 
-/// A part of the house in words, with its axes; of a footing what it is: a beam between the caps, a cap on its piles, a
-/// raft under several columns.
+/// A part of the house in words, with its axes; a heavy thing by what the file calls it; of a footing what it is: a beam
+/// between the caps, a cap on its piles, a raft under several columns.
 fn told(house: &House, l: &Loads, guid: &str) -> J {
     let mut out = house.told(guid);
-    if let Some(p) = l.parts.get(guid) {
-        out["axes"] = json!(p.axes);
+    match l.parts.get(guid) {
+        Some(p) => out["axes"] = json!(p.axes),
+        // the model calls a tank or a piano by the number that SIKKATU gave it: the file has the word
+        None => {
+            if let Some(word) = l.thing(guid) {
+                out["says"] = json!(word);
+            }
+        }
     }
     if house.part_is(guid, "IfcFooting") {
         let on_piles = l.passes.iter().any(|p| p.from == guid && house.part_is(&p.to, "IfcPile"));
@@ -568,11 +574,59 @@ pub(crate) fn summary(doc: &IfcDoc, l: &Loads, name: &str, same: &str) -> Result
     }))
 }
 
-/// `of`: what one part of the frame carries, by GlobalId: what lies on it, what comes to it and what it hands on.
+/// `of` a thing that is no part of the frame and lies on it, such as a wall, a stair, a roof or a water tank: how much it is, what
+/// that is made of and which parts take it. None: nothing in the file comes from it.
+fn of_giver(house: &House, l: &Loads, factors: &[f64], guid: &str) -> Option<J> {
+    let mine: Vec<&Load> = l.loads.iter().filter(|x| !x.surface && x.from.as_deref() == Some(guid)).collect();
+    if mine.is_empty() {
+        return None;
+    }
+    let mut by_case = vec![0.0; l.cases.len()];
+    let mut lies: BTreeMap<(u8, &str), f64> = BTreeMap::new();
+    let mut goes: Vec<(&str, f64)> = Vec::new();
+    let mut made: Vec<(usize, usize)> = Vec::new();
+    for x in mine {
+        let kn = x.kn * factors[x.case];
+        if factors[x.case] == 0.0 {
+            continue;
+        }
+        by_case[x.case] += kn;
+        *lies.entry((order(&x.what), &x.what)).or_default() += kn;
+        match goes.iter_mut().find(|g| g.0 == x.on) {
+            Some(g) => g.1 += kn,
+            None => goes.push((&x.on, kn)),
+        }
+        made.extend(x.values.iter().map(|v| (x.case, *v)));
+    }
+    goes.sort_by(|a, b| b.1.total_cmp(&a.1));
+    made.sort_unstable();
+    made.dedup();
+    let mut out = told(house, l, guid);
+    out["gives"] = json!(true);
+    out["kn"] = json!(r2(by_case.iter().sum()));
+    out["by_case"] = json!(by_case.iter().map(|x| r2(*x)).collect::<Vec<_>>());
+    out["values"] = made.iter().filter_map(|(c, v)| l.cases[*c].values.get(*v)).cloned().collect();
+    out["lies"] = lies.into_iter().map(|((_, w), kn)| json!({"what": w, "name": l.name(w), "kn": r2(kn)})).collect();
+    out["goes"] = goes
+        .into_iter()
+        .map(|(g, kn)| {
+            let mut o = told(house, l, g);
+            o["kn"] = json!(r2(kn));
+            o
+        })
+        .collect();
+    Some(out)
+}
+
+/// `of`: what one part of the frame carries, by GlobalId: what lies on it, what comes to it and what it hands on; or what
+/// a wall or a heavy thing puts on the frame ([`of_giver`]).
 pub(crate) fn of_part(doc: &IfcDoc, l: &Loads, ask: &Ask, guid: &str) -> Result<J, ApiErr> {
     let house = House::new(doc)?;
     let factors = ask.factors(l)?;
     let Some(p) = l.parts.get(guid) else {
+        if let Some(out) = of_giver(&house, l, &factors, guid) {
+            return Ok(out);
+        }
         return Err(Refusal::new("not_found", "loads_no_element", format!("the loads say nothing of {guid}")).param("of").into());
     };
     let mut lies: BTreeMap<(u8, &str), f64> = BTreeMap::new();
