@@ -11,12 +11,14 @@ import android.graphics.Bitmap
 import android.media.MediaRecorder
 import android.net.Uri
 import android.provider.MediaStore
+import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import java.io.File
 import java.util.zip.ZipFile
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +29,7 @@ import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
 /** Notes on a drawing as a person makes them on a building site: a finger on the place, words, a photograph, the voice. */
@@ -419,6 +422,114 @@ class NoteScreenTest : ScreenTest() {
         until("it is saved") { again.isFinishing }
         shown.pause().resume()
         until("a note that is done has no pin") { pins().map { it.number } == listOf(2) }
+    }
+
+    private val Viewer3dActivity.selected: Int get() = privately("selectedId")
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun oneNoteOfAModelAfterAnother() {
+        val file = copyOf("sikkatu-house-b.ifc", "House.ifc")
+        val shown = viewerWith(file)
+        val viewer = shown.get()
+        val wall = viewer.model.read("find") { put("selector", "IfcWall").put("limit", 1) }.getOrThrow().getJSONArray("items").getJSONObject(0).getString("guid")
+        val id = viewer.privately<Viewer3dLoader.Loaded>("loaded").mesh.idOf(wall)!!
+        val picture = viewer.findViewById<GlSceneView>(R.id.glView)
+        val banner = viewer.findViewById<TextView>(R.id.bannerText)
+        fun pins() = picture.privately<List<OverlayItem.Pin>>("pins").size
+        fun back(c: NoteActivity) {
+            until("the note is left") { c.isFinishing }
+            shown.pause().resume()
+            worked()
+        }
+
+        // nothing is selected and there is no note yet: the button says what to do, and does it
+        press(viewer, R.id.actionIfcEdit, R.string.ifc_notes)
+        assertTrue("${textsOf(viewer)}", viewer.getString(R.string.ifc_notes_none) in textsOf(viewer))
+        press(viewer, R.string.nt_new)
+        assertEquals(viewer.getString(R.string.nt_touch_element), viewer.banner)
+        assertTrue("a pin in the way is not opened", picture.throughPins)
+        // "Back" and another tool end the question
+        viewer.onBackPressedDispatcher.onBackPressed()
+        assertFalse(viewer.privately("asksForNote"))
+        press(viewer, R.id.actionIfcEdit, R.string.ifc_notes)
+        press(viewer, R.string.nt_new)
+        Viewer3dActivity::class.java.declaredMethods.first { it.name == "startPlacing" }.apply { isAccessible = true }.invoke(viewer, "Door", "add_preset", JSONObject(), 0.0, null)
+        assertFalse(viewer.privately("asksForNote"))
+        viewer.onBackPressedDispatcher.onBackPressed()
+        press(viewer, R.id.actionIfcEdit, R.string.ifc_notes)
+        press(viewer, R.string.nt_new)
+        viewer.onPicked(0) // beside the house
+        assertNull(shadowOf(viewer).nextStartedActivity)
+        viewer.onPicked(id)
+        noteOf(viewer).get().let { it.say(R.string.nt_text, "One"); saved(it); back(it) }
+        until("its pin is there") { pins() == 1 }
+        assertFalse(picture.throughPins)
+
+        // one more on the same wall, which is selected this time
+        viewer.onPicked(id)
+        assertEquals(id, viewer.selected)
+        press(viewer, R.id.actionIfcEdit, R.string.ifc_notes)
+        assertTrue("One" in textsOf(viewer))
+        press(viewer, R.string.nt_new)
+        noteOf(viewer).get().let { it.say(R.string.nt_text, "Two"); saved(it); back(it) }
+        until("both have a pin") { pins() == 2 }
+        assertEquals("the wall is not red any more", 0, viewer.selected)
+        assertTrue("the list has it at once", "Two" in textsOf(viewer))
+
+        // a touch in the list shows the wall; the note is deleted, and nothing stays red
+        views(viewer).first { it.contentDescription == viewer.getString(R.string.nt_row, 1, "One") }.performClick()
+        assertEquals(id, viewer.selected)
+        assertTrue("and nothing else of the model changes", viewer.privately<ViewFilter>("viewFilter").isEmpty)
+        for (left in 1 downTo 0) {
+            picture.privately<(String) -> Unit>("pinTap")(picture.privately<List<OverlayItem.Pin>>("pins").first().guid)
+            noteOf(viewer).get().let {
+                press(it, R.string.nt_delete)
+                answer(AlertDialog.BUTTON_POSITIVE)
+                back(it)
+            }
+            until("its pin is gone") { pins() == left }
+            assertEquals(0, viewer.selected)
+        }
+        press(viewer, R.string.nt_new)
+        viewer.onPicked(id)
+        noteOf(viewer).get().let { it.say(R.string.nt_text, "Three"); saved(it); back(it) }
+        until("a note after all were deleted") { pins() == 1 }
+
+        // what the program says is beside the open panel, not under it
+        press(viewer, R.id.actionIfcEdit, R.string.ifc_notes)
+        Viewer3dActivity::class.java.getDeclaredMethod("showBanner", String::class.java).apply { isAccessible = true }.invoke(viewer, "Said")
+        val panel = viewer.findViewById<View>(R.id.sidePanel)
+        assertEquals(View.VISIBLE, panel.visibility)
+        assertTrue(banner.translationX <= -panel.layoutParams.width / 2f && banner.elevation > panel.elevation)
+        viewer.findViewById<View>(R.id.panelClose).performClick()
+        until("the panel has gone") { panel.visibility == View.GONE }
+        assertEquals("and in the middle again without the panel", 0f, banner.translationX, 0f)
+        banner.performClick()
+        assertEquals("a touch takes it away", View.GONE, banner.visibility)
+    }
+
+    /** Beside the list there is no room for the model on a phone: the list goes away when a note is touched in it. */
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
+    fun onAPhoneTheWallOfANoteIsNotUnderTheList() {
+        val file = copyOf("sikkatu-house-b.ifc", "House.ifc")
+        val shown = viewerWith(file)
+        val viewer = shown.get()
+        val wall = viewer.model.read("find") { put("selector", "IfcWall").put("limit", 1) }.getOrThrow().getJSONArray("items").getJSONObject(0).getString("guid")
+        viewer.onPicked(viewer.privately<Viewer3dLoader.Loaded>("loaded").mesh.idOf(wall)!!)
+        press(viewer, R.id.actionIfcEdit, R.string.ifc_notes)
+        press(viewer, R.string.nt_new)
+        noteOf(viewer).get().let {
+            it.say(R.string.nt_text, "One")
+            saved(it)
+            until("the note is left") { it.isFinishing }
+        }
+        shown.pause().resume()
+        until("it is in the list") { "One" in textsOf(viewer) }
+        views(viewer).first { it.contentDescription == viewer.getString(R.string.nt_row, 1, "One") }.performClick()
+        until("the list has gone") { viewer.findViewById<View>(R.id.sidePanel).visibility == View.GONE }
+        assertTrue(viewer.selected != 0)
     }
 
     @Test

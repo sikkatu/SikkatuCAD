@@ -59,6 +59,7 @@
     <string name="nt_left_text">%1$s, %2$s\n\n%3$s</string>
     <string name="nt_left_go_on">Seguir con ella</string>
     <string name="nt_left_later">Más tarde</string>
+    <string name="nt_touch_element">Toca el elemento al que se refiere la nota</string>
     <string name="nt_say_something">Escribe algo, toma una foto o graba tu voz.</string>
     <string name="nt_gone">Esta nota ya fue borrada.</string>
     <string name="nt_no_camera">No hay aplicación de cámara.</string>

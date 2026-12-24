@@ -50,7 +50,7 @@
     <string name="ifc_duplicate_storey">Copiar el nivel</string>
     <string name="tip_ifc_duplicate_storey">El nivel otra vez arriba (o abajo), con sus elementos, conexiones y cuartos</string>
     <string name="ifc_notes">Notas</string>
-    <string name="tip_ifc_notes">Las notas del modelo (BCF junto al archivo): un toque muestra sus elementos</string>
+    <string name="tip_ifc_notes">Las notas del modelo (BCF junto al archivo): la lista y una nueva</string>
     <string name="ifc_add_note">Nota</string>
     <string name="tip_ifc_add_note">Una nota sobre el elemento seleccionado, guardada junto al modelo en BCF</string>
     <string name="ifc_room_slab">Losa por cuarto</string>
@@ -71,7 +71,7 @@
     <string name="ifc_f_layout">Forma de la escalera</string>
     <string name="ifc_f_turn">Giro</string>
     <string name="ifc_f_max_length">Largo disponible, m (vacío: cualquiera)</string>
-    <string name="ifc_notes_none">Todavía no hay notas</string>
+    <string name="ifc_notes_none">Todavía no hay notas. Pulsa «Nueva nota» y toca el elemento del que se trata.</string>
     <string name="ifc_stair_not_measured">En el cuerpo de esta escalera no se distinguen los escalones: no hay medidas que revisar</string>
     <string name="ifc_stair_numbers">Peraltes %1$d, huellas %2$d, peralte %3$s m, huella %4$s m, ancho %5$s m</string>
     <string name="ifc_stair_headroom">Altura libre mínima %1$s m</string>

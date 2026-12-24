@@ -51,7 +51,7 @@
     <string name="ifc_duplicate_storey">Copy the storey</string>
     <string name="tip_ifc_duplicate_storey">The storey once more above (or under), with its elements, connections and rooms</string>
     <string name="ifc_notes">Notes</string>
-    <string name="tip_ifc_notes">The notes of the model (BCF beside the file): a tap shows their elements</string>
+    <string name="tip_ifc_notes">The notes of the model (BCF beside the file): the list, and a new one</string>
     <string name="ifc_add_note">Note</string>
     <string name="tip_ifc_add_note">A note on the selected element, kept beside the model in BCF</string>
     <string name="ifc_room_slab">Slab by room</string>
@@ -72,7 +72,7 @@
     <string name="ifc_f_layout">Shape of the stair</string>
     <string name="ifc_f_turn">Turn</string>
     <string name="ifc_f_max_length">Room for it, length in m (empty: any)</string>
-    <string name="ifc_notes_none">No notes yet</string>
+    <string name="ifc_notes_none">No notes yet. Press \"New note\" and touch the element it is about.</string>
     <string name="ifc_stair_not_measured">The steps of this stair cannot be made out in its body: it has no sizes to check</string>
     <string name="ifc_stair_numbers">Risers %1$d, treads %2$d, riser %3$s m, going %4$s m, width %5$s m</string>
     <string name="ifc_stair_headroom">Least headroom %1$s m</string>

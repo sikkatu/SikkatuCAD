@@ -95,6 +95,7 @@
         android:layout_marginTop="64dp"
         android:layout_marginEnd="16dp"
         android:background="@drawable/bg_warning"
+        android:elevation="13dp"
         android:paddingStart="14dp"
         android:paddingTop="8dp"
         android:paddingEnd="14dp"
