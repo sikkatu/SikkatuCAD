@@ -1,12 +1,12 @@
-# Build APK on main: success
+# Build APK on main: failure
 
-- commit: `ffdb990417b4ae7b3e66cc1ad41aac7cbfb4d06a` Merge pull request #73 from sikkatu/notes-in-3d
-- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/51593158628 (attempt 1, event push)
-- written: 2026-12-24T13:35:54Z
+- commit: `9bd5b9a954d5b922cbc4e1af1aa1737a76c4a637` Merge pull request #74 from sikkatu/release-1.5.0
+- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/51641636876 (attempt 1, event push)
+- written: 2026-12-24T18:21:07Z
 
 | Job | Result | Minutes | Failed steps |
 | --- | --- | --- | --- |
-| build | success | 17 |  |
-| sign | success | 0.2 |  |
+| build | failure | 6.7 | 17. JVM unit tests and tests of the screens |
+| sign | skipped | -0 |  |
 
 Logs: `logs/<job>.log`, the last 3000 lines of each finished job.
