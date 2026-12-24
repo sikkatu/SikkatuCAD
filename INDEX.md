@@ -94,6 +94,7 @@
 | [f-droid-build-check/v1.3.5](f-droid-build-check/v1.3.5/SUMMARY.md) | F-Droid build check | success | `99ed40f` | 2026-12-16T13:45:42Z |
 | [f-droid-build-check/v1.4.0](f-droid-build-check/v1.4.0/SUMMARY.md) | F-Droid build check | success | `6e1aa77` | 2026-12-23T10:58:23Z |
 | [f-droid-build-check/v1.4.1](f-droid-build-check/v1.4.1/SUMMARY.md) | F-Droid build check | success | `ef89fd5` | 2026-12-23T22:40:27Z |
+| [f-droid-build-check/v1.5.0](f-droid-build-check/v1.5.0/SUMMARY.md) | F-Droid build check | success | `9bd5b9a` | 2026-12-24T18:50:31Z |
 | [guide/main](guide/main/SUMMARY.md) | Guide | success | `9bd5b9a` | 2026-12-24T18:14:54Z |
 | [guide/release-1.5.0](guide/release-1.5.0/SUMMARY.md) | Guide | success | `06bb456` | 2026-12-24T17:50:35Z |
 | [guide/v1.5.0](guide/v1.5.0/SUMMARY.md) | Guide | success | `9bd5b9a` | 2026-12-24T18:40:05Z |
