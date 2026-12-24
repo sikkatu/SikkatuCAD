@@ -15,6 +15,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Spoken notes on a drawing: asked for when the person records the first one. Photographs are made by the camera app. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -95,6 +101,34 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
             android:exported="false"
             android:label="@string/ids_title"
+            android:theme="@style/Theme.SikkatuCAD" />
+
+        <activity
+            android:name="com.sikkatu.sikkatucad.PdfActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
+            android:exported="false"
+            android:label="@string/pl_open"
+            android:theme="@style/Theme.SikkatuCAD" />
+
+        <activity
+            android:name="com.sikkatu.sikkatucad.PrintActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
+            android:name="com.sikkatu.sikkatucad.NoteActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
+            android:exported="false"
+            android:label="@string/nt_title"
+            android:theme="@style/Theme.SikkatuCAD"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name="com.sikkatu.sikkatucad.PhotoActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
+            android:exported="false"
+            android:label="@string/nt_photo"
             android:theme="@style/Theme.SikkatuCAD" />
 
         <service

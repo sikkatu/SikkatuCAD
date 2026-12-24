@@ -52,6 +52,11 @@ pub(crate) fn looks(v: &Viewport) -> bool {
     v.id != 1 && v.status.is_on && v.width > 0.0 && v.height > 0.0 && v.view_height > 0.0
 }
 
+/// The layouts and the blocks that hold their objects, in the order of the tabs.
+pub(crate) fn of_paper(doc: &CadDocument) -> Vec<(&acadrust::objects::Layout, String)> {
+    layouts(doc).into_iter().filter_map(|l| Some((l, block_name_of(doc, l)?))).collect()
+}
+
 /// The names of the layouts and the blocks that hold their objects, in the order of the tabs.
 pub(crate) fn sheets(doc: &CadDocument) -> Vec<(String, String)> {
     layouts(doc).into_iter().filter_map(|l| Some((l.name.clone(), block_name_of(doc, l)?))).collect()
@@ -62,7 +67,7 @@ pub(crate) fn scale_of(v: &Viewport) -> f64 {
     v.view_height / v.height
 }
 
-fn frozen_names(doc: &CadDocument, v: &Viewport) -> Vec<String> {
+pub(crate) fn frozen_names(doc: &CadDocument, v: &Viewport) -> Vec<String> {
     v.frozen_layers.iter().filter_map(|h| doc.layers.iter().find(|l| l.handle == *h).map(|l| l.name.clone())).collect()
 }
 

@@ -15,7 +15,7 @@ Everything it needs is in this repository; the build recipe for the F-Droid data
 | cargo-ndk | 4.1.2, installed from source with `--locked` |
 | NDK | r28c (`28.2.13676358`) |
 | Native ABI | `arm64-v8a` only (the only ABI that is tested) |
-| Permissions | `INTERNET` (the optional local API listens on `127.0.0.1`), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS`, `WAKE_LOCK`; no outgoing connections |
+| Permissions | `INTERNET` (the optional local API listens on `127.0.0.1`), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS`, `WAKE_LOCK`, `RECORD_AUDIO` (spoken notes on a drawing, asked for when the person records the first one; photographs are taken by the camera app); no outgoing connections |
 | Network libraries, trackers, ads | none |
 
 The recipe installs Rust with `rustup toolchain install`, which reads `rust-toolchain.toml`.

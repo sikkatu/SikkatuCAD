@@ -24,7 +24,7 @@
     <string name="scale_unit_km">km</string>
     <string name="scale_unit_units">unidades</string>
     <string name="ui_scale_corner">Escala</string>
-    <string name="tip_scale_corner">Mostrar u ocultar la esquina de escala: cuánto son una y dos celdas de la cuadrícula en mm, cm o m</string>
+    <string name="tip_scale_corner">Mostrar u ocultar la esquina de escala: cuánto mide una celda de la cuadrícula en mm, cm o m</string>
     <string name="ifc_open_file">Abrir archivo</string>
     <string name="tip_ifc_open_file">Elegir un archivo IFC, DXF o DWG del dispositivo y abrirlo</string>
     <string name="tip_bar_files">Abrir un archivo o uno reciente</string>

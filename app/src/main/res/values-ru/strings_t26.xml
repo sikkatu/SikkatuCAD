@@ -24,7 +24,7 @@
     <string name="scale_unit_km">км</string>
     <string name="scale_unit_units">ед.</string>
     <string name="ui_scale_corner">Масштаб</string>
-    <string name="tip_scale_corner">Показать или скрыть масштабный уголок: сколько в мм, см или м одна и две клетки сетки</string>
+    <string name="tip_scale_corner">Показать или скрыть масштабный уголок: сколько в мм, см или м одна клетка сетки</string>
     <string name="ifc_open_file">Открыть файл</string>
     <string name="tip_ifc_open_file">Выбрать на устройстве файл IFC, DXF или DWG и открыть его</string>
     <string name="tip_bar_files">Открыть файл или один из недавних</string>

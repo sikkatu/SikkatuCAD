@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The drawing on paper: PDF, printer. -->
+<resources>
+    <string name="pl_title">纸张</string>
+    <string name="pl_open">PDF 与打印</string>
+    <string name="pl_hint">用一根手指移动图框，用两根手指移动图纸。</string>
+    <string name="pl_scale">比例 1:</string>
+    <string name="pl_make">生成 PDF</string>
+    <string name="pl_busy">正在生成 PDF…</string>
+    <string name="pl_paper">纸张大小</string>
+    <string name="pl_paper_own">原始大小</string>
+    <string name="pl_turn">旋转纸张</string>
+    <string name="pl_wide">横向</string>
+    <string name="pl_upright">纵向</string>
+    <string name="pl_all">全部显示</string>
+    <string name="pl_tiles">多页</string>
+    <string name="pl_pages_n">页数：%1$d</string>
+    <string name="pl_tiles_own">按原始大小分页</string>
+    <string name="pl_colors">颜色</string>
+    <string name="pl_colors_own">彩色</string>
+    <string name="pl_colors_black">黑色</string>
+    <string name="pl_colors_grey">灰色</string>
+    <string name="pl_notes">纸上的备注</string>
+    <string name="pl_notes_none">不含备注</string>
+    <string name="pl_notes_open">含未完成的备注</string>
+    <string name="pl_notes_all">含全部备注</string>
+    <string name="pl_unit">图纸单位</string>
+    <string name="pl_unit_is">单位：%1$s</string>
+    <string name="pl_what">打印内容</string>
+    <string name="pl_model">按比例打印图纸</string>
+    <string name="pl_all_sheets">全部图纸：%1$d</string>
+    <string name="pl_save">保存 PDF</string>
+    <string name="pl_print">打印</string>
+    <string name="pl_share">分享 PDF</string>
+    <string name="pl_before">上一页</string>
+    <string name="pl_after">下一页</string>
+    <string name="pl_no_file">无法显示此 PDF。</string>
+    <string name="pl_no_printer">此设备无法打印。</string>
+    <string name="tip_pl_open">按精确比例输出图纸：PDF、打印、分享</string>
+    <string name="tip_pl_paper">选择纸张大小</string>
+    <string name="tip_pl_turn">纵向或横向</string>
+    <string name="tip_pl_all">能在一页显示整张图纸的最大比例</string>
+    <string name="tip_pl_tiles">分布到可拼接的多页上</string>
+    <string name="tip_pl_colors">纸上线条的颜色</string>
+    <string name="tip_pl_notes">图纸上的备注编号，以及含文字和照片的页面</string>
+    <string name="tip_pl_unit">此图纸的一个单位有多长</string>
+    <string name="tip_pl_save">将 PDF 保存到文件夹</string>
+    <string name="tip_pl_print">发送到打印机。页面上的标尺应为 100 毫米</string>
+    <string name="tip_pl_share">将 PDF 发送到其他应用</string>
+</resources>

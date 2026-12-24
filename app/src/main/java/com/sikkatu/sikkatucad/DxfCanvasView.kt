@@ -429,6 +429,7 @@ class DxfCanvasView @JvmOverloads constructor(
         drawMeasureOverlay(canvas, viewBounds, baseScale)
         drawToolOverlay(canvas, viewBounds, baseScale)
         drawMoveGhost(canvas, viewBounds, baseScale)
+        over?.draw(canvas, place)
         hand?.draw(pen.on(canvas, place))
         loupe.at?.let { drawLoupe(canvas, doc, viewBounds, baseScale, look, it) }
     }
@@ -605,7 +606,7 @@ class DxfCanvasView @JvmOverloads constructor(
 
     /** A finger looks for a place on the sheet: after a moment the magnifier shows what it covers. A pen and a mouse cover nothing. */
     private fun followLoupe(event: MotionEvent) {
-        val looks = hand != null || (drawTool != null && drawTool?.freehand != true) || measureMode != MeasureMode.NONE || moveListener != null
+        val looks = hand?.seeks == true || (drawTool != null && drawTool?.freehand != true) || measureMode != MeasureMode.NONE || moveListener != null
         val covers = event.getToolType(0).let { it != MotionEvent.TOOL_TYPE_STYLUS && it != MotionEvent.TOOL_TYPE_MOUSE }
         val down = event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE
         if (!looks || !covers || !down || event.pointerCount > 1 || drawMultiTouch || measureMulti || moveMulti || handMulti || !Loupe.isOn(context)) {
@@ -692,6 +693,13 @@ class DxfCanvasView @JvmOverloads constructor(
             invalidate()
         }
 
+    /** What its owner draws over the sheet: the pins of the notes. */
+    var over: SheetOver? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     /** The picture to draw over, or none. */
     val backdrop = Backdrop { invalidate() }
 
@@ -721,6 +729,9 @@ class DxfCanvasView @JvmOverloads constructor(
 
     /** What the objects of the drawing take; null for an empty one. */
     fun drawnArea(): RectBounds? = document?.takeIf { it.entities.isNotEmpty() }?.entityBounds
+
+    /** Where the sheet is on the screen now; null: there is none. */
+    val place: SheetPlace? get() = document?.let { doc -> activeBounds(doc).let { placeOf(it, baseScale(it)) } }
 
     /** What the screen shows of the drawing now, in its units. */
     fun visibleArea(): RectBounds {

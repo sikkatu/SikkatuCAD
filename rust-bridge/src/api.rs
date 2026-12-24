@@ -120,6 +120,7 @@ pub fn dispatch(
         "select" => crate::group::select(doc, &index(doc), &v),
         "find_text" => crate::words::find(doc, &index(doc), &v),
         "preview" => crate::modify::preview(doc, &index(doc), &v),
+        "plot" => crate::plot::plot(doc, &index(doc), &v),
         "line_circles" => crate::line_circles::list(doc, &crate::line_circles::Rings::find(doc), &v),
         // Phase 3 operations that exist for IFC models only (spec 8.4: the
         // fixed code for "this op does not apply to this file kind").
@@ -130,6 +131,11 @@ pub fn dispatch(
         )),
         _ => Err(("bad_args".to_string(), format!("unknown op: {op}"))),
     }
+}
+
+/// The picture alone of a `view`: of the place of a note.
+pub(crate) fn shot(doc: &acadrust::CadDocument, v: &Value) -> Option<Vec<u8>> {
+    view::view(&CadView::of(doc), v).ok().map(|o| o.png)
 }
 
 /// Binary operations on a drawing (`cb_call_bytes`): `view`, `view_set`,

@@ -24,7 +24,7 @@
     <string name="scale_unit_km">千米</string>
     <string name="scale_unit_units">单位</string>
     <string name="ui_scale_corner">比例</string>
-    <string name="tip_scale_corner">显示或隐藏比例角标：一格和两格网格相当于多少毫米、厘米或米</string>
+    <string name="tip_scale_corner">显示或隐藏比例角标：一格网格相当于多少毫米、厘米或米</string>
     <string name="ifc_open_file">打开文件</string>
     <string name="tip_ifc_open_file">在设备上选择 IFC、DXF 或 DWG 文件并打开</string>
     <string name="tip_bar_files">打开文件或最近的文件</string>

@@ -302,6 +302,29 @@ fn shape_line(s: &str) -> Arc<Line> {
     if let Some(l) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(s) {
         return l.clone();
     }
+    let (row, width) = row(s);
+    let line = Arc::new(Line { glyphs: row.into_iter().map(|g| (g.font, g.id, g.at, g.k)).collect(), width });
+    let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if c.len() > 8192 {
+        c.clear();
+    }
+    c.insert(s.to_string(), line.clone());
+    line
+}
+
+/// One glyph of a shaped line, at the size where a capital is one unit high.
+pub(crate) struct Placed {
+    pub font: usize,
+    pub id: u16,
+    pub at: [f64; 2],
+    /// The scale of the units of the font.
+    pub k: f64,
+    /// The letters that it stands for; empty for a glyph that belongs to the one before it.
+    pub text: String,
+}
+
+/// A line of text as glyphs from left to right, and its width.
+pub(crate) fn row(s: &str) -> (Vec<Placed>, f64) {
     let mut runs: Vec<(usize, String)> = Vec::new();
     for ch in s.chars().filter(|c| !c.is_control()) {
         let stay = runs.last().filter(|(f, _)| font(*f).face.glyph_index(ch).is_some()).map(|(f, _)| *f);
@@ -330,19 +353,26 @@ fn shape_line(s: &str) -> Arc<Line> {
         buf.push_str(&text);
         buf.guess_segment_properties();
         let out = rustybuzz::shape(&fo.face, &[], buf);
+        let mut clusters: Vec<usize> = out.glyph_infos().iter().map(|i| i.cluster as usize).collect();
+        clusters.sort_unstable();
+        clusters.dedup();
+        let mut said = None;
         for (info, pos) in out.glyph_infos().iter().zip(out.glyph_positions()) {
             let at = [x + pos.x_offset as f64 * k, pos.y_offset as f64 * k];
-            glyphs.push((f, info.glyph_id as u16, at, k));
+            let from = info.cluster as usize;
+            let to = clusters.iter().find(|c| **c > from).copied().unwrap_or(text.len());
+            let stands = if said == Some(from) { String::new() } else { text.get(from..to).unwrap_or("").to_string() };
+            said = Some(from);
+            glyphs.push(Placed { font: f, id: info.glyph_id as u16, at, k, text: stands });
             x += pos.x_advance as f64 * k;
         }
     }
-    let line = Arc::new(Line { glyphs, width: x });
-    let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
-    if c.len() > 8192 {
-        c.clear();
-    }
-    c.insert(s.to_string(), line.clone());
-    line
+    (glyphs, x)
+}
+
+/// The face of a font of [`Placed`].
+pub(crate) fn face(i: usize) -> &'static rustybuzz::Face<'static> {
+    &font(i).face
 }
 
 /// The distance between the baselines of two lines of a text, in capital heights (an MTEXT of spacing factor 1).

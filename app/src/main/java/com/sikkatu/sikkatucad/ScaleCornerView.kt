@@ -12,8 +12,7 @@ import android.util.AttributeSet
 import android.view.View
 
 /**
- * The scale corner: an L whose arms are one and two cells long, with what one and two cells are worth in mm, cm or m
- * (see [ScaleBar]). The cells are those of the grid of the sheet (2D) or the length at the middle of the view (3D).
+ * The scale corner: an L whose arms are one cell long, with what that is in mm, cm or m (see [ScaleBar]). The cells are those of the grid of the sheet (2D) or the length at the middle of the view (3D).
  * It never takes a touch: the view under it gets them.
  */
 class ScaleCornerView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
@@ -55,7 +54,7 @@ class ScaleCornerView @JvmOverloads constructor(context: Context, attrs: Attribu
     fun update(next: ScaleBar.Cell?) {
         val old = cell
         val same = (next == null && old == null) ||
-            (next != null && old != null && next.stepPx == old.stepPx && next.one == old.one && next.two == old.two)
+            (next != null && old != null && next.stepPx == old.stepPx && next.label == old.label)
         if (same) return
         cell = next
         postInvalidate()
@@ -65,7 +64,7 @@ class ScaleCornerView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val maxStep = (ScaleBar.DEFAULT_TARGET_PX * ScaleBar.MAX_RATIO).toFloat()
-        val w = dp(8f) + 2f * maxStep + dp(10f) + dp(22f) + dp(8f) + dp(84f)
+        val w = dp(8f) + maxStep + dp(12f) + dp(92f)
         val h = dp(8f) + maxOf(maxStep, dp(40f)) + dp(10f)
         setMeasuredDimension(resolveSize(w.toInt(), widthMeasureSpec), resolveSize(h.toInt(), heightMeasureSpec))
     }
@@ -79,39 +78,17 @@ class ScaleCornerView @JvmOverloads constructor(context: Context, attrs: Attribu
         val tick = dp(6f)
 
         val path = Path().apply {
-            moveTo(x0, y0 - s)
+            moveTo(x0 + tick, y0 - s)
+            lineTo(x0, y0 - s)
             lineTo(x0, y0)
-            lineTo(x0 + 2f * s, y0)
-            moveTo(x0, y0 - s)
-            lineTo(x0 + tick, y0 - s)
-            moveTo(x0 + s, y0)
+            lineTo(x0 + s, y0)
             lineTo(x0 + s, y0 - tick)
-            moveTo(x0 + 2f * s, y0)
-            lineTo(x0 + 2f * s, y0 - tick)
         }
         canvas.drawPath(path, lineShade)
         canvas.drawPath(path, line)
-
-        // two rows to the right of the L: the cell and two cells, each with a little picture of what it counts
-        val g = dp(7f)
-        val rowGap = dp(18f)
-        val left = x0 + 2f * s + dp(12f)
-        rows(canvas, left, y0 - dp(3f), 2, g, c.two)
-        rows(canvas, left, y0 - dp(3f) - rowGap, 1, g, c.one)
-    }
-
-    private fun rows(canvas: Canvas, left: Float, baseline: Float, cells: Int, g: Float, label: ScaleBar.Label) {
-        val top = baseline - g
-        val glyph = Path()
-        for (i in 0 until cells) {
-            glyph.addRect(left + i * g, top, left + (i + 1) * g, baseline, Path.Direction.CW)
-        }
-        canvas.drawPath(glyph, lineShade)
-        canvas.drawPath(glyph, line)
-        val x = left + dp(22f)
-        val s = describe(label)
-        canvas.drawText(s, x, baseline, textShade)
-        canvas.drawText(s, x, baseline, text)
+        val words = describe(c.label)
+        canvas.drawText(words, x0 + s + dp(10f), y0, textShade)
+        canvas.drawText(words, x0 + s + dp(10f), y0, text)
     }
 
     private fun describe(label: ScaleBar.Label): String {

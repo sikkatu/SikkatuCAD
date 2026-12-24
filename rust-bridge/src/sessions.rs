@@ -90,6 +90,8 @@ pub(crate) struct Facts {
     /// Logical clock of the last use.
     pub used: u64,
     pub path: String,
+    /// The file that its notes are kept beside, when that is not `path`: the app reads a drawing from a copy.
+    pub notes_at: Option<String>,
     pub stamp: (u64, u128),
     pub source_sha256: Option<String>,
     pub rev: u64,
@@ -99,6 +101,11 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
+    /// The file that the notes of this document are kept beside.
+    pub fn beside(&self) -> &str {
+        self.notes_at.as_deref().unwrap_or(&self.path)
+    }
+
     fn read(&mut self, s: &Session) {
         self.path.clone_from(&s.path);
         self.stamp = s.stamp;

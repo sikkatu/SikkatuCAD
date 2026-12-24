@@ -101,6 +101,10 @@ class OverlayTest {
         assertEquals(p[1].toFloat(), t.y, 1e-3f)
         // a window at the finger is no plain label
         assertFalse(OverlayProjector.project(listOf(OverlayItem.Tag("1", 1f, 2f)), cam, 1000, 700).tags[0].plain)
+        // the pin of a note stands with its tip there
+        val pin = OverlayProjector.project(listOf(OverlayItem.Pin(top, 12, "g")), cam, 1000, 700).tags.single()
+        assertEquals("12" to OverlayStyle.PIN, pin.text to pin.style)
+        assertEquals(out.tags[0].x, pin.x, 0f)
         val e = cam.eye()
         val behind = OverlayProjector.project(listOf(OverlayItem.Label(doubleArrayOf(e[0] * 3.0, e[1] * 3.0, e[2] * 3.0), "Z", OverlayStyle.GUIDE)), cam, 1000, 700)
         assertTrue(behind.isEmpty)

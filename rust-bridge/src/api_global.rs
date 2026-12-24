@@ -281,8 +281,26 @@ pub(crate) fn new_for_screen(request: &str) -> Result<Value, ApiErr> {
     match v.get("op").and_then(|x| x.as_str()) {
         Some(op @ ("new_dxf" | "new_ifc")) => new_document(op, &v, true),
         Some("open_backup") => crate::backup::open(&v),
+        Some(op @ ("notes" | "add_note" | "edit_note" | "resolve_note" | "delete_note" | "note_file")) if v.get("beside").is_some() => notes_of_file(op, &v),
         _ => Err(err("no_session", "unknown session 0")),
     }
+}
+
+/// The notes of a file that no session has open. The app of the camera is a large one, and Android may take this app away
+/// while a photograph is made: the screen with the half-written note comes back, the drawing under it has not been read again.
+/// `beside`: the file, `unit`: millimetres to a unit of a drawing.
+fn notes_of_file(op: &str, v: &Value) -> Result<Value, ApiErr> {
+    let beside = v["beside"].as_str().filter(|p| std::path::Path::new(p).is_absolute()).ok_or_else(|| err("bad_args", "\"beside\" must be an absolute path"))?;
+    let _one = lock(&sessions::NOTES);
+    let desk = crate::notes::Desk {
+        path: beside,
+        beside,
+        unit: v.get("unit").and_then(Value::as_f64),
+        shoot: &|_| None,
+        fetch: &|name| std::fs::read(name).map_err(|e| err("io", format!("read: {e}"))),
+        target: &|v| resolve_path(v, true),
+    };
+    crate::notes::op(&desk, op, v)
 }
 
 /// `close` and `close_all`: a request closes what requests opened. What is on the app's screen is closed there, and a
@@ -319,6 +337,9 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
     if matches!(op, "save" | "save_as_dxf" | "save_as_dwg") {
         return crate::edit::save(slot, op, &v, allow_path, v.get("session").is_some());
     }
+    if op == "save_as_pdf" {
+        return save_as_pdf(slot, &v, allow_path);
+    }
     // C18.8: a large build payload comes as a file of the API directory (uploaded like any file)
     if op == "edit" && v.get("action").and_then(|x| x.as_str()) == Some("build") {
         if let Some(f) = v.get("params").and_then(|p| p.get("payload_file")).and_then(|x| x.as_str()).map(str::to_string) {
@@ -347,6 +368,12 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
     }
     match op {
         "backup" if own => return crate::backup::write(slot, &v),
+        // The app reads a drawing or a model from a copy that it throws away: the notes belong beside the file itself.
+        "notes_at" if own => {
+            let path = resolve_path(&v, allow_path)?;
+            slot.note(|f| f.notes_at = Some(path));
+            return Ok(json!({"done": op}));
+        }
         "history" => return Ok(slot.look(crate::edit::history)),
         // Phase 6A. `add` is `edit` with the action `add`: {"op":"add","type":"LINE","layer":"0","params":{geom}}
         "add" => {
@@ -421,7 +448,7 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         };
     }
     // C19: notes beside the model (BCF 2.1)
-    if matches!(op, "notes" | "add_note" | "resolve_note" | "delete_note") {
+    if matches!(op, "notes" | "add_note" | "edit_note" | "resolve_note" | "delete_note" | "note_file") {
         let shoot = |req: &Value| -> Option<Vec<u8>> {
             let mut r = req.clone();
             if r["camera"].is_null() {
@@ -431,11 +458,25 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
             }
             match &doc {
                 Doc::Ifc(doc) => crate::view::view(&**doc, &r).ok().map(|o| o.png),
-                Doc::Cad(_) => None,
+                Doc::Cad(d) => crate::api::shot(d.doc(), &r),
             }
         };
+        let fetch = |name: &str| -> Result<Vec<u8>, ApiErr> {
+            let key = if std::path::Path::new(name).is_absolute() { "path" } else { "file" };
+            let path = resolve_input(&json!({key: name}), allow_path)?;
+            std::fs::read(&path).map_err(|e| err("io", format!("read: {e}")))
+        };
+        // "file" names the drawing itself when nothing else does
+        let target = |v: &Value| match (v.get("path"), v.get("session")) {
+            (None, None) => Err(err("bad_args", "where to: \"path\", or \"file\" together with \"session\"")),
+            _ => resolve_path(v, allow_path),
+        };
+        let unit = match &doc {
+            Doc::Cad(d) => Some(1.0 / crate::linetypes::units_per_mm(d.doc().header.insertion_units)),
+            Doc::Ifc(_) => None,
+        };
         let _one = lock(&sessions::NOTES);
-        return crate::notes::op(&facts.path, op, &v, Some(&shoot));
+        return crate::notes::op(&crate::notes::Desk { path: &facts.path, beside: facts.beside(), unit, shoot: &shoot, fetch: &fetch, target: &target }, op, &v);
     }
     let mut out = match &doc {
         Doc::Cad(drawing) => match op {
@@ -452,6 +493,7 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
             "select" => return crate::group::select(drawing.doc(), &drawing.seen().index, &v),
             "find_text" => return crate::words::find(drawing.doc(), &drawing.seen().index, &v),
             "preview" => return crate::modify::preview(drawing.doc(), &drawing.seen().index, &v),
+            "plot" => return crate::plot::plot(drawing.doc(), &drawing.seen().index, &v),
             // the app's own screen: with `keep` it is given only what has changed since the scene it has
             "scene" if own && v.get("keep").and_then(|x| x.as_bool()) == Some(true) => {
                 return Ok(drawing.scene_since(&slot.shown, v.get("since").and_then(|x| x.as_u64()), rev));
@@ -479,12 +521,12 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         Doc::Ifc(doc) => doc.dispatch(request, slot.id),
     }?;
     if op == "clash" {
-        crate::notes::mark(&facts.path, &mut out);
+        crate::notes::mark(facts.beside(), &mut out);
     }
     // C19: findings as notes
     if matches!(op, "model_check" | "mep_check" | "clash" | "ids_check") && v.get("as_notes").and_then(|x| x.as_bool()) == Some(true) {
         let _one = lock(&sessions::NOTES);
-        out["notes_added"] = json!(crate::notes::from_findings(&facts.path, &out, op)?);
+        out["notes_added"] = json!(crate::notes::from_findings(facts.beside(), &out, op)?);
     }
     if op == "summary" {
         // C18.5: the file under the model, which the document itself does not know
@@ -492,6 +534,35 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         let bytes = std::fs::metadata(&facts.path).ok().map(|m| m.len());
         out["file"] = json!({"name": name, "bytes": bytes, "rev": facts.rev, "unsaved": facts.unsaved});
     }
+    Ok(out)
+}
+
+/// `save_as_pdf`: the drawing on paper, see `plot`. The document and what is unsaved in it stay as they are.
+fn save_as_pdf(slot: &Slot, v: &Value, allow_path: bool) -> Result<Value, ApiErr> {
+    let Doc::Cad(drawing) = slot.doc().0 else {
+        return Err(err("not_supported_for_format", "a PDF is made of a drawing; of a model take its plans and sections (section_bands, wall_sheets)"));
+    };
+    if v.get("path").is_none() && v.get("session").is_none() {
+        return Err(err("bad_args", "where to: \"path\", or \"file\" together with \"session\""));
+    }
+    let target = resolve_path(v, allow_path)?;
+    let facts = slot.facts();
+    if crate::edit::same_file(&target, &facts.path) || crate::edit::same_file(&target, facts.beside()) {
+        return Err(err("bad_args", "that is the drawing itself: name another file"));
+    }
+    if v.get("path").is_none() {
+        if let Some(parent) = std::path::Path::new(&target).parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    let (bytes, mut out) = crate::plot::file(drawing.doc(), &drawing.seen().index, v, facts.beside())?;
+    let tmp = format!("{target}.partial");
+    std::fs::write(&tmp, &bytes).and_then(|()| std::fs::rename(&tmp, &target)).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        err("io", format!("write {target}: {e}"))
+    })?;
+    out["path"] = json!(target);
+    out["bytes"] = json!(bytes.len());
     Ok(out)
 }
 
@@ -644,6 +715,8 @@ pub const API_OPS: &[&str] = &[
     "line_circles",
     // Many objects at once, words in the drawing, and what a tool would do
     "select", "find_text", "preview",
+    // The drawing on paper: what lies on which page, and the pages as a PDF
+    "plot", "save_as_pdf",
     // Stage С25: the house sketch for Sikkatu
     "sketch",
     // Stage С30: the paper layouts of a drawing (and `scene` with `layout`)
@@ -659,7 +732,7 @@ pub const API_OPS: &[&str] = &[
     // Stage C12: the port nearest to a touch
     "port_at",
     // Stage C18.5: the model in short; stage C16: the check of the model; stage C17: where runs pass walls and slabs
-    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "notes", "add_note", "resolve_note", "delete_note", "spaces_detect", "quick_report", "standard_sets",
+    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "notes", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "spaces_detect", "quick_report", "standard_sets",
     // the model against a file of requirements (IDS)
     "ids_check",
     // how much of what a model has
@@ -679,7 +752,7 @@ pub const API_OPS: &[&str] = &[
 /// global ops of `call_inner` (the test `every_op_is_read_or_write` checks it).
 pub const WRITE_OPS: &[&str] = &[
     "edit", "edit_batch", "undo", "redo", "apply_texts", "save", "save_as_dxf", "save_as_dwg", "add", "share",
-    "new_ifc", "new_dxf", "palette_add", "add_note", "resolve_note", "delete_note", "take_over_walls",
+    "new_ifc", "new_dxf", "palette_add", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "save_as_pdf", "take_over_walls",
 ];
 
 /// The ops of the global entry that need no session (besides [`API_OPS`]).

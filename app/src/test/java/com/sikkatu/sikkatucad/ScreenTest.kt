@@ -71,6 +71,12 @@ abstract class ScreenTest {
         if (System.getenv("CI") != null) assertTrue(advice, library.isFile) else assumeTrue(advice, library.isFile)
     }
 
+    /** What gives files to other apps keeps the folders of the app from one test to the next, and every test has folders of its own. */
+    @Before
+    fun theFoldersOfThisTest() {
+        (androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>).clear()
+    }
+
     /** The questions to the core that a screen waited for: on the UI thread, whatever the core has to do before. */
     private val waited = ArrayList<String>()
 
@@ -80,7 +86,7 @@ abstract class ScreenTest {
         CadBridge.listener = { what ->
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 // a test asks the core itself on the same thread: what counts is who stands behind the classes that only pass it on
-                val passOn = setOf("CadBridge", "DrawingEditor", "IfcEditor", "SceneLoader", "Viewer3dLoader", "Backups", "ApiReply")
+                val passOn = setOf("CadBridge", "DrawingEditor", "IfcEditor", "SceneLoader", "Viewer3dLoader", "Backups", "ApiReply", "NoteBook")
                 val asks = Throwable().stackTrace.dropWhile { it.className != CadBridge::class.java.name }
                     .filter { it.className.startsWith("com.sikkatu.sikkatucad.") }
                     .first { it.className.substringAfterLast('.').substringBefore('$') !in passOn }

@@ -43,7 +43,7 @@ pub const STANDARD: &[(&str, &str, &[f64])] = &[
 ];
 
 /// How many drawing units one millimetre is, by the `$INSUNITS` code. A drawing without units counts as millimetres.
-fn units_per_mm(code: i16) -> f64 {
+pub(crate) fn units_per_mm(code: i16) -> f64 {
     match code {
         1 => 1.0 / 25.4,
         2 => 1.0 / 304.8,

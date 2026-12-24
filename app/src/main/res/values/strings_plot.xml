@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The drawing on paper: PDF, printer. -->
+<resources>
+    <string name="pl_title">Paper</string>
+    <string name="pl_open">PDF and print</string>
+    <string name="pl_hint">Move the frame with one finger, the drawing with two.</string>
+    <string name="pl_scale">Scale 1:</string>
+    <string name="pl_make">Make the PDF</string>
+    <string name="pl_busy">Making the PDF…</string>
+    <string name="pl_paper">Paper size</string>
+    <string name="pl_paper_own">Own size</string>
+    <string name="pl_turn">Turn the paper</string>
+    <string name="pl_wide">Landscape</string>
+    <string name="pl_upright">Portrait</string>
+    <string name="pl_all">Show everything</string>
+    <string name="pl_tiles">More pages</string>
+    <string name="pl_pages_n">Pages: %1$d</string>
+    <string name="pl_tiles_own">In parts at its own size</string>
+    <string name="pl_colors">Colors</string>
+    <string name="pl_colors_own">In color</string>
+    <string name="pl_colors_black">Black</string>
+    <string name="pl_colors_grey">Gray</string>
+    <string name="pl_notes">Notes on paper</string>
+    <string name="pl_notes_none">Without notes</string>
+    <string name="pl_notes_open">With open notes</string>
+    <string name="pl_notes_all">With all notes</string>
+    <string name="pl_unit">Unit of the drawing</string>
+    <string name="pl_unit_is">Unit: %1$s</string>
+    <string name="pl_what">What to print</string>
+    <string name="pl_model">The drawing at a scale</string>
+    <string name="pl_all_sheets">All sheets: %1$d</string>
+    <string name="pl_save">Save PDF</string>
+    <string name="pl_print">Print</string>
+    <string name="pl_share">Share PDF</string>
+    <string name="pl_before">Previous page</string>
+    <string name="pl_after">Next page</string>
+    <string name="pl_no_file">This PDF cannot be shown.</string>
+    <string name="pl_no_printer">This device cannot print.</string>
+    <string name="tip_pl_open">The drawing on paper at an exact scale: PDF, printer, share</string>
+    <string name="tip_pl_paper">Choose the size of the paper</string>
+    <string name="tip_pl_turn">Portrait or landscape</string>
+    <string name="tip_pl_all">The largest scale at which all of the drawing is on the page</string>
+    <string name="tip_pl_tiles">Spread over several pages that are put together</string>
+    <string name="tip_pl_colors">Colors of the lines on paper</string>
+    <string name="tip_pl_notes">Numbered notes on the drawing and pages with their text and photos</string>
+    <string name="tip_pl_unit">How long one unit of this drawing is</string>
+    <string name="tip_pl_save">Save the PDF to a folder</string>
+    <string name="tip_pl_print">Send to a printer. The ruler on the page has to measure 100 mm</string>
+    <string name="tip_pl_share">Send the PDF to another app</string>
+</resources>

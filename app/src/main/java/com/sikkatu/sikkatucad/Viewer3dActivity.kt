@@ -189,7 +189,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             ScaleCornerPrefs.set(this, !ScaleCornerPrefs.isOn(this))
             applyScaleCornerState()
         }
-        // the model is in metres: the corner shows what one and two cells of its scale are worth at the orbit target
+        // the model is in metres: the corner shows how long a cell of its scale is at the orbit target
         binding.glView.onScale = { pxPerMetre -> binding.scaleCorner.update(ScaleBar.cell(pxPerMetre, 1000.0)) }
         applyScaleCornerState()
         binding.panelClose.setOnClickListener { hideEditPanel() }
@@ -298,6 +298,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     override fun onResume() {
         super.onResume()
         binding.glView.onResume()
+        readNotes()
     }
 
     override fun onStart() {
@@ -1178,7 +1179,13 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         ifcEditor = ed
         binding.actionIfcEdit.visibility = View.VISIBLE
         binding.btnTexts.visibility = View.VISIBLE
-        worker.execute { ed.share() }
+        val book = noteBook()
+        worker.execute {
+            book?.let { NoteBook.tell(sid, it.file) }
+            ed.share()
+        }
+        notesStamp = null
+        readNotes()
         refreshStoreys(ed)
         if (seen) pollHandler.postDelayed(pollAgent, 1000)
         // the person keeps the tools of "Edit" on the right: they are there as soon as the model is
@@ -1202,6 +1209,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val keep = selectedGuid() // asked of the model on the screen, before it is replaced
         loaded = l
         clearSelection()
+        pinNotes()
         binding.glView.setModel(l.mesh, keepView, viewerLook.tableFor(l))
         loadBands(l)
         sectionLoWorld = l.mesh.centre[2] + l.mesh.lo[2]
@@ -3828,70 +3836,57 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
     }
 
-    /** C19: a note on the selected element, kept beside the model (BCF). */
+    /** The notes of the model lie beside its file, and not beside the copy that this screen has opened. */
+    private fun noteBook(): NoteBook? = intent.data?.let { NoteBook(session, NoteBook.fileOf(this, it, binding.titleText.text.toString()), unit = null) }
+
+    /** C19: a note on the selected element, kept beside the model (BCF), with a picture of the element. */
     private fun askNote(guid: String) {
+        val book = noteBook() ?: return
+        startActivity(NoteActivity.of(this, book, JSONObject().put("guids", JSONArray().put(guid)).put("snapshot", true)))
+    }
+
+    private fun openNote(guid: String) {
+        startActivity(NoteActivity.open(this, noteBook() ?: return, guid))
+    }
+
+    /** The notes of the model as they were last read, and what the core calls that state of their file. */
+    private var notes: List<JSONObject> = emptyList()
+    private var notesStamp: String? = null
+
+    /** Reads the notes if somebody has changed them: the screen of a note, an agent. Somebody who asked for them gets [then], or why not. */
+    private fun readNotes(then: (() -> Unit)? = null) {
         val ed = ifcEditor ?: return
-        askIfc(
-            getString(R.string.ifc_add_note),
-            listOf(
-                txt("text", R.string.ifc_f_note_text, ""),
-                FormField("snapshot", getString(R.string.ifc_f_note_snapshot), FormField.Kind.FLAG, "true"),
-            ),
-            getString(R.string.ed_apply)
-        ) { p ->
-            val text = p.optString("text").trim()
-            if (text.isEmpty()) return@askIfc
-            val shot = p.optBoolean("snapshot", true)
-            worker.execute {
-                val got = ed.read("add_note") {
-                    put("text", text)
-                    put("guids", JSONArray().put(guid))
-                    if (shot) put("snapshot", true)
-                }
-                runOnUiThread {
-                    if (isDestroyed) return@runOnUiThread
-                    got.onSuccess { showBanner(getString(R.string.ifc_note_added)) }.onFailure { showBanner(DrawingEditor.message(it)) }
-                }
+        val had = notesStamp
+        worker.execute {
+            val got = ed.read("notes") { had?.let { put("stamp", it) } }
+            runOnUiThread {
+                if (isDestroyed || ifcEditor !== ed) return@runOnUiThread
+                got.onSuccess { r ->
+                    if (!r.optBoolean("same")) {
+                        notes = r.optJSONArray("notes")?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
+                        notesStamp = r.optString("stamp")
+                        pinNotes()
+                    }
+                    then?.invoke()
+                }.onFailure { if (then != null) showBanner(DrawingEditor.message(it)) }
             }
         }
     }
 
-    /** C19: the notes of the model; a tap lights up its elements, a long list item resolves it. */
-    private fun showNotes() {
-        val ed = ifcEditor ?: return
-        worker.execute {
-            val got = ed.read("notes")
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                got.onSuccess { r ->
-                    val arr = r.optJSONArray("notes") ?: JSONArray()
-                    if (arr.length() == 0) {
-                        showBanner(getString(R.string.ifc_notes_none))
-                        return@onSuccess
-                    }
-                    val notes = List(arr.length()) { arr.getJSONObject(it) }
-                    showNoteMarkers(notes)
-                    val labels = notes.map { n -> (if (n.optString("status") == "resolved") "\u2714 " else "\u25CB ") + n.optString("title") }
-                    AlertDialog.Builder(this).setTitle(R.string.ifc_notes).setAdapter(CadUi.dialogItems(this, labels)) { _, i ->
-                        val n = notes[i]
-                        val guids = guidsOf(n.optJSONArray("guids"))
-                        lightUp(guids, n.optString("text"))
-                        if (n.optString("status") != "resolved") {
-                            AlertDialog.Builder(this)
-                                .setMessage(n.optString("text"))
-                                .setPositiveButton(R.string.ifc_note_resolve) { _, _ ->
-                                    worker.execute {
-                                        val done = ed.read("resolve_note") { put("guid", n.optString("guid")) }
-                                        runOnUiThread { if (!isDestroyed) done.onFailure { showBanner(DrawingEditor.message(it)) } }
-                                    }
-                                }
-                                .setNegativeButton(android.R.string.ok, null)
-                                .show()
-                        }
-                    }.setNegativeButton(R.string.s0134, null).show()
-                }.onFailure { showBanner(DrawingEditor.message(it)) }
-            }
-        }
+    /** C19: the notes of the model; a tap lights up the elements of one and shows its words. */
+    private fun showNotes() = readNotes {
+        if (notes.isEmpty()) return@readNotes showBanner(getString(R.string.ifc_notes_none))
+        val labels = notes.map { n -> (if (n.optString("status") == "resolved") "\u2714 " else "\u25CB ") + n.optString("title") }
+        AlertDialog.Builder(this).setTitle(R.string.ifc_notes).setAdapter(CadUi.dialogItems(this, labels)) { _, i ->
+            val n = notes[i]
+            lightUp(guidsOf(n.optJSONArray("guids")), n.optString("text"))
+            AlertDialog.Builder(this)
+                .setTitle(n.optString("title"))
+                .setMessage(n.optString("text"))
+                .setPositiveButton(R.string.nt_open_it) { _, _ -> openNote(n.optString("guid")) }
+                .setNegativeButton(android.R.string.ok, null)
+                .show()
+        }.setNegativeButton(R.string.s0134, null).show()
     }
 
     /** C14.2: the layers of walls as bands of the cut of the section, from the core. */
@@ -3925,30 +3920,22 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
     }
 
-    /** C19: a marker over the elements of each open note; a tap lights them up with the note's text. */
-    private fun showNoteMarkers(notes: List<JSONObject>) {
+    /** C19: a numbered pin on the elements of each open note, like on a drawing; a tap opens the note. */
+    private fun pinNotes() {
         val l = loaded ?: return
-        // the boxes of the elements are in the frame of the mesh (its centre at 0), as the markers are
-        val shapes = PreviewShapes()
-        val points = ArrayList<DoubleArray>()
-        val shown = ArrayList<JSONObject>()
-        for (n in notes) {
-            if (n.optString("status") == "resolved") continue
-            val ids = guidsOf(n.optJSONArray("guids")).mapNotNull { g -> l.mesh.idOf(g)?.let { l.mesh.element(it) } }
-            if (ids.isEmpty()) continue
-            val lo = DoubleArray(3) { k -> ids.minOf { it.lo[k].toDouble() } }
-            val hi = DoubleArray(3) { k -> ids.maxOf { it.hi[k].toDouble() } }
-            val top = doubleArrayOf(0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]), hi[2] + 0.4)
-            shapes.line(doubleArrayOf(top[0], top[1], hi[2]), top)
-            shapes.mark(top[0], top[1], top[2], 0.12)
-            points.add(top)
-            shown.add(n)
+        val pins = notes.filter { it.optString("status") != "resolved" }.groupBy { guidsOf(it.optJSONArray("guids")).toSet() }.flatMap { (guids, same) ->
+            val on = guids.mapNotNull { g -> l.mesh.idOf(g)?.let { l.mesh.element(it) } }
+            if (on.isEmpty()) return@flatMap emptyList()
+            // the boxes of the elements are in the frame of the mesh (its centre at 0), as the pins are
+            val lo = DoubleArray(3) { k -> on.minOf { it.lo[k].toDouble() } }
+            val hi = DoubleArray(3) { k -> on.maxOf { it.hi[k].toDouble() } }
+            // one stands in the middle, several of one element beside each other along it
+            val along = (0..2).maxBy { hi[it] - lo[it] }
+            same.mapIndexed { i, n ->
+                OverlayItem.Pin(DoubleArray(3) { k -> lo[k] + (hi[k] - lo[k]) * if (k == along) (i + 1.0) / (same.size + 1) else 0.5 }, n.optInt("n"), n.optString("guid"))
+            }
         }
-        if (points.isEmpty()) return
-        binding.glView.setMarkers(points, shapes) { i ->
-            val n = shown[i]
-            lightUp(guidsOf(n.optJSONArray("guids")), n.optString("text"))
-        }
+        binding.glView.setPins(pins, ::openNote)
     }
 
     /** C14.6: the numbers of the selected element in a short list. */

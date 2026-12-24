@@ -77,7 +77,7 @@ jobs:
           # Phase 5: INTERNET is declared for the local API (a listening socket on 127.0.0.1 needs it).
           # Any other permission than these is a surprise.
           unexpected=$(sed -n "s/^uses-permission[^:]*: name='\([^']*\)'.*/\1/p" perms.txt \
-            | grep -Ev '^(android\.permission\.(INTERNET|FOREGROUND_SERVICE|FOREGROUND_SERVICE_DATA_SYNC|POST_NOTIFICATIONS|WAKE_LOCK)|com\.sikkatu\.sikkatucad\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$' || true)
+            | grep -Ev '^(android\.permission\.(INTERNET|FOREGROUND_SERVICE|FOREGROUND_SERVICE_DATA_SYNC|POST_NOTIFICATIONS|WAKE_LOCK|RECORD_AUDIO)|com\.sikkatu\.sikkatucad\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)$' || true)
           if [ -n "$unexpected" ]; then echo "unexpected permissions:"; echo "$unexpected"; exit 1; fi
           grep -q "android.permission.INTERNET" perms.txt
           unzip -Z1 "$apk" | grep '^lib/' | tee libs.txt

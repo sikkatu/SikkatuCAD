@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.CheckBox
 import android.widget.CheckedTextView
 import android.widget.EditText
@@ -165,6 +166,13 @@ object CadUi {
         spinner.adapter = DarkList(c, items, android.R.layout.simple_spinner_item, android.R.layout.simple_spinner_dropdown_item)
         spinner.setPopupBackgroundDrawable(ColorDrawable(ContextCompat.getColor(c, R.color.panelDark)))
         spinner.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(c, R.color.panelTextSecondary))
+    }
+
+    /** The [words] that a text box offers while a person types in it: light on a dark list, like the rows of the other lists. */
+    fun suggestions(box: AutoCompleteTextView, words: List<CharSequence>) {
+        box.threshold = 1
+        box.setDropDownBackgroundDrawable(ColorDrawable(ContextCompat.getColor(box.context, R.color.panelDark)))
+        box.setAdapter(DarkList(box.context, words, android.R.layout.simple_dropdown_item_1line))
     }
 
     /** A check box on a dark window: light text, the box in the accent colour when ticked. */
