@@ -13,6 +13,12 @@
     <string name="results_is_other">这是模型另一个版本的计算结果：数值和位置可能不符</string>
     <string name="results_is_changed">计算之后模型又被修改过：显示的是修改前模型的结果</string>
     <string name="results_notes">这些数值没有说明的内容</string>
+    <string name="results_said">计算表明</string>
+    <string name="results_aside">此处位于支座内部或上方：数值没有意义，钢筋按支座边缘处选配</string>
+    <string name="results_l_inside">支座内部，不计入</string>
+    <string name="results_l_over">支座上方，不计入</string>
+    <string name="results_t_least_by">最小值的组合</string>
+    <string name="results_t_most_by">最大值的组合</string>
     <string name="results_m_used">余量</string>
     <string name="results_m_shape">变形</string>
     <string name="results_m_bars">内力图</string>
@@ -55,7 +61,7 @@
     <string name="results_down">下沉 %1$s</string>
     <string name="results_along">全长：</string>
     <string name="results_over">整块板：</string>
-    <string name="results_ends">范围取自所有强度组合</string>
+    <string name="results_ends">范围取自所有强度组合，在支座边缘之间</string>
     <string name="results_answers">对房屋的支承力 %1$s：</string>
     <string name="results_sinks">沉降 %1$s</string>
     <string name="results_loads_differ">荷载界面上此桩的数值略有不同。两个数值都由 SIKKATU 计算：那里按简单的杠杆法则分配重量，这里对整个框架进行整体计算，更为精确</string>

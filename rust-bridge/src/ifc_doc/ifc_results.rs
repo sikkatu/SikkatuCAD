@@ -14,7 +14,7 @@ use crate::beside::G;
 use crate::layer::{Label, Layer, Rgb};
 use crate::raster::camera::V3;
 use crate::refusal::Refusal;
-use crate::results::{at_place, moved, Ask, Bar, Check, Force, Mode, Results, Slab, FORCES, MOMENTS};
+use crate::results::{at_place, moved, Ask, Bar, Check, Force, Mode, Peak, Results, Slab, FORCES, MOMENTS};
 
 const ORANGE: [Rgb; 5] = [[0xFD, 0xE0, 0xCF], [0xF9, 0xB1, 0x8A], [0xF4, 0x72, 0x30], [0xC9, 0x53, 0x1A], [0x8A, 0x35, 0x10]];
 /// Neither side of a slab is stretched.
@@ -22,6 +22,9 @@ const NONE: Rgb = [0xEF, 0xEF, 0xEF];
 /// Above zero and below it.
 const WARM: Rgb = ORANGE[2];
 const COLD: Rgb = [0x25, 0x7D, 0xE0];
+/// A cell of a slab over its support, and the ground that what is inside a support fades into.
+const HOLD: Rgb = [0xB9, 0xBE, 0xC3];
+const GROUND: Rgb = [0xEE, 0xF1, 0xF5];
 const WHITE: Rgb = [0xFF, 0xFF, 0xFF];
 const DARK: Rgb = [0x14, 0x17, 0x1A];
 /// So far the largest movement of a house is drawn, metres.
@@ -42,6 +45,8 @@ struct Said {
     pull: &'static str,
     aside: &'static str,
     worst: &'static str,
+    inside: &'static str,
+    over: &'static str,
 }
 
 const SAID: [(&str, Said); 5] = [
@@ -59,6 +64,8 @@ const SAID: [(&str, Said); 5] = [
             pull: "tension",
             aside: "Drawn on the side that is stretched",
             worst: "At worst for strength, over all combinations",
+            inside: "Inside the supports: does not count",
+            over: "Over the supports: does not count",
         },
     ),
     (
@@ -75,6 +82,8 @@ const SAID: [(&str, Said); 5] = [
             pull: "растяжение",
             aside: "Отложено в растянутую сторону",
             worst: "Наихудшее для прочности, по всем сочетаниям",
+            inside: "Внутри опор: не считается",
+            over: "Над опорами: не считается",
         },
     ),
     (
@@ -91,6 +100,8 @@ const SAID: [(&str, Said); 5] = [
             pull: "受拉",
             aside: "画在受拉一侧",
             worst: "强度最不利值，所有组合",
+            inside: "支座内部：不计入",
+            over: "支座上方：不计入",
         },
     ),
     (
@@ -107,6 +118,8 @@ const SAID: [(&str, Said); 5] = [
             pull: "tensión",
             aside: "Dibujado en el lado a tensión",
             worst: "Lo más desfavorable para la resistencia, todas las combinaciones",
+            inside: "Dentro de los apoyos: no cuenta",
+            over: "Sobre los apoyos: no cuenta",
         },
     ),
     (
@@ -123,6 +136,8 @@ const SAID: [(&str, Said); 5] = [
             pull: "แรงดึง",
             aside: "วาดไว้ด้านที่รับแรงดึง",
             worst: "ค่าวิกฤตสำหรับกำลัง จากทุกชุดน้ำหนัก",
+            inside: "ภายในจุดรองรับ: ไม่นับ",
+            over: "เหนือจุดรองรับ: ไม่นับ",
         },
     ),
 ];
@@ -339,7 +354,10 @@ impl Maker<'_> {
         let (r, what, kind) = (self.r, self.ask.what, self.ask.kind);
         let list: Vec<&Bar> = r.bars.iter().filter(|b| kind == "all" || self.column(&b.on) == (kind == "column")).collect();
         let lines: Vec<(&Bar, &Force, Vec<Vec<f64>>)> = list.iter().flat_map(|b| b.forces.iter().filter(|f| f.what == what).map(move |f| (*b, f))).map(|(b, f)| (b, f, self.ends(f))).collect();
-        let most = lines.iter().flat_map(|l| l.2.iter().flatten()).map(|x| x.abs()).fold(0.0, f64::max);
+        // what is inside a column is not bent like a beam: it is not in the scale, and pale
+        let at_worst = self.factors.is_none();
+        let peaks = |f: &Force| f.peaks.clone().filter(|_| at_worst).unwrap_or_default();
+        let most = lines.iter().flat_map(|(b, f, ends)| b.counting().into_iter().flat_map(|i| ends.iter().map(move |w| w[i].abs())).chain(peaks(f).into_iter().map(|p| p.value.abs()))).fold(0.0, f64::max);
         if most < 1e-6 {
             return 0.0;
         }
@@ -347,14 +365,19 @@ impl Maker<'_> {
         for (b, f, ends) in lines.into_iter().filter(|l| self.shown(&l.0.on)).collect::<Vec<_>>() {
             let p: Vec<V3> = (0..b.at.len()).map(|i| b.place(i)).collect();
             let ids: Vec<u32> = (0..p.len()).map(|i| if i > 0 { self.item(json!({"guid": b.on, "at": i})) } else { 0 }).collect();
+            let far = |p: V3, x: f64| [0, 1, 2].map(|c| p[c] + f.side[c] * x * k);
+            let (counting, mut said) = (b.counting(), Vec::new());
             for w in ends {
-                let tip = |i: usize| [0, 1, 2].map(|c| p[i][c] + f.side[c] * w[i] * k);
-                let ink = |x: f64| if x > 0.0 { WARM } else { COLD };
+                let tip = |i: usize| far(p[i], w[i]);
+                let own = |x: f64| if x > 0.0 { WARM } else { COLD };
                 for i in 1..p.len() {
                     let (x, y) = (w[i - 1], w[i]);
                     if x == 0.0 && y == 0.0 {
                         continue;
                     }
+                    // a step stands where both of its places count
+                    let clear = if b.at[i] - b.at[i - 1] > 1e-6 { b.is_free(i) } else { b.counts(i - 1) && b.counts(i) };
+                    let ink = |x: f64| if clear { own(x) } else { faded(own(x)) };
                     if x * y < 0.0 {
                         let z = between(p[i - 1], p[i], x / (x - y));
                         self.layer.veil3([p[i - 1], z, tip(i - 1)], ids[i], ink(x), 128);
@@ -366,20 +389,23 @@ impl Maker<'_> {
                 }
                 for i in [0, p.len() - 1] {
                     if w[i] != 0.0 {
-                        self.layer.line(p[i], tip(i), ink(w[i]), 255);
+                        self.layer.line(p[i], tip(i), if b.counts(i) { own(w[i]) } else { faded(own(w[i])) }, 255);
                     }
                 }
-                let hi = (0..w.len()).max_by(|a, b| w[*a].total_cmp(&w[*b])).unwrap_or(0);
-                let lo = (0..w.len()).min_by(|a, b| w[*a].total_cmp(&w[*b])).unwrap_or(0);
-                for i in [Some(hi).filter(|i| w[*i] > 0.0), Some(lo).filter(|i| w[*i] < 0.0)].into_iter().flatten() {
-                    if w[i].abs() > 0.04 * most {
-                        let (text, data) = match what {
-                            "moment" | "twist" => (self.words.bend(w[i].abs()), json!({"moment": r2(w[i])})),
-                            _ => (self.words.mass(w[i].abs()), json!({"force": r2(w[i])})),
-                        };
-                        self.label(tip(i), text, w[i].abs(), &b.on, data);
-                    }
-                }
+                let hi = counting.iter().copied().max_by(|a, b| w[*a].total_cmp(&w[*b])).filter(|i| w[*i] > 0.0);
+                let lo = counting.iter().copied().min_by(|a, b| w[*a].total_cmp(&w[*b])).filter(|i| w[*i] < 0.0);
+                said.extend([hi, lo].into_iter().flatten().map(|i| (tip(i), w[i])));
+            }
+            // the file knows its largest numbers itself
+            if let Some(peaks) = f.peaks.as_ref().filter(|_| at_worst) {
+                said = peaks.iter().map(|x| (far(x.at, x.value), x.value)).collect();
+            }
+            for (at, x) in said.into_iter().filter(|s| s.1.abs() > 0.04 * most) {
+                let (text, data) = match what {
+                    "moment" | "twist" => (self.words.bend(x.abs()), json!({"moment": r2(x)})),
+                    _ => (self.words.mass(x.abs()), json!({"force": r2(x)})),
+                };
+                self.label(at, text, x.abs(), &b.on, data);
             }
         }
         most
@@ -399,12 +425,15 @@ impl Maker<'_> {
 
     fn slabs(&mut self) -> f64 {
         let r = self.r;
-        let rows: Vec<(&Slab, Vec<f64>)> = r.slabs.iter().filter_map(|s| s.moments.iter().find(|m| m.what == self.ask.what).map(|m| (s, self.map(s, m)))).collect();
-        let most = rows.iter().flat_map(|x| &x.1).map(|x| x.abs()).fold(0.0, f64::max);
+        // over a support the numbers say nothing: they are not in the scale. The largest stand at the faces of the supports
+        let of_peaks = |m: &Force| -> Vec<Peak> { m.peaks.iter().flatten().filter(|p| self.factors.is_none() && (p.value < 0.0) == self.ask.top).cloned().collect() };
+        let rows: Vec<(&Slab, Vec<f64>, Option<Vec<Peak>>)> =
+            r.slabs.iter().filter_map(|s| s.moments.iter().find(|m| m.what == self.ask.what).map(|m| (s, self.map(s, m), m.peaks.as_ref().filter(|_| self.factors.is_none()).map(|_| of_peaks(m))))).collect();
+        let most = rows.iter().flat_map(|(s, v, peaks)| s.counting().into_iter().map(|i| v[i].abs()).chain(peaks.iter().flatten().map(|p| p.value.abs()))).fold(0.0, f64::max);
         if most < 1e-6 {
             return 0.0;
         }
-        for (s, v) in rows.into_iter().filter(|x| self.shown(&x.0.on)).collect::<Vec<_>>() {
+        for (s, v, peaks) in rows.into_iter().filter(|x| self.shown(&x.0.on)).collect::<Vec<_>>() {
             let paint = |x: f64| match (&self.factors, x > 0.0) {
                 (None, _) => shade(if self.ask.top { &BLUE } else { &ORANGE }, x / most),
                 (_, above) => shade(&two_sided(above), x.abs() / most),
@@ -417,22 +446,25 @@ impl Maker<'_> {
             let q: Vec<V3> = s.points.iter().map(|p| up(*p, lift)).collect();
             // the colour of a corner is the middle of the cells around it
             let mut around = vec![(0.0, 0.0); q.len()];
-            for (f, x) in s.cells.iter().zip(&v) {
-                for i in f {
+            for (n, (f, x)) in s.cells.iter().zip(&v).enumerate() {
+                for i in f.iter().filter(|_| !s.over[n]) {
                     around[*i].0 += x;
                     around[*i].1 += 1.0;
                 }
             }
-            let c: Vec<Rgb> = around.iter().map(|(x, n)| paint(x / f64::max(*n, 1.0))).collect();
+            let c: Vec<Rgb> = around.iter().map(|(x, n)| if *n > 0.0 { paint(x / n) } else { HOLD }).collect();
             for (n, f) in s.cells.iter().enumerate() {
                 let id = self.item(json!({"guid": s.on, "cell": n}));
-                self.layer.face(&f.iter().map(|i| q[*i]).collect::<Vec<_>>(), &f.iter().map(|i| c[*i]).collect::<Vec<_>>(), id, true);
+                self.layer.face(&f.iter().map(|i| q[*i]).collect::<Vec<_>>(), &f.iter().map(|i| if s.over[n] { HOLD } else { c[*i] }).collect::<Vec<_>>(), id, true);
             }
-            let Some(at) = (0..v.len()).max_by(|a, b| v[*a].abs().total_cmp(&v[*b].abs())).filter(|i| v[*i].abs() > 0.03 * most) else { continue };
-            let p = s.middle(at);
-            let text = self.words.strip(v[at].abs());
-            let z = q[s.cells[at][0]][2];
-            self.label([p[0], p[1], z], text, v[at].abs(), &s.on, json!({"strip": r2(v[at]), "cell": at}));
+            let said: Vec<(V3, f64)> = match peaks {
+                Some(p) => p.into_iter().map(|p| (p.at, p.value)).collect(),
+                None => s.counting().into_iter().max_by(|a, b| v[*a].abs().total_cmp(&v[*b].abs())).map(|i| (s.middle(i), v[i])).into_iter().collect(),
+            };
+            for (at, x) in said.into_iter().filter(|s| s.1.abs() > 0.03 * most) {
+                let text = self.words.strip(x.abs());
+                self.label(up(at, lift), text, x.abs(), &s.on, json!({"strip": r2(x)}));
+            }
         }
         most
     }
@@ -442,6 +474,11 @@ impl Maker<'_> {
 fn two_sided(bottom: bool) -> [Rgb; 5] {
     let c = if bottom { ORANGE } else { BLUE };
     [NONE, c[1], c[2], c[3], c[4]]
+}
+
+/// What is inside a support: not a number of the bar.
+fn faded(c: Rgb) -> Rgb {
+    mix(c, GROUND, 0.72)
 }
 
 fn mix(a: Rgb, b: Rgb, t: f64) -> Rgb {
@@ -496,6 +533,7 @@ pub(crate) fn picture(doc: &IfcDoc, r: &Results, ask: &Ask) -> Result<Picture, A
                 return Err(Refusal::new("not_found", "results_no_checks", "nothing here has been compared with a limit yet").param("results").into());
             }
             let unchecked = r.parts.iter().filter(|(g, p)| m.shown(g) && p.checks.is_empty()).count();
+            out["summary"] = said_json(r);
             out["checked"] = json!(values.len());
             out["unchecked"] = json!(unchecked);
             look = json!({
@@ -542,6 +580,10 @@ pub(crate) fn picture(doc: &IfcDoc, r: &Results, ask: &Ask) -> Result<Picture, A
             if ask.what == "moment" {
                 m.layer.legend.push((None, said.aside.into()));
             }
+            if r.bars.iter().any(|b| b.free.is_some()) {
+                out["aside"] = json!(crate::view::hex(faded(WARM)));
+                m.layer.legend.push((Some(faded(WARM)), said.inside.into()));
+            }
         }
         Mode::Slabs => {
             let most = m.slabs();
@@ -563,6 +605,10 @@ pub(crate) fn picture(doc: &IfcDoc, r: &Results, ask: &Ask) -> Result<Picture, A
                 out["scale"] = json!({"colors": hex(&both), "from": -r2(most), "to": r2(most)});
                 let rows = [(BLUE[4], format!("{}, {}", said.top, m.words.strip(most))), (BLUE[2], m.words.strip(most / 2.0)), (NONE, "0".into()), (ORANGE[2], m.words.strip(most / 2.0)), (ORANGE[4], format!("{}, {}", said.bottom, m.words.strip(most)))];
                 m.layer.legend = rows.into_iter().map(|(c, t)| (Some(c), t)).collect();
+            }
+            if r.slabs.iter().any(|s| s.over.contains(&true)) {
+                out["aside"] = json!(crate::view::hex(HOLD));
+                m.layer.legend.push((Some(HOLD), said.over.into()));
             }
         }
     }
@@ -618,7 +664,7 @@ pub(crate) fn summary(doc: &IfcDoc, r: &Results, name: &str, same: &str, all: bo
     }
     let columns = r.bars.iter().filter(|b| house.part_is(&b.on, "IfcColumn")).count();
     let mut out = json!({
-        "file": name, "model": same, "title": r.title, "language": r.language, "run": r.run, "notes": r.notes, "names": r.names,
+        "file": name, "model": same, "title": r.title, "language": r.language, "run": r.run, "summary": said_json(r), "notes": r.notes, "names": r.names,
         "cases": r.cases.iter().map(|c| json!({"id": c.id, "name": c.name, "permanent": c.permanent, "total_kn": c.total_kn})).collect::<Vec<_>>(),
         "combinations": r.combinations.iter().map(|c| json!({"id": c.id, "name": c.name, "state": c.state, "duration": c.duration, "factors": c.factors, "total_kn": c.total_kn})).collect::<Vec<_>>(),
         "sags_by": r.calm().map(|i| &r.combinations[i].id),
@@ -652,14 +698,34 @@ pub(crate) fn summary(doc: &IfcDoc, r: &Results, name: &str, same: &str, all: bo
             rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| natural(&a.1, &b.1)).then_with(|| natural(&a.2, &b.2)));
             rows.into_iter().map(|x| x.3).collect()
         };
-        let forces = |f: &[Force]| -> J { f.iter().map(|f| ends(r, f, &(0..f.most.len()).collect::<Vec<_>>(), None)).collect() };
+        let forces = |f: &[Force], on: &[usize]| -> J { f.iter().map(|f| whole(r, f, on, None)).collect() };
         out["table"] = json!({
-            "bars": table(r.bars.iter().map(|b| row(&b.on, vec![("forces", forces(&b.forces)), ("length_mm", json!((b.at[b.at.len() - 1] * 1000.0).round()))])).collect()),
-            "slabs": table(r.slabs.iter().map(|s| row(&s.on, vec![("moments", forces(&s.moments))])).collect()),
+            "bars": table(r.bars.iter().map(|b| row(&b.on, vec![("forces", forces(&b.forces, &b.counting())), ("length_mm", json!((b.at[b.at.len() - 1] * 1000.0).round()))])).collect()),
+            "slabs": table(r.slabs.iter().map(|s| row(&s.on, vec![("moments", forces(&s.moments, &s.counting()))])).collect()),
             "piles": table(r.piles.iter().map(|p| row(&p.on, vec![("kn", p.kn.iter().map(|k| k[2]).collect()), ("down_mm", json!(r2(p.down_mm.iter().sum())))])).collect()),
         });
     }
     Ok(out)
+}
+
+/// What the calculation shows, in the sentences of the file.
+fn said_json(r: &Results) -> J {
+    r.summary.iter().map(|s| json!({"text": s.text, "on": s.on, "bad": s.bad})).collect()
+}
+
+/// The ends of a force over the whole of its part, there where they count: the places `on`, and the largest numbers that
+/// the file has, each with the combination that it stands under.
+fn whole(r: &Results, f: &Force, on: &[usize], factors: Option<&[f64]>) -> J {
+    let mut o = ends(r, f, on, factors);
+    if let Some(peaks) = &f.peaks {
+        for p in peaks {
+            let k = if p.value < 0.0 { "least" } else { "most" };
+            let x = o[k].as_f64().unwrap_or(0.0);
+            o[k] = json!(r2(if p.value < 0.0 { x.min(p.value) } else { x.max(p.value) }));
+        }
+        o["peaks"] = peaks.iter().map(|p| json!({"value": r2(p.value), "at": p.at, "combination": r.combinations[p.combination].id})).collect();
+    }
+    o
 }
 
 /// The ends of a force over the places `on`, and what it is there under `factors`.
@@ -696,16 +762,17 @@ pub(crate) fn of_part(doc: &IfcDoc, r: &Results, ask: &Ask, guid: &str, at: Opti
     out["storey"] = json!(p.storey);
     out["checks"] = p.checks.iter().map(|c| check_json(r, c)).collect();
     let ends = |f: &Force, on: &[usize]| ends(r, f, on, factors.as_deref());
+    let whole = |f: &Force, on: &[usize]| whole(r, f, on, factors.as_deref());
     let no_place = |k: &str, n: usize| -> ApiErr { Refusal::bad("param_out_of_range", format!("\"{k}\" is a place from 0 to {}", n.saturating_sub(1))).param(k).into() };
     if let Some(b) = r.bars.iter().find(|b| b.on == guid) {
-        let all: Vec<usize> = (0..b.at.len()).collect();
+        let all = b.counting();
         out["length_mm"] = json!((b.at[b.at.len() - 1] * 1000.0).round());
-        out["forces"] = b.forces.iter().map(|f| ends(f, &all)).collect();
+        out["forces"] = b.forces.iter().map(|f| whole(f, &all)).collect();
         if let Some(i) = at {
             if i >= b.at.len() {
                 return Err(no_place("at", b.at.len()));
             }
-            let mut here = json!({"mm": (b.at[i] * 1000.0).round(), "forces": b.forces.iter().map(|f| ends(f, &[i])).collect::<Vec<_>>()});
+            let mut here = json!({"mm": (b.at[i] * 1000.0).round(), "counts": b.counts(i), "forces": b.forces.iter().map(|f| ends(f, &[i])).collect::<Vec<_>>()});
             if let Some(k) = &factors {
                 here["moved_mm"] = json!(moved(&b.shift, k, i).map(r2));
             }
@@ -713,11 +780,11 @@ pub(crate) fn of_part(doc: &IfcDoc, r: &Results, ask: &Ask, guid: &str, at: Opti
         }
     }
     if let Some(s) = r.slabs.iter().find(|s| s.on == guid) {
-        let all: Vec<usize> = (0..s.cells.len()).collect();
-        out["moments"] = s.moments.iter().map(|f| ends(f, &all)).collect();
+        let all = s.counting();
+        out["moments"] = s.moments.iter().map(|f| whole(f, &all)).collect();
         if let Some(n) = cell {
             let Some(c) = s.cells.get(n) else { return Err(no_place("cell", s.cells.len())) };
-            let mut here = json!({"at": s.middle(n), "moments": s.moments.iter().map(|f| ends(f, &[n])).collect::<Vec<_>>()});
+            let mut here = json!({"at": s.middle(n), "counts": !s.over[n], "moments": s.moments.iter().map(|f| ends(f, &[n])).collect::<Vec<_>>()});
             if let Some(k) = &factors {
                 let all: Vec<V3> = c.iter().map(|i| moved(&s.shift, k, *i)).collect();
                 here["moved_mm"] = json!([0, 1, 2].map(|k| r2(all.iter().map(|m| m[k]).sum::<f64>() / all.len() as f64)));

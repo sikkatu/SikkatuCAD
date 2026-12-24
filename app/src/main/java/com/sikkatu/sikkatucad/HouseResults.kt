@@ -156,11 +156,17 @@ class HouseResults(o: JSONObject) : HouseFile {
         val span: Double? = if (part.isNull("span_mm")) null else part.optDouble("span_mm")
     }
 
+    /** A sentence on what the calculation shows; [on]: the part that it is about, [bad]: something is not right there. */
+    class Said(val text: String, val on: String?, val bad: Boolean)
+
     override val file: String = o.optString("file")
 
     /** `same`: the model is the one that these results are of; `changed`: it was edited since; `other`: it is another. */
     val model: String = o.optString("model")
     val missing: Int = o.optJSONArray("missing")?.length() ?: 0
+
+    /** What the calculation shows, as the file has it: the most important first. */
+    val summary: List<Said> = objects(o.optJSONArray("summary")).map { Said(it.optString("text"), text(it, "on"), it.optBoolean("bad")) }
 
     /** What these numbers do not say, as the file has it. */
     val notes: List<String> = o.optJSONArray("notes").let { a -> (0 until (a?.length() ?: 0)).map { a!!.optString(it) } }
@@ -188,13 +194,16 @@ class HouseResults(o: JSONObject) : HouseFile {
         }
     }
 
-    /** What everybody wants to know first: how much of their limit the piles have used, then the sags, and what else there is. */
-    fun heads(say: Say, words: ResultsWords): List<String> {
+    /**
+     * What everybody wants to know first: how much of their limit the piles have used, then the sags, and what else there is.
+     * [short]: without the sags, where the sentences of the file say them themselves.
+     */
+    fun heads(say: Say, words: ResultsWords, short: Boolean = false): List<String> {
         val most = checks.groupBy { it.what }.mapValues { (_, all) -> all.first() }
         val over = checks.count { it.what == "pile" && it.share > 1.0 }
         val piles = most["pile"]?.let { if (over > 0) say.tell(R.string.loads_piles_over, over, words.share(it.share)) else say.tell(R.string.results_piles, words.share(it.share)) }
         val rest = most.filterKeys { it != "pile" && it != "sag" }.values.map { say.tell(R.string.results_most, it.name, words.share(it.share)) }
-        val sags = most["sag"]?.let { say.tell(R.string.results_sags, words.share(it.share)) }
+        val sags = most["sag"]?.takeIf { !short }?.let { say.tell(R.string.results_sags, words.share(it.share)) }
         val none = if (unchecked > 0) say.tell(R.string.results_unchecked, unchecked, elements) else null
         return listOfNotNull(piles) + rest + listOfNotNull(sags, none)
     }
@@ -237,11 +246,12 @@ class HouseResults(o: JSONObject) : HouseFile {
         val first = top + listOf(head(R.string.results_t_part, R.string.results_t_storey, R.string.results_t_check, R.string.results_t_value, R.string.results_t_limit, R.string.results_t_unit, R.string.loads_t_used, R.string.results_t_span, R.string.ui_guid)) +
             checks.map { c -> named(c.part) + listOf(text(c.name), Table.Number(c.value, 2), Table.Number(c.limit, 1), text(unit(c.unit)), Table.Number(Math.round(c.share * 1000) / 10.0, 0), c.span?.let { Table.Number(it / 1000, 2) }, text(c.guid)) }
         val table = all.optJSONObject("table") ?: JSONObject()
+        fun under(f: JSONObject, end: String) = objects(f.optJSONArray("peaks")).firstOrNull { (it.optDouble("value") < 0) == (end == "least") }?.let { p -> text(combinations.firstOrNull { it.id == p.optString("combination") }?.name) }
         // a force has a row, for one part has many of them
         fun forces(key: String, list: String, of: (String) -> String) = objects(table.optJSONArray(key)).flatMap { p ->
-            objects(p.optJSONArray(list)).map { f -> named(p) + listOf(text(forceName(f, say)), number(f, "least", 2), number(f, "most", 2), text(unit(of(f.optString("what")))), text(p.optString("guid"))) }
+            objects(p.optJSONArray(list)).map { f -> named(p) + listOf(text(forceName(f, say)), number(f, "least", 2), number(f, "most", 2), text(unit(of(f.optString("what")))), under(f, "least"), under(f, "most"), text(p.optString("guid"))) }
         }
-        val names = head(R.string.results_t_part, R.string.results_t_storey, R.string.results_t_force, R.string.results_t_least, R.string.results_t_most, R.string.results_t_unit, R.string.ui_guid)
+        val names = head(R.string.results_t_part, R.string.results_t_storey, R.string.results_t_force, R.string.results_t_least, R.string.results_t_most, R.string.results_t_unit, R.string.results_t_least_by, R.string.results_t_most_by, R.string.ui_guid)
         val second = top + listOf(names) + forces("bars", "forces") { if (it == "moment" || it == "twist") "kN·m" else "kN" }
         val third = top + listOf(names) + forces("slabs", "moments") { "kN·m/m" }
         val piles = objects(table.optJSONArray("piles"))
@@ -253,8 +263,8 @@ class HouseResults(o: JSONObject) : HouseFile {
             }
         return listOfNotNull(
             Table.Sheet(say.word(R.string.results_t_checks), listOf(30, 16, 26, 12, 12, 12, 12, 12, 26), first, 4, filter = true),
-            Table.Sheet(say.word(R.string.results_t_forces), listOf(30, 16, 34, 14, 14, 12, 26), second, 4, filter = true).takeIf { second.size > 4 },
-            Table.Sheet(say.word(R.string.loads_k_slab), listOf(30, 16, 34, 14, 14, 12, 26), third, 4, filter = true).takeIf { third.size > 4 },
+            Table.Sheet(say.word(R.string.results_t_forces), listOf(30, 16, 34, 14, 14, 12, 40, 40, 26), second, 4, filter = true).takeIf { second.size > 4 },
+            Table.Sheet(say.word(R.string.loads_k_slab), listOf(30, 16, 34, 14, 14, 12, 40, 40, 26), third, 4, filter = true).takeIf { third.size > 4 },
             Table.Sheet(say.word(R.string.loads_k_pile), listOf(16, 14) + cases.map { 22 } + listOf(12, 26), fourth, 4, filter = true).takeIf { piles.isNotEmpty() },
         )
     }
@@ -274,10 +284,16 @@ class HouseResults(o: JSONObject) : HouseFile {
 
         /**
          * The card of a part of the frame (`of` of the core): what has been checked, the place that was touched, and the whole
-         * of it. [moves]: the picture is that of the house as it goes down. [withLoads]: the loads lie beside the model too,
-         * and share the weight out in a way of their own.
+         * of it, for the picture of [look]. [withLoads]: the loads lie beside the model too, and share the weight out in a way
+         * of their own.
          */
-        fun partCard(o: JSONObject, cases: List<Case>, moves: Boolean, withLoads: Boolean, words: ResultsWords, say: Say): Pair<String, List<String>> {
+        fun partCard(o: JSONObject, house: HouseResults, look: ResultsLook, withLoads: Boolean, words: ResultsWords, say: Say): Pair<String, List<String>> {
+            val (cases, combinations) = house.cases to house.combinations
+            val shown = when (look.mode) {
+                ResultsLook.Mode.BARS -> look.force.key
+                ResultsLook.Mode.SLABS -> look.moment.key
+                else -> null
+            }
             val checks = objects(o.optJSONArray("checks"))
             val lines = ArrayList<String>()
             if (checks.isEmpty()) lines += say.word(R.string.results_none)
@@ -289,11 +305,15 @@ class HouseResults(o: JSONObject) : HouseFile {
                 // the unit stands once, behind the second number
                 val least = number(f.optDouble("least", 0.0)).removeSuffix(" " + most.substringAfterLast(' '))
                 val now = HouseLoads.numbers(f.optJSONArray("now")).map(number).distinct()
-                "  " + if (now.isEmpty()) say.tell(R.string.results_range, forceName(f, say), least, most) else say.tell(R.string.results_now, forceName(f, say), now.joinToString(" … "), least, most)
+                val line = if (now.isEmpty()) say.tell(R.string.results_range, forceName(f, say), least, most) else say.tell(R.string.results_now, forceName(f, say), now.joinToString(" … "), least, most)
+                // of the force that is on the picture: what its largest numbers stand under
+                val under = objects(f.optJSONArray("peaks")).filter { f.optString("what") == shown }.map { p -> "\n      ${number(p.optDouble("value", 0.0))} — ${combinations.firstOrNull { it.id == p.optString("combination") }?.name ?: p.optString("combination")}" }
+                "  $line${under.joinToString("")}"
             }
             o.optJSONObject("here")?.let { h ->
                 lines += if (h.isNull("mm")) say.word(R.string.results_here) else say.tell(R.string.results_here_at, words.number(h.getDouble("mm") / 1000, 1))
-                if (moves) HouseLoads.numbers(h.optJSONArray("moved_mm")).getOrNull(2)?.let { up -> lines += "  " + say.tell(R.string.results_down, words.mm(-up)) }
+                if (look.mode == ResultsLook.Mode.SHAPE) HouseLoads.numbers(h.optJSONArray("moved_mm")).getOrNull(2)?.let { up -> lines += "  " + say.tell(R.string.results_down, words.mm(-up)) }
+                if (!h.optBoolean("counts", true)) lines += "  " + say.word(R.string.results_aside)
                 lines += rows(h.optJSONArray("forces")) + rows(h.optJSONArray("moments"))
             }
             val bar = rows(o.optJSONArray("forces"))

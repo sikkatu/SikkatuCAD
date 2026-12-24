@@ -4,6 +4,7 @@
 package com.sikkatu.sikkatucad
 
 import android.graphics.Color
+import android.text.SpannableStringBuilder
 import androidx.appcompat.app.AlertDialog
 import org.json.JSONObject
 
@@ -55,7 +56,7 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
 
     override fun fill(house: HouseResults) {
         val words = words()
-        val heads = house.heads(say, words)
+        val heads = house.heads(say, words, short = look.mode == ResultsLook.Mode.USED && house.summary.isNotEmpty())
         heads.firstOrNull()?.let { headline(it) }
         if (heads.size > 1) column.addView(caption(heads.drop(1).joinToString(" ")))
         warnings(house.warnings(say))
@@ -63,7 +64,10 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
         if (house.notes.isNotEmpty()) column.addView(caption("${getString(R.string.results_notes)}\n" + house.notes.joinToString("\n") { "•  $it" }))
         for (m in ResultsLook.Mode.entries) column.addView(choice(getString(m.word), look.mode == m) { change(fitted(look.copy(mode = m), house)) })
         when (look.mode) {
-            ResultsLook.Mode.USED -> column.addView(caption(getString(R.string.results_a_used)))
+            ResultsLook.Mode.USED -> {
+                showSaid(house)
+                column.addView(caption(getString(R.string.results_a_used)))
+            }
             ResultsLook.Mode.SHAPE -> column.addView(caption(getString(if (look.by == null || look.by == house.sagsBy) R.string.results_a_shape else R.string.results_a_shape_by)))
             ResultsLook.Mode.BARS -> {
                 column.addView(caption(getString(R.string.results_a_bars)))
@@ -123,7 +127,7 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
                 ResultsLook.Force.MOMENT -> if (look.kind == ResultsLook.Kind.COLUMN) "+" to "−" else getString(R.string.results_s_bottom) to getString(R.string.results_s_top)
                 else -> "+" to "−"
             }
-            return scale(listOf(colors[1] to above, colors[0] to below))
+            return scale(listOf(colors[1] to above, colors[0] to below) + aside(at.meta, R.string.results_l_inside))
         }
         val (from, to) = said.optDouble("from", 0.0) to said.optDouble("to", 0.0)
         val tell: (Double) -> String = if (look.mode == ResultsLook.Mode.SHAPE) words::mm else words::strip
@@ -137,7 +141,22 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
                 else -> ""
             }
             colors[i] to tell(Math.abs(x)) + end
-        })
+        } + aside(at.meta, R.string.results_l_over))
+    }
+
+    /** The colour of what lies on the supports: its numbers do not count. */
+    private fun aside(meta: JSONObject, word: Int): List<Pair<Int?, String>> = listOfNotNull(meta.optString("aside").takeIf { it.startsWith("#") }?.let { Color.parseColor(it) to getString(word) })
+
+    /** What the calculation shows, in the sentences of the file. One of a part leads to it. */
+    private fun showSaid(house: HouseResults) {
+        if (house.summary.isEmpty()) return
+        column.addView(caption(getString(R.string.results_said)))
+        for (s in house.summary) {
+            val text = SpannableStringBuilder()
+            if (s.bad) colored(text, "⚠ ${s.text}", VersionPicture.CHANGED) else text.append(s.text)
+            val on = s.on?.takeIf { mesh?.idOf(it) != null }
+            column.addView(if (on == null) caption(text) else row(text) { open(on, go = true) })
+        }
     }
 
     /** How much larger the movements are drawn, or how high the diagrams. */
@@ -188,7 +207,7 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
         for (k in listOf("at", "cell")) if (!thing.isNull(k)) put(k, thing.getInt(k))
     }
 
-    override fun partCard(o: JSONObject) = HouseResults.partCard(o, house?.cases.orEmpty(), look.mode == ResultsLook.Mode.SHAPE, neighbour, words(), say)
+    override fun partCard(o: JSONObject) = HouseResults.partCard(o, checkNotNull(house), look, neighbour, words(), say)
 
     private companion object {
         /** So many of each kind of checks are listed until more are asked for. */
