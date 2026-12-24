@@ -1,12 +1,12 @@
 # Build APK on pdf-and-notes: success
 
-- commit: `ad39ad6b904a500b8488cad528d8658a15c6d6ee` The test of Chinese in a PDF brings its own font
-- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/51529665339 (attempt 1, event push)
-- written: 2026-12-24T07:03:27Z
+- commit: `819368dafbd95662c9d0d869da5af45a86bbd64d` Coming back by the icon of the app closes nothing
+- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/51550068215 (attempt 1, event push)
+- written: 2026-12-24T09:10:12Z
 
 | Job | Result | Minutes | Failed steps |
 | --- | --- | --- | --- |
-| build | success | 16.1 |  |
-| sign | success | 0.2 |  |
+| build | success | 14.2 |  |
+| sign | success | 0.3 |  |
 
 Logs: `logs/<job>.log`, the last 3000 lines of each finished job.
