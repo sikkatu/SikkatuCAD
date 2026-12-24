@@ -68,6 +68,9 @@ impl Drop for Files {
 
 impl Files {
     fn new(name: &str) -> Files {
+        // before the first letter: a font with Chinese for the computers that have none
+        static FONTS: std::sync::Once = std::sync::Once::new();
+        FONTS.call_once(|| std::env::set_var("SIKKATU_FONT_DIRS", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fonts")));
         let dir = std::env::temp_dir().join(format!("sikkatu-plot-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         Files(dir)
@@ -535,6 +538,8 @@ fn a_text_can_be_found_in_every_script() {
         assert!(data.len() < 120_000, "{} bytes: {dict}", data.len());
     }
     assert!(pdf.objects.values().any(|o| o.0.contains("/FontFile2")));
+    // a font with outlines of CFF, as the Chinese one of Android, is drawn by the file itself
+    assert!(pdf.objects.values().any(|o| o.0.contains("/Subtype/Type3")));
 }
 
 #[test]
