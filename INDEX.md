@@ -16,7 +16,7 @@
 | [build-apk/main](build-apk/main/SUMMARY.md) | Build APK | success | `9decbcb` | 2026-12-24T00:07:05Z |
 | [build-apk/no-freezes](build-apk/no-freezes/SUMMARY.md) | Build APK | success | `a7c423b` | 2026-12-23T08:22:30Z |
 | [build-apk/no-lost-work](build-apk/no-lost-work/SUMMARY.md) | Build APK | success | `05ed9ea` | 2026-12-22T11:50:53Z |
-| [build-apk/pdf-and-notes](build-apk/pdf-and-notes/SUMMARY.md) | Build APK | failure | `5c73f13` | 2026-12-24T06:10:50Z |
+| [build-apk/pdf-and-notes](build-apk/pdf-and-notes/SUMMARY.md) | Build APK | success | `ad39ad6` | 2026-12-24T07:03:27Z |
 | [build-apk/readme-samples](build-apk/readme-samples/SUMMARY.md) | Build APK | success | `601f299` | 2026-12-12T13:20:34Z |
 | [build-apk/release-1.3.3](build-apk/release-1.3.3/SUMMARY.md) | Build APK | success | `cdb10bc` | 2026-12-14T06:28:57Z |
 | [build-apk/release-1.3.4](build-apk/release-1.3.4/SUMMARY.md) | Build APK | success | `f1db706` | 2026-12-16T06:43:36Z |
