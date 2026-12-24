@@ -121,6 +121,9 @@ Many refusals carry more than `code` and `msg`; the codes and HTTP statuses abov
 | `too_far`, `no_side` | `bad_args` | `offset`: nothing is left of the line at this distance, or the point lies on the line | — | — | — |
 | `ends_apart` | `bad_args` | `join`: no two of the objects have a common end | — | — | — |
 | `one_target` | `bad_args` | `targets` with an action that takes one `target` | `targets` | — | — |
+| `nothing_to_print` | `bad_args` | `plot`, `save_as_pdf`: the drawing, the area or the sheet has nothing that comes out on paper | — | — | — |
+| `no_such_paper`, `no_such_layout`, `too_many_pages` | `bad_args`, `not_found` | `plot`, `save_as_pdf`: a paper that is not known (or a side of it is not 50 to 5000 mm), a layout that the drawing does not have, a scale that takes more than 400 pages | `paper`, `sheets` | — | — |
+| `bad_point`, `bad_date`, `no_such_value`, `not_a_picture`, `not_a_sound`, `too_large`, `too_many` | `bad_args` | `add_note`, `edit_note`: a place or a shape without two numbers for each point, a day that is not written `2026-12-30`, a word that is not one of a list, a photograph that is no JPEG and no PNG, a recording of an unknown kind, a file of more than 60 MB, more than 20 000 pieces drawn at one note | its name | — | — |
 | `param_missing` | `bad_args` | a required parameter is missing | its name | — | — |
 | `param_not_number` | `bad_args` | a parameter that takes a number got something else | its name | — | — |
 | `param_not_positive` | `bad_args` | a size is zero or negative | its name | — | — |
@@ -175,6 +178,8 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `save` | see below | writes the file in its own format | yes | yes (DXF as DXF, DWG as DWG) |
 | `save_as_dxf` | see below | writes a DXF | no | yes |
 | `save_as_dwg` | see below | writes a DWG of the version of the drawing; a drawing of R12 or older becomes a DWG of AutoCAD 2000 (`note` says so) | no | yes |
+| `save_as_pdf` | `path` (or `file` together with `session`) and what `plot` takes, `notes?`, `title?`, `author?`, `date?`, `words?` | the drawing as a PDF, at a scale that a ruler agrees with, see *On paper* | no | yes |
+| `plot` | see *On paper* | which pages `save_as_pdf` would write, without writing anything | no | yes |
 
 **Save rules.**
 
@@ -546,7 +551,9 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 |---|---|---|
 | `edit` | `target`, `action`, `params`, `validate` (default `true`), `dry_run`?, `check`?, `allow_empty`?, `request_id`? | `{applied, changed, created, deleted, rev, unsaved, validate?, warning_level?, checks?}` and what the action reports |
 | `add` | `type`, `layer?`, `params` | a new entity (drawing): `{h, created, layer, type, rev, unsaved}`; see *Drawing actions* below. The same as `edit` with `action: "add"` and `params: {type, layer?, geom}` | no | yes |
-| `add_note` | `text`, `title?`, `author?`, `guids?`, `camera?`, `snapshot?` | C19: a note on elements (BCF 2.1 beside the model): `{note, total, file}` |
+| `add_note` | `text`, `title?`, `author?`, `guids?`, `camera?`, `snapshot?`; on a drawing `at`, `sheet?`, `shapes?`, `handles?`; on either `assigned?`, `due?`, `priority?`, `photos?`, `voice?`, `seconds?` | C19: a note on elements or on a place of a drawing (BCF 2.1 beside the file): `{note, total, file, stamp}`; see *Notes on a drawing* |
+| `edit_note` | `guid`, and what is to change of `title`, `text`, `assigned`, `due`, `priority`, `status` (`open`, `resolved`), `at`, `sheet`, `shapes`; `comment?` adds an answer, `photos?` and `voice?` add files, `remove?` names files to take away; `author?` | `{note, total, file, stamp}` |
+| `note_file` | `guid`, `name`, `path` (or `file` together with `session`) | writes a photograph or a recording of a note to a file: `{name, bytes, path}` |
 | `resolve_note`, `delete_note` | `guid` (of the note), `author?` | C19: closes a note, or takes it away: `{guid, done, total}` |
 | `edit_batch` | `edits: [{target, action, params}, ...]` (at most 1000), `atomic` (default `true`), `validate`, `dry_run`?, `check`?, `allow_empty`?, `request_id`? | the same, plus `results: [{ok, ...}]`, one per edit |
 | `undo` | | `{rev, undone, changed, created, deleted, unsaved, can_undo, can_redo}` |
@@ -715,7 +722,56 @@ viewports that are off draw nothing; the frame of a viewport is a closed polylin
 Widths and dashes are scaled with the viewport, so they look on paper as in the model at that scale. The primitives
 keep the handles of the model, so a pick on the sheet names the entity in the model; `paper_handles` lists the
 entities of the sheet itself. A sheet is only looked at: edits go to the model. Not yet: viewports clipped by a
-polygon (their rectangle is used), `view` and `view_set` of a sheet.
+polygon (their rectangle is used; in a PDF they are cut at it), `view` and `view_set` of a sheet.
+
+### On paper
+
+`save_as_pdf` writes the drawing as a PDF, `plot` with the same parameters only says what would be on which page.
+
+| Parameter | |
+|---|---|
+| `scale` | `50` is 1:50. Without it the first scale of a ruler at which all of it is on the page; with `fit: true` it fills the page, whatever the scale |
+| `paper` | `A4` (the default), `A3` ... `A0`, `A5`, `Letter`, `Legal`, `Tabloid`, `ANSI C` ... `ANSI E`, `ARCH A` ... `ARCH E`, or `[width, height]` in millimetres; `landscape` `true` or `false`, otherwise whichever is better; `margin` in millimetres (7) |
+| `area` | `[x0, y0, x1, y1]`, the part of the model that is wanted; otherwise all of it (without what lies far away from the rest). `center` `[x, y]`: what is in the middle of the paper |
+| `tiles` | `true`: what does not fit goes over several pages, named `A1`, `A2` ... `B1`. Neighbours show 10 mm of the same, a dashed line marks where to cut, a small plan shows where the page belongs. Pages with nothing on them are left out |
+| `sheets` | `"all"`, or names of layouts: the paper sheets of the drawing, one page each at their own size, as their plot settings say (paper, turn, window or extents, offset, scale, `monochrome.ctb` and `grayscale.ctb`). With `paper` they are printed smaller to fit it, or with `tiles` in parts at their own size. `[]`: no drawing, only the pages of the notes |
+| `colors` | `own` (the default: as in the drawing, or as the plot style of the sheet says), `color`, `black`, `grey`. White lines are black on paper, and lines too light to be seen on it are darker |
+| `hidden_layers` | names. Layers that are off, frozen or not for plotting, and `Defpoints`, are never printed |
+| `unit` | millimetres to a unit, for a drawing that does not say its unit |
+| `strip` | `false`: without the foot of a page of the model (the title, the scale, the date, a ruler of 100 mm that shows whether the printer kept the size) |
+| `notes` | `true` or `"open"`, `"all"`, or a list of guids: numbered pins on the drawing, and pages behind it with the text, a piece of the drawing around the place, the photographs, and the recordings as attachments |
+| `title`, `author`, `date`, `words` | texts for the pages; `words` in the language of the reader: `m`, `mm`, `ft`, `in`, `notes`, `open`, `closed`, `assigned`, `due`, and `.` for the point of a fraction |
+
+The reply: `{pages: [{paper, window, shows, k, sheet?, own?, scales?, tile?}], scale, tiles: [columns, rows], unit,
+unit_unknown, imperial}` and from `save_as_pdf` also `pages_total`, `notes`, `notes_pages`, `path`, `bytes`. `window` is
+where the drawing is seen on the page (millimetres from the lower left corner), `shows` the part of the drawing there, `k`
+millimetres of paper to a unit, `scales` those of the viewports of a sheet. `plot` with `about: true` lists what can be
+chosen: `{papers, scales, sheets: [{name, paper, viewports}], imperial, unit_unknown}`.
+
+In the file lines are lines, arcs are curves and texts are texts, in every script, that can be searched for and copied; the
+layers of the drawing can be switched on and off; the scale of the page and of every viewport is written in it for programs
+that measure in PDF files; a printer is asked not to fit it to its paper. It meets PDF/A-2b, with recordings inside PDF/A-3b.
+A viewport is cut at its edge, also at one that is a polygon or a circle, and its dashes follow `$PSLTSCALE`. The drawing and
+what is unsaved in it stay as they are.
+
+### Notes on a drawing
+
+A note of a drawing has a place: `at` `[x, y]` in units of the drawing, on the model or, with `sheet`, on a paper layout
+(in its units). `shapes` are drawn there: `[{"kind": "cloud", "points": [[x, y], ...]}]`, where `kind` is `line`, `arrow`
+(its head is at the last point), `box` or `cloud` (around two corners, or along a closed line of the hand). `handles` are the
+entities that it is about. `photos` are names of JPEG or PNG files, `voice` a recording (`m4a`, `mp3`, `ogg`, `wav`, `3gp`,
+`seconds` its length): files of the API directory (upload them first), in the app and `cadtool` also absolute paths. They are
+copied into the notes. `text` may be left out when a photograph or a recording says it. `due` is a day (`2026-12-30`).
+
+`notes` lists them with their numbers: `{n, guid, title, text, author, date, status, at, sheet, lines, handles, assigned?,
+due?, priority?, modified?, modified_by?, comments?: [{author, date, text}], photos?: [{file, bytes}], voice?: [{file, said,
+bytes}]}`; `lines` are the shapes as straight pieces `[x0, y0, x1, y1]`. The number of a note is its place in the list, the
+same on the screen and in the PDF. `notes` with the `stamp` of an earlier reply answers `{same: true}` while nobody has
+changed the file.
+
+They are kept in `NAME.bcf` beside the drawing (`plan.edited.dxf` has the notes of `plan.dxf`; a model of the same name has its
+own in the same file and lists only those). For another program a note is a topic with an `OrthogonalCamera` that looks down on
+the place in metres, the shapes as `Lines`, photographs as snapshots of further viewpoints and the recording as a document.
 
 ### Walls of other programs (stage C27)
 

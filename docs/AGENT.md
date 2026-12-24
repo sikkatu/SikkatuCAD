@@ -43,7 +43,9 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * Stairs: the `stair` preset with `norms` (`th`, `ru`) and `layout` (`straight`, `l`, `u`); `stair_measure` says what
   the norms miss; `stair_fit` changes the layout. Elements on a wall: `add_preset {host, at}`. Runs along a wall:
   `add_run {wall}`. Copy a storey with `duplicate_storey`.
-* Leave notes for the people with `add_note {text, guids}` (BCF beside the model).
+* Leave notes for the people with `add_note {text, guids}` (BCF beside the model), on a drawing with `add_note {text, at:
+  [x, y], shapes: [{kind: "cloud", points: [[x0, y0], [x1, y1]]}]}`. The people answer there with photographs and spoken words:
+  read `notes`, fetch a file with `note_file`, answer with `edit_note {guid, comment}` and close it with `status: "resolved"`.
 * Words for people (`palette`, `add_wall`, `add_spaces`, `wall_sheets`) come in the language of `lang`: `en`, `ru`,
   `zh` or `es` (the Spanish of Mexico: *Espacio 1*, *Alzado del muro*). The replies of the API, its refusals and codes
   stay in English: they are the contract.
@@ -73,6 +75,8 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   stay as they were and why.
 * A drawing with paper sheets: `{"op":"layouts"}` names them with the scales of their viewports; `{"op":"scene",
   "layout":"A3"}` is the sheet in paper units. Edit the model, not the sheet.
+* A drawing for the printer: `save_as_pdf {scale: 50, paper: "A4", tiles: true}`, its own sheets with `sheets: "all"`, the notes
+  with `notes: true`. A metre at 1:50 is 20 mm on that paper. `plot` with the same parameters shows the pages first.
 * Many objects of a drawing at once: `select` (`box`, `like`, `block`, `layers`) gives their handles, the sum of their
   lengths and areas; `edit` with `targets` changes them in one step.
 * Drafting: `trim`, `extend`, `fillet`, `chamfer`, `offset`, `join`, `stretch`; `preview` with the same request shows the

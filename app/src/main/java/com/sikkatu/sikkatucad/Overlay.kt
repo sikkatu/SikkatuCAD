@@ -22,6 +22,9 @@ sealed class OverlayItem {
 
     /** A short word written beside a point of the model (the name of an axis at its end), in the colour of [style]. */
     class Label(val at: DoubleArray, val text: String, val style: Int) : OverlayItem()
+
+    /** The pin of a note on an element of the model, with its [number]. */
+    class Pin(val at: DoubleArray, val number: Int, val guid: String) : OverlayItem()
 }
 
 /** How an item looks; the view maps these to paints. */
@@ -46,6 +49,9 @@ object OverlayStyle {
 
     /** The number of an element, written on it. */
     const val NUMBER = 6
+
+    /** The number of a note, on its pin. */
+    const val PIN = 7
 }
 
 /** [xy]: pixel pairs; [dot]: one marker at the first pair. */
@@ -99,6 +105,10 @@ object OverlayProjector {
                         }
                     }
                     flush(true)
+                }
+                is OverlayItem.Pin -> {
+                    val p = cam.project(item.at[0], item.at[1], item.at[2], widthPx, heightPx) ?: continue
+                    tags.add(ScreenTag("${item.number}", p[0].toFloat(), p[1].toFloat(), plain = true, style = OverlayStyle.PIN))
                 }
                 is OverlayItem.Tag -> tags.add(ScreenTag(item.text, item.x, item.y))
                 is OverlayItem.Label -> {

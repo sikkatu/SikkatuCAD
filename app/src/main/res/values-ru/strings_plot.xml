@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The drawing on paper: PDF, printer. -->
+<resources>
+    <string name="pl_title">Бумага</string>
+    <string name="pl_open">PDF и печать</string>
+    <string name="pl_hint">Рамку двигайте одним пальцем, чертёж двумя.</string>
+    <string name="pl_scale">Масштаб 1:</string>
+    <string name="pl_make">Сделать PDF</string>
+    <string name="pl_busy">Делаю PDF…</string>
+    <string name="pl_paper">Размер бумаги</string>
+    <string name="pl_paper_own">Свой размер</string>
+    <string name="pl_turn">Повернуть бумагу</string>
+    <string name="pl_wide">Альбомная</string>
+    <string name="pl_upright">Книжная</string>
+    <string name="pl_all">Уместить всё</string>
+    <string name="pl_tiles">На несколько страниц</string>
+    <string name="pl_pages_n">Страниц: %1$d</string>
+    <string name="pl_tiles_own">По частям, без уменьшения</string>
+    <string name="pl_colors">Цвета</string>
+    <string name="pl_colors_own">Цветной</string>
+    <string name="pl_colors_black">Чёрный</string>
+    <string name="pl_colors_grey">Серый</string>
+    <string name="pl_notes">Замечания на бумаге</string>
+    <string name="pl_notes_none">Без замечаний</string>
+    <string name="pl_notes_open">С открытыми замечаниями</string>
+    <string name="pl_notes_all">Со всеми замечаниями</string>
+    <string name="pl_unit">Единицы чертежа</string>
+    <string name="pl_unit_is">Единицы: %1$s</string>
+    <string name="pl_what">Что печатать</string>
+    <string name="pl_model">Чертёж в масштабе</string>
+    <string name="pl_all_sheets">Все листы: %1$d</string>
+    <string name="pl_save">Сохранить PDF</string>
+    <string name="pl_print">Печать</string>
+    <string name="pl_share">Отправить PDF</string>
+    <string name="pl_before">Предыдущая страница</string>
+    <string name="pl_after">Следующая страница</string>
+    <string name="pl_no_file">Этот PDF не показать.</string>
+    <string name="pl_no_printer">С этого устройства нельзя печатать.</string>
+    <string name="tip_pl_open">Чертёж на бумаге в точном масштабе: PDF, принтер, отправка</string>
+    <string name="tip_pl_paper">Выбрать размер бумаги</string>
+    <string name="tip_pl_turn">Книжная или альбомная</string>
+    <string name="tip_pl_all">Самый крупный масштаб, при котором чертёж виден весь</string>
+    <string name="tip_pl_tiles">Разложить на несколько страниц, которые склеиваются</string>
+    <string name="tip_pl_colors">Цвета линий на бумаге</string>
+    <string name="tip_pl_notes">Номера замечаний на чертеже и страницы с текстом и фото</string>
+    <string name="tip_pl_unit">Сколько в одной единице этого чертежа</string>
+    <string name="tip_pl_save">Сохранить PDF в папку</string>
+    <string name="tip_pl_print">Отправить на принтер. Линейка на странице должна быть ровно 100 мм</string>
+    <string name="tip_pl_share">Отправить PDF в другое приложение</string>
+</resources>

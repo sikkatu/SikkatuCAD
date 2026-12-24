@@ -34,13 +34,16 @@ mod sketch_edit;
 pub mod layout;
 pub mod view;
 pub mod wall_sheet;
+mod note_parts;
 pub mod notes;
 mod corner;
 mod dim_new;
 mod modify;
 mod outline;
 mod parallel;
+mod pdf;
 mod plane_curves;
+mod plot;
 // Phase 5: the one global entry (sessions by name, HTTP-style status) that the CLI, Intent and HTTP transports use.
 pub mod api_global;
 mod backup;

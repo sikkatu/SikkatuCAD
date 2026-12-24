@@ -428,6 +428,29 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
     }
 
+    private var pins: List<OverlayItem.Pin> = emptyList()
+    private var pinTap: ((String) -> Unit)? = null
+    private val pinShape = PinPainter(resources.displayMetrics.density)
+
+    /** The pins of the notes: seen through everything, whatever else is over the model. A tap on one tells its guid to [onTap]. */
+    fun setPins(items: List<OverlayItem.Pin>, onTap: (String) -> Unit) {
+        pins = items
+        pinTap = onTap
+        queueEvent { renderer.pins = items }
+        requestRender()
+    }
+
+    /** The pin under the pixel, the one drawn last first; like [markerAt]. */
+    private fun pinAt(xPx: Float, yPx: Float, done: (OverlayItem.Pin?) -> Unit) {
+        val all = pins
+        if (all.isEmpty()) return done(null)
+        val (w, h) = width to height
+        queueEvent {
+            val hit = all.lastOrNull { p -> renderer.camera.project(p.at[0], p.at[1], p.at[2], w, h)?.let { pinShape.isUnder(xPx, yPx, it[0].toFloat(), it[1].toFloat()) } == true }
+            post { done(hit) }
+        }
+    }
+
     /** Shows [ghost] over the model (null hides it). */
     fun setGhost(ghost: Ghost?) {
         queueEvent { renderer.ghost = ghost }
@@ -491,12 +514,11 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 placeAt(l, e.x, e.y)
             } else if (aimer != null) {
                 // while measuring, a tap puts a point down when it is released (see [aim]); nothing is picked
-            } else if (markerTap != null) {
+            } else {
                 val x = e.x
                 val y = e.y
-                markerAt(x, y) { i -> if (i >= 0) markerTap?.invoke(i) else pick(x, y) }
-            } else {
-                pick(e.x, e.y)
+                val rest = { pinAt(x, y) { p -> if (p != null) pinTap?.invoke(p.guid) else pick(x, y) } }
+                if (markerTap == null) rest() else markerAt(x, y) { i -> if (i >= 0) markerTap?.invoke(i) else rest() }
             }
             return true
         }
@@ -777,6 +799,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         /** What is drawn over the model (set on the GL thread); [overlayShown]: the view still shows something of it. */
         var overlay: List<OverlayItem> = emptyList()
         var marks: List<OverlayItem> = emptyList()
+        var pins: List<OverlayItem> = emptyList()
         private var overlayShown = false
 
         private var model: MeshModel? = null
@@ -964,7 +987,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         /** The overlay as pixels for the camera of this frame, to the view that draws it (it follows every orbit and zoom). */
         private fun projectOverlay() {
-            val items = marks + overlay
+            val items = marks + overlay + pins
             if (items.isEmpty() && !overlayShown) return
             val shot = OverlayProjector.project(items, camera, width, height)
             overlayShown = !shot.isEmpty

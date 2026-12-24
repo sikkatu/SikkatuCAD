@@ -1366,7 +1366,7 @@ fn unwritable(doc: &CadDocument, as_dwg: bool) -> Vec<Value> {
         .collect()
 }
 
-fn same_file(a: &str, b: &str) -> bool {
+pub(crate) fn same_file(a: &str, b: &str) -> bool {
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(x), Ok(y)) => x == y,
         _ => a == b,

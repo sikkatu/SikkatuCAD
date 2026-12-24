@@ -72,9 +72,6 @@
     <string name="ifc_f_layout">楼梯形式</string>
     <string name="ifc_f_turn">转向</string>
     <string name="ifc_f_max_length">可用长度（米，留空为不限）</string>
-    <string name="ifc_f_note_text">内容</string>
-    <string name="ifc_note_added">备注已保存在模型旁</string>
-    <string name="ifc_note_resolve">已解决</string>
     <string name="ifc_notes_none">尚无备注</string>
     <string name="ifc_stair_not_measured">无法从此楼梯的形体辨认踏步：没有可检查的尺寸</string>
     <string name="ifc_stair_numbers">踏步高 %1$d 级，踏面 %2$d 个，踢面 %3$s 米，踏面深 %4$s 米，宽 %5$s 米</string>
@@ -83,7 +80,6 @@
     <string name="ifc_stair_arrival_bad">出口被占用或上层楼板未开洞</string>
     <string name="ifc_stair_no_norms">未选择规范：未检查</string>
     <string name="ifc_stair_norms_met">满足所有规范</string>
-    <string name="ifc_f_note_snapshot">视图截图</string>
     <string name="ifc_stair_from_body">尺寸取自楼梯形体：模型中没有它的数据</string>
     <string name="ifc_stair_winding">踏步随上行转向：踏面深取梯段中部的值</string>
     <string name="ifc_stair_norms">规范：%1$s</string>

@@ -11,7 +11,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 
 /**
- * The numbers behind the scale corner: how long one and two cells of the grid are, said in millimetres, centimetres,
+ * The numbers behind the scale corner: how long a cell of the grid is, said in millimetres, centimetres,
  * metres or kilometres. No Android class is used here.
  *
  * A cell is a "nice" length (1, 2 or 5 times a power of ten) that is about [DEFAULT_TARGET_PX] pixels wide on the
@@ -29,11 +29,8 @@ object ScaleBar {
         override fun toString(): String = "${format(value)} $unit"
     }
 
-    /**
-     * One cell: [step] drawing units, [stepPx] pixels on the screen, [one] and [two] are the labels of one and of two
-     * cells.
-     */
-    class Cell(val step: Double, val stepPx: Double, val one: Label, val two: Label)
+    /** One cell: [step] drawing units, [stepPx] pixels on the screen, [label] is how long that is. */
+    class Cell(val step: Double, val stepPx: Double, val label: Label)
 
     /** The width of a cell on the screen that the grid aims at, in pixels (the tablet's density makes it about a centimetre). */
     const val DEFAULT_TARGET_PX = 64.0
@@ -100,7 +97,7 @@ object ScaleBar {
         } else {
             step = nice(rawUnits) ?: return null
         }
-        return Cell(step, step * pxPerUnit, labelOf(step, mm), labelOf(step * 2.0, mm))
+        return Cell(step, step * pxPerUnit, labelOf(step, mm))
     }
 
     /** [lengthUnits] drawing units, said in the unit that reads best: mm below 1 cm, cm below 1 m, m below 1 km, km above. */

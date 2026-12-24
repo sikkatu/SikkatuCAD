@@ -5,8 +5,11 @@
 //! own come back. A note (a BCF topic) has a title, a text, an author, a time, a status (`open` or `resolved`), the
 //! GlobalIds of its elements and a camera (`position`, `direction`, `up`, `fov`).
 //!
-//!  - `notes {status?}`: the notes of the model;
+//!  - `notes {status?}`: the notes of the model or of the drawing;
 //!  - `add_note {text, title?, author?, guids?, camera?}`, `resolve_note {guid}`, `delete_note {guid}`;
+//!  - on a drawing `add_note` has a place instead of a camera (`at`, `sheet`, `shapes`, `handles`); a note of either has who
+//!    sees to it, by when, answers, photographs and spoken words (`assigned`, `due`, `priority`, `photos`, `voice`), which
+//!    `edit_note` changes later and `note_file` gives out (`note_parts.rs`);
 //!  - `model_check` and `mep_check` with `as_notes: true` turn their findings into notes;
 //!  - the passport of a save (`*.json`) names the notes resolved in this session (`notes_closed`).
 //!
@@ -18,6 +21,7 @@ use std::sync::Mutex;
 
 use serde_json::{json, Value};
 
+use crate::note_parts::{self as parts, Attached, Comment, Spot};
 use crate::view::ApiErr;
 
 fn err(code: &str, msg: impl Into<String>) -> ApiErr {
@@ -40,18 +44,28 @@ fn closed_add(path: &str, guid: &str) {
 }
 
 #[derive(Clone, Debug, Default)]
-struct Note {
-    guid: String,
-    title: String,
-    text: String,
-    author: String,
-    date: String,
+pub(crate) struct Note {
+    pub guid: String,
+    pub title: String,
+    pub text: String,
+    pub author: String,
+    pub date: String,
     modified: String,
     /// who changed it last (`ModifiedAuthor`)
     modified_by: String,
-    status: String,
+    pub status: String,
     guids: Vec<String>,
     camera: Option<Value>,
+    /// the place on a drawing
+    pub spot: Option<Spot>,
+    handles: Vec<String>,
+    pub assigned: String,
+    pub due: String,
+    pub priority: String,
+    pub comments: Vec<Comment>,
+    /// pictures besides the one of the view, by the names of their files
+    pub photos: Vec<String>,
+    pub documents: Vec<Attached>,
     /// the other files of the topic, kept as they were (name, bytes): its viewpoints, pictures, documents
     other: Vec<(String, Vec<u8>)>,
     /// the markup as it was read: a topic from the file is written back as it was, comments, labels, references and
@@ -80,7 +94,8 @@ fn zip_write(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     let le16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes());
     let le32 = |v: &mut Vec<u8>, x: u32| v.extend_from_slice(&x.to_le_bytes());
     for (name, data) in files {
-        let packed = miniz_oxide::deflate::compress_to_vec(data, 6);
+        // a photograph and a sound are packed already: to try again takes a second for each and wins nothing
+        let packed = if parts::is_picture(name) || parts::is_sound(name) { data.clone() } else { miniz_oxide::deflate::compress_to_vec(data, 6) };
         let (method, body) = if packed.len() < data.len() { (8u16, packed) } else { (0u16, data.clone()) };
         let offset = out.len() as u32;
         let c = crc(data);
@@ -163,16 +178,16 @@ fn zip_read(b: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
 
 // ------------------------------------------------------------------------------------------ XML
 
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-fn unesc(s: &str) -> String {
+pub(crate) fn unesc(s: &str) -> String {
     s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }
 
 /// The text of the first `<tag>…</tag>` (or of `<tag attr…>…</tag>`).
-fn inner(xml: &str, tag: &str) -> Option<String> {
+pub(crate) fn inner(xml: &str, tag: &str) -> Option<String> {
     let open = format!("<{tag}");
     let mut from = 0;
     while let Some(i) = xml[from..].find(&open) {
@@ -225,7 +240,7 @@ fn attrs_all(xml: &str, tag: &str, attr: &str) -> Vec<String> {
     out
 }
 
-fn xyz(xml: &str, tag: &str) -> Option<[f64; 3]> {
+pub(crate) fn xyz(xml: &str, tag: &str) -> Option<[f64; 3]> {
     let block = inner(xml, tag)?;
     Some([inner(&block, "X")?.parse().ok()?, inner(&block, "Y")?.parse().ok()?, inner(&block, "Z")?.parse().ok()?])
 }
@@ -236,57 +251,92 @@ fn bcf_path(model: &str) -> Result<String, ApiErr> {
     if model.is_empty() {
         return Err(err("bad_args", "notes are kept beside the model file: save the model first"));
     }
-    Ok(std::path::Path::new(model).with_extension("bcf").to_string_lossy().into_owned())
+    let p = std::path::Path::new(model);
+    let ending = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let mut to = p.with_extension("bcf");
+    if matches!(ending.as_str(), "dxf" | "dwg") {
+        // the first save of a drawing goes to a name of its own ("plan.edited.dxf"): its notes stay where they are
+        let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        if let Some(first) = unedited(&stem) {
+            to = p.with_file_name(format!("{first}.bcf"));
+        }
+    }
+    Ok(to.to_string_lossy().into_owned())
 }
 
-fn read(path: &str) -> Result<(Vec<Note>, Root), ApiErr> {
+/// "plan" of "plan.edited" and "plan.edited-2".
+fn unedited(stem: &str) -> Option<&str> {
+    let (first, n) = stem.rsplit_once(".edited")?;
+    let count = n.strip_prefix('-').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+    (!first.is_empty() && (n.is_empty() || count)).then_some(first)
+}
+
+/// One topic from its files; `unit`: millimetres to a unit of the drawing, for a place that does not say it.
+fn topic(dir: String, files: Vec<(String, Vec<u8>)>, unit: f64) -> Option<Note> {
+    let (_, markup) = files.iter().find(|(n, _)| n == "markup.bcf")?;
+    let x = String::from_utf8_lossy(markup).into_owned();
+    let said = |tag: &str| parts::topic_text(&x, tag).unwrap_or_default();
+    let mut n = Note {
+        guid: attr_of(&x, "Topic", "Guid").unwrap_or(dir.clone()),
+        title: said("Title"),
+        text: said("Description"),
+        author: said("CreationAuthor"),
+        date: said("CreationDate"),
+        modified: said("ModifiedDate"),
+        modified_by: said("ModifiedAuthor"),
+        status: match attr_of(&x, "Topic", "TopicStatus").unwrap_or_default().to_ascii_lowercase().as_str() {
+            "closed" | "resolved" | "done" => "resolved".into(),
+            _ => "open".into(),
+        },
+        assigned: said("AssignedTo"),
+        due: said("DueDate"),
+        priority: said("Priority"),
+        comments: parts::comments(&x),
+        photos: parts::photos(&x),
+        documents: parts::documents(&x),
+        ..Note::default()
+    };
+    let vp_name = inner(&x, "Viewpoint").unwrap_or_else(|| "viewpoint.bcfv".into());
+    if let Some((_, vp)) = files.iter().find(|(f, _)| *f == vp_name) {
+        let v = String::from_utf8_lossy(vp).into_owned();
+        n.guids = attrs_all(&v, "Component", "IfcGuid");
+        n.spot = parts::spot_of(&x, &v, unit);
+        n.handles = parts::handles_of(&v);
+        if let (None, Some(p), Some(d), Some(u)) = (&n.spot, xyz(&v, "CameraViewPoint"), xyz(&v, "CameraDirection"), xyz(&v, "CameraUpVector")) {
+            let fov = inner(&v, "FieldOfView").and_then(|f| f.parse::<f64>().ok()).unwrap_or(60.0);
+            n.camera = Some(json!({"position": p, "direction": d, "up": u, "fov": fov}));
+        }
+    }
+    n.other = files.into_iter().filter(|(f, _)| f != "markup.bcf").collect();
+    n.kept = Some(x);
+    n.dir = dir;
+    Some(n)
+}
+
+fn read(path: &str, unit: f64) -> Result<(Vec<Note>, Root), ApiErr> {
     let Ok(bytes) = std::fs::read(path) else { return Ok((Vec::new(), Vec::new())) };
     let files = zip_read(&bytes).map_err(|e| err("io", format!("{path}: {e}")))?;
-    let mut by_topic: HashMap<String, Vec<(String, Vec<u8>)>> = HashMap::new();
+    let mut by_topic: Vec<(String, Vec<(String, Vec<u8>)>)> = Vec::new();
     let mut root = Vec::new();
     for (name, data) in files {
         if name.ends_with('/') {
             continue;
         }
         match name.split_once('/') {
-            Some((dir, file)) => by_topic.entry(dir.to_string()).or_default().push((file.to_string(), data)),
+            Some((dir, file)) => match by_topic.iter_mut().rfind(|t| t.0 == dir) {
+                Some(t) => t.1.push((file.to_string(), data)),
+                None => by_topic.push((dir.to_string(), vec![(file.to_string(), data)])),
+            },
             None if name != "bcf.version" => root.push((name, data)),
             None => {}
         }
     }
     let mut out = Vec::new();
     for (dir, files) in by_topic {
-        let Some((_, markup)) = files.iter().find(|(n, _)| n == "markup.bcf") else { continue };
-        let x = String::from_utf8_lossy(markup).into_owned();
-        let mut n = Note {
-            guid: attr_of(&x, "Topic", "Guid").unwrap_or(dir.clone()),
-            title: inner(&x, "Title").unwrap_or_default(),
-            text: inner(&x, "Description").unwrap_or_default(),
-            author: inner(&x, "CreationAuthor").unwrap_or_default(),
-            date: inner(&x, "CreationDate").unwrap_or_default(),
-            modified: inner(&x, "ModifiedDate").unwrap_or_default(),
-            modified_by: inner(&x, "ModifiedAuthor").unwrap_or_default(),
-            status: match attr_of(&x, "Topic", "TopicStatus").unwrap_or_default().to_ascii_lowercase().as_str() {
-                "closed" | "resolved" | "done" => "resolved".into(),
-                _ => "open".into(),
-            },
-            ..Note::default()
-        };
-        let vp_name = inner(&x, "Viewpoint").unwrap_or_else(|| "viewpoint.bcfv".into());
-        if let Some((_, vp)) = files.iter().find(|(f, _)| *f == vp_name) {
-            let v = String::from_utf8_lossy(vp).into_owned();
-            n.guids = attrs_all(&v, "Component", "IfcGuid");
-            if let (Some(p), Some(d), Some(u)) = (xyz(&v, "CameraViewPoint"), xyz(&v, "CameraDirection"), xyz(&v, "CameraUpVector")) {
-                let fov = inner(&v, "FieldOfView").and_then(|f| f.parse::<f64>().ok()).unwrap_or(60.0);
-                n.camera = Some(json!({"position": p, "direction": d, "up": u, "fov": fov}));
-            }
-        }
-        n.other = files.into_iter().filter(|(f, _)| f != "markup.bcf").collect();
-        n.kept = Some(x);
-        n.dir = dir;
-        out.push(n);
+        out.extend(topic(dir, files, unit));
     }
-    out.sort_by(|a, b| a.date.cmp(&b.date).then(a.guid.cmp(&b.guid)));
+    // those of one second as they stand in the file: the numbers of the notes follow from this order
+    out.sort_by(|a, b| a.date.cmp(&b.date));
     Ok((out, root))
 }
 
@@ -363,9 +413,12 @@ fn vp_guid(topic: &str) -> String {
         .collect()
 }
 
-fn markup(n: &Note) -> String {
+fn markup(n: &Note, file: &str) -> String {
     let status = if n.status == "resolved" { "Closed" } else { "Open" };
     let mut x = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Markup>\n");
+    if let Some(spot) = &n.spot {
+        x += &parts::header(file, &n.date, spot);
+    }
     x += &format!("  <Topic Guid=\"{}\" TopicType=\"Issue\" TopicStatus=\"{status}\">\n", esc(&n.guid));
     x += &format!("    <Title>{}</Title>\n", esc(&n.title));
     x += &format!("    <CreationDate>{}</CreationDate>\n", esc(&n.date));
@@ -386,14 +439,19 @@ fn markup(n: &Note) -> String {
 
 fn viewpoint(n: &Note) -> String {
     let mut x = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<VisualizationInfo Guid=\"{}\">\n", esc(&vp_guid(&n.guid)));
-    if !n.guids.is_empty() {
+    if !n.guids.is_empty() || !n.handles.is_empty() {
         x += "  <Components>\n    <Selection>\n";
         for g in &n.guids {
             x += &format!("      <Component IfcGuid=\"{}\"/>\n", esc(g));
         }
+        for h in &n.handles {
+            x += &format!("      <Component><OriginatingSystem>SikkatuCAD</OriginatingSystem><AuthoringToolId>{}</AuthoringToolId></Component>\n", esc(h));
+        }
         x += "    </Selection>\n    <Visibility DefaultVisibility=\"true\"/>\n  </Components>\n";
     }
-    if let Some(c) = &n.camera {
+    if let Some(spot) = &n.spot {
+        x += &parts::view_of(spot);
+    } else if let Some(c) = &n.camera {
         let v3 = |k: &str| -> String {
             let a = &c[k];
             format!("<X>{}</X><Y>{}</Y><Z>{}</Z>", a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0), a[2].as_f64().unwrap_or(0.0))
@@ -421,7 +479,7 @@ fn write(path: &str, notes: &[Note], root: &Root) -> Result<(), ApiErr> {
             Some(m) if n.changed => files.push((format!("{dir}/markup.bcf"), patched(m, n).into_bytes())),
             Some(m) => files.push((format!("{dir}/markup.bcf"), m.clone().into_bytes())),
             None => {
-                files.push((format!("{dir}/markup.bcf"), markup(n).into_bytes()));
+                files.push((format!("{dir}/markup.bcf"), markup(n, "").into_bytes()));
                 files.push((format!("{dir}/viewpoint.bcfv"), viewpoint(n).into_bytes()));
             }
         }
@@ -429,7 +487,12 @@ fn write(path: &str, notes: &[Note], root: &Root) -> Result<(), ApiErr> {
             files.push((format!("{dir}/{f}"), d.clone()));
         }
     }
-    std::fs::write(path, zip_write(&files)).map_err(|e| err("io", format!("write {path}: {e}")))
+    // whole or not at all: the photographs of a day are in here
+    let tmp = format!("{path}.partial");
+    std::fs::write(&tmp, zip_write(&files)).and_then(|()| std::fs::rename(&tmp, path)).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        err("io", format!("write {path}: {e}"))
+    })
 }
 
 fn uuid() -> String {
@@ -442,38 +505,260 @@ fn uuid() -> String {
 }
 
 fn note_json(n: &Note) -> Value {
-    json!({"guid": n.guid, "title": n.title, "text": n.text, "author": n.author, "date": n.date, "status": n.status,
-           "guids": n.guids, "camera": n.camera, "snapshot": n.other.iter().any(|(f, _)| f == "snapshot.png")})
+    let size = |file: &str| n.file(file).map(<[u8]>::len);
+    let mut out = json!({"guid": n.guid, "title": n.title, "text": n.text, "author": n.author, "date": n.date, "status": n.status,
+           "guids": n.guids, "camera": n.camera, "snapshot": n.other.iter().any(|(f, _)| f == "snapshot.png")});
+    if let Some(s) = &n.spot {
+        let place = parts::spot_json(s);
+        out["at"] = place["at"].clone();
+        out["sheet"] = place["sheet"].clone();
+        out["lines"] = place["lines"].clone();
+        out["handles"] = json!(n.handles);
+    }
+    // only what is there: a note of before stays as it was
+    for (key, value) in [("assigned", &n.assigned), ("due", &n.due), ("priority", &n.priority), ("modified", &n.modified), ("modified_by", &n.modified_by)] {
+        if !value.is_empty() {
+            out[key] = json!(value);
+        }
+    }
+    if !n.comments.is_empty() {
+        out["comments"] = json!(n.comments.iter().map(|c| json!({"author": c.author, "date": c.date, "text": c.text})).collect::<Vec<_>>());
+    }
+    if !n.photos.is_empty() {
+        out["photos"] = json!(n.photos.iter().map(|f| json!({"file": f, "bytes": size(f)})).collect::<Vec<_>>());
+    }
+    let (sounds, papers): (Vec<&Attached>, Vec<&Attached>) = n.documents.iter().partition(|d| parts::is_sound(&d.file));
+    for (key, list) in [("voice", sounds), ("documents", papers)] {
+        if !list.is_empty() {
+            out[key] = json!(list.iter().map(|d| json!({"file": d.file, "said": d.said, "bytes": size(&d.file)})).collect::<Vec<_>>());
+        }
+    }
+    out
+}
+
+impl Note {
+    /// A file of the topic.
+    pub fn file(&self, name: &str) -> Option<&[u8]> {
+        self.other.iter().find(|(f, _)| f == name).map(|(_, d)| d.as_slice())
+    }
+
+    /// The picture of the view that the note was written in.
+    pub fn view_picture(&self) -> Option<String> {
+        self.kept.as_deref().and_then(parts::view_picture)
+    }
+
+    /// The first of `photo-1.jpg`, `photo-2.jpg` ... that the topic does not have.
+    fn free_name(&self, what: &str, ending: &str) -> String {
+        (1..).map(|i| format!("{what}-{i}")).find(|s| !self.other.iter().any(|(f, _)| f.rsplit_once('.').is_some_and(|(a, _)| a == s))).map(|s| format!("{s}.{ending}")).expect("numbers do not end")
+    }
 }
 
 fn strings(v: &Value, key: &str) -> Vec<String> {
     v.get(key).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|g| g.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
 
-/// `notes`, `add_note`, `resolve_note`, `delete_note` of the model at `model`. `shoot` draws the view of a camera as
-/// PNG (`add_note {snapshot: true}`), when the session can.
-pub fn op(model: &str, op: &str, v: &Value, shoot: Option<&dyn Fn(&Value) -> Option<Vec<u8>>>) -> Result<Value, ApiErr> {
-    let path = bcf_path(model)?;
-    let (mut notes, root) = read(&path)?;
+/// What the notes are kept beside, and what they need of the session.
+pub struct Desk<'a> {
+    /// The file of the model or of the drawing, as its session has it.
+    pub path: &'a str,
+    /// The file that the notes are beside: that one, unless the app read it from a copy.
+    pub beside: &'a str,
+    /// Millimetres to a unit of a drawing; `None`: a model.
+    pub unit: Option<f64>,
+    /// Draws the view of a camera as PNG (`add_note {snapshot: true}`), when the session can.
+    pub shoot: &'a dyn Fn(&Value) -> Option<Vec<u8>>,
+    /// Reads a file that a request names.
+    pub fetch: &'a dyn Fn(&str) -> Result<Vec<u8>, ApiErr>,
+    /// Where a file goes that a request asks for.
+    pub target: &'a dyn Fn(&Value) -> Result<String, ApiErr>,
+}
+
+/// The beginning of a text as a title: its first line, cut between two words.
+fn beginning(text: &str) -> String {
+    let line = text.trim().lines().next().unwrap_or("");
+    let Some((end, _)) = line.char_indices().nth(60) else { return line.to_string() };
+    let cut = line[..end].rfind(char::is_whitespace).filter(|i| *i >= end / 2).unwrap_or(end);
+    format!("{}…", line[..cut].trim_end_matches(|c: char| c.is_whitespace() || c == ','))
+}
+
+/// The camera above a place of a drawing: five metres of the house around it, or all that is drawn there.
+fn from_above(s: &Spot) -> Value {
+    let far = s.lines.iter().flat_map(|l| [(l[0], l[1]), (l[2], l[3])]).map(|(x, y)| (x - s.at[0]).abs().max((y - s.at[1]).abs())).fold(2500.0 / s.unit, f64::max);
+    json!({"eye": [s.at[0], s.at[1], far * 2.0], "target": [s.at[0], s.at[1], 0.0], "fov": 60.0})
+}
+
+/// The most that one photograph or recording may have.
+const MOST_BYTES: usize = 60 << 20;
+
+/// A day (`2026-12-30`) or a moment as BCF writes it.
+fn moment(s: &str) -> Result<String, ApiErr> {
+    let digits = |r: std::ops::Range<usize>| s.get(r).and_then(|d| d.parse::<u32>().ok());
+    let day = s.len() >= 10 && s.as_bytes()[4] == b'-' && s.as_bytes()[7] == b'-' && digits(0..4).is_some() && digits(5..7).is_some_and(|m| (1..=12).contains(&m)) && digits(8..10).is_some_and(|d| (1..=31).contains(&d));
+    match (day, s.len()) {
+        (true, 10) => Ok(format!("{s}T00:00:00Z")),
+        (true, _) if s.as_bytes()[10] == b'T' => Ok(s.to_string()),
+        _ => Err(crate::refusal::Refusal::bad("bad_date", format!("\"due\" is a day, 2026-12-30, not {s}")).param("due").into()),
+    }
+}
+
+/// Puts what a request says into a note that has its markup: words, people, days, an answer, photographs, a recording, the
+/// place. What it does not name stays.
+fn change(n: &mut Note, v: &Value, desk: &Desk, author: &str, now: &str) -> Result<(), ApiErr> {
+    let mut m = n.kept.clone().unwrap_or_default();
+    let word = |key: &str| v.get(key).filter(|x| !x.is_null()).map(|x| x.as_str().unwrap_or_default().trim().to_string());
+    for (key, tag) in [("title", "Title"), ("text", "Description"), ("assigned", "AssignedTo"), ("priority", "Priority")] {
+        if let Some(s) = word(key) {
+            if key == "title" && s.is_empty() {
+                continue; // a topic has a title
+            }
+            m = parts::topic_set(&m, tag, &s);
+        }
+    }
+    if let Some(d) = word("due") {
+        m = parts::topic_set(&m, "DueDate", &if d.is_empty() { d } else { moment(&d)? });
+    }
+    if let Some(text) = word("comment").filter(|s| !s.is_empty()) {
+        m = parts::add_comment(&m, &uuid(), &Comment { author: author.into(), date: now.into(), text });
+    }
+    for file in strings(v, "remove") {
+        if !n.photos.contains(&file) && !n.documents.iter().any(|d| d.file == file) {
+            return Err(err("not_found", format!("the note has no file {file}")));
+        }
+        m = parts::drop_file(&m, &file);
+        n.other.retain(|(f, _)| *f != file);
+    }
+    let fetched = |name: &str| -> Result<Vec<u8>, ApiErr> {
+        let bytes = (desk.fetch)(name)?;
+        if bytes.len() > MOST_BYTES {
+            return Err(crate::refusal::Refusal::bad("too_large", format!("{name} has {} MB, the most is {}", bytes.len() >> 20, MOST_BYTES >> 20)).into());
+        }
+        Ok(bytes)
+    };
+    for name in strings(v, "photos") {
+        let bytes = fetched(&name)?;
+        let ending = match &bytes[..] {
+            [0xFF, 0xD8, 0xFF, ..] => "jpg",
+            [0x89, b'P', b'N', b'G', ..] => "png",
+            _ => return Err(crate::refusal::Refusal::bad("not_a_picture", format!("{name} is no JPEG and no PNG")).param("photos").into()),
+        };
+        let file = n.free_name("photo", ending);
+        m = parts::add_photo(&m, &uuid(), &file);
+        n.other.push((file, bytes));
+    }
+    if let Some(name) = word("voice").filter(|s| !s.is_empty()) {
+        if !parts::is_sound(&name) {
+            return Err(crate::refusal::Refusal::bad("not_a_sound", format!("{name} is no recording (m4a, mp3, ogg, wav, 3gp)")).param("voice").into());
+        }
+        let bytes = fetched(&name)?;
+        let file = n.free_name("voice", &parts::ending(&name));
+        let said = v.get("seconds").and_then(Value::as_f64).filter(|s| *s >= 0.0 && *s < 360_000.0).map(|s| s.round() as u64).map(|s| format!("{}:{:02}", s / 60, s % 60)).unwrap_or_default();
+        m = parts::add_document(&m, &uuid(), &Attached { file: file.clone(), said });
+        n.other.push((file, bytes));
+    }
+    if let (Some(unit), true) = (desk.unit, v.get("at").is_some_and(|a| !a.is_null()) && n.spot.is_some()) {
+        // moved: what is drawn around the place goes with it, unless there is something else to draw
+        let old = n.spot.clone().expect("looked");
+        let mut new = parts::spot_asked(v, unit)?.expect("it has a place");
+        if v.get("shapes").is_none() {
+            let by = [new.at[0] - old.at[0], new.at[1] - old.at[1]];
+            new.lines = old.lines.iter().map(|l| [l[0] + by[0], l[1] + by[1], l[2] + by[0], l[3] + by[1]]).collect();
+        }
+        n.spot = Some(new);
+        let file = inner(&m, "Filename").unwrap_or_default();
+        if let (Some(a), Some(b)) = (m.find("  <Header>"), m.find("</Header>\n")) {
+            m = format!("{}{}{}", &m[..a], parts::header(&file, now, n.spot.as_ref().expect("set")), &m[b + "</Header>\n".len()..]);
+        }
+        let name = inner(&m, "Viewpoint").unwrap_or_else(|| "viewpoint.bcfv".into());
+        let view = viewpoint(n).into_bytes();
+        n.other.retain(|(f, _)| *f != name);
+        n.other.push((name, view));
+    }
+    n.kept = Some(m);
+    Ok(())
+}
+
+/// What a note looks like once its files have changed.
+fn again(n: Note, unit: f64) -> Note {
+    let (status, modified, modified_by, changed) = (n.status.clone(), n.modified.clone(), n.modified_by.clone(), n.changed);
+    let markup = n.kept.clone().unwrap_or_default().into_bytes();
+    let files = std::iter::once(("markup.bcf".to_string(), markup)).chain(n.other).collect();
+    let new = topic(n.dir, files, unit).expect("it has a markup");
+    Note { status, modified, modified_by, changed, ..new }
+}
+
+impl Desk<'_> {
+    /// A model and a drawing of one name share a file: each lists its own.
+    fn has(&self, n: &Note) -> bool {
+        if self.unit.is_some() { n.spot.is_some() || (n.camera.is_none() && n.guids.is_empty()) } else { n.spot.is_none() }
+    }
+}
+
+/// The notes of a drawing with the number that each has on it.
+pub(crate) fn of_drawing(path: &str, unit: f64) -> Result<Vec<(usize, Note)>, ApiErr> {
+    if path.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (notes, _) = read(&bcf_path(path)?, unit)?;
+    Ok(notes.into_iter().filter(|n| n.spot.is_some() || (n.camera.is_none() && n.guids.is_empty())).enumerate().map(|(i, n)| (i + 1, n)).collect())
+}
+
+/// `notes`, `add_note`, `edit_note`, `resolve_note`, `delete_note` and `note_file` of the model or drawing on the desk.
+pub fn op(desk: &Desk, op: &str, v: &Value) -> Result<Value, ApiErr> {
+    let path = bcf_path(desk.beside)?;
+    let unit = desk.unit.unwrap_or(1.0);
+    let stamp = |path: &str| std::fs::metadata(path).ok().map(|m| format!("{}-{:?}", m.len(), m.modified().ok()));
+    if op == "notes" {
+        // for a screen that asks whether somebody has written one since
+        let now = json!(stamp(&path).unwrap_or_default());
+        if v.get("stamp") == Some(&now) {
+            return Ok(json!({"same": true, "stamp": now}));
+        }
+    }
+    let (mut notes, root) = read(&path, unit)?;
+    let by = v.get("author").and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty()).unwrap_or("SikkatuCAD").to_string();
+    let now = crate::edit::now_iso();
+    let find = |notes: &[Note]| -> Result<usize, ApiErr> {
+        let g = v.get("guid").and_then(|x| x.as_str()).ok_or_else(|| err("bad_args", format!("{op} needs \"guid\"")))?;
+        notes.iter().position(|n| n.guid == g).ok_or_else(|| err("not_found", format!("no note {g}")))
+    };
     match op {
         "notes" => {
             let want = v.get("status").and_then(|x| x.as_str());
-            let list: Vec<Value> = notes.iter().filter(|n| want.is_none_or(|w| n.status == w)).map(note_json).collect();
-            Ok(json!({"notes": list, "total": list.len(), "file": path}))
+            let numbered = notes.iter().filter(|n| desk.has(n)).enumerate().filter(|(_, n)| want.is_none_or(|w| n.status == w));
+            let list: Vec<Value> = numbered
+                .map(|(i, n)| {
+                    let mut j = note_json(n);
+                    j["n"] = json!(i + 1);
+                    j
+                })
+                .collect();
+            Ok(json!({"notes": list, "total": list.len(), "file": path, "stamp": stamp(&path).unwrap_or_default()}))
         }
         "add_note" => {
-            let text = v.get("text").and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty()).ok_or_else(|| err("bad_args", "add_note needs \"text\""))?;
+            let has = |key: &str| v.get(key).is_some_and(|x| x.as_array().map_or(x.is_string(), |a| !a.is_empty()));
+            let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
+            let titled = v.get("title").and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty());
+            if text.trim().is_empty() && !has("photos") && !has("voice") {
+                return Err(err("bad_args", "add_note needs \"text\", or a photograph or a recording that says it"));
+            }
             let mut n = Note {
                 guid: uuid(),
-                title: v.get("title").and_then(|x| x.as_str()).map(str::to_string).unwrap_or_else(|| text.chars().take(60).collect()),
+                title: titled.map_or_else(|| beginning(text), str::to_string),
                 text: text.to_string(),
-                author: v.get("author").and_then(|x| x.as_str()).unwrap_or("SikkatuCAD").to_string(),
-                date: crate::edit::now_iso(),
+                author: by.clone(),
+                date: now.clone(),
                 status: "open".into(),
                 guids: strings(v, "guids"),
                 camera: v.get("camera").filter(|c| c.is_object()).cloned(),
+                handles: strings(v, "handles"),
                 ..Note::default()
             };
+            if n.title.is_empty() {
+                n.title = format!("{} {}", n.date.get(..10).unwrap_or(""), n.date.get(11..16).unwrap_or("")); // a photograph without words
+            }
+            if let Some(unit) = desk.unit {
+                n.spot = parts::spot_asked(v, unit)?;
+            }
             // a picture of the note's view: the camera of the note, or the model seen whole
             if v.get("snapshot").and_then(|x| x.as_bool()) == Some(true) {
                 let cam = n.camera.as_ref().map(|c| {
@@ -481,27 +766,65 @@ pub fn op(model: &str, op: &str, v: &Value, shoot: Option<&dyn Fn(&Value) -> Opt
                     let f = |a: &Value, i: usize| a[i].as_f64().unwrap_or(0.0);
                     json!({"eye": [f(p, 0), f(p, 1), f(p, 2)], "target": [f(p, 0) + 10.0 * f(d, 0), f(p, 1) + 10.0 * f(d, 1), f(p, 2) + 10.0 * f(d, 2)]})
                 });
-                match shoot.and_then(|sh| sh(&json!({"camera": cam, "highlight": n.guids, "size": [1024, 768]}))) {
+                let cam = n.spot.as_ref().map_or(cam, |s| Some(from_above(s)));
+                match (desk.shoot)(&json!({"camera": cam, "highlight": n.guids, "size": [1024, 768]})) {
                     Some(png) => n.other.push(("snapshot.png".into(), png)),
                     None => return Err(err("not_supported_for_format", "this session draws no picture for the note")),
                 }
             }
-            let out = note_json(&n);
+            let file = std::path::Path::new(desk.beside).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            n.dir = n.guid.clone();
+            n.kept = Some(markup(&n, &file));
+            n.other.insert(0, ("viewpoint.bcfv".into(), viewpoint(&n).into_bytes()));
+            let more: serde_json::Map<String, Value> = v.as_object().into_iter().flatten().filter(|(k, _)| matches!(k.as_str(), "assigned" | "due" | "priority" | "photos" | "voice" | "seconds")).map(|(k, x)| (k.clone(), x.clone())).collect();
+            change(&mut n, &Value::Object(more), desk, &by, &now)?;
+            let n = again(n, unit);
+            let mut out = note_json(&n);
             notes.push(n);
             write(&path, &notes, &root)?;
-            Ok(json!({"note": out, "total": notes.len(), "file": path}))
+            out["n"] = json!(notes.iter().filter(|n| desk.has(n)).count());
+            Ok(json!({"note": out, "total": notes.len(), "file": path, "stamp": stamp(&path).unwrap_or_default()}))
+        }
+        "edit_note" => {
+            let i = find(&notes)?;
+            let mut n = notes[i].clone();
+            change(&mut n, v, desk, &by, &now)?;
+            match v.get("status").and_then(|x| x.as_str()) {
+                None => {}
+                Some(s @ ("open" | "resolved")) => {
+                    if s == "resolved" && n.status != s {
+                        closed_add(desk.path, &n.guid);
+                    }
+                    n.status = s.into();
+                }
+                Some(s) => return Err(crate::refusal::Refusal::bad("no_such_value", format!("\"status\" is open or resolved, not {s}")).param("status").into()),
+            }
+            n.modified = now;
+            n.modified_by = by;
+            n.changed = true;
+            notes[i] = again(n, unit);
+            write(&path, &notes, &root)?;
+            Ok(json!({"note": note_json(&notes[i]), "total": notes.len(), "file": path, "stamp": stamp(&path).unwrap_or_default()}))
+        }
+        "note_file" => {
+            let n = &notes[find(&notes)?];
+            let name = v.get("name").and_then(|x| x.as_str()).unwrap_or_default();
+            let bytes = n.file(name).ok_or_else(|| err("not_found", format!("the note has no file {name}")))?;
+            let to = (desk.target)(v)?;
+            std::fs::write(&to, bytes).map_err(|e| err("io", format!("write {to}: {e}")))?;
+            Ok(json!({"name": name, "bytes": bytes.len(), "path": to}))
         }
         "resolve_note" | "delete_note" => {
-            let g = v.get("guid").and_then(|x| x.as_str()).ok_or_else(|| err("bad_args", format!("{op} needs \"guid\"")))?;
-            let i = notes.iter().position(|n| n.guid == g).ok_or_else(|| err("not_found", format!("no note {g}")))?;
+            let i = find(&notes)?;
+            let g = notes[i].guid.clone();
             if op == "delete_note" {
                 notes.remove(i);
             } else {
                 notes[i].status = "resolved".into();
-                notes[i].modified = crate::edit::now_iso();
-                notes[i].modified_by = v.get("author").and_then(|x| x.as_str()).unwrap_or("SikkatuCAD").to_string();
+                notes[i].modified = now;
+                notes[i].modified_by = by;
                 notes[i].changed = true;
-                closed_add(model, g);
+                closed_add(desk.path, &g);
             }
             write(&path, &notes, &root)?;
             Ok(json!({"guid": g, "done": op, "total": notes.len()}))
@@ -570,7 +893,7 @@ fn found(reply: &Value, check: &str) -> Vec<Found> {
 /// What has been noted about each finding of `clash`: `note: {guid, status}` where a note names both of its elements. A
 /// finding whose note is resolved was looked at and is meant to be so.
 pub fn mark(model: &str, reply: &mut Value) {
-    let Ok((notes, _)) = bcf_path(model).and_then(|p| read(&p)) else { return };
+    let Ok((notes, _)) = bcf_path(model).and_then(|p| read(&p, 1.0)) else { return };
     for f in reply["findings"].as_array_mut().into_iter().flatten() {
         let guids = strings(f, "guids");
         // the last word counts
@@ -583,7 +906,7 @@ pub fn mark(model: &str, reply: &mut Value) {
 /// `as_notes`: each finding of a check becomes a note looking at it; one that is noted already is left as it is.
 pub fn from_findings(model: &str, reply: &Value, check: &str) -> Result<usize, ApiErr> {
     let path = bcf_path(model)?;
-    let (mut notes, root) = read(&path)?;
+    let (mut notes, root) = read(&path, 1.0)?;
     let mut added = 0;
     for f in found(reply, check) {
         let same = |n: &Note| n.guids.len() == f.guids.len() && f.guids.iter().all(|g| n.guids.contains(g));
@@ -618,6 +941,11 @@ pub fn from_findings(model: &str, reply: &Value, check: &str) -> Result<usize, A
 mod tests {
     use super::*;
 
+    fn on_model(path: &str, name: &str, v: &Value) -> Result<Value, ApiErr> {
+        let desk = Desk { path, beside: path, unit: None, shoot: &|_| None, fetch: &|f| Ok(std::fs::read(f).unwrap()), target: &|v| Ok(v["path"].as_str().unwrap().into()) };
+        op(&desk, name, v)
+    }
+
     #[test]
     fn a_topic_of_another_program_comes_back_as_it_was() {
         let dir = std::env::temp_dir().join(format!("cb-notes-{}", std::process::id()));
@@ -640,7 +968,7 @@ mod tests {
             zip_read(&std::fs::read(&bcf).unwrap()).unwrap().into_iter().find(|(n, _)| n == name).map(|(_, d)| d)
         };
         // a new note leaves the other topic untouched, byte for byte
-        let added = op(&model, "add_note", &json!({"text": "ours"}), None).unwrap();
+        let added = on_model(&model, "add_note", &json!({"text": "ours"})).unwrap();
         assert_eq!(read_back(&format!("{t}/markup.bcf")).unwrap(), markup.as_bytes());
         assert_eq!(read_back(&format!("{t}/vp1.bcfv")).unwrap(), vp);
         assert_eq!(read_back("project.bcfp").unwrap(), b"<ProjectExtension/>");
@@ -650,7 +978,7 @@ mod tests {
         assert_ne!(vg, ours);
         assert!(vg.len() == 36 && vg.chars().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { c == '-' } else { c.is_ascii_hexdigit() }), "{vg}");
         // resolving it changes its status and last change only
-        op(&model, "resolve_note", &json!({"guid": t, "author": "me"}), None).unwrap();
+        on_model(&model, "resolve_note", &json!({"guid": t, "author": "me"})).unwrap();
         let m = String::from_utf8(read_back(&format!("{t}/markup.bcf")).unwrap()).unwrap();
         assert!(m.contains("TopicStatus=\"Closed\""), "{m}");
         assert!(m.contains("    <CreationAuthor>a@b.c</CreationAuthor>\n    <ModifiedDate>"), "{m}");
@@ -672,7 +1000,7 @@ mod tests {
     fn markup_and_viewpoint_read_back() {
         let n = Note { guid: "g1".into(), title: "T <1>".into(), text: "a & b".into(), status: "resolved".into(), guids: vec!["0abc".into()],
                        camera: Some(json!({"position": [1.0, 2.0, 3.0], "direction": [0.0, 1.0, 0.0], "up": [0.0, 0.0, 1.0], "fov": 50.0})), ..Note::default() };
-        let m = markup(&n);
+        let m = markup(&n, "");
         let v = viewpoint(&n);
         assert_eq!(inner(&m, "Title").unwrap(), "T <1>");
         assert_eq!(inner(&m, "Description").unwrap(), "a & b");

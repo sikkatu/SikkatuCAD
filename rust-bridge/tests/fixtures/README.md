@@ -6,6 +6,7 @@ Small files the tests of `rust-bridge/tests` read as they are (the large samples
 | File | Source | Used by |
 | --- | --- | --- |
 | `draw_tool.json` | the shapes the live drawing tool of the app makes (written by `DrawToolTest.kt`) | `draw_ops.rs` |
+| `fonts/HanTest-Regular.otf` | made by `fonts/make_font.py`: the letters 厨 and 房 of plain bars, outlines of CFF as in the Chinese font of Android; the computers of CI have no font with Chinese | `plot.rs` |
 | `nul-in-group-code.dxf` | made by hand (126 bytes): a DXF whose group code line holds a NUL byte | `release_135.rs` (А2) |
 | `sikkatu-house-b.ifc` | Sikkatu `main` `ab8b066`: `sikkatu export --only ifc` of `tests/fixtures/house-b` (a house on a raft and piles, walls stopped at the faces of its columns) | `take_over_walls.rs`, `release_135.rs` (А3, Б5) |
 | `sikkatu-house-b.loads.json` | made for the tests in the format of Sikkatu `schema/loads.schema.json` (`sikkatu-loads` 1), for the model above: every load goes to what is nearest under it, all piles carry the same; no calculation of a house | `loads.rs`, `LoadsScreenTest.kt` |

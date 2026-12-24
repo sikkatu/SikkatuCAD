@@ -58,6 +58,13 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Paper sheets**: "Model / sheets" shows a layout of the drawing as AutoCAD does: its frame and title block, and the
   model through each viewport at its scale, cut at the viewport (layers frozen there are left out); measure on the
   sheet in paper units, pick an object and show it in the model;
+- **PDF and print at an exact scale**: a frame of paper lies on the drawing and a finger moves it; at 1:50 a metre is 20 mm on
+  the page, and the ruler of 100 mm at its foot shows whether the printer kept the scale; A0 to A5, Letter to ARCH E, a large
+  drawing also over many pages with marks for gluing; the paper sheets of the drawing one by one or all in one file; in
+  colour, black or grey; the text can be searched, the layers switched off, and a reader of PDF that measures knows the scale;
+- **Notes on a drawing**: at a point, a cloud, an arrow or a freehand line you write what is wrong, with photos (you can draw
+  on them), your voice, who is to do it and by which day; answers, "done" and a list of all notes; they lie beside the
+  drawing, which is not changed, and go out as a PDF with a picture of every place or as BCF 2.1;
 - **Undo / redo** with two buttons over the sheet, and **save** as DXF or DWG.
 - **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
   the full README is readable in the app (EN / RU / ZH / ES).
@@ -82,7 +89,7 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Requirements (IDS)**: the model against a file of requirements of the client (`.ids`, the open standard of buildingSMART) or against the built-in "Basic check of a house": what is missing and where, and the missing value filled in for all elements at once; saved as a table or as notes (BCF);
 - **Loads of a house**: SIKKATU writes them beside its model (`model.loads.json`), and the button "Loads" shows them over it: who carries how much, what lies where, and the way of every tonne down to the piles; by load cases, combination and storey; a touch tells what a number is made of and by which document; saved as a table;
 - **Check model**: crossing walls, short gaps, overlaps, runs without openings, the headroom of stairs, rooms that cannot be reached, a door blocked by furniture; a tap on a finding lights its elements up;
-- **Notes** (BCF 2.1) on an element, with a picture of the view, which other BIM programs read; markers over the elements of open notes;
+- **Notes** (BCF 2.1) on an element, with a picture of the view, photos and your voice, which other BIM programs read; numbered pins on the elements of open notes, a tap opens the note;
 - **Highlight and isolate**: elements that another program asked to show are painted and the rest dimmed, or only they are kept; the button "Whole" returns the whole model;
 - **Measure in space**: distance (with the shift in X, Y and Z, the length in plan and the slope), angle and area; a finger aims at the model, a small window beside it shows the numbers, lifting the finger puts the point down;
 - **Tools at hand**: the tools of Edit can stand as a strip of icons on the right;
@@ -135,6 +142,8 @@ You can verify this yourself — the full source code is in this repository.
 The app declares the `INTERNET` permission for one reason: the optional **API for agents** (off by default,
 see [docs/API.md](docs/API.md)) listens on `127.0.0.1`, and Android allows even that only with this permission.
 The app makes no outgoing connection, and the server cannot be reached from the network.
+
+The microphone (`RECORD_AUDIO`) works only while you record a note with your voice, and the app asks for it the first time you do.
 
 ## Building
 

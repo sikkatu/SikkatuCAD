@@ -58,6 +58,13 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Hojas**: «Modelo / hojas» muestra una hoja del dibujo como AutoCAD: su marco y cuadro de datos, y el modelo a través
   de cada ventana gráfica a su escala, recortado en la ventana (sin las capas congeladas en ella); en la hoja puedes medir
   en unidades de papel, elegir un objeto y mostrarlo en el modelo;
+- **PDF e impresión a escala exacta**: un marco de papel queda sobre el dibujo y se mueve con un dedo; a 1:50 un metro mide
+  20 mm en la página, y la regla de 100 mm al pie muestra si la impresora respetó la escala; de A0 a A5, de Carta a ARCH E, y
+  un dibujo grande también en varias páginas con marcas para pegarlas; las hojas del dibujo una por una o todas en un archivo;
+  a color, en negro o en gris; el texto se puede buscar, las capas se apagan y un lector de PDF que mide conoce la escala;
+- **Notas sobre un dibujo**: en un punto, una nube, una flecha o una línea a mano escribes qué está mal, con fotos (se puede
+  dibujar sobre ellas), tu voz, quién lo hace y para qué día; respuestas, "listo" y una lista de todas las notas; quedan junto
+  al dibujo, que no cambia, y salen como PDF con una imagen de cada lugar o como BCF 2.1;
 - **Deshacer / rehacer** con dos botones sobre la hoja y **guardar** como DXF o DWG.
 - **Íconos y sugerencias**: cada botón tiene un ícono (sin puntos suspensivos en las etiquetas) y una sugerencia al mantenerlo presionado;
   el README completo se puede leer en la app (EN / RU / ZH / ES).
@@ -82,7 +89,7 @@ Interfaz: English / Русский / 中文 / Español (México).
 - **Requisitos (IDS)**: el modelo contra un archivo de requisitos del cliente (`.ids`, el estándar abierto de buildingSMART) o contra la "Revisión básica de una casa" incluida: qué falta y dónde, y lo que falta se llena en todos los elementos a la vez; se guarda como tabla o como notas (BCF);
 - **Cargas de la casa**: SIKKATU las escribe junto a su modelo (`model.loads.json`) y el botón "Cargas" las muestra encima: quién carga cuánto, qué hay en cada lugar y por dónde baja cada tonelada hasta los pilotes; por estados de carga, combinación y nivel; al tocar se ve de qué se compone un número y según qué documento; se guarda como tabla;
 - **Revisar modelo**: muros que se cruzan, separaciones cortas, traslapes, rutas sin vano, la altura libre de las escaleras, cuartos a los que no se puede llegar, una puerta bloqueada por muebles; un toque en un hallazgo resalta sus elementos;
-- **Notas** (BCF 2.1) sobre un elemento, con una imagen de la vista, que leen otros programas BIM; marcadores sobre los elementos de las notas abiertas;
+- **Notas** (BCF 2.1) sobre un elemento, con una imagen de la vista, fotos y tu voz, que leen otros programas BIM; chinchetas con número en los elementos de las notas abiertas, un toque abre la nota;
 - **Resaltar y aislar**: los elementos que otro programa pidió mostrar se pintan y el resto se atenúa, o solo se quedan ellos; el botón "Todo" regresa todo el modelo;
 - **Medir en el espacio**: distancia (con el desplazamiento en X, Y y Z, la longitud en planta y la pendiente), ángulo y área; un dedo apunta al modelo, una ventanita junto a él muestra los números y al levantar el dedo se pone el punto;
 - **Herramientas a la mano**: las herramientas de Editar pueden quedar como una franja de íconos a la derecha;
@@ -134,6 +141,8 @@ Puedes comprobarlo tú mismo: todo el código fuente está en este repositorio.
 La app declara el permiso `INTERNET` por una sola razón: la **API para agentes** opcional (apagada por defecto,
 consulta [docs/API.md](docs/API.md)) escucha en `127.0.0.1`, y Android solo lo permite con este permiso.
 La app no hace ninguna conexión de salida y el servidor no se puede alcanzar desde la red.
+
+El micrófono (`RECORD_AUDIO`) funciona solo mientras grabas una nota con tu voz, y la app pide permiso la primera vez.
 
 ## Compilación
 

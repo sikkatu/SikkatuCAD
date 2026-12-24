@@ -80,10 +80,23 @@ class FileLibraryStore(context: Context) {
         val file = File(ref.localPath)
         val deleted = !file.exists() || file.delete()
         if (deleted) {
+            dropNotes(file)
             removeRecentFile(ref.uri)
             writeRefs("favorite_files", readRefs("favorite_files").filterNot { it.uri == ref.uri })
         }
         return deleted
+    }
+
+    /** The notes that the core keeps beside a drawing or a model: `plan.bcf` of `plan.dxf` and of `plan.edited-2.dxf`. */
+    private fun notesOf(file: File): File {
+        val base = baseOf(file.name)
+        return File(file.parentFile, (if (extensionOf(file.name).equals(".ifc", ignoreCase = true)) base else base.replace(EDITED, "")) + ".bcf")
+    }
+
+    /** The file is gone: its notes go too, unless another one there has the same. */
+    private fun dropNotes(gone: File) {
+        val notes = notesOf(gone)
+        if (notes.isFile && gone.parentFile?.listFiles().orEmpty().none { isSupportedCadFile(it.name) && notesOf(it) == notes }) notes.delete()
     }
 
     fun togglePinRecentFile(uri: String): Boolean {
@@ -173,11 +186,11 @@ class FileLibraryStore(context: Context) {
         .filter { it.isFile && it.length() > 0L && isSupportedCadFile(it.name) }
         .sortedBy { it.name.lowercase(Locale.ROOT) }
 
-    /** Writes [ownFiles] into the archive [target]. Returns how many files it holds. */
+    /** Writes [ownFiles] and the notes beside them into the archive [target]. Returns how many drawings and models it holds. */
     fun zipOwnFiles(target: File): Int {
         val files = ownFiles()
         ZipOutputStream(target.outputStream().buffered()).use { zip ->
-            for (file in files) {
+            for (file in files + files.map { notesOf(it) }.distinct().filter { it.isFile }) {
                 zip.putNextEntry(ZipEntry(file.name).apply { time = file.lastModified() })
                 file.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
@@ -273,6 +286,7 @@ class FileLibraryStore(context: Context) {
     /** The drawings and models of the archive [sourceUri] go into [target], by type. Returns their paths in it. */
     private fun unpack(resolver: ContentResolver, sourceUri: Uri, target: File): List<String> {
         val unpacked = mutableListOf<String>()
+        val notes = mutableListOf<File>()
         resolver.openInputStream(sourceUri).use { input ->
             requireNotNull(input) { appContext.getString(R.string.s0035) }
             ZipInputStream(input.buffered()).use { zip ->
@@ -285,10 +299,17 @@ class FileLibraryStore(context: Context) {
                         val targetFile = uniqueFile(targetDir, safeEntryName)
                         targetFile.outputStream().use { output -> zip.copyTo(output) }
                         unpacked += targetFile.relativeTo(target).path
+                    } else if (!entry.isDirectory && safeEntryName.endsWith(".bcf", ignoreCase = true)) {
+                        notes += uniqueFile(target, safeEntryName).also { it.outputStream().use { output -> zip.copyTo(output) } }
                     }
                     zip.closeEntry()
                 }
             }
+        }
+        // the notes go where the core looks for them: beside the drawing of their name
+        for (n in notes) {
+            unpacked.map { notesOf(File(target, it)) }.distinct().filter { it.name.equals(n.name, ignoreCase = true) }.forEach { n.copyTo(it, overwrite = true) }
+            n.delete()
         }
         return unpacked
     }
@@ -376,6 +397,9 @@ class FileLibraryStore(context: Context) {
             else -> "OTHER"
         }
 }
+
+    /** What the first saves of a drawing add to its name. */
+    private val EDITED = Regex("\\.edited(-[0-9]+)?$")
 
     private fun uniqueDirectory(directory: File, name: String): File {
         directory.mkdirs()

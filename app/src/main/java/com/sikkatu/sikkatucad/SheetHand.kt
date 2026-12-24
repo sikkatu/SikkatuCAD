@@ -24,6 +24,9 @@ interface SheetHand {
 
     /** What the tool shows over the sheet, at every frame and in the magnifier too. */
     fun draw(pen: SheetPen)
+
+    /** The finger looks for a place, and the magnifier shows what it covers. */
+    val seeks: Boolean get() = true
 }
 
 /** Where a finger is, in units of the drawing and not drawn to anything; [reach]: how far a touch reaches; [held]: for how many ms. */
@@ -132,6 +135,14 @@ class SheetPen(context: Context, private val painter: SheetPainterOf) {
         canvas.drawRect(box, fill)
         set(tone)
         canvas.drawRect(box, line)
+    }
+
+    /** A name in the middle of what it names. */
+    fun name(text: String, at: Point2, tone: Tone) {
+        letters.color = tone.color
+        letters.textScaleX = 1f
+        letters.textSize = 18f * density
+        canvas.drawText(text, place.x(at.x) - letters.measureText(text) / 2, place.y(at.y) - (letters.ascent() + letters.descent()) / 2, letters)
     }
 
     fun dot(p: Point2, tone: Tone) {

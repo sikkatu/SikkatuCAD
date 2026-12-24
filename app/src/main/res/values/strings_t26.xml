@@ -24,7 +24,7 @@
     <string name="scale_unit_km">km</string>
     <string name="scale_unit_units">units</string>
     <string name="ui_scale_corner">Scale</string>
-    <string name="tip_scale_corner">Show or hide the scale corner: what one and two grid cells are in mm, cm or m</string>
+    <string name="tip_scale_corner">Show or hide the scale corner: how long a grid cell is in mm, cm or m</string>
     <string name="ifc_open_file">Open file</string>
     <string name="tip_ifc_open_file">Pick an IFC, DXF or DWG file on the device and open it</string>
     <string name="tip_bar_files">Open a file or a recent one</string>

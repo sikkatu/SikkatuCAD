@@ -25,6 +25,7 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val density = resources.displayMetrics.density
     private val path = Path()
     private val box = RectF()
+    private val pins = PinPainter(density)
 
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -152,6 +153,7 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     /** The window stands above the finger (the finger would hide it below); at the top edge of the view it goes below. */
     private fun drawTag(canvas: Canvas, t: ScreenTag) {
+        if (t.style == OverlayStyle.PIN) return pins.draw(canvas, t.x, t.y, t.text, NotePins.OPEN)
         if (t.plain) {
             drawLabel(canvas, t)
             return

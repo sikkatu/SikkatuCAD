@@ -176,7 +176,7 @@ class ResourceStringsTest {
         "ifc_layer_mm", "scale_unit_mm", "scale_unit_cm", "scale_unit_m", "scale_unit_km", "live_x", "live_y", "live_z",
         "loads_u_t", "loads_u_kn", "loads_u_kg_m2", "loads_u_kpa", "loads_u_kg_m", "loads_u_kn_m", "loads_u_kg_m3", "loads_u_kn_m3", "loads_t_kn",
         "unit_dm", "unit_um", "unit_nm", "unit_yd", "unit_mi", "unit_squared", "unit_cubed",
-        "s0109", "inbox_file_line", "sk_area", "ifc_take_over_left", "c30_sheet_item",
+        "s0109", "inbox_file_line", "nt_said", "nt_left_text", "sk_area", "ifc_take_over_left", "c30_sheet_item",
         // words that are the same in Spanish
         "panel_default", "ifc_layer_material", "ifc_layers_total", "ed_factor", "ed_f_visible", "sys_gas", "cmp_no", "lc_center", "look_no", "clash_t_xyz", "ids_material",
     )

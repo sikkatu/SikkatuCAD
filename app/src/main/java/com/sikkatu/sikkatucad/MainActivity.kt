@@ -192,6 +192,9 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private var editsAway = false
 
     companion object {
+        /** Notes that were not finished, and that the person wants to be asked about another time. */
+        private val notesForLater = HashSet<String>()
+
         /** Set (true) on an intent that opens one of the recent files: no new import, as the recent list opens them. */
         const val EXTRA_OPEN_STORED = "com.sikkatu.sikkatucad.OPEN_STORED"
         private const val PREFS_NAME = "cad_prefs"
@@ -241,9 +244,14 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         recreate()
     }
 
+    /** This is a second main screen: it goes at once and has nothing of its own. */
+    private var passing = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        passing = savedInstanceState == null && MainScreens.passOn(this)
+        if (passing) return
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         libraryStore.pruneMissingManagedFiles()
@@ -391,7 +399,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
         override fun draw(kind: String, words: DrawWords, then: (List<Point2>?) -> Unit) = beginDrawing(kind, null, words, then)
         override fun askPlace(hint: String, then: (Point2?) -> Unit) = this@MainActivity.askPlace(hint, then)
-        override fun modeChanged() = updateStepButtons()
+        override fun modeChanged() {
+            updateStepButtons()
+            showScaleCorner()
+        }
 
         override fun makeRoom() {
             stopDrawing()
@@ -478,10 +489,114 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private val rooms: RoomPanel by lazy { RoomPanel(sheetHost) { then -> askRoomName(left = {}, onPicked = then) } }
     private val answers: AnswerPanel by lazy { AnswerPanel(sheetHost, AnswerDrafts(File(filesDir, "answers")), ::sendAnswer, ::shareAnswer) }
 
+    private val notes: NotesPanel by lazy {
+        NotesPanel(
+            sheetHost,
+            open = { book, n -> startActivity(NoteActivity.open(this, book, n.guid)) },
+            make = { book, at, on, shapes -> startActivity(NoteActivity.at(this, book, at, on, shapes)) },
+            report = { makePdf(PlotAsk(sheets = emptyList(), notes = PlotAsk.Notes.ALL)) },
+            share = ::shareNotes,
+            turnTo = { name, then ->
+                when {
+                    name == sheet -> then()
+                    name == null -> {
+                        leaveSheet()
+                        then()
+                    }
+                    else -> openSheet(name, then)
+                }
+            },
+            tools = { tools },
+        )
+    }
+
+    /** The notes of the open drawing, over its model or over the paper sheet that is shown; none when nothing is open. */
+    private fun dressNotes() {
+        val (session, uri, name) = Triple(currentSession, currentUri, currentFileName)
+        val open = editor != null && session != null && uri != null && name != null
+        if (!open) return notes.on(null, null)
+        val book = NoteBook(session!!, NoteBook.fileOf(this, uri!!, name!!), ScaleBar.mmPerUnit(currentPreviewDocument?.units) ?: 1.0)
+        worker.execute { NoteBook.tell(session, book.file) }
+        notes.on(book, sheet)
+    }
+
     /** What lies under and over the model of the open drawing: the picture of its storey, the answer to a sheet of Sikkatu. */
     private fun dressSheet(document: DxfDocument? = currentPreviewDocument) {
         underlay.on(currentUri?.toString().takeIf { document != null && editor != null }, sketchStorey, isSketch(), document?.units)
         answers.on(document)
+    }
+
+    /** The notes as a file for another program. */
+    private fun shareNotes(file: File) = worker.execute {
+        val done = runCatching { file.copyTo(File(File(cacheDir, "share").apply { mkdirs() }, file.name), overwrite = true) }
+        onScreen {
+            done.onSuccess { f ->
+                val send = Intent(Intent.ACTION_SEND).setType("application/octet-stream")
+                    .putExtra(Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(send, getString(R.string.nt_share)))
+            }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+        }
+    }
+
+    // ---- the drawing on paper
+
+    /** What the person sees goes on paper: the model at a scale, or the sheets that the drawing has itself. */
+    private fun printOut() {
+        val ed = editor ?: run {
+            binding.statusText.text = getString(R.string.ed_no_doc)
+            return
+        }
+        worker.execute {
+            val got = ed.plot(JSONObject().put("about", true)).map { PlotAbout(it) }
+            onScreen {
+                if (editor !== ed) return@onScreen
+                got.onSuccess { about ->
+                    val kept = PlotAsk.kept(this).copy(hidden = printedNot())
+                    val model = { openModel { openTool { PlotTool(it, kept, about, notes.notes.any { n -> n.sheet == null }) { ask -> makePdf(ask) } } } }
+                    if (about.sheets.isEmpty()) return@onSuccess model()
+                    // the sheet on the screen first, then all of them, then the model
+                    val own = PlotAsk(colors = kept.colors, hidden = kept.hidden)
+                    val names = listOfNotNull(sheet?.takeIf { it in about.sheets }) + about.sheets.filter { it != sheet }
+                    val items = ArrayList<Pair<String, () -> Unit>>()
+                    if (sheet == null) items += getString(R.string.pl_model) to model
+                    if (names.size > 1) items += getString(R.string.pl_all_sheets, names.size) to { makePdf(own.copy(sheets = about.sheets)) }
+                    names.forEach { n -> items += n to { makePdf(own.copy(sheets = listOf(n))) } }
+                    if (sheet != null) items += getString(R.string.pl_model) to model
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.pl_what)
+                        .setAdapter(CadUi.dialogItems(this, items.map { it.first })) { _, i -> items[i].second() }
+                        .setNegativeButton(R.string.s0134, null)
+                        .show()
+                }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+            }
+        }
+    }
+
+    /** The model is on the screen, and not one of the paper sheets; then [then]. */
+    private fun openModel(then: () -> Unit) {
+        if (sheet != null) leaveSheet()
+        then()
+    }
+
+    /** The layers that are not seen on the screen, the other storeys of a house sketch among them. */
+    private fun printedNot(): List<String> =
+        (layers.hidden + if (isSketch()) HouseSketch.otherStoreys(currentPreviewDocument?.layers.orEmpty(), sketchStorey) else emptyList()).toList()
+
+    private fun makePdf(ask: PlotAsk) {
+        val id = currentSession ?: return
+        val file = PdfActivity.fileOf(this, currentFileName.orEmpty(), ask)
+        val any = notes.notes.isNotEmpty()
+        binding.statusText.text = getString(R.string.pl_busy)
+        worker.execute {
+            val done = PdfActivity.write(this, id, ask, file)
+            onScreen {
+                done.onSuccess {
+                    binding.statusText.text = getString(R.string.pl_open)
+                    PdfActivity.start(this, file, id, ask, any)
+                }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
+            }
+        }
     }
 
     /** The next touch of the sheet is not for the drawing: it is told to this. */
@@ -554,11 +669,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // The launcher (the tablet taskbar too) starts this singleTask activity again and the system closes the
-        // 3D viewer above it: bring the viewer back, unless the user left it himself (ViewerMemory).
-        val launcherStart = intent.data == null && intent.action == Intent.ACTION_MAIN &&
-            intent.hasCategory(Intent.CATEGORY_LAUNCHER)
-        val back = ViewerMemory.toReopen(launcherStart)
+        // A 3D viewer that the system has closed comes back, unless the user left it himself (ViewerMemory).
+        val back = ViewerMemory.toReopen(MainScreens.isIcon(intent))
         if (back != null) {
             Log.i("SikkatuCAD", "launcher start: bringing the 3D viewer back for ${back.title}")
             binding.root.post { start3dViewer(Uri.parse(back.uri), back.title) }
@@ -571,6 +683,32 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         super.onResume()
         inboxBadge.start()
         tellEditsLost()
+        offerNote()
+    }
+
+    private var noteQuestion: AlertDialog? = null
+
+    /**
+     * A note that was begun is not lost with its screen: whoever is at this screen is at no note, so one that is written down
+     * was swept away with the app, or closed when another file was opened. Asked once; "Later" waits for the next start.
+     */
+    private fun offerNote() {
+        if (noteQuestion?.isShowing == true) return
+        val left = NoteDraft.left(NoteActivity.drafts(this)).firstOrNull { it.draft.dir.name !in notesForLater } ?: return
+        val d = left.draft
+        val more = listOfNotNull(
+            d.photos.size.takeIf { it > 0 }?.let { getString(R.string.nt_photos_n, it) },
+            d.voice.takeIf { it.isNotEmpty() }?.let { getString(R.string.nt_voice) },
+        ).joinToString(", ")
+        val said = listOf(d.text.trim().take(200), more).filter { it.isNotEmpty() }.joinToString("\n")
+        noteQuestion = AlertDialog.Builder(this)
+            .setTitle(R.string.nt_left_title)
+            .setMessage(getString(R.string.nt_left_text, NoteActivity.fileOf(left).name, AppLanguage.formatHistoryTime(left.at), said))
+            .setPositiveButton(R.string.nt_left_go_on) { _, _ -> startActivity(NoteActivity.goOn(this, left)) }
+            .setNegativeButton(R.string.nt_leave) { _, _ -> d.dir.deleteRecursively() }
+            .setNeutralButton(R.string.nt_left_later) { q, _ -> q.cancel() }
+            .setOnCancelListener { notesForLater += d.dir.name }
+            .show()
     }
 
     /** Says so, once; not before the person has chosen: a file that waits for its place may hold the edits. */
@@ -614,6 +752,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     override fun onDestroy() {
         super.onDestroy()
+        if (passing) return
         inboxBadge.release()
         uiHandler.removeCallbacks(pollAgent)
         if (isFinishing) ViewerMemory.closedByUser() // the app is closed: a session parked for the viewer is let go
@@ -665,6 +804,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun showSidePanel(active: View?, title: String) {
         fileTask.stop = true // the panel shows something else now
         panelAgain = null
+        notes.closed()
         if (!tools.opensPanel) tools.close()
         if (drawing != null) stopDrawing()
         if (binding.dxfCanvasView.isMoving) endFingerMove()
@@ -687,6 +827,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
     private fun hideSidePanel() {
         fileTask.stop = true
+        notes.closed()
         if (binding.sidePanel.visibility != View.VISIBLE) return
         answers.covered(isBusy || tools.isOn)
         tools.panelGone()
@@ -766,7 +907,13 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         binding.autoDimensionChip.text = if (binding.dxfCanvasView.isAutoDimensionEnabled()) getString(R.string.s0056) else getString(R.string.s0057)
         val cornerOn = ScaleCornerPrefs.isOn(this)
         binding.btnScaleCorner.alpha = if (cornerOn) 1f else 0.55f
-        binding.scaleCorner.visibility = if (cornerOn && hasDocument) View.VISIBLE else View.GONE
+        showScaleCorner()
+    }
+
+    /** The scale of the screen in the corner. It is away while paper lies on the sheet: then the scale of the paper counts. */
+    private fun showScaleCorner() {
+        val seen = ScaleCornerPrefs.isOn(this) && currentPreviewDocument != null && tools.active !is PlotTool
+        binding.scaleCorner.visibility = if (seen) View.VISIBLE else View.GONE
     }
 
     /**
@@ -1062,6 +1209,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             // a layer that is off in the file is not drawn from the start (it was drawn until the first edit)
             binding.dxfCanvasView.setHiddenLayers(layers.hidden)
             dressSheet()
+            dressNotes()
             binding.statusText.text = whatOpened(document)
         } else if (parsed is ParsedCadFile.Dwg) {
             // the bridge refused the DWG: why, and what its header says
@@ -1143,7 +1291,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
     }
 
-    private fun openSheet(name: String) {
+    private fun openSheet(name: String, then: () -> Unit = {}) {
         val ed = editor ?: return
         worker.execute {
             val got = ed.sheetScene(currentFileName ?: "drawing", name)
@@ -1165,6 +1313,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                     hideSidePanel()
                     showSheetBar(name)
                     binding.statusText.text = getString(R.string.c30_sheet_bar, name)
+                    dressNotes()
+                    then()
                 }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
             }
         }
@@ -1184,6 +1334,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         }
         sheetModel = null
         dressSheet()
+        dressNotes()
         refreshSketch()
         binding.dxfCanvasView.clearSelection(notify = false)
         updateStepButtons()
@@ -1328,6 +1479,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         noPlace()
         adoptSession(null)   // E2: drop the previous file's bridge session and translation state
         dressSheet(null)
+        dressNotes()
         sketchInfo = null
         binding.dxfCanvasView.notes = null
         currentParsed = null
@@ -2152,6 +2304,11 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         currentSession?.let { id ->
             binding.sideContent.addView(actionRow(R.string.cmp_title) { CompareActivity.start(this, id, OpenDrawing.fileName.orEmpty(), currentUri, model = false) })
         }
+        if (editor != null) {
+            binding.sideContent.newGroup()
+            binding.sideContent.addView(actionRow(R.string.nt_title) { notes.open() })
+            binding.sideContent.addView(actionRow(R.string.pl_open) { printOut() })
+        }
         if (editor != null && sheet == null) addSheetTools(binding.sideContent)
     }
 
@@ -2233,7 +2390,12 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             worker.execute {
                 val st = ed.status().getOrNull()
                 if (st != null && editor === ed) checkSourceFile(ed, st)
-                if (st != null) onScreen { if (editor === ed) showSteps(st) }
+                if (st != null) onScreen {
+                    if (editor === ed) {
+                        showSteps(st)
+                        notes.look()
+                    }
+                }
                 if (st != null && editor === ed && st.rev != lastRev && tries.now()) {
                     val doc = ed.scene(currentFileName ?: "drawing").getOrNull()
                     tries.done(doc != null)
@@ -4382,6 +4544,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
             noPlace(Point2(x, y))
             return
         }
+        if (notes.touched(Point2(x, y))) return
         binding.statusText.text = getString(R.string.point_xy, DrawingUnits.number(x), DrawingUnits.number(y))
         val ed = editor ?: return
         val others = if (isSketch() && sheet == null) HouseSketch.otherStoreys(currentPreviewDocument?.layers.orEmpty(), sketchStorey) else emptyList()

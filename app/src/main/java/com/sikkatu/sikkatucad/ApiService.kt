@@ -91,7 +91,9 @@ class ApiService : Service() {
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.api_channel), NotificationManager.IMPORTANCE_LOW))
         }
-        val open = PendingIntent.getActivity(this, 0, Intent(this, ApiActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        // above the main screen, which "Back" and the icon of the app lead to
+        val home = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val open = PendingIntent.getActivities(this, 0, arrayOf(home, Intent(this, ApiActivity::class.java)), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(
             this, 1, Intent(this, ApiService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )

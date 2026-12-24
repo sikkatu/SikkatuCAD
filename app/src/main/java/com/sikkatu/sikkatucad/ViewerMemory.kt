@@ -6,10 +6,9 @@ package com.sikkatu.sikkatucad
 /**
  * Which file the user has open in the 3D viewer, for as long as he has not left it himself.
  *
- * Why: [MainActivity] is `singleTask`. When the launcher (the tablet taskbar included) starts it again, the
- * system closes every activity above it, the viewer too, and the user finds the empty main screen. The
- * viewer cannot tell that from the user pressing "Back", so the user's own exits call [closedByUser] and
- * [MainActivity.onNewIntent] asks [toReopen] whether the viewer has to come back.
+ * Why: the system may close the viewer above [MainActivity], and the user finds the empty main screen (the icon of the app
+ * did that while the main screen was `singleTask`). The viewer cannot tell that from the user pressing "Back", so the
+ * user's own exits call [closedByUser] and [MainActivity.onNewIntent] asks [toReopen] whether the viewer has to come back.
  *
  * The session of a viewer, with the edits that were not saved yet, the camera, the selection, the section and the
  * highlight, is [publish]ed here while the viewer is on, so that it is there whichever comes first: the viewer that

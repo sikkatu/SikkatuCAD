@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The drawing on paper: PDF, printer. -->
+<resources>
+    <string name="pl_title">Papel</string>
+    <string name="pl_open">PDF e impresión</string>
+    <string name="pl_hint">Mueve el marco con un dedo y el plano con dos.</string>
+    <string name="pl_scale">Escala 1:</string>
+    <string name="pl_make">Crear el PDF</string>
+    <string name="pl_busy">Creando el PDF…</string>
+    <string name="pl_paper">Tamaño de papel</string>
+    <string name="pl_paper_own">Tamaño propio</string>
+    <string name="pl_turn">Girar el papel</string>
+    <string name="pl_wide">Horizontal</string>
+    <string name="pl_upright">Vertical</string>
+    <string name="pl_all">Mostrar todo</string>
+    <string name="pl_tiles">En varias páginas</string>
+    <string name="pl_pages_n">Páginas: %1$d</string>
+    <string name="pl_tiles_own">Por partes, sin reducir</string>
+    <string name="pl_colors">Colores</string>
+    <string name="pl_colors_own">En color</string>
+    <string name="pl_colors_black">Negro</string>
+    <string name="pl_colors_grey">Gris</string>
+    <string name="pl_notes">Notas en el papel</string>
+    <string name="pl_notes_none">Sin notas</string>
+    <string name="pl_notes_open">Con notas abiertas</string>
+    <string name="pl_notes_all">Con todas las notas</string>
+    <string name="pl_unit">Unidad del plano</string>
+    <string name="pl_unit_is">Unidad: %1$s</string>
+    <string name="pl_what">Qué imprimir</string>
+    <string name="pl_model">El plano a escala</string>
+    <string name="pl_all_sheets">Todas las hojas: %1$d</string>
+    <string name="pl_save">Guardar PDF</string>
+    <string name="pl_print">Imprimir</string>
+    <string name="pl_share">Compartir PDF</string>
+    <string name="pl_before">Página anterior</string>
+    <string name="pl_after">Página siguiente</string>
+    <string name="pl_no_file">No se puede mostrar este PDF.</string>
+    <string name="pl_no_printer">Este dispositivo no puede imprimir.</string>
+    <string name="tip_pl_open">El plano en papel a escala exacta: PDF, impresora, compartir</string>
+    <string name="tip_pl_paper">Elegir el tamaño del papel</string>
+    <string name="tip_pl_turn">Vertical u horizontal</string>
+    <string name="tip_pl_all">La escala más grande con la que cabe todo el plano</string>
+    <string name="tip_pl_tiles">Repartir en varias páginas que se unen</string>
+    <string name="tip_pl_colors">Colores de las líneas en el papel</string>
+    <string name="tip_pl_notes">Notas numeradas en el plano y páginas con su texto y fotos</string>
+    <string name="tip_pl_unit">Cuánto mide una unidad de este plano</string>
+    <string name="tip_pl_save">Guardar el PDF en una carpeta</string>
+    <string name="tip_pl_print">Enviar a la impresora. La regla de la página debe medir 100 mm</string>
+    <string name="tip_pl_share">Enviar el PDF a otra aplicación</string>
+</resources>

@@ -102,6 +102,15 @@ class DrawingEditor(val session: Long) {
         ask()
     }
 
+    /** Which pages [save_as_pdf][savePdf] would write ([PlotPlan]), or with `about` what can be chosen ([PlotAbout]). */
+    fun plot(ask: JSONObject): Result<JSONObject> = request("plot") { ask.keys().forEach { put(it, ask.get(it)) } }
+
+    /** The drawing on paper as a PDF at [path]; the drawing itself stays as it is, and what is unsaved in it. */
+    fun savePdf(ask: JSONObject, path: String): Result<JSONObject> = request("save_as_pdf") {
+        ask.keys().forEach { put(it, ask.get(it)) }
+        put("path", path)
+    }
+
     /** Where the words [text] stand (`find_text`): `{count, places, elsewhere, hits:[{h, part, ty, text, n, bbox}]}`. */
     fun findText(text: String, case: Boolean, whole: Boolean, hidden: Set<String>): Result<JSONObject> = request("find_text") {
         put("text", text)

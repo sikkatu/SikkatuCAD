@@ -100,9 +100,9 @@ class ForegroundTracker private constructor(app: Application) : Application.Acti
             if (instance == null) instance = ForegroundTracker(app)
         }
 
-        /** The intent that makes the main screen open [req]; the screen is `singleTask`, so it arrives as a new intent. */
+        /** The intent that makes the one main screen open [req] ([MainScreens]). */
         fun intentFor(context: Context, req: ShowRequest): Intent =
-            Intent(context, MainActivity::class.java)
+            MainScreens.toTheOne(Intent(context, MainActivity::class.java))
                 .putExtra(ShowRequest.EXTRA_FILE, req.file)
                 .putExtra(ShowRequest.EXTRA_SELECT, req.select)
                 .putStringArrayListExtra(ShowRequest.EXTRA_HIGHLIGHT, ArrayList(req.highlight))

@@ -45,8 +45,7 @@ class ScaleBarTest {
         val c = ScaleBar.cell(0.5, 1.0)!!
         assertEquals(100.0, c.step, 0.0)
         assertEquals(50.0, c.stepPx, 1e-9)
-        assertEquals(label(10.0, ScaleBar.Unit.CM), c.one)
-        assertEquals(label(20.0, ScaleBar.Unit.CM), c.two)
+        assertEquals(label(10.0, ScaleBar.Unit.CM), c.label)
     }
 
     @Test
@@ -67,16 +66,14 @@ class ScaleBarTest {
         val c = ScaleBar.cell(32.0, 1000.0)!!
         assertEquals(2.0, c.step, 1e-12)
         assertEquals(64.0, c.stepPx, 1e-9)
-        assertEquals(label(2.0, ScaleBar.Unit.M), c.one)
-        assertEquals(label(4.0, ScaleBar.Unit.M), c.two)
+        assertEquals(label(2.0, ScaleBar.Unit.M), c.label)
     }
 
     @Test
     fun aDrawingWithoutUnitsCountsItsOwnUnits() {
         val c = ScaleBar.cell(0.25, null)!!
         assertEquals(200.0, c.step, 0.0)
-        assertEquals(label(200.0, ScaleBar.Unit.UNITS), c.one)
-        assertEquals(label(400.0, ScaleBar.Unit.UNITS), c.two)
+        assertEquals(label(200.0, ScaleBar.Unit.UNITS), c.label)
     }
 
     @Test
