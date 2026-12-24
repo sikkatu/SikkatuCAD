@@ -106,7 +106,7 @@ class ResultsScreenTest : ScreenTest() {
         until("the shape") { mode(screen) == "shape" }
         until(screen, "Slabs and beams sag by no more than 28 % of what is allowed.")
         until(screen, "Combination: Прогибы, долгие нагрузки")
-        until(screen, "Norms reckon sags by this combination")
+        until(screen, "The heaviest of the loads that act long")
         val times = meta(screen).getDouble("times")
         until(screen, "Drawn ${times.toInt()} times larger")
         touch(screen, "Smaller")
@@ -182,7 +182,7 @@ class ResultsScreenTest : ScreenTest() {
         choose(screen, asked, table)
         until("the table is written") { table.length() > 0 }
         val content = ZipFile(table).use { z -> z.getInputStream(z.getEntry("content.xml")).readBytes().toString(Charsets.UTF_8) }
-        for (w in listOf("Checks", "Forces", "Slabs", "Piles", "Pile 1 (1/А)", "Beam 2–3/Д", "Raft", "Этаж 2", "Продольная сила", "Изгибающий момент along X", "Изгибающий момент вдоль Y", "Это не расчёт дома", "Greatest: combination", "Прочность: вес дома + ")) assertTrue(w, w in content)
+        for (w in listOf("Checks", "Forces", "Slabs", "Piles", "Pile 1 (1/А)", "Beam 2–3/Д", "Raft", "Этаж 2", "Продольная сила", "Изгибающий момент along X", "Изгибающий момент вдоль Y", "Это не расчёт дома", "Greatest: combination", "Прочность: вес дома + ", "Combination")) assertTrue(w, w in content)
         val styles = Regex("""table:style-name="([^"]+)"""").findAll(content).map { it.groupValues[1] }.toSet()
         for (s in styles) assertTrue("the style $s is there", "style:name=\"$s\"" in content)
         val all = CadBridge.call(viewer.privately("session"), JSONObject().put("op", "results").put("all", true)).getOrThrow()
@@ -221,6 +221,62 @@ class ResultsScreenTest : ScreenTest() {
         touch(screen, "Loads")
         assertTrue(screen.isFinishing)
         assertEquals(LoadsActivity::class.java.name, shadowOf(screen).nextStartedActivity.component?.className)
+    }
+
+    /** A calculated house: its piles have one number on both screens, and a sag says what it is worst under. */
+    @Test
+    fun bothScreensHaveOneNumberForAPile() {
+        val loads = published("sikkatu-house-b.loads.json", "HOUSE/house.loads.json")
+        val pile = "\"id\":\"pil-1\","
+        assertTrue(pile in loads.readText() && "\"language\"" in loads.readText())
+        loads.writeText(loads.readText().replace(pile, "$pile\"most_kn\":184.08,").replaceFirst("\"language\"", "\"run\":\"solve-1\",\"language\""))
+        val viewer = house()
+        val file = java.io.File(ApiRuntime.apiDir(app), "HOUSE/house.results.json")
+        file.writeText(file.readText().replace("\"what\":\"sag\",", "\"what\":\"sag\",\"combination\":3,"))
+        press(viewer, R.id.actionIfcEdit, R.string.results_title)
+        val screen = opened(viewer)
+        touch(screen, "Pile 1 (1/А)  ·  104 %")
+        until(screen, "Goes down by 6 mm")
+        assertTrue("nothing to explain: ${rows(screen)}", rows(screen).none { "SIKKATU reckons both" in it })
+        touch(screen, "Сильнее всего прогнётся балка 2–3/Д")
+        until(screen, "Used 28 %\n  worst under: Прогибы, долгие нагрузки")
+        touch(screen, "Loads")
+        val other = Robolectric.buildActivity(LoadsActivity::class.java, shadowOf(screen).nextStartedActivity).setup().get()
+        touch(other, "Piles")
+        until(other, "The piles are of the calculation of the whole frame")
+        touch(other, "1 (1/А)  ·  104 %")
+        until(other, "at worst 18.8 t of 18 t that it may carry: 104 %")
+        // without a load case it is what the others add up to
+        other.onPicked(0)
+        pass(50)
+        touch(other, "Каркас и фундамент")
+        until("less of it") { rows(other).any { Regex("""^1 \(1/А\) {2}· {2}\d\d %$""").matches(it) } }
+        val table = ByteArrayOutputStream()
+        Table.Format.ODS.write(other.privately<HouseLoads>("house").sheets("Loads", "house.ifc", LoadsLook(), other.privately("say")), table)
+        val content = java.util.zip.ZipInputStream(table.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.first { it.name == "content.xml" }.let { z.readBytes().toString(Charsets.UTF_8) } }
+        assertTrue("At worst, kN" in content && "184.08" in content)
+    }
+
+    /** SIKKATU says in its manifest why a house has no results: the button is there, and its screen tells it. */
+    @Test
+    fun theScreenTellsWhySikkatuGaveNoResults() {
+        val model = published("sikkatu-house-b.ifc", "HOUSE/model.ifc")
+        val manifest = java.io.File(model.parentFile, "manifest.json")
+        val said = "Расчёт устарел: расчётная схема изменилась."
+        manifest.writeText("""{"files":[{"path":"model.ifc"}],"left_out":[{"code":"stale-results","message":"$said","path":"model.results.json"}],"run_id":null}""")
+        val viewer = viewerWith(model).get()
+        until("there is something to say") { viewer.findViewById<View>(R.id.btnResults).visibility == View.VISIBLE }
+        assertEquals(View.GONE, viewer.findViewById<View>(R.id.btnLoads).visibility)
+        viewer.findViewById<View>(R.id.btnResults).performClick()
+        until(opened(viewer), "SIKKATU left the results out: $said")
+        assertEquals("SIKKATU не отдал результаты расчёта. $said", CoreMessages.text("code=not_found msg=SIKKATU left the results out: $said", "ru"))
+
+        // a house that was never calculated has no button; the tool says so
+        manifest.writeText("""{"files":[{"path":"model.ifc"}],"left_out":[],"run_id":null}""")
+        val again = viewerWith(model).get()
+        press(again, R.id.actionIfcEdit, R.string.results_title)
+        until(opened(again), "SIKKATU has not calculated this house yet")
+        assertEquals(View.GONE, again.findViewById<View>(R.id.btnResults).visibility)
     }
 
     @Test

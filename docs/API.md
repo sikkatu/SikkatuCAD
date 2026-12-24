@@ -478,6 +478,12 @@ anew: a combination, or cases that are switched off, are a factor for each case,
 * `axes` say where a part is: a column and what is under it `3/B`, a beam `2/A–B`, a slab `1–3/A–B`. The piles of one cap have the
   same ones: tell them apart by the number in `name` (`pil-17`). A file of before has them for the columns only, and no `name` of
   its combinations; its loads are put on their storeys by height, those of a newer file by their field `storey`.
+* `run`: the calculation that the piles are of (`null`: they are reckoned by levers, as the columns, beams and slabs always are). A pile
+  then has `most_kn`, the largest load that it can get, with the people there where it is worst for it. Its `share` of `allow_kn` is of
+  that, and is the same as in the results; without `most_kn`, or with some of the `cases` alone, it is of what the cases add up to.
+* When there is no file, the refusal tells why if SIKKATU does (`manifest.json` beside the model): `loads_left_out` and
+  `results_left_out` have its words in `msg` and its `code` in `details`, `results_not_run` is a house that was not calculated yet;
+  `loads_missing` and `results_missing` say no more than that.
 * `of`: a GlobalId: what one part carries (`kn`, `by_case`), what `lies` on it, what `comes` to it and what it hands on (`goes`);
   of a pile also `allow_kn` and `share`. `load`: the place of a load (first those of `loads` in the file, behind them its
   `surfaces`): how much it is, `from` what, `on` what, the numbers it is made of with their sources, and all that lies in
@@ -513,7 +519,7 @@ where they do the most harm; no sum of the cases gives that, it stands in the fi
 ```json
 {"file": "house.results.json", "model": "same", "missing": [], "run": "...", "summary": [{"text": "...", "on": "...", "bad": false}, ...], "notes": ["...", "..."], "elements": 108, "unchecked": 20, "most": {"pile": 1.04, "sag": 0.283},
  "checks": [{"guid": "...", "class": "IfcPile", "name": "pil-1", "axes": "1/A", "storey": "base", "what": "pile", "check": "...", "value": 184.08, "limit": 177.0, "unit": "kN", "share": 1.04, "at": [3.0, 4.0, -0.45]}, ...],
- "sags_by": "cmb-4", "combinations": [{"id": "cmb-1", "name": "...", ...}, ...], "cases": [{"id": "lc-1", "name": "..."}, ...],
+ "shape_by": "cmb-4", "combinations": [{"id": "cmb-1", "name": "...", ...}, ...], "cases": [{"id": "lc-1", "name": "..."}, ...],
  "parts": [{"key": "base", "bars": 0, "slabs": 1}, ...], "what": ["moment", "shear", "axial", "moment_x", "moment_y", "moment_xy"], "columns": 19, "beams": 58, "slabs": 12, "piles": 19}
 ```
 
@@ -521,8 +527,10 @@ where they do the most harm; no sum of the cases gives that, it stands in the fi
   `bad`: something is not right there. Tell them as they are.
 * **`notes` say what these numbers do not: pass them on with every number and picture**, as they are. A part without `checks`
   (`unchecked` counts them) has not been compared with anything, which is not the same as good.
-* `checks`: the nearest to its limit first; `share` is `value / limit`. A sag is held against its span (`span_mm`) under the
-  combination `sags_by`, the heaviest of those for deflections of what acts long.
+* `checks`: the nearest to its limit first; `share` is `value / limit`. A sag is held against its span (`span_mm`) under
+  that `combination` of what acts long which is the worst for it; `null`: the file does not say which, so do not name one. A pile has
+  none: it is held against all the loads without factors. `shape_by` is what `shape` stands under when nothing is asked for: the
+  heaviest combination for deflections of what acts long.
 * `all: true` adds a `table`: every bar and slab with the ends of its forces, every pile with its forces by load cases.
 * `of`: a GlobalId: the `checks` of one part, its `forces` (a column has two moments, `axis` tells along which each is) or `moments`,
   each with `least` and `most`, and with `now` when a combination or cases are given; of a pile `kn`, `by_case`, `down_mm`. `at` (a
@@ -540,7 +548,7 @@ where they do the most harm; no sum of the cases gives that, it stands in the fi
 | `mode` | |
 |---|---|
 | `used` | each part by the largest share of its limit that it has used; what has not been checked is pale |
-| `shape` | slabs, beams and columns where they go, `times` larger (as fits the house), coloured by how far down. Without a `combination`, under `sags_by`, and the numbers are the sags between supports; under another one the numbers say how far each slab goes down with the house (`labels_are`: `sag`, `down`) |
+| `shape` | slabs, beams and columns where they go, `times` larger (as fits the house), coloured by how far down. Without a `combination`, under `shape_by`, and the numbers are the largest sags between supports, from `checks`; under another one the numbers say how far each slab goes down with the house (`labels_are`: `sag`, `down`) |
 | `bars` | a fence along each bar on the side that the file says: of a `moment` the side that is stretched. `what`: `moment`, `shear`, `axial` (below zero: pressed), `twist`; `kind`: `all`, `beam` (grade beams with them), `column`; the largest is `high` metres (1.25). Without a `combination`, at worst: the area between the axis and each end |
 | `slabs` | the moments of the slabs, `what`: `moment_x`, `moment_y`, `moment_xy`. At worst there are two maps, `side`: `bottom` and `top`, whichever is stretched; under a combination one, with nothing in the middle of its scale |
 
@@ -549,7 +557,7 @@ unless `walls: true`). One scale goes for the whole house, whatever storey is sh
 `{"op": "view", "results": {"mode": "bars", "what": "moment", "kind": "beam", "storey": "Level 2"}}` is a picture for a report with the notes on it,
 and `show` with `results` opens the screen of the results in the app.
 
-The numbers of the piles differ a little from those of the loads. SIKKATU reckons both: for the loads it shares the weight out by levers, for
+Without `run` in the loads, the numbers of the piles differ a little from those there. SIKKATU reckons both: for the loads it shares the weight out by levers, for
 the results it calculates the whole frame by its stiffness, which is more exact. The sum at the piles is the same.
 
 ### Two versions

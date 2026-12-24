@@ -122,6 +122,7 @@ struct Top {
 struct Maker<'a> {
     house: House<'a>,
     l: &'a Loads,
+    ask: &'a Ask,
     factors: Vec<f64>,
     words: Words,
     part: Option<Part>,
@@ -409,9 +410,8 @@ impl Maker<'_> {
                 (true, false) => b.lo[2].max(ground).min(b.hi[2]),
                 (false, false) => b.hi[2],
             };
-            let (text, data, weight) = match p.allow_kn.filter(|_| pile && !foot) {
-                Some(allow) => {
-                    let share = self.plain(p) / allow;
+            let (text, data, weight) = match self.l.share(p, self.ask, &self.factors).filter(|_| pile && !foot) {
+                Some(share) => {
                     (self.words.share(share), json!({"share": (share * 1000.0).round() / 1000.0}), share)
                 }
                 None => (self.words.mass(kn), json!({"kn": r2(kn)}), if p.axes.is_some() { 1000.0 + kn } else { kn }),
@@ -429,17 +429,12 @@ impl Maker<'_> {
             self.layer.labels.push(Label { at: [mid[0], mid[1], z], text, weight, data });
         }
     }
-
-    /// What goes through a part without factors, of the cases that are on.
-    fn plain(&self, p: &crate::loads::Part) -> f64 {
-        p.kn.iter().zip(&self.factors).filter(|(_, f)| **f != 0.0).map(|(k, _)| k).sum()
-    }
 }
 
 pub(crate) fn picture(doc: &IfcDoc, l: &Loads, ask: &Ask) -> Result<Picture, ApiErr> {
     let house = House::new(doc)?;
     let part = ask.storey.as_deref().map(|s| house.part_named(s, "loads")).transpose()?;
-    let mut m = Maker { house, l, factors: ask.factors(l)?, words: Words::of(&l.language, ask.newtons), part, layer: Layer::default(), items: Vec::new(), sums: vec![0.0; l.cases.len()] };
+    let mut m = Maker { house, l, ask, factors: ask.factors(l)?, words: Words::of(&l.language, ask.newtons), part, layer: Layer::default(), items: Vec::new(), sums: vec![0.0; l.cases.len()] };
     let scene = m.house.scene;
     let class = KINDS.iter().find(|k| k.0 == ask.kind).map_or("IfcColumn", |k| k.1);
     // which elements are solid, which are only a shadow, which are not there
@@ -484,8 +479,8 @@ pub(crate) fn picture(doc: &IfcDoc, l: &Loads, ask: &Ask) -> Result<Picture, Api
             for i in &frame {
                 let g = &scene.infos[*i].guid;
                 let Some(p) = l.parts.get(g).filter(|_| m.house.is(*i, class)) else { continue };
-                let x = match p.allow_kn.filter(|_| pile) {
-                    Some(allow) => m.plain(p) / allow,
+                let x = match l.share(p, ask, &m.factors).filter(|_| pile) {
+                    Some(share) => share,
                     None => sum(&p.kn, &m.factors).max(0.0) / if ask.newtons { 1.0 } else { G },
                 };
                 values.insert(g.clone(), json!((x * 1000.0).round() / 1000.0));
@@ -543,6 +538,9 @@ pub(crate) fn summary(doc: &IfcDoc, l: &Loads, name: &str, same: &str) -> Result
         if let Some(a) = p.allow_kn {
             o["allow_kn"] = json!(a);
         }
+        if let Some(most) = p.most_kn {
+            o["most_kn"] = json!(most);
+        }
         o
     };
     let kinds: Vec<J> = KINDS.iter().map(|(k, c)| json!({"kind": k, "count": parts_of(c).len()})).filter(|k| k["count"] != 0).collect();
@@ -558,7 +556,7 @@ pub(crate) fn summary(doc: &IfcDoc, l: &Loads, name: &str, same: &str) -> Result
     let keep: Vec<bool> = std::iter::once(Part::Base).chain((0..house.storeys.len()).map(Part::Storey)).chain([Part::Roof]).map(|p| used.contains(&format!("{p:?}"))).collect();
     let stands: Vec<J> = stands.into_iter().zip(keep).filter(|x| x.1).map(|x| x.0).collect();
     Ok(json!({
-        "file": name, "model": same, "title": l.title, "language": l.language, "house_t": l.house_t, "total_kn": r2(total),
+        "file": name, "model": same, "title": l.title, "language": l.language, "run": l.run, "house_t": l.house_t, "total_kn": r2(total),
         "at_piles_kn": piles.map(r2), "adds_up": piles.map(|p| (p - total).abs() <= 0.005 * total.max(1.0)),
         "names": l.names,
         "cases": l.cases.iter().enumerate().map(|(i, c)| json!({"id": c.id, "name": c.name, "permanent": c.permanent, "total_kn": c.total_kn, "gamma_f": c.gamma_f, "source": c.source, "values": c.values, "color": crate::view::hex(case_color(i))})).collect::<Vec<_>>(),
@@ -600,12 +598,12 @@ pub(crate) fn of_part(doc: &IfcDoc, l: &Loads, ask: &Ask, guid: &str) -> Result<
             .collect()
     };
     let mut out = told(&house, l, guid);
-    let plain: f64 = p.kn.iter().zip(&factors).filter(|(_, f)| **f != 0.0).map(|(k, _)| k).sum();
     out["kn"] = json!(r2(sum(&p.kn, &factors)));
     out["by_case"] = json!(p.kn.iter().zip(&factors).map(|(k, f)| r2(k * f)).collect::<Vec<_>>());
     if let Some(a) = p.allow_kn {
         out["allow_kn"] = json!(a);
-        out["share"] = json!((plain / a * 1000.0).round() / 1000.0);
+        out["share"] = json!(l.share(p, ask, &factors).map(|x| (x * 1000.0).round() / 1000.0));
+        out["most_kn"] = json!(p.most_kn);
     }
     out["lies"] = lies.into_iter().map(|((_, w), kn)| json!({"what": w, "name": l.name(w), "kn": r2(kn)})).collect();
     out["comes"] = json!(gather(&|x| x.to == guid, &|x| &x.from));

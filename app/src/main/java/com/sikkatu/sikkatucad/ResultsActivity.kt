@@ -68,7 +68,7 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
                 showSaid(house)
                 column.addView(caption(getString(R.string.results_a_used)))
             }
-            ResultsLook.Mode.SHAPE -> column.addView(caption(getString(if (look.by == null || look.by == house.sagsBy) R.string.results_a_shape else R.string.results_a_shape_by)))
+            ResultsLook.Mode.SHAPE -> column.addView(caption(getString(if (look.by == null || look.by == house.shapeBy) R.string.results_a_shape else R.string.results_a_shape_by)))
             ResultsLook.Mode.BARS -> {
                 column.addView(caption(getString(R.string.results_a_bars)))
                 for (f in house.forces) column.addView(choice(getString(f.word), look.force == f) { change(look.copy(force = f)) })
@@ -174,7 +174,7 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
 
     private fun askCombination(house: HouseResults) {
         val keys = listOf(null) + house.combinations.map { it.id } + house.cases.map { it.id }
-        // what norms reckon sags by stands first, by the word for it
+        // the one that stands when none is chosen is first, by the word for it
         val names = keys.map { if (it == null && look.mode == ResultsLook.Mode.SHAPE) getString(R.string.results_calm_choice) else house.byName(it, look.mode, say) }
         AlertDialog.Builder(this)
             .setTitle(R.string.loads_c_choose)

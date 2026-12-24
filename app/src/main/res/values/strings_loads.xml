@@ -21,6 +21,7 @@
     <string name="loads_m_loads">What lies where</string>
     <string name="loads_m_way">The way down</string>
     <string name="loads_a_bear">The darker a part is, the more goes through it. Touch one to see what comes to it and where it goes</string>
+    <string name="loads_by_run">The piles are of the calculation of the whole frame; columns, beams and slabs are shared out by levers</string>
     <string name="loads_a_piles">How much of what it may carry each pile carries already. The factors of a combination are not in it: they are in what a pile may carry</string>
     <string name="loads_a_loads">A layer on a slab and a fence on a beam are as high as they are heavy. Touch one to see what it is made of and by which document</string>
     <string name="loads_a_way">Where every tonne goes: from the slab to the beam, the column and the pile. The thicker a stream, the more weight is in it. Touch a part to see its numbers</string>
@@ -63,6 +64,7 @@
     <string name="loads_u_kn_m3">%1$s kN/m³</string>
     <string name="loads_carries">carries %1$s</string>
     <string name="loads_used">of %1$s that it may carry: %2$s</string>
+    <string name="loads_used_most">at worst %1$s of %2$s that it may carry: %3$s</string>
     <string name="loads_lies">Lies on it:</string>
     <string name="loads_comes">Comes to it:</string>
     <string name="loads_goes">Hands on:</string>
@@ -77,6 +79,7 @@
     <string name="loads_t_all_t">Carries, t</string>
     <string name="loads_t_all_kn">Carries, kN</string>
     <string name="loads_t_allow">May carry, kN</string>
+    <string name="loads_t_most_kn">At worst, kN</string>
     <string name="loads_t_used">Used, %%</string>
     <string name="loads_t_t">Tonnes</string>
     <string name="loads_t_kn">kN</string>

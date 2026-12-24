@@ -97,7 +97,7 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   `{"mode":"loads","storey":"Level 2","combination":"cmb-8"}`. When `model` is not `same`, say that the loads are of
   another version of the model.
 * The results of its calculation lie there as `NAME.results.json`: `{"op":"results","file":"house-1/model.ifc"}` tells what is nearest
-  to its limit, `"of": GUID` the forces of one part. Its `summary` has ready sentences on what the calculation shows: begin with them. Pictures as with the loads: `"results"` in `view` and `show`: `"used"`, `"shape"`,
+  to its limit, `"of": GUID` the forces of one part. Its `summary` has ready sentences on what the calculation shows: begin with them. When it is refused with `results_left_out`, tell the reason in `msg`: the house has changed since, or the calculation cannot be trusted. Pictures as with the loads: `"results"` in `view` and `show`: `"used"`, `"shape"`,
   `{"mode":"bars","what":"moment","kind":"beam","storey":"Level 2"}`, `"slabs"`. **Always pass on its `notes`**: they say what has not been
   checked. Never call a house safe because nothing is over its limit: `unchecked` parts have not been compared with one.
 

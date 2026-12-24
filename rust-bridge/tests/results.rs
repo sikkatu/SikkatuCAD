@@ -194,7 +194,7 @@ fn the_file_beside_the_model_is_read_and_says_what_is_nearest_to_its_limit() {
     near(&d["most"]["sag"], 5.1 / 18.0, 0.001);
     assert_eq!(d["unchecked"], 20, "the columns and the raft");
     // what norms reckon sags by, and what there is to look at apart
-    assert_eq!((&d["sags_by"], &d["combinations"][3]["name"]), (&json!("cmb-4"), &f.list("combinations")[3]["name"]));
+    assert_eq!((&d["shape_by"], &d["combinations"][3]["name"]), (&json!("cmb-4"), &f.list("combinations")[3]["name"]));
     let parts: Vec<(&str, u64, u64)> = d["parts"].as_array().unwrap().iter().map(|p| (p["name"].as_str().unwrap_or_else(|| p["key"].as_str().unwrap()), p["bars"].as_u64().unwrap(), p["slabs"].as_u64().unwrap())).collect();
     assert_eq!(parts, [("base", 0, 1), ("Этаж 1", 19, 0), ("Этаж 2", 29, 11), ("roof", 29, 0)]);
     assert_eq!(d["what"], json!(["moment", "shear", "axial", "moment_x", "moment_y", "moment_xy"]));
@@ -477,6 +477,59 @@ fn a_picture_for_a_report_has_the_notes_on_it_and_the_app_is_asked_the_same() {
         assert_eq!(no(show(bad.clone())), reason);
         assert_eq!(no(q(bad)), reason);
     }
+}
+
+/// A sag tells the combination that it is worst under, when the file says so; nobody guesses it.
+#[test]
+fn a_check_names_its_combination_when_the_file_does() {
+    let _g = setup();
+    let (s, mut v) = (house(), File::read().0);
+    let g = File::read().guid("bem-14");
+    assert_eq!(results(s, json!({"of": g}))["checks"][0]["combination"], Value::Null);
+    v["elements"][&g]["checks"][0]["combination"] = json!(2);
+    let d = results(s, json!({"with": {"text": v.to_string()}}));
+    let c = d["checks"].as_array().unwrap().iter().find(|c| c["guid"] == g).unwrap();
+    assert_eq!((&c["combination"], &d["checks"][0]["combination"]), (&json!("cmb-3"), &Value::Null), "a pile has none");
+    assert_eq!(results(s, json!({"of": g}))["checks"][0]["combination"], "cmb-3");
+    v["elements"][&g]["checks"][0]["combination"] = json!(99);
+    assert_eq!(no(json!({"op": "results", "session": s, "with": {"text": v.to_string()}})), "results_damaged");
+}
+
+/// Why there are no results: SIKKATU says it in the manifest beside the model.
+#[test]
+fn the_manifest_tells_why_there_are_no_results() {
+    let _g = setup();
+    let d = DIR.get().unwrap().join("left-out");
+    std::fs::create_dir_all(&d).unwrap();
+    for n in ["model.ifc", "model.edited.ifc", "other.ifc"] {
+        std::fs::copy(fixture("sikkatu-house-b.ifc"), d.join(n)).unwrap();
+    }
+    let ask = |name: &str, op: &str| {
+        let s = open(&d.join(name));
+        let (_, v) = ask(&json!({"op": op, "session": s}));
+        assert_eq!(v["error"]["code"], "not_found", "{v}");
+        v["error"].clone()
+    };
+    let put = |t: &str| std::fs::write(d.join("manifest.json"), t).unwrap();
+    let files = r#""files":[{"path":"model.ifc"}],"run_id":null"#;
+    put(&format!(r#"{{{files},"left_out":[{{"code":"stale-results","message":"Расчёт устарел: стены изменились.","path":"model.results.json"}}]}}"#));
+    for n in ["model.ifc", "model.edited.ifc"] {
+        let e = ask(n, "results");
+        assert_eq!((&e["reason"], &e["msg"]), (&json!("results_left_out"), &json!("SIKKATU left the results out: Расчёт устарел: стены изменились.")), "{n}");
+        assert_eq!(e["details"]["code"], "stale-results");
+    }
+    // the manifest says nothing of the loads, nor of another model
+    assert_eq!((&ask("model.ifc", "loads")["reason"], &ask("other.ifc", "results")["reason"]), (&json!("loads_missing"), &json!("results_missing")));
+    put(&format!(r#"{{{files},"left_out":[]}}"#));
+    assert_eq!((&ask("model.ifc", "results")["reason"], &ask("other.ifc", "results")["reason"]), (&json!("results_not_run"), &json!("results_missing")));
+    // a manifest that is damaged or of something else is no reason
+    for t in ["{", "[]", r#"{"left_out":5}"#, r#"{"left_out":[{"path":"model.results.json"}]}"#, r#"{"left_out":[],"files":[{"path":"model.ifc"}],"run_id":"solve-1"}"#] {
+        put(t);
+        assert_eq!(ask("model.ifc", "results")["reason"], "results_missing", "{t}");
+    }
+    // with the file itself there is nothing to explain
+    std::fs::copy(fixture("sikkatu-house-b.results.json"), d.join("model.results.json")).unwrap();
+    assert_eq!(results(open(&d.join("model.ifc")), json!({}))["model"], "same");
 }
 
 #[test]

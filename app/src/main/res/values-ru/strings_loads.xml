@@ -20,6 +20,7 @@
     <string name="loads_m_loads">Что где лежит</string>
     <string name="loads_m_way">Путь вниз</string>
     <string name="loads_a_bear">Чем темнее деталь, тем больше через неё проходит. Коснитесь её: видно, что на неё приходит и куда уходит</string>
+    <string name="loads_by_run">Сваи взяты из расчёта всего каркаса, а колонны, балки и плиты посчитаны по рычагам</string>
     <string name="loads_a_piles">Какую часть допустимого уже несёт каждая свая. Коэффициенты сочетания сюда не входят: запас уже есть в допустимом</string>
     <string name="loads_a_loads">Слой на плите и «забор» на балке тем выше, чем они тяжелее. Коснитесь: видно, из чего сложено число и по какому документу</string>
     <string name="loads_a_way">Куда идёт каждая тонна: от плиты к балке, колонне и свае. Чем толще струя, тем больше в ней вес. Коснитесь детали, чтобы увидеть числа</string>
@@ -62,6 +63,7 @@
     <string name="loads_u_kn_m3">%1$s кН/м³</string>
     <string name="loads_carries">несёт %1$s</string>
     <string name="loads_used">из %1$s допустимых: %2$s</string>
+    <string name="loads_used_most">в худшем случае %1$s из %2$s допустимых: %3$s</string>
     <string name="loads_lies">Лежит на ней:</string>
     <string name="loads_comes">Приходит:</string>
     <string name="loads_goes">Уходит:</string>
@@ -76,6 +78,7 @@
     <string name="loads_t_all_t">Несёт, т</string>
     <string name="loads_t_all_kn">Несёт, кН</string>
     <string name="loads_t_allow">Допустимо, кН</string>
+    <string name="loads_t_most_kn">В худшем случае, кН</string>
     <string name="loads_t_used">Занято, %%</string>
     <string name="loads_t_t">Тонны</string>
     <string name="loads_t_kn">кН</string>

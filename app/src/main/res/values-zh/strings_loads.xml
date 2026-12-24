@@ -20,6 +20,7 @@
     <string name="loads_m_loads">荷载分布</string>
     <string name="loads_m_way">传力路径</string>
     <string name="loads_a_bear">颜色越深，通过的力越大。点按构件可查看荷载从哪来、传到哪去</string>
+    <string name="loads_by_run">桩的数值取自整体框架计算；柱、梁、板按杠杆法则分配</string>
     <string name="loads_a_piles">每根桩已用掉容许承载力的多少。不含组合系数：安全储备已在容许值中</string>
     <string name="loads_a_loads">板上的层和梁上的“围栏”越高越重。点按可查看数值的组成和依据文件</string>
     <string name="loads_a_way">每吨荷载的去向：从板到梁、柱、桩。流线越粗，力越大。点按构件可查看数值</string>
@@ -62,6 +63,7 @@
     <string name="loads_u_kn_m3">%1$s kN/m³</string>
     <string name="loads_carries">承受 %1$s</string>
     <string name="loads_used">容许 %1$s，已用 %2$s</string>
+    <string name="loads_used_most">最不利时 %1$s，容许 %2$s，已用 %3$s</string>
     <string name="loads_lies">其上荷载：</string>
     <string name="loads_comes">传入：</string>
     <string name="loads_goes">传出：</string>
@@ -76,6 +78,7 @@
     <string name="loads_t_all_t">承受，t</string>
     <string name="loads_t_all_kn">承受，kN</string>
     <string name="loads_t_allow">容许，kN</string>
+    <string name="loads_t_most_kn">最不利，kN</string>
     <string name="loads_t_used">利用率，%%</string>
     <string name="loads_t_t">吨</string>
     <string name="loads_t_kn">kN</string>
