@@ -1,0 +1,309 @@
+Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261111.635
+Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+Build Date: 2026-11-11T01:49:01Z
+Worker ID: {b82a6e26-2bf1-4b49-b665-7b3a2bd195a0}
+Region: us-west-2
+Cloud: AWS
+##[endgroup]
+##[group]Operating System
+Ubuntu
+24.04.5
+LTS
+##[endgroup]
+##[group]Runner Image
+Image: ubuntu-24.04
+Version: 20261129.29.1
+Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+##[endgroup]
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+Complete job name: guide
+##[group]Run actions/checkout@v4
+with:
+  persist-credentials: false
+  repository: sikkatu/SikkatuCAD
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-depth: 1
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+##[endgroup]
+Syncing repository: sikkatu/SikkatuCAD
+##[group]Getting Git version info
+Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/d2c2ee45-4507-4aff-94cc-7d21b415dad1' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
+Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/SikkatuCAD/SikkatuCAD
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git/
+[command]/usr/bin/git remote add origin https://github.com/sikkatu/SikkatuCAD
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +06bb456e876cb98b1d476c4f7f183f7f33a4544e:refs/remotes/origin/release-1.5.0
+From https://github.com/sikkatu/SikkatuCAD
+ * [new ref]         06bb456e876cb98b1d476c4f7f183f7f33a4544e -> origin/release-1.5.0
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force -B release-1.5.0 refs/remotes/origin/release-1.5.0
+Switched to a new branch 'release-1.5.0'
+branch 'release-1.5.0' set up to track 'origin/release-1.5.0'.
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+06bb456e876cb98b1d476c4f7f183f7f33a4544e
+##[group]Removing auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+##[endgroup]
+##[group]Run sudo apt-get update -q
+sudo apt-get update -q
+sudo apt-get install -yq --no-install-recommends fonts-inter fonts-noto-cjk qpdf
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [152 B]
+Hit:2 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble InRelease
+Get:3 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates InRelease [126 kB]
+Get:4 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-backports InRelease [126 kB]
+Get:5 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security InRelease [126 kB]
+Get:6 https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease [3600 B]
+Get:7 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 Packages [1597 kB]
+Get:8 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates/main Translation-en [336 kB]
+Get:9 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates/universe amd64 Packages [1760 kB]
+Get:10 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates/universe Translation-en [365 kB]
+Get:11 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates/restricted amd64 Packages [2151 kB]
+Get:12 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates/restricted Translation-en [488 kB]
+Get:13 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates/multiverse amd64 Packages [50.7 kB]
+Get:14 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates/multiverse Translation-en [15.2 kB]
+Get:15 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-backports/main amd64 Packages [64.9 kB]
+Get:16 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-backports/universe amd64 Packages [34.8 kB]
+Get:17 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security/main amd64 Packages [1318 kB]
+Get:18 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security/main Translation-en [261 kB]
+Get:19 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security/universe amd64 Packages [1292 kB]
+Get:20 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security/universe Translation-en [275 kB]
+Get:21 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security/restricted amd64 Packages [1983 kB]
+Get:25 https://packages.microsoft.com/ubuntu/24.04/prod noble/main armhf Packages [12.7 kB]
+Get:22 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security/restricted Translation-en [453 kB]
+Get:23 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security/multiverse amd64 Packages [54.3 kB]
+Get:24 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security/multiverse Translation-en [13.5 kB]
+Get:26 https://packages.microsoft.com/ubuntu/24.04/prod noble/main arm64 Packages [945 kB]
+Get:27 https://packages.microsoft.com/ubuntu/24.04/prod noble/main amd64 Packages [1023 kB]
+Fetched 14.9 MB in 1s (11.8 MB/s)
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following additional packages will be installed:
+  libqpdf29t64
+Suggested packages:
+  fonts-noto-cjk-extra qpdf-doc
+The following NEW packages will be installed:
+  fonts-inter fonts-noto-cjk libqpdf29t64 qpdf
+0 upgraded, 4 newly installed, 0 to remove and 250 not upgraded.
+Need to get 67.3 MB of archives.
+After this operation, 118 MB of additional disk space will be used.
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [152 B]
+Get:2 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble/universe amd64 fonts-inter all 4.0+ds-1 [5193 kB]
+Get:3 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble/main amd64 fonts-noto-cjk all 1:20230817+repack1-3 [61.2 MB]
+Get:4 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates/main amd64 libqpdf29t64 amd64 11.9.0-1.1ubuntu0.1 [798 kB]
+Get:5 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates/universe amd64 qpdf amd64 11.9.0-1.1ubuntu0.1 [86.6 kB]
+Fetched 67.3 MB in 1s (83.8 MB/s)
+Selecting previously unselected package fonts-inter.
+(Reading database ... 
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 216822 files and directories currently installed.)
+Preparing to unpack .../fonts-inter_4.0+ds-1_all.deb ...
+Unpacking fonts-inter (4.0+ds-1) ...
+Selecting previously unselected package fonts-noto-cjk.
+Preparing to unpack .../fonts-noto-cjk_1%3a20230817+repack1-3_all.deb ...
+Unpacking fonts-noto-cjk (1:20230817+repack1-3) ...
+Selecting previously unselected package libqpdf29t64:amd64.
+Preparing to unpack .../libqpdf29t64_11.9.0-1.1ubuntu0.1_amd64.deb ...
+Unpacking libqpdf29t64:amd64 (11.9.0-1.1ubuntu0.1) ...
+Selecting previously unselected package qpdf.
+Preparing to unpack .../qpdf_11.9.0-1.1ubuntu0.1_amd64.deb ...
+Unpacking qpdf (11.9.0-1.1ubuntu0.1) ...
+Setting up fonts-noto-cjk (1:20230817+repack1-3) ...
+Setting up libqpdf29t64:amd64 (11.9.0-1.1ubuntu0.1) ...
+Setting up qpdf (11.9.0-1.1ubuntu0.1) ...
+Setting up fonts-inter (4.0+ds-1) ...
+Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+Processing triggers for man-db (2.12.0-4build2) ...
+Not building database; man-db/auto-update is not 'true'.
+Processing triggers for fontconfig (2.15.0-1.1ubuntu2) ...
+
+Running kernel seems to be up-to-date.
+
+No services need to be restarted.
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+##[group]Run python3 -m venv "$RUNNER_TEMP/guide"
+python3 -m venv "$RUNNER_TEMP/guide"
+"$RUNNER_TEMP/guide/bin/pip" install -q -r docs/guide/requirements.txt
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+##[group]Run "$RUNNER_TEMP/guide/bin/python" docs/guide/build.py --check
+"$RUNNER_TEMP/guide/bin/python" docs/guide/build.py --check
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+guide: 42 pages, every word and picture is there
+##[group]Run "$RUNNER_TEMP/guide/bin/python" docs/guide/build.py
+"$RUNNER_TEMP/guide/bin/python" docs/guide/build.py
+for f in docs/guide/out/*.pdf; do qpdf --check "$f"; done
+{ echo '### Guide'; ls -l docs/guide/out/*.pdf | awk '{ print "- " $9 ": " $5 " bytes" }'; } >> "$GITHUB_STEP_SUMMARY"
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-en.pdf: 42 pages, 5.2 MB
+/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-ru.pdf: 42 pages, 5.4 MB
+/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-zh.pdf: 42 pages, 5.6 MB
+/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-es.pdf: 42 pages, 5.3 MB
+checking docs/guide/out/SikkatuCAD-guide-en.pdf
+PDF Version: 1.5
+File is not encrypted
+File is not linearized
+No syntax or stream encoding errors found; the file may still contain
+errors that qpdf cannot detect
+checking docs/guide/out/SikkatuCAD-guide-es.pdf
+PDF Version: 1.5
+File is not encrypted
+File is not linearized
+No syntax or stream encoding errors found; the file may still contain
+errors that qpdf cannot detect
+checking docs/guide/out/SikkatuCAD-guide-ru.pdf
+PDF Version: 1.5
+File is not encrypted
+File is not linearized
+No syntax or stream encoding errors found; the file may still contain
+errors that qpdf cannot detect
+checking docs/guide/out/SikkatuCAD-guide-zh.pdf
+PDF Version: 1.5
+File is not encrypted
+File is not linearized
+No syntax or stream encoding errors found; the file may still contain
+errors that qpdf cannot detect
+##[group]Run python3 tools/release_notes.py > docs/guide/out/release-notes.md
+python3 tools/release_notes.py > docs/guide/out/release-notes.md
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+##[group]Run actions/upload-artifact@v4
+with:
+  name: SikkatuCAD-guide
+  path: docs/guide/out/*.pdf
+docs/guide/out/release-notes.md
+
+  if-no-files-found: error
+  compression-level: 6
+  overwrite: false
+  include-hidden-files: false
+##[endgroup]
+(node:4482) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 5 files uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:4482) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 8388608
+Uploaded bytes 16777216
+Uploaded bytes 18232520
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is 40d9a1bdcc49268cdd6b86578259904c8c833cbd6079f70b042769ab15586a82
+Finalizing artifact upload
+Artifact SikkatuCAD-guide.zip successfully finalized. Artifact ID 17790020474
+Artifact SikkatuCAD-guide has been successfully uploaded! Final size is 18232520 bytes. Artifact ID is 17790020474
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51637807811/artifacts/17790020474
+Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/4ab0ae3f-300e-42cf-85bf-cdae1dd2bc55' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
