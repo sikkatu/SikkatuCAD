@@ -4,8 +4,8 @@ Hosted Compute Agent
 Version: 20261207.648
 Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
 Build Date: 2026-12-07T12:11:09Z
-Worker ID: {8e477bb2-7700-4ba6-8c80-45c382b51486}
-Region: eastus
+Worker ID: {48a9fe74-a5b3-40fe-8bff-101e51de832c}
+Region: westus2
 Cloud: Azure
 ##[endgroup]
 ##[group]Operating System
@@ -57,7 +57,7 @@ Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
 [command]/usr/bin/git version
 git version 2.56.1
 ##[endgroup]
-Temporarily overriding HOME='/home/runner/work/_temp/1de7002a-7094-4614-8249-bd7e04ace16b' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/128184b7-75b7-4073-ba1e-967f416fd5f6' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
@@ -92,9 +92,9 @@ Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git
 [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
 ##[endgroup]
 ##[group]Fetching the repository
-[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +c00a637c19dcc674479d029895fec3c696900b05:refs/remotes/origin/main
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +f0226a719776020a0a46c20d65bd82cd48871a09:refs/remotes/origin/main
 From https://github.com/sikkatu/SikkatuCAD
- * [new ref]         c00a637c19dcc674479d029895fec3c696900b05 -> origin/main
+ * [new ref]         f0226a719776020a0a46c20d65bd82cd48871a09 -> origin/main
 ##[endgroup]
 ##[group]Determining the checkout info
 ##[endgroup]
@@ -106,7 +106,7 @@ Switched to a new branch 'main'
 branch 'main' set up to track 'origin/main'.
 ##[endgroup]
 [command]/usr/bin/git log -1 --format=%H
-c00a637c19dcc674479d029895fec3c696900b05
+f0226a719776020a0a46c20d65bd82cd48871a09
 ##[group]Run dtolnay/rust-toolchain@master
 with:
   toolchain: 1.99.0
@@ -136,13 +136,13 @@ shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
 env:
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=25]
+##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=20]
 ##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
 ##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
 echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
 shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=14]
+##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=10]
 ##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
 ##[group]Run if ! command -v rustup &>/dev/null; then
 if ! command -v rustup &>/dev/null; then
@@ -153,7 +153,7 @@ shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
 env:
   CARGO_HOME: /home/runner/.cargo
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=14]
+##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=10]
 ##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
 ##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
 ##[start-action display=rustup toolchain install 1.99.0;id=__dtolnay_rust-toolchain.__run_4]
@@ -192,7 +192,7 @@ info: downloading 3 components
 
   1.99.0-aarch64-unknown-linux-gnu installed - rustc 1.99.0 (b940084d7 2026-09-28)
 
-##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=5000]
+##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=5878]
 ##[start-action display=rustup default 1.99.0;id=__dtolnay_rust-toolchain.__run_5]
 ##[group]Run rustup default "$toolchain" --force-non-host
 rustup default "$toolchain" --force-non-host
@@ -290,7 +290,7 @@ commit-date: 2026-09-28
 host: aarch64-unknown-linux-gnu
 release: 1.99.0
 LLVM version: 23.1.1
-##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=17]
+##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=16]
 ##[group]Run Swatinem/rust-cache@v2
 with:
   workspaces: rust-bridge
@@ -344,10 +344,12 @@ Cache Key:
 
 ... Restoring cache ...
 Cache hit for: v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-6e9a1447
-Received 218103808 of 290463799 (75.1%), 208.0 MBs/sec
-Received 290463799 of 290463799 (100.0%), 210.5 MBs/sec
+Received 25165824 of 290463799 (8.7%), 24.0 MBs/sec
+Received 155189248 of 290463799 (53.4%), 73.9 MBs/sec
+Received 286269495 of 290463799 (98.6%), 90.9 MBs/sec
+Received 290463799 of 290463799 (100.0%), 91.9 MBs/sec
 Cache Size: ~277 MB (290463799 B)
-[command]/usr/bin/tar -xf /home/runner/work/_temp/bb5d5207-23d2-4b17-9465-1274b4966194/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+[command]/usr/bin/tar -xf /home/runner/work/_temp/f56a8ad5-d61f-43fd-a47d-32a2b60554c8/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
 Cache restored successfully
 Restored from cache key "v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-6e9a1447" full match: true.
 ##[group]Run cd rust-bridge
@@ -367,7 +369,7 @@ env:
 ##[endgroup]
     Updating crates.io index
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 49.18s
+    Finished `release` profile [optimized] target(s) in 49.90s
 ##[group]Run cd rust-bridge
 cd rust-bridge
 cargo build --release --locked --features cli --bin cadtool
@@ -384,9 +386,9 @@ env:
   CACHE_ON_FAILURE: false
 ##[endgroup]
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 3m 30s
--rwxr-xr-x 1 runner runner 19099296 Dec 24 11:08 ../cadtool-linux-aarch64
-../cadtool-linux-aarch64: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=b017963ec008ebd2be6e944043a868f344e20c51, for GNU/Linux 3.7.0, stripped
+    Finished `release` profile [optimized] target(s) in 3m 23s
+-rwxr-xr-x 1 runner runner 19103392 Dec 24 12:38 ../cadtool-linux-aarch64
+../cadtool-linux-aarch64: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=9e3b14a6a6b24c38d0806cf4d3fd399e30c6f255, for GNU/Linux 3.7.0, stripped
 GLIBC_2.35
 ##[group]Run v=$(sed 's/GLIBC_//' /tmp/glibc.txt)
 v=$(sed 's/GLIBC_//' /tmp/glibc.txt)
@@ -487,7 +489,7 @@ env:
       "id": 18465,
       "name": "Wand-Int-ERDG-1"
     },
-opened ref_ifc/AC20-FZK-Haus.ifc in 91 ms
+opened ref_ifc/AC20-FZK-Haus.ifc in 90 ms
 cadtool: bad_args: unknown op: no_such_op
 opened roundtrip/example_2018.dwg in 5 ms
 view done in 19 ms (493739 bytes)
@@ -506,27 +508,27 @@ env:
   CARGO_TERM_COLOR: always
   CACHE_ON_FAILURE: false
 ##[endgroup]
-(node:2373) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:3510) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 With the provided path, there will be 1 file uploaded
 Artifact name is valid!
 Root directory input is valid!
 Beginning upload of artifact content to blob storage
-(node:2373) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(node:3510) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
 Uploaded bytes 8388608
-Uploaded bytes 9677005
+Uploaded bytes 9680097
 Finished uploading artifact content to blob storage!
-SHA256 digest of uploaded artifact zip is d9ed8c66d968bf8471de568e811f03074c8e9ec7b9bba1de07b0042dbde1edc0
+SHA256 digest of uploaded artifact zip is 022ae28d90f4d390aaa9e52f20dd7ac4c897a25f1d2297935cace3c7665bec36
 Finalizing artifact upload
-Artifact cadtool-linux-aarch64.zip successfully finalized. Artifact ID 17761133747
-Artifact cadtool-linux-aarch64 has been successfully uploaded! Final size is 9677005 bytes. Artifact ID is 17761133747
-Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51571420470/artifacts/17761133747
+Artifact cadtool-linux-aarch64.zip successfully finalized. Artifact ID 17766829433
+Artifact cadtool-linux-aarch64 has been successfully uploaded! Final size is 9680097 bytes. Artifact ID is 17766829433
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51585874880/artifacts/17766829433
 Post job cleanup.
 Cache up-to-date.
 Post job cleanup.
 [command]/usr/bin/git version
 git version 2.56.1
-Temporarily overriding HOME='/home/runner/work/_temp/33d2430b-e4b0-42d4-b2e9-f97e65484c62' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/bc2a05d6-fbae-4366-a370-1e8eedcc93db' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
