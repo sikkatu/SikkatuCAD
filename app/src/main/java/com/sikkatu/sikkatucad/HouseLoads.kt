@@ -20,10 +20,12 @@ data class LoadsLook(
     /** The key of a part of the house; null: all of it. */
     val part: String? = null,
     val walls: Boolean = true,
-    val labels: Boolean = true,
+    override val labels: Boolean = true,
     /** Kilonewtons instead of tonnes. */
     val newtons: Boolean = false,
-) {
+) : HouseLook {
+    override val drawn get() = copy(labels = true)
+
     enum class Mode(val key: String, @StringRes val word: Int) {
         BEAR("bear", R.string.loads_m_bear), LOADS("loads", R.string.loads_m_loads), WAY("way", R.string.loads_m_way)
     }
@@ -42,7 +44,7 @@ data class LoadsLook(
         return o
     }
 
-    fun encode(): String = JSONObject().put("mode", mode.key).put("kind", kind.key).put("off", JSONArray(off)).put("combination", combination)
+    override fun encode(): String = JSONObject().put("mode", mode.key).put("kind", kind.key).put("off", JSONArray(off)).put("combination", combination)
         .put("part", part).put("walls", walls).put("labels", labels).put("newtons", newtons).toString()
 
     companion object {
@@ -102,12 +104,12 @@ class LoadsWords(private val say: Say, private val newtons: Boolean) {
 }
 
 /** What the core says of the file of loads beside a model (`loads` without a mode): what there is, and what is wrong with it. */
-class HouseLoads(o: JSONObject) {
+class HouseLoads(o: JSONObject) : HouseFile {
     class Value(val text: String, val source: String, val value: Double, val per: String)
 
     class Case(val id: String, val name: String, val kn: Double, val color: Int, val gamma: Double, val source: String, val values: List<Value>)
 
-    class Combination(val id: String, val state: String, val duration: String, val factors: List<Double>, val kn: Double)
+    class Combination(val id: String, val name: String?, val state: String, val duration: String, val factors: List<Double>, val kn: Double)
 
     /** A part of the house to look at alone; [name] is that of a storey. */
     class Place(val key: String, val name: String?)
@@ -118,7 +120,7 @@ class HouseLoads(o: JSONObject) {
         val share: Double? get() = allow?.let { all / it }
     }
 
-    val file: String = o.optString("file")
+    override val file: String = o.optString("file")
 
     /** `same`: the model is the one that these loads are of; `changed`: it was edited since; `other`: it is another. */
     val model: String = o.optString("model")
@@ -135,7 +137,7 @@ class HouseLoads(o: JSONObject) {
         )
     }
     val combinations: List<Combination> = objects(o.optJSONArray("combinations")).map {
-        Combination(it.optString("id"), it.optString("state"), it.optString("duration"), numbers(it.optJSONArray("factors")), it.optDouble("total_kn", 0.0))
+        Combination(it.optString("id"), text(it, "name"), it.optString("state"), it.optString("duration"), numbers(it.optJSONArray("factors")), it.optDouble("total_kn", 0.0))
     }
     val parts: List<Place> = objects(o.optJSONArray("parts")).map { Place(it.optString("key"), text(it, "name")) }
     val kinds: List<LoadsLook.Kind> = objects(o.optJSONArray("kinds")).mapNotNull { k -> LoadsLook.Kind.entries.firstOrNull { it.key == k.optString("kind") } }
@@ -171,6 +173,7 @@ class HouseLoads(o: JSONObject) {
 
     fun combinationName(id: String?, say: Say, words: LoadsWords): String {
         val c = combinations.firstOrNull { it.id == id } ?: return say.word(R.string.loads_c_none)
+        c.name?.let { return it }
         val state = when (c.state) {
             "ULS" -> say.word(R.string.loads_c_uls)
             "SLS" -> say.word(R.string.loads_c_sls)
@@ -207,7 +210,7 @@ class HouseLoads(o: JSONObject) {
             piles.map {
                 // what a pile may carry is held against the loads without factors
                 val plain = it.kn.filterIndexed { i, _ -> factors[i] != 0.0 }.sum()
-                listOf(text(it.name), it.allow?.let { a -> number(plain / a * 100, 0) }, it.allow?.let { a -> number(a, 1) }, number(sum(it), 1)) + parts(it) + text(it.guid)
+                listOf(text(pileOf(it.name, it.axes)), it.allow?.let { a -> number(plain / a * 100, 0) }, it.allow?.let { a -> number(a, 1) }, number(sum(it), 1)) + parts(it) + text(it.guid)
             }
         val section = Table.Look.SECTION
         val third = top + listOf(head(R.string.loads_cases, R.string.loads_t_t, R.string.loads_t_kn, R.string.loads_t_gamma, R.string.loads_t_made, R.string.loads_t_source)) +
@@ -233,6 +236,14 @@ class HouseLoads(o: JSONObject) {
             Bearer(it.optString("guid"), text(it, "axes"), text(it, "name"), numbers(it.optJSONArray("kn")), if (it.isNull("allow_kn")) null else it.optDouble("allow_kn"))
         }
 
+        /** Where a part is: a column `3/B`, a beam `2/A–B`; a pile by its number, for those of one cap are at the same place: `17 (3/B)`. */
+        fun placeOf(o: JSONObject): String? = text(o, "axes").let { if (o.optString("class") == "IfcPile") pileOf(text(o, "name") ?: text(o, "id"), it) else it }
+
+        private fun pileOf(name: String?, axes: String?): String? {
+            val number = name?.takeLastWhile { it.isDigit() }?.ifEmpty { null } ?: name
+            return if (number == null || axes == null) number ?: axes else "$number ($axes)"
+        }
+
         /** What a part is called: `Column 3/B`, `Room Bedroom 1`; one the model does not have by its number. */
         fun nameOf(o: JSONObject, say: Say): String {
             val cls = o.optString("class").removeSuffix("StandardCase")
@@ -242,7 +253,7 @@ class HouseLoads(o: JSONObject) {
                 "raft" -> R.string.loads_1_raft
                 else -> ONE[cls]
             }
-            val own = text(o, "axes") ?: text(o, "name")
+            val own = placeOf(o) ?: text(o, "name")
             // the names that SIKKATU gives are ids of its project: a room is better told by its name alone
             if (cls == "IfcSpace" && own != null) return own
             return listOfNotNull(word?.let { say.word(it) } ?: cls.removePrefix("Ifc").ifEmpty { null }, own ?: text(o, "guid").takeIf { word == null && cls.isEmpty() }).joinToString(" ")

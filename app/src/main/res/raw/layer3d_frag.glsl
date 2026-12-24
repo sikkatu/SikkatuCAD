@@ -33,8 +33,11 @@ void main() {
             white = mix(white, 0.32, clamp(fwidth(t) * 2.5 - 0.5, 0.0, 1.0));
             c = mix(c, vec3(1.0), white * WHITE);
         }
-        vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
-        c *= 0.72 + 0.28 * abs(n.z);
+        // a map is read by its scale: no light on it (`FLAT` of layer.rs)
+        if (vAlong > -1.5) {
+            vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
+            c *= 0.72 + 0.28 * abs(n.z);
+        }
     }
     outColor = vec4(c, vColor.a);
 }

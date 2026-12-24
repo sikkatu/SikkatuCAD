@@ -47,6 +47,7 @@ mod plot;
 // Phase 5: the one global entry (sessions by name, HTTP-style status) that the CLI, Intent and HTTP transports use.
 pub mod api_global;
 mod backup;
+mod beside;
 mod drawing;
 mod edit;
 mod draw_ops;
@@ -61,6 +62,7 @@ mod words;
 mod ids;
 mod layer;
 mod loads;
+mod results;
 mod solids;
 mod xml;
 mod xsd_regex;

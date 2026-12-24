@@ -5,6 +5,7 @@ package com.sikkatu.sikkatucad
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.graphics.BitmapFactory
@@ -173,7 +174,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         CadUi.tip(binding.btnLook, getString(R.string.tip_bar_look))
         binding.btnLook.setOnClickListener { togglePanel(PanelKind.LOOK) }
         CadUi.tip(binding.btnLoads, getString(R.string.tip_loads))
-        binding.btnLoads.setOnClickListener { showLoads() }
+        binding.btnLoads.setOnClickListener { showBeside("loads") }
+        CadUi.tip(binding.btnResults, getString(R.string.tip_results))
+        binding.btnResults.setOnClickListener { showBeside("results") }
         CadUi.tip(binding.btnAgentView, getString(R.string.tip_bar_agent))
         CadUi.tip(binding.btnFps, getString(R.string.tip_bar_fps))
         CadUi.tip(binding.actionIfcEdit, getString(R.string.tip_bar_edit))
@@ -238,9 +241,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         restore?.filter?.let { f -> if (viewFilter.isEmpty && !f.isEmpty) viewFilter = f }
         // what was hidden and coloured comes back too, or the colours that a program asked for with `show`
         val asked = intent.getStringExtra(ShowRequest.EXTRA_LOOK)
-        // the loads have a screen of their own, which opens over this one
-        askedLoads = LoadsActivity.askedIn(asked).takeIf { restore == null }
-        viewerLook.begin(restore?.let { Look.decode(it.look) } ?: Look(paint = asked.takeIf { LoadsActivity.askedIn(it) == null }))
+        // the loads and the results have screens of their own, which open over this one
+        askedBeside = HouseFileActivity.askedIn(asked).takeIf { restore == null }
+        viewerLook.begin(restore?.let { Look.decode(it.look) } ?: Look(paint = asked.takeIf { HouseFileActivity.askedIn(it) == null }))
         if (parked != null) {
             dirty = parked.dirty
             adoptedRev = parked.rev
@@ -447,7 +450,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (l.kind == "ifc") attachEditor()
         binding.glView.setModel(l.mesh, look = viewerLook.tableFor(l))
         loadBands(l)
-        findLoads(l)
+        findBeside(l)
         binding.btnFitAll.visibility = if (l.mesh.hasOutliers) View.VISIBLE else View.GONE
         when {
             l.mesh.isEmpty && !viewFilter.isEmpty -> showBanner(getString(R.string.inbox_missing))
@@ -526,6 +529,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.btnFitAll.isEnabled = c.view
         binding.btnLook.isEnabled = c.view
         binding.btnLoads.isEnabled = c.view
+        binding.btnResults.isEnabled = c.view
         binding.btnShowAll.isEnabled = c.view || !viewFilter.isEmpty
         binding.btnAgentView.isEnabled = c.view
         binding.btnFps.isEnabled = c.view
@@ -1452,7 +1456,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_model_check) { askModelCheck() },
             // runs against what is built, and the model against what a client asks of it (IDS)
             EditTool(R.string.clash_title) { ClashActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data) },
-            EditTool(R.string.loads_title) { showLoads() },
+            EditTool(R.string.loads_title) { showBeside("loads") },
+            EditTool(R.string.results_title) { showBeside("results") },
             EditTool(R.string.ids_title) { RequirementsActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data) },
             EditTool(R.string.ifc_penetrations) { guarded { askPenetrations() } },
             EditTool(R.string.ifc_penetration_table) { savePenetrationTable() },
@@ -3902,22 +3907,41 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
     }
 
-    /** What a program asked to see of the loads (`loads` of `show`), until the model is there. */
-    private var askedLoads: String? = null
+    /** What a program asked to see of the loads or of the results (`loads` and `results` of `show`), until the model is there. */
+    private var askedBeside: Pair<String, String>? = null
 
-    private fun showLoads(asked: String? = null) =
-        LoadsActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data, asked)
+    /** The screen of the `loads` or of the `results` that SIKKATU writes beside a model. */
+    private fun showBeside(what: String, asked: String? = null) =
+        HouseFileActivity.start(this, what, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data, asked)
 
-    /** The button of the loads is there when a file of them lies beside the model, one that cannot be read too: its screen says why. */
-    private fun findLoads(l: Viewer3dLoader.Loaded) {
+    /** The button of each is there when its file lies beside the model, one that cannot be read too: its screen says why. */
+    private fun findBeside(l: Viewer3dLoader.Loaded) {
         if (l.kind != "ifc" || l.mesh.isEmpty) return
-        askedLoads?.let { showLoads(it) }
-        askedLoads = null
+        askedBeside?.let { (what, asked) -> showBeside(what, asked) }
+        askedBeside = null
         val id = session
         worker.execute {
-            val there = CadBridge.call(id, JSONObject().put("op", "loads")).fold({ true }, { "code=not_found" !in it.message.orEmpty() })
-            runOnUiThread { if (!isDestroyed && loaded === l) binding.btnLoads.visibility = if (there) View.VISIBLE else View.GONE }
+            val there = listOf("loads", "results").filter { what -> CadBridge.call(id, JSONObject().put("op", what)).fold({ true }, { "code=not_found" !in it.message.orEmpty() }) }
+            runOnUiThread {
+                if (isDestroyed || loaded !== l) return@runOnUiThread
+                beside = there
+                showBesideButtons()
+            }
         }
+    }
+
+    private var beside: List<String> = emptyList()
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        showBesideButtons()
+    }
+
+    /** A phone held upright has no room for both: the results stand there, and their screen leads on to the loads. */
+    private fun showBesideButtons() {
+        val both = beside.size < 2 || resources.configuration.screenWidthDp >= 600
+        binding.btnLoads.visibility = if ("loads" in beside && both) View.VISIBLE else View.GONE
+        binding.btnResults.visibility = if ("results" in beside) View.VISIBLE else View.GONE
     }
 
     /** C19: a numbered pin on the elements of each open note, like on a drawing; a tap opens the note. */

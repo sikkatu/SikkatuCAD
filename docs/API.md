@@ -335,6 +335,7 @@ The file is not changed: the bytes of an open and save without edits are those o
 | `clash` | `with?` (a second model), `kinds?`, `tolerance?`, `clearance?`, `storey?`, `moves?`, `reach?`, `proxies?`, `limit?` | pipes, ducts and cable trays that run into what is built and into each other, with the shifts that free them: see *Runs against what is built* | yes | no |
 | `ids_check` | `text` or `ids`, `only?`, `limit?` | the model against a file of requirements (IDS 1.0), with the edits that meet them: see *Requirements (IDS)* | yes | no |
 | `loads` | `with?`; `of?`, `load?`; or `mode?`, `kind?`, `cases?`, `combination?`, `storey?`, `unit?`, `walls?` | the loads of a house, as SIKKATU writes them beside its model: what each part carries, what lies where, the way down to the piles: see *Loads of a house* | yes | no |
+| `results` | `with?`; `all?`; `of?` with `at?` or `cell?`; or `mode?`, `what?`, `kind?`, `side?`, `cases?`, `combination?`, `storey?`, `times?`, `high?`, `unit?`, `walls?` | the results of the calculation of a house, as SIKKATU writes them beside its model: how much of its limit each part has used, how the house goes down and bends, the forces of its bars, the moments of its slabs: see *Results of a calculation* | yes | no |
 
 `model_check` codes of this release (stairs come with stage C15):
 
@@ -465,7 +466,7 @@ anew: a combination, or cases that are switched off, are a factor for each case,
 ```json
 {"file": "house.loads.json", "model": "same", "adds_up": true, "missing": [], "skipped": 0, "house_t": 332.5, "total_kn": 3497.6, "at_piles_kn": 3497.52,
  "cases": [{"id": "lc-1", "name": "...", "permanent": true, "total_kn": 2459.5, "gamma_f": 1.1, "source": "...", "color": "#257de0", "values": [...]}, ...],
- "combinations": [{"id": "cmb-1", "state": "ULS", "duration": "full", "factors": [1.1, 1.3, 1.3, 1.3, 1.17], "total_kn": 4046.3}, ...],
+ "combinations": [{"id": "cmb-1", "name": "...", "state": "ULS", "duration": "full", "factors": [1.1, 1.3, 1.3, 1.3, 1.17], "total_kn": 4046.3}, ...],
  "parts": [{"key": "base"}, {"key": "31OAG8P7A7aetN5NoOjYHc", "name": "Level 2", "z": 3.1}, {"key": "roof"}], "kinds": [{"kind": "column", "count": 19}, ...],
  "columns": [{"guid": "...", "axes": "1/A", "kn": [38.36, 23.62, 7.33, 4.86, 2.58], ...}, ...], "piles": [{"guid": "...", "kn": [...], "allow_kn": 214.0, ...}, ...]}
 ```
@@ -474,6 +475,9 @@ anew: a combination, or cases that are switched off, are a factor for each case,
   are of another version of it: numbers and places may not match. `missing`: parts of the file that the model does not have.
   `adds_up`: all that lies on the house comes out at its piles (`null`: there are none). `skipped`: loads of a kind that this
   version does not know.
+* `axes` say where a part is: a column and what is under it `3/B`, a beam `2/A–B`, a slab `1–3/A–B`. The piles of one cap have the
+  same ones: tell them apart by the number in `name` (`pil-17`). A file of before has them for the columns only, and no `name` of
+  its combinations; its loads are put on their storeys by height, those of a newer file by their field `storey`.
 * `of`: a GlobalId: what one part carries (`kn`, `by_case`), what `lies` on it, what `comes` to it and what it hands on (`goes`);
   of a pile also `allow_kn` and `share`. `load`: the place of a load (first those of `loads` in the file, behind them its
   `surfaces`): how much it is, `from` what, `on` what, the numbers it is made of with their sources, and all that lies in
@@ -493,6 +497,52 @@ anew: a combination, or cases that are switched off, are a factor for each case,
 screen of the loads in the app. `"loads": "way"` is short for `{"mode": "way"}`. Colours, `filter.pale_guids` and the legend are then
 those of the loads; the camera, `size`, `section` and what is hidden are those of the request. The view of the app takes the same
 layer as triangles: `"bundle": true` (binary) answers with the reply and with `SKLY` (`Layer::bytes` in `layer.rs`).
+
+### Results of a calculation
+
+SIKKATU writes `NAME.results.json` beside `NAME.ifc` (format `sikkatu-model-results`, version 1): what has been compared with a
+limit, the forces along the columns and beams, the moments of the slabs, what the piles answer with, and how far everything
+moves. The file is found, given with `with` and held against the model as the loads are. The calculation is linear: a number
+under a combination is `sum of cases[i][j] * factors[i]`. At worst for strength (`most`, `least`) the people stand on those slabs
+where they do the most harm; no sum of the cases gives that, it stands in the file.
+
+```json
+{"op": "results", "session": 1}
+```
+
+```json
+{"file": "house.results.json", "model": "same", "missing": [], "run": "...", "notes": ["...", "..."], "elements": 108, "unchecked": 20, "most": {"pile": 1.04, "sag": 0.283},
+ "checks": [{"guid": "...", "class": "IfcPile", "name": "pil-1", "axes": "1/A", "storey": "base", "what": "pile", "check": "...", "value": 184.08, "limit": 177.0, "unit": "kN", "share": 1.04, "at": [3.0, 4.0, -0.45]}, ...],
+ "sags_by": "cmb-4", "combinations": [{"id": "cmb-1", "name": "...", ...}, ...], "cases": [{"id": "lc-1", "name": "..."}, ...],
+ "parts": [{"key": "base", "bars": 0, "slabs": 1}, ...], "what": ["moment", "shear", "axial", "moment_x", "moment_y", "moment_xy"], "columns": 19, "beams": 58, "slabs": 12, "piles": 19}
+```
+
+* **`notes` say what these numbers do not: pass them on with every number and picture**, as they are. A part without `checks`
+  (`unchecked` counts them) has not been compared with anything, which is not the same as good.
+* `checks`: the nearest to its limit first; `share` is `value / limit`. A sag is held against its span (`span_mm`) under the
+  combination `sags_by`, the heaviest of those for deflections of what acts long.
+* `all: true` adds a `table`: every bar and slab with the ends of its forces, every pile with its forces by load cases.
+* `of`: a GlobalId: the `checks` of one part, its `forces` (a column has two moments, `axis` tells along which each is) or `moments`,
+  each with `least` and `most`, and with `now` when a combination or cases are given; of a pile `kn`, `by_case`, `down_mm`. `at` (a
+  place of a bar) and `cell` (of a slab) add `here`: the same at this place alone, and how far it moves (`moved_mm`: along X, along Y, up).
+  Numbers are kN, kN·m, and kN·m on a metre of a slab.
+* `mode` asks for a picture, and the reply tells what is in it: `labels`, `items` (what each thing of the layer is: `guid` with `at` or
+  `cell`), `most` with its `unit`, `combination` (an id or `worst`), `factors`, `scale`, `notes`.
+
+| `mode` | |
+|---|---|
+| `used` | each part by the largest share of its limit that it has used; what has not been checked is pale |
+| `shape` | slabs, beams and columns where they go, `times` larger (as fits the house), coloured by how far down. Without a `combination`, under `sags_by`, and the numbers are the sags between supports; under another one the numbers say how far each slab goes down with the house (`labels_are`: `sag`, `down`) |
+| `bars` | a fence along each bar on the side that the file says: of a `moment` the side that is stretched. `what`: `moment`, `shear`, `axial` (below zero: pressed), `twist`; `kind`: `all`, `beam` (grade beams with them), `column`; the largest is `high` metres (1.25). Without a `combination`, at worst: the area between the axis and each end |
+| `slabs` | the moments of the slabs, `what`: `moment_x`, `moment_y`, `moment_xy`. At worst there are two maps, `side`: `bottom` and `top`, whichever is stretched; under a combination one, with nothing in the middle of its scale |
+
+`cases`, `combination`, `storey`, `unit` and `walls` are those of the loads (`combination: "worst"` is the same as none; the walls are left out
+unless `walls: true`). One scale goes for the whole house, whatever storey is shown. The same fields go into `view` and `show`:
+`{"op": "view", "results": {"mode": "bars", "what": "moment", "kind": "beam", "storey": "Level 2"}}` is a picture for a report with the notes on it,
+and `show` with `results` opens the screen of the results in the app.
+
+The numbers of the piles differ a little from those of the loads. SIKKATU reckons both: for the loads it shares the weight out by levers, for
+the results it calculates the whole frame by its stiffness, which is more exact. The sum at the piles is the same.
 
 ### Two versions
 
@@ -1126,7 +1176,7 @@ against the PSD catalogue, which this build does not carry; `ports` reads both.
 
 `view` parameters (all optional): `size` `[w,h]`; `camera` `{preset | eye,target,fov}` (presets `top front back
 left right iso_ne iso_nw iso_se iso_sw walk`); `section` (see *Cuts*); `filter` `{storey, classes, selector,
-hide_guids, isolate_guids, pale_guids}`; `highlight` `[{guids,color}]`; `loads` (see *Loads of a house*); `color_by` (`class`, `storey`, `model`, `none`,
+hide_guids, isolate_guids, pale_guids}`; `highlight` `[{guids,color}]`; `loads` (see *Loads of a house*); `results` (see *Results of a calculation*); `color_by` (`class`, `storey`, `model`, `none`,
 `property:Pset.Name`, `measure:thickness`, `values`; see *Colours by a number*); `scale`; `values`; `no_value`;
 `legend` (`false` leaves the legend of a scale out of the picture); `labels`; `want` (`["png"]`, `["ids"]`, both); `fit` (see §4). `lineweights` (a drawing: `true` draws the lines with their weight, one pixel per 0.25 mm, up to eight; `false`, a line is one pixel; default `true` since stage C24, as the screen of the app draws them).
 
@@ -1364,7 +1414,7 @@ passed over; a change that old readers cannot take has another `version`.
 **`show`.** `{"op":"show","file":"FOLDER/NAME","select":"GlobalId or handle","highlight":["…"],"isolate":["…"]}`
 asks the app to show an element. `color_by` with what belongs to it (see *Colours by a number*) opens the model in these
 colours, with their legend on the screen; `values` holds at most 5000 elements here. `loads` (see *Loads of a house*) opens the loads of the
-house over the model. The file must exist (`not_found`). When the screen of the app is on, the reply is
+house over the model, `results` (see *Results of a calculation*) what its calculation says. The file must exist (`not_found`). When the screen of the app is on, the reply is
 `{"shown":true}` and the screen takes the request; when it is not, the request waits (the latest one for each
 folder, at most 64) and the reply is `{"shown":false,"pending":true}`. **Nothing is started and no notification is
 made**: the person finds the mark in the app. The queue is in the app's process and is lost with it.
@@ -1397,8 +1447,8 @@ newest, `source.sha256` which version of the file it was made from.
 
 Any other number works the same way (a moment, a deflection, a settlement), with a `unit` and without a `limit`.
 
-The loads themselves come as a file beside the model, `NAME.loads.json`: the app finds it and shows it over the model (see *Loads
-of a house*).
+The loads themselves come as a file beside the model, `NAME.loads.json`, and the results of the calculation as `NAME.results.json`:
+the app finds them and shows them over the model (see *Loads of a house* and *Results of a calculation*).
 
 **A file replaced while it is open.** A program may `PUT` a new version over a file that the person has open in the
 main screen. The app watches that file (`status`: `source_sha256`, `disk_changed`): when the hash differs and the

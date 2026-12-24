@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+//! The results of the calculation of a house as SIKKATU writes them beside a model: `model.results.json` beside
+//! `model.ifc` (format `sikkatu-model-results`, version 1; `schema/model-results.schema.json` there). What has been
+//! compared with a limit, the forces along the columns and beams, the moments of the slabs, what the piles answer with and
+//! how far everything moves. The calculation is linear: a number under a combination is the sum of the numbers of its load
+//! cases, each with its factor. What the forces are at worst (`most`, `least`) cannot be had so and stands in the file.
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+use crate::beside::{Acting, At, Beside, Case, Combination, Fields};
+use crate::ifc_doc::ApiErr;
+use crate::raster::camera::V3;
+use crate::refusal::Refusal;
+
+/// A number and its limit; above the limit is bad, whatever it is of.
+#[derive(Clone, Debug)]
+pub struct Check {
+    /// `pile`, `sag`, and what will come: `Results::names` has a word for it.
+    pub what: String,
+    pub value: f64,
+    pub limit: f64,
+    pub unit: String,
+    pub at: Option<V3>,
+    /// Of a sag: between the supports, or twice the length of a free end.
+    pub span_mm: Option<f64>,
+}
+
+impl Check {
+    pub fn share(&self) -> f64 {
+        self.value / self.limit
+    }
+}
+
+/// A part of the frame.
+#[derive(Clone, Debug)]
+pub struct Part {
+    pub id: String,
+    pub axes: Option<String>,
+    /// The GlobalId of a storey, `roof` or `base`.
+    pub storey: Option<String>,
+    /// Empty: nothing of it has been checked, which is not the same as good.
+    pub checks: Vec<Check>,
+}
+
+/// One force, by places of a bar or by cells of a slab.
+#[derive(Clone, Debug)]
+pub struct Force {
+    /// `moment`, `shear`, `axial`, `twist`; of a slab `moment_x`, `moment_y`, `moment_xy`.
+    pub what: String,
+    /// Where a number above zero is drawn to from the axis of a bar.
+    pub side: V3,
+    /// By load cases, and then by places.
+    pub cases: Vec<Vec<f64>>,
+    /// The ends over all combinations for strength, with the people on those slabs where they are worst.
+    pub most: Vec<f64>,
+    pub least: Vec<f64>,
+}
+
+/// A column, a beam or a grade beam.
+#[derive(Clone, Debug)]
+pub struct Bar {
+    pub on: String,
+    pub points: [V3; 2],
+    /// Metres from the beginning; a place where a force jumps stands twice.
+    pub at: Vec<f64>,
+    pub forces: Vec<Force>,
+    /// Millimetres along X, along Y and up, by load cases and then by places.
+    pub shift: Vec<Vec<V3>>,
+}
+
+impl Bar {
+    pub fn place(&self, i: usize) -> V3 {
+        let (a, b) = (self.points[0], self.points[1]);
+        let d = [0, 1, 2].map(|k| b[k] - a[k]);
+        let long = crate::raster::camera::len(d).max(1e-9);
+        [0, 1, 2].map(|k| a[k] + d[k] / long * self.at[i])
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Slab {
+    pub on: String,
+    /// The corners of the cells.
+    pub points: Vec<V3>,
+    /// Corners by their places in `points`, counterclockwise from above.
+    pub cells: Vec<Vec<usize>>,
+    /// In the middle of each cell, on a metre of width.
+    pub moments: Vec<Force>,
+    pub shift: Vec<Vec<V3>>,
+}
+
+impl Slab {
+    pub fn middle(&self, cell: usize) -> V3 {
+        let c = &self.cells[cell];
+        [0, 1, 2].map(|k| c.iter().map(|i| self.points[*i][k]).sum::<f64>() / c.len() as f64)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Pile {
+    pub on: String,
+    /// What it answers the house with, by load cases: along X, along Y, up.
+    pub kn: Vec<V3>,
+    pub down_mm: Vec<f64>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Results {
+    /// Of the model that these are the results for.
+    pub sha256: String,
+    pub title: String,
+    pub language: String,
+    /// Which calculation it was.
+    pub run: String,
+    /// What these numbers do not say. They are shown with the results, as they are.
+    pub notes: Vec<String>,
+    /// A word for each `what`.
+    pub names: BTreeMap<String, String>,
+    pub cases: Vec<Case>,
+    pub combinations: Vec<Combination>,
+    pub parts: BTreeMap<String, Part>,
+    pub bars: Vec<Bar>,
+    pub slabs: Vec<Slab>,
+    pub piles: Vec<Pile>,
+}
+
+fn wrong(reason: &str, msg: impl Into<String>) -> ApiErr {
+    Refusal::bad(reason, msg).param("results").into()
+}
+
+impl Beside for Results {
+    const WHAT: &'static str = "results";
+
+    fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
+        read(bytes)
+    }
+
+    fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
+    fn missing() -> &'static str {
+        "there are no results of a calculation beside this model: SIKKATU writes NAME.results.json beside NAME.ifc"
+    }
+}
+
+fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
+    let v: Value = serde_json::from_slice(bytes).map_err(|e| wrong("results_damaged", format!("the file of results is damaged: {e}")))?;
+    if v["format"] != "sikkatu-model-results" {
+        return Err(wrong("not_results", "this is not a file of results (sikkatu-model-results)"));
+    }
+    if v["version"].as_u64() != Some(1) {
+        return Err(wrong("results_newer", format!("the file of results is of version {}: a newer version of this program is needed", v["version"])));
+    }
+    let top = At { v: &v, path: String::new(), of: "results" };
+    let cases = top.cases()?;
+    let n = cases.len();
+    let combinations = top.combinations(n)?;
+    let mut parts = BTreeMap::new();
+    for (g, e) in top.members("elements")? {
+        let check = |c: &At| -> Result<Check, ApiErr> {
+            let limit = c.number("limit")?;
+            if limit <= 0.0 {
+                return Err(c.no("limit", "a limit above zero"));
+            }
+            let at = if c.v["at"].is_null() { None } else { Some(c.point(&c.v["at"], "at")?) };
+            Ok(Check { what: c.text("what")?, value: c.number("value")?, limit, unit: c.text("unit")?, at, span_mm: c.v["span_mm"].as_f64() })
+        };
+        let checks = e.list("checks")?.iter().map(check).collect::<Result<_, _>>()?;
+        parts.insert(g, Part { id: e.maybe("id").unwrap_or_default(), axes: e.maybe("axes"), storey: e.maybe("storey"), checks });
+    }
+    let force = |f: &At, places: usize, bar: bool| -> Result<Force, ApiErr> {
+        let side = if bar { f.numbers("side", 3)? } else { vec![0.0; 3] };
+        Ok(Force { what: f.text("what")?, side: [side[0], side[1], side[2]], cases: f.table("cases", n, places)?, most: f.numbers("most", places)?, least: f.numbers("least", places)? })
+    };
+    let mut bars = Vec::new();
+    for b in top.list("bars")? {
+        let ends = b.points(&b.v["points"], "points")?;
+        let [from, to] = ends[..] else { return Err(b.no("points", "the two ends of the axis")) };
+        let places = b.v["at_mm"].as_array().map_or(0, Vec::len);
+        if places < 2 {
+            return Err(b.no("at_mm", "a list of places"));
+        }
+        let at: Vec<f64> = b.numbers("at_mm", places)?.iter().map(|x| x / 1000.0).collect();
+        let forces = b.list("forces")?.iter().map(|f| force(f, places, true)).collect::<Result<_, _>>()?;
+        bars.push(Bar { on: b.text("on")?, points: [from, to], at, forces, shift: b.vectors("shift_mm", n, places)? });
+    }
+    let mut slabs = Vec::new();
+    for s in top.list("slabs")? {
+        let points = s.points(&s.v["points"], "points")?;
+        let corners = |c: &Value| -> Option<Vec<usize>> {
+            let c = c.as_array()?.iter().map(|i| i.as_u64().map(|i| i as usize).filter(|i| *i < points.len())).collect::<Option<Vec<_>>>()?;
+            (c.len() >= 3).then_some(c)
+        };
+        let cells = s.v["cells"].as_array().and_then(|a| a.iter().map(corners).collect::<Option<Vec<_>>>()).ok_or_else(|| s.no("cells", "a list of cells, each with its corners"))?;
+        let moments = s.list("moments")?.iter().map(|m| force(m, cells.len(), false)).collect::<Result<_, _>>()?;
+        slabs.push(Slab { on: s.text("on")?, shift: s.vectors("shift_mm", n, points.len())?, points, cells, moments });
+    }
+    let mut piles = Vec::new();
+    for p in top.list("piles")? {
+        let kn = p.v["kn"].as_array().filter(|a| a.len() == n).ok_or_else(|| p.no("kn", "a force for each load case"))?;
+        let kn = kn.iter().map(|k| p.numbers_of(k, "kn", 3).map(|k| [k[0], k[1], k[2]])).collect::<Result<_, _>>()?;
+        piles.push(Pile { on: p.text("on")?, kn, down_mm: p.numbers("down_mm", n)? });
+    }
+    let words = |k: &str| v[k].as_array().into_iter().flatten().filter_map(|t| t.as_str()).map(str::to_string).collect();
+    Ok(Results {
+        sha256: v["model"]["sha256"].as_str().unwrap_or("").to_ascii_lowercase(),
+        title: v["project"]["title"].as_str().unwrap_or("").to_string(),
+        language: v["language"].as_str().unwrap_or("").to_string(),
+        run: v["run"].as_str().unwrap_or("").to_string(),
+        notes: words("notes"),
+        names: v["names"].as_object().map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()).unwrap_or_default(),
+        cases,
+        combinations,
+        parts,
+        bars,
+        slabs,
+        piles,
+    })
+}
+
+impl Results {
+    /// The word of the file for a force or a check.
+    pub fn name<'a>(&'a self, what: &'a str) -> &'a str {
+        self.names.get(what).map_or(what, String::as_str)
+    }
+
+    /// The combination that norms reckon sags by, which the checks of this file are of: for deflections, of what acts
+    /// long, the heaviest.
+    pub fn calm(&self) -> Option<usize> {
+        (0..self.combinations.len()).filter(|i| self.combinations[*i].state == "SLS" && self.combinations[*i].duration == "long").max_by(|a, b| {
+            let kn = |i: usize| self.combinations[i].total_kn;
+            kn(*a).total_cmp(&kn(*b)).then(b.cmp(a))
+        })
+    }
+}
+
+/// The vector at a place under the factors.
+pub fn moved(shift: &[Vec<V3>], factors: &[f64], i: usize) -> V3 {
+    let mut m = [0.0; 3];
+    for (c, f) in shift.iter().zip(factors).filter(|x| *x.1 != 0.0) {
+        for k in 0..3 {
+            m[k] += c[i][k] * f;
+        }
+    }
+    m
+}
+
+/// A force at a place under the factors.
+pub fn at_place(f: &Force, factors: &[f64], i: usize) -> f64 {
+    f.cases.iter().zip(factors).map(|(c, k)| c[i] * k).sum()
+}
+
+// ------------------------------------------------------------------ what is asked for
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    /// How much of its limit each part has used.
+    Used,
+    /// The house as it goes down and bends, many times larger.
+    Shape,
+    /// The forces along the columns and beams.
+    Bars,
+    /// The moments of the slabs.
+    Slabs,
+}
+
+pub const MODES: [(&str, Mode); 4] = [("used", Mode::Used), ("shape", Mode::Shape), ("bars", Mode::Bars), ("slabs", Mode::Slabs)];
+/// The forces of the bars, and the moments of the slabs.
+pub const FORCES: [&str; 4] = ["moment", "shear", "axial", "twist"];
+pub const MOMENTS: [&str; 3] = ["moment_x", "moment_y", "moment_xy"];
+
+/// What a picture of the results shows (`results` of `view` and `show`, and the operation `results`), before the file is
+/// known.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ask {
+    pub mode: Mode,
+    pub what: &'static str,
+    /// `all`, `beam` (grade beams with them), `column`.
+    pub kind: &'static str,
+    /// Of the slabs at worst: where the top is stretched, not the bottom.
+    pub top: bool,
+    /// None: at worst for strength; of the shape, what norms reckon sags by.
+    pub acting: Option<Acting>,
+    pub storey: Option<String>,
+    /// So many times larger the movements are drawn; none: as fits the house.
+    pub times: Option<f64>,
+    /// So high is the largest diagram, metres.
+    pub high: f64,
+    pub newtons: bool,
+    pub walls: bool,
+}
+
+impl Ask {
+    pub fn parse(v: &Value) -> Result<Ask, ApiErr> {
+        let f = Fields::new(v, "results")?;
+        let mode = f.one_of("mode", &MODES.map(|m| m.0))?;
+        let mode = MODES.iter().find(|m| m.0 == mode).map_or(Mode::Used, |m| m.1);
+        let acting = match f.word("combination")?.as_deref() {
+            Some("worst") if mode == Mode::Shape => {
+                return Err(f.wrong("results_no_worst", "\"results\": how a house moves is known for a combination or for load cases, not at worst"));
+            }
+            Some("worst") => None,
+            _ => Some(Acting::parse(&f)?).filter(|a| *a != Acting::default()),
+        };
+        Ok(Ask {
+            mode,
+            what: f.one_of("what", if mode == Mode::Slabs { &MOMENTS } else { &FORCES })?,
+            kind: f.one_of("kind", &["all", "beam", "column"])?,
+            top: f.one_of("side", &["bottom", "top"])? == "top",
+            acting,
+            storey: f.word("storey")?,
+            times: f.number("times", 1.0, 1000.0)?,
+            high: f.number("high", 0.1, 10.0)?.unwrap_or(1.25),
+            newtons: f.one_of("unit", &["t", "kN"])? == "kN",
+            walls: f.flag("walls", false),
+        })
+    }
+
+    /// The factor of each case and the combination that they are of; none: at worst for strength.
+    pub fn factors(&self, r: &Results) -> Result<Option<(Vec<f64>, Option<usize>)>, ApiErr> {
+        if let Some(a) = &self.acting {
+            return Ok(Some((a.factors(&r.cases, &r.combinations, "results")?, a.combination_of(&r.combinations, "results")?)));
+        }
+        if self.mode != Mode::Shape {
+            return Ok(None);
+        }
+        // a file without combinations for deflections: everything as it is, without factors
+        let calm = r.calm();
+        Ok(Some((calm.map_or_else(|| vec![1.0; r.cases.len()], |i| r.combinations[i].factors.clone()), calm)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn what_is_asked_for_is_told_apart() {
+        let a = Ask::parse(&json!({"mode": "bars", "what": "shear", "kind": "beam", "storey": "Этаж 2", "combination": "cmb-13"})).unwrap();
+        assert_eq!((a.mode, a.what, a.kind, a.acting.unwrap().combination.as_deref()), (Mode::Bars, "shear", "beam", Some("cmb-13")));
+        assert_eq!(Ask::parse(&json!("slabs")).unwrap().what, "moment_x");
+        for v in [json!("bars"), json!({"mode": "bars", "combination": "worst"}), json!({"mode": "bars", "combination": null})] {
+            assert_eq!(Ask::parse(&v).unwrap().acting, None, "{v}");
+        }
+        for bad in [json!(1), json!("bear"), json!({"mode": "bars", "what": "moment_x"}), json!({"mode": "slabs", "what": "axial"}), json!({"mode": "shape", "combination": "worst"}), json!({"times": 0}), json!({"side": "left"})] {
+            assert!(Ask::parse(&bad).is_err(), "{bad}");
+        }
+    }
+}

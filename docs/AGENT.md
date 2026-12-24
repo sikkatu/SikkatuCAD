@@ -96,6 +96,10 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   picture add `"loads"` to `view`, for the screen of the person to `show`: `"way"`, `{"mode":"bear","kind":"pile"}`,
   `{"mode":"loads","storey":"Level 2","combination":"cmb-8"}`. When `model` is not `same`, say that the loads are of
   another version of the model.
+* The results of its calculation lie there as `NAME.results.json`: `{"op":"results","file":"house-1/model.ifc"}` tells what is nearest
+  to its limit, `"of": GUID` the forces of one part. Pictures as with the loads: `"results"` in `view` and `show`: `"used"`, `"shape"`,
+  `{"mode":"bars","what":"moment","kind":"beam","storey":"Level 2"}`, `"slabs"`. **Always pass on its `notes`**: they say what has not been
+  checked. Never call a house safe because nothing is over its limit: `unchecked` parts have not been compared with one.
 
 ## 3. Before and after an edit
 

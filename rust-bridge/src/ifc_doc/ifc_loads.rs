@@ -13,14 +13,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{json, Value as J};
 
-use super::ifc_edit::is_a;
-use super::ifc_mep::{attr, attr_ref, attr_refs, name_of};
+use super::ifc_house::{between, edges_of, middle, natural, r2, scale_rows, shade, up, House, Part, Picture, Words, BLUE, EDGE};
 use super::*;
+use crate::beside::{sum, G};
 use crate::layer::{Label, Layer, Rgb};
-use crate::loads::{sum, Ask, Loads, Mode, Shape, G, KINDS};
-use crate::raster::camera::{BBox, V3};
+use crate::loads::{Ask, Load, Loads, Mode, Shape, KINDS};
+use crate::raster::camera::V3;
 use crate::refusal::Refusal;
-use crate::render_scene::RenderScene;
 
 /// Metres of height for one kPa, for one kN/m, and for the root of one kN.
 const HIGH_AREA: f64 = 0.16;
@@ -32,20 +31,10 @@ const FOOTING: f64 = 0.2;
 /// The colour of each load case; neighbours are told apart by people who do not see red or green.
 const CASES: [Rgb; 8] =
     [[0x25, 0x7D, 0xE0], [0xF4, 0x72, 0x30], [0x00, 0xB8, 0x94], [0x6A, 0x4C, 0xE2], [0xF2, 0xA6, 0x00], [0xC2, 0x3B, 0x8E], [0x5B, 0x6B, 0x7C], [0x8A, 0x5A, 0x2B]];
-/// From a little to a lot.
-const STREAM: [Rgb; 5] = [[0xCC, 0xE3, 0xFD], [0x84, 0xB9, 0xF3], [0x33, 0x8C, 0xED], [0x1B, 0x64, 0xBE], [0x0E, 0x3D, 0x7E]];
-const EDGE: Rgb = [0x4B, 0x51, 0x57];
 const INK: Rgb = [0x3A, 0x40, 0x48];
-const FRAME: &[&str] = &["IfcColumn", "IfcBeam", "IfcMember", "IfcSlab", "IfcFooting", "IfcPile", "IfcStair", "IfcStairFlight"];
 
 fn case_color(i: usize) -> Rgb {
     CASES[i % CASES.len()]
-}
-
-fn stream_color(t: f64) -> Rgb {
-    let t = t.clamp(0.0, 1.0) * (STREAM.len() - 1) as f64;
-    let i = (t as usize).min(STREAM.len() - 2);
-    [0, 1, 2].map(|k| (f64::from(STREAM[i][k]) + (f64::from(STREAM[i + 1][k]) - f64::from(STREAM[i][k])) * (t - i as f64)).round() as u8)
 }
 
 /// What lies on what: the lowest first.
@@ -69,204 +58,44 @@ const SCALES: [(&str, [&str; 6]); 5] = [
     ("th", ["เสา", "คาน", "แผ่นพื้น", "ฐานราก", "เสาเข็ม", "ใช้ไปจากที่รับได้"]),
 ];
 
-/// Numbers with their units, in the language of the file.
-struct Words {
-    lang: String,
-    comma: bool,
-    ru: bool,
-    newtons: bool,
+/// What a picture of `bear` colours, over its scale.
+fn kind_words(words: &Words, kind: &str, shares: bool, unit: &str) -> String {
+    let words = SCALES.iter().find(|w| w.0 == words.lang).map_or(&SCALES[0].1, |w| &w.1);
+    let name = words[KINDS.iter().position(|k| k.0 == kind).unwrap_or(0)];
+    if shares { format!("{name}: {}", words[5]) } else { format!("{name}, {unit}") }
 }
 
-impl Words {
-    fn of(l: &Loads, newtons: bool) -> Words {
-        let lang = l.language.split('-').next().unwrap_or("");
-        Words { comma: matches!(lang, "ru" | "uk" | "de" | "fr" | "it" | "pt" | "tr" | "vi") || l.language == "es-ES", ru: lang == "ru", newtons, lang: lang.to_string() }
+/// The part of the house that a load lies in: the file says it, one of before is understood by the heights.
+fn part_of(house: &House, l: &Load) -> Part {
+    if let Some(s) = l.storey.as_deref().and_then(|s| house.part_named(s, "loads").ok()) {
+        return s;
     }
-
-    fn number(&self, x: f64, digits: usize) -> String {
-        let t = format!("{x:.digits$}");
-        let t = if digits > 0 { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t };
-        let t = if t == "-0" { "0".to_string() } else { t };
-        if self.comma { t.replace('.', ",") } else { t }
+    if house.part_is(&l.on, "IfcFooting") || house.part_is(&l.on, "IfcPile") {
+        return Part::Base;
     }
-
-    fn told(&self, x: f64, digits: usize, ru: &str, other: &str) -> String {
-        format!("{} {}", self.number(x, digits), if self.ru { ru } else { other })
+    if l.surface && house.part_is(&l.on, "IfcRoof") {
+        return Part::Roof;
     }
-
-    fn mass(&self, kn: f64) -> String {
-        if self.newtons { self.told(kn, usize::from(kn < 10.0), "кН", "kN") } else { self.told(kn / G, 1, "т", "t") }
-    }
-
-    fn press(&self, kpa: f64) -> String {
-        if self.newtons { self.told(kpa, 2, "кПа", "kPa") } else { self.told(kpa / G * 1000.0, 0, "кг/м²", "kg/m²") }
-    }
-
-    fn run(&self, kn_m: f64) -> String {
-        if self.newtons { self.told(kn_m, 1, "кН/м", "kN/m") } else { self.told(kn_m / G * 1000.0, 0, "кг/м", "kg/m") }
-    }
-
-    /// What a picture of `bear` colours, over its scale.
-    fn kind(&self, kind: &str, shares: bool, unit: &str) -> String {
-        let words = SCALES.iter().find(|w| w.0 == self.lang).map_or(&SCALES[0].1, |w| &w.1);
-        let name = words[KINDS.iter().position(|k| k.0 == kind).unwrap_or(0)];
-        if shares { format!("{name}: {}", words[5]) } else { format!("{name}, {unit}") }
-    }
-
-    fn share(&self, x: f64) -> String {
-        format!("{} %", self.number(x * 100.0, 0))
-    }
+    house.part_at(l.points.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min))
 }
 
-fn r2(x: f64) -> f64 {
-    (x * 100.0).round() / 100.0
-}
-
-/// A part of the house to look at.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Part {
-    Storey(usize),
-    Roof,
-    Base,
-}
-
-struct Storey {
-    guid: String,
-    name: String,
-    z: f64,
-}
-
-/// The model as the loads need it.
-struct House<'a> {
-    doc: &'a IfcDoc,
-    scene: &'a RenderScene,
-    /// Where an element stands in the scene.
-    at: HashMap<&'a str, usize>,
-    storeys: Vec<Storey>,
-    /// The roofs with their parts: they step back like the walls, and are no slabs of the frame.
-    roof: BTreeSet<u64>,
-}
-
-impl<'a> House<'a> {
-    fn new(doc: &'a IfcDoc) -> Result<House<'a>, ApiErr> {
-        let scene = crate::view::ViewSource::scene_for(doc, true).0;
-        let (m, schema) = (&doc.model, doc.schema);
-        let list = super::ifc_mep::op_storeys(m, schema)?;
-        let storeys = list["storeys"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|s| Storey { guid: s["guid"].as_str().unwrap_or("").into(), name: s["name"].as_str().unwrap_or("").into(), z: s["z"].as_f64().unwrap_or(0.0) })
-            .collect();
-        let mut roof: BTreeSet<u64> = super::ifc_penetration::ids_of(m, schema, "IfcRoof").into_iter().map(|r| r.0).collect();
-        for rel in super::ifc_penetration::ids_of(m, schema, "IfcRelAggregates") {
-            if attr_ref(m, schema, rel, "RelatingObject").is_some_and(|r| roof.contains(&r.0)) {
-                roof.extend(attr_refs(m, schema, rel, "RelatedObjects").into_iter().map(|e| e.0));
-            }
-        }
-        Ok(House { doc, scene, at: scene.infos.iter().enumerate().map(|(i, x)| (x.guid.as_str(), i)).collect(), storeys, roof })
+/// A part of the house in words, with its axes; of a footing what it is: a beam between the caps, a cap on its piles, a
+/// raft under several columns.
+fn told(house: &House, l: &Loads, guid: &str) -> J {
+    let mut out = house.told(guid);
+    if let Some(p) = l.parts.get(guid) {
+        out["axes"] = json!(p.axes);
     }
-
-    fn is(&self, i: usize, class: &str) -> bool {
-        let c = &self.scene.infos[i].class;
-        c == class || (self.doc.schema.entity(class).is_some() && self.doc.schema.is_a(c, class))
-    }
-
-    fn of_frame(&self, i: usize) -> bool {
-        !self.roof.contains(&self.scene.infos[i].entity) && FRAME.iter().any(|c| self.is(i, c))
-    }
-
-    fn class_of(&self, guid: &str) -> Option<EntityId> {
-        super::ifc_edit::find_guid(&self.doc.model, guid).ok()
-    }
-
-    fn part_is(&self, guid: &str, class: &str) -> bool {
-        self.class_of(guid).is_some_and(|id| is_a(&self.doc.model, self.doc.schema, id, class))
-    }
-
-    fn bbox(&self, guid: &str) -> Option<&BBox> {
-        self.at.get(guid).map(|i| &self.scene.draws[*i].bbox).filter(|b| !b.is_empty())
-    }
-
-    /// The part of the house that a height belongs to: a beam under the floor of a storey is of that storey.
-    fn part_at(&self, z: f64) -> Part {
-        let n = self.storeys.len();
-        for i in (0..n).rev() {
-            if z >= self.storeys[i].z - 0.7 {
-                return match (z > self.storeys[i].z + 1.5, i + 1 < n) {
-                    (false, _) => Part::Storey(i),
-                    (true, true) => Part::Storey(i + 1),
-                    (true, false) => Part::Roof,
-                };
-            }
-        }
-        Part::Base
-    }
-
-    fn part_of(&self, l: &crate::loads::Load) -> Part {
-        if self.part_is(&l.on, "IfcFooting") || self.part_is(&l.on, "IfcPile") {
-            return Part::Base;
-        }
-        if l.surface && self.part_is(&l.on, "IfcRoof") {
-            return Part::Roof;
-        }
-        self.part_at(l.points.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min))
-    }
-
-    fn part_named(&self, name: &str) -> Result<Part, ApiErr> {
-        match name {
-            "roof" => return Ok(Part::Roof),
-            "base" => return Ok(Part::Base),
-            _ => {}
-        }
-        let same = |s: &Storey| s.guid == name || s.name.eq_ignore_ascii_case(name) || s.name.to_lowercase() == name.to_lowercase();
-        self.storeys.iter().position(same).map(Part::Storey).ok_or_else(|| {
-            let all: Vec<&str> = self.storeys.iter().map(|s| s.name.as_str()).chain(["roof", "base"]).collect();
-            Refusal::new("not_found", "loads_no_storey", format!("no storey is named {name}")).param("loads").details(json!({ "one_of": all })).into()
-        })
-    }
-
-    /// The room, the wall, the stair or the part of the frame `guid`, as a person is told of it.
-    fn told(&self, l: &Loads, guid: &str) -> J {
-        let (m, schema) = (&self.doc.model, self.doc.schema);
-        let Some(id) = self.class_of(guid) else { return json!({"guid": guid, "missing": true}) };
-        let long = attr(m, schema, id, "LongName").and_then(|v| v.as_text()).filter(|t| !t.trim().is_empty()).map(str::to_string);
-        let mut out = json!({"guid": guid, "class": self.doc.class_name(&m.get(id).map(|e| e.type_name.to_string()).unwrap_or_default()), "name": long.or_else(|| name_of(m, schema, id))});
-        if let Some(p) = l.parts.get(guid) {
-            out["axes"] = json!(p.axes);
-        }
-        if is_a(m, schema, id, "IfcFooting") {
-            out["role"] = json!(self.role(l, guid));
-        }
-        out
-    }
-
-    /// What a footing is: a beam between the caps, a cap on its piles, a raft under several columns.
-    fn role(&self, l: &Loads, guid: &str) -> &'static str {
-        let on_piles = l.passes.iter().any(|p| p.from == guid && self.part_is(&p.to, "IfcPile"));
-        let columns = l.passes.iter().filter(|p| p.to == guid && self.part_is(&p.from, "IfcColumn")).count();
-        match (on_piles, columns) {
+    if house.part_is(guid, "IfcFooting") {
+        let on_piles = l.passes.iter().any(|p| p.from == guid && house.part_is(&p.to, "IfcPile"));
+        let columns = l.passes.iter().filter(|p| p.to == guid && house.part_is(&p.from, "IfcColumn")).count();
+        out["role"] = json!(match (on_piles, columns) {
             (false, _) => "grade_beam",
             (true, n) if n > 1 => "raft",
             _ => "cap",
-        }
+        });
     }
-
-    fn room_name(&self, guid: &str) -> Option<String> {
-        let id = self.class_of(guid).filter(|id| is_a(&self.doc.model, self.doc.schema, *id, "IfcSpace"))?;
-        let (m, schema) = (&self.doc.model, self.doc.schema);
-        attr(m, schema, id, "LongName").and_then(|v| v.as_text()).filter(|t| !t.trim().is_empty()).map(str::to_string).or_else(|| name_of(m, schema, id))
-    }
-}
-
-/// A picture of the loads: what the model looks like in it (fields of `view`), the layer over it, and what its things are.
-pub(crate) struct Picture {
-    pub look: J,
-    pub layer: Layer,
-    /// The thing `i + 1` of the layer: `{load}` a load by its place, `{guid}` a part of the frame.
-    pub items: Vec<J>,
-    /// kN by load cases, of what the picture shows: all that there is, or what lies in one part of the house.
-    pub sums: Vec<f64>,
+    out
 }
 
 /// Where layers on one slab have got to.
@@ -304,18 +133,6 @@ struct Maker<'a> {
 fn inside(p: V3, ring: &[V3]) -> bool {
     let flat: Vec<[f64; 2]> = ring.iter().map(|q| [q[0], q[1]]).collect();
     crate::fill::point_in_loop([p[0], p[1]], &flat)
-}
-
-fn up(p: V3, h: f64) -> V3 {
-    [p[0], p[1], p[2] + h]
-}
-
-fn between(a: V3, b: V3, t: f64) -> V3 {
-    [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
-}
-
-fn middle(ring: &[V3]) -> V3 {
-    [0, 1, 2].map(|k| ring.iter().map(|p| p[k]).sum::<f64>() / ring.len().max(1) as f64)
 }
 
 impl Maker<'_> {
@@ -357,7 +174,7 @@ impl Maker<'_> {
         for i in which {
             let x = &l.loads[i];
             let k = self.factors[x.case];
-            if k == 0.0 || x.shape == Shape::Height || self.part.is_some_and(|p| p != self.house.part_of(x)) {
+            if k == 0.0 || x.shape == Shape::Height || self.part.is_some_and(|p| p != part_of(&self.house, x)) {
                 continue;
             }
             self.sums[x.case] += x.kn * k;
@@ -511,7 +328,7 @@ impl Maker<'_> {
         let down = l.parts.keys().filter(|g| self.house.part_is(g, "IfcColumn") || self.house.part_is(g, "IfcPile")).map(|g| total(g));
         let most = l.passes.iter().map(|p| sum(&p.kn, &self.factors)).chain(down).fold(1.0, f64::max);
         let half = |kn: f64| (0.02 + 0.2 * (kn.max(0.0) / most).sqrt()) / 2.0;
-        let color = |kn: f64| stream_color(0.3 + 0.7 * (kn.max(0.0) / most).sqrt());
+        let color = |kn: f64| shade(&BLUE, 0.3 + 0.7 * (kn.max(0.0) / most).sqrt());
         let mut goes: HashMap<&str, Vec<(V3, f64)>> = HashMap::new();
         let mut comes: HashMap<&str, Vec<(V3, f64)>> = HashMap::new();
         for p in &l.passes {
@@ -599,14 +416,16 @@ impl Maker<'_> {
                 }
                 None => (self.words.mass(kn), json!({"kn": r2(kn)}), if p.axes.is_some() { 1000.0 + kn } else { kn }),
             };
+            // the piles of one cap have the same axes: under each stands its number alone
             let text = match &p.axes {
-                Some(a) => format!("{a}  {text}"),
-                None => text,
+                Some(a) if !pile => format!("{a}  {text}"),
+                _ => text,
             };
             let mut data = data;
             data["guid"] = json!(g);
             data["axes"] = json!(p.axes);
-            data["id"] = json!(self.house.class_of(g).and_then(|id| name_of(&self.house.doc.model, self.house.doc.schema, id)));
+            data["id"] = json!(self.house.name(g));
+            data["class"] = json!(self.house.class(g));
             self.layer.labels.push(Label { at: [mid[0], mid[1], z], text, weight, data });
         }
     }
@@ -617,41 +436,10 @@ impl Maker<'_> {
     }
 }
 
-/// The lines where two faces of a body meet at an angle, and those with one face only.
-fn edges_of(d: &crate::render_scene::Draw) -> Vec<(V3, V3)> {
-    let mut place: HashMap<[i64; 3], usize> = HashMap::new();
-    let mut at: Vec<V3> = Vec::new();
-    let weld: Vec<usize> = (0..d.pos.len() / 3)
-        .map(|v| {
-            let p = d.world_vertex(v);
-            *place.entry(p.map(|x| (x * 1e4).round() as i64)).or_insert_with(|| {
-                at.push(p);
-                at.len() - 1
-            })
-        })
-        .collect();
-    let mut faces: HashMap<(usize, usize), Vec<V3>> = HashMap::new();
-    for t in d.idx.chunks_exact(3) {
-        let Some(k) = t.iter().map(|i| weld.get(*i as usize).copied()).collect::<Option<Vec<usize>>>() else { continue };
-        let side = |a: usize, b: usize| [0, 1, 2].map(|c| at[b][c] - at[a][c]);
-        let n = crate::raster::camera::cross(side(k[0], k[1]), side(k[0], k[2]));
-        if crate::raster::camera::len(n) < 1e-12 {
-            continue;
-        }
-        let n = crate::raster::camera::normalize(n);
-        for (a, b) in [(k[0], k[1]), (k[1], k[2]), (k[2], k[0])] {
-            faces.entry((a.min(b), a.max(b))).or_default().push(n);
-        }
-    }
-    let mut out: Vec<(usize, usize)> = faces.into_iter().filter(|(_, n)| n.len() != 2 || crate::raster::camera::dot(n[0], n[1]).abs() < 0.9).map(|(e, _)| e).collect();
-    out.sort_unstable();
-    out.into_iter().map(|(a, b)| (at[a], at[b])).collect()
-}
-
 pub(crate) fn picture(doc: &IfcDoc, l: &Loads, ask: &Ask) -> Result<Picture, ApiErr> {
     let house = House::new(doc)?;
-    let part = ask.storey.as_deref().map(|s| house.part_named(s)).transpose()?;
-    let mut m = Maker { house, l, factors: ask.factors(l)?, words: Words::of(l, ask.newtons), part, layer: Layer::default(), items: Vec::new(), sums: vec![0.0; l.cases.len()] };
+    let part = ask.storey.as_deref().map(|s| house.part_named(s, "loads")).transpose()?;
+    let mut m = Maker { house, l, factors: ask.factors(l)?, words: Words::of(&l.language, ask.newtons), part, layer: Layer::default(), items: Vec::new(), sums: vec![0.0; l.cases.len()] };
     let scene = m.house.scene;
     let class = KINDS.iter().find(|k| k.0 == ask.kind).map_or("IfcColumn", |k| k.1);
     // which elements are solid, which are only a shadow, which are not there
@@ -718,7 +506,7 @@ pub(crate) fn picture(doc: &IfcDoc, l: &Loads, ask: &Ask) -> Result<Picture, Api
                 "scale": {"unit": unit, "limit": if shares { json!(1.0) } else { json!(false) }},
             });
             m.name_parts(&[class], false);
-            m.layer.heading = m.words.kind(ask.kind, shares, unit);
+            m.layer.heading = kind_words(&m.words, ask.kind, shares, unit);
             m.layer.legend = scale_rows(&crate::view::paint(doc, &look)?["legend"], &m.words, shares);
         }
     }
@@ -732,23 +520,8 @@ pub(crate) fn picture(doc: &IfcDoc, l: &Loads, ask: &Ask) -> Result<Picture, Api
         m.layer.heading = m.words.mass(m.sums.iter().sum());
         m.layer.legend = l.cases.iter().enumerate().filter(|(i, _)| m.sums[*i] != 0.0).map(|(i, c)| (color(i), format!("{}: {}", c.name, m.words.mass(m.sums[i])))).collect();
     }
-    Ok(Picture { look, layer: m.layer, items: m.items, sums: m.sums })
-}
-
-/// The colours of a scale in the words of the file: `60 - 80 %: 12`.
-fn scale_rows(legend: &J, words: &Words, shares: bool) -> Vec<(Option<Rgb>, String)> {
-    let number = |t: &str| match t.parse::<f64>() {
-        Ok(x) if shares => words.number(x * 100.0, 0),
-        Ok(x) => words.number(x, 3),
-        Err(_) => t.to_string(),
-    };
-    let rows = legend.as_array().into_iter().flatten().filter(|r| r["none"] != true && r["count"] != 0);
-    rows.map(|r| {
-        let label: Vec<String> = r["label"].as_str().unwrap_or("").split(' ').map(number).collect();
-        let rgb = r["color"].as_str().and_then(crate::view::parse_colour);
-        (rgb, format!("{}{}: {}", label.join(" "), if shares { " %" } else { "" }, r["count"]))
-    })
-    .collect()
+    let said = json!({"factors": m.factors, "sums": m.sums.iter().map(|x| r2(*x)).collect::<Vec<_>>()});
+    Ok(Picture { look, layer: m.layer, items: m.items, said })
 }
 
 // ------------------------------------------------------------------ in numbers
@@ -757,14 +530,15 @@ fn scale_rows(legend: &J, words: &Words, shares: bool) -> Vec<(Option<Rgb>, Stri
 /// is the one that the loads were reckoned for.
 pub(crate) fn summary(doc: &IfcDoc, l: &Loads, name: &str, same: &str) -> Result<J, ApiErr> {
     let house = House::new(doc)?;
+    // a column goes by its axes; the piles of one cap have the same ones and go by their numbers
     let parts_of = |class: &str| -> Vec<(&String, &crate::loads::Part)> {
-        let called = |g: &str| house.class_of(g).and_then(|id| name_of(&doc.model, doc.schema, id));
-        let mut v: Vec<_> = l.parts.iter().filter(|(g, _)| house.part_is(g, class)).map(|p| (p.1.axes.clone().or_else(|| called(p.0)).unwrap_or_default(), p)).collect();
-        v.sort_by(|a, b| natural(&a.0, &b.0).then_with(|| a.1 .0.cmp(b.1 .0)));
+        let key = |g: &String, p: &crate::loads::Part| (if class == "IfcPile" { None } else { p.axes.clone() }.unwrap_or_default(), house.name(g).unwrap_or_default());
+        let mut v: Vec<_> = l.parts.iter().filter(|(g, _)| house.part_is(g, class)).map(|p| (key(p.0, p.1), p)).collect();
+        v.sort_by(|a, b| natural(&a.0 .0, &b.0 .0).then_with(|| natural(&a.0 .1, &b.0 .1)).then_with(|| a.1 .0.cmp(b.1 .0)));
         v.into_iter().map(|x| x.1).collect()
     };
     let told = |(g, p): &(&String, &crate::loads::Part)| {
-        let mut o = house.told(l, g);
+        let mut o = told(&house, l, g);
         o["kn"] = json!(p.kn);
         if let Some(a) = p.allow_kn {
             o["allow_kn"] = json!(a);
@@ -780,7 +554,7 @@ pub(crate) fn summary(doc: &IfcDoc, l: &Loads, name: &str, same: &str) -> Result
     let mut stands: Vec<J> = house.storeys.iter().map(|s| json!({"key": s.guid, "name": s.name, "z": s.z})).collect();
     stands.insert(0, json!({"key": "base"}));
     stands.push(json!({"key": "roof"}));
-    let used: BTreeSet<String> = l.loads.iter().filter(|x| x.shape != Shape::Height).map(|x| format!("{:?}", house.part_of(x))).collect();
+    let used: BTreeSet<String> = l.loads.iter().filter(|x| x.shape != Shape::Height).map(|x| format!("{:?}", part_of(&house, x))).collect();
     let keep: Vec<bool> = std::iter::once(Part::Base).chain((0..house.storeys.len()).map(Part::Storey)).chain([Part::Roof]).map(|p| used.contains(&format!("{p:?}"))).collect();
     let stands: Vec<J> = stands.into_iter().zip(keep).filter(|x| x.1).map(|x| x.0).collect();
     Ok(json!({
@@ -788,29 +562,12 @@ pub(crate) fn summary(doc: &IfcDoc, l: &Loads, name: &str, same: &str) -> Result
         "at_piles_kn": piles.map(r2), "adds_up": piles.map(|p| (p - total).abs() <= 0.005 * total.max(1.0)),
         "names": l.names,
         "cases": l.cases.iter().enumerate().map(|(i, c)| json!({"id": c.id, "name": c.name, "permanent": c.permanent, "total_kn": c.total_kn, "gamma_f": c.gamma_f, "source": c.source, "values": c.values, "color": crate::view::hex(case_color(i))})).collect::<Vec<_>>(),
-        "combinations": l.combinations.iter().map(|c| json!({"id": c.id, "state": c.state, "duration": c.duration, "factors": c.factors, "total_kn": c.total_kn})).collect::<Vec<_>>(),
+        "combinations": l.combinations.iter().map(|c| json!({"id": c.id, "name": c.name, "state": c.state, "duration": c.duration, "factors": c.factors, "total_kn": c.total_kn})).collect::<Vec<_>>(),
         "parts": stands, "kinds": kinds,
         "columns": parts_of("IfcColumn").iter().map(told).collect::<Vec<_>>(),
         "piles": parts_of("IfcPile").iter().map(told).collect::<Vec<_>>(),
         "loads": l.loads.iter().filter(|x| !x.surface).count(), "elements": l.parts.len(), "missing": missing, "skipped": l.skipped,
     }))
-}
-
-/// `2/B` before `10/A`: runs of digits are numbers.
-fn natural(a: &str, b: &str) -> std::cmp::Ordering {
-    let split = |s: &str| {
-        let mut out: Vec<(u64, String)> = Vec::new();
-        for c in s.chars() {
-            match (c.to_digit(10), out.last_mut()) {
-                (Some(d), Some(l)) if l.1.is_empty() => l.0 = l.0.saturating_mul(10).saturating_add(u64::from(d)),
-                (Some(d), _) => out.push((u64::from(d), String::new())),
-                (None, Some(l)) if !l.1.is_empty() => l.1.push(c),
-                (None, _) => out.push((0, c.to_string())),
-            }
-        }
-        out
-    };
-    split(a).cmp(&split(b)).then(a.cmp(b))
 }
 
 /// `of`: what one part of the frame carries, by GlobalId: what lies on it, what comes to it and what it hands on.
@@ -836,13 +593,13 @@ pub(crate) fn of_part(doc: &IfcDoc, l: &Loads, ask: &Ask, guid: &str) -> Result<
         by.sort_by(|a, b| b.1.total_cmp(&a.1));
         by.into_iter()
             .map(|(g, kn)| {
-                let mut o = house.told(l, &g);
+                let mut o = told(&house, l, &g);
                 o["kn"] = json!(r2(kn));
                 o
             })
             .collect()
     };
-    let mut out = house.told(l, guid);
+    let mut out = told(&house, l, guid);
     let plain: f64 = p.kn.iter().zip(&factors).filter(|(_, f)| **f != 0.0).map(|(k, _)| k).sum();
     out["kn"] = json!(r2(sum(&p.kn, &factors)));
     out["by_case"] = json!(p.kn.iter().zip(&factors).map(|(k, f)| r2(k * f)).collect::<Vec<_>>());
@@ -866,7 +623,7 @@ pub(crate) fn of_load(doc: &IfcDoc, l: &Loads, ask: &Ask, i: usize) -> Result<J,
         "load": i, "what": x.what, "name": l.name(&x.what), "kn": r2(x.kn * k), "factor": k, "surface": x.surface,
         "case": {"id": c.id, "name": c.name, "gamma_f": c.gamma_f, "source": c.source},
         "values": x.values.iter().filter_map(|v| c.values.get(*v)).collect::<Vec<_>>(),
-        "on": house.told(l, &x.on), "from": x.from.as_deref().map(|g| house.told(l, g)),
+        "on": told(&house, l, &x.on), "from": x.from.as_deref().map(|g| told(&house, l, g)),
     });
     match x.shape {
         Shape::Area => out["kpa"] = json!(r2(x.kpa * k)),
@@ -882,7 +639,7 @@ pub(crate) fn of_load(doc: &IfcDoc, l: &Loads, ask: &Ask, i: usize) -> Result<J,
 }
 
 /// What lies in the same place as `x`, itself with it, the lowest first: kPa in its room, or kN/m in the middle of its line.
-fn here<'l>(l: &'l Loads, x: &crate::loads::Load, factors: &[f64]) -> Vec<(&'l str, f64)> {
+fn here<'l>(l: &'l Loads, x: &Load, factors: &[f64]) -> Vec<(&'l str, f64)> {
     let at = match x.shape {
         Shape::Area => x.points[0],
         Shape::Line => between(x.points[0], x.points[1], 0.5),
@@ -908,7 +665,7 @@ fn here<'l>(l: &'l Loads, x: &crate::loads::Load, factors: &[f64]) -> Vec<(&'l s
 }
 
 /// kN/m of a line at a point of it; nothing where the point is not on it.
-fn along(y: &crate::loads::Load, p: V3) -> Option<f64> {
+fn along(y: &Load, p: V3) -> Option<f64> {
     let (a, b) = (y.points[0], y.points[1]);
     let d = [0, 1, 2].map(|k| b[k] - a[k]);
     let long = crate::raster::camera::len(d);
@@ -935,6 +692,6 @@ mod tests {
         assert_eq!((w(true, true).mass(9.04), w(true, false).press(6.42), w(true, false).run(6.36)), ("9 кН".into(), "654 кг/м²".into(), "648 кг/м".into()));
         assert_eq!(w(false, false).share(0.876), "88 %");
         // a language without words of its own has the English ones
-        assert_eq!((w(true, false).kind("pile", true, ""), w(false, false).kind("beam", false, "t")), ("Сваи: занято от допустимого".into(), "Beams, t".into()));
+        assert_eq!((kind_words(&w(true, false), "pile", true, ""), kind_words(&w(false, false), "beam", false, "t")), ("Сваи: занято от допустимого".into(), "Beams, t".into()));
     }
 }

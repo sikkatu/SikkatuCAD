@@ -360,6 +360,13 @@
                 app:icon="@drawable/ic_i_loads" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnResults"
+                style="@style/Cad.BottomNavButton"
+                android:text="@string/results_title"
+                android:visibility="gone"
+                app:icon="@drawable/ic_i_results" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnShowAll"
                 style="@style/Cad.BottomNavButton"
                 android:text="@string/viewer_show_all"

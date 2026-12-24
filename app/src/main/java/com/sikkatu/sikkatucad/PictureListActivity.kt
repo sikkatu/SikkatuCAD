@@ -331,14 +331,19 @@ abstract class PictureListActivity : AppCompatActivity(), GlSceneView.Listener {
     }
 
     /** The button that saves the list as a table, in the open format or in that of Excel; the system asks where it goes. */
-    protected fun saveButton(suffix: String, sheets: () -> List<Table.Sheet>): Pill =
+    protected fun saveButton(suffix: String, sheets: () -> List<Table.Sheet>): Pill = saveButtonOf(suffix) { sheets().let { all -> { all } } }
+
+    /** The same for a table that the core is asked for: [sheets] runs on the worker. */
+    protected fun saveButtonLater(suffix: String, sheets: () -> List<Table.Sheet>): Pill = saveButtonOf(suffix) { sheets }
+
+    private fun saveButtonOf(suffix: String, sheets: () -> () -> List<Table.Sheet>): Pill =
         CadUi.pill(this, getString(R.string.takeoff_save), glyph = Glyph(R.drawable.ic_save, R.string.takeoff_save)) {
             val formats = listOf(R.string.takeoff_format_ods to Table.Format.ODS, R.string.takeoff_format_xlsx to Table.Format.XLSX)
             AlertDialog.Builder(this)
                 .setTitle(R.string.takeoff_save)
                 .setAdapter(CadUi.dialogItems(this, formats.map { getString(it.first) })) { _, which ->
                     val (format, all) = formats[which].second to sheets()
-                    saveFile("${title.substringBeforeLast('.')}_$suffix.${format.extension}") { file -> file.outputStream().use { format.write(all, it) } }
+                    saveFile("${title.substringBeforeLast('.')}_$suffix.${format.extension}") { file -> file.outputStream().use { format.write(all(), it) } }
                 }
                 .setNegativeButton(R.string.s0134, null)
                 .show()

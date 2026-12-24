@@ -56,7 +56,9 @@ pub(crate) mod ifc_standard;
 pub(crate) mod ifc_check;
 pub(crate) mod ifc_clash;
 mod ifc_ids;
+pub(crate) mod ifc_house;
 pub(crate) mod ifc_loads;
+pub(crate) mod ifc_results;
 pub(crate) mod ifc_compare;
 pub(crate) mod ifc_door;
 

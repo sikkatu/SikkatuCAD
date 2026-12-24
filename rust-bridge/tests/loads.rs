@@ -82,7 +82,7 @@ impl File {
 
     /// The GlobalId of the column at these axes.
     fn column(&self, axes: &str) -> String {
-        self.0["elements"].as_object().unwrap().iter().find(|e| e.1["axes"] == axes).unwrap().0.clone()
+        self.0["elements"].as_object().unwrap().iter().find(|e| e.1["axes"] == axes && e.1["id"].as_str().unwrap().starts_with("col-")).unwrap().0.clone()
     }
 }
 
@@ -114,6 +114,8 @@ fn the_file_beside_the_model_is_read_and_held_against_it() {
     assert_eq!((axes.len(), axes.iter().max_by_key(|a| a.len()).unwrap().chars().count()), (19, 3));
     let piles: Vec<&str> = d["piles"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
     assert_eq!((piles[0], piles[1], piles[18]), ("pil-1", "pil-2", "pil-19"));
+    // the piles of one cap are told apart by their numbers, and say where they are
+    assert_eq!((&d["piles"][0]["axes"], &d["combinations"][0]["name"]), (&json!("1/А"), &f.list("combinations")[0]["name"]));
     let colors: std::collections::BTreeSet<&str> = d["cases"].as_array().unwrap().iter().map(|c| c["color"].as_str().unwrap()).collect();
     assert_eq!(colors.len(), 5);
 }
@@ -221,6 +223,39 @@ fn what_lies_on_a_storey_lies_there_once() {
     assert_eq!(no(json!({"op": "loads", "session": s, "mode": "loads", "storey": "Attic"})), "loads_no_storey");
 }
 
+/// The files of before `storey`, `name` and the axes of all parts are read as they were.
+#[test]
+fn a_file_of_before_finds_its_storeys_by_height() {
+    let _g = setup();
+    let s = house();
+    let mut old = File::read().0;
+    for l in ["loads", "surfaces"].iter().flat_map(|k| old[*k].as_array().unwrap().clone()).collect::<Vec<_>>() {
+        assert!(l["storey"].is_string(), "{l}");
+    }
+    for k in ["loads", "surfaces", "combinations"] {
+        for l in old[k].as_array_mut().unwrap() {
+            l.as_object_mut().unwrap().remove(if k == "combinations" { "name" } else { "storey" });
+        }
+    }
+    let sums = |with: Value| -> Vec<Value> {
+        let mut q = json!({"mode": "loads"});
+        ["base", "Этаж 1", "Этаж 2", "roof"]
+            .map(|p| {
+                q["storey"] = json!(p);
+                q["with"] = with.clone();
+                loads(s, q.clone())["sums"].clone()
+            })
+            .to_vec()
+    };
+    let new = sums(json!({"text": text()}));
+    assert_eq!(sums(json!({"text": old.to_string()})), new);
+    assert_eq!(loads(s, json!({}))["combinations"][0]["name"], Value::Null);
+    // the file has the last word: a load that it puts on another storey is there
+    let l = old["loads"].as_array_mut().unwrap().iter_mut().find(|l| l["what"] == "wall").unwrap();
+    l["storey"] = json!("roof");
+    assert_ne!(sums(json!({"text": old.to_string()})), new);
+}
+
 #[test]
 fn a_touch_tells_what_a_number_is_made_of() {
     let _g = setup();
@@ -267,7 +302,7 @@ fn the_way_down_goes_through_every_part_that_hands_something_on() {
     for p in f.list("passes") {
         assert!(through.contains(p["from"].as_str().unwrap()), "{p}");
     }
-    let piles = d["labels"].as_array().unwrap().iter().filter(|l| l["axes"].is_null()).count();
+    let piles = d["labels"].as_array().unwrap().iter().filter(|l| l["id"].as_str().unwrap().starts_with("pil-")).count();
     assert_eq!((piles, d["labels"].as_array().unwrap().len()), (19, 38));
     assert!(layer.veils.is_empty() && layer.solids.iter().all(|i| *i > 0 && *i as usize <= through.len()));
     // the model is only a shadow under it: nothing of it is shown in full
@@ -351,7 +386,7 @@ fn a_file_that_is_not_there_or_not_right_is_said_so() {
     let r = loads(s, json!({}));
     assert_eq!((&r["model"], &r["missing"]), (&json!("changed"), &json!([g])));
     let (r, _) = sent(s, json!({"mode": "way"}));
-    assert_eq!(r["labels"].as_array().unwrap().iter().filter(|l| l["axes"] == "1/А").count(), 0);
+    assert_eq!(r["labels"].as_array().unwrap().iter().filter(|l| l["axes"] == "1/А" && l["id"].as_str().unwrap().starts_with("col-")).count(), 0);
     // the copy that is saved has the loads of the house it was made from, and they are of another model
     let copy = d.join("home.edited.ifc");
     ok(json!({"op": "save", "session": s, "path": copy}));

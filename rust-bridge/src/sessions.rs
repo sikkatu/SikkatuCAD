@@ -126,7 +126,9 @@ pub(crate) struct Slot {
     /// The scene that the app's own screen was given last (see [`crate::drawing::Drawing::scene_since`]).
     pub shown: Mutex<Option<Shown>>,
     /// The loads of the house, once somebody asked for them (`loads.rs`).
-    pub loads: Mutex<Option<crate::loads::Held>>,
+    pub loads: Mutex<Option<crate::beside::Held<crate::loads::Loads>>>,
+    /// The results of its calculation, the same way (`results.rs`).
+    pub results: Mutex<Option<crate::beside::Held<crate::results::Results>>>,
 }
 
 /// A panic inside an operation is caught where it is called from and leaves the document as it was (`edit::guarded`), so
@@ -139,7 +141,7 @@ impl Slot {
     pub(crate) fn new(session: Session, mut facts: Facts) -> Slot {
         facts.read(&session);
         facts.used = tick();
-        Slot { id: next_session_id(), source_format: session.source_format, facts: Mutex::new(facts), session: Mutex::new(session), shown: Mutex::new(None), loads: Mutex::new(None) }
+        Slot { id: next_session_id(), source_format: session.source_format, facts: Mutex::new(facts), session: Mutex::new(session), shown: Mutex::new(None), loads: Mutex::new(None), results: Mutex::new(None) }
     }
 
     pub(crate) fn facts(&self) -> Facts {
