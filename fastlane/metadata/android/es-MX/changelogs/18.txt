@@ -1,0 +1,7 @@
+• Nuevo: las cargas de la casa sobre su modelo: quién carga cuánto, qué hay en cada lugar y cómo baja el peso a los pilotes
+• Nuevo: resultados del cálculo: reserva, deformación, diagramas y mapas de losas
+• Nuevo: PDF e impresión a escala exacta
+• Nuevo: notas en los dibujos con fotos y voz, en PDF o BCF
+• Guía para principiantes con imágenes en la página del proyecto
+• El ícono de la app regresa a la pantalla que estaba abierta
+• Se instala sobre la 1.4.1

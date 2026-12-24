@@ -219,6 +219,13 @@ impl Loads {
         self.names.get(what).map_or(what, String::as_str)
     }
 
+    /// What the file calls the heavy thing `guid`: of `water tank: 1030 kg, 1.10 x 1.10 m` the first part.
+    pub fn thing(&self, guid: &str) -> Option<&str> {
+        let x = self.loads.iter().find(|x| x.what == "thing" && x.from.as_deref() == Some(guid))?;
+        let text = x.values.iter().find_map(|v| self.cases[x.case].values.get(*v)?["text"].as_str())?;
+        text.split([':', '：']).next().map(str::trim).filter(|t| !t.is_empty())
+    }
+
     /// How much of what a part may carry it carries: at worst when that is known, or the loads without factors. With load cases
     /// switched off by `ask`, what is left of them, for which nobody knows the worst.
     pub fn share(&self, p: &Part, ask: &Ask, factors: &[f64]) -> Option<f64> {

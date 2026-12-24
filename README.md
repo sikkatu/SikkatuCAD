@@ -4,13 +4,56 @@
 
 ![SikkatuCAD](docs/readme-image.jpg)
 
-CAD and BIM editor for Android. Opens, draws and edits **DXF**, **DWG** and **IFC** files: select an object by tap, change it, add new ones, undo, save.
-It also has a local API, so an AI agent on the same device can edit the file you have open.
-Interface: English / Russian / Chinese / Spanish (Mexico).
+**A house in your hands: its drawings, its 3D model and its calculation, on a tablet or a phone.** SikkatuCAD opens, draws and edits **DXF**, **DWG** and **IFC** files. It is free and open source, without ads, without an account and without the internet.
 
-## Features
+Interface: English / Русский / 中文 / Español (México). A local API lets an AI agent on the same device edit the file that you have open.
+
+**[Download the app (APK)](https://github.com/sikkatu/SikkatuCAD/releases/latest)** · **[Beginner's guide (PDF)](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf)** · [Telegram chat](https://t.me/sikkatuCAD) · [Sample files](https://github.com/sikkatu/samples_dxf_dwg_ifc)
+
+<img src="docs/media/en/hero.avif" width="100%" alt="The app on a tablet: a house is cut open with a finger, then its loads, the results of its calculation, two versions compared, a bill of quantities, a clash, a drawing that is trimmed and a duct that is laid">
+
+## See it at work
+
+These are the real screens of the app, all filmed on one house.
+
+<p align="center">
+<img src="docs/media/en/loads.avif" width="410" alt="Loads of a house. The house weighs 511.8 t: who carries how much. What lies where: floors, walls, people, a tank. Touch it: what this number is made of. Where every tonne goes, down to the piles.">
+<img src="docs/media/en/analysis.avif" width="410" alt="Analysis and force diagrams. How much of the limit is used. How the house will settle and bend. Force diagrams of beams and columns. Maps of moments in the slabs.">
+<img src="docs/media/en/section.avif" width="410" alt="Sections and colours. Cut it by height: just slide a finger. A cut in any direction. Colours by storey and by material.">
+<img src="docs/media/en/compare.avif" width="410" alt="Comparing versions. Two versions of a model in one picture. What has moved, where to and how far. The same with DWG and DXF drawings.">
+<img src="docs/media/en/takeoff.avif" width="410" alt="Bill of quantities. Everything is counted, waste included. Touch a line: these are its elements. As a table: ODS, XLSX or CSV.">
+<img src="docs/media/en/checks.avif" width="410" alt="Checking the model. A duct through a beam? It finds it. It says where to move it, and moves it. Checks the client's requirements (IDS).">
+<img src="docs/media/en/edit.avif" width="410" alt="Editing in 3D. Ready elements stand where you point. A duct gets its bends by itself.">
+<img src="docs/media/en/draw.avif" width="410" alt="Drawing with a finger. One slide trims all that is too long. Pull a dimension out with a finger. A circle made of lines is a circle again.">
+<img src="docs/media/en/paper.avif" width="410" alt="Notes and paper. A note right on the drawing. With words, a photo and your voice. On paper at an exact scale.">
+<img src="docs/media/en/sketch.avif" width="410" alt="Your house with SIKKATU. Draw the plan with a finger. SIKKATU sends variants: choose one. And the finished house comes back in 3D.">
+</p>
+
+## What SikkatuCAD does
+
+- **The loads and the calculation of a house, on its model.** Who carries how much, the way of every tonne down to the piles, the sag, force diagrams, maps of the moments in the slabs. A tap tells what a number is made of.
+- **A cut in any direction:** by height, or along a wall, a floor or a roof. Colours by storey, by material or by any number in the file.
+- **Two versions in one picture.** Green was added, red was removed, amber was changed, in a model and in a drawing.
+- **A bill of quantities with the waste.** It is saved with its formulas as `.ods`, `.xlsx` or `.csv`.
+- **Clashes are found and put right.** A duct goes through a beam: you see where and how deep, and one button moves it out of the way. The requirements of the client (IDS) are checked too.
+- **It edits, and does not only show.** In DWG and DXF: trimming, dimensions, blocks, layers. In IFC: walls, doors, pipes and ducts with their bends.
+- **PDF at an exact scale, notes with photos and voice.** At 1:50 a metre is 20 mm on the page.
+- **Everything stays on your device.** The app does not go online, asks for no account and shows no ads. All of its source code is here.
+
+## Beginner's guide
+
+[42 pages of pictures](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf): what to press, and what comes of it.
+
+<a href="https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf"><img src="docs/media/en/guide.avif" width="100%" alt="Pages of the beginner's guide"></a>
+
+[English](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf) · [Русский](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-ru.pdf) · [中文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf) · [Español](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf)
+
+## All its features
 
 ### Drawings (DXF / DWG)
+
+<details>
+<summary>The whole list</summary>
 
 - **Open and view** construction drawings (facades, plans, sections), 2D and 3D;
 - **Select** an object by tap and see its properties (layer, colour, linetype, lineweight, geometry, and length,
@@ -69,7 +112,12 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
   the full README is readable in the app (EN / RU / ZH / ES).
 
+</details>
+
 ### IFC models
+
+<details>
+<summary>The whole list</summary>
 
 - **Open and view in 3D** (OpenGL ES 3.0): orbit, pan and zoom, fit view ("All"), section by height (walls show their layers in the colours of their materials), tap an element to see its properties; "Details" gives its numbers (length, area, volume, layers of a wall; area and volume of a room; the length of a run);
 - **See what matters**: hide a storey, a kind of elements or one element, or leave only it; colour the model by storey, material, type, a measured size or any property of the file; numbers get a scale with a legend, a limit of your own and the numbers on the elements (how much of its strength each beam uses, when a calculation wrote it into the file), a tap on a step leaves only its elements, and the coloured elements are saved as a table; an upright or slanted cut parallel to a wall, a floor or a roof that you tap, together with the section by height;
@@ -96,7 +144,12 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - **Tools at hand**: the tools of Edit can stand as a strip of icons on the right;
 - **Undo / redo** and **save** as IFC.
 
+</details>
+
 ### Exchange with other programs
+
+<details>
+<summary>The whole list</summary>
 
 - **Inbox** (Settings; a small button with a number appears in the header while something is new): the folders that
   programs and agents leave in the exchange directory of the app, newest first, marked *new*, *updated* or *asked to show*;
@@ -112,7 +165,12 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 - a program can ask the app to show an element: the app opens the file and selects it; it can also highlight or
   isolate elements by their GlobalId, in an IFC model and on a drawing sheet ("Show all" returns everything).
 
+</details>
+
 ### For AI agents
+
+<details>
+<summary>The whole list</summary>
 
 - **Optional API for AI agents** (off by default): an agent in Termux or PRoot, a script or `adb` can read, search, measure, render and **edit**
   IFC models and drawings, both files and the document you have open in the app. The API is JSON over the `cadtool` command line,
@@ -126,6 +184,8 @@ Interface: English / Russian / Chinese / Spanish (Mexico).
 cadtool call FZK-Haus.ifc '{"op":"find","selector":"IfcWall"}'
 cadtool call plan.dxf '{"op":"bbox"}'
 ```
+
+</details>
 
 ## Sample files
 

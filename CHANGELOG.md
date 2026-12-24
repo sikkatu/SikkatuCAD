@@ -3,6 +3,80 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## 1.5.0
+
+The loads of a house and the results of its calculation over the model, PDF at an exact scale, notes on drawings with photos
+and voice, and a guide for beginners.
+
+### Loads of a house (new)
+
+- **Who carries how much**: columns, beams, slabs, footings and piles in the colours of a scale, each with its number. **What
+  lies where**: a layer on a slab and a wall on a beam stand as high as they are heavy. **Where the weight goes**: streams from
+  the roof down to the piles, as thick as the weight in them.
+- By load cases, combinations and storeys. A tap tells what a number is made of, by which document, and what else lies in the
+  same place. A wall, a stair, a water tank or a grand piano tells what it weighs and who takes it.
+- SIKKATU writes the loads beside the model (`model.loads.json`) and the app finds them by itself. The columns, the piles and
+  the load cases with their sources are saved as a table (`.ods` or `.xlsx`).
+
+### Results of a calculation (new)
+
+- **How much of its limit each part has used**; **how the house settles and bends**, drawn larger than it is; **diagrams** of the
+  moments and forces along beams and columns; **maps of the moments** in the slabs. At worst, or by combinations and storeys.
+- The conclusions stand first, in plain sentences. What the calculation has not checked is said beside the numbers and on
+  every picture; a part that was compared with no limit is pale and not green.
+- A tap on a diagram or a slab tells the numbers of that place. What lies inside a support is grey and does not count: norms
+  take the force at its face.
+- SIKKATU writes the results beside the model (`model.results.json`). Checks, forces, slabs and piles are saved as a table.
+
+### PDF and print at an exact scale (new)
+
+- **A frame of paper lies on the drawing** and a finger moves it: what is in the frame is on the page. At 1:50 a metre is 20 mm,
+  measured in two other programs for drawings in millimetres, centimetres, metres and inches. A ruler of 100 mm at the foot of
+  the page shows whether the printer kept the scale.
+- A0 to A5, Letter to ARCH E. A large drawing goes over several pages with marks for gluing. The paper sheets of a drawing come
+  out one by one or all in one file, by their own print settings. In colour, black or grey.
+- Arcs stay arcs, text can be searched and copied in every script, layers can be switched off, and a reader of PDF that
+  measures knows the scale. The files are PDF/A.
+
+### Notes (new on drawings)
+
+- **At a point, a cloud, an arrow or a freehand line you write what is wrong**, with photos that you can draw on, with your
+  voice, for whom it is and by which day. Answers, "done" and a list of all notes.
+- They lie beside the drawing, which is not changed. They go out as a PDF with a picture of every place, or as BCF 2.1, which
+  other BIM programs read. The place where a photo was taken is removed from it.
+- **Notes of a model** have the same list, photos and voice. A pin with a number stands on the element and is seen through the
+  walls; a tap opens the note.
+
+### Guide for beginners (new)
+
+- **The first steps in pictures**, 42 pages: opening, measuring, drawing, printing, notes, a house in 3D, sections, bills of
+  quantities, comparing, clashes, loads and results. Four PDF files, in English, Russian, Chinese and Spanish, beside the APK of
+  this release.
+- The README shows the app at work, in the same four languages. Everything that the guide and these clips are made of lies in
+  `docs/guide`.
+
+### Fixed
+
+- The icon of the app brings back the screen that was open. It closed a note that was being written, or any other screen above
+  the drawing. A note that was not finished is offered again, even after Android has closed the app.
+- A second note in a model could not be added, and the element of a note stayed red after it.
+- Notes of a model that was opened from another app were lost.
+- Messages of the 3D screen were hidden by an open panel.
+- The bars of both screens have icons of one style, and the cards over a drawing or a model are round at every corner.
+
+### Installing
+
+- Installs over 1.4.0 and 1.4.1 with all your drawings. From 1.3.5 and older, Android asks to remove the old version first, and
+  that deletes the drawings made in the app: save them before with "My drawings as ZIP".
+- The app asks for the microphone when you record the first spoken note, and not before. Photos are taken by the camera app.
+- Android may ask once more which app opens drawings and models.
+
+### Local API and library
+
+- New for models: `loads` and `results`, which are also fields of `view` and `show`.
+- New for drawings: `plot` and `save_as_pdf`; `add_note` at a place of a drawing with shapes, photos and voice.
+- New for both: `edit_note` and `note_file`.
+
 ## 1.4.1
 
 Tools that correct a drawing with a finger, two versions side by side, a 3D view in colours, and clashes found before the

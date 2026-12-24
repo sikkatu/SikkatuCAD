@@ -109,7 +109,7 @@
                         android:text="@string/reopen_last"
                         android:textColor="@color/textOnDark"
                         app:backgroundTint="@color/accentStrong"
-                        app:icon="@android:drawable/ic_menu_view"
+                        app:icon="@drawable/ic_history"
                         app:iconGravity="textStart"
                         app:iconPadding="6dp"
                         app:iconTint="@color/textOnDark"
@@ -126,7 +126,7 @@
                         android:text="@string/language_picker"
                         android:textColor="@color/textOnDark"
                         app:backgroundTint="@color/navItemBg"
-                        app:icon="@android:drawable/ic_menu_mapmode"
+                        app:icon="@drawable/ic_globe"
                         app:iconGravity="textStart"
                         app:iconPadding="6dp"
                         app:iconTint="@color/textOnDark" />
@@ -322,7 +322,7 @@
             android:textColor="@color/textOnDark"
             android:textSize="13sp"
             app:backgroundTint="@color/accentStrong"
-            app:icon="@android:drawable/ic_menu_upload"
+            app:icon="@drawable/ic_folder"
             app:iconGravity="textStart"
             app:iconPadding="6dp"
             app:iconSize="18dp"
@@ -416,30 +416,30 @@
             android:id="@+id/actionFile"
             style="@style/Cad.BottomNavButton"
             android:text="@string/action_file"
-            app:icon="@android:drawable/ic_menu_upload" />
+            app:icon="@drawable/ic_folder" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/actionLayers"
             style="@style/Cad.BottomNavButton"
             android:text="@string/action_layers"
-            app:icon="@android:drawable/ic_menu_sort_by_size" />
+            app:icon="@drawable/ic_layers" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/actionMeasure"
             style="@style/Cad.BottomNavButton"
             android:text="@string/action_measure"
-            app:icon="@android:drawable/ic_menu_crop" />
+            app:icon="@drawable/ic_ruler" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/actionTexts"
             style="@style/Cad.BottomNavButton"
             android:text="@string/action_texts"
-            app:icon="@android:drawable/ic_menu_edit" />
+            app:icon="@drawable/ic_globe" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/actionSettings"
             style="@style/Cad.BottomNavButton"
             android:text="@string/action_settings"
-            app:icon="@android:drawable/ic_menu_manage" />
+            app:icon="@drawable/ic_sliders" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

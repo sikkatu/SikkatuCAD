@@ -1,0 +1,189 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Sikkatu */
+
+/* The pages of the guide: A4, lying. Shadows are left out on purpose, a PDF keeps them as heavy pictures. */
+
+@page { size: 297mm 210mm; margin: 0 }
+
+* { box-sizing: border-box; margin: 0; padding: 0 }
+
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact }
+
+body {
+  font: 11.6pt/1.38 'Inter', 'Noto Sans CJK SC', sans-serif;
+  color: #17202f;
+}
+
+.zh body { font: 12pt/1.5 'Noto Sans CJK SC', sans-serif }
+
+.page {
+  width: 297mm;
+  height: 210mm;
+  padding: 9mm 12mm 8mm;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  break-after: page;
+}
+
+.page:last-child { break-after: auto }
+
+/* ---- what every page has */
+
+header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 2.5mm;
+  font-size: 8.6pt;
+  color: #6b7687;
+}
+
+header span:first-child { color: #b5700a; font-weight: 600 }
+
+h2 {
+  margin-bottom: 4mm;
+  font-size: 21pt;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.012em;
+  color: #0b1220;
+}
+
+.zh h2 { font-size: 22pt; letter-spacing: 0 }
+
+.before { margin: -1mm 0 4mm; max-width: 255mm }
+
+a.url { color: #1d5bd8; text-decoration: none }
+
+.key {
+  padding: .15mm 1.1mm;
+  border-radius: 1.5mm;
+  background: #e4ecfa;
+  color: #123e94;
+  font-weight: 600;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.tip {
+  margin-top: auto;
+  margin-bottom: 9mm;
+  padding: 3mm 4.5mm;
+  border-left: 1.2mm solid #f5a623;
+  border-radius: 0 2mm 2mm 0;
+  background: #fff5e2;
+}
+
+.tip .key { background: #ffe6b8; color: #6b3f00 }
+
+footer {
+  position: absolute;
+  left: 12mm;
+  right: 12mm;
+  bottom: 6mm;
+  display: flex;
+  justify-content: space-between;
+  font-size: 8.6pt;
+  color: #6b7687;
+}
+
+footer a { color: inherit; text-decoration: none }
+
+/* ---- a picture and its numbers */
+
+.picture {
+  position: relative;
+  overflow: hidden;
+  border: .35mm solid #c9d3e2;
+  border-radius: 2.6mm;
+  line-height: 0;
+}
+
+.picture img { display: block; width: 100% }
+
+i { font-style: normal }
+
+.box {
+  position: absolute;
+  border: .75mm solid #f5a623;
+  border-radius: 2mm;
+  outline: .25mm solid #0b1220;
+}
+
+.number {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 6.2mm;
+  height: 6.2mm;
+  border-radius: 50%;
+  background: #f5a623;
+  color: #0b1220;
+  font: 700 10pt/1 'Inter', sans-serif;
+}
+
+.number.on { position: absolute; transform: translate(-50%, -50%); outline: .4mm solid #0b1220 }
+
+.steps { display: flex; flex-direction: column; gap: 2.7mm }
+.step { display: flex; gap: 3mm }
+.step p { padding-top: .35mm }
+
+.dot {
+  flex: none;
+  width: 2.4mm;
+  height: 2.4mm;
+  margin: 2mm 1.9mm 0;
+  border-radius: 50%;
+  background: #f5a623;
+}
+
+.one { display: grid; grid-template-columns: 200mm 1fr; gap: 7mm; align-items: start }
+
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; align-items: start }
+.two .steps { margin-top: 4mm }
+.two .number.on { width: 5.3mm; height: 5.3mm; font-size: 8.8pt }
+
+/* ---- pages without a picture of the screen */
+
+.fingers { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm 9mm }
+.fingers .card { display: grid; grid-template-columns: 62mm 1fr; gap: 6mm; align-items: center; font-size: 12pt }
+.fingers svg { display: block; width: 62mm }
+
+.faq { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm 8mm }
+.faq .card { padding: 5mm 6mm; border-radius: 3mm; background: #f3f6fb }
+.faq strong { display: block; margin-bottom: 1.2mm; font-size: 12.5pt }
+
+/* ---- the cover and the contents */
+
+.cover { padding: 0; background: #0b1220; color: #fff }
+.cover > * { position: absolute; left: 18mm; right: 18mm }
+.cover svg { inset: 0; width: 297mm; height: 210mm }
+.cover .name { top: 15mm; font-size: 17pt; font-weight: 700; color: #f5a623 }
+.cover .version { top: 17mm; text-align: right; font-size: 11pt; color: #c9d6ec }
+.cover h1 { top: 24.5mm; font-size: 37pt; line-height: 1.08; letter-spacing: -.02em }
+.cover p { top: 41.5mm; max-width: 235mm; font-size: 12.5pt; color: #c9d6ec }
+.zh .cover h1 { font-size: 36pt; letter-spacing: 0 }
+
+.contents h1 { margin-bottom: 6mm; font-size: 26pt; letter-spacing: -.01em }
+.chapters { columns: 3; column-gap: 9mm }
+.chapters div { break-inside: avoid; margin-bottom: 6mm }
+.chapters h3 { margin-bottom: 1.5mm; font-size: 12.5pt; color: #b5700a }
+
+.chapters a {
+  display: flex;
+  justify-content: space-between;
+  gap: 3mm;
+  padding: .95mm 0;
+  border-bottom: .2mm solid #e3e9f2;
+  font-size: 10pt;
+  line-height: 1.3;
+  color: #17202f;
+  text-decoration: none;
+}
+
+.zh .chapters a { font-size: 10.4pt }
+.chapters a span:last-child { color: #6b7687 }
+
+.about { position: absolute; left: 12mm; right: 12mm; bottom: 14mm; font-size: 10pt; color: #4a5568 }

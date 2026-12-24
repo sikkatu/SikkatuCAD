@@ -132,6 +132,34 @@ class LoadsScreenTest : ScreenTest() {
         assertTrue(rows(screen).none { "плитка" in it })
     }
 
+    /** A stair and a water tank are no parts of the frame and lie on it: a touch tells how much they are and who takes them. */
+    @Test
+    fun aTouchOnWhatLiesOnTheFrameTellsWhatItPutsThere() {
+        val viewer = house()
+        val file = File(ApiRuntime.apiDir(app), "HOUSE/house.loads.json")
+        val said = JSONObject(file.readText())
+        val loads = said.getJSONArray("loads").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        val stair = loads.first { it.optString("what") == "stair" }.getString("from")
+        // a wall of the fixture stands for the tank
+        val tank = "0yBMqfsgk75wXs8ni3aRlC"
+        val floor = loads.first { it.optString("what") == "floor" }
+        val values = said.getJSONArray("cases").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.first { it.getString("id") == floor.getString("case") }.getJSONArray("values")
+        values.put(JSONObject("""{"of":["thg-1"],"per":"plan","source":"words of the client","text":"water tank: 1030 kg, 1.10 × 1.10 m","value":8.35,"what":"thing"}"""))
+        said.getJSONArray("loads").put(JSONObject(floor.toString()).put("what", "thing").put("from", tank).put("kn", 9.81).put("values", org.json.JSONArray(listOf(values.length() - 1))))
+        said.getJSONObject("names").put("thing", "Your heavy things")
+        file.writeText(said.toString())
+        press(viewer, R.id.actionIfcEdit, R.string.loads_title)
+        val screen = opened(viewer)
+        until("the picture") { labels(screen).isNotEmpty() }
+        fun pick(guid: String) = screen.onPicked(screen.privately<MeshModel>("mesh").idOf(guid)!!)
+        pick(tank)
+        until(screen, "Water tank\nputs 1 t on the house\nwater tank: 1030 kg, 1.10 × 1.10 m\nHands on:\n  Slab ")
+        pick(stair)
+        until(screen, "Of these:")
+        val card = rows(screen).first { "Of these:" in it }
+        assertTrue(card, card.startsWith("Stair ") && "\nputs " in card && "  Люди и мебель — " in card && "\nHands on:\n  " in card)
+    }
+
     @Test
     fun aFileFromElsewhereIsTakenAndAnotherModelIsSaidSo() {
         val viewer = viewerWith(published("sikkatu-release-1.ifc", "HOUSE/house.ifc")).get()

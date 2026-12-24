@@ -56,8 +56,14 @@ build whose `versionCode` is `N`, so add `changelogs/<versionCode>.txt` **before
    `CurrentVersionCode`).
 4. Merge to `main`, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 5. Check the green "F-Droid build check" run for the tag.
-6. Create the GitHub Release `vX.Y.Z` with the section of `CHANGELOG.md` as its text and `SikkatuCAD-X.Y.Z.apk` from the
-   artifact `SikkatuCAD-apk` of the run of `Build APK` on the tagged commit (signed: see [`SIGNING.md`](SIGNING.md)).
+6. Create the GitHub Release `vX.Y.Z` with these files:
+   - `SikkatuCAD-X.Y.Z.apk` from the artifact `SikkatuCAD-apk` of the run of `Build APK` on the tagged commit (signed: see
+     [`SIGNING.md`](SIGNING.md));
+   - the four `SikkatuCAD-guide-*.pdf` from the artifact `SikkatuCAD-guide` of the run of `Guide` on the tag: the READMEs link to
+     them ([`guide/README.md`](guide/README.md)).
+
+   Its text is `release-notes.md` from the same artifact: the section of `CHANGELOG.md` and the links to the guide, as
+   `python3 tools/release_notes.py` prints them.
 7. F-Droid's `checkupdates` runs daily, finds the new tag by itself (`UpdateCheckMode: Tags`,
    `AutoUpdateMode: Version`), updates the metadata and opens a merge request in the data repository.
    Watch that merge request (and its build log) if the new version does not appear.

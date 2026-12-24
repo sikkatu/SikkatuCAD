@@ -350,6 +350,61 @@ fn a_kind_of_load_that_is_new_has_the_word_of_the_file() {
     assert_eq!(loads(s, json!({"load": last.unwrap()}))["name"], "Бак с водой", "it is on the picture and can be touched");
 }
 
+/// What lies on the frame and is no part of it can be touched too: a stair says how much it is, of what, and who takes it.
+#[test]
+fn what_is_no_part_of_the_frame_tells_what_it_puts_on_it() {
+    let _g = setup();
+    let (s, f) = (house(), File::read());
+    let stair = f.list("loads").iter().find(|l| l["what"] == "stair").unwrap()["from"].as_str().unwrap();
+    let mine: Vec<&Value> = f.list("loads").iter().filter(|l| l["from"] == stair).collect();
+    let all: f64 = mine.iter().map(|l| l["kn"].as_f64().unwrap()).sum();
+    let d = loads(s, json!({ "of": stair }));
+    assert_eq!((&d["class"], &d["gives"]), (&json!("IfcStair"), &json!(true)), "{d}");
+    assert!(mine.len() == 2 && all > 1.0, "the stair itself and the people on it");
+    near(&d["kn"], all, 0.01);
+    near(&json!(d["goes"].as_array().unwrap().iter().map(|g| g["kn"].as_f64().unwrap()).sum::<f64>()), all, 0.02);
+    assert_eq!((&d["lies"][0]["what"], &d["lies"][1]["what"], &d["goes"][0]["guid"]), (&json!("stair"), &json!("people"), &mine[0]["on"]), "{d}");
+    let made: Vec<&str> = d["values"].as_array().unwrap().iter().map(|v| v["text"].as_str().unwrap()).collect();
+    assert!(!made.is_empty() && made.iter().enumerate().all(|(i, t)| !made[..i].contains(t)), "each once: {made:?}");
+    // a load case that is off gives nothing
+    let d = loads(s, json!({"of": stair, "cases": [mine.iter().find(|l| l["what"] == "people").unwrap()["case"]]}));
+    assert_eq!(d["lies"].as_array().unwrap().len(), 1, "{d}");
+    let d = loads(s, json!({"of": stair, "cases": []}));
+    assert_eq!((&d["kn"], &d["lies"], &d["goes"], &d["values"]), (&json!(0.0), &json!([]), &json!([]), &json!([])), "{d}");
+}
+
+/// A water tank is `thg-1` in the model: a person is told of it by the word of the file.
+#[test]
+fn a_heavy_thing_goes_by_the_word_of_the_file() {
+    let _g = setup();
+    let s = house();
+    let mut v = File::read().0;
+    let thing = json!("0yBMqfsgk75wXs8ni3aRlC");
+    let mut tank = v["loads"].as_array().unwrap().iter().find(|l| l["kind"] == "area").unwrap().clone();
+    let (case, on) = (tank["case"].clone(), tank["on"].clone());
+    for (k, x) in [("what", json!("thing")), ("kn", json!(10.1)), ("from", thing.clone())] {
+        tank[k] = x;
+    }
+    let values = v["cases"].as_array().unwrap().iter().find(|c| c["id"] == case).unwrap()["values"].as_array().unwrap().len();
+    tank["values"] = json!([values]);
+    let list = v["loads"].as_array_mut().unwrap();
+    // a thing on four slabs comes in pieces
+    list.push(tank.clone());
+    tank["kn"] = json!(0.4);
+    list.push(tank);
+    let last = list.len() - 1;
+    v["cases"].as_array_mut().unwrap().iter_mut().find(|c| c["id"] == case).unwrap()["values"].as_array_mut().unwrap().push(json!({
+        "of": ["thg-1"], "per": "plan", "source": "words of the client", "text": "water tank: 1030 kg, 1.10 x 1.10 m", "value": 8.35, "what": "thing"
+    }));
+    v["names"]["thing"] = json!("Your heavy things");
+    loads(s, json!({"with": {"text": v.to_string()}}));
+    let d = loads(s, json!({ "of": thing }));
+    assert_eq!((&d["says"], &d["kn"]), (&json!("water tank"), &json!(10.5)), "{d}");
+    assert_eq!((&d["goes"][0]["guid"], d["goes"].as_array().unwrap().len()), (&on, 1), "{d}");
+    assert_eq!(d["values"][0]["text"], "water tank: 1030 kg, 1.10 x 1.10 m");
+    assert_eq!(loads(s, json!({ "load": last }))["from"]["says"], "water tank");
+}
+
 #[test]
 fn the_way_down_goes_through_every_part_that_hands_something_on() {
     let _g = setup();

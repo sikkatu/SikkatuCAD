@@ -1,0 +1,399 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Sikkatu
+#
+# What is written under the clips of the README and over its first animation, in four languages. clips.py puts it there.
+
+# ---------------------------------------- the clips
+#
+# `scenes`: the scenes of scenes/Clips.kt that a clip is made of, one after another; `begin`: from which millisecond of each.
+# `said.NAME`: the words that come up where a scene has caption("NAME").
+
+[[clip]]
+name = "loads"
+scenes = ["loads"]
+title.en = "Loads of a house"
+title.ru = "Нагрузки дома"
+title.zh = "房屋荷载"
+title.es = "Cargas de la casa"
+said.loads1.en = "The house weighs 511.8 t: who carries how much"
+said.loads1.ru = "Дом весит 511,8 т: видно, кто сколько несёт"
+said.loads1.zh = "房子重 511.8 t：谁承担多少一目了然"
+said.loads1.es = "La casa pesa 511.8 t: quién carga cuánto"
+said.loads2.en = "What lies where: floors, walls, people, a tank"
+said.loads2.ru = "Что где лежит: полы, стены, люди, бак"
+said.loads2.zh = "哪里有什么：楼面、墙、人、水箱"
+said.loads2.es = "Qué hay en cada lugar: pisos, muros, gente"
+said.loads3.en = "Touch it: what this number is made of"
+said.loads3.ru = "Коснитесь: из чего сложено это число"
+said.loads3.zh = "点一下，看这个数由什么组成"
+said.loads3.es = "Toca: de qué se compone este número"
+said.loads4.en = "Where every tonne goes, down to the piles"
+said.loads4.ru = "Куда уходит каждая тонна: до самых свай"
+said.loads4.zh = "每一吨传到哪里，一直到桩"
+said.loads4.es = "Adónde va cada tonelada, hasta los pilotes"
+
+[[clip]]
+name = "analysis"
+scenes = ["analysis"]
+title.en = "Analysis and force diagrams"
+title.ru = "Расчёт и эпюры"
+title.zh = "计算结果与内力图"
+title.es = "Cálculo y diagramas"
+said.analysis1.en = "How much of the limit is used"
+said.analysis1.ru = "Сколько от предела уже занято"
+said.analysis1.zh = "离极限还有多远"
+said.analysis1.es = "Cuánto del límite ya se usa"
+said.analysis2.en = "How the house will settle and bend"
+said.analysis2.ru = "Как дом осядет и прогнётся"
+said.analysis2.zh = "房子会怎样沉降和弯曲"
+said.analysis2.es = "Cómo bajará y se flexionará la casa"
+said.analysis3.en = "Force diagrams of beams and columns"
+said.analysis3.ru = "Эпюры сил в балках и колоннах"
+said.analysis3.zh = "梁和柱的内力图"
+said.analysis3.es = "Diagramas de fuerzas en vigas y columnas"
+said.analysis4.en = "Maps of moments in the slabs"
+said.analysis4.ru = "Карты моментов в плитах"
+said.analysis4.zh = "楼板弯矩分布图"
+said.analysis4.es = "Mapas de momentos en las losas"
+
+[[clip]]
+name = "section"
+scenes = ["section"]
+title.en = "Sections and colours"
+title.ru = "Разрезы и цвета"
+title.zh = "剖切与着色"
+title.es = "Cortes y colores"
+said.section1.en = "Cut it by height: just slide a finger"
+said.section1.ru = "Разрез по высоте: ведите пальцем"
+said.section1.zh = "按高度剖切：手指一滑"
+said.section1.es = "Corte por altura: desliza el dedo"
+said.section2.en = "A cut in any direction"
+said.section2.ru = "Разрез в любую сторону"
+said.section2.zh = "任意方向剖切"
+said.section2.es = "Corte en cualquier dirección"
+said.section3.en = "Colours by storey and by material"
+said.section3.ru = "Цвета по этажам и материалам"
+said.section3.zh = "按楼层、按材料着色"
+said.section3.es = "Colores por nivel y por material"
+
+[[clip]]
+name = "compare"
+scenes = ["compare", "compare2"]
+title.en = "Comparing versions"
+title.ru = "Сравнение выпусков"
+title.zh = "比较版本"
+title.es = "Comparación de versiones"
+said.compare1.en = "Two versions of a model in one picture"
+said.compare1.ru = "Два выпуска модели на одной картинке"
+said.compare1.zh = "模型的两个版本，同一张图"
+said.compare1.es = "Dos versiones del modelo en una imagen"
+said.compare2.en = "What has moved, where to and how far"
+said.compare2.ru = "Что, куда и на сколько сдвинулось"
+said.compare2.zh = "什么动了、往哪里、动了多少"
+said.compare2.es = "Qué se movió, hacia dónde y cuánto"
+said.compare3.en = "The same with DWG and DXF drawings"
+said.compare3.ru = "С чертежами DWG и DXF так же"
+said.compare3.zh = "DWG 和 DXF 图纸也一样"
+said.compare3.es = "Igual con planos DWG y DXF"
+
+[[clip]]
+name = "takeoff"
+scenes = ["takeoff"]
+title.en = "Bill of quantities"
+title.ru = "Ведомость объёмов"
+title.zh = "工程量清单"
+title.es = "Cuantificación"
+said.takeoff1.en = "Everything is counted, waste included"
+said.takeoff1.ru = "Всё посчитано, и с запасом тоже"
+said.takeoff1.zh = "全部算好，含损耗"
+said.takeoff1.es = "Todo está contado, también el desperdicio"
+said.takeoff2.en = "Touch a line: these are its elements"
+said.takeoff2.ru = "Коснитесь строки: вот эти элементы"
+said.takeoff2.zh = "点一行，对应的构件就亮起来"
+said.takeoff2.es = "Toca una línea: estos son sus elementos"
+said.takeoff3.en = "As a table: ODS, XLSX or CSV"
+said.takeoff3.ru = "Таблицей: ODS, XLSX или CSV"
+said.takeoff3.zh = "存为表格：ODS、XLSX 或 CSV"
+said.takeoff3.es = "Como tabla: ODS, XLSX o CSV"
+
+[[clip]]
+name = "checks"
+scenes = ["clash", "ids"]
+title.en = "Checking the model"
+title.ru = "Проверка модели"
+title.zh = "检查模型"
+title.es = "Revisión del modelo"
+said.clash1.en = "A duct through a beam? It finds it"
+said.clash1.ru = "Воздуховод сквозь балку? Найдёт сама"
+said.clash1.zh = "风管穿过了梁？自动找到"
+said.clash1.es = "¿Un ducto atraviesa una viga? Lo encuentra"
+said.clash2.en = "It says where to move it, and moves it"
+said.clash2.ru = "Подскажет, куда сдвинуть, и сдвинет"
+said.clash2.zh = "告诉您往哪移，并且帮您移好"
+said.clash2.es = "Dice hacia dónde moverlo, y lo mueve"
+said.ids1.en = "Checks the client's requirements (IDS)"
+said.ids1.ru = "Проверит требования заказчика (IDS)"
+said.ids1.zh = "检查业主的要求（IDS）"
+said.ids1.es = "Revisa los requisitos del cliente (IDS)"
+
+[[clip]]
+name = "edit"
+scenes = ["edit"]
+title.en = "Editing in 3D"
+title.ru = "Правка в 3D"
+title.zh = "三维编辑"
+title.es = "Edición en 3D"
+said.edit1.en = "Ready elements stand where you point"
+said.edit1.ru = "Готовые элементы встают, куда укажете"
+said.edit1.zh = "现成构件，指哪放哪"
+said.edit1.es = "Los elementos quedan donde tú indiques"
+said.edit2.en = "A duct gets its bends by itself"
+said.edit2.ru = "Воздуховод сам получает отводы"
+said.edit2.zh = "风管自动带上弯头"
+said.edit2.es = "El ducto recibe sus codos solo"
+
+[[clip]]
+name = "draw"
+scenes = ["draw"]
+title.en = "Drawing with a finger"
+title.ru = "Чертёж пальцем"
+title.zh = "用手指画图"
+title.es = "Dibujar con el dedo"
+said.draw1.en = "One slide trims all that is too long"
+said.draw1.ru = "Лишнее обрезается одним движением"
+said.draw1.zh = "手指一划，多余的线都剪掉"
+said.draw1.es = "Un solo trazo recorta todo lo que sobra"
+said.draw2.en = "Pull a dimension out with a finger"
+said.draw2.ru = "Размер вытягивается пальцем"
+said.draw2.zh = "用手指拉出尺寸"
+said.draw2.es = "La cota se saca con el dedo"
+said.draw3.en = "A circle made of lines is a circle again"
+said.draw3.ru = "Круг из отрезков снова станет кругом"
+said.draw3.zh = "线段拼成的圆变回真正的圆"
+said.draw3.es = "El círculo de segmentos vuelve a ser círculo"
+
+[[clip]]
+name = "paper"
+scenes = ["notes", "paper"]
+begin = [2150, 2250]
+title.en = "Notes and paper"
+title.ru = "Замечания и печать"
+title.zh = "备注与打印"
+title.es = "Notas e impresión"
+said.notes1.en = "A note right on the drawing"
+said.notes1.ru = "Замечание прямо на чертеже"
+said.notes1.zh = "直接在图纸上写备注"
+said.notes1.es = "Una nota sobre el plano"
+said.notes2.en = "With words, a photo and your voice"
+said.notes2.ru = "Словами, с фото и голосом"
+said.notes2.zh = "文字、照片和语音"
+said.notes2.es = "Con palabras, foto y voz"
+said.paper1.en = "On paper at an exact scale"
+said.paper1.ru = "На бумагу в точном масштабе"
+said.paper1.zh = "按精确比例打印到纸上"
+said.paper1.es = "Al papel a escala exacta"
+
+[[clip]]
+name = "sketch"
+scenes = ["sketch", "sketch2", "sketch3"]
+title.en = "Your house with SIKKATU"
+title.ru = "Свой дом с SIKKATU"
+title.zh = "与 SIKKATU 设计房子"
+title.es = "Tu casa con SIKKATU"
+said.sketch1.en = "Draw the plan with a finger"
+said.sketch1.ru = "Нарисуйте план пальцем"
+said.sketch1.zh = "用手指画出平面图"
+said.sketch1.es = "Dibuja la planta con el dedo"
+said.sketch2.en = "SIKKATU sends variants: choose one"
+said.sketch2.ru = "SIKKATU пришлёт варианты: выберите"
+said.sketch2.zh = "SIKKATU 送来方案，您来选"
+said.sketch2.es = "SIKKATU envía variantes: elige una"
+said.sketch3.en = "And the finished house comes back in 3D"
+said.sketch3.ru = "И вернётся готовый дом в 3D"
+said.sketch3.zh = "最后得到完整的三维房子"
+said.sketch3.es = "Y regresa la casa terminada en 3D"
+
+# ---------------------------------------- the first animation
+#
+# The best moments one after another: `length` milliseconds of `scene`, from `after` milliseconds behind its caption `caption`,
+# `speed` times as fast.
+
+[[moment]]
+scene = "section"
+caption = "section1"
+after = 0
+length = 1500
+speed = 1.0
+about.en = "SikkatuCAD  ·  DWG  ·  DXF  ·  IFC"
+about.ru = "SikkatuCAD  ·  DWG  ·  DXF  ·  IFC"
+about.zh = "SikkatuCAD  ·  DWG  ·  DXF  ·  IFC"
+about.es = "SikkatuCAD  ·  DWG  ·  DXF  ·  IFC"
+said.en = "A house on your tablet: drawings, 3D, loads"
+said.ru = "Дом на планшете: чертежи, 3D, расчёт"
+said.zh = "平板上的房屋：图纸、三维、荷载"
+said.es = "Tu casa en la tableta: planos, 3D, cargas"
+
+[[moment]]
+scene = "section"
+caption = "section1"
+after = 1450
+length = 2900
+speed = 1.1
+about.en = "Sections"
+about.ru = "Разрезы"
+about.zh = "剖切"
+about.es = "Cortes"
+said.en = "Cut the house open with a finger"
+said.ru = "Разрежьте дом пальцем"
+said.zh = "手指一滑，剖开房子"
+said.es = "Corta la casa con un dedo"
+
+[[moment]]
+scene = "loads"
+caption = "loads2"
+after = 1900
+length = 2300
+speed = 1.1
+about.en = "Loads"
+about.ru = "Нагрузки"
+about.zh = "荷载"
+about.es = "Cargas"
+said.en = "What lies where, and what it weighs"
+said.ru = "Что где лежит и сколько весит"
+said.zh = "哪里有什么，重多少"
+said.es = "Qué hay en cada lugar y cuánto pesa"
+
+[[moment]]
+scene = "loads"
+caption = "loads4"
+after = 500
+length = 2500
+speed = 1.1
+about.en = "Loads"
+about.ru = "Нагрузки"
+about.zh = "荷载"
+about.es = "Cargas"
+said.en = "The way of every tonne to the piles"
+said.ru = "Путь каждой тонны до самых свай"
+said.zh = "每一吨怎样传到桩"
+said.es = "El camino de cada tonelada a los pilotes"
+
+[[moment]]
+scene = "analysis"
+caption = "analysis2"
+after = 450
+length = 4000
+speed = 1.35
+about.en = "Analysis"
+about.ru = "Расчёт"
+about.zh = "计算结果"
+about.es = "Cálculo"
+said.en = "How the house will settle and bend"
+said.ru = "Как дом осядет и прогнётся"
+said.zh = "房子会怎样沉降和弯曲"
+said.es = "Cómo bajará y se flexionará la casa"
+
+[[moment]]
+scene = "analysis"
+caption = "analysis3"
+after = 1500
+length = 2000
+speed = 1.05
+about.en = "Analysis"
+about.ru = "Расчёт"
+about.zh = "计算结果"
+about.es = "Cálculo"
+said.en = "Force diagrams of the beams"
+said.ru = "Эпюры сил в балках"
+said.zh = "梁的内力图"
+said.es = "Diagramas de fuerzas en las vigas"
+
+[[moment]]
+scene = "analysis"
+caption = "analysis4"
+after = 600
+length = 2200
+speed = 1.05
+about.en = "Analysis"
+about.ru = "Расчёт"
+about.zh = "计算结果"
+about.es = "Cálculo"
+said.en = "Maps of moments in the slabs"
+said.ru = "Карты моментов в плитах"
+said.zh = "楼板弯矩分布图"
+said.es = "Mapas de momentos en las losas"
+
+[[moment]]
+scene = "compare"
+caption = "compare1"
+after = 500
+length = 2900
+speed = 1.25
+about.en = "Comparing versions"
+about.ru = "Сравнение выпусков"
+about.zh = "比较版本"
+about.es = "Comparar versiones"
+said.en = "What has changed in the project"
+said.ru = "Что изменилось в проекте"
+said.zh = "项目里改了什么"
+said.es = "Qué cambió en el proyecto"
+
+[[moment]]
+scene = "takeoff"
+caption = "takeoff2"
+after = 0
+length = 2000
+speed = 1.0
+about.en = "Bill of quantities"
+about.ru = "Ведомость объёмов"
+about.zh = "工程量清单"
+about.es = "Cuantificación"
+said.en = "Counted down to the last window"
+said.ru = "Всё посчитано до последнего окна"
+said.zh = "每一扇窗都算清楚"
+said.es = "Todo contado, hasta la última ventana"
+
+[[moment]]
+scene = "clash"
+caption = "clash1"
+after = 1100
+length = 1480
+speed = 0.72
+about.en = "Clashes"
+about.ru = "Пересечения"
+about.zh = "管线碰撞"
+about.es = "Interferencias"
+said.en = "A duct through a beam: found"
+said.ru = "Воздуховод сквозь балку: найдено"
+said.zh = "风管穿过了梁：已找到"
+said.es = "Un ducto a través de la viga: detectado"
+
+[[moment]]
+scene = "draw"
+caption = "draw1"
+after = 2650
+length = 2250
+speed = 1.1
+about.en = "Drawings"
+about.ru = "Чертежи"
+about.zh = "图纸"
+about.es = "Planos"
+said.en = "Trimmed with a single slide"
+said.ru = "Лишнее обрезано одним движением"
+said.zh = "手指一划，全部剪齐"
+said.es = "Recortado de un solo trazo"
+
+[[moment]]
+scene = "edit"
+caption = "edit2"
+after = 4350
+length = 3300
+speed = 1.25
+about.en = "Editing in 3D"
+about.ru = "Правка в 3D"
+about.zh = "三维编辑"
+about.es = "Edición en 3D"
+said.en = "A duct gets its bends by itself"
+said.ru = "Воздуховод сам получает отводы"
+said.zh = "风管自动带上弯头"
+said.es = "El ducto recibe sus codos solo"

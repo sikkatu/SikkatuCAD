@@ -8,9 +8,9 @@ README.es.md.
     python3 tools/sync_readme.py --check   change nothing, exit 1 if a file is out of date (the CI runs this)
 
 The app shows the same README as GitHub, in the little Markdown of `MiniMarkdown` (headings, `- ` bullets, paragraphs,
-`**bold**`, `code`). So the title, the language links, the picture, the code blocks and the section about building are
-left out; hard-wrapped lines are joined; `[text](https://...)` becomes `text (https://...)` and a link to a file of the
-repository becomes its text.
+`**bold**`, `code`). So the title, the pictures and clips, every line of HTML, the rows that hold nothing but links, the code
+blocks, and the sections with the clips and about building are left out; hard-wrapped lines are joined; `[text](https://...)`
+becomes `text (https://...)` and a link to a file of the repository becomes its text.
 """
 import re
 import sys
@@ -24,7 +24,12 @@ TARGETS = {
     "README.zh.md": RES / "values-zh" / "strings_i18n.xml",
     "README.es.md": RES / "values-es" / "strings_i18n.xml",
 }
-SKIPPED_SECTIONS = {"Building", "Сборка", "编译", "Compilación"}
+SKIPPED_SECTIONS = {
+    "See it at work", "Посмотрите в деле", "看看实际效果", "Míralo en acción",
+    "Building", "Сборка", "编译", "Compilación",
+}
+LINK = r"(?:\*\*)?\[[^\]]+\]\([^)]+\)(?:\*\*)?"
+ONLY_LINKS = re.compile(rf"{LINK}(?: [·|] {LINK})*")
 STRING = re.compile(r'(<string name="ui_readme_full">)(.*?)(</string>)', re.S)
 CJK = re.compile(r"[　-鿿＀-￯]")
 
@@ -60,7 +65,7 @@ def blocks_of(markdown: str):
             blocks.append((cur[0], inline(cur[1])))
             cur = None
 
-    for number, raw in enumerate(markdown.splitlines(), 1):
+    for raw in markdown.splitlines():
         line = raw.rstrip()
         if line.lstrip().startswith("```"):
             in_code = not in_code
@@ -83,7 +88,7 @@ def blocks_of(markdown: str):
             if not skipping:
                 blocks.append((f"h{level}", title))
             continue
-        if skipping or stripped.startswith("![") or re.match(r"\[[^\]]+\]\(README[^)]*\)( \| )?", stripped) and number <= 4:
+        if skipping or stripped.startswith(("![", "<")) or ONLY_LINKS.fullmatch(stripped):
             flush()
             continue
         if stripped.startswith("- "):

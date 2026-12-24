@@ -76,7 +76,7 @@ class LivePanel(private val context: Context, private val host: FrameLayout) {
         val pad = CadUi.dp(c, 14)
         val root = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_side_panel)
+            setBackgroundResource(R.drawable.bg_card)
             elevation = CadUi.dp(c, 12).toFloat()
             setPadding(pad, CadUi.dp(c, 10), pad, CadUi.dp(c, 10))
             isClickable = true // touches on the card do not reach the model under it

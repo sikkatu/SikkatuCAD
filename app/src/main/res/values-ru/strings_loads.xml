@@ -62,6 +62,8 @@
     <string name="loads_u_kg_m3">%1$s кг/м³</string>
     <string name="loads_u_kn_m3">%1$s кН/м³</string>
     <string name="loads_carries">несёт %1$s</string>
+    <string name="loads_gives">даёт нагрузку %1$s</string>
+    <string name="loads_made_of">Из них:</string>
     <string name="loads_used">из %1$s допустимых: %2$s</string>
     <string name="loads_used_most">в худшем случае %1$s из %2$s допустимых: %3$s</string>
     <string name="loads_lies">Лежит на ней:</string>

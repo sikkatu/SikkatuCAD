@@ -32,3 +32,6 @@ rust-bridge/tests/data/*
 # Python
 __pycache__/
 *.pyc
+
+# The PDF files of the guide are made anew (docs/guide/README.md) and lie beside the APK of a release
+docs/guide/out/

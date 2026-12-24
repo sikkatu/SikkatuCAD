@@ -215,7 +215,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 {"format": "sikkatucad-edit", "version": 1,
  "source": {"name": "model.ifc", "sha256": "…", "bytes": 1234567},
  "saved":  {"name": "model.edited.ifc", "sha256": "…", "bytes": 1240000, "at": "2026-12-08T12:34:56Z"},
- "app":    {"name": "SikkatuCAD", "version": "1.4.1"},
+ "app":    {"name": "SikkatuCAD", "version": "1.5.0"},
  "sessions": 1,
  "journal": [{"rev": 1, "session": 1, "action": "move", "target": "<GlobalId or handle>", "params": {"dx": 0, "dy": 0.6}, "at": "…"}]}
 ```
@@ -485,9 +485,12 @@ anew: a combination, or cases that are switched off, are a factor for each case,
   `results_left_out` have its words in `msg` and its `code` in `details`, `results_not_run` is a house that was not calculated yet;
   `loads_missing` and `results_missing` say no more than that.
 * `of`: a GlobalId: what one part carries (`kn`, `by_case`), what `lies` on it, what `comes` to it and what it hands on (`goes`);
-  of a pile also `allow_kn` and `share`. `load`: the place of a load (first those of `loads` in the file, behind them its
-  `surfaces`): how much it is, `from` what, `on` what, the numbers it is made of with their sources, and all that lies in
-  the same place with it (`here`, `here_all`: kPa or kN/m).
+  of a pile also `allow_kn` and `share`. What is no part of the frame and lies on it (a wall, a stair, the roof, a room, a water
+  tank) answers with `gives: true`: `kn`, `by_case` and `lies` are then what it puts on the frame, `goes` who takes it, `values` what
+  that is made of; `says` is the word of the file for a heavy thing (`water tank`), which the model knows as `thg-1`.
+* `load`: the place of a load (first those of `loads` in the file, behind them its `surfaces`): how much it is, `from` what, `on`
+  what, the numbers it is made of with their sources, and all that lies in the same place with it (`here`, `here_all`: kPa or
+  kN/m).
 * `mode` asks for a picture, and the reply tells what is in it: `labels` (`at` in metres, `text`, and the number as `kn`, `share`,
   `kpa` or `kn_m`), `sums` by load cases in kN, `factors`.
 
@@ -1416,7 +1419,7 @@ A sheet that did not come through an exchange folder asks for the folder, or goe
  "run": "plan-ccabff890268", "choice": "c2",
  "variants": [{"id": "c1", "score": 3, "remark": null}, {"id": "c2", "score": 5, "remark": "…"}],
  "notes": [{"variant": "c2", "storey": 1, "near": "Kitchen", "at": [23500, -12000], "text": "…"}],
- "text": "…", "language": "en", "time": "2026-12-22T17:11:09Z", "app": "1.4.1"}
+ "text": "…", "language": "en", "time": "2026-12-22T17:11:09Z", "app": "1.5.0"}
 ```
 
 `run` and `choice` are the `run` and the `candidate` of Sikkatu's `plan.apply`; `choice` is `null` when the person chose
