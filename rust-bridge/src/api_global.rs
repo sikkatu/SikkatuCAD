@@ -875,7 +875,7 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
             match op {
                 "show_pending" => Ok(crate::exchange::pending()),
                 "show_take" => Ok(crate::exchange::take(&v)),
-                _ => crate::exchange::set_foreground(&v),
+                _ => crate::exchange::set_state(&v),
             }
         }
         // Numbers of a measurement (С7): arithmetic on the points, no file and no session needed.
@@ -898,6 +898,7 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
         "health" => Ok(json!({
             "api": API_LEVEL,
             "version": env!("CARGO_PKG_VERSION"),
+            "build": crate::exchange::build(),
             "sessions": api_session_count(),
             "max_sessions": MAX_API_SESSIONS,
         })),

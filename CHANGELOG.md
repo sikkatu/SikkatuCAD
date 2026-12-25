@@ -29,9 +29,13 @@ Everything listed under a version is new since the version below it. The short t
   names and areas of rooms, and the table of the openings. One storey or all of them.
 - **Reinforcement in the bill of quantities**: bars and meshes by class and diameter with their length and mass, and kilograms for
   a cubic metre of concrete. Bars that are parts of a slab or a wall were missing before.
+- **A copy of a slab, of a wall or of a whole storey has its bars**, cages and layers too. Before, bars written as parts of their
+  concrete were left behind without a word. "Details" of a bar say its diameter, steel, length, mass and what it lies in.
 - **Axes of the building** (IfcGrid) are drawn on a plan and a cut, and a measurement snaps to them.
 - **Hours of sun**: how long the sun shines into each window on a day, with the shade of the house itself.
-- **`.ifczip`** opens without unpacking. Notes in BCF 3.0 are read, and the API writes a copy in 2.1 or 3.0.
+- **`.ifczip`** opens without unpacking.
+- **Notes go out in BCF 2.1 or 3.0**, to another program or into a folder. The notes of a model have the button too, not only those of
+  a drawing. Both versions are read.
 - "Check" of a model looks at the rules of its geometry too.
 - **Snow that lies in several ways**: loads and results of SIKKATU, version 2 of their files. Even snow and snow on one side of the
   roof stand in the place of one another and are never added up.
@@ -52,6 +56,11 @@ Everything listed under a version is new since the version below it. The short t
 - **A number beside Arabic or Hebrew words came out backwards** in a PDF, on a print, in the 3D view of a drawing and in the
   pictures that an agent asks for: "94.4 م²" stood there as 4.49. The screen of a drawing was right. A PDF that 1.5.0 made of a
   drawing with Arabic or Hebrew words should be made again.
+
+### The app
+
+- **The last line of the settings says which build this is**: `v1.5.0`, or how many changes after it and from which day. A touch
+  copies it, to be sent along with a report of what is wrong.
 
 ## 1.5.0
 

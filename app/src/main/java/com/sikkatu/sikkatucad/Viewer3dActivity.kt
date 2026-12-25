@@ -3483,6 +3483,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         sc.addView(settingsRow(R.string.ui_link_github) { link(AppInfoUi.GITHUB) })
         sc.addView(settingsRow(R.string.ui_link_tg_channel) { link(AppInfoUi.TG_CHANNEL) })
         sc.addView(settingsRow(R.string.ui_link_tg_chat) { link(AppInfoUi.TG_CHAT) })
+        sc.newGroup()
+        sc.addView(CadUi.pill(this, AppInfoUi.buildLine(this), CadUi.Look.NORMAL, Glyph(R.drawable.ic_copy, R.string.build_tip)) {
+            showBanner(AppInfoUi.copyBuild(this))
+        })
     }
 
     private fun settingsRow(@StringRes label: Int, block: () -> Unit) =
@@ -4013,6 +4017,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 allNotes = it
                 renderNotesPanel()
             }
+        val book = noteBook() ?: return
+        if (notes.isEmpty()) return
+        sc.newGroup()
+        sc.addView(tool(R.string.nt_share) { NotesOut.ask(this, worker, book, { file, _ -> askWhere(file, ".bcf") }) { showBanner(DrawingEditor.message(it)) } })
     }
 
     /** The element of a note is selected, whatever was hidden before; a note on nothing that is here is opened. */

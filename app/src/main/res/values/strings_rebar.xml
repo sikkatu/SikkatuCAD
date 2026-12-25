@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reinforcement: the card of a bar. -->
+<resources>
+    <string name="q_bar_diameter">Diameter</string>
+    <string name="q_bars_of">%1$d bars of %2$s, %3$s m together</string>
+    <string name="q_bar_length">Length of a bar</string>
+    <string name="q_length_all">Length together</string>
+    <string name="q_mass">Mass</string>
+    <string name="q_host">Lies in</string>
+    <string name="q_differs">Drawn with another size than the model says</string>
+</resources>

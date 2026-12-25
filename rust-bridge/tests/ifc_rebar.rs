@@ -93,3 +93,130 @@ fn a_table_of_bars_has_their_mass() {
     }
     assert_eq!(lines.count(), 8);
 }
+
+/// The sample with some of its lines written another way.
+fn changed(name: &str, lines: &[(&str, &str)]) -> Value {
+    let mut text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rebar.ifc")).unwrap();
+    for (old, new) in lines {
+        assert_eq!(text.matches(old).count(), 1, "{old}");
+        text = text.replace(old, new);
+    }
+    let path = std::env::temp_dir().join(format!("sikkatu-rebar-{name}-{}.ifc", std::process::id()));
+    std::fs::write(&path, text).unwrap();
+    let out = bill(&path, json!({"kinds": "rebar"}));
+    let _ = std::fs::remove_file(&path);
+    out
+}
+
+#[test]
+fn bars_alone_know_how_much_steel_a_wall_holds() {
+    let (all, bars) = (sample(json!({})), sample(json!({"kinds": "rebar"})));
+    assert_eq!(all["steel"]["in"], bars["steel"]["in"]);
+}
+
+#[test]
+fn a_mesh_with_its_sides_in_feet_is_weighed_by_its_bars() {
+    // Revit writes so: 15.2 and 6.56 in a file of millimetres; the ten bars that are drawn are 1.4 m long and 12 mm thick
+    let bill = changed("feet", &[("#541,$,$,'B500B',6000.,2300.,6.,5.,", "#541,#500,$,'B500B',15.2,6.56,12.,12.,")]);
+    let mesh = bill["rows"].as_array().unwrap().iter().find(|r| r["class"] == "IfcReinforcingMesh").unwrap();
+    assert_eq!((&mesh["count"], &mesh["differ"]), (&json!(10), &json!(1)), "{mesh}");
+    near(&mesh["mass"], 14.0 * kg(12.0), 0.001);
+}
+
+/// The sample with one thing done to it: the bill of its bars before and after, and what the edit answers.
+fn edited(mut edit: Value) -> (Value, Value, Value) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rebar.ifc");
+    let session: u64 = take(cb_open(CString::new(path.to_str().unwrap()).unwrap().as_ptr())).parse().unwrap();
+    let call = |mut v: Value| {
+        v["session"] = json!(session);
+        v["max_reply_bytes"] = json!(0);
+        let v = CString::new(v.to_string()).unwrap();
+        let r: Value = serde_json::from_str(&take(cb_call(session, v.as_ptr()))).unwrap();
+        assert_eq!(r["ok"], json!(true), "{r}");
+        r["data"].clone()
+    };
+    let bill = json!({"op": "takeoff", "kinds": "rebar"});
+    let before = call(bill.clone());
+    edit["op"] = json!("edit");
+    let done = call(edit);
+    assert_eq!(done["validate"]["new_errors"], json!(0), "{done}");
+    let after = call(bill);
+    cb_close(session);
+    (before, after, done)
+}
+
+const SLAB: &str = "0$r2DPaktFHHeQ$eUBC_be";
+
+/// Bars in what has them, by the kind of the concrete: how many, and their mass.
+fn steel_in(bill: &Value, kind: &str) -> f64 {
+    bill["steel"]["in"][kind]["mass"].as_f64().unwrap()
+}
+
+/// One reply about the sample.
+fn ask(mut v: Value) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rebar.ifc");
+    let session: u64 = take(cb_open(CString::new(path.to_str().unwrap()).unwrap().as_ptr())).parse().unwrap();
+    v["session"] = json!(session);
+    let v = CString::new(v.to_string()).unwrap();
+    let r: Value = serde_json::from_str(&take(cb_call(session, v.as_ptr()))).unwrap();
+    cb_close(session);
+    assert_eq!(r["ok"], json!(true), "{r}");
+    r["data"].clone()
+}
+
+#[test]
+fn a_bar_tells_what_it_is_and_where_it_lies() {
+    let found = ask(json!({"op": "find", "selector": "IfcReinforcingBar", "limit": 100}));
+    let bars = found["items"].as_array().unwrap();
+    assert!(bars.len() > 30, "{found}");
+    let mut hosts = std::collections::BTreeMap::new();
+    for b in bars {
+        let card = ask(json!({"op": "quick_report", "guid": b["guid"]}));
+        assert_eq!((&card["kind"], &card["storey"]), (&json!("rebar"), &json!("Level 1")), "{card}");
+        assert!(card["mass"].as_f64().unwrap() > 0.0 && card["diameter"].as_f64().unwrap() > 0.0 && card["steel"].is_string(), "{card}");
+        *hosts.entry(card["host"]["kind"].as_str().unwrap_or("none").to_string()).or_insert(0) += 1;
+    }
+    assert_eq!((hosts["slab"], hosts["wall"], hosts["beam"], hosts["column"]), (20, 6, 4, 4), "{hosts:?}");
+    // the layer of mesh has two kinds of bars
+    let mesh = ask(json!({"op": "find", "selector": "IfcReinforcingMesh"}))["items"][0]["guid"].clone();
+    let card = ask(json!({"op": "quick_report", "guid": mesh}));
+    assert_eq!((&card["count"], &card["bars"][0]["diameter"], &card["bars"][1]["diameter"]), (&json!(55), &json!(0.006), &json!(0.005)), "{card}");
+}
+
+#[test]
+fn bars_in_concrete_stand_on_its_storey() {
+    let short = ask(json!({"op": "summary"}));
+    assert_eq!(short["outside_storeys"], json!({}));
+    assert_eq!(short["storeys"][0]["classes"]["IfcReinforcingBar"], json!(39));
+}
+
+#[test]
+fn a_copy_of_a_slab_has_its_bars() {
+    let (before, after, done) = edited(json!({"target": SLAB, "action": "clone", "params": {"dx": 10.0, "count": 2}}));
+    let count = |b: &Value| b["steel"]["rows"].as_array().unwrap().iter().map(|r| r["count"].as_u64().unwrap()).sum::<u64>();
+    assert_eq!(count(&after), count(&before) + 2 * 20, "{done}");
+    near(&json!(steel_in(&after, "slab")), 3.0 * steel_in(&before, "slab"), 0.002);
+}
+
+#[test]
+fn a_copy_of_a_storey_has_all_its_bars() {
+    let (before, after, _) = edited(json!({"target": "36fJXtTpCBszSX3Vy7REBl", "action": "duplicate_storey", "params": {}}));
+    let sum = |b: &Value, k: &str| b["steel"]["rows"].as_array().unwrap().iter().map(|r| r[k].as_f64().unwrap()).sum::<f64>();
+    assert_eq!(sum(&after, "count"), 2.0 * sum(&before, "count"));
+    near(&json!(sum(&after, "mass")), 2.0 * sum(&before, "mass"), 0.01);
+    for kind in ["slab", "wall", "beam", "column", "footing"] {
+        near(&json!(steel_in(&after, kind)), 2.0 * steel_in(&before, kind), 0.003);
+    }
+}
+
+#[test]
+fn a_rounded_corner_makes_a_bar_shorter() {
+    let bent = [
+        ("#111=IFCPOLYLINE((#109,#110));", "#900=IFCCARTESIANPOINT((3900.,500.,0.));\n#111=IFCPOLYLINE((#109,#110,#900));"),
+        ("#112=IFCSWEPTDISKSOLID(#111,6.,$,$,$);", "#112=IFCSWEPTDISKSOLIDPOLYGONAL(#111,6.,$,$,$,30.);"),
+    ];
+    let length = |b: &Value| b["steel"]["rows"].as_array().unwrap().iter().find(|r| r["diameter"] == json!(0.012)).unwrap()["length"].as_f64().unwrap();
+    // 3.9 m and 0.5 m, and a quarter of a circle in the place of twice 30 mm
+    let got = length(&changed("rounded", &bent)) - length(&sample(json!({"kinds": "rebar"})));
+    assert!((got - (0.5 - 0.06 + 0.015 * std::f64::consts::PI)).abs() < 0.0011, "{got}");
+}

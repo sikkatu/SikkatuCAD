@@ -19,6 +19,11 @@ object ExchangeBridge {
         run(JSONObject().put("op", "ui_state").put("foreground", on))
     }
 
+    /** Which build of the app this is: `health` and the passport of an edit name it. */
+    fun tellBuild(build: String) {
+        run(JSONObject().put("op", "ui_state").put("build", build))
+    }
+
     /** The requests that came while the screen was on. */
     fun take(): List<ShowRequest> =
         run(JSONObject().put("op", "show_take"))?.let { ShowRequest.list(it, "requests") } ?: emptyList()

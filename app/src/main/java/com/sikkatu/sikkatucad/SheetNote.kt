@@ -123,6 +123,12 @@ class NoteBook(val session: Long, val file: File, /** Millimetres to a unit of a
         put("path", to.path)
     }.map { to }
 
+    /** Writes the notes into [to] as BCF of this [version], 2.1 or 3.0. */
+    fun copy(to: File, version: String): Result<File> = ask("notes_copy") {
+        put("version", version)
+        put("path", to.path)
+    }.map { to }
+
     companion object {
         /**
          * The file that the notes of [uri] are beside: the file itself, when it is one of this app. What belongs to another

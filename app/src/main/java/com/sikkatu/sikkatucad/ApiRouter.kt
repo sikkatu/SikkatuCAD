@@ -59,7 +59,7 @@ class HttpRequest(
  *
  * Endpoints (all but /health need `Authorization: Bearer <token>`; the read-only token (C18.7) may call, fetch binary
  * replies and download and list files, not upload or delete, and the core refuses its ops that change something):
- *  - GET  /health                      {"ok":true,"version":...,"api":1}, without a token
+ *  - GET  /health                      {"ok":true,"version":...,"build":...,"api":1}, without a token
  *  - POST /call                        body = JSON request, answer = JSON envelope
  *  - POST /call-bin[?part=png|json|ids] binary answer of view / view_set / glb
  *  - PUT  /files/NAME                  upload (up to 64 MB) into the API directory; then {"file":"NAME"} in requests
@@ -72,6 +72,8 @@ class ApiRouter(
     private val backend: ApiBackend,
     private val dir: File,
     private val version: String,
+    /** Which build of that version: [AppBuild.code]. */
+    private val build: String = "",
     private val maxFiles: Int = MAX_FILES,
     private val maxTotalBytes: Long = MAX_TOTAL_BYTES,
     private val readToken: () -> String? = { null },
@@ -192,7 +194,7 @@ class ApiRouter(
         if (!hostOk(r.headers["host"])) return error(403, "forbidden", "wrong Host header")
         if (r.path == "/health") {
             if (r.method != "GET") return error(405, "bad_args", "use GET")
-            return json(200, "{\"api\":$API_LEVEL,\"ok\":true,\"version\":\"${escape(version)}\"}")
+            return json(200, "{\"api\":$API_LEVEL,\"ok\":true,\"version\":\"${escape(version)}\",\"build\":\"${escape(build)}\"}")
         }
         val access = access(r.headers["authorization"])
         if (access == Access.NONE) {

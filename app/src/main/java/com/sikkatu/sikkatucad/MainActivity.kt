@@ -527,17 +527,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     }
 
     /** The notes as a file for another program. */
-    private fun shareNotes(file: File) = worker.execute {
-        val done = runCatching { file.copyTo(File(File(cacheDir, "share").apply { mkdirs() }, file.name), overwrite = true) }
-        onScreen {
-            done.onSuccess { f ->
-                val send = Intent(Intent.ACTION_SEND).setType("application/octet-stream")
-                    .putExtra(Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f))
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                startActivity(Intent.createChooser(send, getString(R.string.nt_share)))
-            }.onFailure { binding.statusText.text = DrawingEditor.message(it) }
-        }
-    }
+    private fun shareNotes(book: NoteBook) = NotesOut.ask(this, worker, book, ::askWhere) { binding.statusText.text = DrawingEditor.message(it) }
 
     // ---- the drawing on paper
 
@@ -1989,6 +1979,10 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         binding.sideContent.addView(actionRow(R.string.ui_link_github) { openWebLink(AppInfoUi.GITHUB) })
         binding.sideContent.addView(actionRow(R.string.ui_link_tg_channel) { openWebLink(AppInfoUi.TG_CHANNEL) })
         binding.sideContent.addView(actionRow(R.string.ui_link_tg_chat) { openWebLink(AppInfoUi.TG_CHAT) })
+        binding.sideContent.newGroup()
+        binding.sideContent.addView(actionRow(AppInfoUi.buildLine(this), Glyph(R.drawable.ic_copy, R.string.build_tip)) {
+            binding.statusText.text = AppInfoUi.copyBuild(this)
+        })
     }
     /** Show the full README + license text in a scrollable dialog: headings, bullets, bold, links. */
     private fun showReadmeDialog() = AppInfoUi.showReadme(this)

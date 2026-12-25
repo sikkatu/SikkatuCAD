@@ -9,6 +9,10 @@
     <string name="nt_filter_all">Все: %1$d</string>
     <string name="nt_report">Замечания в PDF</string>
     <string name="nt_share">Отправить замечания (BCF)</string>
+    <string name="nt_bcf_21">BCF 2.1: его читает большинство программ</string>
+    <string name="nt_bcf_30">BCF 3.0: для программ, которые просят именно его</string>
+    <string name="nt_send">Отправить</string>
+    <string name="nt_save_file">Сохранить</string>
     <string name="nt_row">Замечание %1$d: %2$s</string>
     <string name="nt_open_it">Открыть замечание</string>
     <string name="nt_by">до %1$s</string>

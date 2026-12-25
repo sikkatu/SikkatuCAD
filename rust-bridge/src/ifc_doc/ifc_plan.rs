@@ -259,6 +259,7 @@ fn openings(m: &Model, schema: &Schema, reader: &Reader, walls: &[super::ifc_wal
                 leaf,
                 cut: z0 < floor + height && z1 > floor + height,
                 mark: String::new(),
+                guid: guid(m, schema, fill.unwrap_or(o)),
             });
         }
     }
@@ -274,7 +275,7 @@ fn rooms(m: &Model, schema: &'static Schema, storey: EntityId, plane: &Plane) ->
             let name = s.long.clone().filter(|l| !l.trim().is_empty()).or_else(|| s.name.clone()).unwrap_or_default();
             let number = s.name.filter(|n| *n != name).unwrap_or_default();
             let area = s.area;
-            Room { name, number, area, shape: shape(&s.shape) }
+            Room { name, number, area, shape: shape(&s.shape), guid: guid(m, schema, s.id) }
         })
         .collect();
     if !of.is_empty() {
@@ -288,7 +289,7 @@ fn rooms(m: &Model, schema: &'static Schema, storey: EntityId, plane: &Plane) ->
         .map(|r| {
             let mut s = vec![r.outer.clone()];
             s.extend(r.holes.iter().cloned());
-            Room { name: String::new(), number: String::new(), area: r.area, shape: shape(&s) }
+            Room { name: String::new(), number: String::new(), area: r.area, shape: shape(&s), guid: None }
         })
         .collect()
 }
@@ -316,16 +317,20 @@ fn plan_of(doc: (&Model, &'static Schema, &RenderScene), storey: EntityId, heigh
             continue;
         }
         let id = EntityId(info.entity);
+        let of = guid(m, schema, id);
         // a stair stands on the storey below as well: its own flight is shown, and of the others only what is cut here
         let own = reader.storey(id).is_none_or(|s| s == storey);
         if d.bbox.hi[2] > z {
             let loops = cut(d, z, &plane);
             if what == What::Stair || what == What::Slab {
                 // the line where a flight or a sloping roof goes through the cut
-                plan.seen.extend(shapes(joined(&loops, FillRule::NonZero), 100.0).into_iter().map(|s| (what, s)));
+                plan.seen.extend(shapes(joined(&loops, FillRule::NonZero), 100.0).into_iter().map(|s| (what, s, of.clone())));
             } else if what != What::Thing {
                 let one = joined(&loops, FillRule::NonZero);
                 let one = if one.is_empty() { joined(&loops, FillRule::EvenOdd) } else { one };
+                if matches!(what, What::Wall | What::Column) {
+                    plan.bodies.extend(shapes(one.clone(), 25.0).into_iter().map(|s| (s, of.clone())));
+                }
                 solid.entry(what).or_default().extend(one.into_iter().flatten());
             }
         }
@@ -333,9 +338,9 @@ fn plan_of(doc: (&Model, &'static Schema, &RenderScene), storey: EntityId, heigh
             continue;
         }
         match what {
-            What::Stair => plan.seen.extend(shapes(seen(d, floor + 0.02, z, &plane, true), 5_000.0).into_iter().map(|s| (what, s))),
-            What::Thing | What::Rail | What::Other => plan.seen.extend(shapes(seen(d, floor - 0.05, z, &plane, false), 400.0).into_iter().map(|s| (what, s))),
-            What::Slab if d.bbox.hi[2] < floor + 0.35 => plan.seen.extend(shapes(seen(d, floor - 0.6, floor + 0.35, &plane, false), 10_000.0).into_iter().map(|s| (what, s))),
+            What::Stair => plan.seen.extend(shapes(seen(d, floor + 0.02, z, &plane, true), 5_000.0).into_iter().map(|s| (what, s, of.clone()))),
+            What::Thing | What::Rail | What::Other => plan.seen.extend(shapes(seen(d, floor - 0.05, z, &plane, false), 400.0).into_iter().map(|s| (what, s, of.clone()))),
+            What::Slab if d.bbox.hi[2] < floor + 0.35 => plan.seen.extend(shapes(seen(d, floor - 0.6, floor + 0.35, &plane, false), 10_000.0).into_iter().map(|s| (what, s, of.clone()))),
             _ => {}
         }
     }

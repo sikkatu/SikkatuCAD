@@ -20,6 +20,18 @@ val collectScreenTestAndroid by tasks.registering(Sync::class) {
     into(screenTestAndroidDir)
 }
 
+/**
+ * What git says about these sources; nothing without git or without the history (an archive of the sources, a shallow
+ * copy). No time of the build and no word about changed files: one commit always gives the same app.
+ */
+fun git(vararg words: String): String = runCatching {
+    providers.exec {
+        workingDir = rootDir
+        commandLine("git", *words)
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrDefault("")
+
 android {
     namespace = "com.sikkatu.sikkatucad"
     compileSdk = 34
@@ -30,6 +42,10 @@ android {
         targetSdk = 34
         versionCode = 18
         versionName = "1.5.0"
+
+        // which build this is, for the settings, the API and the passport of an edit (AppBuild)
+        resValue("string", "build_git", git("describe", "--tags", "--long", "--match", "v[0-9]*", "--abbrev=7"))
+        resValue("string", "build_date", git("show", "-s", "--format=%cs", "HEAD"))
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which build of the app this is: the last line of the settings. -->
+<resources>
+    <string name="build_next">%1$s, será la %2$s</string>
+    <string name="build_unknown">%1$s, compilación desconocida</string>
+    <string name="build_debug">compilación de depuración</string>
+    <string name="build_tip">Qué compilación es; un toque la copia para enviarla junto con el error</string>
+    <string name="build_copied">Copiado: %1$s</string>
+</resources>

@@ -5,12 +5,17 @@ on:
   push:
     # ci-evidence holds only CI results (.github/ci-evidence.sh), there is nothing to build on it.
     branches: ["**", "!ci-evidence"]
+    # The APK of a release is the one of this run on its tag: one built before the tag was set calls itself after the
+    # release before (docs/FDROID.md).
+    tags: ["v*"]
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the app says which build it is: that takes the tags and the commits since the last one
       - name: Check SPDX headers
         run: |
           missing=$(git ls-files '*.rs' '*.kt' '*.kts' '*.py' '*.sh' | xargs grep -L SPDX-License-Identifier || true)
@@ -93,6 +98,9 @@ jobs:
       - name: Build release APK (unsigned)
         run: ./gradlew :app:assembleRelease --no-daemon
 
+      - name: The APK says which build it is
+        run: bash .github/apk-build.sh check app/build/outputs/apk/release/app-release-unsigned.apk
+
       - name: Upload the unsigned release APK
         uses: actions/upload-artifact@v4
         with:
@@ -100,7 +108,7 @@ jobs:
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
 
-  # The APK that people install, SikkatuCAD-<version>.apk, signed with the one key of SikkatuCAD (docs/SIGNING.md), so that
+  # The APK that people install (SikkatuCAD-1.5.0.apk on a tag, SikkatuCAD-1.5.0-2-gf3e3c2d.apk after it), signed with the one key of SikkatuCAD (docs/SIGNING.md), so that
   # each installs over the one before. A job of its own: on its computer no code of another project is built or run.
   sign:
     needs: [build]
@@ -110,6 +118,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
@@ -120,8 +129,7 @@ jobs:
           SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
-          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
-          bash .github/sign-apk.sh unsigned/app-release-unsigned.apk "signed/SikkatuCAD-$version.apk"
+          bash .github/sign-apk.sh unsigned/app-release-unsigned.apk "signed/$(bash .github/apk-build.sh name)"
       - name: Upload the signed APK
         if: ${{ hashFiles('signed/*.apk') != '' }}
         uses: actions/upload-artifact@v4

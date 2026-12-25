@@ -1301,6 +1301,49 @@ pub(super) fn place(
     place_delta(m, schema, id, delta, t)
 }
 
+/// A frame of the file, in its units, from one in metres.
+fn push_frame(m: &mut Model, t: &Transform, to_m: f64) -> ifc::EntityId {
+    let loc = push(m, "IFCCARTESIANPOINT", vec![IV::List(t.origin.iter().map(|x| IV::Real(snap(*x / to_m))).collect())]);
+    let (z, x) = (t.basis[2], t.basis[0]);
+    let near = |a: V3, b: V3| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-12);
+    // both directions or neither: the schema takes no frame with one of them
+    let (axis, refdir) = if near(z, [0.0, 0.0, 1.0]) && near(x, [1.0, 0.0, 0.0]) {
+        (IV::Null, IV::Null)
+    } else {
+        (IV::Ref(push_dir(m, z)), IV::Ref(push_dir(m, x)))
+    };
+    push(m, "IFCAXIS2PLACEMENT3D", vec![IV::Ref(loc), axis, refdir])
+}
+
+/// Stands `copy`, the copy of `part`, in the copy `home` of `whole` as `part` stands in `whole`. The whole and its copy
+/// are still in one place.
+pub(super) fn place_in(m: &mut Model, schema: &'static Schema, copy: ifc::EntityId, part: ifc::EntityId, whole: ifc::EntityId, home: ifc::EntityId) -> Result<(), ApiErr> {
+    let at = |m: &Model, id: ifc::EntityId| super::ifc_mep::attr_ref(m, schema, id, "ObjectPlacement");
+    let (Some(new), Some(old), Some(base), Some(own)) = (at(m, home), at(m, part), at(m, whole), at(m, copy)) else { return Ok(()) };
+    let local = |m: &Model, id: ifc::EntityId| m.get(id).is_some_and(|e| e.type_name.eq_ignore_ascii_case("IFCLOCALPLACEMENT"));
+    if own != old && local(m, own) && m.get(old).and_then(|e| e.attributes.first()).and_then(|v| v.as_ref_id()) == Some(base) {
+        m.set_attribute(own, 0, IV::Ref(new));
+        return Ok(());
+    }
+    // it stands on the storey, or in the very place of the whole: the same place told from the whole
+    let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
+    let world = |m: &Model, id| ifc::product_world_transform(m, &units, id).map_err(|e| err("model_broken", format!("placement of the element: {e}")));
+    let inside = compose(&invert(&world(m, whole)?), &world(m, part)?);
+    let ax = push_frame(m, &inside, units.length_to_metres);
+    let fresh = push(m, "IFCLOCALPLACEMENT", vec![IV::Ref(new), IV::Ref(ax)]);
+    let class = m.get(copy).map(|e| e.type_name.to_string()).unwrap_or_default();
+    let slot = slot_of(schema, &class, "ObjectPlacement")?;
+    m.set_attribute(copy, slot, IV::Ref(fresh));
+    if own != old {
+        // what stood relative to it goes with it
+        for r in m.reverse_index().referrers(own).to_vec() {
+            m.set_attribute(r.from, r.slot, IV::Ref(fresh));
+        }
+        collect_garbage(m, schema, vec![own]);
+    }
+    Ok(())
+}
+
 /// Moves a product by `delta`, a change in the world frame (C14: also the ends of walls that are joined).
 pub(super) fn place_delta(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, delta: Transform, t: &mut Touched) -> Result<(), ApiErr> {
     let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
@@ -1325,23 +1368,7 @@ pub(super) fn place_delta(m: &mut Model, schema: &'static Schema, id: ifc::Entit
     let new_world = compose(&delta, &world);
 
     // A fresh relative placement: the old frame objects may be shared with other elements.
-    let loc = push(
-        m,
-        "IFCCARTESIANPOINT",
-        vec![IV::List(
-            new_local.origin.iter().map(|x| IV::Real(snap(*x / to_m))).collect(),
-        )],
-    );
-    let z = new_local.basis[2];
-    let x = new_local.basis[0];
-    let near = |a: V3, b: V3| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-12);
-    // both directions or neither: the schema takes no frame with one of them
-    let (axis, refdir) = if near(z, [0.0, 0.0, 1.0]) && near(x, [1.0, 0.0, 0.0]) {
-        (IV::Null, IV::Null)
-    } else {
-        (IV::Ref(push_dir(m, z)), IV::Ref(push_dir(m, x)))
-    };
-    let ax = push(m, "IFCAXIS2PLACEMENT3D", vec![IV::Ref(loc), axis, refdir]);
+    let ax = push_frame(m, &new_local, to_m);
 
     // Other products on the same IfcLocalPlacement must not move with this one; elements placed *relative to*
     // it (windows in a wall) do, as they do in any CAD program.
