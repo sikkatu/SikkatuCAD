@@ -1,0 +1,622 @@
+Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261207.648
+Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+Build Date: 2026-12-07T12:11:09Z
+Worker ID: {d00d2219-f6be-46de-bee2-c8ded82dd04b}
+Region: westus3
+Cloud: Azure
+##[endgroup]
+##[group]Operating System
+Ubuntu
+26.04.1
+LTS
+##[endgroup]
+##[group]Runner Image
+Image: ubuntu-26.04
+Version: 20261214.36.1
+Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+Packages: read
+##[endgroup]
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'actions/setup-java@v4' (SHA:cf277c60eb25467037889841efdb72551f06f6c3)
+Download action repository 'dtolnay/rust-toolchain@master' (SHA:d915a31d3cb64096b97269d1c7dd6373c82e7d31)
+Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+Download action repository 'taiki-e/install-action@v2' (SHA:f3a5dec8ce3745cc672898b7480dc5425573cb87)
+Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+Complete job name: build
+##[group]Run actions/checkout@v4
+with:
+  fetch-depth: 0
+  repository: sikkatu/SikkatuCAD
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  persist-credentials: true
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+##[endgroup]
+Syncing repository: sikkatu/SikkatuCAD
+##[group]Getting Git version info
+Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/9d8b3dbc-8190-434c-aa90-bcdc05962f7d' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
+Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/SikkatuCAD/SikkatuCAD
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git/
+[command]/usr/bin/git remote add origin https://github.com/sikkatu/SikkatuCAD
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+From https://github.com/sikkatu/SikkatuCAD
+ * [new branch]      ci-evidence -> origin/ci-evidence
+ * [new branch]      main        -> origin/main
+ * [new branch]      rebar-check -> origin/rebar-check
+ * [new tag]         v1.0.0      -> v1.0.0
+ * [new tag]         v1.0.1      -> v1.0.1
+ * [new tag]         v1.0.2      -> v1.0.2
+ * [new tag]         v1.0.3      -> v1.0.3
+ * [new tag]         v1.1.0      -> v1.1.0
+ * [new tag]         v1.2.0      -> v1.2.0
+ * [new tag]         v1.3.0      -> v1.3.0
+ * [new tag]         v1.3.1      -> v1.3.1
+ * [new tag]         v1.3.2      -> v1.3.2
+ * [new tag]         v1.3.3      -> v1.3.3
+ * [new tag]         v1.3.4      -> v1.3.4
+ * [new tag]         v1.3.5      -> v1.3.5
+ * [new tag]         v1.4.0      -> v1.4.0
+ * [new tag]         v1.4.1      -> v1.4.1
+ * [new tag]         v1.5.0      -> v1.5.0
+[command]/usr/bin/git branch --list --remote origin/rebar-check
+  origin/rebar-check
+[command]/usr/bin/git rev-parse refs/remotes/origin/rebar-check
+f297c2c7f42a2de9899a55b73b8d7d786c0aa70f
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force -B rebar-check refs/remotes/origin/rebar-check
+Switched to a new branch 'rebar-check'
+branch 'rebar-check' set up to track 'origin/rebar-check'.
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+f297c2c7f42a2de9899a55b73b8d7d786c0aa70f
+##[group]Run missing=$(git ls-files '*.rs' '*.kt' '*.kts' '*.py' '*.sh' | xargs grep -L SPDX-License-Identifier || true)
+missing=$(git ls-files '*.rs' '*.kt' '*.kts' '*.py' '*.sh' | xargs grep -L SPDX-License-Identifier || true)
+if [ -n "$missing" ]; then
+  echo "Files without SPDX-License-Identifier header:"
+  echo "$missing"
+  exit 1
+fi
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+##[group]Run python3 tools/check_fdroid_metadata.py --release
+python3 tools/check_fdroid_metadata.py --release
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+app/build.gradle.kts: versionName=1.5.0 versionCode=18
+phone screenshots: 5
+fastlane metadata OK
+##[group]Run python3 tools/sync_readme.py --check
+python3 tools/sync_readme.py --check
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+README of the app: up to date
+##[group]Run actions/setup-java@v4
+with:
+  distribution: temurin
+  java-version: 17
+  cache: gradle
+  java-package: jdk
+  check-latest: false
+  server-id: github
+  server-username: GITHUB_ACTOR
+  server-password: GITHUB_TOKEN
+  overwrite-settings: true
+  job-status: success
+  token: ***
+##[endgroup]
+##[warning]setup-java v4 is deprecated and will no longer receive updates. Please migrate to actions/setup-java@v5.
+##[group]Installed distributions
+Resolved Java 17.0.21+2 from tool-cache
+Setting Java 17.0.21+2 as the default
+(node:2370) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Creating toolchains.xml for JDK version 17 from temurin
+Writing to /home/runner/.m2/toolchains.xml
+
+Java configuration:
+  Distribution: temurin
+  Version: 17.0.21+2
+  Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+
+##[endgroup]
+Creating settings.xml with server-id: github
+Writing to /home/runner/.m2/settings.xml
+Cache hit for: setup-java-Linux-x64-gradle-730fdecc1c61cfa0fadd0f80d6324026039b3966b338d7a4beac0ad4ae26179b
+(node:2370) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 50331648 of 797335654 (6.3%), 48.0 MBs/sec
+Received 192937984 of 797335654 (24.2%), 92.0 MBs/sec
+Received 369098752 of 797335654 (46.3%), 117.3 MBs/sec
+Received 536870912 of 797335654 (67.3%), 127.9 MBs/sec
+Received 700448768 of 797335654 (87.8%), 133.5 MBs/sec
+Received 797335654 of 797335654 (100.0%), 136.5 MBs/sec
+Cache Size: ~760 MB (797335654 B)
+[command]/usr/bin/tar -xf /home/runner/work/_temp/28e4889e-b433-4a2b-8388-f05a508464be/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+Cache restored successfully
+Cache restored from key: setup-java-Linux-x64-gradle-730fdecc1c61cfa0fadd0f80d6324026039b3966b338d7a4beac0ad4ae26179b
+##[group]Run dtolnay/rust-toolchain@master
+with:
+  toolchain: 1.99.0
+  targets: aarch64-linux-android
+  components: clippy
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+##[endgroup]
+##[start-action display=Parse toolchain version;id=__dtolnay_rust-toolchain.parse]
+##[group]Run if [[ -z $toolchain ]]; then
+if [[ -z $toolchain ]]; then
+  # GitHub does not enforce `required: true` inputs itself. https://github.com/actions/runner/issues/1070
+  echo "'toolchain' is a required input" >&2
+  exit 1
+elif [[ $toolchain =~ ^stable' '[0-9]+' '(year|month|week|day)s?' 'ago$ ]]; then
+  if [[ Linux == macOS ]]; then
+    echo "toolchain=1.$((($(date -v-$(sed 's/stable \([0-9]*\) \(.\).*/\1\2/' <<< $toolchain) +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT
+  else
+    echo "toolchain=1.$((($(date --date "${toolchain#stable }" +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT
+  fi
+elif [[ $toolchain =~ ^stable' 'minus' '[0-9]+' 'releases?$ ]]; then
+  echo "toolchain=1.$((($(date +%s)/60/60/24-16569)/7/6-${toolchain//[^0-9]/}))" >> $GITHUB_OUTPUT
+elif [[ $toolchain =~ ^1\.[0-9]+$ ]]; then
+  echo "toolchain=1.$((i=${toolchain#1.}, c=($(date +%s)/60/60/24-16569)/7/6, i+9*i*(10*i<=c)+90*i*(100*i<=c)))" >> $GITHUB_OUTPUT
+else
+  delimiter=EOF
+  while [[ $toolchain == *$delimiter* ]]; do delimiter+=_; done
+  printf 'toolchain<<%s\n%s\n%s\n' "$delimiter" "$toolchain" "$delimiter" >> $GITHUB_OUTPUT
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  toolchain: 1.99.0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=15]
+##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
+##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=8]
+##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
+##[group]Run if ! command -v rustup &>/dev/null; then
+if ! command -v rustup &>/dev/null; then
+  curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused --location --silent --show-error --fail https://sh.rustup.rs | sh -s -- --default-toolchain none -y
+  echo "$CARGO_HOME/bin" >> $GITHUB_PATH
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=8]
+##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
+##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
+##[start-action display=rustup toolchain install 1.99.0;id=__dtolnay_rust-toolchain.__run_4]
+##[group]Run set -f  # split targets and components on commas and whitespace, without glob expansion
+set -f  # split targets and components on commas and whitespace, without glob expansion
+flags=()
+for t in ${targets//,/ }; do flags+=(--target "$t"); done
+for c in ${components//,/ }; do flags+=(--component "$c"); done
+if [[ $toolchain == nightly && -n $components ]]; then flags+=(--allow-downgrade); fi
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+for attempt in 1 2 3 4 5; do
+  if rustup toolchain install "$toolchain" "${flags[@]}" --profile minimal --no-self-update --force-non-host 2>&1 | tee "$log"; then
+    break
+  else
+    status=$?
+  fi
+  if [[ $attempt == 5 ]] || ! grep -Fq 'checksum failed for ' "$log" \
+      || ! grep -Fq 'this is likely due to an ongoing update of the official release server' "$log"; then
+    exit "$status"
+  fi
+  echo "Retrying rustup toolchain install in 30 seconds (retry $attempt of 4)" >&2
+  sleep 30
+done
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  toolchain: 1.99.0
+  targets: aarch64-linux-android
+  components: clippy
+  RUSTUP_PERMIT_COPY_RENAME: 1
+##[endgroup]
+info: syncing channel updates for 1.99.0-x86_64-unknown-linux-gnu
+info: latest update on 2026-10-01 for version 1.99.0 (b940084d7 2026-09-28)
+info: downloading 5 components
+
+  1.99.0-x86_64-unknown-linux-gnu installed - rustc 1.99.0 (b940084d7 2026-09-28)
+
+##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=11756]
+##[start-action display=rustup default 1.99.0;id=__dtolnay_rust-toolchain.__run_5]
+##[group]Run rustup default "$toolchain" --force-non-host
+rustup default "$toolchain" --force-non-host
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  toolchain: 1.99.0
+##[endgroup]
+info: using existing install for 1.99.0-x86_64-unknown-linux-gnu
+info: default toolchain set to 1.99.0-x86_64-unknown-linux-gnu
+
+  1.99.0-x86_64-unknown-linux-gnu unchanged - rustc 1.99.0 (b940084d7 2026-09-28)
+
+##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=19]
+##[start-action display=Create cachekey;id=__dtolnay_rust-toolchain.rustc-version]
+##[group]Run DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+HASH=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-hash: //p')
+echo "cachekey=$(echo $DATE$HASH | head -c12)" >> $GITHUB_OUTPUT
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  toolchain: 1.99.0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=31]
+##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
+##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+  echo CARGO_INCREMENTAL=0 >> $GITHUB_ENV
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=11]
+##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
+##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+  echo CARGO_TERM_COLOR=always >> $GITHUB_ENV
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=11]
+##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
+##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
+# implemented in 1.66, stabilized in 1.68, made default in 1.70
+if [ -z "${CARGO_REGISTRIES_CRATES_IO_PROTOCOL+set}" -o -f "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol ]; then
+  if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[89]\.'; then
+    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true
+    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse >> $GITHUB_ENV
+  elif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[67]\.'; then
+    touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true
+    echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git >> $GITHUB_ENV
+  fi
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: 1.99.0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=31]
+##[start-action display=Work around spurious network errors in curl 8.0;id=__dtolnay_rust-toolchain.__run_9]
+##[group]Run # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+# https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.7[01]\.'; then
+  echo CARGO_HTTP_MULTIPLEXING=false >> $GITHUB_ENV
+fi
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: 1.99.0
+##[endgroup]
+##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=22]
+##[start-action display=rustc +1.99.0 --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
+##[group]Run rustc +"$toolchain" --version --verbose
+rustc +"$toolchain" --version --verbose
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  toolchain: 1.99.0
+##[endgroup]
+rustc 1.99.0 (b940084d7 2026-09-28)
+binary: rustc
+commit-hash: b940084d7eb6a299eb4bfeb8e34901bc051e7ac4
+commit-date: 2026-09-28
+host: x86_64-unknown-linux-gnu
+release: 1.99.0
+LLVM version: 23.1.1
+##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=21]
+##[group]Run Swatinem/rust-cache@v2
+with:
+  workspaces: rust-bridge
+  prefix-key: v0-rust
+  add-job-id-key: true
+  add-rust-environment-hash-key: true
+  cache-targets: true
+  cache-all-crates: false
+  cache-workspace-crates: false
+  save-if: true
+  cache-provider: github
+  cache-bin: true
+  lookup-only: false
+  cmd-format: {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+##[endgroup]
+##[group]Cache Configuration
+Cache Provider:
+    github
+Workspaces:
+    /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge
+Cache Paths:
+    /home/runner/.cargo/bin
+    /home/runner/.cargo/.crates.toml
+    /home/runner/.cargo/.crates2.json
+    /home/runner/.cargo/registry
+    /home/runner/.cargo/git
+    /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/target
+Restore Key:
+    v0-rust-build-Linux-x64-047e4e37
+Cache Key:
+    v0-rust-build-Linux-x64-047e4e37-1650bab7
+.. Prefix:
+  - v0-rust-build-Linux-x64
+.. Environment considered:
+  - Rust Versions:
+    - 1.100.1 x86_64-unknown-linux-gnu 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+    - 1.99.0 x86_64-unknown-linux-gnu b940084d7eb6a299eb4bfeb8e34901bc051e7ac4
+  - CARGO_HOME
+  - CARGO_INCREMENTAL
+  - CARGO_TERM_COLOR
+.. Lockfiles considered:
+  - /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/Cargo.lock
+  - /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/Cargo.toml
+  - /home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/rust-toolchain.toml
+##[endgroup]
+
+... Restoring cache ...
+Cache hit for: v0-rust-build-Linux-x64-047e4e37-1650bab7
+Received 54525952 of 995009178 (5.5%), 52.0 MBs/sec
+Received 222298112 of 995009178 (22.3%), 105.9 MBs/sec
+Received 390070272 of 995009178 (39.2%), 123.9 MBs/sec
+Received 583008256 of 995009178 (58.6%), 138.9 MBs/sec
+Received 805306368 of 995009178 (80.9%), 152.9 MBs/sec
+Received 990814874 of 995009178 (99.6%), 156.9 MBs/sec
+Received 995009178 of 995009178 (100.0%), 156.8 MBs/sec
+Cache Size: ~949 MB (995009178 B)
+[command]/usr/bin/tar -xf /home/runner/work/_temp/adebf75c-df89-4a18-b8e3-b99509e5a627/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+Cache restored successfully
+Restored from cache key "v0-rust-build-Linux-x64-047e4e37-1650bab7" full match: true.
+##[group]Run taiki-e/install-action@v2
+with:
+  tool: cargo-ndk
+  checksum: true
+  fallback: cargo-binstall
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+##[endgroup]
+##[start-action display=Run bail() {;id=__taiki-e_install-action.__run]
+##[group]Run bail() {
+bail() {
+  printf '::error::install-action: %s\n' "$*"
+  exit 1
+}
+# If /bin/sh is dash, environment variable containing % is not imported, but is fine
+# because it also means that it will not be exposed to subprocess.
+if /usr/bin/env | grep -Eq '^BASH_FUNC_'; then
+  bail 'bash function injection via BASH_FUNC_ environment variable is not allowed for security reasons'
+fi
+if ! command -v bash >/dev/null; then
+  if grep -Eq '^ID=alpine' /etc/os-release; then
+    printf '::group::Install packages required for install-action (bash)\n'
+    # NB: sync with apk_install in main.sh
+    if command -v sudo >/dev/null; then
+      sudo apk --no-cache add bash
+    elif command -v doas >/dev/null; then
+      doas apk --no-cache add bash
+    else
+      apk --no-cache add bash
+    fi
+    printf '::endgroup::\n'
+  else
+    bail 'this action requires bash'
+  fi
+fi
+bash --noprofile --norc "${GITHUB_ACTION_PATH:?}/main.sh"
+shell: /usr/bin/env -u ENV -u BASH_ENV -u CDPATH -u SHELLOPTS -u BASHOPTS /bin/sh -eu {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+  INPUT_TOOL: cargo-ndk
+  INPUT_CHECKSUM: true
+  INPUT_FALLBACK: cargo-binstall
+  DEFAULT_GITHUB_TOKEN: ***
+  ACTION_USER_AGENT: taiki-e/install-action (v2)
+  RUNNER_OS: Linux
+  RUNNER_ARCH: X64
+##[endgroup]
+info: host platform: x86_64_linux
+info: install-action does not support cargo-ndk (updating install-action might resolve this); fallback to cargo-binstall
+info: cargo-binstall already installed at /home/runner/.cargo/bin/cargo-binstall
+cargo-binstall:  INFO resolve: Resolving package: 'cargo-ndk'
+cargo-binstall:  WARN The package cargo-ndk v4.1.2 (x86_64-unknown-linux-gnu, released 2025-08-09) has been downloaded from github.com
+cargo-binstall:  INFO This will install the following binaries:
+cargo-binstall:  INFO   - cargo-ndk => /home/runner/.cargo/bin/cargo-ndk
+cargo-binstall:  INFO   - cargo-ndk-env => /home/runner/.cargo/bin/cargo-ndk-env
+cargo-binstall:  INFO   - cargo-ndk-runner => /home/runner/.cargo/bin/cargo-ndk-runner
+cargo-binstall:  INFO   - cargo-ndk-test => /home/runner/.cargo/bin/cargo-ndk-test
+cargo-binstall:  INFO Installing binaries...
+cargo-binstall:  INFO Done in 1.447267438s
+##[end-action id=__taiki-e_install-action.__run;outcome=success;conclusion=success;duration_ms=1570]
+##[start-action display=Run Set-StrictMode -Version Latest;id=__taiki-e_install-action.__run_2]
+##[end-action id=__taiki-e_install-action.__run_2;outcome=skipped;conclusion=skipped;duration_ms=0]
+##[group]Run python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
+python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+  CARGO_HOME: /home/runner/.cargo
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CACHE_ON_FAILURE: false
+##[endgroup]
+got  mep_dwg/SONSBEEK-BG Water+Gas+CV.dwg 414002
+got  mep_dwg/SONSBEEK-V1 Water+Gas+CV.dwg 426049
+got  mep_dwg/SONSBEEK-BG Rio+MV+Hwa.dwg 348788
+got  mep_dwg/SONSBEEK-V1 Sparingen.dwg 192988
+got  mep_ifc/Clinic_HVAC.ifc 26914597
+got  mep_ifc/Duplex_MEP_20110907.ifc 17871432
+got  mep_ifc/Duplex_Plumbing_20121113.ifc 31556138
+got  mep_ifc/Building-Hvac.ifc 111375
+got  mep_ifc/Building-Architecture.ifc 142325
+again in 5 s: https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Infra-Plumbing.ifc: HTTP Error 503: Backend.max_conn reached
+got  mep_ifc/Infra-Plumbing.ifc 350757
+again in 5 s: https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Infra-Electrical.ifc: HTTP Error 503: Backend.max_conn reached
+got  mep_ifc/Infra-Electrical.ifc 120095
+again in 5 s: https://raw.githubusercontent.com/IfcOpenShell/files/79f40be8b37f0d67c1f8b139e546b399f315878b/building_service_element_air-terminal.ifc: HTTP Error 503: Backend.max_conn reached
+again in 15 s: https://raw.githubusercontent.com/IfcOpenShell/files/79f40be8b37f0d67c1f8b139e546b399f315878b/building_service_element_air-terminal.ifc: HTTP Error 503: Backend.max_conn reached
+again in 30 s: https://raw.githubusercontent.com/IfcOpenShell/files/79f40be8b37f0d67c1f8b139e546b399f315878b/building_service_element_air-terminal.ifc: HTTP Error 503: Backend.max_conn reached
+got  mep_ifc/building_service_element_air-terminal.ifc 14548
+got  mep_ifc/1269--Project_IfcDuctFitting.ifc 16318
+again in 5 s: https://raw.githubusercontent.com/IfcOpenShell/files/79f40be8b37f0d67c1f8b139e546b399f315878b/5473--pipeSegment--wrong-geometry.ifc: HTTP Error 503: Backend.max_conn reached
+got  mep_ifc/5473--pipeSegment--wrong-geometry.ifc 1893
+again in 5 s: https://raw.githubusercontent.com/mozman/ezdxf/175dee00aa187c76ccebb77db9f9fea8f99b01e8/examples/acistools/3dsolids.dxf: HTTP Error 503: Backend.max_conn reached
+again in 15 s: https://raw.githubusercontent.com/mozman/ezdxf/175dee00aa187c76ccebb77db9f9fea8f99b01e8/examples/acistools/3dsolids.dxf: HTTP Error 503: Backend.max_conn reached
+again in 30 s: https://raw.githubusercontent.com/mozman/ezdxf/175dee00aa187c76ccebb77db9f9fea8f99b01e8/examples/acistools/3dsolids.dxf: HTTP Error 503: Backend.max_conn reached
+again in 60 s: https://raw.githubusercontent.com/mozman/ezdxf/175dee00aa187c76ccebb77db9f9fea8f99b01e8/examples/acistools/3dsolids.dxf: HTTP Error 503: Backend.max_conn reached
+Traceback (most recent call last):
+  File "/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/tests/data/fetch_samples.py", line 75, in <module>
+    data = fetch(url)
+  File "/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge/tests/data/fetch_samples.py", line 18, in fetch
+    with urllib.request.urlopen(url, timeout=120) as r:
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/urllib/request.py", line 187, in urlopen
+    return opener.open(url, data, timeout)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/urllib/request.py", line 493, in open
+    response = meth(req, response)
+  File "/usr/lib/python3.14/urllib/request.py", line 602, in http_response
+    response = self.parent.error(
+        'http', request, response, code, msg, hdrs)
+  File "/usr/lib/python3.14/urllib/request.py", line 531, in error
+    return self._call_chain(*args)
+           ~~~~~~~~~~~~~~~~^^^^^^^
+  File "/usr/lib/python3.14/urllib/request.py", line 464, in _call_chain
+    result = func(*args)
+  File "/usr/lib/python3.14/urllib/request.py", line 611, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 503: Backend.max_conn reached
+##[error]Process completed with exit code 1.
+Post job cleanup.
+(node:2632) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/ca0dca90-0d84-4bae-aba0-0594337e6feb' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-java@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
