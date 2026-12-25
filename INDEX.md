@@ -20,6 +20,7 @@
 | [build-apk/pdf-and-notes](build-apk/pdf-and-notes/SUMMARY.md) | Build APK | success | `819368d` | 2026-12-24T09:10:12Z |
 | [build-apk/pdf-walls-networks](build-apk/pdf-walls-networks/SUMMARY.md) | Build APK | success | `f3e3c2d` | 2026-12-25T08:25:13Z |
 | [build-apk/readme-samples](build-apk/readme-samples/SUMMARY.md) | Build APK | success | `601f299` | 2026-12-12T13:20:34Z |
+| [build-apk/rebar-base](build-apk/rebar-base/SUMMARY.md) | Build APK | failure | `afaa03c` | 2026-12-25T16:17:44Z |
 | [build-apk/release-1.3.3](build-apk/release-1.3.3/SUMMARY.md) | Build APK | success | `cdb10bc` | 2026-12-14T06:28:57Z |
 | [build-apk/release-1.3.4](build-apk/release-1.3.4/SUMMARY.md) | Build APK | success | `f1db706` | 2026-12-16T06:43:36Z |
 | [build-apk/release-1.3.5](build-apk/release-1.3.5/SUMMARY.md) | Build APK | success | `0ad988b` | 2026-12-16T13:05:25Z |
