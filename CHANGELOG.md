@@ -35,6 +35,10 @@ Everything listed under a version is new since the version below it. The short t
   and give the bars colours by diameter, position, steel, or bottom, top and stirrups. Bars are smooth lines from afar and tubes
   near by. The first touch takes a bar, the second one all bars of its position, the third one all bars of that slab or beam. The
   card has the position, the sketch with the dimensions, the steel, the length, how many there are and their mass.
+- **"Check the reinforcement"**: bars in one another, bars through openings and pipes, out of the concrete, longer than what is
+  sold, bent too tight. By SP 63 (Russia) too, when asked: cover, laps, gaps, steps of bars and stirrups, too little steel, each
+  with its clause. All bars of one column and one beam are one line, with the shift that frees them; a touch shows the place, one
+  button makes notes of them. The same findings come with "Check the model".
 - **Every bar is drawn.** Bars with sharp corners, with rounded polygons or with an odd start and end were missing before.
 - "What has changed" sums the bars up by what they lie in: "Slab of level 2: 42 Ø12 before, 48 now", not one line for each bar.
 - **Axes of the building** (IfcGrid) are drawn on a plan and a cut, and a measurement snaps to them.

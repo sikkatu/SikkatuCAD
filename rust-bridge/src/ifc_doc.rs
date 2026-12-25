@@ -56,6 +56,9 @@ pub(crate) mod ifc_report;
 pub(crate) mod ifc_takeoff;
 mod ifc_curve;
 mod ifc_bar;
+mod ifc_bar_check;
+mod ifc_bar_lie;
+mod ifc_norm;
 mod ifc_position;
 mod ifc_axes;
 mod ifc_plan;
@@ -349,6 +352,7 @@ impl IfcDoc {
             "color_options" => ViewSource::color_options(self),
             "takeoff" => ifc_takeoff::op_takeoff(&self.model, self.schema, &v),
             "rebar" => self.op_rebar(&v),
+            "rebar_check" => self.op_rebar_check(&v),
             "sun" => {
                 let scene = self.render_scene_net().map_or_else(|| self.render_scene(), |n| &n.scene);
                 ifc_sun::op_sun(&self.model, self.schema, scene, &v)
@@ -448,7 +452,7 @@ impl IfcDoc {
             "outside_storeys": loose,
             "systems": ifc_mep::op_systems(m, self.schema, false)["systems"].clone(),
             "mep_check": counts(ifc_mep::op_mep_check(m, self.schema, ifc_mep::GAP_TOL)),
-            "model_check": counts(ifc_check::op_model_check(m, self.schema, &json!({}), Some(self))),
+            "model_check": counts(ifc_check::op_model_check(m, self.schema, &json!({"rebar": false}), Some(self))),
             "next": ["find", "get"],
         })
     }

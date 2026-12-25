@@ -11,6 +11,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.shadows.ShadowDialog
 import kotlin.concurrent.thread
 
 /** The reinforcement of a model on the screen: its colours, the card of a bar, all bars of a position and of a slab. */
@@ -75,6 +76,26 @@ class BarsScreenTest : ScreenTest() {
         screen.touch("B0")
         screen.onPicked(0)
         assertEquals("a touch of nothing shows all", LookTable.PAINTED, screen.sign("S0"))
+    }
+
+    @Test
+    fun theCheckListsWhatIsWrongAndLightsItUp() {
+        val screen = viewerWith(copyOf("rebar.ifc", "rebar.ifc")).get()
+        press(screen, R.id.actionIfcEdit, R.string.barc_tool)
+        fun dialog() = ShadowDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog
+        fun rows() = dialog()?.takeIf { it.isShowing }?.listView?.adapter?.let { a -> List(a.count) { a.getItem(it).toString() } }.orEmpty()
+        until("the geometry is judged; ${screen.banner}") { dialog()?.isShowing == true }
+        // the code is asked for once and kept
+        dialog()!!.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).performClick()
+        until("the code is judged too: ${rows()}") { rows().any { it.contains("Bars too far apart") } }
+        val kinds = rows()
+        dialog()!!.listView.let { it.performItemClick(null, kinds.indexOfFirst { k -> k.contains("Bars too far apart") }, 0) }
+        until("the places are there: ${rows()}") { rows().any { it.contains("500 mm from bar to bar") } }
+        val place = rows().first()
+        dialog()!!.listView.performItemClick(null, 0, 0)
+        until("the bars are lit; ${screen.banner}") { screen.banner == place }
+        until("the concrete is a shadow") { screen.sign("Slab") == LookTable.PALE }
+        assertEquals("these bars alone have their colours", LookTable.PALE, screen.sign("S0"))
     }
 
     @Test

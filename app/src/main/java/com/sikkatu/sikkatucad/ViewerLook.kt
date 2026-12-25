@@ -228,7 +228,8 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
 
     // ------------------------------------------------------------------ colours
 
-    private fun paintBy(by: JSONObject?) {
+    /** [among]: only these keep their colours. */
+    private fun paintBy(by: JSONObject?, among: Set<String>? = null) {
         val l = host.loaded ?: return
         val turn = ++asked
         if (by == null) {
@@ -246,7 +247,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
                     if (p == null) return@onSuccess // an agent has changed the model: it is loaded again in a moment
                     request = text
                     paint = p
-                    change(look.painted(by))
+                    change(look.painted(by).copy(among = among))
                 }.onFailure { host.tell(DrawingEditor.message(it)) }
             }
         }
@@ -760,6 +761,11 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
     /** Only these bars keep their colours, the others are a shadow; null: all of them again. */
     fun among(guids: Set<String>?) {
         if (look.among != guids) change(look.copy(among = guids))
+    }
+
+    /** The same, and when the bars have no colours yet they get them. */
+    fun onlyBars(guids: Set<String>) {
+        if (look.bars) among(guids) else paintBy(by(Look.BARS + "face"), guids)
     }
 
     /** The bars in colours, the concrete round them a shadow. */
