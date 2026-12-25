@@ -3,6 +3,8 @@
 <resources>
     <string name="look_open">View</string>
     <string name="look_storeys">Storeys</string>
+    <string name="look_axes">Axes of the building</string>
+    <string name="tip_look_axes">Show the axes of the building with their letters and numbers; on the plan of a storey they are shown by themselves. A measurement takes hold of them</string>
     <string name="look_kinds">Shown</string>
     <string name="look_layers">Layers</string>
     <string name="look_only">Only</string>

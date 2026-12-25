@@ -21,6 +21,16 @@
     <string name="takeoff_internal">inside</string>
     <string name="takeoff_unmeasured">without a size: %1$d</string>
     <string name="takeoff_not_cut">openings not taken off: %1$d</string>
+    <string name="takeoff_differ">drawn with another size than written: %1$d</string>
+    <string name="takeoff_mass">Mass</string>
+    <string name="takeoff_unit_kg">kg</string>
+    <string name="takeoff_unit_kg_m3">kg/m³</string>
+    <string name="takeoff_steel">Steel schedule</string>
+    <string name="takeoff_steel_grade">Steel</string>
+    <string name="takeoff_diameter">Diameter, mm</string>
+    <string name="takeoff_bars">Bars</string>
+    <string name="takeoff_per_concrete">Steel in concrete</string>
+    <string name="takeoff_concrete">Concrete, m³</string>
     <string name="takeoff_waste_change">Change the waste allowance</string>
     <string name="takeoff_waste_title">Waste allowance, %</string>
     <string name="takeoff_waste">Waste, %%</string>
@@ -43,6 +53,8 @@
     <string name="takeoff_k_pile">Piles</string>
     <string name="takeoff_k_footing">Foundations</string>
     <string name="takeoff_k_stair">Stairs and ramps</string>
+    <string name="takeoff_k_rebar">Reinforcement</string>
+    <string name="takeoff_mesh">Reinforcing mesh</string>
     <string name="takeoff_k_railing">Railings</string>
     <string name="takeoff_k_pipe">Pipes</string>
     <string name="takeoff_k_duct">Ducts</string>

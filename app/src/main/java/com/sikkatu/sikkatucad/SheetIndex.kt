@@ -66,6 +66,7 @@ class SheetIndex(entities: List<DxfEntity>) {
             is DxfText -> grow(e.position.x, e.position.y, maxOf(e.width ?: 0.0, e.text.length * e.height * 1.6) + 2 * e.height)
             is DxfPoint -> grow(e.position.x, e.position.y)
             is DxfFace -> e.points.forEach { grow(it.x, it.y) }
+            is DxfPicture -> e.edge.forEach { grow(it.x, it.y) }
             is DxfFill -> e.loops.forEach { loop -> loop.forEach { grow(it.x, it.y) } }
         }
         val b = i * 4

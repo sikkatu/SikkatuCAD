@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, a plan of a storey on a sheet. -->
+<resources>
+    <string name="pdf_has_lines">This page was made by a program: it holds lines and letters. A drawing can be made of them, to measure and to edit. Or put it as a picture under a sketch.</string>
+    <string name="pdf_scan">This PDF holds only a picture, there are no lines in it. You can put it under a sketch and draw the plan over it.</string>
+    <string name="pdf_drawing">As a drawing</string>
+    <string name="pdf_underlay">Under a sketch</string>
+    <string name="pdf_page">Page</string>
+    <string name="pdf_page_is">Page %1$d: %2$s × %3$s mm, lines %4$d, texts %5$d, %6$s</string>
+    <string name="pdf_scale">Scale 1 : (empty: as the page says, or by a length that you know)</string>
+    <string name="pdf_scale_unknown">no scale on it</string>
+    <string name="pdf_make">Make the drawing</string>
+    <string name="pdf_made">The page is a drawing now, 1:%1$s. Check one size on it</string>
+    <string name="pdf_no_scale">The drawing is at 1:100, its sizes are not checked</string>
+    <string name="tool_walls">Find walls and rooms</string>
+    <string name="tip_tool_walls">Walls, doors, windows and rooms of a plan that somebody else drew: their areas, and a house sketch of them</string>
+    <string name="tool_walls_hint">Blue: rooms, green: doors, yellow: windows, dashed: doubtful. Touch one to leave it out. No walls? Touch a line of a wall.</string>
+    <string name="tool_walls_busy">Looking for walls…</string>
+    <string name="tool_walls_layers">Layers of the walls</string>
+    <string name="tool_walls_layers_n">Walls on: %1$s</string>
+    <string name="tip_tool_walls_layers">Which layers the walls are drawn on</string>
+    <string name="tool_walls_none">Leave all out</string>
+    <string name="tip_tool_walls_none">Nothing is taken: then touch what you want</string>
+    <string name="tool_walls_all">Take all back</string>
+    <string name="tip_tool_walls_all">Everything that was found is taken</string>
+    <string name="tool_walls_found">Walls %1$d, rooms %2$d (%3$s m²), doors %4$d, windows %5$d</string>
+    <string name="tool_walls_make">Make a house sketch</string>
+    <string name="tool_walls_room">Room %1$d</string>
+    <string name="tool_walls_made">The house sketch is a new drawing: %1$s. The plan stays as it was</string>
+    <string name="plan_sheet">Plan of a storey (DXF)</string>
+    <string name="tip_plan_sheet">A floor plan on a sheet: walls, axes, three rows of dimensions, marks of openings, areas and the table of openings</string>
+    <string name="plan_all">All storeys</string>
+    <string name="plan_scale">Scale 1 :</string>
+    <string name="plan_height">Height of the cut above the floor, m</string>
+</resources>

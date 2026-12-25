@@ -15,7 +15,7 @@ use serde_json::{json, Value as J};
 
 use super::ifc_house::{between, edges_of, middle, natural, r2, scale_rows, shade, up, House, Part, Picture, Words, BLUE, EDGE};
 use super::*;
-use crate::beside::{sum, G};
+use crate::beside::{sum, together, G};
 use crate::layer::{Label, Layer, Rgb};
 use crate::loads::{Ask, Load, Loads, Mode, Shape, KINDS};
 use crate::raster::camera::V3;
@@ -550,7 +550,7 @@ pub(crate) fn summary(doc: &IfcDoc, l: &Loads, name: &str, same: &str) -> Result
         o
     };
     let kinds: Vec<J> = KINDS.iter().map(|(k, c)| json!({"kind": k, "count": parts_of(c).len()})).filter(|k| k["count"] != 0).collect();
-    let total: f64 = l.cases.iter().map(|c| c.total_kn).sum();
+    let total = sum(&l.cases.iter().map(|c| c.total_kn).collect::<Vec<_>>(), &together(&l.cases));
     let piles = l.at_the_piles();
     let mut missing: Vec<&str> = l.parts.keys().map(String::as_str).chain(l.loads.iter().map(|x| x.on.as_str())).filter(|g| house.class_of(g).is_none()).collect();
     missing.sort_unstable();
@@ -565,7 +565,7 @@ pub(crate) fn summary(doc: &IfcDoc, l: &Loads, name: &str, same: &str) -> Result
         "file": name, "model": same, "title": l.title, "language": l.language, "run": l.run, "house_t": l.house_t, "total_kn": r2(total),
         "at_piles_kn": piles.map(r2), "adds_up": piles.map(|p| (p - total).abs() <= 0.005 * total.max(1.0)),
         "names": l.names,
-        "cases": l.cases.iter().enumerate().map(|(i, c)| json!({"id": c.id, "name": c.name, "permanent": c.permanent, "total_kn": c.total_kn, "gamma_f": c.gamma_f, "source": c.source, "values": c.values, "color": crate::view::hex(case_color(i))})).collect::<Vec<_>>(),
+        "cases": l.cases.iter().enumerate().map(|(i, c)| json!({"id": c.id, "name": c.name, "permanent": c.permanent, "total_kn": c.total_kn, "gamma_f": c.gamma_f, "source": c.source, "values": c.values, "instead_of": c.instead_of, "color": crate::view::hex(case_color(i))})).collect::<Vec<_>>(),
         "combinations": l.combinations.iter().map(|c| json!({"id": c.id, "name": c.name, "state": c.state, "duration": c.duration, "factors": c.factors, "total_kn": c.total_kn})).collect::<Vec<_>>(),
         "parts": stands, "kinds": kinds,
         "columns": parts_of("IfcColumn").iter().map(told).collect::<Vec<_>>(),

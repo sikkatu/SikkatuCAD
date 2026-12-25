@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The check of the networks by kind, the way of a run, the hours of sun. -->
+<resources>
+    <string name="mep_k_gap">Разрывы между соединёнными концами</string>
+    <string name="mep_k_port_kind_mismatch">Соединены неподходящие концы</string>
+    <string name="mep_k_system_mismatch">Соединены две разные системы</string>
+    <string name="mep_k_port_size_unknown">Стыки без размера</string>
+    <string name="mep_k_open_port">Открытые концы</string>
+    <string name="mep_k_on_pipe">Концы упираются в трубу без тройника</string>
+    <string name="mep_k_size_mismatch">Разный размер на стыке</string>
+    <string name="mep_k_no_system">Вне системы</string>
+    <string name="mep_k_runs_uphill">Слив идёт вверх</string>
+    <string name="mep_k_slope_too_small">Слив с малым уклоном</string>
+    <string name="mep_k_pair_too_near">Горячая и холодная слишком близко</string>
+    <string name="mep_k_crossing_too_near">Трубы пересекаются слишком близко</string>
+    <string name="mep_k_hot_below_cold">Горячая под холодной</string>
+    <string name="mep_k_bend_too_tight">Слишком крутой отвод</string>
+    <string name="mep_k_piece_too_short">Слишком короткий кусок между отводами</string>
+    <string name="mep_k_branches_too_near">Разветвители хладагента слишком близко</string>
+    <string name="mep_k_branch_tilted">Разветвитель хладагента наклонён</string>
+    <string name="mep_k_fixture_incomplete">Прибор без воды или слива</string>
+    <string name="mep_all">Показать все</string>
+    <string name="mep_tees">Поставить тройники: %1$d</string>
+    <string name="mep_tees_title">Тройники</string>
+    <string name="way_find">Найти путь</string>
+    <string name="tip_way_find">Программа сама ведёт трассу к прибору, которого вы коснётесь, в обход колонн, балок и лестниц</string>
+    <string name="way_touch">Коснитесь прибора или трубы, где трасса кончается</string>
+    <string name="way_busy">Ищу путь…</string>
+    <string name="way_short">Короткий</string>
+    <string name="way_few_bends">Меньше отводов</string>
+    <string name="way_along_walls">Вдоль стен</string>
+    <string name="way_is">%1$s: %2$s м, отводов %3$d</string>
+    <string name="way_hint">Выберите путь: он показан в модели</string>
+    <string name="way_through">Проходит сквозь: %1$s</string>
+    <string name="way_free">Ничего не пересекает</string>
+    <string name="way_lay">Проложить</string>
+    <string name="sun_title">Часы солнца</string>
+    <string name="tip_sun">Сколько солнца попадает в каждое окно в выбранный день, с учётом тени самого дома</string>
+    <string name="sun_date">Дата, год-месяц-день</string>
+    <string name="sun_lat">Широта, ° (пусто: из модели)</string>
+    <string name="sun_lon">Долгота, ° (пусто: из модели)</string>
+    <string name="sun_day">Солнце %1$s: с %2$s до %3$s</string>
+    <string name="sun_row">%1$s: %2$s ч (%3$s)</string>
+    <string name="sun_row_none">%1$s: солнца нет</string>
+    <string name="sun_no_windows">На этом этаже нет окон</string>
+    <string name="sun_window">Окно</string>
+</resources>

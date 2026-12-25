@@ -25,8 +25,8 @@ class DrawingShownScreenTest : ScreenTest() {
         "0" to "SECTION", "2" to "ENTITIES",
         "0" to "LINE", "5" to "A1", "100" to "AcDbEntity", "8" to "WALL", "100" to "AcDbLine",
         "10" to "0.0", "20" to "0.0", "30" to "0.0", "11" to "2.354", "21" to "0.0", "31" to "0.0",
-        "0" to "TOLERANCE", "5" to "A2", "100" to "AcDbEntity", "8" to "WALL", "100" to "AcDbFcf", "3" to "Standard",
-        "10" to "0.0", "20" to "1.0", "30" to "0.0", "1" to "%%v0.05", "0" to "ENDSEC", "0" to "EOF",
+        "0" to "SHAPE", "5" to "A2", "100" to "AcDbEntity", "8" to "WALL", "100" to "AcDbShape",
+        "10" to "0.0", "20" to "1.0", "30" to "0.0", "40" to "1.0", "2" to "TRACK", "0" to "ENDSEC", "0" to "EOF",
     )
 
     private fun text(name: String) = File(folder.root, name).apply { writeText(metres.joinToString("") { "${it.first}\n${it.second}\n" }) }
@@ -56,7 +56,7 @@ class DrawingShownScreenTest : ScreenTest() {
 
     @Test
     fun whatIsNotDrawnIsNamed() {
-        assertEquals("Opened: 2 objects. Not shown yet: Tolerance frame × 1", mainWith(text("metres.dxf")).get().status)
+        assertEquals("Opened: 2 objects. Not shown yet: " + app.getString(R.string.ed_type_SHAPE) + " × 1", mainWith(text("metres.dxf")).get().status)
     }
 
     @Test

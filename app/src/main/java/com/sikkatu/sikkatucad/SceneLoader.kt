@@ -43,6 +43,9 @@ object SceneLoader {
 
         val sessionId = CadBridge.open(path).getOrThrow()
         try {
+            // The core has opened a copy. Pictures and drawings that this one refers to lie beside the file itself, and it
+            // looks for them when it builds the scene.
+            if (inPlace == null) NoteBook.tell(sessionId, NoteBook.fileOf(context, uri, fileName))
             val format = CadBridge.sourceFormat(sessionId).getOrDefault("dxf")
             LoadedScene(DrawingEditor(sessionId).scene(fileName).getOrThrow(), sessionId, format)
         } catch (t: Throwable) {
@@ -203,9 +206,7 @@ object SceneLoader {
                         for (k in 0 until a.length() - 2 step 3) pts += Point2(a.getDouble(k), a.getDouble(k + 1))
                         loops += pts
                     }
-                    if (loops.isNotEmpty()) {
-                        entities += DxfFill(loops = loops, layer = layer, handle = handle, guid = guid, color = color)
-                    }
+                    entities += DxfFill(loops = loops, layer = layer, handle = handle, guid = guid, color = color, mask = p.str("ty") == "WIPEOUT")
                 }
                 "FACE" -> {
                     val v = p.getJSONArray("p")
@@ -223,6 +224,18 @@ object SceneLoader {
                         color = color
                     )
                 }
+                "IMAGE" -> {
+                    fun points(key: String): List<Point2> {
+                        val a = p.getJSONArray(key)
+                        return (0 until a.length() - 2 step 3).map { k -> Point2(a.getDouble(k), a.getDouble(k + 1)) }
+                    }
+                    val file = p.getString("file")
+                    SheetImages.load(file) // here and not while the sheet is drawn: this is not the thread of the screen
+                    entities += DxfPicture(file, points("at"), points("edge"), layer, handle, guid)
+                }
+                // The core counts its primitives when it tells what has changed (`parts`): each has an object here. The surface
+                // of a body is seen in 3D only, on the sheet its edges stand for it.
+                else -> entities += DxfFace(points = emptyList(), filled = false, invisibleMask = 0, layer = layer, handle = handle, guid = guid, color = color)
             }
         }
 

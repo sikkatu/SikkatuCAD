@@ -12,7 +12,7 @@
     <string name="ifc_network">显示管网</string>
     <string name="tip_ifc_network">高亮与所选构件相连的全部构件</string>
     <string name="ifc_mep_check">检查管网</string>
-    <string name="tip_ifc_mep_check">查找开口端、已连接端口之间的间隙和管径变化</string>
+    <string name="tip_ifc_mep_check">开口端、间隙和管径、排水坡度、冷热水管、放不下的弯头、缺少给水或排水的洁具</string>
     <string name="ifc_new_model">新建三维模型（IFC）</string>
     <string name="tip_ifc_new_model">带楼层的空白IFC4模型，可添加墙、设备和管道</string>
     <string name="ifc_new_name_default">住宅</string>
@@ -39,7 +39,6 @@
     <string name="ifc_system_row">%1$s · %2$s · %3$d个构件</string>
     <string name="ifc_add_to_system">将所选构件加入“%1$s”？</string>
     <string name="ifc_network_shown">管网：%1$d个构件，%2$d个开口端</string>
-    <string name="ifc_check_result">管网：间隙%1$d，开口端%2$d，管径变化%3$d，未入系统%4$d</string>
     <string name="ifc_check_clean">管网：无间隙，所有端口均已连接</string>
     <string name="ifc_empty_model">模型目前为空。添加第一个构件：点“编辑”，再点“构件”或“添加墙”</string>
 </resources>

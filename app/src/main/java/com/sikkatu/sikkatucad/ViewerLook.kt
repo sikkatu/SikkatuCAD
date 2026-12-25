@@ -523,10 +523,15 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
                 .sortedByDescending { abs(it.second) }.take(MOST_NUMBERS)
                 .forEach { (at, x) -> items += OverlayItem.Label(at, number(x), OverlayStyle.NUMBER) }
         }
-        numbers = items
+        val axes = if (axesShown) l.axes else emptyList()
+        b.glView.axes = axes
+        numbers = GridAxes.marks(axes, host.level) + items
         b.glView.setMarks(numbers + cutMark)
     }
 
+    private val axesShown: Boolean get() = look.axes ?: (host.level != null)
+
+    /** What stands over the model as long as the look is the same: the axes of the building and the numbers. */
     private var numbers: List<OverlayItem> = emptyList()
     private var cutMark: List<OverlayItem> = emptyList()
 
@@ -721,6 +726,9 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         }
         if (l.kind == "ifc" && !l.mesh.isEmpty) fillColours(sc)
         if (!l.mesh.isEmpty) {
+            if (l.axes.isNotEmpty()) {
+                sc.addView(pill(R.string.look_axes, R.drawable.ic_axes, R.string.tip_look_axes, if (axesShown) CadUi.Look.PRIMARY else CadUi.Look.NORMAL) { change(look.copy(axes = !axesShown)) })
+            }
             sc.addView(caption(R.string.look_cut))
             sc.newGroup()
             sc.addView(pill(R.string.look_cut_wall, R.drawable.ic_i_wall, R.string.tip_look_cut_wall) { cutBySurface() })

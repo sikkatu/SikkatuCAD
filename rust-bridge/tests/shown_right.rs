@@ -113,7 +113,7 @@ fn the_values_of_attributes_are_drawn_with_their_block() {
 
 #[test]
 fn a_reference_to_another_file_is_named() {
-    let d = Open::new("xref", &block("PLAN", 4, "").replace("0\nENDBLK", "1\nplan.dwg\n0\nENDBLK"), &insert("B1", "PLAN", "0", "", 0));
+    let d = Open::new("xref", &block("PLAN", 4, "").replace("0\nENDBLK", "1\nno-such-plan.dwg\n0\nENDBLK"), &insert("B1", "PLAN", "0", "", 0));
     assert_eq!(d.call(json!({"op": "scene"}))["unsupported"], json!({"XREF": 1}));
 }
 

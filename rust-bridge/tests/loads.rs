@@ -476,7 +476,7 @@ fn a_file_that_is_not_there_or_not_right_is_said_so() {
     for (t, reason) in [
         ("{", "loads_damaged".to_string()),
         ("{\"format\": \"ids\"}", "not_loads".into()),
-        (&text().replacen("\"version\": 1", "\"version\": 2", 1), "loads_newer".into()),
+        (&text().replacen("\"version\": 1", "\"version\": 3", 1), "loads_newer".into()),
         (&text().replacen("\"case\":\"lc-1\"", "\"case\":\"lc-7\"", 1), "loads_damaged".into()),
         (&text().replacen("\"kn_m\":[", "\"kn_m\":[0,", 1), "loads_damaged".into()),
     ] {
@@ -516,4 +516,70 @@ fn a_file_that_is_not_there_or_not_right_is_said_so() {
     let s = ok(json!({"op": "new_dxf", "name": "sheet"}))["session"].as_u64().unwrap();
     let (_, v) = ask(&json!({"op": "loads", "session": s}));
     assert_eq!(v["error"]["code"], "not_supported_for_format", "{v}");
+}
+
+/// The house with one more load case, which stands in for `lc-5`: twice as much as it, and never beside it.
+fn with_another_snow(v: &mut Value) {
+    let more = |a: &mut Value, k: f64| {
+        let a = a.as_array_mut().unwrap();
+        let x = a.last().unwrap().as_f64().unwrap() * k;
+        a.push(json!(x));
+    };
+    v["version"] = json!(2);
+    let mut other = v["cases"][4].clone();
+    (other["id"], other["instead_of"], other["name"]) = (json!("lc-6"), json!("lc-5"), json!("Снег, больше на северном скате"));
+    other["total_kn"] = json!(other["total_kn"].as_f64().unwrap() * 2.0);
+    v["cases"].as_array_mut().unwrap().push(other);
+    let first = v["combinations"][0].clone();
+    for c in v["combinations"].as_array_mut().unwrap() {
+        more(&mut c["factors"], 0.0);
+    }
+    // the first combination once more, with the other snow
+    let mut c = first;
+    c["id"] = json!("cmb-other");
+    let snow = c["factors"][4].take();
+    c["factors"][4] = json!(0.0);
+    c["factors"].as_array_mut().unwrap().push(snow);
+    v["combinations"].as_array_mut().unwrap().push(c);
+    for p in v["passes"].as_array_mut().unwrap() {
+        more(&mut p["kn"], 2.0);
+    }
+    for (_, p) in v["elements"].as_object_mut().unwrap() {
+        more(&mut p["kn"], 2.0);
+    }
+}
+
+#[test]
+fn snow_that_lies_in_two_ways_lies_there_once() {
+    let _g = setup();
+    let d = DIR.get().unwrap().join("snow");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::copy(fixture("sikkatu-house-b.ifc"), d.join("home.ifc")).unwrap();
+    let before = File::read();
+    let mut v = before.0.clone();
+    with_another_snow(&mut v);
+    std::fs::write(d.join("home.loads.json"), v.to_string()).unwrap();
+    let s = open(&d.join("home.ifc"));
+    let was = loads(house(), json!({}));
+    let r = loads(s, json!({}));
+    assert_eq!((&r["total_kn"], &r["at_piles_kn"], &r["adds_up"]), (&was["total_kn"], &was["at_piles_kn"], &json!(true)));
+    assert_eq!((&r["cases"][4]["instead_of"], &r["cases"][5]["instead_of"]), (&Value::Null, &json!("lc-5")));
+    // nothing is chosen: the first of the two
+    let factors = |more: Value| loads(s, more)["factors"].clone();
+    assert_eq!(factors(json!({"mode": "bear"})), json!([1.0, 1.0, 1.0, 1.0, 1.0, 0.0]));
+    // the other one instead of it: nothing is switched off by that, and a pile is held against its worst
+    let other = json!(["lc-1", "lc-2", "lc-3", "lc-4", "lc-6"]);
+    assert_eq!(factors(json!({"mode": "bear", "cases": other})), json!([1.0, 1.0, 1.0, 1.0, 0.0, 1.0]));
+    let column = before.column("1/А");
+    near(&loads(s, json!({"of": column, "cases": other}))["kn"], before.kn(&column, &[1.0, 1.0, 1.0, 1.0, 2.0]), 0.02);
+    // a combination knows which of them it has, whatever the cases are called
+    let k = loads(s, json!({"mode": "bear", "combination": "cmb-other"}))["factors"].clone();
+    assert_eq!((&k[4], k[5].as_f64().unwrap() > 0.0), (&json!(0.0), true));
+    let k = loads(s, json!({"mode": "bear", "combination": "cmb-other", "cases": ["lc-5", "lc-6"]}))["factors"].clone();
+    assert_eq!((&k[0], &k[4], k[5].as_f64().unwrap() > 0.0), (&json!(0.0), &json!(0.0), true));
+    // both of them at once is no load that there can be
+    assert_eq!(no(json!({"op": "loads", "session": s, "mode": "bear", "cases": ["lc-1", "lc-5", "lc-6"]})), "loads_cases_apart");
+    // it stands in for a case that is not there
+    std::fs::write(d.join("home.loads.json"), v.to_string().replace("\"instead_of\":\"lc-5\"", "\"instead_of\":\"lc-9\"")).unwrap();
+    assert_eq!(no(json!({"op": "loads", "session": s})), "loads_damaged");
 }

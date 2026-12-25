@@ -5,6 +5,7 @@
 //! Walks model-space entities, takes composites apart through acadrust
 //! (`parts_of`, `Insert::explode`) and emits scene
 //! primitives per spec section 5.1 (LINE/POLY/CIRCLE/ARC/TEXT/POINT/FACE).
+use crate::scene_more;
 use acadrust::document::CadDocument;
 use acadrust::entities::{
     AcisData, AttachmentPoint, EntityType, Face3D, Insert, LeaderPathType, Line, MLine, MLineFlags, Mesh, Solid,
@@ -171,89 +172,18 @@ fn sample_ocs_arc(center: Vector3, r: f64, a0: f64, sweep: f64, normal: Vector3)
     }
     out
 }
-/// World-space bbox [minx,miny,minz,maxx,maxy,maxz] of the ACIS vertex points
-/// (same maths as AcisData::geometry_centre).
-fn acis_bbox(acis: &AcisData) -> Option<[f64; 6]> {
-    let doc = acis.parse()?;
-    let (m, tr, s) = doc.placement();
-    let mut b = [f64::MAX, f64::MAX, f64::MAX, f64::MIN, f64::MIN, f64::MIN];
-    let mut count = 0usize;
-    for rec in &doc.records {
-        if rec.entity_type != "point" {
-            continue;
-        }
-        let mut p: Option<[f64; 3]> = None;
-        let mut floats: Vec<f64> = Vec::with_capacity(4);
-        for t in &rec.tokens {
-            if let Some((c, len)) = t.coordinate_components() {
-                if len == 3 {
-                    p = Some(c);
-                }
-            } else if let Some(v) = t.as_float() {
-                floats.push(v);
-            }
-        }
-        let Some([x, y, z]) = p.or_else(|| {
-            (floats.len() >= 3).then(|| {
-                let n = floats.len();
-                [floats[n - 3], floats[n - 2], floats[n - 1]]
-            })
-        }) else {
-            continue;
-        };
-        let w = [
-            s * (x * m[0][0] + y * m[1][0] + z * m[2][0]) + tr[0],
-            s * (x * m[0][1] + y * m[1][1] + z * m[2][1]) + tr[1],
-            s * (x * m[0][2] + y * m[1][2] + z * m[2][2]) + tr[2],
-        ];
-        for k in 0..3 {
-            b[k] = b[k].min(w[k]);
-            b[k + 3] = b[k + 3].max(w[k]);
-        }
-        count += 1;
-    }
-    (count > 0).then_some(b)
-}
-
-/// wires -> open POLYs; else bbox as 6 filled FACEs; else one POINT marker.
-fn acis_prims(acis: &AcisData, wires: &[Wire], por: Vector3, meta: Meta) -> Vec<Prim> {
-    let mut out = Vec::new();
-    for w in wires {
-        if w.points.len() >= 2 {
-            let p: Vec<f64> = w.points.iter().flat_map(|v| [v.x, v.y, v.z]).collect();
-            out.push(Prim::Poly {
-                p,
-                closed: false,
-                meta: meta.clone(),
-            });
-        }
-    }
-    if !out.is_empty() {
-        return out;
-    }
-    if let Some([x0, y0, z0, x1, y1, z1]) = acis_bbox(acis) {
-        let v = |x: f64, y: f64, z: f64| Vector3::new(x, y, z);
-        let quads = [
-            [v(x0, y0, z0), v(x1, y0, z0), v(x1, y1, z0), v(x0, y1, z0)], // bottom
-            [v(x0, y0, z1), v(x1, y0, z1), v(x1, y1, z1), v(x0, y1, z1)], // top
-            [v(x0, y0, z0), v(x1, y0, z0), v(x1, y0, z1), v(x0, y0, z1)], // y = min
-            [v(x0, y1, z0), v(x1, y1, z0), v(x1, y1, z1), v(x0, y1, z1)], // y = max
-            [v(x0, y0, z0), v(x0, y1, z0), v(x0, y1, z1), v(x0, y0, z1)], // x = min
-            [v(x1, y0, z0), v(x1, y1, z0), v(x1, y1, z1), v(x1, y0, z1)], // x = max
-        ];
-        for q in &quads {
-            out.extend(face_prim(q, true, 0, meta.clone()));
-        }
-        return out;
-    }
-    let c = acis
-        .geometry_centre()
-        .or_else(|| acis.placement_origin())
-        .unwrap_or(por);
-    vec![Prim::Point {
-        p: [c.x, c.y, c.z],
-        meta,
-    }]
+/// A body as the surface that 3D shows and the lines of its edges for the flat sheet. A body whose surface cannot be made
+/// whole is drawn by the wires that the file keeps for it; without them it is not drawn (`None`) and is told of.
+fn body_prims(acis: &AcisData, wires: &[Wire], meta: Meta) -> Option<Vec<Prim>> {
+    let line = |points: &[Vector3]| Prim::Poly { p: points.iter().flat_map(|v| [v.x, v.y, v.z]).collect(), closed: false, meta: meta.clone() };
+    let Some(s) = crate::acis::surface(acis) else {
+        let out: Vec<Prim> = wires.iter().filter(|w| w.points.len() >= 2).map(|w| line(&w.points)).collect();
+        return (!out.is_empty()).then_some(out);
+    };
+    let mut out: Vec<Prim> = s.edges.iter().map(|e| line(e)).collect();
+    let n = s.triangles.len() as u32;
+    out.push(Prim::Mesh { p: s.triangles.iter().flat_map(|v| [v.x, v.y, v.z]).collect(), idx: (0..n).collect(), meta: meta.clone() });
+    Some(out)
 }
 
 /// Resolve an entity's color to an integer 0xRRGGBB: `ByLayer` looks up the
@@ -382,26 +312,12 @@ fn elementary_prims(e: &EntityType, insert_parent: &str, src: &SrcMeta, layer_co
             }
             Some(face_prim(&corners, false, inv, meta))
         }
-        // A6 (spec 5.6): ACIS bodies render as wireframe, bbox faces or a
-        // point marker instead of vanishing into `unsupported`.
-        EntityType::Solid3D(x) => Some(acis_prims(
-            &x.acis_data,
-            &x.wires,
-            x.point_of_reference,
-            meta,
-        )),
-        EntityType::Region(x) => Some(acis_prims(
-            &x.acis_data,
-            &x.wires,
-            x.point_of_reference,
-            meta,
-        )),
-        EntityType::Body(x) => Some(acis_prims(
-            &x.acis_data,
-            &x.wires,
-            x.point_of_reference,
-            meta,
-        )),
+        EntityType::XLine(l) => scene_more::endless(l.base_point, l.direction, meta).map(|p| vec![p]),
+        EntityType::Ray(l) => scene_more::endless(l.base_point, l.direction, meta).map(|p| vec![p]),
+        EntityType::Solid3D(x) => body_prims(&x.acis_data, &x.wires, meta),
+        EntityType::Region(x) => body_prims(&x.acis_data, &x.wires, meta),
+        EntityType::Body(x) => body_prims(&x.acis_data, &x.wires, meta),
+        EntityType::Surface(x) => body_prims(&x.acis_data, &x.wires, meta),
         _ => None,
     }
 }
@@ -671,6 +587,30 @@ fn emit_with_limit(out: &mut Vec<Prim>, prims: Vec<Prim>, ctx: &mut EmitCtx) {
         out.extend(prims.into_iter().take(n));
     }
 }
+/// Masks, frames of tolerances, pictures and other things that need more of the drawing than themselves; `None` for the
+/// rest.
+fn of_another_file(
+    doc: &CadDocument,
+    e: &EntityType,
+    insert_parent: &str,
+    src: &SrcMeta,
+    layer_colors: &std::collections::HashMap<String, u32>,
+) -> Option<scene_more::Shown> {
+    let meta = || make_meta(e, src, insert_parent, layer_colors);
+    let whole = |prims: Vec<Prim>| scene_more::Shown { prims, whole: true };
+    Some(match e {
+        EntityType::Wipeout(w) => whole(scene_more::mask(w, doc.wipeout_frame() != 0, &meta())),
+        EntityType::Tolerance(t) => {
+            let style = crate::dim_build::Style::of(doc, &t.dimension_style_name);
+            whole(crate::tolerance_build::prims(t, style.txt * style.scale, &meta()))
+        }
+        EntityType::RasterImage(i) => scene_more::picture(doc, i, &meta()),
+        EntityType::Underlay(u) => scene_more::underlay(doc, u, &meta()),
+        EntityType::Ole2Frame(o) => scene_more::inserted(o, &meta()),
+        _ => return None,
+    })
+}
+
 /// Recursively walk one model-space entity:
 /// - elementary types -> `elementary_prims` (+ LwPolyline -> async POLY)
 /// - `Insert` -> `emit_reference`: the entities of its block in their places,
@@ -701,6 +641,13 @@ pub fn emit_walk(
     // Elementary types + LwPolyline handled before any explode attempt.
     if let Some(prims) = prim_for(e, insert_parent, src, layer_colors) {
         emit_with_limit(out, prims, ctx);
+        return;
+    }
+    if let Some(shown) = of_another_file(doc, e, insert_parent, src, layer_colors) {
+        if !shown.whole {
+            *unsupported.entry(type_tag(e)).or_insert(0) += 1;
+        }
+        emit_with_limit(out, shown.prims, ctx);
         return;
     }
     match e {
@@ -890,9 +837,8 @@ fn parts_of(e: &EntityType) -> Vec<EntityType> {
         // EXPLODE cuts the path short and puts an arrow of its own size there: the path is drawn whole, the arrow of a
         // leader is `leader_arrowhead`, and the landing of a multileader stays
         EntityType::Leader(_) | EntityType::MultiLeader(_) => e.flatten(),
-        // the frame of a mask without the mask, and a surface without a body, are not a drawing of it: they stay in
-        // the list of what is not drawn
-        EntityType::Wipeout(_) | EntityType::Surface(_) => Vec::new(),
+        // a body whose faces could not be made is not drawn in part: it stays in the list of what is not shown
+        EntityType::Surface(_) | EntityType::Solid3D(_) | EntityType::Region(_) | EntityType::Body(_) => Vec::new(),
         EntityType::Mesh(mesh) => mesh_faces(mesh),
         EntityType::MLine(mline) => mline_lines(mline).unwrap_or_else(|| e.explode()),
         _ => e.explode(),
@@ -988,7 +934,21 @@ fn emit_reference(
     // same block are fine because leave_block pops the name afterwards.
     if doc.block_records.get(&insert.block_name).is_some_and(|b| b.flags.is_xref || b.flags.is_xref_overlay) {
         // the drawing it refers to is another file
-        *unsupported.entry("XREF".to_string()).or_insert(0) += 1;
+        let parent = match named {
+            Named::Path(p) | Named::Whole(p) => p,
+        };
+        let room = ctx.limit - ctx.prims_emitted;
+        let Some(other) = scene_more::other(doc, &insert.block_name, &cells_of(doc, insert), parent, room) else {
+            *unsupported.entry("XREF".to_string()).or_insert(0) += 1;
+            return;
+        };
+        for (what, n) in other.unsupported {
+            *unsupported.entry(what).or_insert(0) += n;
+        }
+        ctx.layers.extend(other.layers);
+        let from = out.len();
+        emit_with_limit(out, other.prims, ctx);
+        ctx.done.push(from..out.len());
         return;
     }
     if !ctx.enter_block(&insert.block_name) {
@@ -996,8 +956,11 @@ fn emit_reference(
         return;
     }
     // Review item 2: the source metadata of every entity, taken before it is expanded.
-    let content: Vec<(&EntityType, SrcMeta)> = doc
-        .entities_in_block(&insert.block_name)
+    let orders = ctx.orders.get_or_insert_with(|| scene_more::orders(doc));
+    let content: Vec<&EntityType> = doc.entities_in_block(&insert.block_name).collect();
+    let content = if orders.is_empty() { content } else { scene_more::in_order(orders, doc.block_records.get(&insert.block_name).map(|b| b.handle), content) };
+    let content: Vec<(&EntityType, SrcMeta)> = content
+        .into_iter()
         .filter(|e| !e.common().invisible)
         .filter(|e| !matches!(e, EntityType::Block(_) | EntityType::BlockEnd(_) | EntityType::AttributeDefinition(_)))
         .map(|e| (e, SrcMeta::of(e)))
@@ -1192,6 +1155,13 @@ fn emit_walk_dim(
         emit_with_limit(out, prims, ctx);
         return;
     }
+    if let Some(mut shown) = of_another_file(doc, e, "", src, layer_colors) {
+        for p in &mut shown.prims {
+            set_prim_handle(p, dim_handle);
+        }
+        emit_with_limit(out, shown.prims, ctx);
+        return;
+    }
     if let EntityType::Insert(insert) = e {
         // Nested INSERT inside a DIMENSION anonymous block (arrow heads,
         // marker circles) must be expanded, not treated as unsupported.
@@ -1218,6 +1188,8 @@ fn set_prim_handle(p: &mut Prim, h: &str) {
         | Prim::Text { meta, .. }
         | Prim::Point { meta, .. }
         | Prim::Face { meta, .. }
+        | Prim::Mesh { meta, .. }
+        | Prim::Image { meta, .. }
         | Prim::Fill { meta, .. } => meta,
     };
     m.h = h.to_string();
@@ -1232,6 +1204,8 @@ pub(crate) fn prim_meta(p: &Prim) -> &Meta {
         | Prim::Text { meta, .. }
         | Prim::Point { meta, .. }
         | Prim::Face { meta, .. }
+        | Prim::Mesh { meta, .. }
+        | Prim::Image { meta, .. }
         | Prim::Fill { meta, .. } => meta,
     }
 }
@@ -1245,6 +1219,8 @@ pub(crate) fn prim_meta_mut(p: &mut Prim) -> &mut Meta {
         | Prim::Text { meta, .. }
         | Prim::Point { meta, .. }
         | Prim::Face { meta, .. }
+        | Prim::Mesh { meta, .. }
+        | Prim::Image { meta, .. }
         | Prim::Fill { meta, .. } => meta,
     }
 }
@@ -1391,7 +1367,7 @@ pub(crate) const MAX_PRIMS: usize = 2_000_000;
 /// the global limit (review item 3) without allocating two million prims;
 /// production code always uses the spec's 2,000,000.
 pub fn build_scene_limited(doc: &CadDocument, max_prims: usize) -> Scene {
-    build_scene_of(doc, doc.model_space_entities(), max_prims)
+    build_scene_of(doc, scene_more::model_in_order(doc).into_iter(), max_prims)
 }
 
 /// The scene of the given top-level entities: model space, or (С30) the entities of a paper layout.
@@ -1436,14 +1412,28 @@ pub(crate) fn build_scene_marked<'a>(
             // walk state and count it; one bad entity must never poison the
             // whole scene (or the SESSIONS mutex via cb_call).
             prims.truncate(before);
+            ctx.done.retain(|r| r.end <= before);
             ctx.prims_emitted = before;
             ctx.block_path.clear();
             *unsupported.entry(format!("PANIC::{}", src.ty)).or_insert(0) += 1;
         }
     }
     let truncated = ctx.truncated;
-    resolve_line_weights(doc, &mut prims);
-    resolve_line_types(doc, &mut prims);
+    let endless = scene_more::cut_endless(&mut prims, &ctx.done);
+    // what came from another drawing has the weights and the linetypes of that one already
+    let mut from = 0;
+    for r in ctx.done.iter().cloned().chain(std::iter::once(prims.len()..prims.len())) {
+        resolve_line_weights(doc, &mut prims[from..r.start]);
+        resolve_line_types(doc, &mut prims[from..r.start]);
+        from = r.end;
+    }
+    let mut layers = layers;
+    for l in std::mem::take(&mut ctx.layers) {
+        // the layers of another drawing stand in the table of this one as a rule
+        if !layers.iter().any(|x| x.name == l.name) {
+            layers.push(l);
+        }
+    }
     // what a frozen layer hides is named by it: it goes with the layer and comes back with it
     let mut frozen = Frozen::new(layers.iter().filter(|l| l.frozen).map(|l| l.name.clone()));
     for p in &mut prims {
@@ -1451,7 +1441,9 @@ pub(crate) fn build_scene_marked<'a>(
             prim_meta_mut(p).l = layer;
         }
     }
-    whole_scene(doc, prims, layers, counts, unsupported, truncated, &ctx.notes)
+    let mut scene = whole_scene(doc, prims, layers, counts, unsupported, truncated, &ctx.notes);
+    scene.tied = endless || !ctx.done.is_empty();
+    scene
 }
 
 /// The scene of these primitives: what is said of all of them together. `notes` are the warnings of single entities.
@@ -1503,9 +1495,9 @@ pub(crate) fn whole_scene(
     // H2: robust initial viewport (None for ordinary drawings).
     let view_bounds = view_bounds(&prims);
 
-    // A6 (spec 5.6): one warning per unmeshed ACIS body handle.
+    // one warning per body that is drawn by its wires and has no surface
     let mut warnings: Vec<serde_json::Value> = Vec::new();
-    let mut warned = std::collections::HashSet::new();
+    let mut warned: std::collections::HashSet<String> = prims.iter().filter(|p| matches!(p, Prim::Mesh { .. })).map(|p| prim_meta(p).h.clone()).collect();
     for p in &prims {
         let m = prim_meta(p);
         if matches!(m.ty.as_str(), "3DSOLID" | "REGION" | "BODY") && warned.insert(m.h.clone()) {
@@ -1526,6 +1518,7 @@ pub(crate) fn whole_scene(
         declared_bounds,
         view_bounds,
         truncated,
+        tied: false,
     }
 }
 
@@ -1617,7 +1610,7 @@ pub(crate) fn each_point(p: &Prim, mut f: impl FnMut([f64; 3])) {
     let flat = |v: &[f64], f: &mut dyn FnMut([f64; 3])| v.chunks_exact(3).for_each(|c| f([c[0], c[1], c[2]]));
     match p {
         Prim::Line { p, .. } => flat(p, &mut f),
-        Prim::Poly { p, .. } | Prim::Face { p, .. } => flat(p, &mut f),
+        Prim::Poly { p, .. } | Prim::Face { p, .. } | Prim::Mesh { p, .. } | Prim::Image { edge: p, .. } => flat(p, &mut f),
         Prim::Circle { c, r, .. } | Prim::Arc { c, r, .. } => {
             f([c[0] - r, c[1] - r, c[2]]);
             f([c[0] + r, c[1] + r, c[2]]);

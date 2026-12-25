@@ -13,8 +13,10 @@ import org.json.JSONObject
 data class LoadsLook(
     val mode: Mode = Mode.BEAR,
     val kind: Kind = Kind.COLUMN,
-    /** Load cases that are switched off, by id. */
+    /** Load cases that are switched off, by id. Of cases that stand in for one another the first is named, and all of them are off. */
     val off: Set<String> = emptySet(),
+    /** The load cases that act in place of another one: only one of such cases acts at a time, and it is the first when nothing is said. */
+    val instead: Set<String> = emptySet(),
     /** The id of a combination; null: without factors. */
     val combination: String? = null,
     /** The key of a part of the house; null: all of it. */
@@ -35,16 +37,23 @@ data class LoadsLook(
         FOOTING("footing", R.string.loads_k_footing), PILE("pile", R.string.loads_k_pile)
     }
 
-    /** The fields of `loads` of the core, for the cases that the file [has]. */
-    fun into(o: JSONObject, has: List<HouseLoads.Case>): JSONObject {
+    /** A touch of the load case [c] of a [house]: it goes off when it is [on]; else it comes on, in place of the one that it stands in for. */
+    fun touch(c: HouseLoads.Case, on: Boolean, house: HouseLoads): LoadsLook {
+        if (on) return copy(off = off + c.root)
+        val others = house.cases.filter { it.root == c.root }.map { it.id }.toSet()
+        return copy(off = off - c.root, instead = instead - others + listOfNotNull(c.id.takeIf { it != c.root }))
+    }
+
+    /** The fields of `loads` of the core, for the cases that the [house] has. */
+    fun into(o: JSONObject, house: HouseLoads): JSONObject {
         o.put("mode", mode.key).put("kind", kind.key).put("walls", walls).put("unit", if (newtons) "kN" else "t")
-        if (off.isNotEmpty()) o.put("cases", JSONArray(has.map { it.id }.filter { it !in off }))
+        if (off.isNotEmpty() || (combination == null && instead.isNotEmpty())) o.put("cases", JSONArray(house.cases.filter { house.acts(it, this) }.map { it.id }))
         combination?.let { o.put("combination", it) }
         if (mode == Mode.LOADS) part?.let { o.put("storey", it) }
         return o
     }
 
-    override fun encode(): String = JSONObject().put("mode", mode.key).put("kind", kind.key).put("off", JSONArray(off)).put("combination", combination)
+    override fun encode(): String = JSONObject().put("mode", mode.key).put("kind", kind.key).put("off", JSONArray(off)).put("instead", JSONArray(instead)).put("combination", combination)
         .put("part", part).put("walls", walls).put("labels", labels).put("newtons", newtons).toString()
 
     companion object {
@@ -52,7 +61,7 @@ data class LoadsLook(
             val o = JSONObject(text ?: return LoadsLook())
             LoadsLook(
                 Mode.entries.first { it.key == o.getString("mode") }, Kind.entries.first { it.key == o.getString("kind") },
-                strings(o.optJSONArray("off")).toSet(), text(o, "combination"), text(o, "part"), o.optBoolean("walls", true), o.optBoolean("labels", true), o.optBoolean("newtons"),
+                strings(o.optJSONArray("off")).toSet(), strings(o.optJSONArray("instead")).toSet(), text(o, "combination"), text(o, "part"), o.optBoolean("walls", true), o.optBoolean("labels", true), o.optBoolean("newtons"),
             )
         }.getOrDefault(LoadsLook())
 
@@ -66,7 +75,8 @@ data class LoadsLook(
             return LoadsLook(
                 Mode.entries.firstOrNull { it.key == o.optString("mode") } ?: Mode.BEAR,
                 Kind.entries.firstOrNull { it.key == o.optString("kind") } ?: Kind.COLUMN,
-                if (on == null) emptySet() else house.cases.map { it.id }.filter { it !in on }.toSet(),
+                if (on == null) emptySet() else house.cases.map { it.root }.toSet() - house.cases.filter { it.id in on }.map { it.root }.toSet(),
+                if (on == null) emptySet() else house.cases.filter { it.id in on && it.id != it.root }.map { it.id }.toSet(),
                 text(o, "combination")?.takeIf { id -> house.combinations.any { it.id == id } },
                 part?.key, o.optBoolean("walls", true), newtons = o.optString("unit") == "kN",
             )
@@ -107,7 +117,10 @@ class LoadsWords(private val say: Say, private val newtons: Boolean) {
 class HouseLoads(o: JSONObject) : HouseFile {
     class Value(val text: String, val source: String, val value: Double, val per: String)
 
-    class Case(val id: String, val name: String, val kn: Double, val color: Int, val gamma: Double, val source: String, val values: List<Value>)
+    class Case(val id: String, val name: String, val kn: Double, val color: Int, val gamma: Double, val source: String, val values: List<Value>, val insteadOf: String?) {
+        /** What the load cases have in common of which only one acts at a time: the first of them. */
+        val root: String get() = insteadOf ?: id
+    }
 
     class Combination(val id: String, val name: String?, val state: String, val duration: String, val factors: List<Double>, val kn: Double)
 
@@ -115,8 +128,9 @@ class HouseLoads(o: JSONObject) : HouseFile {
     class Place(val key: String, val name: String?)
 
     /** A column or a pile, and what goes through it by load cases. */
-    class Bearer(val guid: String, val axes: String?, val name: String?, val kn: List<Double>, val allow: Double?, val most: Double?) {
-        val all: Double get() = kn.sum()
+    class Bearer(val guid: String, val axes: String?, val name: String?, val kn: List<Double>, val allow: Double?, val most: Double?, plain: List<Double>) {
+        /** Of everything that lies on the house at one time, without factors. */
+        val all: Double = kn.zip(plain).sumOf { (k, f) -> k * f }
 
         /** Of what a pile may carry: at worst, when the file knows it. */
         val share: Double? get() = allow?.let { (most ?: all) / it }
@@ -138,7 +152,7 @@ class HouseLoads(o: JSONObject) : HouseFile {
     val cases: List<Case> = objects(o.optJSONArray("cases")).map { c ->
         Case(
             c.optString("id"), c.optString("name"), c.optDouble("total_kn", 0.0), c.optString("color").removePrefix("#").toInt(16), c.optDouble("gamma_f", 1.0),
-            c.optString("source"), values(c.optJSONArray("values")),
+            c.optString("source"), values(c.optJSONArray("values")), text(c, "instead_of"),
         )
     }
     val combinations: List<Combination> = objects(o.optJSONArray("combinations")).map {
@@ -146,13 +160,24 @@ class HouseLoads(o: JSONObject) : HouseFile {
     }
     val parts: List<Place> = objects(o.optJSONArray("parts")).map { Place(it.optString("key"), text(it, "name")) }
     val kinds: List<LoadsLook.Kind> = objects(o.optJSONArray("kinds")).mapNotNull { k -> LoadsLook.Kind.entries.firstOrNull { it.key == k.optString("kind") } }
-    val columns: List<Bearer> = bearers(o.optJSONArray("columns"))
-    val piles: List<Bearer> = bearers(o.optJSONArray("piles"))
+    val columns: List<Bearer> = bearers(o.optJSONArray("columns"), factors(LoadsLook()))
+    val piles: List<Bearer> = bearers(o.optJSONArray("piles"), factors(LoadsLook()))
+
+    /** Whether the load case [c] is on. A combination knows itself which of the cases that stand in for one another acts. */
+    fun acts(c: Case, look: LoadsLook): Boolean =
+        c.root !in look.off && (look.combination != null || c.id == (cases.firstOrNull { it.root == c.root && it.id in look.instead }?.id ?: c.root))
 
     /** The factor of each case for what [look] shows: of its combination, 0 for one that is switched off. */
     fun factors(look: LoadsLook): List<Double> {
         val by = combinations.firstOrNull { it.id == look.combination }?.factors
-        return cases.mapIndexed { i, c -> if (c.id in look.off) 0.0 else by?.getOrNull(i) ?: 1.0 }
+        return cases.mapIndexed { i, c -> if (!acts(c, look)) 0.0 else by?.getOrNull(i) ?: 1.0 }
+    }
+
+    /** The load cases to choose among: under a combination, of those that stand in for one another only the one that it has. */
+    fun offered(look: LoadsLook): List<Case> {
+        val by = combinations.firstOrNull { it.id == look.combination }?.factors ?: return cases
+        val has = cases.filterIndexed { i, _ -> by.getOrNull(i) != 0.0 }
+        return cases.filter { c -> c in has || (c.insteadOf == null && has.none { it.root == c.id }) }
     }
 
     /** What everybody wants to know first: the weight, the column that carries the most, the piles. */
@@ -202,7 +227,7 @@ class HouseLoads(o: JSONObject) : HouseFile {
             listOf(text(title, Table.Look.TITLE)),
             listOf(text("$model · $file · ${say.tell(R.string.loads_combination, combinationName(look.combination, say, words))}", Table.Look.NOTE)),
         )
-        val used = cases.filter { it.id !in look.off }
+        val used = offered(look).filter { acts(it, look) }
         fun sum(b: Bearer) = b.kn.zip(factors).sumOf { (k, f) -> k * f }
         // products of two decimals: without what is left of them in the fifteenth digit
         fun number(x: Double, d: Int) = Table.Number(Math.round(x * 1e4) / 1e4, d)
@@ -238,8 +263,8 @@ class HouseLoads(o: JSONObject) : HouseFile {
 
         fun amount(v: Value, words: LoadsWords): String = if (v.per == "volume") words.density(v.value) else words.press(v.value)
 
-        private fun bearers(a: JSONArray?): List<Bearer> = objects(a).map {
-            Bearer(it.optString("guid"), text(it, "axes"), text(it, "name"), numbers(it.optJSONArray("kn")), if (it.isNull("allow_kn")) null else it.optDouble("allow_kn"), if (it.isNull("most_kn")) null else it.optDouble("most_kn"))
+        private fun bearers(a: JSONArray?, plain: List<Double>): List<Bearer> = objects(a).map {
+            Bearer(it.optString("guid"), text(it, "axes"), text(it, "name"), numbers(it.optJSONArray("kn")), if (it.isNull("allow_kn")) null else it.optDouble("allow_kn"), if (it.isNull("most_kn")) null else it.optDouble("most_kn"), plain)
         }
 
         /** Where a part is: a column `3/B`, a beam `2/A–B`; a pile by its number, for those of one cap are at the same place: `17 (3/B)`. */

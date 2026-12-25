@@ -23,13 +23,14 @@ class LoadsActivity : HouseFileActivity<HouseLoads, LoadsLook>() {
     override fun asked(o: JSONObject, house: HouseLoads) = LoadsLook.asked(o, house)
 
     override fun fitted(look: LoadsLook, house: HouseLoads) = look.copy(
-        off = look.off.filter { id -> house.cases.any { it.id == id } }.toSet(),
+        off = look.off.filter { id -> house.cases.any { it.root == id } }.toSet(),
+        instead = look.instead.filter { id -> house.cases.any { it.id == id && it.insteadOf != null } }.toSet(),
         combination = look.combination?.takeIf { id -> house.combinations.any { it.id == id } },
         part = look.part?.takeIf { key -> house.parts.any { it.key == key } },
         kind = look.kind.takeIf { it in house.kinds } ?: house.kinds.firstOrNull() ?: look.kind,
     )
 
-    override fun into(o: JSONObject, look: LoadsLook, house: HouseLoads) = look.into(o, house.cases)
+    override fun into(o: JSONObject, look: LoadsLook, house: HouseLoads) = look.into(o, house)
     override fun flows(look: LoadsLook) = look.mode == LoadsLook.Mode.WAY
 
     /** `3/B  37.3 t`, `Bedroom 1: 654 kg/m²`, `88 %`. */
@@ -95,14 +96,15 @@ class LoadsActivity : HouseFileActivity<HouseLoads, LoadsLook>() {
         column.addView(caption(getString(R.string.loads_cases)))
         val factors = all.factors(look)
         val sums = shown?.takeIf { it.look == look.copy(labels = it.look.labels) }?.let { HouseLoads.numbers(it.meta.optJSONArray("sums")) }
-        for ((i, c) in all.cases.withIndex()) {
-            val on = c.id !in look.off
+        for (c in all.offered(look)) {
+            val i = all.cases.indexOf(c)
+            val on = all.acts(c, look)
             val text = SpannableStringBuilder()
             // where the colours of the picture stand for something else, a load case has none
             if (look.mode == LoadsLook.Mode.LOADS) colored(text, if (on) "■  " else "□  ", c.color) else text.append(if (on) "✔  " else "–  ")
             text.append(c.name)
             if (on) text.append("  ·  ${words.mass(sums?.getOrNull(i) ?: (c.kn * factors[i]))}")
-            column.addView(CadUi.listRow(this, "") { change(look.copy(off = if (on) look.off + c.id else look.off - c.id)) }.apply {
+            column.addView(CadUi.listRow(this, "") { change(look.touch(c, on, all)) }.apply {
                 this.text = text
                 isSelected = on
                 alpha = if (on) 1f else 0.6f

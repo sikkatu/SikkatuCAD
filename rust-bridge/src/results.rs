@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sikkatu
 
 //! The results of the calculation of a house as SIKKATU writes them beside a model: `model.results.json` beside
-//! `model.ifc` (format `sikkatu-model-results`, version 1; `schema/model-results.schema.json` there). What has been
+//! `model.ifc` (format `sikkatu-model-results`, versions 1 and 2; `schema/model-results.schema.json` there). What has been
 //! compared with a limit, the forces along the columns and beams, the moments of the slabs, what the piles answer with and
 //! how far everything moves. The calculation is linear: a number under a combination is the sum of the numbers of its load
 //! cases, each with its factor. What the forces are at worst (`most`, `least`) cannot be had so and stands in the file.
@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::beside::{Acting, At, Beside, Case, Combination, Fields};
+use crate::beside::{together, Acting, At, Beside, Case, Combination, Fields};
 use crate::ifc_doc::ApiErr;
 use crate::raster::camera::V3;
 use crate::refusal::Refusal;
@@ -212,7 +212,7 @@ fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
     if v["format"] != "sikkatu-model-results" {
         return Err(wrong("not_results", "this is not a file of results (sikkatu-model-results)"));
     }
-    if v["version"].as_u64() != Some(1) {
+    if !v["version"].as_u64().is_some_and(|x| (1..=2).contains(&x)) {
         return Err(wrong("results_newer", format!("the file of results is of version {}: a newer version of this program is needed", v["version"])));
     }
     let top = At { v: &v, path: String::new(), of: "results" };
@@ -415,7 +415,7 @@ impl Ask {
         }
         // a file without combinations for deflections: everything as it is, without factors
         let calm = r.calm();
-        Ok(Some((calm.map_or_else(|| vec![1.0; r.cases.len()], |i| r.combinations[i].factors.clone()), calm)))
+        Ok(Some((calm.map_or_else(|| together(&r.cases), |i| r.combinations[i].factors.clone()), calm)))
     }
 }
 

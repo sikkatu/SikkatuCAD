@@ -10,8 +10,9 @@
 //!   Japanese, Korean, the scripts of India and others): `/system/fonts` on Android, the usual folders on a computer,
 //!   and the folders in `SIKKATU_FONT_DIRS` (separated by `:` or `;`).
 //!
-//! A text is cut into runs of one font and each run is shaped (`rustybuzz`): Thai vowels and tone marks sit on their
-//! consonant, Arabic letters join and run from right to left, Indic letters form their clusters. The outline of every
+//! A text is cut into the parts that run one way (`unicode-bidi`: Arabic and Hebrew from right to left, the numbers and the
+//! Latin words among them from left to right), each part into runs of one font, and each run is shaped (`rustybuzz`): Thai
+//! vowels and tone marks sit on their consonant, Arabic letters join, Indic letters form their clusters. The outline of every
 //! glyph is flattened and triangulated once and kept; a text is those triangles moved to their places. A letter no
 //! font has is drawn as "?".
 //!
@@ -21,6 +22,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder};
+use rustybuzz::Direction;
+use unicode_bidi::BidiInfo;
 use unicode_script::{Script, UnicodeScript};
 
 use crate::fill::{self, Loop};
@@ -290,12 +293,7 @@ struct Line {
     width: f64,
 }
 
-fn rtl(script: Script) -> bool {
-    matches!(script, Script::Arabic | Script::Hebrew | Script::Syriac | Script::Thaana | Script::Nko | Script::Samaritan | Script::Mandaic | Script::Adlam)
-}
-
-/// Cuts a line into runs of one font (a letter stays in the font of the run when that font has it: marks keep
-/// their base, spaces and digits do not split a run) and shapes each run.
+/// A line that was laid out once is kept: the same words stand in a drawing many times.
 fn shape_line(s: &str) -> Arc<Line> {
     static CACHE: OnceLock<Mutex<HashMap<String, Arc<Line>>>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
@@ -324,9 +322,29 @@ pub(crate) struct Placed {
 }
 
 /// A line of text as glyphs from left to right, and its width.
+///
+/// Each part of the line runs its own way (UAX #9): Arabic and Hebrew words from the right, a number or a Latin word among them
+/// still from the left, and a line that starts with such a word is laid out from the right.
 pub(crate) fn row(s: &str) -> (Vec<Placed>, f64) {
+    let line: String = s.chars().filter(|c| !c.is_control()).collect();
+    let ways = BidiInfo::new(&line, None);
+    let mut glyphs = Vec::new();
+    let mut x = 0.0f64;
+    for paragraph in &ways.paragraphs {
+        let (levels, parts) = ways.visual_runs(paragraph, paragraph.range.clone());
+        for part in parts {
+            x = lay_part(&line[part.clone()], levels[part.start].is_rtl(), x, &mut glyphs);
+        }
+    }
+    (glyphs, x)
+}
+
+/// Lays out a part of a line that runs one way, from `x` on; the place where it ends. The part is cut into runs of one font (a
+/// letter stays in the font of the run when that font has it: marks keep their base, spaces and digits do not split a run),
+/// and each run is shaped.
+fn lay_part(part: &str, from_right: bool, mut x: f64, glyphs: &mut Vec<Placed>) -> f64 {
     let mut runs: Vec<(usize, String)> = Vec::new();
-    for ch in s.chars().filter(|c| !c.is_control()) {
+    for ch in part.chars() {
         let stay = runs.last().filter(|(f, _)| font(*f).face.glyph_index(ch).is_some()).map(|(f, _)| *f);
         let (f, ch) = match stay.or_else(|| font_for(ch)) {
             Some(f) => (f, ch),
@@ -337,21 +355,18 @@ pub(crate) fn row(s: &str) -> (Vec<Placed>, f64) {
             _ => runs.push((f, ch.to_string())),
         }
     }
-    // a line that starts in a script written from right to left is laid out from the right
-    let first_strong = s.chars().map(|c| c.script()).find(|sc| !matches!(sc, Script::Common | Script::Inherited | Script::Unknown));
-    if first_strong.is_some_and(rtl) {
+    if from_right {
         runs.reverse();
     }
     let size = cap_units() as f64; // the units of the first font in a capital: one unit high is this many
     let em0 = font(0).em as f64;
-    let mut glyphs = Vec::new();
-    let mut x = 0.0f64;
     for (f, text) in runs {
         let fo = font(f);
         let k = (em0 / fo.em as f64) / size;
         let mut buf = rustybuzz::UnicodeBuffer::new();
         buf.push_str(&text);
         buf.guess_segment_properties();
+        buf.set_direction(if from_right { Direction::RightToLeft } else { Direction::LeftToRight });
         let out = rustybuzz::shape(&fo.face, &[], buf);
         let mut clusters: Vec<usize> = out.glyph_infos().iter().map(|i| i.cluster as usize).collect();
         clusters.sort_unstable();
@@ -367,7 +382,7 @@ pub(crate) fn row(s: &str) -> (Vec<Placed>, f64) {
             x += pos.x_advance as f64 * k;
         }
     }
-    (glyphs, x)
+    x
 }
 
 /// The face of a font of [`Placed`].
@@ -449,6 +464,39 @@ mod tests {
         let alone = shape_line("س");
         assert_eq!(line.glyphs.len(), 2);
         assert!(line.glyphs.iter().all(|g| g.1 != alone.glyphs[0].1), "joined forms, not the letter alone");
+    }
+
+    /// The letters of a line as they stand on the paper, from left to right.
+    fn seen(s: &str) -> String {
+        row(s).0.iter().map(|g| g.text.as_str()).collect()
+    }
+
+    fn turned(word: &str) -> String {
+        word.chars().rev().collect()
+    }
+
+    #[test]
+    fn a_number_beside_arabic_and_hebrew_words_is_read_from_the_left() {
+        // an area on an Arabic plan: it came out of the printer as 4.49
+        assert_eq!(seen("94.4 م²"), "²م 94.4");
+        assert_eq!(seen("غرفة 12"), format!("12 {}", turned("غرفة")));
+        assert_eq!(seen("חדר 305"), format!("305 {}", turned("חדר")));
+        // Latin words among Arabic ones, and the other way round
+        assert_eq!(seen("مخطط DWG 2018"), format!("DWG 2018 {}", turned("مخطط")));
+        assert_eq!(seen("Room غرفة 12"), format!("Room 12 {}", turned("غرفة")));
+        // where nothing runs from the right, all stays as it is written
+        for plain in ["Кухня 59.4 m²", "12,5 × 3,40 (Ø 20)", "ห้องนอน 12"] {
+            assert_eq!(seen(plain).replace(' ', ""), plain.replace(' ', ""));
+        }
+    }
+
+    #[test]
+    fn a_bracket_opens_to_the_words_that_it_holds() {
+        let (line, _) = row("غرفة (12)");
+        let shape = |i: usize| line[i].id;
+        let glyph = |c: char| font(0).face.glyph_index(c).unwrap().0;
+        assert_eq!(seen("غرفة (12)"), format!(")12( {}", turned("غرفة")));
+        assert_eq!((shape(0), shape(3)), (glyph('('), glyph(')')), "they look the other way");
     }
 
     #[test]

@@ -143,6 +143,23 @@ class ViewerScreenTest : ScreenTest() {
 
     // ---- the bill of quantities
 
+    /** The bars that lie in a slab and in a wall are in the bill with their mass, and the table has a schedule of the steel. */
+    @Test
+    fun theBarsInTheConcreteAreInTheBill() {
+        val screen = viewerWith(copyOf("rebar.ifc", "rebar.ifc")).get()
+        press(screen, R.id.actionIfcEdit, R.string.ifc_takeoff)
+        val bill = rows(list())
+        assertTrue("$bill", bill.any { it.startsWith("Reinforcement: 103 pcs, 354.37 m, 190.5 kg\nwith 5 % waste:") })
+        assertTrue("$bill", bill.any { it.startsWith("12 A500C, 3.9 m · ⌀12 × 3900 mm: 20 pcs, 78.00 m, 69.2 kg") })
+        assertTrue("$bill", bill.any { it.startsWith("14 A500C, 2 m") && "drawn with another size than written: 1" in it })
+        assertTrue("$bill", "Slabs: 28.9 kg/m³" in bill && bill.any { it.startsWith("Reinforcing mesh · B500B · ⌀6/⌀5, 100 × 200 mm: 55 pcs") })
+        answer(BUTTON_POSITIVE)
+        list().performItemClick(null, 0, 0)
+        until("the table is written") { screen.privately<PendingExport?>("pendingExport")?.file?.name?.endsWith(".ods") == true }
+        val text = java.util.zip.ZipFile(screen.privately<PendingExport>("pendingExport").file).use { zip -> zip.getInputStream(zip.getEntry("content.xml")).reader().readText() }
+        assertTrue("Steel schedule" in text && "Steel in concrete" in text && "B500B" in text)
+    }
+
     /** The bill of the whole model, of one storey, the walls of a line lit up, and the table of it. */
     @Test
     fun theModelIsCountedAndSavedAsATable() {
@@ -153,7 +170,7 @@ class ViewerScreenTest : ScreenTest() {
         assertEquals("Walls: 51 pcs, 149.10 m, 354.27 m², 54.030 m³\nwith 5 % waste: 371.98 m², 56.731 m³", whole[1])
         assertEquals("AAC block G2 · 100 mm · inside: 23 pcs, 71.10 m, 168.24 m², 16.824 m³\nwith 5 % waste: 176.65 m², 17.665 m³", whole[2])
         assertTrue("$whole", "Roof: 4 pcs, 144.59 m², 36.148 m³\nwith 10 % waste: 159.05 m², 39.763 m³" in whole)
-        assertTrue("windows are bought as they are counted: $whole", "Окно 1200 · 1200 × 1200 mm · outside: 11 pcs, 15.84 m²" in whole)
+        assertTrue("windows are bought as they are counted: $whole", "Окно 1200 · Aluminium · 1200 × 1200 mm · outside: 11 pcs, 15.84 m²" in whole)
 
         // the waste of the walls is the person's own from now on; an empty box is the common number
         list().performItemClick(null, 0, 0)

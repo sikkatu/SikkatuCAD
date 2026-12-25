@@ -102,6 +102,15 @@ class DrawingEditor(val session: Long) {
         ask()
     }
 
+    /** Walls, openings and rooms of a plan without a sketch (`find_walls`), see [FoundWalls]; [layers] null: the likeliest one. */
+    fun findWalls(layers: List<String>?, hidden: Set<String>): Result<JSONObject> = request("find_walls") {
+        layers?.let { put("layers", JSONArray(it)) }
+        put("hidden_layers", JSONArray(hidden))
+    }
+
+    /** Many [edits] (`{action, target?, params}`) as one step of the history: all of them or none. */
+    fun batch(edits: JSONArray): Result<JSONObject> = request("edit_batch") { put("edits", edits) }
+
     /** Which pages [save_as_pdf][savePdf] would write ([PlotPlan]), or with `about` what can be chosen ([PlotAbout]). */
     fun plot(ask: JSONObject): Result<JSONObject> = request("plot") { ask.keys().forEach { put(it, ask.get(it)) } }
 
@@ -277,6 +286,10 @@ class DrawingEditor(val session: Long) {
             template?.let { req.put("template", it) }
             return CadBridge.newForScreen(req)
         }
+
+        /** [page] of the PDF at [path] as a drawing in millimetres, [scale] times as large as on paper; returns the session. */
+        fun fromPdf(path: String, page: Int, scale: Double): Result<Long> =
+            CadBridge.newForScreen(JSONObject().put("op", "new_dxf").put("pdf", JSONObject().put("path", path).put("page", page).put("scale", scale)))
 
         /**
          * The text of an error for the status line: `code=bad_args msg=...` becomes `...`, in the language of the app

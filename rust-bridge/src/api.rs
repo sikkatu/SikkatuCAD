@@ -119,13 +119,14 @@ pub fn dispatch(
         "measure" => crate::draw_ops::measure(doc, &v),
         "select" => crate::group::select(doc, &index(doc), &v),
         "find_text" => crate::words::find(doc, &index(doc), &v),
+        "find_walls" => crate::find_walls::op(doc, &build_scene(doc), &v),
         "preview" => crate::modify::preview(doc, &index(doc), &v),
         "plot" => crate::plot::plot(doc, &index(doc), &v),
         "line_circles" => crate::line_circles::list(doc, &crate::line_circles::Rings::find(doc), &v),
         // Phase 3 operations that exist for IFC models only (spec 8.4: the
         // fixed code for "this op does not apply to this file kind").
         "tree" | "find" | "validate" | "mesh_report" | "glb" | "ports" | "trace" | "systems" | "mep_check" | "storeys"
-        | "port_at" | "model_check" | "ids_check" | "clash" | "loads" | "results" | "penetrations" | "penetration_table" | "wall_elevations" | "stair_measure" | "section_bands" | "wall_sheets" | "spaces_detect" | "quick_report" | "takeoff" | "standard_sets" => Err((
+        | "port_at" | "find_route" | "model_check" | "ids_check" | "clash" | "loads" | "results" | "penetrations" | "penetration_table" | "wall_elevations" | "stair_measure" | "section_bands" | "wall_sheets" | "plan_sheet" | "spaces_detect" | "quick_report" | "takeoff" | "sun" | "grid_axes" | "standard_sets" => Err((
             "not_supported_for_format".to_string(),
             format!("op {op} is available for IFC models, not for drawings"),
         )),

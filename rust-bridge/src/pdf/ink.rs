@@ -252,6 +252,16 @@ impl<'a> Ink<'a> {
         self.out.extend_from_slice(format!("q {w} 0 0 {h} {} {} cm/P{n} Do Q\n", super::n(r[0]), super::n(r[1])).as_bytes());
     }
 
+    /// Picture `n` with its lower left, lower right and upper left corners in these places, cut to `edge`.
+    pub fn laid(&mut self, n: usize, at: [[f64; 2]; 3], edge: &[[f64; 2]]) {
+        self.flush();
+        self.out.extend_from_slice(b"q\n");
+        self.clip_to(edge);
+        let [o, x, y] = at;
+        let m = [x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]].map(super::n).join(" ");
+        self.out.extend_from_slice(format!("{m} cm/P{n} Do Q\n").as_bytes());
+    }
+
     pub fn area(&mut self, points: &[[f64; 2]], rgb: u32) {
         self.filled(rgb);
         self.outline(points);
@@ -424,8 +434,11 @@ impl<'a> Ink<'a> {
                     self.path(&[pts[i], pts[(i + 1) % pts.len()]], false);
                 }
             }
+            // a picture is put in by whoever has its file ([`Ink::laid`])
+            Prim::Mesh { .. } | Prim::Image { .. } => {}
             Prim::Fill { loops, meta } => {
-                self.filled(fill(meta));
+                // a mask has the colour of the paper
+                self.filled(if p.is_mask() { 0xFFFFFF } else { fill(meta) });
                 for l in loops {
                     self.outline(&points(l));
                     self.out.extend_from_slice(b"h\n");

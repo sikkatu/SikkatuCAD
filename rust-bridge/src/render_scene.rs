@@ -311,6 +311,13 @@ impl RenderScene {
                     }
                     (meta, s, v, i)
                 }
+                Prim::Mesh { p, idx, meta } => {
+                    let v = p.chunks_exact(3).flat_map(|c| rel(c[0], c[1], c[2])).collect();
+                    (meta, vec![], v, idx.clone())
+                }
+                // in space nothing lies under a sheet, and the frame of a picture comes beside it
+                Prim::Image { .. } => continue,
+                _ if p.is_mask() => continue,
                 Prim::Fill { loops, meta } => {
                     let rings: Vec<crate::fill::Loop> = loops
                         .iter()
@@ -408,7 +415,7 @@ fn prim_points(p: &Prim, f: &mut dyn FnMut(V3)) {
             f([p[0], p[1], p[2]]);
             f([p[3], p[4], p[5]]);
         }
-        Prim::Poly { p, .. } | Prim::Face { p, .. } => {
+        Prim::Poly { p, .. } | Prim::Face { p, .. } | Prim::Mesh { p, .. } | Prim::Image { edge: p, .. } => {
             for c in p.chunks_exact(3) {
                 f([c[0], c[1], c[2]]);
             }

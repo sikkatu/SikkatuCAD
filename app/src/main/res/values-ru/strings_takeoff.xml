@@ -21,6 +21,16 @@
     <string name="takeoff_internal">внутри</string>
     <string name="takeoff_unmeasured">без размеров: %1$d</string>
     <string name="takeoff_not_cut">проёмы не вычтены: %1$d</string>
+    <string name="takeoff_differ">нарисованы не тем размером, что записан: %1$d</string>
+    <string name="takeoff_mass">Масса</string>
+    <string name="takeoff_unit_kg">кг</string>
+    <string name="takeoff_unit_kg_m3">кг/м³</string>
+    <string name="takeoff_steel">Ведомость расхода стали</string>
+    <string name="takeoff_steel_grade">Сталь</string>
+    <string name="takeoff_diameter">Диаметр, мм</string>
+    <string name="takeoff_bars">Стержней</string>
+    <string name="takeoff_per_concrete">Расход на бетон</string>
+    <string name="takeoff_concrete">Бетон, м³</string>
     <string name="takeoff_waste_change">Изменить запас на отходы</string>
     <string name="takeoff_waste_title">Запас на отходы, %</string>
     <string name="takeoff_waste">Запас, %%</string>
@@ -43,6 +53,8 @@
     <string name="takeoff_k_pile">Сваи</string>
     <string name="takeoff_k_footing">Фундаменты</string>
     <string name="takeoff_k_stair">Лестницы и пандусы</string>
+    <string name="takeoff_k_rebar">Арматура</string>
+    <string name="takeoff_mesh">Арматурная сетка</string>
     <string name="takeoff_k_railing">Ограждения</string>
     <string name="takeoff_k_pipe">Трубы</string>
     <string name="takeoff_k_duct">Воздуховоды</string>

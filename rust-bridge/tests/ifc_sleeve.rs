@@ -131,17 +131,31 @@ fn a_sleeve_goes_with_its_wall_and_stands_over_a_slab() {
     assert!(sleeves(s).is_empty(), "{d}");
     assert!(d["orphaned_fillings"].is_null(), "a sleeve is not left hanging: {d}");
 
-    // a riser through a slab: the sleeve is the slab and 20 mm over its top
+    // a riser through a slab: the sleeve is the slab and 30 mm over its top
     let s = model();
     edit(s, "add_slab", None, json!({"points":[[0,0],[4,0],[4,4],[0,4]],"thickness":0.2}));
     edit(s, "add_run", None, json!({"preset":"run_hot_water","path":[[2.0,2.0,-1.0],[2.0,2.0,1.0]],"profile":{"circle":0.05}}));
     let made = edit(s, "add_penetrations", None, json!({}));
     assert_eq!(made["sleeves"], 1, "{made}");
     let sl = &sleeves(s)[0];
-    assert!(near(&prop(s, sl, "SKT_Sleeve", "Length"), 0.22), "{}", prop(s, sl, "SKT_Sleeve", "Length"));
+    assert!(near(&prop(s, sl, "SKT_Sleeve", "Length"), 0.23), "{}", prop(s, sl, "SKT_Sleeve", "Length"));
     let t = ok(json!({"op":"penetration_table","session":s}));
     assert_eq!(t["rows"][0]["kind"], "riser", "{t}");
-    assert_eq!(t["rows"][0]["sleeve_length_mm"], 220, "{t}");
+    assert_eq!(t["rows"][0]["sleeve_length_mm"], 230, "{t}");
+
+    // with a screed of 60 mm and tiles of 10 mm on it the finished floor is 70 mm higher
+    let s = model();
+    edit(s, "add_slab", None, json!({"points":[[0,0],[4,0],[4,4],[0,4]],"thickness":0.2}));
+    edit(s, "add_element", None, json!({"class":"IfcSlab","name":"Screed","at":[0,0,0.2],"shape":{"extrude":{"profile":{"points":[[0,0],[4,0],[4,4],[0,4]]},"height":0.06}}}));
+    edit(s, "add_element", None, json!({"class":"IfcCovering","name":"Tiles","predefined_type":"FLOORING","at":[0,0,0.26],"shape":{"extrude":{"profile":{"points":[[0,0],[4,0],[4,4],[0,4]]},"height":0.01}}}));
+    // a ceiling hangs under the next slab and is no floor
+    edit(s, "add_element", None, json!({"class":"IfcCovering","name":"Ceiling","predefined_type":"CEILING","at":[0,0,2.5],"shape":{"extrude":{"profile":{"points":[[0,0],[4,0],[4,4],[0,4]]},"height":0.01}}}));
+    edit(s, "add_run", None, json!({"preset":"run_hot_water","path":[[2.0,2.0,-1.0],[2.0,2.0,1.0]],"profile":{"circle":0.05}}));
+    edit(s, "add_penetrations", None, json!({}));
+    let t = ok(json!({"op":"penetration_table","session":s}));
+    let riser: Vec<&Value> = t["rows"].as_array().unwrap().iter().filter(|r| r["host_thickness_mm"] == json!(200) || r["depth_mm"] == json!(200)).collect();
+    assert_eq!(riser.len(), 1, "{t}");
+    assert_eq!(riser[0]["sleeve_length_mm"], 300, "{t}");
 }
 
 #[test]

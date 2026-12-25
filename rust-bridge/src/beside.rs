@@ -31,6 +31,20 @@ pub struct Case {
     pub total_kn: f64,
     /// The numbers that the loads are made with: `{text, source, value, per}`, as they are.
     pub values: Vec<Value>,
+    /// The case in whose place this one stands, never beside it: snow lies on a roof in one way at a time.
+    pub instead_of: Option<String>,
+}
+
+impl Case {
+    /// What the cases have in common of which only one acts at a time: the id of the case that they stand in for.
+    pub fn root(&self) -> &str {
+        self.instead_of.as_deref().unwrap_or(&self.id)
+    }
+}
+
+/// Everything that lies on a house at the same time, without factors: a case that stands in for another one is left out.
+pub fn together(cases: &[Case]) -> Vec<f64> {
+    cases.iter().map(|c| if c.instead_of.is_some() { 0.0 } else { 1.0 }).collect()
 }
 
 #[derive(Clone, Debug)]
@@ -141,10 +155,16 @@ impl<'a> At<'a> {
                 source: c.maybe("source").unwrap_or_default(),
                 total_kn: c.number("total_kn")?,
                 values: c.v["values"].as_array().cloned().unwrap_or_default(),
+                instead_of: c.maybe("instead_of"),
             });
         }
         if out.is_empty() {
             return Err(self.no("cases", "a list of load cases"));
+        }
+        // it stands in for a case that is there and stands for itself
+        let own: Vec<&str> = out.iter().filter(|c| c.instead_of.is_none()).map(|c| c.id.as_str()).collect();
+        if let Some(i) = out.iter().position(|c| !own.contains(&c.root())) {
+            return Err(self.no(&format!("cases[{i}].instead_of"), "the id of another load case"));
         }
         Ok(out)
     }
@@ -325,19 +345,33 @@ impl Acting {
         })
     }
 
-    /// The factor of each case: of the combination, and 0 for a case that is off.
+    /// Whether nothing is switched off: of the cases that stand in for one another it is enough that one is on.
+    pub fn whole(&self, cases: &[Case]) -> bool {
+        self.cases.as_ref().is_none_or(|on| cases.iter().all(|c| cases.iter().any(|x| x.root() == c.root() && on.contains(&x.id))))
+    }
+
+    /// The factor of each case: of the combination, and 0 for a case that is off. A combination knows itself which of the
+    /// cases that stand in for one another acts; without one it is the first, or the one that is asked for.
     pub fn factors(&self, cases: &[Case], combinations: &[Combination], of: &str) -> Result<Vec<f64>, ApiErr> {
+        let combination = self.combination_of(combinations, of)?;
         let on: Vec<f64> = match &self.cases {
+            None if combination.is_none() => together(cases),
             None => vec![1.0; cases.len()],
             Some(ids) => {
                 if let Some(id) = ids.iter().find(|id| !cases.iter().any(|c| c.id == **id)) {
                     let all: Vec<&str> = cases.iter().map(|c| c.id.as_str()).collect();
                     return Err(Refusal::new("not_found", &format!("{of}_no_case"), format!("the {of} have no case {id}")).param(of).details(json!({ "one_of": all })).into());
                 }
+                let on: Vec<&Case> = cases.iter().filter(|c| ids.contains(&c.id)).collect();
+                let twice = on.iter().enumerate().find_map(|(i, a)| on[..i].iter().find(|b| b.root() == a.root()).map(|b| (b, a)));
+                if let Some((a, b)) = twice.filter(|_| combination.is_none()) {
+                    let msg = format!("the load cases {} and {} never act together: one stands in for the other", a.id, b.id);
+                    return Err(Refusal::bad(&format!("{of}_cases_apart"), msg).param(of).details(json!({ "cases": [a.id, b.id] })).into());
+                }
                 cases.iter().map(|c| if ids.contains(&c.id) { 1.0 } else { 0.0 }).collect()
             }
         };
-        Ok(match self.combination_of(combinations, of)? {
+        Ok(match combination {
             None => on,
             Some(c) => on.iter().zip(&combinations[c].factors).map(|(a, b)| a * b).collect(),
         })

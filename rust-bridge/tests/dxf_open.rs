@@ -102,7 +102,7 @@ fn every_dxf_feature_fixture_yields_a_drawing() {
     let table = [
         // С22: an MTEXT gives one primitive per row (16 notes of two or three rows)
         ("3dface", 95),
-        ("3dsolids", 24),
+        ("3dsolids", 74), // four bodies: the edges of each and its surface
         ("block-instanced", 8),
         ("dimension-aligned", 6),
         ("dimension-linear", 6),
@@ -129,8 +129,10 @@ fn roundtrip_dxf_pair_matches_and_gets_the_h2_viewport() {
     // С22: three MTEXTs of two rows give a primitive per row. The multileader has its two lines and its arrow, and the
     // multiline both of its lines in place of the one in the middle. Two attributes show their values, and a line of the
     // table that is invisible in the file is not drawn.
-    assert_eq!(prims(&dxf2000).len(), 1571);
-    assert_eq!(prims(&dxf2018).len(), 1571);
+    // Three bodies have their edges and surfaces in place of the six sides of a box each, and the two masks, the endless
+    // line, the ray and the frame of tolerances are drawn.
+    assert_eq!(prims(&dxf2000).len(), 1597);
+    assert_eq!(prims(&dxf2018).len(), 1597);
     let vb = dxf2000["view_bounds"].as_array().expect("view_bounds for example_2000.dxf");
     assert!(vb[2].as_f64().unwrap() - vb[0].as_f64().unwrap() < 100_000.0);
 }

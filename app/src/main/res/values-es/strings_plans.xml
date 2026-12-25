@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, a plan of a storey on a sheet. -->
+<resources>
+    <string name="pdf_has_lines">Esta página la hizo un programa: tiene líneas y letras. Con ellas se puede hacer un dibujo para medir y editar. O ponla como imagen debajo de un croquis.</string>
+    <string name="pdf_scan">Este PDF solo tiene una imagen, sin líneas. Puedes ponerla debajo de un croquis y dibujar el plano encima.</string>
+    <string name="pdf_drawing">Como dibujo</string>
+    <string name="pdf_underlay">Debajo de un croquis</string>
+    <string name="pdf_page">Página</string>
+    <string name="pdf_page_is">Página %1$d: %2$s × %3$s mm, líneas %4$d, textos %5$d, %6$s</string>
+    <string name="pdf_scale">Escala 1 : (vacío: la que dice la página, o por una medida que conozcas)</string>
+    <string name="pdf_scale_unknown">sin escala escrita</string>
+    <string name="pdf_make">Hacer el dibujo</string>
+    <string name="pdf_made">La página ya es un dibujo, 1:%1$s. Comprueba una medida</string>
+    <string name="pdf_no_scale">El dibujo está a 1:100, sus medidas no están comprobadas</string>
+    <string name="tool_walls">Buscar muros y cuartos</string>
+    <string name="tip_tool_walls">Muros, puertas, ventanas y cuartos en el plano de otra persona: sus áreas y un croquis de la casa</string>
+    <string name="tool_walls_hint">Azul: cuartos; verde: puertas; amarillo: ventanas; punteado: dudoso. Toca uno para quitarlo. ¿No hay muros? Toca una línea de un muro.</string>
+    <string name="tool_walls_busy">Buscando muros…</string>
+    <string name="tool_walls_layers">Capas de los muros</string>
+    <string name="tool_walls_layers_n">Muros en: %1$s</string>
+    <string name="tip_tool_walls_layers">En qué capas están dibujados los muros</string>
+    <string name="tool_walls_none">Quitar todos</string>
+    <string name="tip_tool_walls_none">No se toma nada: luego toca lo que quieras</string>
+    <string name="tool_walls_all">Tomar todos</string>
+    <string name="tip_tool_walls_all">Se toma todo lo encontrado</string>
+    <string name="tool_walls_found">Muros %1$d, cuartos %2$d (%3$s m²), puertas %4$d, ventanas %5$d</string>
+    <string name="tool_walls_make">Hacer un croquis</string>
+    <string name="tool_walls_room">Cuarto %1$d</string>
+    <string name="tool_walls_made">El croquis es un dibujo nuevo: %1$s. El plano queda como estaba</string>
+    <string name="plan_sheet">Planta de un nivel (DXF)</string>
+    <string name="tip_plan_sheet">Planta en una hoja: muros, ejes, tres filas de cotas, marcas de vanos, áreas y tabla de vanos</string>
+    <string name="plan_all">Todos los niveles</string>
+    <string name="plan_scale">Escala 1 :</string>
+    <string name="plan_height">Altura del corte sobre el piso, m</string>
+</resources>

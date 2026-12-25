@@ -12,6 +12,8 @@
 //   cadtool bbox    FILE [filters]            box of the whole scene or of a part (see below)
 //   cadtool units   FILE                      the unit and the real size in metres, with a verdict
 //   cadtool pick    FILE X,Y [view options]   the element under a pixel of the picture `view` would draw
+//   cadtool pdf     FILE.pdf [--page N] [--scale 100] --save OUT.dxf   a page of a PDF as a drawing; without --save
+//                                             what is on its pages
 //   cadtool edit    FILE 'JSON' --save OUT    one edit or edit_batch, then save (--overwrite writes over FILE)
 //
 // view options:
@@ -316,15 +318,34 @@ fn info(s: &Session) {
     print_json(&s.call(&json!({"op": "info"})).unwrap_or_else(|e| fail(e)));
 }
 
+/// What is on the pages of a PDF, or one of them as a drawing.
+fn pdf(file: &str, o: &Opts) {
+    let path = std::fs::canonicalize(file).unwrap_or_else(|e| fail(format!("{file}: {e}")));
+    let core = Session(0);
+    let Some(save) = o.get("--save") else {
+        return print_json(&core.call(&json!({"op": "pdf_pages", "path": path})).unwrap_or_else(|e| fail(e)));
+    };
+    let number = |name: &str| o.get(name).map(|t| t.parse::<f64>().unwrap_or_else(|_| usage(&format!("{name} needs a number"))));
+    let page = number("--page").map(|n| n as u64);
+    let made = core.call(&json!({"op": "new_dxf", "pdf": {"path": path, "page": page, "scale": number("--scale")}})).unwrap_or_else(|e| fail(e));
+    let s = Session(made["session"].as_u64().unwrap_or(0));
+    let to = std::path::absolute(save).unwrap_or_else(|e| fail(format!("{save}: {e}")));
+    s.call(&json!({"op": if save.to_lowercase().ends_with(".dwg") { "save_as_dwg" } else { "save_as_dxf" }, "path": to})).unwrap_or_else(|e| fail(e));
+    print_json(&made["pdf"]);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() < 2 {
         eprintln!(
-            "usage:\n  cadtool info FILE\n  cadtool report FILE\n  cadtool view FILE [--preset iso_ne] [--out a.png] [--size 1024x768] [--section z=1.2] [--color-by class] ...\n  cadtool viewset FILE overview|plans|orbit|sections [--out sheet.png]\n  cadtool get FILE GUID\n  cadtool call FILE 'JSON' [--out FILE]\n  cadtool bbox FILE [--selector S] [--class C] [--layer L] [--storey S] [--guid G]\n  cadtool units FILE\n  cadtool pick FILE X,Y [view options]\n  cadtool edit FILE 'JSON' --save OUT | --overwrite\nsee the header of src/bin/cadtool.rs for every option"
+            "usage:\n  cadtool info FILE\n  cadtool report FILE\n  cadtool view FILE [--preset iso_ne] [--out a.png] [--size 1024x768] [--section z=1.2] [--color-by class] ...\n  cadtool viewset FILE overview|plans|orbit|sections [--out sheet.png]\n  cadtool get FILE GUID\n  cadtool call FILE 'JSON' [--out FILE]\n  cadtool bbox FILE [--selector S] [--class C] [--layer L] [--storey S] [--guid G]\n  cadtool units FILE\n  cadtool pick FILE X,Y [view options]\n  cadtool edit FILE 'JSON' --save OUT | --overwrite\n  cadtool pdf FILE.pdf [--page N] [--scale 100] [--save OUT.dxf]\nsee the header of src/bin/cadtool.rs for every option"
         );
         exit(2);
     }
     let (cmd, file) = (args[0].as_str(), args[1].as_str());
+    if cmd == "pdf" {
+        return pdf(file, &Opts::parse(&args[2..]));
+    }
     let s = Session::open(file);
     match cmd {
         "info" => info(&s),

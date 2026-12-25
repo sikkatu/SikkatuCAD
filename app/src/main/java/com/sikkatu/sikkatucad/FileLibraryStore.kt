@@ -381,9 +381,8 @@ class FileLibraryStore(context: Context) {
         return sanitized.take(120)
     }
 
-    private fun isZipArchive(name: String): Boolean {
-        return name.substringAfterLast('.', "").equals("zip", ignoreCase = true)
-    }
+    /** A `.zip`, or an `.ifczip`, which is one with a model in it. */
+    private fun isZipArchive(name: String): Boolean = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("zip", "ifczip")
 
     /** Can the app open a file of this name? */
     fun isSupportedCadFile(name: String): Boolean = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("dxf", "dwg", "ifc")

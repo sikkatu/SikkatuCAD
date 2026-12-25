@@ -35,7 +35,7 @@ use super::ifc_edit::{
 };
 use super::ifc_palette::{self, Item, Kind, PortSpec};
 use super::ifc_shape::{
-    add, bend_mesh, frustum_mesh, horizontal_across, lay_out, mul, norm, stair_outline, sub, with_slope, Frame, Ops,
+    add, bend_mesh, frustum_mesh, horizontal_across, lay_out, mul, norm, stair_outline, sub, with_slope, Frame, Layout, Ops,
     Section, UP,
 };
 use super::*;
@@ -2267,7 +2267,7 @@ fn free_port_near(
 }
 
 /// `add_run`, and `add_preset` of a run preset.
-fn add_run(
+pub(super) fn add_run(
     m: &mut Model,
     schema: &'static Schema,
     p: &J,
@@ -2498,6 +2498,28 @@ fn add_run(
         Some((_, lt)) => add(e.at, mul(e.dir, lt)),
         None => e.at,
     });
+    // the heights of the points are those of the pipe, no upright piece is put between
+    let mut as_given = p.get("as_given").and_then(|x| x.as_bool()).unwrap_or(false);
+    // two ports and no way between them: where the straight way is not free, one is looked for
+    let mut found: Option<J> = None;
+    let taste = p.get("route").and_then(|x| x.as_str()).unwrap_or("auto");
+    if !["auto", "straight", "short", "few_bends", "along_walls"].contains(&taste) {
+        return Err(Refusal::bad("param_bad_value", format!("\"route\" is auto, straight, short, few_bends or along_walls, not {taste}")).param("route").into());
+    }
+    if let (true, false, "auto" | "short" | "few_bends" | "along_walls", Some(f), Some(e)) = (path.is_empty(), as_given, taste, &from, &to) {
+        let (mut a, mut b) = (f.clone(), e.clone());
+        a.at = start_at.unwrap_or(f.at);
+        b.at = end_at.unwrap_or(e.at);
+        let want = super::ifc_route::Run::of(sys_type.as_deref(), section.across(), bend_radius, slope, f.flow.as_deref() != Some("SINK"));
+        if taste != "auto" || !super::ifc_route::straight_is_free(m, schema, &a, &b, want.half) {
+            let ways = super::ifc_route::find(m, schema, &a, &b, want, Some(if taste == "auto" { "short" } else { taste })).map_err(|x| ApiErr::from(super::ifc_route::refusal(m, schema, x)))?;
+            if let Some(w) = ways.first() {
+                path = w.path[1..w.path.len() - 1].to_vec();
+                found = Some(super::ifc_route::way_json(m, schema, w));
+                as_given = true;
+            }
+        }
+    }
     // a snapped end replaces the point it was found at; a named one goes before (after) the points
     if let Some(f) = &from {
         if snap > 0.0
@@ -2509,7 +2531,7 @@ fn add_run(
         }
         // up or down to the height of the next point first, then along: pipes leave a port straight
         let a0 = start_at.unwrap_or(f.at);
-        if let Some(next) = path.first() {
+        if let Some(next) = path.first().filter(|_| !as_given) {
             if (next[2] - a0[2]).abs() > 1e-4 && (next[0] - a0[0]).hypot(next[1] - a0[1]) > 1e-4 {
                 path.insert(0, [a0[0], a0[1], next[2]]);
             }
@@ -2525,7 +2547,7 @@ fn add_run(
             path.pop();
         }
         let b0 = end_at.unwrap_or(e.at);
-        if let Some(prev) = path.last() {
+        if let Some(prev) = path.last().filter(|_| !as_given) {
             if (prev[2] - b0[2]).abs() > 1e-4 && (prev[0] - b0[0]).hypot(prev[1] - b0[1]) > 1e-4 {
                 path.push([b0[0], b0[1], prev[2]]);
             }
@@ -2551,7 +2573,7 @@ fn add_run(
         path.splice(lo..hi, moved);
         wall_host = Some((wall, off));
     }
-    let path = with_slope(&path, slope);
+    let path = if found.is_some() { path } else { with_slope(&path, slope) };
     // C12.11: the bends the system has; a smaller turn than the joint holds is a joint without a bend
     let path = match sys_type.as_deref().and_then(super::ifc_palette::system_rules) {
         Some(r) => bends_of_system(&path, r)?,
@@ -2778,6 +2800,13 @@ fn add_run(
     if !adapter_needed.is_empty() {
         t.info.insert("adapter_needed".into(), json!(adapter_needed));
     }
+    if let Some(w) = found {
+        t.info.insert("route".into(), w);
+    }
+    let no_room = bends_without_room(&layout, section, sys_type.as_deref());
+    if !no_room.is_empty() {
+        t.info.insert("bends_without_room".into(), json!(no_room));
+    }
     let r6 = |x: f64| (x * 1e6).round() / 1e6;
     t.info.insert(
         "path".into(),
@@ -2964,6 +2993,63 @@ pub(super) fn op_systems(m: &Model, schema: &Schema, members: bool) -> J {
 
 /// `mep_check {tol?}`: open ports, connected ports that are apart in space or of different diameters, and
 /// distribution elements that belong to no system.
+/// `find_route {from | from_element, to | to_element, preset?, profile?, system_type?, slope?, bend_radius?}`: up to three
+/// ways of a run between two ports, for a person to choose from. `add_run` with the `path` of one of them (and
+/// `as_given`), or with its `kind` as `route`, lays it.
+pub(super) fn op_find_route(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
+    let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
+    let preset = v.get("preset").and_then(|x| x.as_str()).map(|id| super::ifc_palette::item(id).ok_or_else(|| ApiErr::from(Refusal::bad("no_such_preset", format!("no preset {id}")).param("preset")))).transpose()?;
+    let system = v.get("system_type").and_then(|x| x.as_str()).map(str::to_string).or_else(|| preset.and_then(|i| i.system.clone()));
+    // the free port of an element that is nearest to `near`
+    let end = |key: &str, near: V3| -> Result<PortInfo, ApiErr> {
+        if let Some(g) = v.get(key).and_then(|x| x.as_str()) {
+            let id = find_guid(m, g)?;
+            check_port(m, schema, id, &format!("\"{key}\""))?;
+            return Ok(port_info(m, schema, &units, id));
+        }
+        let g = v.get(format!("{key}_element")).and_then(|x| x.as_str()).ok_or_else(|| bad(format!("need \"{key}\" (a port) or \"{key}_element\"")))?;
+        let kind = preset.and_then(|i| i.port_kind.clone()).unwrap_or_else(|| "PIPE".into());
+        free_port_near(m, schema, &units, near, f64::INFINITY, &kind, system.as_deref(), Some(find_guid(m, g)?), &HashSet::new())
+            .ok_or_else(|| Refusal::bad("no_free_port", "the element has no free port for this run").param(&format!("{key}_element")).into())
+    };
+    let to = end("to", end("from", [0.0; 3])?.at)?;
+    let from = end("from", to.at)?;
+    let system = system.or_else(|| from.system_type.clone()).or_else(|| to.system_type.clone());
+    let section = match v.get("profile").filter(|x| !x.is_null()) {
+        Some(x) => Section::from_json(x).ok_or_else(|| bad("\"profile\" is {\"circle\": d} or {\"rect\": [w, h]} (metres)"))?,
+        None => match preset.and_then(|i| i.profile).or(from.diameter.map(Section::Circle)) {
+            Some(s) => s,
+            None => return Err(bad("need \"profile\" or \"preset\": the port does not tell its size")),
+        },
+    };
+    let slope = num(v, "slope")?.unwrap_or(preset.map(|i| i.slope).unwrap_or(0.0));
+    let run = super::ifc_route::Run::of(system.as_deref(), section.across(), num(v, "bend_radius")?.filter(|r| *r > 0.0), slope, from.flow.as_deref() != Some("SINK"));
+    let ways = super::ifc_route::find(m, schema, &from, &to, run, None).map_err(|x| ApiErr::from(super::ifc_route::refusal(m, schema, x)))?;
+    Ok(json!({"from": guid(m, schema, from.id), "to": guid(m, schema, to.id), "system_type": system, "total": ways.len(),
+        "routes": ways.iter().map(|w| super::ifc_route::way_json(m, schema, w)).collect::<Vec<_>>()}))
+}
+
+/// The corners of a run that have no room for their bend, or for the straight piece between two bends: how much there is
+/// and how much it takes. The run is laid with what fits.
+fn bends_without_room(l: &Layout, section: Section, system: Option<&str>) -> Vec<J> {
+    let straight = super::ifc_mep_rules::min_straight(system, section.across());
+    let r4 = |x: f64| (x * 1e4).round() / 1e4;
+    let mut out = Vec::new();
+    for (i, b) in l.bends.iter().enumerate() {
+        let corner = l.points[i + 1];
+        // before the first bend and behind the last one the run goes on in something else
+        let room = |k: usize, between: bool| {
+            let (p, q) = (l.points[k], l.points[k + 1]);
+            let other = if between { l.bends.get(if k == i { i.wrapping_sub(1) } else { i + 1 }).map_or(0.0, |o| o.wanted * (o.angle / 2.0).tan()) } else { 0.0 };
+            (norm(sub(q, p)), b.wanted * (b.angle / 2.0).tan() + if between { other + straight } else { 0.0 })
+        };
+        let sides = [room(i, i > 0), room(i + 1, i + 1 < l.bends.len())];
+        let Some((there, takes)) = sides.into_iter().filter(|(a, n)| *a < n - 5e-4).min_by(|x, y| (x.0 - x.1).total_cmp(&(y.0 - y.1))) else { continue };
+        out.push(json!({"at": corner.map(|x| (x * 1e4).round() / 1e4), "room": r4(there), "needed": r4(takes), "radius": r4(b.radius), "radius_wanted": r4(b.wanted)}));
+    }
+    out
+}
+
 pub(super) fn op_mep_check(m: &Model, schema: &Schema, tol: f64) -> Result<J, ApiErr> {
     let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
     let mut findings: Vec<J> = Vec::new();
@@ -2977,6 +3063,19 @@ pub(super) fn op_mep_check(m: &Model, schema: &Schema, tol: f64) -> Result<J, Ap
             findings.push(j);
         }
     };
+    // the pipes, for an open end that stops in the middle of one
+    let pipes: Vec<(EntityId, V3, V3, f64)> = super::ifc_penetration::ids_of(m, schema, "IfcFlowSegment")
+        .into_iter()
+        .filter_map(|id| {
+            let (a, b) = super::ifc_penetration::axis_of(m, schema, &units, id, None)?;
+            let d = match super::ifc_penetration::size_of(m, schema, &units, id, None, sub(b, a)) {
+                Some(super::ifc_penetration::Size::Round(d)) => d,
+                Some(super::ifc_penetration::Size::Rect(w, h)) => w.max(h),
+                None => 0.0,
+            };
+            Some((id, a, b, d / 2.0))
+        })
+        .collect();
     let mut done: HashSet<EntityId> = HashSet::new();
     let mut all_ports: Vec<EntityId> = m.ids_of_type("IFCDISTRIBUTIONPORT").to_vec();
     all_ports.extend_from_slice(m.ids_of_type("IFCPORT"));
@@ -2986,12 +3085,16 @@ pub(super) fn op_mep_check(m: &Model, schema: &Schema, tol: f64) -> Result<J, Ap
         }
         let a = port_info(m, schema, &units, port);
         match a.mate {
-            None => note(
-                "open_port",
-                "warning",
-                json!({"port": guid(m, schema, port), "element": a.owner.and_then(|o| guid(m, schema, o)), "at": a.at}),
-                &mut findings,
-            ),
+            None => {
+                let mut one = json!({"port": guid(m, schema, port), "element": a.owner.and_then(|o| guid(m, schema, o)), "at": a.at});
+                // a branch that ends at the middle of a pipe: a tee is missing there
+                if let Some(pipe) = super::ifc_mep_rules::pipe_at(m, schema, &units, &pipes, &a).and_then(|p| guid(m, schema, p)) {
+                    one["on_pipe"] = json!(pipe);
+                    one["fix"] = json!({"action": "split_run", "target": pipe, "params": {"at": a.at, "branch_dir": mul(a.dir, -1.0), "branch_diameter": a.diameter,
+                        "branch_flow": if a.flow.as_deref() == Some("SOURCE") { "SINK" } else { "SOURCE" }}});
+                }
+                note("open_port", "warning", one, &mut findings);
+            }
             Some(mate) => {
                 done.insert(mate);
                 let b = port_info(m, schema, &units, mate);
@@ -3009,14 +3112,16 @@ pub(super) fn op_mep_check(m: &Model, schema: &Schema, tol: f64) -> Result<J, Ap
                     PortFit::Incompatible(reason) => note(
                         reason,
                         "error",
-                        json!({"ports": [guid(m, schema, port), guid(m, schema, mate)], "kinds": [a.kind, b.kind],
+                        json!({"ports": [guid(m, schema, port), guid(m, schema, mate)], "elements": [a.owner.and_then(|o| guid(m, schema, o)), b.owner.and_then(|o| guid(m, schema, o))],
+                            "kinds": [a.kind, b.kind],
                             "flows": [a.flow, b.flow], "systems": [a.system_type, b.system_type]}),
                         &mut findings,
                     ),
                     PortFit::Unknown => note(
                         "port_size_unknown",
                         "info",
-                        json!({"ports": [guid(m, schema, port), guid(m, schema, mate)], "diameters": [a.diameter, b.diameter],
+                        json!({"ports": [guid(m, schema, port), guid(m, schema, mate)], "elements": [a.owner.and_then(|o| guid(m, schema, o)), b.owner.and_then(|o| guid(m, schema, o))],
+                            "diameters": [a.diameter, b.diameter],
                             "systems": [a.system_type, b.system_type]}),
                         &mut findings,
                     ),
@@ -3027,7 +3132,7 @@ pub(super) fn op_mep_check(m: &Model, schema: &Schema, tol: f64) -> Result<J, Ap
                         note(
                             "size_mismatch",
                             "warning",
-                            json!({"ports": [guid(m, schema, port), guid(m, schema, mate)], "diameters": [da, db]}),
+                            json!({"ports": [guid(m, schema, port), guid(m, schema, mate)], "elements": [a.owner.and_then(|o| guid(m, schema, o)), b.owner.and_then(|o| guid(m, schema, o))], "diameters": [da, db]}),
                             &mut findings,
                         );
                     }
@@ -3051,14 +3156,23 @@ pub(super) fn op_mep_check(m: &Model, schema: &Schema, tol: f64) -> Result<J, Ap
             );
         }
     }
+    let (mut more_errors, mut more_warnings) = (0, 0);
+    for (kind, severity, j) in super::ifc_mep_rules::rules(m, schema, &units) {
+        if severity == "error" {
+            more_errors += 1;
+        } else {
+            more_warnings += 1;
+        }
+        note(kind, severity, j, &mut findings);
+    }
     let errors = findings.iter().filter(|f| f["severity"] == "error").count();
     let error_count: usize =
-        ["gap", "system_mismatch", "port_kind_mismatch"].iter().map(|k| counts.get(k).copied().unwrap_or(0)).sum();
+        ["gap", "system_mismatch", "port_kind_mismatch"].iter().map(|k| counts.get(k).copied().unwrap_or(0)).sum::<usize>() + more_errors;
     Ok(json!({
         "tol": tol,
         "counts": counts,
         "errors": error_count,
-        "warnings": counts.get("open_port").copied().unwrap_or(0) + counts.get("size_mismatch").copied().unwrap_or(0),
+        "warnings": counts.get("open_port").copied().unwrap_or(0) + counts.get("size_mismatch").copied().unwrap_or(0) + more_warnings,
         "findings": findings,
         "findings_shown": findings.len(),
         "errors_shown": errors,

@@ -28,6 +28,8 @@ object Viewer3dLoader {
         val groups: LookGroups?,
         /** The colours that were asked for; null: none were, or the model has nothing (more) to colour by. */
         val paint: LookPaint?,
+        /** The axes of the building; none in a drawing and in a model without them. */
+        val axes: List<GridAxis>,
         /** Time for the Rust side and the conversion, ms. */
         val loadMs: Long,
     )
@@ -61,9 +63,11 @@ object Viewer3dLoader {
         val verdict = health?.takeIf { !it.isNull("verdict") }?.optString("verdict")
         val failed = health?.optInt("failed", 0) ?: 0
         val total = failed + (health?.optInt("ok", 0) ?: 0)
+        val axes = if (kind != "ifc") emptyList() else CadBridge.call(session, JSONObject().put("op", "grid_axes").put("max_reply_bytes", 0))
+            .mapCatching { GridAxes.parse(it, mesh.centre) }.getOrDefault(emptyList())
         val groups = LookGroups.parse(meta.optJSONObject("groups"), mesh.elements.mapTo(HashSet()) { it.id })
         val colours = LookPaint.parse(meta.optJSONObject("paint"), ids)
-        Loaded(mesh, kind, verdict, failed, total, meta.optLong("rev"), groups, colours, SystemClock.elapsedRealtime() - t0)
+        Loaded(mesh, kind, verdict, failed, total, meta.optLong("rev"), groups, colours, axes, SystemClock.elapsedRealtime() - t0)
     }
 
     /** Other colours for the mesh that is on the screen; null: the model has changed since. */

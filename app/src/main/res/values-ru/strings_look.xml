@@ -3,6 +3,8 @@
 <resources>
     <string name="look_open">Вид</string>
     <string name="look_storeys">Этажи</string>
+    <string name="look_axes">Оси здания</string>
+    <string name="tip_look_axes">Показать оси здания с их буквами и цифрами; на плане этажа они видны сами. Замер к ним прилипает</string>
     <string name="look_kinds">Что показано</string>
     <string name="look_layers">Слои</string>
     <string name="look_only">Только</string>

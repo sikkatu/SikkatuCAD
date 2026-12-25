@@ -131,6 +131,7 @@ impl IfcDoc {
             keys: HashSet::new(),
             items: Vec::new(),
         };
+        let mut known = HashSet::new();
         for x in report.findings() {
             let is_error = match x.severity {
                 ifc::validate::Severity::Error | ifc::validate::Severity::EvaluationError => true,
@@ -142,6 +143,7 @@ impl IfcDoc {
                 ifc::validate::Path::Attribute { entity, .. } => Some(*entity),
                 _ => None,
             };
+            known.insert((entity, x.rule.rsplit('.').next().unwrap_or_default().to_string()));
             let key = format!("{}|{}|{}", x.rule, x.path, x.message);
             if is_error {
                 f.errors += 1;
@@ -161,6 +163,12 @@ impl IfcDoc {
                     "msg": x.message,
                 }),
             ));
+        }
+        for v in self.broken_geometry(&known) {
+            let key = format!("{}|{}|{}", v.rule, v.entity, v.detail);
+            f.errors += 1;
+            f.keys.insert(key.clone());
+            f.items.push((key, true, self.geometry_finding(&v)));
         }
         Ok(f)
     }
@@ -1327,15 +1335,11 @@ pub(super) fn place_delta(m: &mut Model, schema: &'static Schema, id: ifc::Entit
     let z = new_local.basis[2];
     let x = new_local.basis[0];
     let near = |a: V3, b: V3| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-12);
-    let axis = if near(z, [0.0, 0.0, 1.0]) {
-        IV::Null
+    // both directions or neither: the schema takes no frame with one of them
+    let (axis, refdir) = if near(z, [0.0, 0.0, 1.0]) && near(x, [1.0, 0.0, 0.0]) {
+        (IV::Null, IV::Null)
     } else {
-        IV::Ref(push_dir(m, z))
-    };
-    let refdir = if near(x, [1.0, 0.0, 0.0]) {
-        IV::Null
-    } else {
-        IV::Ref(push_dir(m, x))
+        (IV::Ref(push_dir(m, z)), IV::Ref(push_dir(m, x)))
     };
     let ax = push(m, "IFCAXIS2PLACEMENT3D", vec![IV::Ref(loc), axis, refdir]);
 
@@ -1788,7 +1792,7 @@ impl IfcDoc {
     /// The model as a file, as it is: nothing is read back.
     pub(crate) fn write_to(&self, path: &str) -> Result<(), String> {
         let bytes = ifc::StepCodec.write_bytes(&self.model).map_err(|e| format!("ifc write: {e}"))?;
-        std::fs::write(path, &bytes).map_err(|e| format!("write {path}: {e}"))
+        std::fs::write(path, packed(path, &bytes)).map_err(|e| format!("write {path}: {e}"))
     }
 
     /// Write the model (spec 9.4): to `tmp`, read it back, compare the entity count per class and the set
@@ -1800,7 +1804,7 @@ impl IfcDoc {
             .map_err(|e| err("io", format!("ifc write: {e}")))?;
         let _ = std::fs::remove_file(tmp);
         // No directory is made on the way: an impossible path is an io error.
-        std::fs::write(tmp, &bytes).map_err(|e| err("io", format!("write {tmp}: {e}")))?;
+        std::fs::write(tmp, packed(target, &bytes)).map_err(|e| err("io", format!("write {tmp}: {e}")))?;
         let back = ifc::StepCodec.read_bytes(&bytes).map_err(|e| {
             err(
                 "save_mismatch",

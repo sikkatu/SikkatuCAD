@@ -1133,7 +1133,7 @@ pub(crate) fn prim_bbox(prim: &Prim) -> [f64; 4] {
             grow(&mut b, p[0], p[1]);
             grow(&mut b, p[3], p[4]);
         }
-        Prim::Poly { p, .. } | Prim::Face { p, .. } => p.chunks_exact(3).for_each(|c| grow(&mut b, c[0], c[1])),
+        Prim::Poly { p, .. } | Prim::Face { p, .. } | Prim::Mesh { p, .. } | Prim::Image { edge: p, .. } => p.chunks_exact(3).for_each(|c| grow(&mut b, c[0], c[1])),
         Prim::Circle { c, r, .. } | Prim::Arc { c, r, .. } => b = [c[0] - r, c[1] - r, c[0] + r, c[1] + r],
         Prim::Text { p, s, h, rot, w, .. } => text_corners(p, s, *h, *rot, *w).iter().for_each(|q| grow(&mut b, q.0, q.1)),
         Prim::Point { p, .. } => b = [p[0], p[1], p[0], p[1]],
@@ -1168,6 +1168,8 @@ fn prim_dist(prim: &Prim, x: f64, y: f64, tol: f64, chunks: &[[f64; 4]]) -> f64 
             }
         }
         Prim::Point { p, .. } => ((x - p[0]).powi(2) + (y - p[1]).powi(2)).sqrt(),
+        // a body and a picture are taken hold of by their edges
+        Prim::Mesh { .. } | Prim::Image { .. } => f64::MAX,
         Prim::Face { p, fill, .. } => {
             if *fill && inside(x, y, &prim_xy(p)) {
                 0.0
@@ -1176,9 +1178,11 @@ fn prim_dist(prim: &Prim, x: f64, y: f64, tol: f64, chunks: &[[f64; 4]]) -> f64 
             }
         }
         Prim::Fill { loops, .. } => {
+            // so is a mask: what lies on it is what the finger is for
+            let mask = prim.is_mask();
             let rings: Vec<Vec<(f64, f64)>> = loops.iter().map(|l| prim_xy(l)).collect();
             let region: Vec<crate::fill::Loop> = rings.iter().map(|r| r.iter().map(|q| [q.0, q.1]).collect()).collect();
-            if crate::fill::point_in_region([x, y], &region) {
+            if !mask && crate::fill::point_in_region([x, y], &region) {
                 0.0
             } else {
                 rings.iter().map(|r| path_dist(x, y, r, true)).fold(f64::MAX, f64::min)
@@ -1196,6 +1200,8 @@ pub(crate) fn meta_of(p: &Prim) -> &Meta {
         | Prim::Text { meta, .. }
         | Prim::Point { meta, .. }
         | Prim::Face { meta, .. }
+        | Prim::Mesh { meta, .. }
+        | Prim::Image { meta, .. }
         | Prim::Fill { meta, .. } => meta,
     }
 }
@@ -1225,6 +1231,7 @@ fn push_shapes(prim: &Prim, out: &mut Vec<Value>, budget: &mut usize) -> bool {
         }
         Prim::Poly { p, closed, .. } => poly(flat(p), *closed, out),
         Prim::Face { p, .. } => poly(flat(p), true, out),
+        Prim::Mesh { .. } | Prim::Image { .. } => true,
         Prim::Text { p, s, h, rot, w, .. } => {
             poly(text_corners(p, s, *h, *rot, *w).iter().flat_map(|q| [q.0, q.1]).collect(), true, out)
         }

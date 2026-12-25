@@ -210,8 +210,8 @@ class UnsavedCopyScreenTest : ScreenTest() {
     @Test
     fun aDrawingOfTheAppIsInItsFileAtOnce() {
         val screen = main().get()
-        MainActivity::class.java.getDeclaredMethod("createDrawing", String::class.java, String::class.java, Function0::class.java)
-            .apply { isAccessible = true }.invoke(screen, "mine", null, {})
+        MainActivity::class.java.declaredMethods.single { it.name == "createDrawing" }
+            .apply { isAccessible = true }.invoke(screen, "mine", null, null, { DrawingEditor.newDrawing() }, { _: DrawingEditor -> }, {})
         opened("mine")
         val file = File(OpenDrawing.uri!!.path!!)
         repeat(3) { screen.addLine() }

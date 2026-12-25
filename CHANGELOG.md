@@ -3,6 +3,56 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## Unreleased
+
+### A page of a PDF becomes a drawing (new)
+
+- **A plan that a program has printed as a PDF opens as a drawing** with real lines, arcs, fills and texts, on the layers of the
+  PDF, to measure and to edit. The scale is read from the page, typed, or taken from one length that you know. A page that is
+  only a picture still goes under a sketch.
+
+### Walls and rooms of a plan that somebody else drew (new)
+
+- **"Find walls and rooms"** shows the walls, doors, windows and rooms of a plan over it, with the areas. A touch leaves one
+  out, a touch on a line takes the walls from its layer, and one button makes a house sketch of what is left.
+
+### Drawings
+
+- **Bodies (3DSOLID)**: cylinders, cones, spheres, tori and curved faces are drawn as they are. Before, only flat bodies were right.
+- **What a drawing refers to is seen**: masks (WIPEOUT) hide what lies under them, lines without an end (XLINE, RAY), pictures
+  (IMAGE), pages of a PDF, other drawings (XREF) and tolerance frames. The files are looked for beside the drawing; what is not
+  there has its frame and its name. Objects lie on one another in the order that the drawing says.
+
+### Models
+
+- **Plan of a storey on a sheet** (DXF) from any model: cut walls, axes, three rows of dimensions, marks of doors and windows,
+  names and areas of rooms, and the table of the openings. One storey or all of them.
+- **Reinforcement in the bill of quantities**: bars and meshes by class and diameter with their length and mass, and kilograms for
+  a cubic metre of concrete. Bars that are parts of a slab or a wall were missing before.
+- **Axes of the building** (IfcGrid) are drawn on a plan and a cut, and a measurement snaps to them.
+- **Hours of sun**: how long the sun shines into each window on a day, with the shade of the house itself.
+- **`.ifczip`** opens without unpacking. Notes in BCF 3.0 are read, and the API writes a copy in 2.1 or 3.0.
+- "Check" of a model looks at the rules of its geometry too.
+- **Snow that lies in several ways**: loads and results of SIKKATU, version 2 of their files. Even snow and snow on one side of the
+  roof stand in the place of one another and are never added up.
+
+### Pipes and ducts
+
+- **"Find the way"**: a run leads itself to the fixture that you touch, round columns, beams, stairs and other pipes, up to three
+  ways to choose from; a drain always falls.
+- **A fixture that is moved no longer carries the riser along**: only its own branch is laid anew.
+- **"Check networks" lists what it finds by kind** and lights it up: drains that rise or fall too little, hot and cold water too
+  near, bends and pieces that cannot be put together, fixtures without water or drain. Ends that touch a pipe get a tee with one button.
+- In "Clashes" the run that can yield is moved: a drain keeps its slope.
+- Sleeves in slabs stand 30 mm over the finished floor, and steel sleeves can be chosen.
+- A bend that had to be made smaller than its system wants is told.
+
+### Fixed
+
+- **A number beside Arabic or Hebrew words came out backwards** in a PDF, on a print, in the 3D view of a drawing and in the
+  pictures that an agent asks for: "94.4 م²" stood there as 4.49. The screen of a drawing was right. A PDF that 1.5.0 made of a
+  drawing with Arabic or Hebrew words should be made again.
+
 ## 1.5.0
 
 The loads of a house and the results of its calculation over the model, PDF at an exact scale, notes on drawings with photos

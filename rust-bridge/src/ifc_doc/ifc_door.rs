@@ -49,6 +49,11 @@ fn by_name(name: &str) -> Option<&'static DoorKind> {
     DOOR_KINDS.iter().find(|d| d.kind.eq_ignore_ascii_case(name) || d.operation.eq_ignore_ascii_case(name))
 }
 
+/// How a door of this `OperationType` moves and where it hangs.
+pub(super) fn moves_of(operation: &str) -> Option<(&'static str, &'static str)> {
+    by_name(operation).map(|d| (d.moves, d.side))
+}
+
 /// The table for `palette` (what the screen and an agent can choose from).
 pub(super) fn kinds_json() -> J {
     J::Array(

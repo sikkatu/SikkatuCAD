@@ -137,12 +137,13 @@ class SheetPen(context: Context, private val painter: SheetPainterOf) {
         canvas.drawRect(box, line)
     }
 
-    /** A name in the middle of what it names. */
-    fun name(text: String, at: Point2, tone: Tone) {
+    /** A name in the middle of what it names, [under] what the sheet itself has written there; none when what it names is less [wide]. */
+    fun name(text: String, at: Point2, tone: Tone, under: Boolean = false, wide: Double = Double.MAX_VALUE) {
         letters.color = tone.color
         letters.textScaleX = 1f
         letters.textSize = 18f * density
-        canvas.drawText(text, place.x(at.x) - letters.measureText(text) / 2, place.y(at.y) - (letters.ascent() + letters.descent()) / 2, letters)
+        if (letters.measureText(text) > wide * place.k) return
+        canvas.drawText(text, place.x(at.x) - letters.measureText(text) / 2, place.y(at.y) - (letters.ascent() + letters.descent()) / 2 + if (under) 1.8f * letters.textSize else 0f, letters)
     }
 
     fun dot(p: Point2, tone: Tone) {

@@ -118,7 +118,22 @@ data class DxfFill(
     override val layer: String?,
     override val handle: String? = null,
     override val guid: String? = null,
-    override val color: Int? = null
+    override val color: Int? = null,
+    /** A WIPEOUT: it has the colour of the sheet and hides what was drawn before it. */
+    val mask: Boolean = false
+) : DxfEntity
+
+/**
+ * A picture that the drawing refers to, found beside it: [at] are its lower left, lower right and upper left corners, [edge]
+ * is the outline that is shown of it. Its frame comes beside it as a line.
+ */
+data class DxfPicture(
+    val file: String,
+    val at: List<Point2>,
+    val edge: List<Point2>,
+    override val layer: String?,
+    override val handle: String? = null,
+    override val guid: String? = null
 ) : DxfEntity
 
 data class DxfDocument(
@@ -238,6 +253,12 @@ data class RectBounds(
                     }
                     is DxfFace -> {
                         entity.points.forEach {
+                            xs += it.x
+                            ys += it.y
+                        }
+                    }
+                    is DxfPicture -> {
+                        entity.edge.forEach {
                             xs += it.x
                             ys += it.y
                         }

@@ -923,7 +923,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun importAndOpenUri(uri: Uri, persistPermission: Boolean) {
         val sourceName = nameOf(uri)
         if (isPicture(uri, sourceName)) {
-            offerUnderlay(uri, sourceName)
+            offerPicture(uri, sourceName)
         } else if (isModelName(sourceName)) {
             importNow(uri, sourceName, persistPermission)
         } else {
@@ -946,11 +946,46 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         return UnderlayPictures.isPicture(name) || ('.' !in name && UnderlayPictures.isPictureType(type))
     }
 
-    /** A photo, a scan or a PDF is no drawing, but a plan on it can be drawn over: what is on the screen stays till then. */
-    private fun offerUnderlay(uri: Uri, name: String) {
+    /**
+     * A photo, a scan or a PDF is no drawing, but a plan on it can be drawn over: what is on the screen stays till then. A
+     * page of a PDF with lines of its own can become a drawing as well ([PdfDrawing]).
+     */
+    private fun offerPicture(uri: Uri, name: String) {
+        binding.statusText.text = getString(R.string.ul_reading)
+        worker.execute {
+            val file = runCatching { UnderlayPictures.copyOf(this, uri) }.getOrNull()
+            val pages = file?.takeIf { UnderlayPictures.isPdf(it) }?.let { f -> runCatching { pdfDrawing.pages(f) } }
+            onScreen {
+                binding.statusText.text = ""
+                val drawn = pages?.getOrNull().orEmpty()
+                if (file == null || drawn.isEmpty()) {
+                    file?.delete()
+                    offerUnderlay(uri, name, getString(if (pages?.isSuccess == true) R.string.pdf_scan else R.string.ul_not_a_drawing))
+                } else {
+                    val dialog = AlertDialog.Builder(this)
+                        .setTitle(name)
+                        .setMessage(R.string.pdf_has_lines)
+                        .setPositiveButton(R.string.pdf_drawing) { _, _ -> pdfDrawing.ask(name.substringBeforeLast('.').ifBlank { getString(R.string.ed_new_default) }, file, drawn) }
+                        .setNeutralButton(R.string.pdf_underlay) { _, _ -> offerUnderlay(uri, name, getString(R.string.ul_not_a_drawing)) }
+                        .setNegativeButton(R.string.s0134, null)
+                    dialog.show()
+                }
+            }
+        }
+    }
+
+    private val pdfDrawing: PdfDrawing by lazy {
+        PdfDrawing(sheetHost) { p ->
+            guardUnsaved {
+                createDrawing(p.name, into = p.into, start = { DrawingEditor.fromPdf(p.file.path, p.page, p.scale) }) { currentUri?.path?.let { p.then(File(it)) } }
+            }
+        }
+    }
+
+    private fun offerUnderlay(uri: Uri, name: String, why: String) {
         val dialog = AlertDialog.Builder(this)
             .setTitle(name)
-            .setMessage(getString(R.string.ul_not_a_drawing))
+            .setMessage(why)
             .setPositiveButton(getString(R.string.ul_new_sketch)) { _, _ ->
                 guardUnsaved { createDrawing(name.substringBeforeLast('.').ifBlank { getString(R.string.sk_new_default) }, "house_sketch") { underlay.add(uri) } }
             }
@@ -1010,7 +1045,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun openUri(uri: Uri, persistPermission: Boolean) {
         val name = nameOf(uri)
         when {
-            isPicture(uri, name) -> offerUnderlay(uri, name) // the lists of earlier versions still hold some
+            isPicture(uri, name) -> offerPicture(uri, name) // the lists of earlier versions still hold some
             // a model opens above this screen: nothing here is closed, so there is nothing to ask
             isModelName(name) -> openUriNow(uri, persistPermission)
             else -> guardUnsaved { openUriNow(uri, persistPermission) }
@@ -2325,6 +2360,17 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         sc.newGroup()
         sc.addView(actionRow(R.string.tool_text) { textPanel.open() })
         sc.addView(actionRow(R.string.tool_blocks) { blocksPanel.open() })
+        if (!isSketch()) sc.addView(actionRow(R.string.tool_walls) { openTool { WallsTool(it, { currentPreviewDocument?.layers.orEmpty().toList() }, ::sketchOf) } })
+    }
+
+    /** A house sketch from the walls that were found on the plan: a drawing of its own, the plan is left as it is. */
+    private fun sketchOf(found: FoundWalls, left: Set<String>) {
+        val name = (currentFileName ?: getString(R.string.sk_new_default)).substringBeforeLast('.') + " - " + getString(R.string.sk_new_default)
+        val edits = found.edits(left) { getString(R.string.tool_walls_room, it) }
+        guardUnsaved {
+            tools.close()
+            createDrawing(name, "house_sketch", first = { ed -> ed.batch(edits).getOrThrow() }) { binding.statusText.text = getString(R.string.tool_walls_made, currentFileName.orEmpty()) }
+        }
     }
 
     private fun dimensionRow(): View =
@@ -3262,7 +3308,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
         val tool = DrawTool(kind, canvas.viewCenter(), canvas.niceSpan())
         tool.layer = drawLayer?.takeIf { it in drawLayers() } ?: currentSelection?.layer ?: "0"
         if (block != null) tool.blockName = block
-        tool.snaps = then == null
+        tool.snaps = then == null || words?.snaps == true
         drawnFor = then
         drawing = tool
         updateStepButtons()
@@ -3894,14 +3940,20 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     /**
      * A new drawing is a real file from the first second: a session in the core, a `.dxf` in the app's Drawings
      * folder, an entry in the recent list. Every later change is written back to that file ([autosaveOwnDrawing]).
+     * [start]: the session when it is more than an empty sheet; [first]: what is put into it before it is shown; [into]: the
+     * file of the app that it takes the place of.
      */
-    private fun createDrawing(name: String, template: String? = null, then: () -> Unit = {}) {
+    private fun createDrawing(
+        name: String, template: String? = null, into: File? = null, start: () -> Result<Long> = { DrawingEditor.newDrawing(template = template) },
+        first: (DrawingEditor) -> Unit = {}, then: () -> Unit = {},
+    ) {
         worker.execute {
             val made = runCatching {
-                val session = DrawingEditor.newDrawing(template = template).getOrThrow()
+                val session = start().getOrThrow()
                 try {
                     val ed = DrawingEditor(session)
-                    val file = libraryStore.newDrawingFile("$name.dxf")
+                    first(ed)
+                    val file = into ?: libraryStore.newDrawingFile("$name.dxf")
                     ed.saveAs("dxf", file.absolutePath, true).getOrThrow()
                     check(file.length() > 0L) { file.absolutePath }
                     libraryStore.registerDrawing(file)

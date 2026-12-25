@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The check of the networks by kind, the way of a run, the hours of sun. -->
+<resources>
+    <string name="mep_k_gap">相连端口之间有间隙</string>
+    <string name="mep_k_port_kind_mismatch">相连端口类型不符</string>
+    <string name="mep_k_system_mismatch">不同系统相连</string>
+    <string name="mep_k_port_size_unknown">接头缺少尺寸</string>
+    <string name="mep_k_open_port">未连接的端口</string>
+    <string name="mep_k_on_pipe">端口碰到管道但没有三通</string>
+    <string name="mep_k_size_mismatch">接头处尺寸不一致</string>
+    <string name="mep_k_no_system">不属于任何系统</string>
+    <string name="mep_k_runs_uphill">排水管上坡</string>
+    <string name="mep_k_slope_too_small">排水坡度不足</string>
+    <string name="mep_k_pair_too_near">冷热水管距离过近</string>
+    <string name="mep_k_crossing_too_near">管道交叉距离过近</string>
+    <string name="mep_k_hot_below_cold">热水管在冷水管下方</string>
+    <string name="mep_k_bend_too_tight">弯头半径过小</string>
+    <string name="mep_k_piece_too_short">两个弯头之间的直管过短</string>
+    <string name="mep_k_branches_too_near">制冷剂分歧管距离过近</string>
+    <string name="mep_k_branch_tilted">制冷剂分歧管倾斜</string>
+    <string name="mep_k_fixture_incomplete">洁具缺少给水或排水</string>
+    <string name="mep_all">全部显示</string>
+    <string name="mep_tees">加装三通：%1$d</string>
+    <string name="mep_tees_title">三通</string>
+    <string name="way_find">自动寻路</string>
+    <string name="tip_way_find">点按目标设备，程序自动绕开柱、梁和楼梯布置管线</string>
+    <string name="way_touch">请点按管线终点的设备或管道</string>
+    <string name="way_busy">正在寻路…</string>
+    <string name="way_short">最短</string>
+    <string name="way_few_bends">弯头最少</string>
+    <string name="way_along_walls">沿墙</string>
+    <string name="way_is">%1$s：%2$s 米，弯头 %3$d</string>
+    <string name="way_hint">请选择路线，模型中会显示</string>
+    <string name="way_through">穿过：%1$s</string>
+    <string name="way_free">不穿过任何构件</string>
+    <string name="way_lay">敷设此管线</string>
+    <string name="sun_title">日照时数</string>
+    <string name="tip_sun">指定日期每扇窗的日照时间，已计入建筑自身的遮挡</string>
+    <string name="sun_date">日期，年-月-日</string>
+    <string name="sun_lat">纬度，°（留空：取自模型）</string>
+    <string name="sun_lon">经度，°（留空：取自模型）</string>
+    <string name="sun_day">%1$s 日照：%2$s 至 %3$s</string>
+    <string name="sun_row">%1$s：%2$s 小时（%3$s）</string>
+    <string name="sun_row_none">%1$s：无日照</string>
+    <string name="sun_no_windows">该楼层没有窗</string>
+    <string name="sun_window">窗</string>
+</resources>

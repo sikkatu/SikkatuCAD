@@ -6,9 +6,23 @@
 Запуск:  python3 fetch_samples.py [папка_назначения]
 Файл ref_ifc/AC20-FZK-Haus.ifc лежит внутри архива крейта ifc_rs, папка ids_cases внутри архива репозитория; скрипт
 достаёт их оттуда."""
-import hashlib, io, json, os, sys, tarfile, urllib.request
+import hashlib, http.client, io, json, os, sys, tarfile, time, urllib.error, urllib.request
 dest = sys.argv[1] if len(sys.argv) > 1 else '.'
 here = os.path.dirname(os.path.abspath(__file__))
+
+
+def fetch(url):
+    """The bytes of `url`. A server that is busy (429, 5xx) or a line that breaks is asked again, five times in all."""
+    for pause in (5, 15, 30, 60, None):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r:
+                return r.read()
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+            code = getattr(e, 'code', None)
+            if pause is None or (code is not None and code != 429 and code < 500):
+                raise
+            print(f'again in {pause} s: {url}: {e}', flush=True)
+            time.sleep(pause)
 
 
 def digest(files):
@@ -30,7 +44,7 @@ def folder(e, target):
     if have and digest({n: b for n, b in have.items() if n.endswith(tuple(e['kinds']))}) == e['sha256']:
         print('ok  ', e['path']); return
     files = {}
-    with tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(e['url']).read()), mode='r:gz') as tf:
+    with tarfile.open(fileobj=io.BytesIO(fetch(e['url'])), mode='r:gz') as tf:
         for m in tf:
             name = m.name.partition('/')[2]
             if m.isfile() and name.startswith(e['folder'] + '/') and name.endswith(tuple(e['kinds'])):
@@ -55,10 +69,10 @@ for e in json.load(open(os.path.join(here, 'MANIFEST.json'), encoding='utf-8')):
     url = e['url']
     if '#' in url:
         crate, member = url.split('#')
-        tf = tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(crate).read()), mode='r:gz')
+        tf = tarfile.open(fileobj=io.BytesIO(fetch(crate)), mode='r:gz')
         data = next(tf.extractfile(m).read() for m in tf.getmembers() if m.name.endswith(member))
     else:
-        data = urllib.request.urlopen(url).read()
+        data = fetch(url)
     if hashlib.sha256(data).hexdigest() != e['sha256']:
         sys.exit('SHA256 MISMATCH ' + e['path'])
     open(target, 'wb').write(data)

@@ -130,8 +130,10 @@ fn the_bill_is_a_table_too() {
     let m = Model::sample("fixtures/sikkatu-house-b.ifc").unwrap();
     let table = m.bill(json!({"format": "csv"}));
     let lines: Vec<&str> = table["text"].as_str().unwrap().lines().collect();
-    assert_eq!(lines[0], "kind,class,name,type,material,thickness,width,height,diameter,external,system,count,length,area,area_gross,area_plan,perimeter,volume,unmeasured,not_cut,waste,count_with_waste,length_with_waste,area_with_waste,volume_with_waste");
-    assert_eq!(lines[1], "wall,,,,AAC block G2,0.1,,,,false,,23,71.1,168.24,191.97,,,16.824,,,,,,,");
+    assert_eq!(lines[0], "kind,class,name,type,material,thickness,width,height,diameter,external,system,count,length,area,area_gross,area_plan,perimeter,volume,unmeasured,not_cut,waste,count_with_waste,length_with_waste,area_with_waste,volume_with_waste,steel,bar_length,diameter_across,step,step_across,mass,differ,mass_with_waste");
+    assert_eq!(lines[1], "wall,,,,AAC block G2,0.1,,,,false,,23,71.1,168.24,191.97,,,16.824,,,,,,,,,,,,,,,");
+    // the material of a column is one name and no layers
+    assert!(lines.iter().any(|l| l.starts_with("column,,,,fc' 240 ksc,")), "{lines:?}");
     assert_eq!(lines.len() as u64, 1 + table["total"].as_u64().unwrap());
 }
 
@@ -159,7 +161,7 @@ fn what_is_bought_is_more_by_the_waste() {
     is(&all["totals"]["roof"], &[("area_with_waste", 159.053)]);
     assert!(all["totals"]["space"].get("waste").is_none(), "a room is not bought");
     let table = m.bill(json!({"waste": 10, "kinds": "wall", "format": "csv"}));
-    assert_eq!(table["text"].as_str().unwrap().lines().nth(1).unwrap(), "wall,,,,AAC block G2,0.1,,,,false,,23,71.1,168.24,191.97,,,16.824,,,10.0,,,185.064,18.506");
+    assert_eq!(table["text"].as_str().unwrap().lines().nth(1).unwrap(), "wall,,,,AAC block G2,0.1,,,,false,,23,71.1,168.24,191.97,,,16.824,,,10.0,,,185.064,18.506,,,,,,,,");
     for wrong in [json!(-1), json!(101), json!("5"), json!({"walls": 5}), json!({"wall": null})] {
         assert_eq!(m.call(json!({"op": "takeoff", "waste": wrong}))["error"]["code"], "bad_args", "{wrong}");
     }

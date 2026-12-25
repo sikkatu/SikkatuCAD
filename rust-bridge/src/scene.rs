@@ -49,6 +49,12 @@ pub enum Prim {
     Text { p: [f64; 3], s: String, h: f64, rot: f64, w: Option<f64>, meta: Meta },
     Point { p: [f64; 3], meta: Meta },
     Face { p: Vec<f64>, fill: bool, inv: u32, meta: Meta },
+    /// The surface of a body: `idx` has three corners of `p` to a triangle. It is seen in 3D; on the flat sheet the edges
+    /// of the body stand for it, which come beside it as lines.
+    Mesh { p: Vec<f64>, idx: Vec<u32>, meta: Meta },
+    /// A picture of a file: `at` are its lower left, lower right and upper left corners, `edge` the outline that is shown
+    /// of it, `file` where it lies. Its frame comes beside it as a line.
+    Image { at: Vec<f64>, edge: Vec<f64>, file: String, meta: Meta },
     /// A filled region (hatch): closed loops as flat x, y, z lists; the even-odd rule decides what is inside.
     Fill { loops: Vec<Vec<f64>>, meta: Meta },
 }
@@ -105,6 +111,9 @@ impl Prim {
             Prim::Face { p, fill, inv, meta } => {
                 merge(json!({"k":"FACE","p":p,"fill":fill,"inv":inv}), meta)
             }
+            // on the flat sheet its edges stand for it: only that it is there is told
+            Prim::Mesh { idx, meta, .. } => merge(json!({"k":"MESH","triangles":idx.len() / 3}), meta),
+            Prim::Image { at, edge, file, meta } => merge(json!({"k":"IMAGE","at":at,"edge":edge,"file":file}), meta),
             Prim::Fill { loops, meta } => merge(json!({"k":"FILL","loops":loops}), meta),
         }
     }
@@ -148,6 +157,9 @@ pub struct Scene {
     /// Scene-level warnings (spec 5.6): e.g. `solid3d_not_meshed` for ACIS
     /// bodies that render as bbox faces instead of a real mesh.
     pub warnings: Vec<Value>,
+    /// Something in it is drawn as the rest of the drawing is (a line without an end), or stands in another file: a change
+    /// of one object may change how others look.
+    pub tied: bool,
 }
 
 impl Scene {

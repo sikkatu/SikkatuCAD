@@ -261,7 +261,7 @@ fn arc_points(c: [f64; 3], r: f64, a0: f64, a1: f64) -> Vec<[f64; 2]> {
 /// One primitive of the model through one viewport.
 fn through(xf: &Xf, p: &Prim, out: &mut Vec<Prim>) {
     let mut meta = match p {
-        Prim::Line { meta, .. } | Prim::Poly { meta, .. } | Prim::Circle { meta, .. } | Prim::Arc { meta, .. } | Prim::Text { meta, .. } | Prim::Point { meta, .. } | Prim::Face { meta, .. } | Prim::Fill { meta, .. } => meta.clone(),
+        Prim::Line { meta, .. } | Prim::Poly { meta, .. } | Prim::Circle { meta, .. } | Prim::Arc { meta, .. } | Prim::Text { meta, .. } | Prim::Point { meta, .. } | Prim::Face { meta, .. } | Prim::Mesh { meta, .. } | Prim::Image { meta, .. } | Prim::Fill { meta, .. } => meta.clone(),
     };
     // widths and dashes keep their look on paper
     meta.gw *= xf.k;
@@ -318,6 +318,15 @@ fn through(xf: &Xf, p: &Prim, out: &mut Vec<Prim>) {
                 cut_run(xf, &pts, true, &meta, out);
             }
         }
+        // paper is flat: the edges of the body come as lines
+        Prim::Mesh { .. } => {}
+        Prim::Image { at, edge, file, .. } => {
+            let cut = xf.cut_polygon(&pairs(edge).into_iter().map(|q| xf.pt(q[0], q[1])).collect::<Vec<_>>());
+            if cut.len() >= 3 {
+                let at: Vec<[f64; 2]> = pairs(at).into_iter().map(|q| xf.pt(q[0], q[1])).collect();
+                out.push(Prim::Image { at: flat(&at), edge: flat(&cut), file: file.clone(), meta });
+            }
+        }
         Prim::Fill { loops, .. } => {
             let cut: Vec<Vec<f64>> = loops
                 .iter()
@@ -341,7 +350,7 @@ pub fn layout_scene(doc: &CadDocument, name: &str) -> Result<(Scene, Vec<String>
     };
     let block = block_name_of(doc, l).ok_or_else(|| format!("the layout {name} has no block of its own"))?;
     // the sheet itself
-    let own: Vec<&EntityType> = doc.entities_in_block(&block).filter(|e| !matches!(e, EntityType::Viewport(_))).collect();
+    let own: Vec<&EntityType> = crate::scene_more::block_in_order(doc, &block).into_iter().filter(|e| !matches!(e, EntityType::Viewport(_))).collect();
     let paper_handles: Vec<String> = own.iter().map(|e| format!("{:X}", e.common().handle.value())).collect();
     let mut scene = build_scene_of(doc, own.into_iter(), 2_000_000);
     // the model through each viewport, under the sheet's own lines

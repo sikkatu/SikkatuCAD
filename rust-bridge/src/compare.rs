@@ -254,7 +254,7 @@ impl Change {
 impl<'a> Sheet<'a> {
     fn model(seen: &'a Seen, doc: &'a CadDocument) -> Sheet<'a> {
         let prims = &seen.index.scene.prims;
-        Sheet::new(doc.model_space_entities().zip(seen.stretches()).map(|(e, r)| (e, &prims[r], None)))
+        Sheet::new(crate::scene_more::model_in_order(doc).into_iter().zip(seen.stretches()).map(|(e, r)| (e, &prims[r], None)))
     }
 
     fn new(all: impl Iterator<Item = (&'a EntityType, &'a [Prim], Option<(f64, [f64; 2])>)>) -> Sheet<'a> {
@@ -838,6 +838,9 @@ fn walk(p: &Prim, step: f64, f: &mut dyn FnMut([f64; 2])) {
         Prim::Line { p, .. } => run(p, false),
         Prim::Poly { p, closed, .. } => run(p, *closed),
         Prim::Face { p, .. } => run(p, true),
+        // the edges of the body tell it
+        Prim::Mesh { .. } => {}
+        Prim::Image { edge, .. } => run(edge, true),
         Prim::Fill { loops, .. } => loops.iter().for_each(|l| run(l, true)),
         Prim::Point { p, .. } => run(p, false),
         Prim::Text { p: at, .. } => text_ends(p).iter().for_each(|q| run(&[at[0], at[1], 0.0, q[0], q[1], 0.0], false)),

@@ -159,7 +159,7 @@ fn same_rules(a: &CadDocument, b: &CadDocument, touched: &HashSet<Handle>, nothi
 
 impl Order {
     fn new(of: &Arc<CadDocument>, starts: Vec<u32>) -> Order {
-        let (handles, objects) = of.model_space_entities().map(|e| (e.common().handle, address(e))).unzip();
+        let (handles, objects) = crate::scene_more::model_in_order(of).into_iter().map(|e| (e.common().handle, address(e))).unzip();
         Order { of: Arc::clone(of), handles, objects, starts }
     }
 
@@ -189,7 +189,7 @@ impl Seen {
 
     fn build(doc: &Arc<CadDocument>) -> Seen {
         let mut starts = Vec::new();
-        let scene = build_scene_marked(doc, doc.model_space_entities(), scene_emit::MAX_PRIMS, &mut |n| starts.push(n as u32));
+        let scene = build_scene_marked(doc, crate::scene_more::model_in_order(doc).into_iter(), scene_emit::MAX_PRIMS, &mut |n| starts.push(n as u32));
         starts.push(scene.prims.len() as u32);
         Seen { order: Arc::new(Order::new(doc, starts)), index: PickIndex::build(scene) }
     }
@@ -197,7 +197,7 @@ impl Seen {
     /// The scene of `doc` from the one of an earlier version; `None`: it has to be built anew.
     fn after(old: Arc<Seen>, doc: &Arc<CadDocument>) -> Option<Seen> {
         let whole = &old.index.scene;
-        if whole.truncated || !whole.warnings.is_empty() {
+        if whole.truncated || whole.tied || !whole.warnings.is_empty() {
             return None;
         }
         let mut order = Order::new(doc, Vec::new());
@@ -210,7 +210,7 @@ impl Seen {
         let mut marks = Vec::new();
         let added = build_scene_marked(doc, come.iter().map(|k| order.object(*k)), scene_emit::MAX_PRIMS, &mut |n| marks.push(n));
         let removed = build_scene_marked(&old.order.of, lost.iter().map(|k| old.order.object(*k)), scene_emit::MAX_PRIMS, &mut |_| {});
-        if added.truncated || !added.warnings.is_empty() || added.prims.len() + whole.prims.len() > scene_emit::MAX_PRIMS {
+        if added.truncated || added.tied || !added.warnings.is_empty() || added.prims.len() + whole.prims.len() > scene_emit::MAX_PRIMS {
             return None;
         }
         marks.push(added.prims.len());
