@@ -18,6 +18,7 @@
 | [build-apk/no-lost-work](build-apk/no-lost-work/SUMMARY.md) | Build APK | success | `05ed9ea` | 2026-12-22T11:50:53Z |
 | [build-apk/notes-in-3d](build-apk/notes-in-3d/SUMMARY.md) | Build APK | success | `a2edbbe` | 2026-12-24T13:15:16Z |
 | [build-apk/pdf-and-notes](build-apk/pdf-and-notes/SUMMARY.md) | Build APK | success | `819368d` | 2026-12-24T09:10:12Z |
+| [build-apk/pdf-walls-networks](build-apk/pdf-walls-networks/SUMMARY.md) | Build APK | failure | `9c79451` | 2026-12-25T06:46:07Z |
 | [build-apk/readme-samples](build-apk/readme-samples/SUMMARY.md) | Build APK | success | `601f299` | 2026-12-12T13:20:34Z |
 | [build-apk/release-1.3.3](build-apk/release-1.3.3/SUMMARY.md) | Build APK | success | `cdb10bc` | 2026-12-14T06:28:57Z |
 | [build-apk/release-1.3.4](build-apk/release-1.3.4/SUMMARY.md) | Build APK | success | `f1db706` | 2026-12-16T06:43:36Z |
