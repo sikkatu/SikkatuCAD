@@ -537,7 +537,7 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         crate::notes::mark(facts.beside(), &mut out);
     }
     // C19: findings as notes
-    if matches!(op, "model_check" | "mep_check" | "clash" | "ids_check") && v.get("as_notes").and_then(|x| x.as_bool()) == Some(true) {
+    if matches!(op, "model_check" | "mep_check" | "clash" | "ids_check" | "rebar_check") && v.get("as_notes").and_then(|x| x.as_bool()) == Some(true) {
         let _one = lock(&sessions::NOTES);
         out["notes_added"] = json!(crate::notes::from_findings(facts.beside(), &out, op)?);
     }
@@ -787,7 +787,7 @@ pub const API_OPS: &[&str] = &[
     "ids_check",
     // how much of what a model has
     "takeoff",
-    "rebar",
+    "rebar", "rebar_check",
     "grid_axes", "sun",
     // two versions of a drawing or a model: added, removed, changed
     "compare",
