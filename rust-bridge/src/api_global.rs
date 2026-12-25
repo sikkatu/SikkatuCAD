@@ -458,6 +458,14 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
             _ => Err(err("not_supported_for_format", "a drawing is compared with a drawing, a model with a model")),
         };
     }
+    // the schedule of the reinforcement against that of an older version
+    if op == "rebar_schedule" && v.get("with").is_some_and(|w| !w.is_null()) {
+        let before = older(&v, &facts, allow_path, own)?;
+        return match (&doc, &before) {
+            (Doc::Ifc(new), Doc::Ifc(old)) => new.op_rebar_schedule(&v, Some(old)),
+            _ => Err(err("not_supported_for_format", "a model is compared with a model")),
+        };
+    }
     // C19: notes beside the model (BCF 2.1)
     if matches!(op, "notes" | "add_note" | "edit_note" | "resolve_note" | "delete_note" | "note_file" | "notes_copy") {
         let shoot = |req: &Value| -> Option<Vec<u8>> {
@@ -787,7 +795,7 @@ pub const API_OPS: &[&str] = &[
     "ids_check",
     // how much of what a model has
     "takeoff",
-    "rebar", "rebar_check",
+    "rebar", "rebar_check", "rebar_schedule",
     "grid_axes", "sun",
     // two versions of a drawing or a model: added, removed, changed
     "compare",

@@ -54,6 +54,8 @@ unicode-properties = "0.1.5"
 i_overlay = { version = "9.2.1", default-features = false }
 # reads the pages of a PDF: their lines, fills and letters (`pdf_read.rs`)
 hayro-interpret = { version = "0.10.0", default-features = false, features = ["embed-fonts", "embed-cmaps"] }
+# Sines that are the same on every processor (`exact.rs`); already in the build through hayro.
+libm = "0.2.16"
 openbim-ifc = { version = "=0.42.0", default-features = false, features = [
     "step", "schema", "properties", "selector", "author", "spatial",
     "validate", "mesh", "colour",

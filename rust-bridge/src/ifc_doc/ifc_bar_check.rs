@@ -632,7 +632,7 @@ impl Check<'_> {
         }
         // round the column from bar to bar
         let centre = mul(points.iter().fold([0.0; 3], |s, p| add(s, p.0)), 1.0 / points.len() as f64);
-        let mut ring: Vec<(f64, P, EntityId)> = points.iter().map(|(p, id)| ((p[1] - centre[1]).atan2(p[0] - centre[0]), *p, *id)).collect();
+        let mut ring: Vec<(f64, P, EntityId)> = points.iter().map(|(p, id)| (crate::exact::atan2(p[1] - centre[1], p[0] - centre[0]), *p, *id)).collect();
         ring.sort_by(|a, b| a.0.total_cmp(&b.0));
         for k in 0..ring.len() {
             let (a, b) = (ring[k], ring[(k + 1) % ring.len()]);
@@ -710,8 +710,8 @@ impl Check<'_> {
                     f.more = json!({"mark": p.mark, "diameter": d.round()});
                 }
             };
-            if p.cut() > stock + ROUND {
-                say("long", mm(p.cut()).round(), mm(stock).round());
+            if p.length > stock + ROUND {
+                say("long", mm(p.length).round(), mm(stock).round());
             }
             let Some(s) = &p.shape else { continue };
             let (inner, needs) = (s.bends.iter().map(|b| b.radius).filter(|r| *r > 1e-6).fold(f64::INFINITY, f64::min) - p.diameter / 2.0, mandrel(p.diameter, p.steel.as_deref()));

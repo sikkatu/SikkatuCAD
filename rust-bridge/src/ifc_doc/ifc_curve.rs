@@ -8,6 +8,8 @@ use std::f64::consts::TAU;
 
 use ifc::{EntityId, Model, Schema, Value as IV};
 
+use crate::exact;
+
 use super::ifc_edit::{cross, dot, is_a, unit, V3};
 use super::ifc_mep::{attr, attr_enum, attr_ref, attr_refs};
 use super::ifc_shape::sub;
@@ -38,7 +40,7 @@ pub(super) struct Round {
 
 impl Round {
     pub fn at(&self, a: f64) -> V3 {
-        [0, 1, 2].map(|k| self.centre[k] + self.x[k] * a.cos() + self.y[k] * a.sin())
+        [0, 1, 2].map(|k| self.centre[k] + self.x[k] * exact::cos(a) + self.y[k] * exact::sin(a))
     }
 
     pub fn radius(&self) -> f64 {
@@ -77,9 +79,9 @@ impl Line {
         }
         let dirs: Vec<V3> = p.windows(2).map(|w| unit(sub(w[1], w[0]))).collect::<Option<_>>()?;
         let sides: Vec<f64> = p.windows(2).map(|w| far(w[0], w[1])).collect();
-        let turn: Vec<f64> = dirs.windows(2).map(|w| dot(w[0], w[1]).clamp(-1.0, 1.0).acos()).collect();
+        let turn: Vec<f64> = dirs.windows(2).map(|w| exact::acos(dot(w[0], w[1]).clamp(-1.0, 1.0))).collect();
         // what a corner takes of the sides on both its hands
-        let takes = |corner: Option<usize>| corner.and_then(|i| turn.get(i)).map_or(0.0, |t| r * (t / 2.0).tan());
+        let takes = |corner: Option<usize>| corner.and_then(|i| turn.get(i)).map_or(0.0, |t| r * exact::tan(t / 2.0));
         if sides.iter().enumerate().any(|(i, l)| takes(i.checked_sub(1)) + takes(Some(i)) > l + 1e-9) {
             return None;
         }
@@ -90,10 +92,10 @@ impl Line {
                 out.straight_to(corner);
                 continue;
             }
-            let (d, e, back) = (dirs[i], dirs[i + 1], r * (t / 2.0).tan());
+            let (d, e, back) = (dirs[i], dirs[i + 1], r * exact::tan(t / 2.0));
             let start = [0, 1, 2].map(|k| corner[k] - d[k] * back);
             // square to the way in, towards the side that it turns to
-            let side = unit([0, 1, 2].map(|k| e[k] - d[k] * t.cos()))?;
+            let side = unit([0, 1, 2].map(|k| e[k] - d[k] * exact::cos(*t)))?;
             let centre = [0, 1, 2].map(|k| start[k] + side[k] * r);
             out.straight_to(start);
             out.join(arc(centre, side.map(|x| -x * r), d.map(|x| x * r), 0.0, *t));
@@ -156,7 +158,7 @@ fn arc_over(a: V3, b: V3, c: V3) -> Option<Line> {
     let y = cross(n, x).map(|w| w / nn.sqrt());
     let angle = |p: V3| {
         let d = sub(p, centre);
-        dot(d, y).atan2(dot(d, x)).rem_euclid(TAU)
+        exact::atan2(dot(d, y), dot(d, x)).rem_euclid(TAU)
     };
     Some(arc(centre, x, y, 0.0, angle(c)))
 }
@@ -295,7 +297,7 @@ impl Curves<'_> {
         let (at, x, y) = self.frame(attr_ref(self.m, self.schema, basis, "Position")?)?;
         let r = self.number(basis, "Radius")? * self.length;
         let angle = |t: (Option<f64>, Option<V3>)| {
-            let of = |p: V3| dot(sub(p, at), y).atan2(dot(sub(p, at), x));
+            let of = |p: V3| exact::atan2(dot(sub(p, at), y), dot(sub(p, at), x));
             t.1.filter(|_| by_point || t.0.is_none()).map(of).or_else(|| t.0.map(|t| t * self.angle))
         };
         let (from, to) = (angle(a)?, angle(b)?);

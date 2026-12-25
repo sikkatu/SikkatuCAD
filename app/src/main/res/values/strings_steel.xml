@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The schedule of the reinforcement: positions, cutting, what to buy. -->
+<resources>
+    <string name="st_title">Reinforcement schedule</string>
+    <string name="tip_st_title">Positions with their shapes, the steel of each element, how to cut the bars and what to buy</string>
+    <string name="st_busy">Counting the reinforcement…</string>
+    <string name="st_all">Positions: %1$s, bars: %2$s, %3$s kg</string>
+    <string name="st_position">%1$s mm × %2$s = %3$s kg</string>
+    <string name="st_length">%1$s mm</string>
+    <string name="st_kg">%1$s kg</string>
+    <string name="st_elements">Steel by elements, one of each</string>
+    <string name="st_cut">Cutting out of bars of %1$s m</string>
+    <string name="st_cut_row">%1$s bars, %2$s%% waste</string>
+    <string name="st_cut_hint">The longest pieces first, each out of the first bar that has room for it</string>
+    <string name="st_waste">%1$s%% waste, no plan needs fewer than %2$s</string>
+    <string name="st_too_long">Position %1$s is longer than a bar: %2$s of %3$s mm, a lap has to be designed</string>
+    <string name="st_buy">To buy, with %1$s%% more</string>
+    <string name="st_buy_row">%1$s bars, %2$s m, %3$s kg</string>
+    <string name="st_buy_hint">Wire for every knot, chairs and spacers a metre apart, under thin bars 50 diameters</string>
+    <string name="st_wire">Tying wire, 1.2 mm: %1$s kg, knots: %2$s</string>
+    <string name="st_chairs">Chairs under the top bars: %1$s</string>
+    <string name="st_spacers">Spacers for the cover: %1$s</string>
+    <string name="st_save">Save</string>
+    <string name="st_more">More</string>
+    <string name="st_format_dxf">Sheet with sketches (.dxf)\nbent bars, steel, bars of the elements, cutting</string>
+    <string name="st_format_bvbs">For a bending machine (.abs)\nBVBS</string>
+    <string name="st_left_out">Not in the file, bend them by the sketch: %1$s</string>
+    <string name="st_stock">Length of a bar and the reserve</string>
+    <string name="st_f_stock">A bar that is sold, m</string>
+    <string name="st_f_spare">Buy more by, %</string>
+    <string name="st_number">Keep the numbers of the positions\nthey stay whatever is changed later</string>
+    <string name="st_number_short">Numbers of positions</string>
+    <string name="st_since">What has changed since the last saving</string>
+    <string name="st_since_none">The reinforcement is the same</string>
+    <string name="st_ch_added">new</string>
+    <string name="st_ch_removed">gone</string>
+    <string name="st_ch_shape">another shape</string>
+    <string name="st_ch_count">another count</string>
+    <string name="st_details">Bars and shapes</string>
+    <string name="st_steel">Steel by elements</string>
+    <string name="st_spec">Bars of the elements</string>
+    <string name="st_h_pos">Pos.</string>
+    <string name="st_h_bar">Bar</string>
+    <string name="st_h_form">Shape</string>
+    <string name="st_h_sides">Sides</string>
+    <string name="st_h_angles">Bends</string>
+    <string name="st_h_each">One</string>
+    <string name="st_h_all">All</string>
+    <string name="st_h_element">Element</string>
+    <string name="st_h_one">One element</string>
+    <string name="st_h_standard">Standard</string>
+    <string name="st_h_name">Name</string>
+    <string name="st_h_times">Bars</string>
+    <string name="st_h_how">What to cut out of one</string>
+    <string name="st_h_rest">Rest</string>
+    <string name="st_h_cut">Cutting</string>
+    <string name="st_h_buy">To buy</string>
+    <string name="st_b_wire">Tying wire, 1.2 mm</string>
+    <string name="st_b_chairs">Chairs under the top bars</string>
+    <string name="st_b_spacers">Spacers for the cover</string>
+</resources>

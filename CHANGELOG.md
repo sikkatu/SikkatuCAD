@@ -35,6 +35,12 @@ Everything listed under a version is new since the version below it. The short t
   and give the bars colours by diameter, position, steel, or bottom, top and stirrups. Bars are smooth lines from afar and tubes
   near by. The first touch takes a bar, the second one all bars of its position, the third one all bars of that slab or beam. The
   card has the position, the sketch with the dimensions, the steel, the length, how many there are and their mass.
+- **"Reinforcement schedule"**: positions with their shapes, the steel of each element, how to cut the bars out of those that are
+  sold with the least waste, and what to buy: bars, tying wire, chairs, spacers. As a table (ODS or Excel, every sum a formula), as
+  a sheet with sketches (DXF) and as a file for a bending machine (BVBS). A touch lights up the bars of a line, "More" keeps the
+  numbers of the positions for good and tells what has changed since the last saving.
+- The length of a bent bar is the length to cut: a corner that is drawn sharp counts as bent round its mandrel. The bill of
+  quantities has the same length.
 - **"Check the reinforcement"**: bars in one another, bars through openings and pipes, out of the concrete, longer than what is
   sold, bent too tight. By SP 63 (Russia) too, when asked: cover, laps, gaps, steps of bars and stirrups, too little steel, each
   with its clause. All bars of one column and one beam are one line, with the shift that frees them; a touch shows the place, one

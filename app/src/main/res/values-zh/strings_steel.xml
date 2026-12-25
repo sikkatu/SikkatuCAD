@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The schedule of the reinforcement: positions, cutting, what to buy. -->
+<resources>
+    <string name="st_title">钢筋表</string>
+    <string name="tip_st_title">编号与形状、各构件用钢、下料方案和采购清单</string>
+    <string name="st_busy">正在统计钢筋…</string>
+    <string name="st_all">编号：%1$s，钢筋：%2$s 根，%3$s 千克</string>
+    <string name="st_position">%1$s 毫米 × %2$s = %3$s 千克</string>
+    <string name="st_length">%1$s 毫米</string>
+    <string name="st_kg">%1$s 千克</string>
+    <string name="st_elements">各构件用钢（单个）</string>
+    <string name="st_cut">用 %1$s 米原材下料</string>
+    <string name="st_cut_row">%1$s 根，损耗 %2$s%%</string>
+    <string name="st_cut_hint">先切长料，每段取自第一根余量足够的原材</string>
+    <string name="st_waste">损耗 %1$s%%，任何方案都不少于 %2$s 根</string>
+    <string name="st_too_long">编号 %1$s 超过原材长度：%2$s 根，每根 %3$s 毫米，需设计接头</string>
+    <string name="st_buy">采购，含 %1$s%% 余量</string>
+    <string name="st_buy_row">%1$s 根，%2$s 米，%3$s 千克</string>
+    <string name="st_buy_hint">每个绑扎点计铁丝；马凳和垫块间距一米，细钢筋下为 50 倍直径</string>
+    <string name="st_wire">1.2 毫米扎丝：%1$s 千克，绑扎点：%2$s</string>
+    <string name="st_chairs">上部钢筋马凳：%1$s</string>
+    <string name="st_spacers">保护层垫块：%1$s</string>
+    <string name="st_save">保存</string>
+    <string name="st_more">更多</string>
+    <string name="st_format_dxf">带简图的图纸 (.dxf)\n大样表、用钢量、构件钢筋表、下料</string>
+    <string name="st_format_bvbs">供弯箍机使用 (.abs)\nBVBS</string>
+    <string name="st_left_out">未写入文件，请按简图弯制：%1$s</string>
+    <string name="st_stock">原材长度和余量</string>
+    <string name="st_f_stock">市售原材，米</string>
+    <string name="st_f_spare">采购余量，%</string>
+    <string name="st_number">固定编号\n以后修改也不会变</string>
+    <string name="st_number_short">钢筋编号</string>
+    <string name="st_since">自上次保存以来的变化</string>
+    <string name="st_since_none">钢筋没有变化</string>
+    <string name="st_ch_added">新增</string>
+    <string name="st_ch_removed">已删除</string>
+    <string name="st_ch_shape">形状改变</string>
+    <string name="st_ch_count">数量改变</string>
+    <string name="st_details">钢筋大样</string>
+    <string name="st_steel">构件用钢量</string>
+    <string name="st_spec">构件钢筋表</string>
+    <string name="st_h_pos">编号</string>
+    <string name="st_h_bar">钢筋</string>
+    <string name="st_h_form">形状</string>
+    <string name="st_h_sides">边长</string>
+    <string name="st_h_angles">弯折</string>
+    <string name="st_h_each">单重</string>
+    <string name="st_h_all">合计</string>
+    <string name="st_h_element">构件</string>
+    <string name="st_h_one">单个构件</string>
+    <string name="st_h_standard">标准</string>
+    <string name="st_h_name">名称</string>
+    <string name="st_h_times">根数</string>
+    <string name="st_h_how">每根切割</string>
+    <string name="st_h_rest">余料</string>
+    <string name="st_h_cut">下料</string>
+    <string name="st_h_buy">采购</string>
+    <string name="st_b_wire">扎丝，1.2 毫米</string>
+    <string name="st_b_chairs">上部钢筋马凳</string>
+    <string name="st_b_spacers">保护层垫块</string>
+</resources>

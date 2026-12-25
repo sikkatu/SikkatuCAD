@@ -17,6 +17,7 @@ use serde_json::{json, Map, Value as J};
 use super::ifc_edit::is_a;
 use super::ifc_mep::attr;
 use super::ifc_penetration::{bodies, Size};
+use super::ifc_position::{mandrel, Shape};
 use super::ifc_report::r3;
 use super::ifc_takeoff::{bar_of, tube_of, Reader};
 
@@ -45,8 +46,16 @@ pub(super) struct Rebar {
     pub steel: Option<String>,
     /// The steps of the bars of a mesh along it and across it.
     pub steps: Option<(f64, f64)>,
+    /// The model says how long the bar is, and its body agrees.
+    pub said: bool,
     /// The body shows another diameter or another length than the words of the element.
     pub differs: bool,
+}
+
+struct Drawn {
+    diameter: f64,
+    length: f64,
+    cut: f64,
 }
 
 fn apart(a: f64, b: f64, by: f64) -> bool {
@@ -63,9 +72,9 @@ impl Reader<'_> {
         };
         let grade = attr(self.m, self.schema, id, "SteelGrade").and_then(|v| v.as_text()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         let steel = grade.or_else(|| self.material(id));
-        let mut out = Rebar { bars: Vec::new(), each: None, steel, steps: None, differs: false };
+        let mut out = Rebar { bars: Vec::new(), each: None, steel, steps: None, said: false, differs: false };
 
-        let drawn = self.drawn(id);
+        let drawn = self.drawn(id, out.steel.as_deref());
         if is_a(self.m, self.schema, id, "IfcReinforcingMesh") {
             let sizes = [word("MeshLength"), word("MeshWidth"), word("LongitudinalBarNominalDiameter"), word("TransverseBarNominalDiameter"), word("LongitudinalBarSpacing"), word("TransverseBarSpacing")];
             if let [Some(long), Some(wide), Some(d_long), Some(d_across), Some(step_long), Some(step_across)] = sizes {
@@ -75,7 +84,7 @@ impl Reader<'_> {
                 let said = vec![Bars { count: along, diameter: d_long, length: along as f64 * long }, Bars { count: across, diameter: d_across, length: across as f64 * wide }];
                 out.steps = Some((step_long, step_across));
                 // Revit writes the sides of a mesh in feet whatever the units of the file are: the bars that are drawn go first
-                let metres: f64 = drawn.iter().map(|b| b.1).sum();
+                let metres: f64 = drawn.iter().map(|b| b.length).sum();
                 out.differs = !drawn.is_empty() && apart(metres, said.iter().map(|b| b.length).sum(), 0.05);
                 if !out.differs {
                     out.bars = said;
@@ -85,22 +94,26 @@ impl Reader<'_> {
         }
 
         let (d, l) = (word("NominalDiameter"), word("BarLength"));
-        let mut bodies: Vec<(f64, f64)> = drawn;
+        // what is drawn, and the length to cut: a corner that is drawn sharp is bent round a mandrel
+        let long: Vec<f64> = drawn.iter().map(|b| b.length).collect();
+        let mut bodies: Vec<(f64, f64)> = drawn.iter().map(|b| (b.diameter, b.cut)).collect();
         if bodies.is_empty() {
             // words without a body are one bar
             if let (Some(d), Some(l)) = (d, l) {
                 bodies.push((d, l));
             }
         }
-        for (own_d, own_l) in &mut bodies {
+        out.said = l.is_some();
+        for (i, (own_d, own_l)) in bodies.iter_mut().enumerate() {
             if let Some(d) = d {
                 out.differs |= apart(*own_d, d, 0.05);
                 *own_d = d;
             }
             // the length to cut a bent bar at is a little less than that of its sides
             if let Some(l) = l {
-                if apart(*own_l, l, 0.05) {
+                if long.get(i).is_some_and(|x| apart(*x, l, 0.05)) {
                     out.differs = true;
+                    out.said = false;
                 } else {
                     *own_l = l;
                 }
@@ -120,10 +133,17 @@ impl Reader<'_> {
         out
     }
 
-    /// The diameter and the length of every bar that the body of an element shows.
-    fn drawn(&self, id: EntityId) -> Vec<(f64, f64)> {
+    /// The diameter and the length of every bar that the body of an element shows, `cut` its length with the corners bent.
+    fn drawn(&self, id: EntityId, steel: Option<&str>) -> Vec<Drawn> {
         if let Some(bars) = self.bars.borrow_mut().of(id) {
-            return bars.iter().map(|b| (2.0 * b.radius, b.axis.length)).collect();
+            return bars
+                .iter()
+                .map(|b| {
+                    let s = Shape::of(b);
+                    let cut = if s.bends.iter().any(|x| x.radius < 1e-6) { s.length(mandrel(2.0 * b.radius, steel)) } else { b.axis.length };
+                    Drawn { diameter: 2.0 * b.radius, length: b.axis.length, cut }
+                })
+                .collect();
         }
         // a body of faces: it is measured whole, the way a pipe is
         bodies(self.m, &[id], true)
@@ -132,7 +152,7 @@ impl Reader<'_> {
                 let bar = bar_of(&b.tris);
                 let (l, s) = if matches!(bar.1, Size::Round(_)) { bar } else { tube_of(&b.tris)? };
                 match s {
-                    Size::Round(d) => Some((d, l)),
+                    Size::Round(d) => Some(Drawn { diameter: d, length: l, cut: l }),
                     Size::Rect(..) => None,
                 }
             })

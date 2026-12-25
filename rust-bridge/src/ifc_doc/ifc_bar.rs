@@ -13,6 +13,8 @@ use std::sync::Arc;
 
 use ifc::{EntityId, Model, Schema};
 
+use crate::exact;
+
 use super::ifc_curve::{Curves, Line, Round};
 use super::ifc_edit::{cross, dot, is_a, unit, V3};
 use super::ifc_mep::{attr, attr_ref, attr_refs};
@@ -50,7 +52,7 @@ fn turned(t: &Place, d: V3) -> V3 {
 impl Bar {
     fn placed(&self, t: &Place) -> Bar {
         // how much the place makes everything longer
-        let s = (dot(t.0[0], t.0[0]) * dot(t.0[1], t.0[1]) * dot(t.0[2], t.0[2])).powf(1.0 / 6.0);
+        let s = exact::pow(dot(t.0[0], t.0[0]) * dot(t.0[1], t.0[1]) * dot(t.0[2], t.0[2]), 1.0 / 6.0);
         Bar {
             axis: Line {
                 points: self.axis.points.iter().map(|p| put(t, *p)).collect(),
@@ -209,7 +211,7 @@ pub(super) fn tube(bar: &Bar, n: usize, detail: Detail, pos: &mut Vec<f32>, idx:
     let d = dirs[0];
     let u = unit(cross(d, if d[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] })).unwrap_or([1.0, 0.0, 0.0]);
     let v = cross(d, u);
-    let mut ring: Vec<V3> = (0..n).map(|i| { let (s, c) = (TAU * i as f64 / n as f64).sin_cos(); [0, 1, 2].map(|k| (u[k] * c + v[k] * s) * bar.radius) }).collect();
+    let mut ring: Vec<V3> = (0..n).map(|i| { let (s, c) = exact::sin_cos(TAU * i as f64 / n as f64); [0, 1, 2].map(|k| (u[k] * c + v[k] * s) * bar.radius) }).collect();
     let mut rings = 0u32;
     let mut lay = |at: V3, ring: &[V3]| {
         ring.iter().for_each(|w| (0..3).for_each(|k| pos.push((at[k] + w[k]) as f32)));

@@ -686,6 +686,7 @@ dependencies = [
  "hayro-interpret",
  "i_overlay 9.2.1",
  "jni",
+ "libm",
  "miniz_oxide 0.9.1",
  "openbim-ifc",
  "rustybuzz",

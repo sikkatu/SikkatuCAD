@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The schedule of the reinforcement: positions, cutting, what to buy. -->
+<resources>
+    <string name="st_title">Planilla de refuerzo</string>
+    <string name="tip_st_title">Posiciones con sus formas, acero por elemento, corte de barras y lista de compra</string>
+    <string name="st_busy">Contando el refuerzo…</string>
+    <string name="st_all">Posiciones: %1$s, varillas: %2$s, %3$s kg</string>
+    <string name="st_position">%1$s mm × %2$s = %3$s kg en total</string>
+    <string name="st_length">L=%1$s mm</string>
+    <string name="st_kg">peso %1$s kg</string>
+    <string name="st_elements">Acero por elemento, de uno</string>
+    <string name="st_cut">Corte de barras de %1$s m</string>
+    <string name="st_cut_row">%1$s barras, %2$s%% de desperdicio</string>
+    <string name="st_cut_hint">Primero las piezas largas, cada una de la primera barra con espacio</string>
+    <string name="st_waste">%1$s%% de desperdicio, ningún corte usa menos de %2$s</string>
+    <string name="st_too_long">La posición %1$s es más larga que una barra: %2$s de %3$s mm, hay que proyectar un traslape</string>
+    <string name="st_buy">Comprar, con %1$s%% más</string>
+    <string name="st_buy_row">%1$s barras, %2$s m, %3$s kg</string>
+    <string name="st_buy_hint">Alambre para cada nudo, silletas y separadores a un metro, bajo varillas delgadas a 50 diámetros</string>
+    <string name="st_wire">Alambre recocido de 1.2 mm: %1$s kg, nudos: %2$s</string>
+    <string name="st_chairs">Silletas para varillas superiores: %1$s</string>
+    <string name="st_spacers">Separadores de recubrimiento: %1$s</string>
+    <string name="st_save">Guardar</string>
+    <string name="st_more">Más</string>
+    <string name="st_format_dxf">Lámina con croquis (.dxf)\nvarillas dobladas, acero, elementos, corte</string>
+    <string name="st_format_bvbs">Para la dobladora (.abs)\nBVBS</string>
+    <string name="st_left_out">No están en el archivo, doblar según el croquis: %1$s</string>
+    <string name="st_stock">Largo de barra y reserva</string>
+    <string name="st_f_stock">Barra comercial, m</string>
+    <string name="st_f_spare">Comprar de más, %</string>
+    <string name="st_number">Fijar los números de posición\nno cambian con ediciones posteriores</string>
+    <string name="st_number_short">Números de posición</string>
+    <string name="st_since">Qué cambió desde el último guardado</string>
+    <string name="st_since_none">El refuerzo es el mismo</string>
+    <string name="st_ch_added">nueva</string>
+    <string name="st_ch_removed">ya no está</string>
+    <string name="st_ch_shape">otra forma</string>
+    <string name="st_ch_count">otra cantidad</string>
+    <string name="st_details">Varillas y formas</string>
+    <string name="st_steel">Acero por elemento</string>
+    <string name="st_spec">Varillas de los elementos</string>
+    <string name="st_h_pos">Pos</string>
+    <string name="st_h_bar">Varilla</string>
+    <string name="st_h_form">Forma</string>
+    <string name="st_h_sides">Lados</string>
+    <string name="st_h_angles">Dobleces</string>
+    <string name="st_h_each">Unidad</string>
+    <string name="st_h_all">Total</string>
+    <string name="st_h_element">Elemento</string>
+    <string name="st_h_one">Uno</string>
+    <string name="st_h_standard">Norma</string>
+    <string name="st_h_name">Nombre</string>
+    <string name="st_h_times">Barras</string>
+    <string name="st_h_how">Qué cortar de cada una</string>
+    <string name="st_h_rest">Resto</string>
+    <string name="st_h_cut">Corte</string>
+    <string name="st_h_buy">Comprar</string>
+    <string name="st_b_wire">Alambre recocido, 1.2 mm</string>
+    <string name="st_b_chairs">Silletas</string>
+    <string name="st_b_spacers">Separadores</string>
+</resources>

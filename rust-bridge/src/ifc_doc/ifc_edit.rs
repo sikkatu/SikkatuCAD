@@ -381,6 +381,7 @@ fn check_shape(e: &J) -> Result<(), ApiErr> {
         && !super::ifc_author::needs_no_target(action)
         && !super::ifc_mep::needs_no_target(action)
         && action != "set_prop_batch"
+        && action != "number_rebar"
         && action != "add_penetrations"
         && action != "build"
     {
@@ -394,6 +395,7 @@ pub(crate) const ACTIONS: &[&str] = &[
     "set_attr",
     "set_prop",
     "set_prop_batch",
+    "number_rebar",
     "move",
     "rotate",
     "delete",
@@ -532,6 +534,11 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
     if action == "set_prop_batch" {
         let mut t = Touched::default();
         set_prop_batch(m, schema, &params(e), &mut t)?;
+        return Ok(t);
+    }
+    if action == "number_rebar" {
+        let mut t = Touched::default();
+        super::ifc_position::number_rebar(m, schema, &mut t)?;
         return Ok(t);
     }
     if action == "build" {

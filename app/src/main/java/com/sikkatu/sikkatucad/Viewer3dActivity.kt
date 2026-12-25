@@ -1535,6 +1535,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             // C16, C17: the check of the model, the openings for runs and their table
             EditTool(R.string.ifc_model_check) { askModelCheck() },
             if (loaded?.mesh?.hasBars == true) EditTool(R.string.barc_tool) { BarChecks(questionsHost).ask() } else null,
+            if (loaded?.mesh?.hasBars == true) EditTool(R.string.st_title) { steelSchedule() } else null,
             // runs against what is built, and the model against what a client asks of it (IDS)
             EditTool(R.string.clash_title) { ClashActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data) },
             EditTool(R.string.loads_title) { showBeside("loads") },
@@ -2800,6 +2801,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             }
         }
     }
+
+    private fun steelSchedule() = SteelScreen(questionsHost, (intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) { extension, ending, write ->
+        export(extension, write) { askWhere(it, ending) }
+    }.ask()
 
     /** What is asked of the model and answered with a list: the check of the networks, the sun, the way of a run. */
     private val questions: ModelQuestions by lazy { ModelQuestions(questionsHost) }

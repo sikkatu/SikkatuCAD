@@ -99,6 +99,33 @@ class BarsScreenTest : ScreenTest() {
     }
 
     @Test
+    fun theScheduleIsListedSavedAndItsNumbersAreKept() {
+        val screen = viewerWith(copyOf("rebar.ifc", "rebar.ifc")).get()
+        fun dialog() = (ShadowDialog.getLatestDialog() as? androidx.appcompat.app.AlertDialog)?.takeIf { it.isShowing }
+        fun rows() = dialog()?.listView?.adapter?.let { a -> List(a.count) { a.getItem(it).toString() } }.orEmpty()
+        fun choose(words: String) {
+            until("$words: ${rows()}") { rows().any { words in it } }
+            dialog()!!.listView.performItemClick(null, rows().indexOfFirst { words in it }, 0)
+        }
+        press(screen, R.id.actionIfcEdit, R.string.st_title)
+        until("the positions are listed; ${screen.banner}") { rows().any { "Positions: " in it } }
+        assertTrue("${rows()}", rows().any { "To buy" in it } && rows().any { "11.7 m" in it })
+        dialog()!!.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).performClick()
+        choose("Keep the numbers")
+        until("the numbers are in the model; ${screen.banner}") { screen.hasUnsavedEdits() }
+        ready(screen)
+        // a drawing with the sketches; the panel is open as it was
+        press(screen, R.string.st_title)
+        until("the schedule again") { rows().any { "Positions: " in it } }
+        dialog()!!.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        choose("Sheet with sketches")
+        val request = askedWhere(screen)
+        val target = java.io.File(folder.root, "rebar.dxf").apply { writeBytes(ByteArray(0)) }
+        choose(screen, request, target)
+        until("the sheet is written") { runCatching { objectsIn(target) }.getOrDefault(0) > 50 }
+    }
+
+    @Test
     fun aModelWithoutBarsHasNoButtonsForThem() {
         val screen = viewerWith(copyOf("sikkatu-house-b.ifc", "house.ifc")).get()
         screen.findViewById<View>(R.id.btnLook).performClick()
