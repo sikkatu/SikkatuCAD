@@ -467,7 +467,9 @@ pub(super) fn resize(m: &mut Model, schema: &'static Schema, target: EntityId, p
     }
     let group: BTreeSet<EntityId> = plans.iter().map(|x| x.of.id).collect();
     let near = neighbours(&r, &plans, &group);
-    let bars = super::ifc_bar_follow::bars_in(&r, &group);
+    let mut bars = super::ifc_bar_follow::bars_in(&r, &group);
+    // those that lie by a rule are laid again after the edit; one that is held stays where it is
+    bars.values_mut().for_each(|l| l.retain(|b| !super::ifc_lay_rebar::by_program(m, schema, *b)));
     drop(r);
 
     // 2. the bodies

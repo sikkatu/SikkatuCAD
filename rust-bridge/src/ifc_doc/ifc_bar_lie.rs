@@ -351,9 +351,12 @@ impl<'a> Lying<'a> {
         Ok(Lying { steel, rods, casts, cast })
     }
 
-    /// The concrete that a point is in: `first` is asked before the others.
+    /// The concrete that a point is in: `first` is asked before the others. A point right between two parts that are poured
+    /// together is on the surface of both, in neither: a millimetre to one of the sides it is in one of them.
     pub fn within(&self, p: P, first: Option<usize>) -> Option<usize> {
-        first.into_iter().chain(0..self.casts.len()).find(|i| crate::solids::inside(p, &self.casts[*i].solid))
+        let of = |p: P| first.into_iter().chain(0..self.casts.len()).find(|i| crate::solids::inside(p, &self.casts[*i].solid));
+        let aside = [0.0006, 0.0005, 0.0004];
+        of(p).or_else(|| Some((of(add(p, aside))?, of(sub(p, aside))?).0))
     }
 
     /// Whether a point is in any other concrete than `but`.

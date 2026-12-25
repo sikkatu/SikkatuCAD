@@ -41,6 +41,12 @@ Everything listed under a version is new since the version below it. The short t
   numbers of the positions for good and tells what has changed since the last saving.
 - The length of a bent bar is the length to cut: a corner that is drawn sharp counts as bent round its mandrel. The bill of
   quantities has the same length.
+- **"Lay the bars"**: touch a slab, a wall, a column, a beam or a footing and it gets its bars: both nets with U-bars round the
+  edges and the openings, columns that go on into the next storey, beams over all their supports, baskets of footings. Diameter,
+  step and cover are numbers to change; without any the least that SP 63 allows is proposed. What will come of it is told first:
+  bars, kilograms, where there is less steel than before. All elements of one size can be laid at once. Bars find a free place
+  among those that lie there, and lie anew when the concrete changes, in the same step of the history. A bar that you move stays
+  where you put it. The strength is not reckoned.
 - **"Check the reinforcement"**: bars in one another, bars through openings and pipes, out of the concrete, longer than what is
   sold, bent too tight. By SP 63 (Russia) too, when asked: cover, laps, gaps, steps of bars and stirrups, too little steel, each
   with its clause. All bars of one column and one beam are one line, with the shift that frees them; a touch shows the place, one

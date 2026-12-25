@@ -22,7 +22,7 @@ use super::ifc_report::r3;
 use super::ifc_takeoff::{bar_of, tube_of, Reader};
 
 /// Steel, kg/m³.
-const STEEL: f64 = 7850.0;
+pub(super) const STEEL: f64 = 7850.0;
 
 /// Bars alike: how many, their diameter and their length together, in metres.
 #[derive(Clone, Copy)]

@@ -132,7 +132,9 @@ pub(super) fn cut(m: &mut Model, schema: &'static Schema, host: EntityId, p: &J,
     let over: usize = bodies(m, &others, true).iter().filter(|b| b.hi[2] > lo && b.lo[2] < hi && outline.common(&b.tris.iter().map(flat).collect::<Vec<_>>()) > 1e-4).count();
 
     // the bars that it goes through
-    let bars = super::ifc_bar_follow::bars_in(&r, &BTreeSet::from([host])).remove(&host).unwrap_or_default();
+    let mut bars = super::ifc_bar_follow::bars_in(&r, &BTreeSet::from([host])).remove(&host).unwrap_or_default();
+    // those that lie by a rule go round it after the edit
+    bars.retain(|b| !super::ifc_lay_rebar::by_program(r.m, r.schema, *b) || super::ifc_lay_rebar::frozen(r.m, r.schema, *b));
     let places = ifc::geometry::products_world_transforms(m, &r.units, bars.iter().copied());
     let through: Vec<EntityId> = places
         .into_iter()

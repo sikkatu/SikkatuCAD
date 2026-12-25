@@ -35,7 +35,8 @@ pub(super) struct BarsTold {
 
 impl BarsTold {
     pub fn json(&self) -> J {
-        let r = |x: f64| (x * 100.0).round() / 100.0;
+        // nothing summed up is -0
+        let r = |x: f64| (x * 100.0).round() / 100.0 + 0.0;
         json!({"moved": self.moved, "remade": self.remade, "left": self.left, "kg": {"before": r(self.mass[0]), "after": r(self.mass[1])}})
     }
 }

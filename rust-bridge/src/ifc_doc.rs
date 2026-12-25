@@ -58,7 +58,11 @@ mod ifc_curve;
 mod ifc_bar;
 mod ifc_bar_check;
 mod ifc_bar_lie;
+mod ifc_bar_lay;
 mod ifc_bar_list;
+mod ifc_bar_region;
+mod ifc_bar_rule;
+mod ifc_lay_rebar;
 mod ifc_norm;
 mod ifc_position;
 mod ifc_prism;
@@ -353,6 +357,10 @@ impl IfcDoc {
             "element_sizes" => {
                 let id = self.resolve(&v)?;
                 ifc_resize::op_element_sizes(&self.model, self.schema, id)
+            }
+            "rebar_rule" => {
+                let id = self.resolve(&v)?;
+                ifc_lay_rebar::op_rebar_rule(self, id)
             }
             "quick_report" => {
                 let id = self.resolve(&v)?;

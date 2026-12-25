@@ -712,7 +712,7 @@ fn sikkatu_fate(chain: &Chain, doc: &Doc) -> Option<Value> {
 const MANY_EDITS: usize = 200;
 
 /// The edits after which nobody has reckoned the strength of an element again.
-const UNRECKONED: &[&str] = &["resize", "set_concrete", "add_opening", "move", "rotate", "add_slab", "add_column", "add_beam", "clone", "slide", "resize_opening"];
+const UNRECKONED: &[&str] = &["resize", "set_concrete", "add_opening", "move", "rotate", "add_slab", "add_column", "add_beam", "clone", "slide", "resize_opening", "lay_rebar", "freeze_rebar"];
 
 impl EditState {
     /// The hash of the file that the first of all edits started from, when the passport tells it.

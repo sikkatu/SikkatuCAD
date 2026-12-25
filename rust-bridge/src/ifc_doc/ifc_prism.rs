@@ -210,6 +210,24 @@ impl Prism {
         })
     }
 
+    /// The corners of a box round the body, in the world, told without building it; `None` for an outline that would have to be built.
+    pub fn corners(&self, m: &Model, schema: &Schema, curves: &Curves) -> Option<Vec<V3>> {
+        let (c, [a, b]) = (self.centre, self.sides);
+        let flat: Vec<[f64; 2]> = match self.form {
+            Form::Rect | Form::Round => {
+                let [x, y] = self.turn;
+                [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(|[s, t]| [c[0] + x * a * s - y * b * t, c[1] + y * a * s + x * b * t]).to_vec()
+            }
+            Form::Outline => {
+                let line = attr_ref(m, schema, self.profile, "OuterCurve").and_then(|l| curves.line(l))?;
+                let (lo, hi) = line.points.iter().fold(([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]), |s, p| ([s.0[0].min(p[0]), s.0[1].min(p[1])], [s.1[0].max(p[0]), s.1[1].max(p[1])]));
+                vec![lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]]
+            }
+        };
+        let far = self.push.map(|x| x * self.depth);
+        Some(flat.iter().flat_map(|p| [[p[0], p[1], 0.0], [p[0] + far[0], p[1] + far[1], far[2]]]).map(|p| apply_pt(&self.home, apply_pt(&self.frame, p))).collect())
+    }
+
     /// The area of the outline and the way round it; `None` for an outline that has no sides of its own.
     pub fn section(&self) -> Option<(f64, f64)> {
         let [a, b] = self.sides;

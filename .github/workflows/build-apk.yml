@@ -50,8 +50,34 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
+      # the servers that keep the samples are busy at times: once fetched, the samples are kept here. The script checks the sum of
+      # every file all the same, wherever it came from
+      - name: Samples of an earlier run
+        id: samples
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            rust-bridge/tests/data/dxf_features
+            rust-bridge/tests/data/ids_cases
+            rust-bridge/tests/data/mep_dwg
+            rust-bridge/tests/data/mep_ifc
+            rust-bridge/tests/data/ref_ifc
+            rust-bridge/tests/data/roundtrip
+          key: samples-${{ hashFiles('rust-bridge/tests/data/MANIFEST.json') }}
       - name: Fetch test fixtures (SHA-256 hard-fail)
         run: python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
+      - name: Keep the samples
+        if: steps.samples.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            rust-bridge/tests/data/dxf_features
+            rust-bridge/tests/data/ids_cases
+            rust-bridge/tests/data/mep_dwg
+            rust-bridge/tests/data/mep_ifc
+            rust-bridge/tests/data/ref_ifc
+            rust-bridge/tests/data/roundtrip
+          key: samples-${{ hashFiles('rust-bridge/tests/data/MANIFEST.json') }}
       - name: Rust host tests
         # the profile `ci` is `release` without LTO: the same optimised code, linked in minutes instead of hours
         run: cd rust-bridge && cargo test --profile ci --locked --features cli
