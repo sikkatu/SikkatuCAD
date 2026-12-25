@@ -47,6 +47,26 @@ class QuickReportTest {
     }
 
     @Test
+    fun aBarShowsItsSizeItsMassAndItsConcrete() {
+        val ru = lines(
+            """{"kind":"rebar","count":1,"diameter":0.012,"steel":"A500C","bar_length":3.9,"length":3.9,"mass":3.462,"host":{"guid":"1","name":"Slab","kind":"slab"}}""",
+            "values-ru", Locale("ru"),
+        )
+        assertEquals(listOf("Диаметр: 12 мм", "Сталь: A500C", "Длина стержня: 3,900 м", "Масса: 3,462 кг", "Лежит в: Slab"), ru)
+        val mesh = lines(
+            """{"kind":"rebar","count":55,"steel":null,"length":215.3,"mass":42.951,"host":null,"differs":true,
+               "bars":[{"count":24,"diameter":0.0055,"length":144.0},{"count":31,"diameter":0.005,"length":71.3}]}""",
+        )
+        assertEquals(
+            listOf(
+                "24 bars of 5.5 mm, 144.000 m together", "31 bars of 5 mm, 71.300 m together", "Bars: 55", "Length together: 215.300 m", "Mass: 42.951 kg",
+                "Drawn with another size than the model says",
+            ),
+            mesh,
+        )
+    }
+
+    @Test
     fun aRunShowsItsSizeAndTheRun() {
         val l = lines("""{"kind":"run","length":2.0,"diameter":0.11,"systems":["Sewer"],"run":{"elements":7,"length":9.456}}""")
         val say = Words("values").say

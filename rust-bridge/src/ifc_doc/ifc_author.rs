@@ -733,12 +733,13 @@ const IDENTITY_SET: &str = "SKT_Element";
 /// Take the `SKT_Element` property set off a copy (and every opening and filling copied with it), as `clone` does for
 /// a drawing, where the copy keeps no XDATA `SKT`. The set stays on the original: a set the copy shares with it
 /// loses only the copy; one the copy owns goes with its properties.
-fn drop_identity_set(m: &mut Model, schema: &'static Schema, copy: EntityId) -> Result<(), ApiErr> {
+fn drop_identity_sets(m: &mut Model, schema: &'static Schema, copies: &[EntityId]) -> Result<(), ApiErr> {
     let class = "IfcRelDefinesByProperties";
     let related = slot_of(schema, class, "RelatedObjects")?;
     let relating = slot_of(schema, class, "RelatingPropertyDefinition")?;
     // the copy, and what was copied with it: its openings and what fills them
-    let mut subjects = vec![copy];
+    let mut subjects = copies.to_vec();
+    let mut known: std::collections::HashSet<EntityId> = copies.iter().copied().collect();
     let mut next = 0;
     while next < subjects.len() {
         let one = subjects[next];
@@ -749,7 +750,7 @@ fn drop_identity_set(m: &mut Model, schema: &'static Schema, copy: EntityId) -> 
             for rel in relations_of(m, schema, one, rel_class, from)? {
                 let to_slot = slot_of(schema, rel_class, to)?;
                 if let Some(other) = m.get(rel).and_then(|e| e.attributes.get(to_slot)).and_then(|v| v.as_ref_id()) {
-                    if !subjects.contains(&other) {
+                    if known.insert(other) {
                         subjects.push(other);
                     }
                 }
@@ -793,20 +794,11 @@ fn clone(m: &mut Model, schema: &'static Schema, id: EntityId, p: &J, t: &mut To
         num(p, "dz")?.unwrap_or(0.0),
     ];
     let mut made = Vec::new();
+    let mut parts = Vec::new();
     for i in 1..=count {
-        let seed = ifc::fresh_seed().map_err(|e| err("internal", format!("no random source for the GlobalId: {e}")))?;
-        let ops = [AuthorOp::CopyProduct {
-            product: id,
-            options: CopyProductOptions::new(),
-        }];
-        let out = ifc::apply_authoring(m, schema, &ops, seed).map_err(|e| err("edit_failed", e.to_string()))?;
-        let copy = out
-            .ids
-            .first()
-            .copied()
-            .flatten()
-            .ok_or_else(|| err("internal", "the copy has no id"))?;
-        drop_identity_set(m, schema, copy)?;
+        let all = copy_whole(m, schema, id)?;
+        let copy = all.first().ok_or_else(|| err("internal", "the copy has no id"))?.1;
+        parts.extend(all[1..].iter().filter_map(|x| guid(m, schema, x.1)));
         let k = i as f64;
         if d != [0.0; 3] {
             let mut scratch = Touched::default();
@@ -827,6 +819,54 @@ fn clone(m: &mut Model, schema: &'static Schema, id: EntityId, p: &J, t: &mut To
         t.info.insert("new_guid".into(), json!(first));
     }
     t.info.insert("new_guids".into(), json!(made));
+    if !parts.is_empty() {
+        t.info.insert("parts".into(), json!(parts.len()));
+    }
     t.created.extend(made);
+    t.created.extend(parts);
     Ok(())
+}
+
+/// The parts of an element: the bars and cages in its concrete, the layers of a wall, the flights of a stair.
+pub(super) fn parts_of(m: &Model, schema: &Schema, id: EntityId) -> Result<Vec<EntityId>, ApiErr> {
+    let mut out = Vec::new();
+    for rel in relations_of(m, schema, id, "IfcRelAggregates", "RelatingObject")? {
+        out.extend(super::ifc_mep::attr_refs(m, schema, rel, "RelatedObjects"));
+    }
+    out.retain(|p| is_a(m, schema, *p, "IfcElement"));
+    Ok(out)
+}
+
+/// A copy of an element with all its parts, and theirs. The library copies one element and what fills its openings;
+/// the parts are copied here, placed against the copy of their whole and bound to it by one relation. Pairs of an
+/// original and its copy, the element itself first. No copy keeps the identity that SIKKATU gave the original.
+pub(super) fn copy_whole(m: &mut Model, schema: &'static Schema, id: EntityId) -> Result<Vec<(EntityId, EntityId)>, ApiErr> {
+    let run = |m: &mut Model, ops: &[AuthorOp]| -> Result<Vec<EntityId>, ApiErr> {
+        let seed = ifc::fresh_seed().map_err(|e| err("internal", format!("no random source for the GlobalId: {e}")))?;
+        let out = ifc::apply_authoring(m, schema, ops, seed).map_err(|e| err("edit_failed", e.to_string()))?;
+        let ids: Vec<EntityId> = out.ids.iter().copied().flatten().collect();
+        if ids.len() == ops.len() { Ok(ids) } else { Err(err("internal", "a copy has no id")) }
+    };
+    let first = run(m, &[AuthorOp::CopyProduct { product: id, options: CopyProductOptions::new() }])?;
+    let mut pairs = vec![(id, first[0])];
+    let mut met = std::collections::HashSet::from([id, first[0]]);
+    let mut next = 0;
+    while next < pairs.len() {
+        let (whole, copy) = pairs[next];
+        next += 1;
+        let parts: Vec<EntityId> = parts_of(m, schema, whole)?.into_iter().filter(|p| met.insert(*p)).collect();
+        if parts.is_empty() {
+            continue;
+        }
+        let one = CopyProductOptions::new().container(false).aggregate(false);
+        let ops: Vec<AuthorOp> = parts.iter().map(|p| AuthorOp::CopyProduct { product: *p, options: one }).collect();
+        let made = run(m, &ops)?;
+        for (p, c) in parts.iter().zip(&made) {
+            super::ifc_edit::place_in(m, schema, *c, *p, whole, copy)?;
+        }
+        run(m, &[AuthorOp::Aggregate { parent: copy, parts: made.clone(), owner_history: None, options: ifc::RelateOptions::default() }])?;
+        pairs.extend(parts.into_iter().zip(made));
+    }
+    drop_identity_sets(m, schema, &pairs.iter().map(|x| x.1).collect::<Vec<_>>())?;
+    Ok(pairs)
 }

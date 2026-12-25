@@ -30,7 +30,7 @@ manually. It performs the same steps as the recipe and then verifies the unsigne
 - `tools/check_fdroid_metadata.py`: lengths and files of `fastlane/metadata/android/*`
   (`--release` also requires `changelogs/<versionCode>.txt`).
 - the APK asks for no permission outside the list above (a surprise permission fails the check) and has only `lib/arm64-v8a/libcadbridge.so` as native code.
-- on a tag: the tag equals `v<versionName>`.
+- the APK says which build it is, as `git describe` tells it (`.github/apk-build.sh`); on a tag: the tag equals `v<versionName>`.
 
 Run the two scripts locally (no Android SDK needed):
 
@@ -57,8 +57,9 @@ build whose `versionCode` is `N`, so add `changelogs/<versionCode>.txt` **before
 4. Merge to `main`, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 5. Check the green "F-Droid build check" run for the tag.
 6. Create the GitHub Release `vX.Y.Z` with these files:
-   - `SikkatuCAD-X.Y.Z.apk` from the artifact `SikkatuCAD-apk` of the run of `Build APK` on the tagged commit (signed: see
-     [`SIGNING.md`](SIGNING.md));
+   - `SikkatuCAD-X.Y.Z.apk` from the artifact `SikkatuCAD-apk` of the run of `Build APK` **on the tag** (signed: see
+     [`SIGNING.md`](SIGNING.md)). Not the one of the run on `main` before it: that was built without the tag, so it calls itself
+     `vX.Y.(Z-1) + N` in the settings, and its file is named so;
    - the four `SikkatuCAD-guide-*.pdf` from the artifact `SikkatuCAD-guide` of the run of `Guide` on the tag: the READMEs link to
      them ([`guide/README.md`](guide/README.md)).
 

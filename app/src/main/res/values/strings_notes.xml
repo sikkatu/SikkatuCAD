@@ -9,6 +9,10 @@
     <string name="nt_filter_all">All: %1$d</string>
     <string name="nt_report">Notes as PDF</string>
     <string name="nt_share">Send notes (BCF)</string>
+    <string name="nt_bcf_21">BCF 2.1: most programs read it</string>
+    <string name="nt_bcf_30">BCF 3.0: for programs that ask for it</string>
+    <string name="nt_send">Send</string>
+    <string name="nt_save_file">Save</string>
     <string name="nt_row">Note %1$d: %2$s</string>
     <string name="nt_open_it">Open the note</string>
     <string name="nt_by">by %1$s</string>

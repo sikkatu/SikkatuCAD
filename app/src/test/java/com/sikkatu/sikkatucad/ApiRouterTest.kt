@@ -26,7 +26,7 @@ class ApiRouterTest {
     fun setUp() {
         dir = ApiTestSupport.tempDir()
         backend = FakeBackend()
-        router = ApiRouter(backend, dir, "9.9.9") { TOKEN }
+        router = ApiRouter(backend, dir, "9.9.9", "v9.9.9 + 2 · 1a2b3c4") { TOKEN }
     }
 
     private fun json(r: HttpReply) = text(r)
@@ -35,7 +35,7 @@ class ApiRouterTest {
     fun healthNeedsNoToken() {
         val r = router.handle(request("GET", "/health", token = null))
         assertEquals(200, r.status)
-        assertTrue(json(r).contains("\"api\":1") && json(r).contains("\"version\":\"9.9.9\""))
+        assertTrue(json(r).contains("\"api\":1") && json(r).contains("\"version\":\"9.9.9\"") && json(r).contains("\"build\":\"v9.9.9 + 2 · 1a2b3c4\""))
         assertEquals(405, router.handle(request("POST", "/health", token = null)).status)
     }
 

@@ -382,9 +382,32 @@ class NoteScreenTest : ScreenTest() {
         assertEquals(emptyList<String>() to PlotAsk.Notes.ALL, ask.sheets to ask.notes)
         // and as a file for another program
         press(main, R.string.nt_share)
+        // 2.1 is offered first; whoever asks for 3.0 chooses it
+        chooseBcf(1, android.content.DialogInterface.BUTTON_POSITIVE)
         until("it is sent") { shadowOf(main).peekNextStartedActivity() != null }
         val send = @Suppress("DEPRECATION") shadowOf(main).nextStartedActivity.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
         assertEquals("plan.bcf", @Suppress("DEPRECATION") send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!.lastPathSegment)
+        assertEquals("3.0", bcfOf(File(main.cacheDir, "share/plan.bcf")))
+        // the choice stays, and the file can go to a folder instead
+        press(main, R.string.nt_share)
+        assertEquals(1, (ShadowDialog.getLatestDialog() as AlertDialog).listView.checkedItemPosition)
+        chooseBcf(0, android.content.DialogInterface.BUTTON_NEUTRAL)
+        until("it asks where") { shadowOf(main).peekNextStartedActivity() != null }
+        val where = shadowOf(main).nextStartedActivity
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT to "plan.bcf", where.action to where.getStringExtra(Intent.EXTRA_TITLE))
+        assertEquals("2.1", bcfOf(File(main.noBackupFilesDir, "export/plan.bcf")))
+    }
+
+    /** The row [version] of the question about BCF, and one of its buttons. */
+    private fun chooseBcf(version: Int, button: Int) {
+        val d = ShadowDialog.getLatestDialog() as AlertDialog
+        d.listView.performItemClick(d.listView.getChildAt(version), version, version.toLong())
+        d.getButton(button).performClick()
+    }
+
+    /** What a file of notes says of its version. */
+    private fun bcfOf(file: File): String = java.util.zip.ZipFile(file).use { z ->
+        Regex("""VersionId="([^"]+)"""").find(z.getInputStream(z.getEntry("bcf.version")).reader().readText())!!.groupValues[1]
     }
 
     // ---- where the notes are
@@ -422,6 +445,18 @@ class NoteScreenTest : ScreenTest() {
         until("it is saved") { again.isFinishing }
         shown.pause().resume()
         until("a note that is done has no pin") { pins().map { it.number } == listOf(2) }
+        // the notes of a model go to another program or to a folder too
+        press(viewer, R.id.actionIfcEdit, R.string.ifc_notes)
+        press(viewer, R.string.nt_share)
+        chooseBcf(1, android.content.DialogInterface.BUTTON_POSITIVE)
+        until("it is sent") { shadowOf(viewer).peekNextStartedActivity() != null }
+        val send = @Suppress("DEPRECATION") shadowOf(viewer).nextStartedActivity.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals("House.bcf", @Suppress("DEPRECATION") send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!.lastPathSegment)
+        assertEquals("3.0", bcfOf(File(viewer.cacheDir, "share/House.bcf")))
+        press(viewer, R.string.nt_share)
+        chooseBcf(1, android.content.DialogInterface.BUTTON_NEUTRAL)
+        until("it asks where") { shadowOf(viewer).peekNextStartedActivity() != null }
+        assertEquals("House.bcf", shadowOf(viewer).nextStartedActivity.getStringExtra(Intent.EXTRA_TITLE))
     }
 
     private val Viewer3dActivity.selected: Int get() = privately("selectedId")

@@ -573,17 +573,24 @@ pub fn measured_anew(d: &mut Dimension) {
     base.text_user_positioned = false;
 }
 
+/// The text style that a dimension style writes with, when the drawing has it.
+fn letters_of(doc: &CadDocument, name: &str) -> Option<String> {
+    let st = doc.dim_styles.get(name)?;
+    let by_name = doc.text_styles.get(st.dimtxsty.trim());
+    by_name.or_else(|| doc.text_styles.iter().find(|t| !t.handle.is_null() && t.handle == st.dimtxsty_handle)).map(|t| t.name.clone())
+}
+
 /// Give every dimension of the model space that has no block (`*D...`) one made of its parts, so that a program that
 /// draws a dimension only from its block shows it. Returns how many were made.
 pub fn add_blocks(doc: &mut CadDocument) -> usize {
     use acadrust::entities::{EntityType, Line, LwPolyline, LwVertex, Solid, Text};
     use acadrust::types::{Handle, Vector2};
-    let todo: Vec<(Handle, Vec<Part>)> = doc
+    let todo: Vec<(Handle, Vec<Part>, Option<String>)> = doc
         .entities()
         .filter_map(|e| match e {
             EntityType::Dimension(d) if doc.block_records.get(d.base().block_name.trim()).is_none() => {
                 let st = Style::of(doc, &d.base().style_name);
-                parts(d, &st).map(|p| (e.common().handle, p))
+                parts(d, &st).map(|p| (e.common().handle, p, letters_of(doc, &d.base().style_name)))
             }
             _ => None,
         })
@@ -591,7 +598,7 @@ pub fn add_blocks(doc: &mut CadDocument) -> usize {
     let v3 = |x: f64, y: f64, z: f64| Vector3::new(x, y, z);
     let number = free_number(doc);
     let mut made = 0;
-    for (h, list) in todo {
+    for (h, list, letters) in todo {
         let entity = |part: Part| {
             match part {
                 Part::Line(l) => EntityType::Line(Line::from_points(v3(l[0], l[1], l[2]), v3(l[3], l[4], l[5]))),
@@ -613,6 +620,9 @@ pub fn add_blocks(doc: &mut CadDocument) -> usize {
                 }
                 Part::Text { p, s, h, rot, w } => {
                     let mut t = Text::with_value(&s, v3(p[0], p[1], p[2])).with_height(h).with_rotation(rot.to_radians());
+                    if let Some(style) = &letters {
+                        t.style.clone_from(style);
+                    }
                     // С22: centred on its place (72 = 1, 73 = 2), so a program with another font centres it too
                     if let Some(w) = w {
                         let (sn, cs) = rot.to_radians().sin_cos();

@@ -15,14 +15,14 @@ import org.json.JSONArray
 
 /**
  * The notes of the open drawing: their pins over the sheet, their list at the side. [open] shows one, [make] a new one at a
- * place, [report] makes the pages that tell of them, [share] hands the file to another program.
+ * place, [report] makes the pages that tell of them, [share] hands them to another program.
  */
 class NotesPanel(
     private val host: SheetHost,
     private val open: (NoteBook, SheetNote) -> Unit,
     private val make: (NoteBook, Point2, String?, JSONArray) -> Unit,
     private val report: () -> Unit,
-    private val share: (java.io.File) -> Unit,
+    private val share: (NoteBook) -> Unit,
     /** Shows the paper sheet of this name, or the model (null); then does the rest. */
     private val turnTo: (String?, () -> Unit) -> Unit,
     private val tools: () -> SheetTools,
@@ -116,7 +116,7 @@ class NotesPanel(
         if (notes.isEmpty()) return
         sc.newGroup()
         sc.addView(button(R.string.nt_report) { report() })
-        sc.addView(button(R.string.nt_share) { page?.file?.let(share) })
+        sc.addView(button(R.string.nt_share) { book?.let(share) })
     }
 
     /** The panel at the side is another one now, or none. */

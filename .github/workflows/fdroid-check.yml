@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the app says which build it is (.github/apk-build.sh)
 
       - uses: actions/setup-java@v4
         with:
@@ -85,6 +87,9 @@ jobs:
           if grep -v '^lib/arm64-v8a/' libs.txt; then echo "unexpected native library"; exit 1; fi
           "$aapt2" dump badging "$apk" | grep -E "^package:|native-code|uses-gl-es|^sdkVersion|^targetSdkVersion" | tee badging.txt
           { echo '### F-Droid build check'; echo '```'; cat perms.txt libs.txt badging.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The APK says which build it is
+        run: bash .github/apk-build.sh check app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Upload the unsigned APK
         uses: actions/upload-artifact@v4

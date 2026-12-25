@@ -135,7 +135,7 @@ pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr>
         }
     };
     let wanted = |kind: &str| kinds.as_ref().is_none_or(|k| k.contains(kind));
-    let r = Reader::new(m, schema, wanted("wall"))?;
+    let r = Reader::new(m, schema, wanted("wall") || wanted("rebar"))?;
 
     let mut items: Vec<Item> = Vec::new();
     let mut steel = Steel::default();
@@ -333,6 +333,11 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// What an element is a part of.
+pub(super) fn whole_of(m: &Model, schema: &Schema, id: EntityId) -> Option<EntityId> {
+    relations_of(m, schema, id, "IfcRelAggregates", "RelatedObjects").unwrap_or_default().into_iter().find_map(|r| attr_ref(m, schema, r, "RelatingObject"))
+}
+
 impl Reader<'_> {
     /// The kind of the row that an element goes to; `None` for what is part of another element or no thing at all.
     pub(super) fn kind(&self, id: EntityId) -> Option<&'static str> {
@@ -383,7 +388,7 @@ impl Reader<'_> {
 
     /// What an element is a part of.
     pub(super) fn whole(&self, id: EntityId) -> Option<EntityId> {
-        self.related(id, "IfcRelAggregates", "RelatedObjects", "RelatingObject")
+        whole_of(self.m, self.schema, id)
     }
 
     fn parts(&self, id: EntityId) -> Vec<EntityId> {

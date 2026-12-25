@@ -43,6 +43,7 @@ class ForegroundTracker private constructor(app: Application) : Application.Acti
 
     init {
         app.registerActivityLifecycleCallbacks(this)
+        io.execute { ExchangeBridge.tellBuild(AppBuild.of(app).code) }
     }
 
     /**

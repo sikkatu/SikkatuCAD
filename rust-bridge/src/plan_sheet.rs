@@ -15,13 +15,16 @@ use std::collections::BTreeMap;
 use acadrust::document::CadDocument;
 use acadrust::entities::{BoundaryEdge, BoundaryPath, EntityType, Hatch, PolylineEdge};
 use acadrust::io::dxf::DxfWriter;
-use acadrust::tables::DimStyle;
-use acadrust::types::Vector2;
+use acadrust::tables::{DimStyle, LineType, LineTypeElement, TextStyle};
+use acadrust::types::{DxfVersion, Vector2};
+use acadrust::xdata::{ExtendedDataRecord, XDataValue};
 use serde_json::{json, Value};
 
 pub(crate) type P2 = [f64; 2];
 /// An outline and its holes.
 pub(crate) type Shape = Vec<Vec<P2>>;
+/// The GlobalId of the element that something on the sheet shows.
+pub(crate) type Of = Option<String>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum What {
@@ -68,6 +71,8 @@ pub(crate) struct Opening {
     /// The cut goes through it.
     pub cut: bool,
     pub mark: String,
+    /// The GlobalId of the door or the window, else of the opening.
+    pub guid: Of,
 }
 
 #[derive(Clone, Debug)]
@@ -76,6 +81,7 @@ pub(crate) struct Room {
     pub number: String,
     pub area: f64,
     pub shape: Shape,
+    pub guid: Of,
 }
 
 #[derive(Clone, Debug)]
@@ -100,8 +106,11 @@ pub(crate) struct Plan {
     /// How far the model is turned on the sheet, degrees.
     pub turn: f64,
     pub north: P2,
+    /// The outlines of what is cut, elements of one kind that touch in one.
     pub cut: Vec<(What, Shape)>,
-    pub seen: Vec<(What, Shape)>,
+    /// The same walls and columns one by one.
+    pub bodies: Vec<(Shape, Of)>,
+    pub seen: Vec<(What, Shape, Of)>,
     pub walls: Vec<Wall>,
     pub openings: Vec<Opening>,
     pub rooms: Vec<Room>,
@@ -331,20 +340,25 @@ fn decimal(x: f64, digits: usize, lang: &str) -> String {
 
 // ------------------------------------------------------------------------------------------------------------ the sheet
 
-const STYLE: &str = "SKT_PLAN";
-const WALL: &str = "A-WALL";
-const BODY: &str = "A-WALL-FILL";
-const COLUMN: &str = "A-COLS";
-const DOOR: &str = "A-DOOR";
-const GLASS: &str = "A-GLAZ";
-const STAIR: &str = "A-FLOR-STRS";
-const FLOOR: &str = "A-FLOR";
-const THING: &str = "A-FURN";
-const AXES: &str = "A-GRID";
-const DIMS: &str = "A-DIMS";
-const MARKS: &str = "A-MARK";
-const ROOMS: &str = "A-ROOM";
-const TABLE: &str = "A-TABL";
+// The names of layers and styles are those of the sheets that SIKKATU draws: one house, one way to read its drawings.
+const STYLE: &str = "SKT_DIM";
+const LETTERS: &str = "SKT";
+const DASHDOT: &str = "SKT_DASHDOT";
+const WALL: &str = "WALL";
+/// What is cut is filled, each wall and column by itself: its fill knows the element of the model.
+const BODY: &str = "HATCH-CUT";
+const COLUMN: &str = "COL";
+const DOOR: &str = "DOOR";
+const GLASS: &str = "WINDOW";
+const STAIR: &str = "STAIR";
+const FLOOR: &str = "FLOOR";
+const THING: &str = "FURN";
+const AXES: &str = "AXIS";
+const DIMS: &str = "DIM";
+const MARKS: &str = "TEXT";
+const ROOMS: &str = "ROOM";
+const TABLE: &str = "TABLE";
+const TITLE: &str = "TITLE";
 
 struct Sheet {
     doc: CadDocument,
@@ -353,6 +367,8 @@ struct Sheet {
     /// Where the plan is put.
     shift: P2,
     frame: Box4,
+    /// What is drawn from here on shows this element of the model, or none.
+    of: Of,
 }
 
 impl Sheet {
@@ -364,7 +380,15 @@ impl Sheet {
 
     fn add(&mut self, ty: &str, layer: &str, geom: Value) -> Option<acadrust::types::Handle> {
         let (h, _) = crate::draw_ops::add(&mut self.doc, &json!({"type": ty, "layer": layer, "geom": geom})).ok()?;
-        crate::draw_ops::parse_handle(&h).ok()
+        let h = crate::draw_ops::parse_handle(&h).ok()?;
+        let of = self.of.clone();
+        if let Some(e) = self.doc.get_entity_mut(h) {
+            if let EntityType::Text(t) = e {
+                t.style = LETTERS.into();
+            }
+            link(e, &of);
+        }
+        Some(h)
     }
 
     fn line(&mut self, layer: &str, a: P2, b: P2) {
@@ -409,7 +433,9 @@ impl Sheet {
             h.paths.push(b);
         }
         h.common.layer = layer.into();
-        let _ = self.doc.add_entity(EntityType::Hatch(Box::new(h)));
+        let mut e = EntityType::Hatch(Box::new(h));
+        link(&mut e, &self.of);
+        let _ = self.doc.add_entity(e);
     }
 
     fn arc(&mut self, layer: &str, c: P2, r: f64, a0: f64, a1: f64) {
@@ -421,7 +447,12 @@ impl Sheet {
         self.at(add(c, [r, r]));
         self.at(sub(c, [r, r]));
         let c = add(c, self.shift);
-        self.add("CIRCLE", layer, json!({"center": c, "radius": r}));
+        // the ring of an axis is a full line, whatever its layer has
+        if let Some(h) = self.add("CIRCLE", layer, json!({"center": c, "radius": r})) {
+            if let Some(e) = self.doc.get_entity_mut(h) {
+                e.common_mut().linetype = "Continuous".into();
+            }
+        }
     }
 
     /// A row of letters `cap` high (on the building); `mid`: its middle is at the point, else its left end.
@@ -460,32 +491,57 @@ impl Sheet {
     }
 }
 
-fn styles(doc: &mut CadDocument, k: f64) {
-    let current = doc.header.current_text_style_handle;
-    for st in doc.text_styles.iter_mut() {
-        if st.name.eq_ignore_ascii_case("Standard") {
-            st.font_file = "tahoma.ttf".into();
-            st.true_type_font = "Tahoma".into();
-        }
+/// XDATA `SKT`, `guid:<GlobalId>`: which element of the model an object of the sheet shows.
+fn link(e: &mut EntityType, of: &Of) {
+    if let Some(g) = of {
+        let mut rec = ExtendedDataRecord::new("SKT");
+        rec.add_value(XDataValue::String(format!("guid:{g}")));
+        e.common_mut().extended_data.upsert_record(rec);
     }
+}
+
+fn styles(doc: &mut CadDocument, k: f64) {
+    doc.version = DxfVersion::AC1027;
+    let _ = crate::sketch::ensure_app(doc);
+    let mut letters = TextStyle::new(LETTERS);
+    letters.handle = doc.allocate_handle();
+    letters.font_file = "tahoma.ttf".into();
+    letters.true_type_font = "Tahoma".into();
+    let current = letters.handle;
+    let _ = doc.text_styles.add(letters);
+    doc.header.current_text_style_handle = current;
+    // the line of an axis: long, gap, dot, gap, in the millimetres of the model at the scale of the sheet
+    let mut lt = LineType::new(DASHDOT);
+    lt.handle = doc.allocate_handle();
+    lt.description = "Axis __ . __ . __".into();
+    for n in [12.0, -3.0, 0.0, -3.0] {
+        lt.add_element(if n < 0.0 { LineTypeElement::space(n * k) } else { LineTypeElement::dash(n * k) });
+    }
+    lt.pattern_length = 18.0 * k;
+    let _ = doc.line_types.add(lt);
     let mut ds = DimStyle::new(STYLE);
     ds.handle = doc.allocate_handle();
     ds.dimtxsty_handle = current;
+    ds.dimtxsty = LETTERS.into();
     ds.dimtxt = 2.5;
-    ds.dimasz = 2.0;
+    ds.dimasz = 2.5;
+    // strokes and no arrows, as drawings of buildings have them
     ds.dimtsz = 1.2;
-    ds.dimexo = 1.5;
-    ds.dimexe = 1.5;
-    ds.dimgap = 0.8;
+    ds.dimexo = 1.25;
+    ds.dimexe = 1.25;
+    ds.dimgap = 0.625;
     ds.dimscale = k;
     ds.dimdec = 0;
     ds.dimzin = 8;
     // a ladder of numbers to the nearest millimetre
     ds.dimrnd = 1.0;
     let _ = doc.dim_styles.add(ds);
-    let of = [(WALL, 7, 50), (BODY, 8, 13), (COLUMN, 7, 50), (DOOR, 3, 25), (GLASS, 4, 18), (STAIR, 8, 18), (FLOOR, 8, 18), (THING, 9, 13), (AXES, 1, 13), (DIMS, 8, 13), (MARKS, 7, 18), (ROOMS, 7, 18), (TABLE, 7, 18)];
+    let of = [(WALL, 7, 50), (BODY, 8, 13), (COLUMN, 7, 50), (DOOR, 3, 25), (GLASS, 4, 18), (STAIR, 8, 18), (FLOOR, 8, 18), (THING, 9, 13), (AXES, 1, 13), (DIMS, 8, 13), (MARKS, 7, 18), (ROOMS, 7, 18), (TABLE, 7, 18), (TITLE, 7, 18)];
     for (name, aci, lw) in of {
         let _ = crate::draw_ops::add_layer(doc, &json!({"name": name, "aci": aci, "lineweight": lw}));
+    }
+    if let Some(l) = doc.layers.get_mut(AXES) {
+        l.line_type = DASHDOT.into();
     }
 }
 
@@ -731,7 +787,7 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
         }
     }
     let mut all = b;
-    for (_, shape) in &plan.seen {
+    for (_, shape, _) in &plan.seen {
         shape.iter().flatten().for_each(|p| grow(&mut all, *p));
     }
     // a door that opens to the outside swings through the first row otherwise
@@ -741,10 +797,16 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
         grow(&mut all, add(o.b, far));
     }
 
-    for (what, shape) in &plan.seen {
+    for (what, shape, of) in &plan.seen {
+        s.of.clone_from(of);
         s.shape(layer_of(*what), shape);
         taken.shape(shape);
     }
+    for (shape, of) in &plan.bodies {
+        s.of.clone_from(of);
+        s.filled(BODY, shape);
+    }
+    s.of = None;
     let in_opening = |shape: &Shape| {
         let mut f = NOTHING;
         shape.iter().flatten().for_each(|p| grow(&mut f, *p));
@@ -760,13 +822,11 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
         if *what == What::Fill && in_opening(shape) {
             continue;
         }
-        if matches!(what, What::Wall | What::Column) {
-            s.filled(BODY, shape);
-        }
         s.shape(layer_of(*what), shape);
         taken.shape(shape);
     }
     for o in &plan.openings {
+        s.of.clone_from(&o.guid);
         if o.door {
             door(s, o, &mut taken);
             if !o.filled || !o.cut {
@@ -776,6 +836,7 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
             window(s, o);
         }
     }
+    s.of = None;
 
     // ---- the axes
     let upright = |a: &Axis| a.points.len() == 2 && (a.points[0][0] - a.points[1][0]).abs() < 0.02 * (a.points[0][1] - a.points[1][1]).abs();
@@ -932,6 +993,7 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
         let Some((_, lines, places, w, h, small)) = chosen else { continue };
         let Some(c) = taken.best(places.into_iter(), w, h, 0.5 * k) else { continue };
         let mut y = c[1] + h / 2.0;
+        s.of.clone_from(&r.guid);
         for (t, cap) in &lines {
             y -= cap * 1.6;
             let wide = crate::font::text_width(t, *cap);
@@ -939,6 +1001,7 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
         }
         let wide = crate::font::text_width(&said, small);
         s.line(ROOMS, [c[0] - wide / 2.0, y], [c[0] + wide / 2.0, y]);
+        s.of = None;
         told.push(json!({"name": r.name, "number": r.number, "area": (r.area * 100.0).round() / 100.0}));
     }
 
@@ -946,35 +1009,28 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
     let level_text = format!("{}{}", if plan.level > 0.0005 { "+" } else { "" }, decimal(plan.level, 3, lang));
     let head: Vec<&str> = [title, word(lang, "plan"), plan.name.as_str()].into_iter().filter(|x| !x.trim().is_empty()).collect();
     let top = all[3] + depth(2) + if plan.axes.is_empty() { 12.0 * k } else { 22.0 * k };
-    s.text(ROOMS, [all[0], top + 7.0 * k], 5.0 * k, &head.join(" · "), false);
-    s.text(ROOMS, [all[0], top], 3.5 * k, &format!("{} {level_text} · 1:{}", word(lang, "level"), if k.fract() == 0.0 { format!("{k:.0}") } else { format!("{k}") }), false);
+    let head = head.join(" · ");
+    s.text(TITLE, [all[0], top + 7.0 * k], 5.0 * k, &head, false);
+    s.text(TITLE, [all[0], top], 3.5 * k, &format!("{} {level_text} · 1:{}", word(lang, "level"), if k.fract() == 0.0 { format!("{k:.0}") } else { format!("{k}") }), false);
     if plan.north != [0.0, 0.0] {
-        let c = [all[2] - 6.0 * k, top + 6.0 * k];
+        // over the right end of the plan, or after a title that is longer
+        let c = [(all[2] - 6.0 * k).max(all[0] + crate::font::text_width(&head, 5.0 * k) + 16.0 * k), top + 6.0 * k];
         let d = unit(plan.north);
         let n = [-d[1], d[0]];
         let tip = add(c, mul(d, 6.0 * k));
-        s.line(ROOMS, sub(c, mul(d, 6.0 * k)), tip);
+        s.line(TITLE, sub(c, mul(d, 6.0 * k)), tip);
         for w in [1.0, -1.0] {
-            s.line(ROOMS, tip, add(add(c, mul(d, 2.0 * k)), mul(n, 1.8 * k * w)));
+            s.line(TITLE, tip, add(add(c, mul(d, 2.0 * k)), mul(n, 1.8 * k * w)));
         }
-        s.text(ROOMS, add(tip, mul(d, 3.5 * k)), 3.5 * k, word(lang, "n"), true);
+        s.text(TITLE, add(tip, mul(d, 3.5 * k)), 3.5 * k, word(lang, "n"), true);
     }
     // where the tables may begin
     json!({"right": all[2] + depth(3) + if plan.axes.is_empty() { 12.0 * k } else { 26.0 * k }, "top": all[3], "rooms": told})
 }
 
 fn axis_line(s: &mut Sheet, a: P2, b: P2) {
-    // long, gap, short, gap: the line of an axis
-    let (l, d) = (len(sub(b, a)), unit(sub(b, a)));
-    let mut t = 0.0;
-    while t < l {
-        for (on, off) in [(12.0, 1.5), (1.5, 1.5)] {
-            if t < l {
-                s.line(AXES, add(a, mul(d, t)), add(a, mul(d, (t + on * s.k).min(l))));
-            }
-            t += (on + off) * s.k;
-        }
-    }
+    // its layer has the dashes
+    s.line(AXES, a, b);
 }
 
 /// A name in rows that go into the room.
@@ -1024,13 +1080,13 @@ pub(crate) fn dxf(plans: &mut [Plan], scale: f64, lang: &str, title: &str) -> Re
     let marks = mark(plans, lang);
     let mut doc = crate::draw_ops::new_document(&json!({"units": "mm"})).map_err(|e| e.1)?;
     styles(&mut doc, scale);
-    let mut s = Sheet { doc, k: scale, shift: [0.0, 0.0], frame: NOTHING };
+    let mut s = Sheet { doc, k: scale, shift: [0.0, 0.0], frame: NOTHING, of: None };
     let mut storeys = Vec::new();
     let mut top: Option<f64> = None;
     for plan in plans.iter() {
         // a plan stands over the one before; it is moved as a whole, so it is drawn once to learn how low it reaches
         let mut low = NOTHING;
-        for (_, shape) in plan.cut.iter().chain(&plan.seen) {
+        for shape in plan.cut.iter().map(|x| &x.1).chain(plan.seen.iter().map(|x| &x.1)) {
             shape.iter().flatten().for_each(|p| grow(&mut low, *p));
         }
         for w in &plan.walls {

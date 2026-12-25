@@ -439,6 +439,24 @@ fn ifc_clone_drops_skt() {
 }
 
 #[test]
+fn the_elements_of_a_copied_storey_are_not_those_of_the_house() {
+    let (_g, dir) = setup();
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sikkatu-house-b.ifc"), dir.join("house.ifc")).unwrap();
+    let s = open("house.ifc");
+    let named = |g: &String| set_names(s, g).iter().any(|n| n == "SKT_Element");
+    let before = guids(s, "IfcElement");
+    let of_house: Vec<String> = before.iter().filter(|g| named(g)).cloned().collect();
+    let storeys = ok(json!({"op":"summary","session":s}))["storeys"].as_array().unwrap().clone();
+    let full = storeys.iter().max_by_key(|x| x["elements"].as_u64()).unwrap()["guid"].as_str().unwrap().to_string();
+    edit(s, "duplicate_storey", Some(&full), json!({}));
+    let copies: Vec<String> = guids(s, "IfcElement").difference(&before).cloned().collect();
+    assert!(copies.len() > 20, "{}", copies.len());
+    assert_eq!(copies.iter().filter(|g| named(g)).count(), 0, "a copy says that it is an element of the house");
+    assert!(of_house.len() > 100 && of_house.iter().all(named), "the elements of the house keep their set");
+    close(s);
+}
+
+#[test]
 fn authoring_is_one_undo_step_and_undo_restores_the_file_exactly() {
     let (_g, dir) = setup();
     let s = open("fzk.ifc");

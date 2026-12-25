@@ -505,7 +505,7 @@ pub(super) fn op_detect(m: &Model, schema: &'static Schema, v: &J) -> Result<J, 
 // ------------------------------------------------------------------------------------------- spaces in the model
 
 pub(super) struct Existing {
-    id: EntityId,
+    pub(super) id: EntityId,
     derived: bool,
     pub shape: Vec<Vec<IP>>,
     pub area: f64,

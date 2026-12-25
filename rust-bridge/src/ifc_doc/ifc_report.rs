@@ -19,6 +19,7 @@ use super::ifc_edit::{cross, dot, guid, is_a, unit, V3};
 use super::ifc_mep::{attr, name_of, op_trace, port_info, ports_of, prop_real, systems_of};
 use super::ifc_penetration::{bodies, prop_text, ray_triangle, Body, AUTO_SET};
 use super::ifc_shape::sub;
+use super::ifc_takeoff::Reader;
 use super::ifc_walls::{axis_of, layers, walls_of, WALL_SET};
 use super::*;
 
@@ -161,16 +162,52 @@ pub(super) fn op_quick_report(m: &Model, schema: &Schema, id: EntityId) -> Resul
     Ok(report(m, schema, id, None)?.0)
 }
 
+/// A bar, a mesh or a bundle of bars: what it is made of, what it weighs and what concrete it lies in.
+fn steel_card(r: &Reader, id: EntityId, mut out: J) -> J {
+    let bars = r.rebar(id);
+    out["kind"] = json!("rebar");
+    out["count"] = json!(bars.bars.iter().map(|b| b.count).sum::<usize>());
+    out["steel"] = json!(bars.steel);
+    let fine = |x: f64| (x * 1e4).round() / 1e4;
+    if let [only] = &bars.bars[..] {
+        out["diameter"] = json!(fine(only.diameter));
+    }
+    if let Some(l) = bars.each {
+        out["bar_length"] = json!(r3(l));
+    }
+    if !bars.bars.is_empty() {
+        out["length"] = json!(r3(bars.bars.iter().map(|b| b.length).sum()));
+        out["mass"] = json!(r3(bars.bars.iter().map(|b| b.mass()).sum()));
+    }
+    if bars.bars.len() > 1 {
+        out["bars"] = bars.bars.iter().map(|b| json!({"count": b.count, "diameter": fine(b.diameter), "length": r3(b.length)})).collect();
+    }
+    if let Some((along, across)) = bars.steps {
+        out["step"] = json!(r3(along));
+        out["step_across"] = json!(r3(across));
+    }
+    if bars.differs {
+        out["differs"] = json!(true);
+    }
+    out["host"] = r.host(id).map_or(J::Null, |h| json!({"guid": guid(r.m, r.schema, h), "name": name_of(r.m, r.schema, h), "kind": r.kind(h)}));
+    out
+}
+
 /// The numbers of one element and its body. A table asks for many: it hands over the sizes of the walls, read once, and
 /// does without the run that a segment belongs to.
 pub(super) fn report(m: &Model, schema: &Schema, id: EntityId, table: Option<&WallSizes>) -> Result<(J, Option<Body>), ApiErr> {
     let class = m.get(id).and_then(|e| schema.entity(&e.type_name).map(|d| d.name.clone())).unwrap_or_default();
+    // the table knows the storeys itself
+    let read = if table.is_none() { Reader::new(m, schema, false).ok() } else { None };
     let mut out = json!({
         "guid": guid(m, schema, id),
         "class": class,
         "name": name_of(m, schema, id),
-        "storey": super::ifc_spaces::storey_of(m, schema, id).and_then(|s| name_of(m, schema, s)),
+        "storey": read.as_ref().and_then(|r| r.storey(id)).and_then(|s| name_of(m, schema, s)),
     });
+    if let Some(r) = read.filter(|_| is_a(m, schema, id, "IfcReinforcingElement")) {
+        return Ok((steel_card(&r, id, out), None));
+    }
     let body = bodies(m, &[id], true).into_iter().next();
     let openings = ifc::openings_of(m, schema, id).unwrap_or_default();
     let gross = body.as_ref().map(|b| Shape::of(&b.tris));

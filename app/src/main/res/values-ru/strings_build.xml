@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which build of the app this is: the last line of the settings. -->
+<resources>
+    <string name="build_next">%1$s, будет %2$s</string>
+    <string name="build_unknown">%1$s, сборка неизвестна</string>
+    <string name="build_debug">отладочная сборка</string>
+    <string name="build_tip">Какая это сборка; касание копирует строку, чтобы прислать её вместе с ошибкой</string>
+    <string name="build_copied">Скопировано: %1$s</string>
+</resources>

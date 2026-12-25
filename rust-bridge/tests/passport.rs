@@ -85,7 +85,12 @@ fn passport_journal() {
     // the file on disk is replaced while the session is open: the passport still names what the edit started from
     std::fs::write(dir.join("house-1/plan.dxf"), b"replaced by another program").unwrap();
 
+    // the app has said which build it is: the passport names it, and so does `health`
+    let build = "v9.9.8 + 5 · 1a2b3c4, will be 9.9.9";
+    ok(json!({"op":"ui_state","build":build}), true);
+    assert_eq!(ok(json!({"op":"health"}), false)["build"], build);
     let d = ok(json!({"op":"save","session":s,"file":"house-1/plan.edited.dxf","passport":true,"app_version":"9.9.9"}), true);
+    ok(json!({"op":"ui_state","build":""}), true);
     let p = &d["passport"];
     assert_eq!(p["format"], "sikkatucad-edit");
     assert_eq!(p["version"], 1);
@@ -95,7 +100,7 @@ fn passport_journal() {
     let saved = dir.join("house-1/plan.edited.dxf");
     assert_eq!(p["saved"]["name"], "plan.edited.dxf");
     assert_eq!(p["saved"]["sha256"], hex_of_file(saved.to_str().unwrap()).unwrap().as_str());
-    assert_eq!(p["app"], json!({"name": "SikkatuCAD", "version": "9.9.9"}));
+    assert_eq!(p["app"], json!({"name": "SikkatuCAD", "version": "9.9.9", "build": "v9.9.8 + 5 · 1a2b3c4, will be 9.9.9"}));
     let at = p["saved"]["at"].as_str().unwrap();
     assert!(at.len() == 20 && at.ends_with('Z') && at.as_bytes()[10] == b'T', "{at}");
     // two edits in force: the move, and the second colour (the first colour was undone, its number 2 is not given again)

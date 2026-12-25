@@ -1533,7 +1533,7 @@ impl Chain {
 /// When the file this session opened had a passport of its own that describes it (`Prior`), the chain goes on: `source`
 /// stays what the first edit started from, `previous` is the file this session started from, `journal` is the earlier
 /// records and then this session's, every record with the `session` that made it, and `sessions` counts them.
-fn passport_of(s: &Chain, saved: &str, app_version: &str) -> Result<Value, ApiErr> {
+fn passport_of(s: &Chain, saved: &str, app: Value) -> Result<Value, ApiErr> {
     let sha = crate::sha256::hex_of_file(saved).map_err(|e| err("io", format!("read back {saved}: {e}")))?;
     let bytes = std::fs::metadata(saved).map(|m| m.len()).unwrap_or(0);
     let (source, previous, sessions, mut journal, mut dropped) = match &s.prior {
@@ -1562,7 +1562,7 @@ fn passport_of(s: &Chain, saved: &str, app_version: &str) -> Result<Value, ApiEr
         "version": 1,
         "source": source,
         "saved": {"name": base_name(saved), "sha256": sha, "bytes": bytes, "at": now_iso()},
-        "app": {"name": "SikkatuCAD", "version": app_version},
+        "app": app,
         "sessions": sessions,
         "journal": journal,
     });
@@ -1582,7 +1582,11 @@ fn passport_of(s: &Chain, saved: &str, app_version: &str) -> Result<Value, ApiEr
 
 fn write_passport(s: &Chain, saved: &str, v: &Value) -> Result<(Value, String), ApiErr> {
     let version = v.get("app_version").and_then(|x| x.as_str()).unwrap_or(env!("CARGO_PKG_VERSION"));
-    let passport = passport_of(s, saved, version)?;
+    let mut app = json!({"name": "SikkatuCAD", "version": version});
+    if let Some(build) = crate::exchange::build() {
+        app["build"] = json!(build);
+    }
+    let passport = passport_of(s, saved, app)?;
     let target = passport_path(saved);
     let tmp = format!("{target}.partial");
     let text = serde_json::to_string_pretty(&passport).map_err(|e| err("internal", e.to_string()))?;

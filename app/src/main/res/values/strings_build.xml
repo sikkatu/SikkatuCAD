@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which build of the app this is: the last line of the settings. -->
+<resources>
+    <string name="build_next">%1$s, will be %2$s</string>
+    <string name="build_unknown">%1$s, build unknown</string>
+    <string name="build_debug">debug build</string>
+    <string name="build_tip">Which build this is; a touch copies it, to be sent along with what is wrong</string>
+    <string name="build_copied">Copied: %1$s</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reinforcement: the card of a bar. -->
+<resources>
+    <string name="q_bar_diameter">Диаметр</string>
+    <string name="q_bars_of">Стержней %1$d по %2$s, вместе %3$s м</string>
+    <string name="q_bar_length">Длина стержня</string>
+    <string name="q_length_all">Длина вместе</string>
+    <string name="q_mass">Масса</string>
+    <string name="q_host">Лежит в</string>
+    <string name="q_differs">Нарисован не тем размером, что записан</string>
+</resources>

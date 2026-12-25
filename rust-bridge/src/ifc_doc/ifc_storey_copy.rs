@@ -10,9 +10,9 @@
 //! `shift_above: true` the storeys above go up by the new storey's height. The height is `height`, else the distance
 //! to the next storey up, else the highest wall of the storey, else 3 m.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use ifc::{AuthorOp, CopyProductOptions, EntityId, Model, Schema};
+use ifc::{EntityId, Model, Schema};
 use serde_json::{json, Value as J};
 
 use super::ifc_edit::{find_guid, guid, is_a, num, relations_of, Touched, IV};
@@ -29,13 +29,26 @@ fn elevation(m: &Model, id: EntityId) -> f64 {
         .unwrap_or(0.0)
 }
 
-/// The elements contained in a storey, without those that fill an opening (they come with their wall).
+/// The elements contained in a storey, without those that come with another: what fills an opening, and parts.
 fn elements_of(m: &Model, schema: &Schema, storey: EntityId) -> Vec<EntityId> {
     let mut out = Vec::new();
     for r in relations_of(m, schema, storey, "IfcRelContainedInSpatialStructure", "RelatingStructure").unwrap_or_default() {
         out.extend(attr_refs(m, schema, r, "RelatedElements"));
     }
     out.retain(|e| relations_of(m, schema, *e, "IfcRelFillsElement", "RelatedBuildingElement").map(|v| v.is_empty()).unwrap_or(true));
+    // the parts of what stands here come with it, also when they are written into the storey themselves
+    let all: HashSet<EntityId> = out.iter().copied().collect();
+    let within = |mut e: EntityId| {
+        for _ in 0..16 {
+            match relations_of(m, schema, e, "IfcRelAggregates", "RelatedObjects").unwrap_or_default().into_iter().find_map(|r| attr_ref(m, schema, r, "RelatingObject")) {
+                Some(w) if all.contains(&w) => return true,
+                Some(w) => e = w,
+                None => return false,
+            }
+        }
+        false
+    };
+    out.retain(|e| !within(*e));
     out
 }
 
@@ -100,23 +113,24 @@ pub(super) fn duplicate_storey(m: &mut Model, schema: &'static Schema, storey: E
     let mut map: HashMap<EntityId, EntityId> = HashMap::new();
     let mut guid_map: HashMap<String, String> = HashMap::new();
     for e in &elements {
-        let seed = ifc::fresh_seed().map_err(|x| err("internal", format!("no random source: {x}")))?;
-        let out = ifc::apply_authoring(m, schema, &[AuthorOp::CopyProduct { product: *e, options: CopyProductOptions::new() }], seed)
-            .map_err(|x| err("edit_failed", format!("copy of an element: {x}")))?;
-        let Some(copy) = out.ids.first().copied().flatten() else { continue };
+        // a part of something on this storey comes with it, wherever else it is written
+        let pairs = super::ifc_author::copy_whole(m, schema, *e).map_err(|x| err("edit_failed", format!("copy of an element: {}", x.1)))?;
+        let Some((_, copy)) = pairs.first().copied() else { continue };
         let mut tt = Touched::default();
         super::ifc_edit::place(m, schema, copy, "move", &json!({"dx": 0.0, "dy": 0.0, "dz": dz}), &mut tt)?;
         super::ifc_edit::contain_in(m, schema, copy, new_storey)?;
-        map.insert(*e, copy);
-        if let (Some(a), Some(b)) = (guid(m, schema, *e), guid(m, schema, copy)) {
-            guid_map.insert(a, b.clone());
-            t.created.push(b);
-        }
-        // openings and fillings copied with it: their GlobalIds too
-        let (oa, ob) = (ifc::openings_of(m, schema, *e).unwrap_or_default(), ifc::openings_of(m, schema, copy).unwrap_or_default());
-        for (x, y) in oa.iter().zip(ob.iter()) {
-            if let (Some(a), Some(b)) = (guid(m, schema, *x), guid(m, schema, *y)) {
-                guid_map.insert(a, b);
+        for (old, new) in pairs {
+            map.insert(old, new);
+            if let (Some(a), Some(b)) = (guid(m, schema, old), guid(m, schema, new)) {
+                guid_map.insert(a, b.clone());
+                t.created.push(b);
+            }
+            // openings and fillings copied with it: their GlobalIds too
+            let (oa, ob) = (ifc::openings_of(m, schema, old).unwrap_or_default(), ifc::openings_of(m, schema, new).unwrap_or_default());
+            for (x, y) in oa.iter().zip(ob.iter()) {
+                if let (Some(a), Some(b)) = (guid(m, schema, *x), guid(m, schema, *y)) {
+                    guid_map.insert(a, b);
+                }
             }
         }
     }
@@ -128,7 +142,7 @@ pub(super) fn duplicate_storey(m: &mut Model, schema: &'static Schema, storey: E
         }
     }
     // connections between copies
-    let mut done = std::collections::HashSet::new();
+    let mut done = HashSet::new();
     let mut ops = Vec::new();
     for (a, ca) in &port_map {
         let Some((b, _)) = super::ifc_mep::mate_of(m, schema, *a) else { continue };

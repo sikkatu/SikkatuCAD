@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which build of the app this is: the last line of the settings. -->
+<resources>
+    <string name="build_next">%1$s，将为 %2$s</string>
+    <string name="build_unknown">%1$s，构建版本未知</string>
+    <string name="build_debug">调试版本</string>
+    <string name="build_tip">当前构建版本；点按即可复制，反馈问题时一并发送</string>
+    <string name="build_copied">已复制：%1$s</string>
+</resources>

@@ -50,6 +50,8 @@ struct State {
     pending: Vec<ShowReq>,
     /// Requests that came while it was, not yet taken by the screen.
     ready: Vec<ShowReq>,
+    /// Which build of the app this is, once the app has said it.
+    build: Option<String>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -178,11 +180,26 @@ pub fn take(v: &Value) -> Value {
     })
 }
 
-/// `ui_state {"foreground": bool}`: the app tells whether its activity is on the screen.
-pub fn set_foreground(v: &Value) -> Result<Value, ApiErr> {
-    let on = v.get("foreground").and_then(|x| x.as_bool()).ok_or_else(|| err("bad_args", "ui_state needs \"foreground\": true or false"))?;
-    with(|st| st.foreground = on);
-    Ok(json!({"foreground": on}))
+/// `ui_state {"foreground"?: bool, "build"?: "v1.5.0 + 2 · f3e3c2d"}`: the app tells whether its activity is on the
+/// screen, and which build of it this is.
+pub fn set_state(v: &Value) -> Result<Value, ApiErr> {
+    let on = v.get("foreground").and_then(|x| x.as_bool());
+    let build = v.get("build").and_then(|x| x.as_str());
+    if on.is_none() && build.is_none() {
+        return Err(err("bad_args", "ui_state needs \"foreground\": true or false"));
+    }
+    Ok(with(|st| {
+        st.foreground = on.unwrap_or(st.foreground);
+        if let Some(b) = build {
+            st.build = Some(b.to_string()).filter(|b| !b.is_empty());
+        }
+        json!({"foreground": st.foreground, "build": st.build})
+    }))
+}
+
+/// Which build of the app this is, when the app has said it: programs that use the core alone have none.
+pub fn build() -> Option<String> {
+    with(|st| st.build.clone())
 }
 
 /// Forget everything (the tests).
@@ -272,13 +289,13 @@ mod tests {
     fn with_the_screen_on_the_request_goes_to_it_at_once() {
         let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         reset();
-        set_foreground(&json!({"foreground": true})).unwrap();
+        set_state(&json!({"foreground": true})).unwrap();
         assert_eq!(show(&req("house-1/model.ifc"), true).unwrap(), json!({"shown": true}));
         assert_eq!(pending()["pending"].as_array().unwrap().len(), 0);
         let got = take(&json!({}));
         assert_eq!(got["requests"].as_array().unwrap().len(), 1);
         assert_eq!(take(&json!({}))["requests"].as_array().unwrap().len(), 0);
-        set_foreground(&json!({"foreground": false})).unwrap();
+        set_state(&json!({"foreground": false})).unwrap();
         reset();
     }
 
@@ -290,6 +307,6 @@ mod tests {
         assert_eq!(show(&json!({"op": "show"}), true).unwrap_err().0, "bad_args");
         assert_eq!(show(&json!({"file": "a.ifc", "highlight": [1]}), true).unwrap_err().0, "bad_args");
         assert_eq!(show(&json!({"file": "a.ifc", "select": 5}), true).unwrap_err().0, "bad_args");
-        assert_eq!(set_foreground(&json!({})).unwrap_err().0, "bad_args");
+        assert_eq!(set_state(&json!({})).unwrap_err().0, "bad_args");
     }
 }

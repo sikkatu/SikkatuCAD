@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reinforcement: the card of a bar. -->
+<resources>
+    <string name="q_bar_diameter">Diámetro</string>
+    <string name="q_bars_of">%1$d varillas de %2$s, %3$s m en total</string>
+    <string name="q_bar_length">Longitud de cada varilla</string>
+    <string name="q_length_all">Longitud total</string>
+    <string name="q_mass">Masa</string>
+    <string name="q_host">Está en</string>
+    <string name="q_differs">Dibujada con otra medida que la escrita</string>
+</resources>

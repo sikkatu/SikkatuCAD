@@ -19,8 +19,8 @@ copies in two places, one of them not on the device where the key was made. Nobo
 
 `Build APK` builds the release APK without a signature. Its job `sign` runs on a computer of its own, where no code of
 another project is built, and calls `.github/sign-apk.sh`: it signs, compares the certificate with
-`signing-certificate.sha256` and fails if they differ. The artifact `SikkatuCAD-apk` has `SikkatuCAD-<version>.apk`; this
-is the file for a GitHub release. A fork has no secrets and gets no signed APK; its builds are green all the same.
+`signing-certificate.sha256` and fails if they differ. The artifact `SikkatuCAD-apk` has `SikkatuCAD-<version>.apk`: from the run on the tag
+of a release this is the file for the GitHub release, between two releases its name also has the commit. A fork has no secrets and gets no signed APK; its builds are green all the same.
 
 ## Making the key (once)
 

@@ -4,6 +4,9 @@
 package com.sikkatu.sikkatucad
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
@@ -19,6 +22,16 @@ import androidx.appcompat.app.AlertDialog
 
 /** What the Settings panels of the drawing screen and of the 3D screen have in common: the README and the links. */
 object AppInfoUi {
+
+    /** The version and the build, the last thing in the settings: a touch copies it, to be sent along with what is wrong. */
+    fun buildLine(ctx: Context): String = "SikkatuCAD ${AppBuild.of(ctx).line { id, args -> ctx.getString(id, *args) }}"
+
+    /** Copies [buildLine] and returns the words to show for it. */
+    fun copyBuild(ctx: Context): String {
+        val line = buildLine(ctx)
+        ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("SikkatuCAD", line))
+        return ctx.getString(R.string.build_copied, line)
+    }
 
     /** The full README and license text in a scrollable dialog: headings, bullets, bold, links. */
     fun showReadme(activity: Activity) {

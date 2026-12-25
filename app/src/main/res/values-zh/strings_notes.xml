@@ -9,6 +9,10 @@
     <string name="nt_filter_all">全部：%1$d</string>
     <string name="nt_report">备注 PDF</string>
     <string name="nt_share">发送备注 (BCF)</string>
+    <string name="nt_bcf_21">BCF 2.1：大多数软件都能读取</string>
+    <string name="nt_bcf_30">BCF 3.0：供要求此版本的软件使用</string>
+    <string name="nt_send">发送</string>
+    <string name="nt_save_file">保存</string>
     <string name="nt_row">备注 %1$d：%2$s</string>
     <string name="nt_open_it">打开备注</string>
     <string name="nt_by">截止 %1$s</string>

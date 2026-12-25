@@ -15,10 +15,11 @@ use ifc::EntityId;
 use serde_json::{json, Map, Value as J};
 
 use super::ifc_curve::Curves;
-use super::ifc_edit::is_a;
+use super::ifc_edit::{dot, is_a, unit, V3};
 use super::ifc_mep::{attr, attr_ref, attr_refs};
 use super::ifc_penetration::{bodies, Size};
 use super::ifc_report::r3;
+use super::ifc_shape::sub;
 use super::ifc_takeoff::{bar_of, tube_of, Reader};
 use super::ifc_walls::representation;
 
@@ -55,6 +56,15 @@ fn apart(a: f64, b: f64, by: f64) -> bool {
     (a - b).abs() > by * a.max(b)
 }
 
+/// How much shorter a way gets when each of its corners is rounded with the radius `r`; nothing where that does not fit.
+fn rounded_off(p: &[V3], r: f64) -> f64 {
+    let sides: Vec<V3> = p.windows(2).map(|w| sub(w[1], w[0])).filter(|d| dot(*d, *d) > 1e-18).collect();
+    let turns: Vec<f64> = sides.windows(2).filter_map(|w| Some(dot(unit(w[0])?, unit(w[1])?).clamp(-1.0, 1.0).acos())).collect();
+    let takes = |i: Option<usize>| i.and_then(|i| turns.get(i)).map_or(0.0, |t| r * (t / 2.0).tan());
+    let fits = sides.iter().enumerate().all(|(i, d)| takes(i.checked_sub(1)) + takes(Some(i)) <= dot(*d, *d).sqrt() + 1e-9);
+    if fits { turns.iter().map(|t| r * (2.0 * (t / 2.0).tan() - t)).sum() } else { 0.0 }
+}
+
 impl Reader<'_> {
     pub(super) fn rebar(&self, id: EntityId) -> Rebar {
         let ty = self.type_of(id);
@@ -67,19 +77,25 @@ impl Reader<'_> {
         let steel = grade.or_else(|| self.material(id));
         let mut out = Rebar { bars: Vec::new(), each: None, steel, steps: None, differs: false };
 
+        let drawn = self.drawn(id);
         if is_a(self.m, self.schema, id, "IfcReinforcingMesh") {
             let sizes = [word("MeshLength"), word("MeshWidth"), word("LongitudinalBarNominalDiameter"), word("TransverseBarNominalDiameter"), word("LongitudinalBarSpacing"), word("TransverseBarSpacing")];
             if let [Some(long), Some(wide), Some(d_long), Some(d_across), Some(step_long), Some(step_across)] = sizes {
                 // as many bars as steps fit into the side that they stand along, and the first one
                 let n = |side: f64, step: f64| (side / step + 1e-6).floor() as usize + 1;
                 let (along, across) = (n(wide, step_long), n(long, step_across));
-                out.bars = vec![Bars { count: along, diameter: d_long, length: along as f64 * long }, Bars { count: across, diameter: d_across, length: across as f64 * wide }];
+                let said = vec![Bars { count: along, diameter: d_long, length: along as f64 * long }, Bars { count: across, diameter: d_across, length: across as f64 * wide }];
                 out.steps = Some((step_long, step_across));
-                return out;
+                // Revit writes the sides of a mesh in feet whatever the units of the file are: the bars that are drawn go first
+                let metres: f64 = drawn.iter().map(|b| b.1).sum();
+                out.differs = !drawn.is_empty() && apart(metres, said.iter().map(|b| b.length).sum(), 0.05);
+                if !out.differs {
+                    out.bars = said;
+                    return out;
+                }
             }
         }
 
-        let drawn = self.drawn(id);
         let (d, l) = (word("NominalDiameter"), word("BarLength"));
         let mut bodies: Vec<(f64, f64)> = drawn;
         if bodies.is_empty() {
@@ -154,7 +170,8 @@ impl Reader<'_> {
             let curves = Curves { m: self.m, schema: self.schema, length: k, angle: self.units.angle_to_radians.unwrap_or(1.0) };
             let axis = attr_ref(self.m, self.schema, item, "Directrix").and_then(|d| curves.line(d));
             let (Some(r), Some(axis)) = (real(item, "Radius"), axis) else { return false };
-            out.push((2.0 * r, axis.length));
+            let round = if is("IfcSweptDiskSolidPolygonal") { real(item, "FilletRadius").map_or(0.0, |f| rounded_off(&axis.points, f)) } else { 0.0 };
+            out.push((2.0 * r, axis.length - round));
             return true;
         }
         if is("IfcExtrudedAreaSolid") {

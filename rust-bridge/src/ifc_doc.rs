@@ -208,14 +208,21 @@ impl IfcDoc {
         Some((u.name.to_string(), u.mantissa * 10f64.powi(u.decimal_exponent)))
     }
 
-    /// The building storey that contains `id` (directly or through a space).
+    /// The building storey that contains `id`, directly, through a space or in what `id` is a part of.
     fn storey_of(&self, id: EntityId) -> Option<EntityId> {
-        // Elements are not tree nodes: start at their container.
-        let mut current = if self.tree.node(id).is_some() {
-            Some(id)
-        } else {
-            self.tree.container_of(id)
-        };
+        // Elements are not tree nodes: start at their container. A bar is contained nowhere, its slab is.
+        let mut current = Some(id).filter(|i| self.tree.node(*i).is_some());
+        let mut at = id;
+        for _ in 0..16 {
+            if current.is_some() {
+                break;
+            }
+            current = self.tree.container_of(at);
+            match ifc_takeoff::whole_of(&self.model, self.schema, at) {
+                Some(whole) => at = whole,
+                None => break,
+            }
+        }
         let mut guard = 0;
         while let Some(c) = current {
             let node = self.tree.node(c)?;

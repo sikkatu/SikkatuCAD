@@ -66,6 +66,24 @@ object QuickReport {
                     out += say(R.string.q_run, arrayOf(r.optInt("elements"), n(r.optDouble("length"), 2)))
                 }
             }
+            "rebar" -> {
+                fun size(x: Double) = "${AppLanguage.formatNumber(x * 1000.0, 1, minDecimals = 0)} $mm"
+                if (q.has("diameter")) out += "${say.word(R.string.q_bar_diameter)}: ${size(q.optDouble("diameter"))}"
+                q.optJSONArray("bars")?.let { a ->
+                    for (i in 0 until a.length()) {
+                        val b = a.getJSONObject(i)
+                        out += say(R.string.q_bars_of, arrayOf(b.optInt("count"), size(b.optDouble("diameter")), n(b.optDouble("length"), 3)))
+                    }
+                }
+                if (!q.isNull("steel")) out += "${say.word(R.string.takeoff_steel_grade)}: ${q.optString("steel")}"
+                val count = q.optInt("count")
+                if (count > 1) out += "${say.word(R.string.takeoff_bars)}: $count"
+                put(R.string.q_bar_length, "bar_length", m, 3)
+                if (count > 1 || !q.has("bar_length")) put(R.string.q_length_all, "length", m, 3)
+                put(R.string.q_mass, "mass", say.word(R.string.takeoff_unit_kg), 3)
+                q.optJSONObject("host")?.let { h -> out += "${say.word(R.string.q_host)}: ${h.optString("name").ifBlank { h.optString("guid") }}" }
+                if (q.optBoolean("differs")) out += say.word(R.string.q_differs)
+            }
             else -> put(R.string.q_volume, "volume", m3, 3)
         }
         if (out.isEmpty()) out += q.optString("class")
