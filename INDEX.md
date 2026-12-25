@@ -77,6 +77,7 @@
 | [cadtool/pr-72](cadtool/pr-72/SUMMARY.md) | cadtool | success | `c320b94` | 2026-12-24T12:19:14Z |
 | [cadtool/pr-74](cadtool/pr-74/SUMMARY.md) | cadtool | success | `06bb456` | 2026-12-24T17:55:00Z |
 | [cadtool/pr-75](cadtool/pr-75/SUMMARY.md) | cadtool | success | `f3e3c2d` | 2026-12-25T08:00:46Z |
+| [cadtool/pr-76](cadtool/pr-76/SUMMARY.md) | cadtool | success | `afaa03c` | 2026-12-25T16:10:23Z |
 | [cadtool/v1.3.2](cadtool/v1.3.2/SUMMARY.md) | cadtool | success | `9dc2cfd` | 2026-12-12T10:07:36Z |
 | [cadtool/v1.3.3](cadtool/v1.3.3/SUMMARY.md) | cadtool | success | `fbd39d1` | 2026-12-14T06:36:30Z |
 | [cadtool/v1.3.4](cadtool/v1.3.4/SUMMARY.md) | cadtool | success | `cd19ca3` | 2026-12-16T06:52:52Z |
