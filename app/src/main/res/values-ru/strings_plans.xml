@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, a plan of a storey on a sheet. -->
+<resources>
+    <string name="pdf_has_lines">Эту страницу сделала программа: в ней есть линии и буквы. Из них получится чертёж, который можно измерять и править. Или положите её картинкой под эскиз.</string>
+    <string name="pdf_scan">В этом PDF только картинка, линий в нём нет. Её можно положить под эскиз и обвести план.</string>
+    <string name="pdf_drawing">Как чертёж</string>
+    <string name="pdf_underlay">Под эскиз</string>
+    <string name="pdf_page">Страница</string>
+    <string name="pdf_page_is">Страница %1$d: %2$s × %3$s мм, линий %4$d, надписей %5$d, %6$s</string>
+    <string name="pdf_scale">Масштаб 1 : (пусто: как написано на странице или по известной длине)</string>
+    <string name="pdf_scale_unknown">масштаб не написан</string>
+    <string name="pdf_make">Сделать чертёж</string>
+    <string name="pdf_made">Страница стала чертежом, 1:%1$s. Проверьте на нём один размер</string>
+    <string name="pdf_no_scale">Чертёж в масштабе 1:100, размеры не проверены</string>
+    <string name="tool_walls">Найти стены и комнаты</string>
+    <string name="tip_tool_walls">Стены, двери, окна и комнаты на чужом плане: их площади и эскиз дома из них</string>
+    <string name="tool_walls_hint">Синее: комнаты, зелёное: двери, жёлтое: окна, пунктир: сомнительно. Касание убирает лишнее. Стен нет? Коснитесь линии стены.</string>
+    <string name="tool_walls_busy">Ищу стены…</string>
+    <string name="tool_walls_layers">Слои стен</string>
+    <string name="tool_walls_layers_n">Стены на: %1$s</string>
+    <string name="tip_tool_walls_layers">На каких слоях начерчены стены</string>
+    <string name="tool_walls_none">Убрать все</string>
+    <string name="tip_tool_walls_none">Ничего не берётся: потом коснитесь нужного</string>
+    <string name="tool_walls_all">Вернуть все</string>
+    <string name="tip_tool_walls_all">Берётся всё, что найдено</string>
+    <string name="tool_walls_found">Стен %1$d, комнат %2$d (%3$s м²), дверей %4$d, окон %5$d</string>
+    <string name="tool_walls_make">Сделать эскиз дома</string>
+    <string name="tool_walls_room">Комната %1$d</string>
+    <string name="tool_walls_made">Эскиз дома — новый чертёж: %1$s. План остался как был</string>
+    <string name="plan_sheet">План этажа (DXF)</string>
+    <string name="tip_plan_sheet">План этажа на листе: стены, оси, размеры в три ряда, марки проёмов, площади и таблица проёмов</string>
+    <string name="plan_all">Все этажи</string>
+    <string name="plan_scale">Масштаб 1 :</string>
+    <string name="plan_height">Высота среза над полом, м</string>
+</resources>

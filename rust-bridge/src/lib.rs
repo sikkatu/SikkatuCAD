@@ -4,6 +4,10 @@
 //! C-ABI bridge between Kotlin (Android) and the acadrust CAD library.
 //! Session-based: open once, extract texts, apply edits, save as DXF or DWG.
 pub mod aci;
+mod acis;
+mod around;
+mod pdf_read;
+mod find_walls;
 mod attribs;
 mod cad_read;
 mod cad_write;
@@ -26,6 +30,8 @@ pub mod scale;
 pub mod scene;
 pub mod scene_build;
 pub mod scene_emit;
+mod scene_more;
+mod tolerance_build;
 pub mod sha256;
 pub mod table_build;
 pub mod text_layout;
@@ -33,8 +39,10 @@ pub mod sketch;
 mod sketch_edit;
 pub mod layout;
 pub mod view;
+mod plan_sheet;
 pub mod wall_sheet;
 mod note_parts;
+mod bcf3;
 pub mod notes;
 mod corner;
 mod dim_new;
@@ -206,6 +214,7 @@ pub(crate) fn read_session(path: &str) -> Result<Session, String> {
         return Err(why.to_string());
     }
     let source = Some((sha256::hex_of(&bytes), bytes.len() as u64));
+    let bytes = if bytes.starts_with(b"PK\x03\x04") { ifc_doc::unpacked(&bytes)? } else { bytes };
     let is_ifc = ifc_doc::looks_like_ifc(&bytes);
     let is_dwg = !is_ifc && bytes.len() >= 6 && &bytes[..2] == b"AC";
     let doc = if is_ifc {

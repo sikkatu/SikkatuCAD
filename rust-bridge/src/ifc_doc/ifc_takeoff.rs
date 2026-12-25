@@ -9,7 +9,8 @@
 //! - Nothing is left out in silence: an element that cannot be measured is counted (`unmeasured`), and what is no wall,
 //!   slab, window and so on is counted by its class.
 //! - Nothing is counted twice: the flights of a stair belong to the stair, the parts of a layered wall to the wall, and
-//!   the slabs of a roof are the roof.
+//!   the slabs of a roof are the roof. Reinforcing bars are no layer of the slab that they lie in: they are a kind of
+//!   their own, and `steel` is their schedule by steel and diameter.
 //! - The numbers of a row are the sums of the rounded numbers of its elements, so a table adds up.
 //! - What a model measures is what gets built. What has to be bought is more by the waste, `waste` in percent: it stands
 //!   beside the measured numbers (`area_with_waste`) and never in their place.
@@ -21,6 +22,7 @@ use serde_json::{json, Map, Value as J};
 use super::ifc_edit::{guid, is_a, relations_of};
 use super::ifc_mep::{attr, attr_enum, attr_ref, attr_refs, name_of, name_of_prop, port_info, ports_of, prop_real};
 use super::ifc_penetration::{attr_bool_prop, axis_of, bodies, container_of, csv_of, ids_of, len3, size_of, system_type, Body, Size};
+use super::ifc_rebar::Steel;
 use super::ifc_report::{r3, report, wall_sizes, WallSizes};
 use super::ifc_walls::{layers, representation};
 use super::*;
@@ -28,12 +30,12 @@ use crate::refusal::Refusal;
 
 /// The kinds of rows in the order of a table.
 pub(super) const KINDS: &[&str] = &[
-    "wall", "slab", "roof", "covering", "window", "door", "column", "beam", "member", "plate", "pile", "footing", "stair", "railing", "pipe",
+    "wall", "slab", "roof", "covering", "window", "door", "column", "beam", "member", "plate", "pile", "footing", "stair", "rebar", "railing", "pipe",
     "duct", "cable", "run", "fitting", "equipment", "furniture", "other", "space",
 ];
 
 /// What a row can add up, in the order of a table.
-const SUMS: &[&str] = &["length", "area", "area_gross", "area_plan", "perimeter", "volume"];
+const SUMS: &[&str] = &["length", "area", "area_gross", "area_plan", "perimeter", "volume", "mass"];
 
 /// What a kind is bought by, the numbers that the waste is added to. Whole things are bought by the piece; a room is not
 /// bought at all.
@@ -43,6 +45,7 @@ fn bought_by(kind: &str) -> &'static [&'static str] {
         "covering" => &["area"],
         "column" | "beam" | "member" | "pile" => &["length", "volume"],
         "plate" | "footing" | "stair" => &["volume"],
+        "rebar" => &["length", "mass"],
         "duct" => &["length", "area"],
         "pipe" | "cable" | "run" => &["length"],
         "space" => &[],
@@ -55,6 +58,8 @@ const COLUMNS: &[&str] = &[
     "kind", "class", "name", "type", "material", "thickness", "width", "height", "diameter", "external", "system", "count", "length", "area",
     "area_gross", "area_plan", "perimeter", "volume", "unmeasured", "not_cut", "waste", "count_with_waste", "length_with_waste",
     "area_with_waste", "volume_with_waste",
+    // of reinforcing bars; behind the others, so that these keep their places
+    "steel", "bar_length", "diameter_across", "step", "step_across", "mass", "differ", "mass_with_waste",
 ];
 
 /// The kinds by the class of the element, the first that fits.
@@ -98,12 +103,15 @@ struct Item {
     storey: Option<String>,
     measured: bool,
     not_cut: bool,
+    /// How many things the element is: one, or the bars of a row of bars.
+    pieces: usize,
+    differs: bool,
 }
 
 pub(super) struct Reader<'a> {
-    m: &'a Model,
-    schema: &'a Schema,
-    units: ifc::geometry::units::UnitScale,
+    pub(super) m: &'a Model,
+    pub(super) schema: &'a Schema,
+    pub(super) units: ifc::geometry::units::UnitScale,
     walls: WallSizes,
 }
 
@@ -130,6 +138,7 @@ pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr>
     let r = Reader::new(m, schema, wanted("wall"))?;
 
     let mut items: Vec<Item> = Vec::new();
+    let mut steel = Steel::default();
     for class in ["IfcElement", "IfcSpace"] {
         for id in ids_of(m, schema, class) {
             let Some(kind) = r.kind(id) else { continue };
@@ -139,6 +148,10 @@ pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr>
             let at = r.storey(id);
             if storey.is_some() && at != storey {
                 continue;
+            }
+            if kind == "rebar" {
+                let bars = r.rebar(id);
+                steel.add(&bars, r.host(id));
             }
             items.push(r.item(id, kind, at));
         }
@@ -159,13 +172,15 @@ pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr>
         let first = &items[members[0]];
         let missing = members.iter().filter(|i| !items[**i].measured).count();
         let not_cut = members.iter().filter(|i| items[**i].not_cut).count();
+        let differ = members.iter().filter(|i| items[**i].differs).count();
+        let pieces: usize = members.iter().map(|i| items[*i].pieces).sum();
         let mut row = json!({"kind": first.kind});
         for (k, x) in &first.of {
             row[k.as_str()] = x.clone();
         }
-        row["count"] = json!(members.len());
+        row["count"] = json!(pieces);
         put(&mut row, sums);
-        for (key, n) in [("unmeasured", missing), ("not_cut", not_cut)] {
+        for (key, n) in [("unmeasured", missing), ("not_cut", not_cut), ("differ", differ)] {
             if n > 0 {
                 row[key] = json!(n);
             }
@@ -191,13 +206,16 @@ pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr>
             put(&mut one, &e.sums);
             elements.push(one);
         }
-        total["count"] = json!(total["count"].as_u64().unwrap_or(0) + members.len() as u64);
+        total["count"] = json!(total["count"].as_u64().unwrap_or(0) + pieces as u64);
         for (k, x) in sums {
             total[*k] = json!(r3(total[*k].as_f64().unwrap_or(0.0) + x));
         }
         list.push(row);
     }
     let mut out = json!({"total": list.len(), "count": items.len(), "totals": totals});
+    if !steel.is_empty() {
+        out["steel"] = steel.json(&r);
+    }
     if let Some(s) = storey {
         out["storey"] = json!(name_of(m, schema, s));
     }
@@ -285,7 +303,7 @@ fn sort_key(of: &Map<String, J>) -> String {
         Some(x) => x.to_string(),
         None => String::new(),
     };
-    ["name", "guid", "class", "type", "material", "thickness", "diameter", "width", "height", "external", "system"].map(field).join("\u{1}")
+    ["name", "guid", "steel", "class", "type", "material", "thickness", "diameter", "bar_length", "diameter_across", "step", "step_across", "width", "height", "external", "system"].map(field).join("\u{1}")
 }
 
 impl<'a> Reader<'a> {
@@ -317,8 +335,12 @@ impl<'a> Reader<'a> {
 
 impl Reader<'_> {
     /// The kind of the row that an element goes to; `None` for what is part of another element or no thing at all.
-    fn kind(&self, id: EntityId) -> Option<&'static str> {
+    pub(super) fn kind(&self, id: EntityId) -> Option<&'static str> {
         let is = |id: EntityId, class: &str| is_a(self.m, self.schema, id, class);
+        // bars lie in a slab, they are no layer of it
+        if is(id, "IfcReinforcingElement") {
+            return Some("rebar");
+        }
         if is(id, "IfcFeatureElement") || is(id, "IfcVirtualElement") {
             return None;
         }
@@ -334,7 +356,7 @@ impl Reader<'_> {
             }
         }
         // a roof of slabs, an assembly, a curtain wall: without a body of its own it is its parts
-        if !self.has_body(id) && self.parts(id).into_iter().any(|p| self.kind(p).is_some()) {
+        if !self.has_body(id) && self.parts(id).into_iter().any(|p| self.kind(p).is_some_and(|k| k != "rebar")) {
             return None;
         }
         let kind = BY_CLASS.iter().find(|(class, _)| self.schema.entity(class).is_some() && is(id, class)).map_or("other", |(_, k)| k);
@@ -360,7 +382,7 @@ impl Reader<'_> {
     }
 
     /// What an element is a part of.
-    fn whole(&self, id: EntityId) -> Option<EntityId> {
+    pub(super) fn whole(&self, id: EntityId) -> Option<EntityId> {
         self.related(id, "IfcRelAggregates", "RelatedObjects", "RelatingObject")
     }
 
@@ -413,7 +435,7 @@ impl Reader<'_> {
 
     fn material_names(&self, id: EntityId, out: &mut Vec<String>, depth: usize) {
         if is_a(self.m, self.schema, id, "IfcMaterial") {
-            out.extend(name_of(self.m, self.schema, id).filter(|n| !n.trim().is_empty()));
+            out.extend(name_of_prop(self.m, self.schema, id).filter(|n| !n.trim().is_empty()));
             return;
         }
         if depth > 4 {
@@ -447,12 +469,13 @@ impl Reader<'_> {
         let (mut measured, mut not_cut) = (true, false);
         let named = |x: EntityId| name_of(m, schema, x).filter(|n| !n.trim().is_empty());
         let mut name = named(id);
+        let (mut pieces, mut differs) = (1, false);
         if !matches!(kind, "space") {
             let own = attr(m, schema, id, "ObjectType").and_then(|v| v.as_text()).map(str::to_string).filter(|n| !n.trim().is_empty());
             if let Some(t) = self.type_of(id).and_then(named).or(own).map(|t| untagged(&t)) {
                 of.insert("type".into(), json!(t));
             }
-            if let Some(x) = self.material(id) {
+            if let Some(x) = self.material(id).filter(|_| kind != "rebar") {
                 of.insert("material".into(), json!(x));
             }
         }
@@ -513,6 +536,30 @@ impl Reader<'_> {
                     of.extend(section_of(size, false));
                 }
             }
+            "rebar" => {
+                let bars = self.rebar(id);
+                measured = !bars.bars.is_empty();
+                differs = bars.differs;
+                pieces = bars.bars.iter().map(|b| b.count).sum::<usize>().max(1);
+                if measured {
+                    sums.insert("length", r3(bars.bars.iter().map(|b| b.length).sum()));
+                    sums.insert("mass", r3(bars.bars.iter().map(|b| b.mass()).sum()));
+                }
+                of.extend(bars.steel.map(|s| ("steel".to_string(), json!(s))));
+                // whole tenths of a millimetre: bars are 5.5 mm too
+                let fine = |x: f64| json!((x * 1e4).round() / 1e4);
+                for (key, x) in [("diameter", bars.bars.first().map(|b| b.diameter)), ("diameter_across", bars.bars.get(1).map(|b| b.diameter).filter(|_| bars.steps.is_some())), ("bar_length", bars.each)] {
+                    of.extend(x.map(|x| (key.to_string(), if key == "bar_length" { mm(x) } else { fine(x) })));
+                }
+                if let Some((along, across)) = bars.steps {
+                    of.insert("step".into(), mm(along));
+                    of.insert("step_across".into(), mm(across));
+                }
+                let class = self.class(id);
+                if class != "IfcReinforcingBar" {
+                    of.insert("class".into(), json!(class));
+                }
+            }
             "plate" | "footing" | "stair" => {
                 let own = self.volume(id);
                 measured = own.1.is_some();
@@ -571,11 +618,11 @@ impl Reader<'_> {
             }
             _ => {}
         }
-        Item { kind, of, sums, guid: guid(m, schema, id), name, storey: storey.and_then(|s| name_of(m, schema, s)), measured, not_cut }
+        Item { kind, of, sums, guid: guid(m, schema, id), name, storey: storey.and_then(|s| name_of(m, schema, s)), measured, not_cut, pieces, differs }
     }
 
     /// The volume of an element with its openings cut out, and its body.
-    fn volume(&self, id: EntityId) -> (Option<f64>, Option<Body>) {
+    pub(super) fn volume(&self, id: EntityId) -> (Option<f64>, Option<Body>) {
         match report(self.m, self.schema, id, Some(&self.walls)) {
             Ok((q, body)) => (q["volume"].as_f64(), body),
             Err(_) => (None, None),
@@ -727,7 +774,7 @@ fn reach(tris: &[Tri], along: [f64; 3]) -> (f64, f64) {
 
 /// The length of a bent pipe or duct and its diameter: a tube of the length L and the radius r has the volume πr²L and
 /// the surface 2πrL + 2πr², whichever way it bends. `None` for a body that is open or no tube.
-fn tube_of(tris: &[Tri]) -> Option<(f64, Size)> {
+pub(super) fn tube_of(tris: &[Tri]) -> Option<(f64, Size)> {
     use std::f64::consts::PI;
     let origin = tris.first()?[0];
     let (mut volume, mut surface) = (0.0, 0.0);
@@ -787,7 +834,7 @@ fn tube_of(tris: &[Tri]) -> Option<(f64, Size)> {
 }
 
 /// The length and the section of any straight bar: the box that stands along its longest edges and on its widest side.
-fn bar_of(tris: &[Tri]) -> (f64, Size) {
+pub(super) fn bar_of(tris: &[Tri]) -> (f64, Size) {
     let wide = heaviest(tris.iter().map(|t| (facing(t), len3(facing(t)) / 2.0))).unwrap_or([0.0, 0.0, 1.0]);
     // the edges of the widest side; a line across a flat face that only parts its triangles is met twice there
     let mut edges: BTreeMap<([i64; 3], [i64; 3]), ([f64; 3], usize)> = BTreeMap::new();

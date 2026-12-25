@@ -5,7 +5,7 @@
 //! system in the palette). The sleeve is the smallest pipe of the chosen set (`sleeves` of the palette) whose inside
 //! is at least `gap_min` larger than what passes through it; the opening in the host is the outside of the sleeve,
 //! so the factory casts the sleeve in. A wall: the sleeve is as long as the wall is thick; a slab: it stands
-//! `slab_above` over its top.
+//! `slab_above` over the finished floor, which is the top of what lies on the slab there, or the slab itself.
 //!
 //! In IFC a sleeve is an `IfcBuildingElementProxy` (`USERDEFINED`, `ObjectType` `SLEEVE`) in its opening by
 //! `IfcRelFillsElement`, contained in the storey of the host, with a body of an `IfcCircleHollowProfileDef` extruded
@@ -46,9 +46,31 @@ pub(super) fn gap_min() -> f64 {
     sleeve_rules()["gap_min"].as_f64().unwrap_or(0.005)
 }
 
-/// How far a sleeve stands over the top of a slab (metres).
+/// How far a sleeve stands over the finished floor (metres).
 fn slab_above() -> f64 {
-    sleeve_rules()["slab_above"].as_f64().unwrap_or(0.02)
+    sleeve_rules()["slab_above"].as_f64().unwrap_or(0.03)
+}
+
+/// The screed, the insulation and the tiles of a floor are together no thicker than this (metres).
+const FLOOR: f64 = 0.35;
+
+/// How much lies on the slab `host` round the point `at` of its top: a floor covering, a screed as a slab of its own.
+/// It is measured beside the hole, `beside` metres from its middle: the floor may have its own hole there already.
+fn floor_on(m: &Model, schema: &Schema, host: EntityId, at: V3, beside: f64) -> f64 {
+    let ids: Vec<EntityId> = ["IfcCovering", "IfcSlab"].iter().flat_map(|c| super::ifc_penetration::ids_of(m, schema, c)).filter(|i| *i != host).collect();
+    let near = |b: &super::ifc_penetration::Body| (0..2).all(|k| b.lo[k] <= at[k] && b.hi[k] >= at[k]) && b.hi[2] > at[2] && b.lo[2] < at[2] + FLOOR;
+    let mut layers: Vec<(f64, f64)> = Vec::new();
+    for b in super::ifc_penetration::bodies(m, &ids, true).iter().filter(|b| near(b)) {
+        // where the lines straight up beside the hole go in and out
+        let from = [[beside, 0.0], [-beside, 0.0], [0.0, beside], [0.0, -beside]].map(|d| [at[0] + d[0], at[1] + d[1], at[2] - 1.0]);
+        let hits: Vec<f64> = from.iter().flat_map(|o| b.tris.iter().filter_map(|t| super::ifc_penetration::ray_triangle(*o, [0.0, 0.0, 1.0], t))).map(|h| h - 1.0).collect();
+        if let (Some(a), Some(z)) = (hits.iter().copied().min_by(f64::total_cmp), hits.iter().copied().max_by(f64::total_cmp)) {
+            layers.push((a, z));
+        }
+    }
+    layers.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // one on the other from the slab up; what hangs higher is no floor
+    layers.into_iter().fold(0.0, |top, (a, z)| if a <= top + 0.005 && z > top && z <= FLOOR { z } else { top })
 }
 
 /// The sleeve for what passes in a circle of diameter `need`: the smallest of the chosen set with room for it.
@@ -156,8 +178,13 @@ pub(super) fn make(
     sl: &Sleeve,
     t: &mut Touched,
 ) -> Result<String, ApiErr> {
-    // through a slab the sleeve stands over the top
-    let above = if n[2].abs() > 0.8 { slab_above() } else { 0.0 };
+    // through a slab the sleeve stands over the finished floor
+    let above = if n[2].abs() > 0.8 {
+        let top = if n[2] < 0.0 { centre } else { [0, 1, 2].map(|k| centre[k] + n[k] * thick) };
+        floor_on(m, schema, host, top, sl.od / 2.0 + 0.05) + slab_above()
+    } else {
+        0.0
+    };
     let (start, length) = if above > 0.0 && n[2] < 0.0 { (-above, thick + above) } else { (0.0, thick + above) };
     let at = [centre[0] + n[0] * start, centre[1] + n[1] * start, centre[2] + n[2] * start];
     let (ifc_material, _) = sleeve_material(&sl.material, "en");

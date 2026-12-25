@@ -10,7 +10,7 @@ use serde_json::{json, Value as J};
 
 use super::ifc_house::{between, edges_of, natural, r2, scale_rows, shade, up, House, Part, Picture, Words, BLUE, EDGE};
 use super::*;
-use crate::beside::G;
+use crate::beside::{sum, together, G};
 use crate::layer::{Label, Layer, Rgb};
 use crate::raster::camera::V3;
 use crate::refusal::Refusal;
@@ -666,7 +666,7 @@ pub(crate) fn summary(doc: &IfcDoc, r: &Results, name: &str, same: &str, all: bo
     let columns = r.bars.iter().filter(|b| house.part_is(&b.on, "IfcColumn")).count();
     let mut out = json!({
         "file": name, "model": same, "title": r.title, "language": r.language, "run": r.run, "summary": said_json(r), "notes": r.notes, "names": r.names,
-        "cases": r.cases.iter().map(|c| json!({"id": c.id, "name": c.name, "permanent": c.permanent, "total_kn": c.total_kn})).collect::<Vec<_>>(),
+        "cases": r.cases.iter().map(|c| json!({"id": c.id, "name": c.name, "permanent": c.permanent, "total_kn": c.total_kn, "instead_of": c.instead_of})).collect::<Vec<_>>(),
         "combinations": r.combinations.iter().map(|c| json!({"id": c.id, "name": c.name, "state": c.state, "duration": c.duration, "factors": c.factors, "total_kn": c.total_kn})).collect::<Vec<_>>(),
         "shape_by": r.calm().map(|i| &r.combinations[i].id),
         "checks": checks.iter().map(|(g, c)| {
@@ -699,11 +699,13 @@ pub(crate) fn summary(doc: &IfcDoc, r: &Results, name: &str, same: &str, all: bo
             rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| natural(&a.1, &b.1)).then_with(|| natural(&a.2, &b.2)));
             rows.into_iter().map(|x| x.3).collect()
         };
+        // what lies on the house at one time, and what a pile has of it
+        let on = together(&r.cases);
         let forces = |f: &[Force], on: &[usize]| -> J { f.iter().map(|f| whole(r, f, on, None)).collect() };
         out["table"] = json!({
             "bars": table(r.bars.iter().map(|b| row(&b.on, vec![("forces", forces(&b.forces, &b.counting())), ("length_mm", json!((b.at[b.at.len() - 1] * 1000.0).round()))])).collect()),
             "slabs": table(r.slabs.iter().map(|s| row(&s.on, vec![("moments", forces(&s.moments, &s.counting()))])).collect()),
-            "piles": table(r.piles.iter().map(|p| row(&p.on, vec![("kn", p.kn.iter().map(|k| k[2]).collect()), ("down_mm", json!(r2(p.down_mm.iter().sum())))])).collect()),
+            "piles": table(r.piles.iter().map(|p| row(&p.on, vec![("kn", p.kn.iter().map(|k| k[2]).collect()), ("all_kn", json!(r2(p.kn.iter().zip(&on).map(|(k, f)| k[2] * f).sum()))), ("down_mm", json!(r2(sum(&p.down_mm, &on))))])).collect()),
         });
     }
     Ok(out)
@@ -794,7 +796,7 @@ pub(crate) fn of_part(doc: &IfcDoc, r: &Results, ask: &Ask, guid: &str, at: Opti
         }
     }
     if let Some(p) = r.piles.iter().find(|p| p.on == guid) {
-        let k = factors.unwrap_or_else(|| vec![1.0; r.cases.len()]);
+        let k = factors.unwrap_or_else(|| together(&r.cases));
         out["by_case"] = p.kn.iter().zip(&k).map(|(f, k)| r2(f[2] * k)).collect();
         out["kn"] = json!(r2(p.kn.iter().zip(&k).map(|(f, k)| f[2] * k).sum()));
         out["down_mm"] = json!(r2(p.down_mm.iter().zip(&k).map(|(d, k)| d * k).sum()));

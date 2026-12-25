@@ -679,7 +679,7 @@ class MainScreenTest : ScreenTest() {
         val objects = shown
         val pdf = File(folder.root, "note.pdf").apply { writeText("%PDF-1.4") }
         c.newIntent(viewOf(pdf))
-        pass(50)
+        until("the app has looked into it") { question() != null }
         assertEquals("it can only lie under a drawing", screen.getString(R.string.ul_not_a_drawing), question())
         answer(BUTTON_NEGATIVE)
         assertNull("nothing else is asked", question())

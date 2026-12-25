@@ -344,15 +344,44 @@ fn pole(shape: &[Vec<IP>]) -> P2 {
 
 /// The rooms of a storey.
 pub(super) fn detect(m: &Model, schema: &Schema, storey: EntityId) -> Vec<Room> {
-    let walls = walls_of(m, schema, Some(storey), true);
+    enclosed(&walls_of(m, schema, Some(storey), true)).into_iter().map(|x| x.1).collect()
+}
+
+/// A room between walls that are only lines with a thickness, in metres: walls that were found in a drawing.
+pub(crate) struct Between {
+    /// Along the middle lines of its walls.
+    pub axes: Vec<P2>,
+    /// Between their faces.
+    pub clear: Vec<P2>,
+    pub area: f64,
+    pub label: P2,
+}
+
+pub(crate) fn between(lines: &[(P2, P2, f64)]) -> Vec<Between> {
+    let walls: Vec<Wall> = lines
+        .iter()
+        .enumerate()
+        .map(|(i, (a, b, t))| Wall { id: EntityId(i as u64), a: *a, b: *b, t: *t, z0: 0.0, z1: 3.0, ours: false, virt: false, storey: None })
+        .collect();
+    let of = |(face, r): (Vec<P2>, Room)| Between {
+        axes: face,
+        clear: r.outer.iter().map(m_of).collect(),
+        area: r.area,
+        label: r.label,
+    };
+    enclosed(&walls).into_iter().map(of).collect()
+}
+
+/// The rooms that these walls enclose, each with the face of the middle lines that it lies in.
+fn enclosed(walls: &[Wall]) -> Vec<(Vec<P2>, Room)> {
     if walls.is_empty() {
         return Vec::new();
     }
-    let clip: Vec<Vec<IP>> = walls.iter().filter_map(|w| footprint(w, &walls)).collect();
-    let mut rooms = Vec::new();
+    let clip: Vec<Vec<IP>> = walls.iter().filter_map(|w| footprint(w, walls)).collect();
+    let mut rooms: Vec<(Vec<P2>, Room)> = Vec::new();
     let bbox = |c: &[IP]| c.iter().fold((i64::MAX, i64::MAX, i64::MIN, i64::MIN), |b, p| (b.0.min(p.x), b.1.min(p.y), b.2.max(p.x), b.3.max(p.y)));
     let clip_boxes: Vec<(i64, i64, i64, i64)> = clip.iter().map(|c| bbox(c)).collect();
-    for (face, on) in faces(&walls) {
+    for (face, on) in faces(walls) {
         let subj: Vec<Vec<IP>> = vec![face.iter().map(|p| ip(*p)).collect()];
         // only the footprints that reach the face
         let fb = bbox(&subj[0]);
@@ -375,11 +404,11 @@ pub(super) fn detect(m: &Model, schema: &Schema, storey: EntityId) -> Vec<Room> 
             let mut s = vec![outer.clone()];
             s.extend(holes.iter().cloned());
             let label = pole(&s);
-            rooms.push(Room { outer, holes, walls: walls_round, area, perimeter: per, label });
+            rooms.push((face.clone(), Room { outer, holes, walls: walls_round, area, perimeter: per, label }));
         }
     }
     // the same order every time: by the label point
-    rooms.sort_by(|a, b| a.label[1].total_cmp(&b.label[1]).then(a.label[0].total_cmp(&b.label[0])));
+    rooms.sort_by(|a, b| a.1.label[1].total_cmp(&b.1.label[1]).then(a.1.label[0].total_cmp(&b.1.label[0])));
     rooms
 }
 
@@ -475,13 +504,13 @@ pub(super) fn op_detect(m: &Model, schema: &'static Schema, v: &J) -> Result<J, 
 
 // ------------------------------------------------------------------------------------------- spaces in the model
 
-struct Existing {
+pub(super) struct Existing {
     id: EntityId,
     derived: bool,
-    shape: Vec<Vec<IP>>,
-    area: f64,
-    name: Option<String>,
-    long: Option<String>,
+    pub shape: Vec<Vec<IP>>,
+    pub area: f64,
+    pub name: Option<String>,
+    pub long: Option<String>,
 }
 
 /// The storey of a space: its parent by aggregation, or the element it is contained in.
@@ -512,7 +541,7 @@ pub(super) fn space_shape(m: &Model, id: EntityId) -> Vec<Vec<IP>> {
     res.into_iter().max_by(|a, b| shape_area(a).total_cmp(&shape_area(b))).unwrap_or_default()
 }
 
-fn spaces_on(m: &Model, schema: &Schema, storey: EntityId) -> Vec<Existing> {
+pub(super) fn spaces_on(m: &Model, schema: &Schema, storey: EntityId) -> Vec<Existing> {
     m.ids_of_type("IFCSPACE")
         .iter()
         .filter(|s| parent(m, schema, **s) == Some(storey) || super::ifc_penetration::container_of(m, schema, **s) == Some(storey))

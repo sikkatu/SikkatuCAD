@@ -21,6 +21,16 @@
     <string name="takeoff_internal">室内</string>
     <string name="takeoff_unmeasured">无尺寸：%1$d</string>
     <string name="takeoff_not_cut">未扣除洞口：%1$d</string>
+    <string name="takeoff_differ">图形尺寸与标注不符：%1$d</string>
+    <string name="takeoff_mass">质量</string>
+    <string name="takeoff_unit_kg">kg</string>
+    <string name="takeoff_unit_kg_m3">kg/m³</string>
+    <string name="takeoff_steel">钢筋汇总表</string>
+    <string name="takeoff_steel_grade">钢材</string>
+    <string name="takeoff_diameter">直径，mm</string>
+    <string name="takeoff_bars">根数</string>
+    <string name="takeoff_per_concrete">每方混凝土含钢量</string>
+    <string name="takeoff_concrete">混凝土，m³</string>
     <string name="takeoff_waste_change">修改损耗率</string>
     <string name="takeoff_waste_title">损耗率，%</string>
     <string name="takeoff_waste">损耗，%%</string>
@@ -43,6 +53,8 @@
     <string name="takeoff_k_pile">桩</string>
     <string name="takeoff_k_footing">基础</string>
     <string name="takeoff_k_stair">楼梯和坡道</string>
+    <string name="takeoff_k_rebar">钢筋</string>
+    <string name="takeoff_mesh">钢筋网</string>
     <string name="takeoff_k_railing">栏杆</string>
     <string name="takeoff_k_pipe">管道</string>
     <string name="takeoff_k_duct">风管</string>

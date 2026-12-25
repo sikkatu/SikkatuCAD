@@ -122,7 +122,7 @@ fn garbage_that_only_looks_like_ifc_is_an_error_not_a_panic() {
 }
 
 #[test]
-fn ifczip_and_ifcxml_are_named_not_mistaken_for_dxf() {
+fn a_damaged_archive_and_ifcxml_are_named_not_mistaken_for_dxf() {
     let zip = scratch("model.ifczip");
     std::fs::write(&zip, b"PK\x03\x04 pretend archive").unwrap();
     let raw = take(cb_open(c(zip.to_str().unwrap()).as_ptr()));

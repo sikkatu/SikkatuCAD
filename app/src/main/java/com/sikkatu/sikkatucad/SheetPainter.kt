@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -57,6 +58,9 @@ internal class SheetPainter(context: Context) {
     private val weightedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val entityPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sheetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.canvasBg) }
+    private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val matrix = Matrix()
     private val path = Path()
     private val box = RectF()
 
@@ -175,10 +179,27 @@ internal class SheetPainter(context: Context) {
                     loop.forEachIndexed { i, p -> if (i == 0) path.moveTo(place.x(p.x), place.y(p.y)) else path.lineTo(place.x(p.x), place.y(p.y)) }
                     path.close()
                 }
-                canvas.drawPath(path, filled(paintOf(entity)))
+                canvas.drawPath(path, if (entity.mask && !haloPass) sheetPaint else filled(paintOf(entity)))
             }
+            is DxfPicture -> picture(canvas, entity, place)
             is DxfFace -> face(canvas, entity, place)
         }
+    }
+
+    /** A picture between its three corners, cut to its outline; one that did not load leaves its frame, which is a line of its own. */
+    private fun picture(canvas: Canvas, entity: DxfPicture, place: SheetPlace) {
+        if (haloPass || entity.at.size < 3 || entity.edge.size < 3) return
+        val image = SheetImages.get(entity.file) ?: return
+        val (w, h) = image.width.toFloat() to image.height.toFloat()
+        val to = entity.at.take(3).flatMap { listOf(place.x(it.x), place.y(it.y)) }.toFloatArray()
+        if (!matrix.setPolyToPoly(floatArrayOf(0f, h, w, h, 0f, 0f), 0, to, 0, 3)) return
+        path.rewind()
+        entity.edge.forEachIndexed { i, p -> if (i == 0) path.moveTo(place.x(p.x), place.y(p.y)) else path.lineTo(place.x(p.x), place.y(p.y)) }
+        path.close()
+        val saved = canvas.save()
+        canvas.clipPath(path)
+        canvas.drawBitmap(image, matrix, picturePaint)
+        canvas.restoreToCount(saved)
     }
 
     private fun face(canvas: Canvas, entity: DxfFace, place: SheetPlace) {

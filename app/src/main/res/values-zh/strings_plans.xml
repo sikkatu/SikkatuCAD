@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, a plan of a storey on a sheet. -->
+<resources>
+    <string name="pdf_has_lines">此页面由程序生成，含有线条和文字，可以转成能测量和编辑的图纸；也可以作为图片垫在草图下面。</string>
+    <string name="pdf_scan">此 PDF 只有图片，没有线条。可以把它垫在草图下面描图。</string>
+    <string name="pdf_drawing">作为图纸</string>
+    <string name="pdf_underlay">垫在草图下</string>
+    <string name="pdf_page">页面</string>
+    <string name="pdf_page_is">第 %1$d 页：%2$s × %3$s 毫米，线条 %4$d，文字 %5$d，%6$s</string>
+    <string name="pdf_scale">比例 1 :（留空：按页面标注，或按已知长度）</string>
+    <string name="pdf_scale_unknown">未标注比例</string>
+    <string name="pdf_make">生成图纸</string>
+    <string name="pdf_made">页面已转成图纸，1:%1$s。请核对其中一个尺寸</string>
+    <string name="pdf_no_scale">图纸按 1:100 生成，尺寸未核对</string>
+    <string name="tool_walls">查找墙体和房间</string>
+    <string name="tip_tool_walls">识别他人平面图中的墙、门、窗和房间：得到面积，并生成房屋草图</string>
+    <string name="tool_walls_hint">蓝色：房间；绿色：门；黄色：窗；虚线：不确定。点按可去掉。没有找到墙？请点按一条墙线。</string>
+    <string name="tool_walls_busy">正在查找墙体…</string>
+    <string name="tool_walls_layers">墙体图层</string>
+    <string name="tool_walls_layers_n">墙体图层：%1$s</string>
+    <string name="tip_tool_walls_layers">墙体画在哪些图层上</string>
+    <string name="tool_walls_none">全部去掉</string>
+    <string name="tip_tool_walls_none">全部不选，然后点按需要的</string>
+    <string name="tool_walls_all">全部恢复</string>
+    <string name="tip_tool_walls_all">选取找到的全部内容</string>
+    <string name="tool_walls_found">墙 %1$d，房间 %2$d（%3$s 平方米），门 %4$d，窗 %5$d</string>
+    <string name="tool_walls_make">生成房屋草图</string>
+    <string name="tool_walls_room">房间 %1$d</string>
+    <string name="tool_walls_made">房屋草图已存为新图纸：%1$s，原平面图保持不变</string>
+    <string name="plan_sheet">楼层平面图 (DXF)</string>
+    <string name="tip_plan_sheet">图纸上的楼层平面：墙、轴线、三道尺寸、门窗编号、面积和门窗表</string>
+    <string name="plan_all">所有楼层</string>
+    <string name="plan_scale">比例 1 :</string>
+    <string name="plan_height">剖切高度（距地面），米</string>
+</resources>

@@ -68,7 +68,9 @@ object VersionPicture {
         is DxfText -> e.copy(color = color)
         is DxfPoint -> e.copy(color = color)
         is DxfFace -> e.copy(color = color)
-        is DxfFill -> e.copy(color = color)
+        // a mask of one version would hide what the other has there: its outline tells of it
+        is DxfFill -> if (e.mask) DxfPolyline(e.loops.firstOrNull().orEmpty(), true, e.layer, e.handle, e.guid, color = color) else e.copy(color = color)
+        is DxfPicture -> DxfPolyline(e.edge, true, e.layer, e.handle, e.guid, color = color)
     }
 
     // ---- a model

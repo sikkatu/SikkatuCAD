@@ -23,6 +23,8 @@ fn prim_meta(p: &Prim) -> PrimMeta {
         | Prim::Text { meta, .. }
         | Prim::Point { meta, .. }
         | Prim::Face { meta, .. }
+        | Prim::Mesh { meta, .. }
+        | Prim::Image { meta, .. }
         | Prim::Fill { meta, .. } => meta.clone(),
     }
 }
@@ -68,6 +70,8 @@ fn scene_line_text_handle_echoes_dxf_group5() {
             Prim::Point { .. } => "POINT",
             Prim::Face { .. } => "FACE",
             Prim::Fill { .. } => "FILL",
+            Prim::Mesh { .. } => "MESH",
+            Prim::Image { .. } => "IMAGE",
         });
     }
     kinds.sort();

@@ -84,7 +84,15 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * Words in a drawing: `find_text`, then `replace_text` (`only` for some of the places). How many doors: `blocks`, `count`.
 * Circles and arcs that a drawing holds as chains of short lines: `line_circles` lists them, `edit` `make_circles`
   (`all: true`, `block: NAME`, or `handles` with one line of each) puts real circles and arcs in their place.
+* A plan that came as a PDF: `pdf_pages {file}` tells what is on its pages and at which scale, `new_dxf {pdf: {file, page,
+  scale}}` makes a drawing of one, with real lines and texts. Check one dimension that is written on it.
+* A plan that somebody else drew: `find_walls` proposes its walls, doors, windows and rooms with their areas. Show them to the
+  person before you put them into a house sketch with `sketch_add`; what has `sure: false` needs a look.
+* A plan of a storey on paper from any model: `plan_sheet {storey?, scale?, lang?}` gives it as DXF.
 
+* A run between two fixtures: `add_run` with `from` (or `from_element`) and `to` and no `path` finds its own way round
+  columns, beams, stairs and other runs; `find_route` shows up to three ways first. `no_route` names what stands in it.
+* How much sun the windows get on a day: `sun {date}`; without a place in the model give `lat` and `lon`.
 * Pipes and ducts against the structure, also between two files: `{"op":"clash","session":N,"with":{"file":"structure.ifc"}}`.
   Work through `groups`, not `findings`: one group is one straight run, `moves` are the shifts that free it of everything
   around, the shortest first; `stopped_by` says what stops the others. A finding with a closed `note` was accepted by a person.
@@ -110,7 +118,8 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   and prefer a `fix` to a guess.
 * Give every edit a `request_id` and repeat the same request with it after a lost connection: it is not done twice.
 * An edit that would leave no element or no storey is refused (`model_wipe`); start again with `new_ifc` instead.
-* After the edits: `validate` (structure), `mep_check` (networks), `model_check` (walls, openings, overlaps, runs
+* After the edits: `validate` (structure), `mep_check` (joints, slopes of drains,
+  hot and cold water, bends, fixtures without water or drain; `fix` of an open end puts a tee), `model_check` (walls, openings, overlaps, runs
   through walls without an opening, openings for runs near doors and ends, layers, rooms without a slab, an
   entrance, runs through beams and columns, rooms that cannot be reached, blocked doors), then
   `{"op":"save","session":N,"file":"NAME.edited.ifc","passport":true}`. When a `NAME.edited.ifc` is there already and

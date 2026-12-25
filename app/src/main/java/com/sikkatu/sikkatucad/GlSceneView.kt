@@ -234,6 +234,9 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** What is drawn over the model, as pixels for the camera of each frame (UI thread); see [setOverlay]. */
     var onOverlay: ((ScreenOverlay) -> Unit)? = null
 
+    /** The axes of the building that are shown: a measurement takes hold of them. */
+    @Volatile var axes: List<GridAxis> = emptyList()
+
     /** What belongs to the look and is drawn over the model as well: the numbers on the elements, the place of a cut. */
     fun setMarks(items: List<OverlayItem>) {
         queueEvent { renderer.marks = items }
@@ -629,8 +632,9 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                     val hit = castRay(m, doubleArrayOf(ray[0], ray[1], ray[2]), doubleArrayOf(ray[3], ray[4], ray[5]))
                     if (hit != null) {
                         val p = MeshRay.snap(m, hit, pixelPerMetre * hit.t * SNAP_PX)
-                        point = p
-                        corner = MeshRay.isCorner(hit, p)
+                        val axis = if (MeshRay.isCorner(hit, p)) null else GridAxes.snap(axes, p, pixelPerMetre * hit.t * SNAP_PX)
+                        point = axis ?: p
+                        corner = axis != null || MeshRay.isCorner(hit, p)
                     }
                 }
                 main.post {

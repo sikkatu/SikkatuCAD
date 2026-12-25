@@ -11,6 +11,7 @@ import androidx.appcompat.app.AlertDialog
 import com.google.android.material.button.MaterialButton
 import java.io.File
 import java.util.zip.ZipFile
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -99,6 +100,52 @@ class LoadsScreenTest : ScreenTest() {
         // the other format takes the same numbers
         Table.Format.XLSX.write(screen.privately<HouseLoads>("house").sheets("Loads", "house.ifc", LoadsLook(), screen.privately("say")), java.io.ByteArrayOutputStream())
     }
+
+    @Test
+    fun snowThatLiesInTwoWaysIsWeighedOnce() {
+        val file = published("sikkatu-house-b.loads.json", "HOUSE/house.loads.json")
+        val o = JSONObject(file.readText())
+        fun JSONArray.more(k: Double) = put(getDouble(length() - 1) * k)
+        val cases = o.getJSONArray("cases")
+        cases.put(JSONObject(cases.getJSONObject(4).toString()).put("id", "lc-6").put("name", "Snow, more on the north slope").put("instead_of", "lc-5").put("total_kn", 134.2))
+        o.put("version", 2)
+        for (c in objects(o, "combinations")) c.getJSONArray("factors").more(0.0)
+        for (p in objects(o, "passes")) p.getJSONArray("kn").more(2.0)
+        val parts = o.getJSONObject("elements")
+        for (g in parts.keys()) parts.getJSONObject(g).getJSONArray("kn").more(2.0)
+        file.writeText(o.toString())
+        val viewer = viewerWith(published("sikkatu-house-b.ifc", "HOUSE/house.ifc")).get()
+        val button = viewer.findViewById<MaterialButton>(R.id.btnLoads)
+        until("the loads beside the model are found") { button.visibility == View.VISIBLE }
+        button.performClick()
+        val screen = opened(viewer)
+        // the same as with one snow: the most loaded column, the worst pile
+        until(screen, "Piles that carry more than they may: 1 (up to 104 %)")
+        until("the picture") { labels(screen).size == 19 }
+        fun on() = rows(screen).filter { it.startsWith("✔") || it.startsWith("–") }.map { it.take(1) }
+        assertEquals(listOf("✔", "✔", "✔", "✔", "✔", "–"), on())
+        val house = screen.privately<HouseLoads>("house")
+        val most = house.columns.maxOf { it.all }
+        // the other snow comes on: the first one goes off by itself
+        touch(screen, "Snow, more on the north slope")
+        until("only one of them is on: ${on()}") { on() == listOf("✔", "✔", "✔", "✔", "–", "✔") }
+        assertEquals(JSONArray(listOf("lc-1", "lc-2", "lc-3", "lc-4", "lc-6")).toString(), request(screen).getJSONArray("cases").toString())
+        // off, and there is no snow at all; on again, and it is the one that was touched
+        touch(screen, "Snow, more on the north slope")
+        until("no snow: ${on()}") { on() == listOf("✔", "✔", "✔", "✔", "–", "–") }
+        touch(screen, "Snow, more on the north slope")
+        until("snow again: ${on()}") { on().last() == "✔" }
+        // under a combination there is only the one that it has
+        touch(screen, "Combination: as it is")
+        (ShadowDialog.getLatestDialog() as AlertDialog).listView.performItemClick(null, 1, 1)
+        until("the other is not offered: ${rows(screen)}") { rows(screen).none { "Snow, more on the north slope" in it } && on().size == 5 }
+        assertEquals("a column has the weight of one snow", most, house.columns.maxOf { it.all }, 1e-9)
+    }
+
+    /** What the screen asks the core for. */
+    private fun request(screen: LoadsActivity) = screen.privately<LoadsLook>("look").into(JSONObject(), screen.privately<HouseLoads>("house"))
+
+    private fun objects(o: JSONObject, key: String) = o.getJSONArray(key).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
 
     @Test
     fun aTouchOnALayerTellsWhatItIsMadeOf() {

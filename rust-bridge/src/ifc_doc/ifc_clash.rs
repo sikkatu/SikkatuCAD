@@ -23,6 +23,9 @@
 //! with the shifts (`moves`) that free the whole run: down, up and to both sides, tried against everything that is around
 //! it, with `gap` left. A slab, a ceiling and a wall that the run goes along stop a shift; a wall that it goes through
 //! needs a new opening.
+//!
+//! Of two runs that meet one yields, and the shifts are its own: a pipe that drains by its slope yields to nobody, a duct
+//! to it alone, a pipe under pressure to both, a tray or a cable to all of them; of two alike the thinner one.
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
@@ -385,6 +388,34 @@ fn joined(models: &[Model2], a: &Body, b: &Body) -> bool {
     c.meets(&b.cube) && one_run(models, a, b, shared.middle())
 }
 
+/// How little a run yields: 0, a drain, which has its slope to keep; 1, a duct; 2, a pipe under pressure; 3, a tray or a
+/// cable.
+fn rank(models: &[Model2], b: &Body) -> u8 {
+    let d = models[b.file].doc;
+    let is = |c: &str| d.schema.entity(c).is_some() && d.schema.is_a(&b.info.class, c);
+    if ["IfcCableCarrierSegment", "IfcCableCarrierFitting", "IfcCableSegment", "IfcCableFitting"].iter().any(|c| is(c)) {
+        return 3;
+    }
+    if ["IfcDuctSegment", "IfcDuctFitting"].iter().any(|c| is(c)) {
+        return 1;
+    }
+    let systems = models[b.file].net.systems.get(&b.id).map(Vec::as_slice).unwrap_or_default();
+    let drains = |s: EntityId| {
+        let kind = super::ifc_mep::attr_enum(&d.model, d.schema, s, "PredefinedType").unwrap_or_default();
+        let name = name_of(&d.model, d.schema, s).unwrap_or_default().to_lowercase();
+        ["SEWAGE", "DRAINAGE", "WASTEWATER", "STORMWATER", "RAINWATER"].contains(&kind.as_str())
+            || (kind.is_empty() || kind == "NOTDEFINED") && ["sanitary", "sewer", "sewage", "drain", "waste", "канализ", "дренаж", "слив", "排水", "污水", "drenaje"].iter().any(|w| name.contains(w))
+    };
+    if systems.iter().any(|s| drains(*s)) { 0 } else { 2 }
+}
+
+/// Whether the run `a` stays where it is and `b` yields to it.
+fn stays(models: &[Model2], a: &Body, b: &Body) -> bool {
+    let (x, y) = (rank(models, a), rank(models, b));
+    let thick = |b: &Body| b.bar().map_or(0.0, |c| c.size(1).max(c.size(2)));
+    x < y || x == y && thick(a) > thick(b) + 0.005
+}
+
 /// The pieces that lie in one line with others of their size, as one run each, with the fittings that they are joined by.
 fn straight_runs(models: &[Model2], bodies: &[Body], runs: &BTreeSet<usize>) -> Vec<Vec<usize>> {
     let mut out: Vec<Vec<usize>> = Vec::new();
@@ -660,6 +691,8 @@ pub(crate) fn clash(doc: &IfcDoc, other: Option<&IfcDoc>, v: &J) -> Result<J, Ap
     let apart = other.is_some() && !whole(0).grown(0.5).meets(&whole(1));
 
     let pairs = candidates(&bodies, &ask);
+    // of two runs the first one is the one to move
+    let pairs: Vec<(usize, usize)> = pairs.into_iter().map(|(a, b)| if bodies[b].role == Role::Run && stays(&models, &bodies[a], &bodies[b]) { (b, a) } else { (a, b) }).collect();
     let hits: Vec<Hit> = on_all_cores(pairs.len(), |i| meet(&models, &bodies, pairs[i].0, pairs[i].1, &ask)).into_iter().flatten().collect();
 
     // one straight run is one thing to move

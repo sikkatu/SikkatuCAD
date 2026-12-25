@@ -113,9 +113,9 @@ pub(super) fn mark(pdf: &mut Pdf, s: &Shown, r: [f64; 4]) -> Id {
 
 // ------------------------------------------------------------------------------------------ pictures
 
-struct Picture {
+pub(super) struct Picture {
     /// Its number among the pictures of the file.
-    n: usize,
+    pub n: usize,
     size: [f64; 2],
 }
 
@@ -231,7 +231,7 @@ fn png(pdf: &mut Pdf, b: &[u8]) -> Option<(Id, usize, usize)> {
     Some((pdf.stream(&format!("/Type/XObject/Subtype/Image/Width {w}/Height {h}/BitsPerComponent 8/ColorSpace/DeviceRGB"), &out), w, h))
 }
 
-fn picture(book: &mut Book, bytes: &[u8]) -> Option<Picture> {
+pub(super) fn picture(book: &mut Book, bytes: &[u8]) -> Option<Picture> {
     let (id, w, h) = if bytes.starts_with(&[0xFF, 0xD8]) {
         let (w, h, parts) = jpeg_size(bytes)?;
         let space = if parts == 1 { "/DeviceGray" } else { "/DeviceRGB" };

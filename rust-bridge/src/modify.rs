@@ -234,7 +234,7 @@ fn curves_of_prim(prim: &Prim, area: &Bounds, out: &mut Vec<Curve>) {
             let sweep = if sweep < 1e-12 { std::f64::consts::TAU } else { sweep };
             out.push(Curve::Arc { c: [c[0], c[1]], r: *r, a0: a0.to_radians(), sweep });
         }
-        Prim::Text { .. } | Prim::Point { .. } | Prim::Fill { .. } => {}
+        Prim::Text { .. } | Prim::Point { .. } | Prim::Fill { .. } | Prim::Mesh { .. } | Prim::Image { .. } => {}
     }
 }
 

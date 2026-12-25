@@ -88,7 +88,7 @@ fn crc(data: &[u8]) -> u32 {
     h.finalize()
 }
 
-fn zip_write(files: &[(String, Vec<u8>)]) -> Vec<u8> {
+pub(crate) fn zip_write(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut central = Vec::new();
     let le16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes());
@@ -145,6 +145,14 @@ fn zip_write(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 }
 
 fn zip_read(b: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    zip_read_some(b, |_| true)
+}
+
+/// The most that one file of an archive may become: a small archive that unpacks without end is no file to read.
+const MOST: usize = 1 << 30;
+
+/// The files of an archive whose name is `wanted`; the others are not unpacked.
+pub(crate) fn zip_read_some(b: &[u8], wanted: impl Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>, String> {
     let u16at = |i: usize| -> Result<usize, String> { b.get(i..i + 2).map(|s| u16::from_le_bytes([s[0], s[1]]) as usize).ok_or_else(|| "truncated".to_string()) };
     let u32at = |i: usize| -> Result<usize, String> { b.get(i..i + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize).ok_or_else(|| "truncated".to_string()) };
     let eocd = (0..b.len().saturating_sub(21)).rev().find(|&i| b[i..].starts_with(&[0x50, 0x4b, 0x05, 0x06])).ok_or("not a zip (no end record)")?;
@@ -161,17 +169,18 @@ fn zip_read(b: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
         let local = u32at(p + 42)?;
         let name = String::from_utf8_lossy(b.get(p + 46..p + 46 + nl).ok_or("truncated name")?).into_owned();
         p += 46 + nl + xl + cl;
+        if name.ends_with('/') || !wanted(&name) {
+            continue;
+        }
         let (lnl, lxl) = (u16at(local + 26)?, u16at(local + 28)?);
         let start = local + 30 + lnl + lxl;
         let raw = b.get(start..start + csize).ok_or("truncated data")?;
         let data = match method {
             0 => raw.to_vec(),
-            8 => miniz_oxide::inflate::decompress_to_vec(raw).map_err(|e| format!("inflate {name}: {e:?}"))?,
+            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(raw, MOST).map_err(|e| format!("inflate {name}: {e:?}"))?,
             m => return Err(format!("{name}: compression {m} is not read")),
         };
-        if !name.ends_with('/') {
-            out.push((name, data));
-        }
+        out.push((name, data));
     }
     Ok(out)
 }
@@ -209,7 +218,7 @@ pub(crate) fn inner(xml: &str, tag: &str) -> Option<String> {
 }
 
 /// The value of `attr` in the first `<tag …>`.
-fn attr_of(xml: &str, tag: &str, attr: &str) -> Option<String> {
+pub(crate) fn attr_of(xml: &str, tag: &str, attr: &str) -> Option<String> {
     let open = format!("<{tag} ");
     let i = xml.find(&open)?;
     let head = &xml[i..i + xml[i..].find('>')?];
@@ -316,6 +325,8 @@ fn topic(dir: String, files: Vec<(String, Vec<u8>)>, unit: f64) -> Option<Note> 
 fn read(path: &str, unit: f64) -> Result<(Vec<Note>, Root), ApiErr> {
     let Ok(bytes) = std::fs::read(path) else { return Ok((Vec::new(), Vec::new())) };
     let files = zip_read(&bytes).map_err(|e| err("io", format!("{path}: {e}")))?;
+    let newer = crate::bcf3::is_3(&files);
+    let files = if newer { crate::bcf3::from_3(files) } else { files };
     let mut by_topic: Vec<(String, Vec<(String, Vec<u8>)>)> = Vec::new();
     let mut root = Vec::new();
     for (name, data) in files {
@@ -327,7 +338,8 @@ fn read(path: &str, unit: f64) -> Result<(Vec<Note>, Root), ApiErr> {
                 Some(t) => t.1.push((file.to_string(), data)),
                 None => by_topic.push((dir.to_string(), vec![(file.to_string(), data)])),
             },
-            None if name != "bcf.version" => root.push((name, data)),
+            // a file of BCF 3 stays one
+            None if name != "bcf.version" || newer => root.push((name, data)),
             None => {}
         }
     }
@@ -468,11 +480,17 @@ fn viewpoint(n: &Note) -> String {
 }
 
 fn write(path: &str, notes: &[Note], root: &Root) -> Result<(), ApiErr> {
+    write_as(path, notes, root, crate::bcf3::is_3(root))
+}
+
+/// `newer`: as BCF 3.0.
+fn write_as(path: &str, notes: &[Note], root: &Root, newer: bool) -> Result<(), ApiErr> {
     let mut files: Vec<(String, Vec<u8>)> = vec![(
         "bcf.version".into(),
         b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Version VersionId=\"2.1\"><DetailedVersion>2.1</DetailedVersion></Version>\n".to_vec(),
     )];
-    files.extend(root.iter().cloned());
+    // the lists of 3.0 mean nothing in 2.1
+    files.extend(root.iter().filter(|f| f.0 != "bcf.version" && (newer || f.0 != "extensions.xml")).cloned());
     for n in notes {
         let dir = if n.dir.is_empty() { &n.guid } else { &n.dir };
         match &n.kept {
@@ -487,6 +505,7 @@ fn write(path: &str, notes: &[Note], root: &Root) -> Result<(), ApiErr> {
             files.push((format!("{dir}/{f}"), d.clone()));
         }
     }
+    let files = if newer { crate::bcf3::to_3(files) } else { files };
     // whole or not at all: the photographs of a day are in here
     let tmp = format!("{path}.partial");
     std::fs::write(&tmp, zip_write(&files)).and_then(|()| std::fs::rename(&tmp, path)).map_err(|e| {
@@ -805,6 +824,16 @@ pub fn op(desk: &Desk, op: &str, v: &Value) -> Result<Value, ApiErr> {
             notes[i] = again(n, unit);
             write(&path, &notes, &root)?;
             Ok(json!({"note": note_json(&notes[i]), "total": notes.len(), "file": path, "stamp": stamp(&path).unwrap_or_default()}))
+        }
+        "notes_copy" => {
+            let newer = match v.get("version").and_then(|x| x.as_str()) {
+                None | Some("2.1") => false,
+                Some("3.0") => true,
+                Some(other) => return Err(crate::refusal::Refusal::bad("no_such_value", format!("\"version\" is 2.1 or 3.0, not {other}")).param("version").into()),
+            };
+            let to = (desk.target)(v)?;
+            write_as(&to, &notes, &root, newer)?;
+            Ok(json!({"path": to, "total": notes.len(), "version": if newer { "3.0" } else { "2.1" }}))
         }
         "note_file" => {
             let n = &notes[find(&notes)?];

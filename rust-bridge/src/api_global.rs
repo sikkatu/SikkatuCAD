@@ -253,11 +253,15 @@ fn session_json(s: &Slot) -> Value {
 }
 
 /// A document from nothing and its session: `{"op":"new_dxf","units":"mm"}`, `{"op":"new_ifc","name":"House",
-/// "units":"m","storeys":[...]}`. It is saved with a `save*` that names a target. `screen`: see [`new_for_screen`].
-fn new_document(op: &str, v: &Value, screen: bool) -> Result<Value, ApiErr> {
+/// "units":"m","storeys":[...]}`, `{"op":"new_dxf","pdf":{"path":"plan.pdf","page":1,"scale":100}}` (the lines and the
+/// letters of a page of a PDF, see `pdf_read.rs`). It is saved with a `save*` that names a target. `screen`: see [`new_for_screen`].
+fn new_document(op: &str, v: &Value, screen: bool, allow_path: bool) -> Result<Value, ApiErr> {
     let (doc, mut out) = if op == "new_ifc" {
         let (doc, out) = crate::ifc_doc::ifc_new::op_new_ifc(v)?;
         (Doc::Ifc(Arc::new(doc)), out)
+    } else if let Some(pdf) = v.get("pdf").filter(|x| !x.is_null()) {
+        let (doc, told) = crate::pdf_read::op_drawing(pdf_bytes(pdf, allow_path)?, pdf)?;
+        (Doc::Cad(Drawing::new(doc)), json!({"format": "dxf", "pdf": told}))
     } else {
         (Doc::Cad(Drawing::new(crate::draw_ops::new_document(v)?)), json!({"format": "dxf"}))
     };
@@ -274,15 +278,21 @@ fn new_document(op: &str, v: &Value, screen: bool) -> Result<Value, ApiErr> {
     Ok(out)
 }
 
+/// A PDF that a request names with `path` or `file`.
+fn pdf_bytes(v: &Value, allow_path: bool) -> Result<Vec<u8>, ApiErr> {
+    std::fs::read(resolve_input(v, allow_path)?).map_err(|e| err("io", format!("read: {e}")))
+}
+
 /// `new_dxf` and `new_ifc` that the app itself asks for (`cb_call` without a session): the document is the person's from
 /// its first moment, so it needs no free place of the API. Four files that agents had left open refused "New drawing".
 /// `open_backup`: see `backup.rs`.
 pub(crate) fn new_for_screen(request: &str) -> Result<Value, ApiErr> {
     let v: Value = serde_json::from_str(request).map_err(|e| err("bad_args", e.to_string()))?;
     match v.get("op").and_then(|x| x.as_str()) {
-        Some(op @ ("new_dxf" | "new_ifc")) => new_document(op, &v, true),
+        Some(op @ ("new_dxf" | "new_ifc")) => new_document(op, &v, true, true),
+        Some("pdf_pages") => crate::pdf_read::op_pages(pdf_bytes(&v, true)?),
         Some("open_backup") => crate::backup::open(&v),
-        Some(op @ ("notes" | "add_note" | "edit_note" | "resolve_note" | "delete_note" | "note_file")) if v.get("beside").is_some() => notes_of_file(op, &v),
+        Some(op @ ("notes" | "add_note" | "edit_note" | "resolve_note" | "delete_note" | "note_file" | "notes_copy")) if v.get("beside").is_some() => notes_of_file(op, &v),
         _ => Err(err("no_session", "unknown session 0")),
     }
 }
@@ -449,7 +459,7 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         };
     }
     // C19: notes beside the model (BCF 2.1)
-    if matches!(op, "notes" | "add_note" | "edit_note" | "resolve_note" | "delete_note" | "note_file") {
+    if matches!(op, "notes" | "add_note" | "edit_note" | "resolve_note" | "delete_note" | "note_file" | "notes_copy") {
         let shoot = |req: &Value| -> Option<Vec<u8>> {
             let mut r = req.clone();
             if r["camera"].is_null() {
@@ -492,6 +502,7 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
             "line_circles" => return crate::line_circles::list(drawing.doc(), drawing.rings(), &v),
             "snap_at" => return crate::snap::snap_at(&drawing.seen().index, &v),
             "select" => return crate::group::select(drawing.doc(), &drawing.seen().index, &v),
+            "find_walls" => return crate::find_walls::op(drawing.doc(), &drawing.seen().index.scene, &v),
             "find_text" => return crate::words::find(drawing.doc(), &drawing.seen().index, &v),
             "preview" => return crate::modify::preview(drawing.doc(), &drawing.seen().index, &v),
             "plot" => return crate::plot::plot(drawing.doc(), &drawing.seen().index, &v),
@@ -752,6 +763,8 @@ pub const API_OPS: &[&str] = &[
     "line_circles",
     // Many objects at once, words in the drawing, and what a tool would do
     "select", "find_text", "preview",
+    // The walls, doors, windows and rooms of a plan that somebody else drew
+    "find_walls",
     // The drawing on paper: what lies on which page, and the pages as a PDF
     "plot", "save_as_pdf",
     // Stage С25: the house sketch for Sikkatu
@@ -767,13 +780,14 @@ pub const API_OPS: &[&str] = &[
     // Stage C18: how an agent works with the API (needs no file)
     "guide",
     // Stage C12: the port nearest to a touch
-    "port_at",
+    "port_at", "find_route",
     // Stage C18.5: the model in short; stage C16: the check of the model; stage C17: where runs pass walls and slabs
-    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "notes", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "spaces_detect", "quick_report", "standard_sets",
+    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "plan_sheet", "notes", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "spaces_detect", "quick_report", "standard_sets",
     // the model against a file of requirements (IDS)
     "ids_check",
     // how much of what a model has
     "takeoff",
+    "grid_axes", "sun",
     // two versions of a drawing or a model: added, removed, changed
     "compare",
     // pipes, ducts and cable trays that run into beams, walls and each other
@@ -791,13 +805,13 @@ pub const API_OPS: &[&str] = &[
 /// global ops of `call_inner` (the test `every_op_is_read_or_write` checks it).
 pub const WRITE_OPS: &[&str] = &[
     "edit", "edit_batch", "undo", "redo", "apply_texts", "save", "save_as_dxf", "save_as_dwg", "add", "share",
-    "new_ifc", "new_dxf", "palette_add", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "save_as_pdf", "take_over_walls",
+    "new_ifc", "new_dxf", "palette_add", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "save_as_pdf", "take_over_walls",
 ];
 
 /// The ops of the global entry that need no session (besides [`API_OPS`]).
 pub const GLOBAL_OPS: &[&str] = &[
     "show", "show_pending", "show_take", "ui_state", "measure_points", "palette", "classes", "guide", "new_ifc",
-    "health", "sessions", "new_dxf", "open", "close", "close_all", "palette_add", "run_directions",
+    "health", "sessions", "new_dxf", "open", "close", "close_all", "palette_add", "run_directions", "pdf_pages",
 ];
 
 /// `read` or `write` (C18.7).
@@ -879,7 +893,8 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
         // How an agent works with the API (C18.9): docs/AGENT.md; no file and no session needed.
         "guide" => Ok(guide()),
         // A model (C10) or a drawing from nothing; the app and the agent save it with save / save_as_dxf / save_as_dwg.
-        "new_ifc" | "new_dxf" => new_document(op, &v, false),
+        "new_ifc" | "new_dxf" => new_document(op, &v, false, allow_path),
+        "pdf_pages" => crate::pdf_read::op_pages(pdf_bytes(&v, allow_path)?),
         "health" => Ok(json!({
             "api": API_LEVEL,
             "version": env!("CARGO_PKG_VERSION"),

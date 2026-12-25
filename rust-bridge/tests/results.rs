@@ -553,7 +553,7 @@ fn a_file_that_is_not_there_or_not_right_is_said_so() {
     for (t, reason) in [
         ("{".to_string(), "results_damaged"),
         (loads, "not_results"),
-        (other("\"version\": 1", "\"version\": 2"), "results_newer"),
+        (other("\"version\": 1", "\"version\": 3"), "results_newer"),
         // a number too many, a corner that is not there, a limit of nothing
         (other("\"at_mm\":[", "\"at_mm\":[0,"), "results_damaged"),
         (other("\"cells\":[[", "\"cells\":[[99,"), "results_damaged"),
@@ -590,4 +590,43 @@ fn a_file_that_is_not_there_or_not_right_is_said_so() {
     let s = ok(json!({"op": "new_dxf", "name": "sheet"}))["session"].as_u64().unwrap();
     let (_, v) = ask(&json!({"op": "results", "session": s}));
     assert_eq!(v["error"]["code"], "not_supported_for_format", "{v}");
+}
+
+#[test]
+fn a_case_that_stands_in_for_another_moves_the_house_only_when_it_is_asked_for() {
+    let _g = setup();
+    let d = DIR.get().unwrap().join("snow-results");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::copy(fixture("sikkatu-house-b.ifc"), d.join("home.ifc")).unwrap();
+    // every list that goes by load cases gets the last of them once more
+    fn once_more(v: &mut Value, n: usize) {
+        match v {
+            Value::Object(o) => {
+                for (k, x) in o {
+                    match (k.as_str(), x.as_array_mut()) {
+                        ("factors", Some(a)) => a.push(json!(0.0)),
+                        ("cases" | "shift_mm" | "kn" | "down_mm", Some(a)) if a.len() == n => a.push(a[n - 1].clone()),
+                        _ => once_more(x, n),
+                    }
+                }
+            }
+            Value::Array(a) => a.iter_mut().for_each(|x| once_more(x, n)),
+            _ => {}
+        }
+    }
+    let mut v: Value = serde_json::from_str(&text()).unwrap();
+    once_more(&mut v, 5);
+    (v["version"], v["cases"][5]["id"], v["cases"][5]["instead_of"]) = (json!(2), json!("lc-6"), json!("lc-5"));
+    std::fs::write(d.join("home.results.json"), v.to_string()).unwrap();
+    let (s, was) = (open(&d.join("home.ifc")), house());
+    let of = |s: u64, more: Value| results(s, more);
+    let pile = v["piles"][0]["on"].clone();
+    let (a, b) = (of(s, json!({"of": pile, "mode": "shape"})), of(was, json!({"of": pile, "mode": "shape"})));
+    assert_eq!((&a["kn"], &a["down_mm"]), (&b["kn"], &b["down_mm"]));
+    let table = |s: u64| of(s, json!({"all": true}))["table"]["piles"][0].clone();
+    assert_eq!((&table(s)["all_kn"], &table(s)["down_mm"]), (&table(was)["all_kn"], &table(was)["down_mm"]));
+    assert_eq!(table(s)["kn"].as_array().unwrap().len(), 6);
+    assert_eq!(no(json!({"op": "results", "session": s, "mode": "shape", "cases": ["lc-5", "lc-6"]})), "results_cases_apart");
+    let one = |id: &str| of(s, json!({"of": pile, "mode": "shape", "cases": [id]}))["kn"].clone();
+    assert_eq!(one("lc-6"), one("lc-5"));
 }

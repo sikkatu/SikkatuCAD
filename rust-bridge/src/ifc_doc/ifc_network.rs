@@ -199,6 +199,7 @@ fn tee_ops(
     bdir: V3,
     leg: f64,
     branch: Section,
+    branch_flow: &str,
     label: &str,
 ) -> Result<Piece, ApiErr> {
     // local Z along the run, local X towards the branch
@@ -221,7 +222,7 @@ fn tee_ops(
     let specs = vec![
         st.spec("Run in", [0.0; 3], [0.0, 0.0, -1.0], &st.start_flow, st.section),
         st.spec("Run out", [0.0, 0.0, 2.0 * leg], UP, &st.end_flow, st.section),
-        st.spec("Branch", [leg, 0.0, leg], [1.0, 0.0, 0.0], &st.end_flow, branch),
+        st.spec("Branch", [leg, 0.0, leg], [1.0, 0.0, 0.0], branch_flow, branch),
     ];
     let ports = port_ops(ops, s, prod, pl, &specs);
     Ok(Piece { prod, ports, specs })
@@ -348,6 +349,13 @@ fn split_run(m: &mut Model, schema: &'static Schema, seg: EntityId, p: &J, t: &m
                 "end_port": guid(m, schema, end.id), "end_port_free": end.mate.is_none()}))
             .into());
     }
+    // what drains comes in by its branches, what is given out goes by them
+    let branch_flow = match p.get("branch_flow").and_then(|x| x.as_str()) {
+        Some(f @ ("SOURCE" | "SINK")) => f.to_string(),
+        Some(f) => return Err(Refusal::bad("param_bad_value", format!("\"branch_flow\" is SOURCE or SINK, not {f}")).param("branch_flow").into()),
+        None if st.system_type.as_deref().and_then(|x| super::ifc_mep_rules::least_slope(x, st.section.across())).is_some() => st.start_flow.clone(),
+        None => st.end_flow.clone(),
+    };
     let bdir = match p.get("branch_dir").filter(|v| !v.is_null()) {
         Some(v) => {
             let d = super::ifc_author::xyz(v, "\"branch_dir\"")?;
@@ -367,7 +375,7 @@ fn split_run(m: &mut Model, schema: &'static Schema, seg: EntityId, p: &J, t: &m
     let s = st.site(m, schema)?;
     let mut ops = Vec::new();
     let s1 = segment_ops(&mut ops, schema, &s, &st, a.at, sub(centre, mul(u, leg)), &format!("{label} a"))?;
-    let tee = tee_ops(&mut ops, schema, &s, &st, centre, u, bdir, leg, branch, &format!("{label} tee"))?;
+    let tee = tee_ops(&mut ops, schema, &s, &st, centre, u, bdir, leg, branch, &branch_flow, &format!("{label} tee"))?;
     let s2 = segment_ops(&mut ops, schema, &s, &st, add(centre, mul(u, leg)), b.at, &format!("{label} b"))?;
     if let Some(x) = mate_a {
         connect_op(&mut ops, IV::Ref(x), r(s1.ports[0]));
@@ -677,6 +685,21 @@ pub(crate) fn drag_many(m: &mut Model, schema: &'static Schema, group: &[EntityI
                     }
                 }
             }
+        }
+    }
+    // a fixture does not carry off what its branches come to: they are laid anew to where it stands now
+    if !group.iter().any(|g| super::ifc_follow::is_piece(m, schema, *g) || is_a(m, schema, *g, "IfcFlowFitting")) {
+        let went = |p: &EntityId, old: &V3| now.get(p).is_some_and(|n| norm(sub(*n, *old)) > 1e-6);
+        let branches: Vec<super::ifc_follow::Branch> = before.iter().filter(|(p, old)| went(p, old)).filter_map(|(p, _)| super::ifc_follow::branch(m, schema, &u3, *p, &moved_set)).collect();
+        if branches.iter().any(|b| rigid.get(&b.anchor).is_some_and(|d| norm(*d) > 1e-4)) {
+            let mut laid = Vec::new();
+            for b in &branches {
+                laid.push(super::ifc_follow::relay(m, schema, &u3, b, t)?);
+            }
+            let rest: Vec<(EntityId, V3)> = before.iter().filter(|(p, _)| !branches.iter().any(|b| b.port == *p)).copied().collect();
+            drag_many(m, schema, group, &rest, t)?;
+            t.info.insert("laid".into(), json!(laid));
+            return Ok(());
         }
     }
     // apply: rigid elements move as a whole, segments move with their start and change length

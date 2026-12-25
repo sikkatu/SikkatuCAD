@@ -130,6 +130,47 @@ pub fn is_no_thing(class: &str) -> bool {
 
 /// What `view` needs from a document. Implemented by `IfcDoc` and by the
 /// drawing wrapper in `api.rs`.
+/// An axis of the building, in the coordinates of the world.
+#[derive(Clone, Debug)]
+pub struct Axis {
+    pub tag: String,
+    pub points: Vec<V3>,
+    /// The list of the grid that it is in: `u`, `v` or `w`.
+    pub family: char,
+    /// The GlobalIds of the grid and of the storey that the grid stands on.
+    pub grid: String,
+    pub storey: Option<String>,
+}
+
+impl Axis {
+    /// The axis as a plan has it: its ends stand out of the building (`bb`) by `out`. An axis that ends far inside of the
+    /// building belongs to a part of it and stays as long as it is; so does a bent one.
+    pub fn drawn(&self, bb: &BBox, out: f64) -> Vec<V3> {
+        let mut pts = self.points.clone();
+        if pts.len() != 2 || bb.is_empty() {
+            return pts;
+        }
+        let size = [bb.hi[0] - bb.lo[0], bb.hi[1] - bb.lo[1]];
+        for (end, other) in [(0, 1), (1, 0)] {
+            let (p, q) = (self.points[end], self.points[other]);
+            let d = [p[0] - q[0], p[1] - q[1]];
+            let long = d[0].hypot(d[1]);
+            if long < 1e-6 {
+                return pts;
+            }
+            let u = [d[0] / long, d[1] / long];
+            // how far it is to the side of the box that the axis runs to, by the side that it meets head on
+            let k = usize::from(u[1].abs() > u[0].abs());
+            let side = if u[k] > 0.0 { bb.hi[k] } else { bb.lo[k] };
+            let more = (side - p[k]) / u[k] + out;
+            if more > 0.0 && more < 0.25 * size[k] + out {
+                pts[end] = [p[0] + u[0] * more, p[1] + u[1] * more, p[2]];
+            }
+        }
+        pts
+    }
+}
+
 pub trait ViewSource {
     /// The gross scene: every body as the file models it, openings not cut.
     fn scene(&self) -> &RenderScene;
@@ -163,6 +204,10 @@ pub trait ViewSource {
             g.kinds.put(layer, || json!({"kind": layer}));
         }
         g
+    }
+    /// The axes of the building.
+    fn axes(&self) -> Vec<Axis> {
+        Vec::new()
     }
     /// What one coordinate unit of the scene is (`"m"` for IFC, the drawing's own unit for DXF/DWG), if known.
     fn unit_label(&self) -> Option<String> {
@@ -1319,12 +1364,18 @@ pub(crate) fn view_with(src: &dyn ViewSource, req: &Value, layer: Option<&crate:
         }
     }
     let labels = req.get("labels").and_then(|l| l.as_bool()).unwrap_or(false);
-    let (cam, label) = resolve_camera(req.get("camera"), scene, &plan, w as f64 / h as f64, &sections)?;
+    let (mut cam, mut label) = resolve_camera(req.get("camera"), scene, &plan, w as f64 / h as f64, &sections)?;
+    let axes = axes_for(src, req, &cam)?;
+    let axes = drawn(axes, &plan.bbox);
+    if label == "top" && !plan.isolated && make_room(&mut plan.bbox, &axes) {
+        (cam, label) = resolve_camera(req.get("camera"), scene, &plan, w as f64 / h as f64, &sections)?;
+    }
     let mut frame = render_one(scene, &plan, &cam, &sections, w, h);
     let counts = pixel_counts(&frame.ids, scene.draws.len());
     if req.get("xray").and_then(|x| x.as_bool()) != Some(false) {
         xray_overlay(&mut frame.canvas, &frame.ids, scene, &plan, &cam, &sections);
     }
+    draw_axes(&mut frame.canvas, &axes, &cam);
     if let Some(l) = layer {
         l.paint(&mut frame, &cam);
     }
@@ -1384,6 +1435,106 @@ pub(crate) fn view_with(src: &dyn ViewSource, req: &Value, layer: Option<&crate:
     })
 }
 
+// -------------------------------------------------------------- the axes of the building
+
+/// The axes that a picture shows: `axes: true` or `false`; without the word a view from straight above has them.
+fn axes_for(src: &dyn ViewSource, req: &Value, cam: &Camera) -> Result<Vec<Axis>, ApiErr> {
+    let above = || {
+        let d = [cam.eye[0] - cam.target[0], cam.eye[1] - cam.target[1], cam.eye[2] - cam.target[2]];
+        d[2] > 0.999 * dot(d, d).sqrt()
+    };
+    let wanted = match req.get("axes") {
+        None | Some(Value::Null) => above(),
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(err("bad_args", "axes is true or false")),
+    };
+    Ok(if wanted { src.axes() } else { Vec::new() })
+}
+
+/// The axes as long as a plan of what is in `bb` has them.
+fn drawn(axes: Vec<Axis>, bb: &BBox) -> Vec<Axis> {
+    let out = 0.05 * (bb.hi[0] - bb.lo[0]).max(bb.hi[1] - bb.lo[1]);
+    axes.into_iter().map(|a| Axis { points: a.drawn(bb, out), ..a }).collect()
+}
+
+/// The box of a plan with the ends of the axes and their circles in it; `false`: it holds them already.
+fn make_room(bb: &mut BBox, axes: &[Axis]) -> bool {
+    if bb.is_empty() || axes.is_empty() {
+        return false;
+    }
+    let before = (bb.lo, bb.hi);
+    let (lo, hi) = before;
+    let room = 0.05 * (hi[0] - lo[0]).max(hi[1] - lo[1]);
+    for p in axes.iter().flat_map(|a| &a.points) {
+        // an axis that runs far out of the building does not make the building small
+        if (0..2).all(|k| p[k] > lo[k] - 0.5 * (hi[k] - lo[k]) && p[k] < hi[k] + 0.5 * (hi[k] - lo[k])) {
+            for k in 0..2 {
+                bb.lo[k] = bb.lo[k].min(p[k] - room);
+                bb.hi[k] = bb.hi[k].max(p[k] + room);
+            }
+        }
+    }
+    before != (bb.lo, bb.hi)
+}
+
+const AXIS: [u8; 3] = [176, 42, 42];
+
+/// The axes as lines of long and short strokes with their tags in circles at both ends.
+fn draw_axes(canvas: &mut Canvas, axes: &[Axis], cam: &Camera) {
+    if axes.is_empty() {
+        return;
+    }
+    let (w, h) = (canvas.w, canvas.h);
+    let proj = Projector::new(cam, w, h);
+    let k = if w.max(h) >= 1400 { 2 } else { 1 };
+    let mut taken: Vec<(f64, f64)> = Vec::new();
+    for a in axes {
+        let r = (text_width(&a.tag, k).max(text_height(k)) as f64) / 2.0 + 4.0 * k as f64;
+        let at: Vec<Option<(f64, f64)>> = a.points.iter().map(|p| proj.pixel_of(*p)).collect();
+        let mut run = 0.0;
+        for pair in at.windows(2) {
+            let (Some(p), Some(q)) = (pair[0], pair[1]) else { continue };
+            let long = (q.0 - p.0).hypot(q.1 - p.1);
+            // no further than the picture reaches: a line can end a long way outside of it
+            for i in 0..=(long.min(20_000.0) as usize) {
+                let t = i as f64 / long.max(1.0);
+                let (x, y) = (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
+                // a long stroke, a gap, a point, a gap
+                if matches!((run + i as f64).rem_euclid(24.0 * k as f64) / k as f64, s if s < 14.0 || (18.0..20.0).contains(&s)) {
+                    canvas.blend(x.round() as i64, y.round() as i64, AXIS, 0.85);
+                }
+            }
+            run += long;
+        }
+        if a.tag.is_empty() || at.len() < 2 {
+            continue;
+        }
+        for (end, next) in [(0, 1), (at.len() - 1, at.len() - 2)] {
+            let (Some(p), Some(q)) = (at[end], at[next]) else { continue };
+            let long = (q.0 - p.0).hypot(q.1 - p.1).max(1e-9);
+            // the circle stands beyond the end of the line
+            let c = (p.0 - (q.0 - p.0) / long * r, p.1 - (q.1 - p.1) / long * r);
+            if taken.iter().any(|t| (t.0 - c.0).hypot(t.1 - c.1) < 2.0 * r) {
+                continue;
+            }
+            taken.push(c);
+            let span = r.ceil() as i64 + 1;
+            for dy in -span..=span {
+                for dx in -span..=span {
+                    let (x, y) = (c.0.round() as i64 + dx, c.1.round() as i64 + dy);
+                    let d = (dx as f64).hypot(dy as f64);
+                    if d < r - 0.5 {
+                        canvas.blend(x, y, [255, 255, 255], 0.92);
+                    }
+                    canvas.blend(x, y, AXIS, (1.0 - (d - r).abs() / k as f64).clamp(0.0, 1.0) as f32);
+                }
+            }
+            let (tw, th) = (text_width(&a.tag, k) as i64, 7 * k as i64);
+            canvas.draw_text(c.0.round() as i64 - tw / 2, c.1.round() as i64 - th / 2, &a.tag, k, AXIS, None);
+        }
+    }
+}
+
 // -------------------------------------------------------------- view_set
 
 fn cols_for(n: usize) -> usize {
@@ -1412,6 +1563,10 @@ pub fn view_set(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
     let (w, h) = size_of(req.get("size"), (480, 360), 64, 1280)?;
     let mut plan = make_plan(src, scene, req)?;
     apply_fit(scene, &mut plan, req)?;
+    let body = plan.bbox;
+    if set == "plans" && !plan.isolated && req.get("axes") != Some(&json!(false)) {
+        make_room(&mut plan.bbox, &drawn(src.axes(), &body));
+    }
     let bb = if plan.bbox.is_empty() { unit_box() } else { plan.bbox };
     let aspect = w as f64 / h as f64;
     let health = src.health();
@@ -1497,6 +1652,7 @@ pub fn view_set(src: &dyn ViewSource, req: &Value) -> Result<ViewOut, ApiErr> {
     let mut frame_info: Vec<Value> = Vec::new();
     for (label, cam, sec) in &jobs {
         let mut f = render_one(scene, &plan, cam, sec, w, h);
+        draw_axes(&mut f.canvas, &drawn(axes_for(src, req, cam)?, &body), cam);
         if req.get("xray").and_then(|x| x.as_bool()) != Some(false) {
             xray_overlay(&mut f.canvas, &f.ids, scene, &plan, cam, sec);
         }

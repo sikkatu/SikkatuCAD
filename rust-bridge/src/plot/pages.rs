@@ -76,6 +76,9 @@ impl Whites<'_> {
     }
 }
 
+/// A picture of a drawing that is larger, in bytes, is left out of a PDF.
+const LARGEST_PICTURE: u64 = 60_000_000;
+
 /// Everything that goes into the file besides the pages.
 #[derive(Default)]
 pub(super) struct Shared {
@@ -83,6 +86,8 @@ pub(super) struct Shared {
     layers: Vec<(String, Id)>,
     number: HashMap<String, usize>,
     pictures: Vec<Id>,
+    /// The pictures of the drawing by the files they are in; `None`: a file that cannot be put into a PDF.
+    laid: HashMap<String, Option<usize>>,
     pub files: Vec<(String, Id)>,
 }
 
@@ -151,9 +156,29 @@ impl<'a> Book<'a> {
             let layer = self.shared.layer(&mut self.pdf, &m.l);
             ink.on_layer(Some(layer));
             let white = self.whites.has(m);
+            if let Prim::Image { at, edge, file, .. } = p {
+                if let Some(n) = self.laid(file) {
+                    let of = |v: &[f64]| -> Vec<[f64; 2]> { v.chunks_exact(3).map(|c| to.at(c[0], c[1])).collect() };
+                    if let [a, b, c] = of(at)[..] {
+                        ink.laid(n, [a, b, c], &of(edge));
+                    }
+                }
+                continue;
+            }
             ink.prim(p, &to, style, white);
         }
         ink.on_layer(None);
+    }
+
+    /// The number of the picture in this file.
+    fn laid(&mut self, file: &str) -> Option<usize> {
+        if let Some(n) = self.shared.laid.get(file) {
+            return *n;
+        }
+        let small = std::fs::metadata(file).is_ok_and(|f| f.len() <= LARGEST_PICTURE);
+        let n = small.then(|| std::fs::read(file).ok()).flatten().and_then(|b| report::picture(self, &b)).map(|p| p.n);
+        self.shared.laid.insert(file.to_string(), n);
+        n
     }
 
     /// What a page shows of the drawing. `window`: the part of the paper that it is seen in.
@@ -192,7 +217,7 @@ impl<'a> Book<'a> {
                     ink.unclip();
                 }
                 // the frames of the viewports are lines of their layers, most often one that is not printed
-                let mut own = scene_emit::build_scene_of(self.doc, self.doc.entities_in_block(&sheet.block).filter(|e| !matches!(e, EntityType::Viewport(_))), scene_emit::MAX_PRIMS);
+                let mut own = scene_emit::build_scene_of(self.doc, crate::scene_more::block_in_order(self.doc, &sheet.block).into_iter().filter(|e| !matches!(e, EntityType::Viewport(_))), scene_emit::MAX_PRIMS);
                 let frames = sheet.viewports.iter().filter(|v| outline_of(self.doc, v).is_none()).map(|v| {
                     let f = frame_of(v);
                     let layer = own.layers.iter().find(|x| x.name == v.common.layer);
@@ -480,7 +505,7 @@ pub(crate) fn file(doc: &CadDocument, index: &PickIndex, v: &Value, path: &str) 
         book.page(&mut letters, i, &says, &notes);
     }
     let of_drawing = book.pages.len();
-    let left_out = if notes.is_empty() { Vec::new() } else { report::pages(&mut book, &mut letters, &notes, &says.title, &says.date) };
+    let mut left_out = if notes.is_empty() { Vec::new() } else { report::pages(&mut book, &mut letters, &notes, &says.title, &says.date) };
     let Book { mut pdf, shared, pages, .. } = book;
     let fonts = letters.finish(&mut pdf);
     let mut own = format!("<</Font<<{fonts}>>/Properties<<");
@@ -519,6 +544,8 @@ pub(crate) fn file(doc: &CadDocument, index: &PickIndex, v: &Value, path: &str) 
     out["pages_total"] = json!(pages.len());
     out["notes"] = json!(notes.len());
     out["notes_pages"] = json!(pages.len() - of_drawing);
+    left_out.extend(shared.laid.iter().filter(|(_, n)| n.is_none()).map(|(f, _)| f.rsplit(['/', '\\']).next().unwrap_or(f).to_string()));
+    left_out.sort();
     if !left_out.is_empty() {
         out["pictures_left_out"] = json!(left_out);
     }

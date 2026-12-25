@@ -48,11 +48,11 @@ fn bad(reason: &'static str, param: &str, msg: impl Into<String>) -> ApiErr {
 // ------------------------------------------------------------------------------------------ the elements of a markup
 
 /// An element among its brothers: its name, and where it begins, its content begins and ends, and it ends.
-struct Element {
-    name: String,
-    start: usize,
-    body: [usize; 2],
-    end: usize,
+pub(crate) struct Element {
+    pub name: String,
+    pub start: usize,
+    pub body: [usize; 2],
+    pub end: usize,
 }
 
 /// Where a tag ends that begins at `at`: past its `>`. A `>` in quotes is none.
@@ -70,7 +70,7 @@ fn tag_end(x: &str, at: usize) -> usize {
 }
 
 /// The elements directly in `x[from..to]`.
-fn children(x: &str, from: usize, to: usize) -> Vec<Element> {
+pub(crate) fn children(x: &str, from: usize, to: usize) -> Vec<Element> {
     let mut out: Vec<Element> = Vec::new();
     let mut open: Vec<Element> = Vec::new();
     let mut i = from;
@@ -112,7 +112,7 @@ fn children(x: &str, from: usize, to: usize) -> Vec<Element> {
 }
 
 /// The content of the markup, of its header or of its topic.
-fn within(x: &str, path: &[&str]) -> Option<[usize; 2]> {
+pub(crate) fn within(x: &str, path: &[&str]) -> Option<[usize; 2]> {
     let mut r = [0, x.len()];
     for name in path {
         r = children(x, r[0], r[1]).into_iter().find(|e| e.name == *name)?.body;

@@ -27,10 +27,12 @@ class SceneLoaderFillTest {
     }
 
     @Test
-    fun aLoopOfTwoPointsPaintsNothingAndIsDropped() {
+    fun aLoopOfTwoPointsPaintsNothingAndKeepsItsPlace() {
         val doc = load("""[{"k":"FILL","loops":[[0,0,0,1,1,0]],"l":"X"},{"k":"LINE","p":[0,0,0,5,5,0],"l":"0"}]""")
-        assertEquals(1, doc.entities.size)
-        assertTrue(doc.entities[0] is DxfLine)
+        // the numbers of `parts` in a scene count every primitive: one that shows nothing is an object without points
+        assertEquals(2, doc.entities.size)
+        assertTrue(doc.entities[1] is DxfLine)
+        assertEquals(RectBounds(0.0, 0.0, 5.0, 5.0), RectBounds.fromEntities(doc.entities))
     }
 
     @Test
@@ -67,5 +69,22 @@ class SceneLoaderFillTest {
         assertEquals("over the top", listOf(154.0, 115.0, 206.0, 130.0), box(30.0, 150.0))
         assertEquals("through zero", listOf(201.2, 78.8, 210.0, 121.2), box(315.0, 45.0))
         assertEquals("a whole one", listOf(150.0, 70.0, 210.0, 130.0), box(0.0, 360.0))
+    }
+
+    /** What covers the drawing under it is a mask, a picture has its corners, a body is seen in 3D: each is one object. */
+    @Test
+    fun masksPicturesAndBodiesAreOneObjectEach() {
+        val doc = load(
+            """[{"k":"FILL","ty":"WIPEOUT","loops":[[0,0,0,10,0,0,10,10,0]],"l":"M","h":"A1"},
+                {"k":"IMAGE","file":"/no/such/photo.jpg","at":[0,0,0,4,0,0,0,3,0],"edge":[0,0,0,4,0,0,4,3,0,0,3,0],"l":"P","h":"A2"},
+                {"k":"MESH","triangles":12,"l":"B","h":"A3"},
+                {"k":"LINE","p":[0,0,0,5,5,0],"l":"0","h":"A4"}]"""
+        )
+        assertEquals(listOf("A1", "A2", "A3", "A4"), doc.entities.map { it.handle })
+        assertTrue((doc.entities[0] as DxfFill).mask)
+        val picture = doc.entities[1] as DxfPicture
+        assertEquals(listOf(Point2(0.0, 0.0), Point2(4.0, 0.0), Point2(0.0, 3.0)), picture.at)
+        assertEquals(4, picture.edge.size)
+        assertEquals("a body has no surface on the sheet", RectBounds(0.0, 0.0, 10.0, 10.0), RectBounds.fromEntities(doc.entities))
     }
 }

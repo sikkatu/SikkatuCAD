@@ -33,6 +33,9 @@ pub(crate) mod ifc_text;
 // Stage C10: elements of any class, types, ports, systems, runs; the palette; a model from nothing
 pub(crate) mod ifc_mep;
 pub(crate) mod ifc_network;
+mod ifc_mep_rules;
+mod ifc_follow;
+mod ifc_route;
 pub(crate) mod ifc_new;
 pub(crate) mod ifc_palette;
 pub(crate) mod ifc_shape;
@@ -48,8 +51,14 @@ pub(crate) mod ifc_build;
 pub(crate) mod ifc_walls;
 pub(crate) mod ifc_take_over;
 pub(crate) mod ifc_spaces;
+pub(crate) use ifc_spaces::between;
 pub(crate) mod ifc_report;
 pub(crate) mod ifc_takeoff;
+mod ifc_curve;
+mod ifc_axes;
+mod ifc_plan;
+mod ifc_sun;
+mod ifc_rebar;
 mod ifc_look;
 pub(crate) mod ifc_check_rooms;
 pub(crate) mod ifc_standard;
@@ -64,6 +73,16 @@ pub(crate) mod ifc_door;
 
 /// `(code, message)` as in `api.rs`; codes are the fixed set of spec 8.4.
 pub type ApiErr = (String, String);
+
+/// The bytes of a model for the file `target`: an archive when its name asks for one.
+fn packed<'a>(target: &str, bytes: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
+    let path = std::path::Path::new(target);
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifczip")) {
+        return bytes.into();
+    }
+    let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned() + ".ifc";
+    crate::notes::zip_write(&[(name, bytes.to_vec())]).into()
+}
 
 fn err(code: &str, msg: impl Into<String>) -> ApiErr {
     (code.to_string(), msg.into())
@@ -102,12 +121,20 @@ pub fn looks_like_ifc(bytes: &[u8]) -> bool {
     head[i..].starts_with(b"ISO-10303-21")
 }
 
+/// The model in an archive (`.ifcZIP`, or a plain `.zip` round an `.ifc`): the archive holds one model.
+pub fn unpacked(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let is_model = |n: &str| n.to_ascii_lowercase().ends_with(".ifc") && !n.starts_with("__MACOSX/");
+    let mut found = crate::notes::zip_read_some(bytes, is_model).map_err(|e| format!("a damaged archive (.ifcZIP): {e}"))?;
+    match found.len() {
+        1 => Ok(found.remove(0).1),
+        0 => Err("the archive holds no .ifc model".into()),
+        n => Err(format!("the archive holds {n} models: unpack it and open one of them")),
+    }
+}
+
 /// Other containers an IFC model travels in. They are not read (yet); naming
 /// them gives the user a reason instead of a DXF parser error.
 pub fn unsupported_ifc_container(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.starts_with(b"PK\x03\x04") {
-        return Some("a zip archive (.ifcZIP) is not supported: unpack it and open the .ifc inside");
-    }
     let head = &bytes[..bytes.len().min(256)];
     let mut i = if head.starts_with(&[0xEF, 0xBB, 0xBF]) { 3 } else { 0 };
     while i < head.len() && head[i].is_ascii_whitespace() {
@@ -249,7 +276,7 @@ impl IfcDoc {
             "apply_texts" => Err(err("bad_args", "apply_texts changes the model: call it on a session")),
             "sketch" => Err(err("not_supported_for_format", "not a drawing: a house sketch is a DXF drawing (new_dxf with \"template\": \"house_sketch\")")),
             "layouts" => Err(err("not_supported_for_format", "not a drawing: an IFC model has no paper layouts")),
-            "blocks" | "measure" | "line_circles" | "select" | "find_text" | "preview" | "plot" => Err(err(
+            "blocks" | "measure" | "line_circles" | "select" | "find_text" | "find_walls" | "preview" | "plot" => Err(err(
                 "not_supported_for_format",
                 "not a drawing: an IFC model has no blocks, and its elements are measured by their properties (get)",
             )),
@@ -266,6 +293,7 @@ impl IfcDoc {
             }
             "systems" => Ok(ifc_mep::op_systems(&self.model, self.schema, v.get("members").and_then(|x| x.as_bool()).unwrap_or(false))),
             "storeys" => ifc_mep::op_storeys(&self.model, self.schema),
+            "find_route" => ifc_mep::op_find_route(&self.model, self.schema, &v),
             "port_at" => ifc_network::op_port_at(&self.model, self.schema, &v),
             "mep_check" => {
                 let tol = v.get("tol").and_then(|x| x.as_f64()).filter(|x| x.is_finite() && *x >= 0.0).unwrap_or(ifc_mep::GAP_TOL);
@@ -308,6 +336,15 @@ impl IfcDoc {
             "paint" => view::paint(self, &v),
             "color_options" => ViewSource::color_options(self),
             "takeoff" => ifc_takeoff::op_takeoff(&self.model, self.schema, &v),
+            "sun" => {
+                let scene = self.render_scene_net().map_or_else(|| self.render_scene(), |n| &n.scene);
+                ifc_sun::op_sun(&self.model, self.schema, scene, &v)
+            }
+            "plan_sheet" => {
+                let scene = self.render_scene_net().map_or_else(|| self.render_scene(), |n| &n.scene);
+                ifc_plan::op_plan_sheet(&self.model, self.schema, scene, &v)
+            }
+            "grid_axes" => ifc_axes::op_axes(&self.model, self.schema, &ifc_axes::axes_of(&self.model, self.schema), &self.render_scene().bbox, &v),
             "summary" => Ok(self.op_summary()),
             _ => Err(err("bad_args", format!("unknown op: {op}"))),
         }
@@ -797,18 +834,63 @@ impl IfcDoc {
 
     // -------------------------------------------------------------- validate
 
+    /// What the rules of the schema for geometry say of the model: a direction of no length, an axis along the direction
+    /// that it is told by, a circle without a radius. `known`: the rules that the other check has named already.
+    fn broken_geometry(&self, known: &HashSet<(Option<EntityId>, String)>) -> Vec<ifc::geometry::rules::RuleViolation> {
+        let mut all = ifc::geometry::rules::validate_model(&self.model);
+        all.retain(|v| !known.contains(&(Some(v.entity), v.rule.to_string())));
+        all
+    }
+
+    /// A broken rule of geometry in the words of the other findings.
+    fn geometry_finding(&self, v: &ifc::geometry::rules::RuleViolation) -> Value {
+        json!({
+            "id": v.entity.0,
+            "guid": self.element_of(v.entity).and_then(|e| self.guid_of(e)),
+            "rule": format!("geometry.{}.{}", v.type_name, v.rule),
+            "severity": "error",
+            "path": v.entity.to_string(),
+            "msg": v.detail,
+        })
+    }
+
+    /// The element that an entity of geometry belongs to, when it belongs to one alone.
+    fn element_of(&self, id: EntityId) -> Option<EntityId> {
+        let (mut seen, mut at) = (HashSet::from([id]), vec![id]);
+        for _ in 0..16 {
+            let mut next = Vec::new();
+            let mut found = HashSet::new();
+            for e in at {
+                for r in self.model.reverse_index().referrers(e) {
+                    if ifc_edit::is_a(&self.model, self.schema, r.from, "IfcProduct") {
+                        found.insert(r.from);
+                    } else if seen.insert(r.from) {
+                        next.push(r.from);
+                    }
+                }
+            }
+            if !found.is_empty() || next.is_empty() || next.len() > 1000 {
+                return found.iter().next().copied().filter(|_| found.len() == 1);
+            }
+            at = next;
+        }
+        None
+    }
+
     fn op_validate(&self) -> Result<Value, ApiErr> {
         let report = ifc::validate::validate_declared(&self.model)
             .map_err(|e| err("not_supported_for_format", format!("validate: {e}")))?;
         let cap = 500usize;
         let (mut errors, mut warnings) = (Vec::new(), Vec::new());
         let (mut n_err, mut n_warn) = (0usize, 0usize);
+        let mut known = HashSet::new();
         for f in report.findings() {
             let entity = match &f.path {
                 ifc::validate::Path::Entity(id) => Some(*id),
                 ifc::validate::Path::Attribute { entity, .. } => Some(*entity),
                 _ => None,
             };
+            known.insert((entity, f.rule.rsplit('.').next().unwrap_or_default().to_string()));
             let item = json!({
                 "id": entity.map(|e| e.0),
                 "guid": entity.and_then(|e| self.guid_of(e)),
@@ -833,11 +915,16 @@ impl IfcDoc {
                 _ => {}
             }
         }
+        let geometry = self.broken_geometry(&known);
+        n_err += geometry.len();
+        for v in geometry.iter().take(cap.saturating_sub(errors.len())) {
+            errors.push(self.geometry_finding(v));
+        }
         let s = report.summary();
         Ok(json!({
-            "conformant": s.is_conformant(),
-            "summary": s.to_string(),
-            "counts": {"errors": s.errors, "evaluation_errors": s.evaluation_errors,
+            "conformant": s.is_conformant() && geometry.is_empty(),
+            "summary": if geometry.is_empty() { s.to_string() } else { format!("{s}; {} broken rules of geometry", geometry.len()) },
+            "counts": {"errors": s.errors + geometry.len(), "evaluation_errors": s.evaluation_errors,
                        "warnings": s.warnings, "indeterminate": s.indeterminate,
                        "unsupported": s.unsupported},
             "truncated": report.is_truncated(),
@@ -1165,7 +1252,7 @@ impl IfcDoc {
         let bytes = ifc::StepCodec
             .write_bytes(&self.model)
             .map_err(|e| err("io", format!("ifc write: {e}")))?;
-        std::fs::write(path, &bytes).map_err(|e| err("io", format!("write {path}: {e}")))?;
+        std::fs::write(path, packed(path, &bytes)).map_err(|e| err("io", format!("write {path}: {e}")))?;
         // Trace losses (spec 6.4): read the bytes back and compare per class.
         let back = ifc::StepCodec
             .read_bytes(&bytes)
@@ -1214,6 +1301,10 @@ impl ViewSource for IfcDoc {
 
     fn unit_label(&self) -> Option<String> {
         Some("m".to_string())
+    }
+
+    fn axes(&self) -> Vec<view::Axis> {
+        ifc_axes::axes_of(&self.model, self.schema)
     }
 
     fn scene_for(&self, cut_openings: bool) -> (&RenderScene, view::OpeningsInfo) {

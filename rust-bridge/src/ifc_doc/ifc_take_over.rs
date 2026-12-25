@@ -282,8 +282,9 @@ fn axis3(m: &mut Model, t: &Transform, k: f64) -> EntityId {
     let loc = push(m, "IFCCARTESIANPOINT", vec![IV::List(t.origin.iter().map(|x| IV::Real(snap(*x / k))).collect())]);
     let dir = |m: &mut Model, v: V3| push(m, "IFCDIRECTION", vec![IV::List(v.iter().map(|x| IV::Real(snap(*x))).collect())]);
     let near = |a: V3, b: V3| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-12);
-    let z = if near(t.basis[2], [0.0, 0.0, 1.0]) { IV::Null } else { IV::Ref(dir(m, t.basis[2])) };
-    let x = if near(t.basis[0], [1.0, 0.0, 0.0]) { IV::Null } else { IV::Ref(dir(m, t.basis[0])) };
+    // both directions or neither: the schema takes no frame with one of them
+    let plain = near(t.basis[2], [0.0, 0.0, 1.0]) && near(t.basis[0], [1.0, 0.0, 0.0]);
+    let (z, x) = if plain { (IV::Null, IV::Null) } else { (IV::Ref(dir(m, t.basis[2])), IV::Ref(dir(m, t.basis[0]))) };
     push(m, "IFCAXIS2PLACEMENT3D", vec![IV::Ref(loc), z, x])
 }
 

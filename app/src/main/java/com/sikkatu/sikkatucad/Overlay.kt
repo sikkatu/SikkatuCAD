@@ -52,6 +52,9 @@ object OverlayStyle {
 
     /** The number of a note, on its pin. */
     const val PIN = 7
+
+    /** An axis of the building, and its tag in a circle. */
+    const val AXIS = 8
 }
 
 /** [xy]: pixel pairs; [dot]: one marker at the first pair. */

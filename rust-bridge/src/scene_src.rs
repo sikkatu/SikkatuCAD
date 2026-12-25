@@ -48,6 +48,11 @@ pub struct EmitCtx {
     pub hatch_segments: usize,
     /// Things worth a warning in the scene: (type, handle).
     pub notes: Vec<(String, String)>,
+    /// The order that the objects of blocks are drawn in, once it was asked for.
+    pub(crate) orders: Option<crate::scene_more::Orders>,
+    /// The primitives that came from other drawings, which are finished, and the layers of those.
+    pub(crate) done: Vec<std::ops::Range<usize>>,
+    pub(crate) layers: Vec<crate::scene::LayerInfo>,
 }
 
 /// Pattern segments for all hatches of one drawing.
@@ -62,6 +67,9 @@ impl EmitCtx {
             block_path: Vec::new(),
             hatch_segments: 0,
             notes: Vec::new(),
+            orders: None,
+            done: Vec::new(),
+            layers: Vec::new(),
         }
     }
     /// Account for `n` freshly produced prims, clipping to the remaining room.

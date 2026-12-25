@@ -92,6 +92,7 @@ fn dim_handle_shared_even_without_anonymous_block() {
             Prim::Line { meta, .. } | Prim::Poly { meta, .. } => meta,
             Prim::Circle { meta, .. } | Prim::Arc { meta, .. } => meta,
             Prim::Text { meta, .. } | Prim::Point { meta, .. } | Prim::Face { meta, .. } | Prim::Fill { meta, .. } => meta,
+            Prim::Mesh { meta, .. } | Prim::Image { meta, .. } => meta,
         };
         assert_eq!(
             meta.h, "E",

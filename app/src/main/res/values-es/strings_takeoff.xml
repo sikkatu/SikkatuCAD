@@ -21,6 +21,16 @@
     <string name="takeoff_internal">interior</string>
     <string name="takeoff_unmeasured">sin medidas: %1$d</string>
     <string name="takeoff_not_cut">vanos sin descontar: %1$d</string>
+    <string name="takeoff_differ">dibujadas con otra medida que la escrita: %1$d</string>
+    <string name="takeoff_mass">Masa</string>
+    <string name="takeoff_unit_kg">kg</string>
+    <string name="takeoff_unit_kg_m3">kg/m³</string>
+    <string name="takeoff_steel">Resumen de acero</string>
+    <string name="takeoff_steel_grade">Acero</string>
+    <string name="takeoff_diameter">Diámetro, mm</string>
+    <string name="takeoff_bars">Varillas</string>
+    <string name="takeoff_per_concrete">Acero en el concreto</string>
+    <string name="takeoff_concrete">Concreto, m³</string>
     <string name="takeoff_waste_change">Cambiar el desperdicio</string>
     <string name="takeoff_waste_title">Desperdicio, %</string>
     <string name="takeoff_waste">Desperdicio, %%</string>
@@ -43,6 +53,8 @@
     <string name="takeoff_k_pile">Pilotes</string>
     <string name="takeoff_k_footing">Cimientos</string>
     <string name="takeoff_k_stair">Escaleras y rampas</string>
+    <string name="takeoff_k_rebar">Acero de refuerzo</string>
+    <string name="takeoff_mesh">Malla de refuerzo</string>
     <string name="takeoff_k_railing">Barandales</string>
     <string name="takeoff_k_pipe">Tuberías</string>
     <string name="takeoff_k_duct">Ductos</string>

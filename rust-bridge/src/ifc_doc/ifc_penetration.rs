@@ -989,7 +989,12 @@ pub(super) fn follow(m: &mut Model, schema: &'static Schema, t: &mut Touched) ->
     }
     let mut again: Vec<(Vec<EntityId>, Recipe)> = Vec::new();
     for d in affected {
-        let segs: Vec<EntityId> = d.from.iter().filter_map(|g| super::ifc_edit::find_guid(m, g).ok()).collect();
+        // a branch that was laid anew has its openings where its new pieces pass
+        let new = |g: &String| -> Vec<String> {
+            let instead = t.info.get("replaced").and_then(|r| r.get(g.as_str())).and_then(|a| a.as_array());
+            instead.map_or_else(|| vec![g.clone()], |a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        };
+        let segs: Vec<EntityId> = d.from.iter().flat_map(new).filter_map(|g| super::ifc_edit::find_guid(m, &g).ok()).collect();
         let mut gone = Vec::new();
         super::ifc_sleeve::remove_of(m, schema, d.id, &mut gone)?;
         cascade_remove(m, schema, d.id, &mut gone)?;

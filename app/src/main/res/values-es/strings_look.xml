@@ -3,6 +3,8 @@
 <resources>
     <string name="look_open">Vista</string>
     <string name="look_storeys">Niveles</string>
+    <string name="look_axes">Ejes del edificio</string>
+    <string name="tip_look_axes">Mostrar los ejes del edificio con sus letras y números; en la planta de un nivel aparecen solos. La medición se ajusta a ellos</string>
     <string name="look_kinds">Qué se muestra</string>
     <string name="look_layers">Capas</string>
     <string name="look_only">Solo</string>

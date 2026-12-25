@@ -93,6 +93,29 @@ class ViewerLookTest : ScreenTest() {
         until("the element is read") { screen.privately<String?>("selectedClass") != null }
     }
 
+    // ---- the axes of the building
+
+    @Test
+    fun theAxesAreShownWhenTheyAreAskedForAndKeptWithTheLook() {
+        val screen = viewerWith(copyOf("rebar.ifc", "axes.ifc")).get()
+        fun shown() = screen.findViewById<GlSceneView>(R.id.glView).axes.map { it.tag }
+        assertEquals(emptyList<String>(), shown())
+        open(screen)
+        press(screen, R.string.look_axes)
+        assertEquals(listOf("A", "B", "1", "2", "R"), shown())
+        press(screen, R.string.look_axes)
+        assertEquals(emptyList<String>(), shown())
+        assertEquals(true, Look.decode(Look(axes = true).encode()).axes)
+        assertEquals(null, Look.decode(Look().encode()).axes)
+    }
+
+    @Test
+    fun aModelWithoutAxesHasNoButtonForThem() {
+        val screen = viewerWith(house).get()
+        open(screen)
+        assertFalse(screen.getString(R.string.look_axes) in words(screen.window.decorView))
+    }
+
     // ---- hidden and shown
 
     @Test

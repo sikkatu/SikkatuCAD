@@ -219,7 +219,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 steps.mode != MeasureMode.NONE -> stopMeasure()
                 live != null -> endLive()
                 laying != null -> endLaying()
-                binding.glView.pointsActive || asksForNote -> stopTaps()
+                binding.glView.pointsActive || asksForNote || asksForEnd != null -> stopTaps()
+                choosesWay -> questions.endWay()
                 binding.sidePanel.visibility == View.VISIBLE -> hideEditPanel()
                 binding.propertyPanel.visibility == View.VISIBLE -> clearSelection()
                 else -> leave()
@@ -663,6 +664,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (isDestroyed) return
         when {
             asksForNote -> noteOn(id)
+            asksForEnd != null -> loaded?.mesh?.guidOf(id)?.let { guid ->
+                val then = asksForEnd
+                stopTaps()
+                then?.invoke(guid)
+            }
             id == 0 -> clearSelection()
             else -> select(id)
         }
@@ -1489,7 +1495,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         groups += listOfNotNull(
             EditTool(R.string.ifc_palette, CadUi.Look.PRIMARY) { togglePanel(PanelKind.PALETTE) },
             EditTool(R.string.ifc_systems) { showSystems() },
-            EditTool(R.string.ifc_mep_check) { runMepCheck() },
+            EditTool(R.string.ifc_mep_check) { questions.askNetworks() },
             // C16, C17: the check of the model, the openings for runs and their table
             EditTool(R.string.ifc_model_check) { askModelCheck() },
             // runs against what is built, and the model against what a client asks of it (IDS)
@@ -1502,6 +1508,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_takeoff) { showTakeoff() },
             EditTool(R.string.cmp_title) { CompareActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data, model = true) },
             EditTool(R.string.ifc_wall_sheets) { askWallSheets() },
+            EditTool(R.string.plan_sheet) { listed({ it.storeys() }) { askPlanSheet(it) } },
+            EditTool(R.string.sun_title) { questions.askSun(guid?.takeIf { selectedClass == "IfcWindow" }) },
             guid?.let { g -> EditTool(R.string.ifc_network) { showNetwork(g) } },
             // C12.2: a tee into the selected segment of a pipe, duct or cable carrier
             if (guid != null && selectedClass in RUN_SEGMENTS) EditTool(R.string.ifc_split_run) { guarded { startTee(guid) } } else null,
@@ -1953,6 +1961,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun stopTaps() {
         binding.glView.stopPoints()
         asksForNote = false
+        asksForEnd = null
         binding.glView.throughPins = false
         tapBar?.hide()
         binding.bannerText.visibility = View.GONE
@@ -2202,7 +2211,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     showLaying(s)
                     checkRun(s)
                 },
-            ),
+            ) + if (fromGuid != null || fromPort != null) listOf(LivePanel.Step(getString(R.string.way_find), R.string.way_find) { findWay(s) }) else emptyList(),
             getString(R.string.ifc_route_done), getString(R.string.s0134), liveBottom(), liveEnd(),
             onTyped = { key, v ->
                 if (v != null) {
@@ -2315,7 +2324,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     /** Ends a placing or a run being drawn, writing nothing: the ghost and the card go. */
     private fun endLaying() {
-        if (asksForNote) stopTaps()
+        if (asksForNote || asksForEnd != null) stopTaps()
+        questions.endWay()
         if (laying == null) return
         laying = null
         binding.glView.stopMove()
@@ -2668,19 +2678,52 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
      * The words of the sheet are in the language picked here, which may differ from the app's (a factory in Thailand).
      */
     private fun askWallSheets() {
-        val langs = listOf("English" to "en", "Русский" to "ru", "ไทย" to "th", "中文" to "zh", "Español" to "es")
-        val first = langs.firstOrNull { it.second == AppLanguage.current }?.first ?: langs[0].first
         askIfc(
             getString(R.string.ifc_wall_sheets),
             listOf(
-                FormField("lang", getString(R.string.ifc_f_sheet_lang), FormField.Kind.CHOICE, first, langs.map { it.first }),
+                sheetLang(),
                 txt("title", R.string.ifc_f_sheet_title, ""),
                 FormField("all", getString(R.string.ifc_f_sheet_all), FormField.Kind.FLAG, "false"),
             ),
             getString(R.string.ed_apply)
         ) { p ->
-            val code = langs.firstOrNull { it.first == p.optString("lang") }?.second ?: "en"
-            saveWallSheets(code, p.optString("title").trim(), p.optBoolean("all", false))
+            saveWallSheets(p.optString("lang"), p.optString("title").trim(), p.optBoolean("all", false))
+        }
+    }
+
+    /** The languages of the sheets; the one of the app stands first. */
+    private fun sheetLang(): FormField {
+        val langs = listOf("English" to "en", "Русский" to "ru", "ไทย" to "th", "中文" to "zh", "Español" to "es")
+        return FormField(
+            "lang", getString(R.string.ifc_f_sheet_lang), FormField.Kind.CHOICE,
+            langs.firstOrNull { it.second == AppLanguage.current }?.second ?: "en", langs.map { it.second }, langs.map { it.first },
+        )
+    }
+
+    /** The plan of a storey, or of each of them, on a sheet (`plan_sheet`), as a drawing that opens in any CAD and here. */
+    private fun askPlanSheet(floors: List<IfcEditor.Storey>) {
+        askIfc(
+            getString(R.string.plan_sheet),
+            listOfNotNull(
+                questions.storeyField(floors).takeIf { floors.size > 1 },
+                num("scale", R.string.plan_scale, "100"),
+                num("height", R.string.plan_height, "1.2"),
+                sheetLang(),
+                txt("title", R.string.ifc_f_sheet_title, ""),
+            ),
+        ) { p ->
+            val ed = ifcEditor ?: return@askIfc
+            worker.execute {
+                val got = ed.read("plan_sheet") {
+                    for (key in listOf("storey", "title")) p.optString(key).trim().takeIf { it.isNotEmpty() }?.let { put(key, it) }
+                    for (key in listOf("scale", "height")) if (p.has(key)) put(key, p.getDouble(key))
+                    put("lang", p.optString("lang"))
+                }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    got.onSuccess { t -> export(t.optString("text"), "dxf") { askWhere(it, "_plan.dxf") } }.onFailure { showBanner(DrawingEditor.message(it)) }
+                }
+            }
         }
     }
 
@@ -2719,32 +2762,64 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
     }
 
-    /** `mep_check`: the numbers in the banner, the elements with a gap or an open end lit up. */
-    private fun runMepCheck() {
-        val ed = ifcEditor ?: return
-        worker.execute {
-            val got = ed.read("mep_check")
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                got.onSuccess { c ->
-                    val counts = c.optJSONObject("counts") ?: JSONObject()
-                    val gaps = counts.optInt("gap")
-                    val open = counts.optInt("open_port")
-                    val sizes = counts.optInt("size_mismatch")
-                    val loose = counts.optInt("no_system")
-                    val findings = c.optJSONArray("findings") ?: JSONArray()
-                    val bad = LinkedHashSet<String>()
-                    for (i in 0 until findings.length()) {
-                        val f = findings.getJSONObject(i)
-                        f.optString("element").takeIf { it.isNotEmpty() }?.let { bad.add(it) }
-                        bad.addAll(guidsOf(f.optJSONArray("elements")))
-                    }
-                    val message = if (gaps + open + sizes + loose == 0) getString(R.string.ifc_check_clean)
-                    else getString(R.string.ifc_check_result, gaps, open, sizes, loose)
-                    lightUp(bad.toList(), message)
-                }.onFailure { showBanner(DrawingEditor.message(it)) }
+    /** What is asked of the model and answered with a list: the check of the networks, the sun, the way of a run. */
+    private val questions: ModelQuestions by lazy {
+        ModelQuestions(object : ModelQuestions.Host {
+            override val screen get() = this@Viewer3dActivity
+            override fun storeys(then: (List<IfcEditor.Storey>) -> Unit) = listed({ it.storeys() }, then)
+
+            override fun read(op: String, build: JSONObject.() -> Unit, then: (JSONObject) -> Unit) {
+                val ed = ifcEditor ?: return
+                worker.execute {
+                    val got = ed.read(op, build)
+                    runOnUiThread { if (!isDestroyed) got.onSuccess(then).onFailure { showBanner(DrawingEditor.message(it)) } }
+                }
             }
-        }
+
+            override fun lightUp(guids: List<String>, message: String) = this@Viewer3dActivity.lightUp(guids, message)
+            override fun say(text: String) = showBanner(text)
+            override fun ask(title: String, fields: List<FormField>, ok: String, onOk: (JSONObject) -> Unit) = askIfc(title, fields, ok, onOk)
+            override fun change(label: String, what: (IfcEditor) -> Result<JSONObject>) = runEdit(label) { what(it) }
+
+            override fun card(title: String, hint: String, steps: List<LivePanel.Step>, apply: String, onApply: () -> Unit) {
+                binding.bannerText.visibility = View.GONE
+                choosesWay = true
+                livePanel().show(title, hint, emptyList(), steps, apply, getString(R.string.s0134), liveBottom(), liveEnd(), { _, _ -> }, onApply, { endCard() })
+            }
+
+            override fun shape(path: List<DoubleArray>?, width: Double, height: Double) {
+                val c = loaded?.mesh?.centre
+                val shapes = if (path == null || c == null) null else PreviewShapes().apply {
+                    val local = path.map { p -> DoubleArray(3) { p[it] - c[it] } }
+                    for ((a, b) in local.zipWithNext()) piece(a, b, width, height)
+                }
+                binding.glView.setPreview(shapes)
+            }
+
+            override fun endCard() {
+                if (!choosesWay) return
+                choosesWay = false
+                livePanel?.hide()
+                binding.glView.setPreview(null)
+            }
+        })
+    }
+
+    /** The card shows the ways that a run can take. */
+    private var choosesWay = false
+
+    /** The next touch of an element is the end of a run; see [findWay]. */
+    private var asksForEnd: ((String) -> Unit)? = null
+
+    /** The run that was begun is led by the app: the person touches where it ends, and takes one of the ways. */
+    private fun findWay(s: Laying) {
+        val p = JSONObject(s.params.toString())
+        s.fromGuid?.let { p.put("from_element", it) }
+        s.fromPort?.let { p.put("from", it) }
+        endLaying()
+        showBanner(getString(R.string.way_touch))
+        showTapBar(listOf(TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() }))
+        asksForEnd = { to -> questions.askWay(s.label, p, to) }
     }
 
     private fun showSystems() {

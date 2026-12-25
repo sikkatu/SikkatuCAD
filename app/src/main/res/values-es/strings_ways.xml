@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The check of the networks by kind, the way of a run, the hours of sun. -->
+<resources>
+    <string name="mep_k_gap">Huecos entre extremos unidos</string>
+    <string name="mep_k_port_kind_mismatch">Extremos unidos que no corresponden</string>
+    <string name="mep_k_system_mismatch">Dos sistemas unidos entre sí</string>
+    <string name="mep_k_port_size_unknown">Uniones sin medida</string>
+    <string name="mep_k_open_port">Extremos abiertos</string>
+    <string name="mep_k_on_pipe">Extremos que tocan una tubería sin te</string>
+    <string name="mep_k_size_mismatch">Medidas distintas en una unión</string>
+    <string name="mep_k_no_system">Fuera de un sistema</string>
+    <string name="mep_k_runs_uphill">Desagüe que sube</string>
+    <string name="mep_k_slope_too_small">Desagüe con poca pendiente</string>
+    <string name="mep_k_pair_too_near">Agua fría y caliente muy cerca</string>
+    <string name="mep_k_crossing_too_near">Tuberías que se cruzan muy cerca</string>
+    <string name="mep_k_hot_below_cold">Agua caliente debajo de la fría</string>
+    <string name="mep_k_bend_too_tight">Codo con radio muy chico</string>
+    <string name="mep_k_piece_too_short">Tramo muy corto entre dos codos</string>
+    <string name="mep_k_branches_too_near">Derivaciones de refrigerante muy cerca</string>
+    <string name="mep_k_branch_tilted">Derivación de refrigerante inclinada</string>
+    <string name="mep_k_fixture_incomplete">Mueble sin agua o sin desagüe</string>
+    <string name="mep_all">Mostrar todo</string>
+    <string name="mep_tees">Poner tes: %1$d</string>
+    <string name="mep_tees_title">Tes</string>
+    <string name="way_find">Buscar el camino</string>
+    <string name="tip_way_find">La app lleva la ruta hasta el equipo que toques, rodeando columnas, trabes y escaleras</string>
+    <string name="way_touch">Toca el equipo o la tubería donde termina la ruta</string>
+    <string name="way_busy">Buscando camino…</string>
+    <string name="way_short">Corto</string>
+    <string name="way_few_bends">Menos codos</string>
+    <string name="way_along_walls">Junto a los muros</string>
+    <string name="way_is">%1$s: %2$s m, codos %3$d</string>
+    <string name="way_hint">Elige un camino: se ve en el modelo</string>
+    <string name="way_through">Atraviesa: %1$s</string>
+    <string name="way_free">No atraviesa nada</string>
+    <string name="way_lay">Poner esta ruta</string>
+    <string name="sun_title">Horas de sol</string>
+    <string name="tip_sun">Cuánto sol entra por cada ventana en un día, con la sombra de la propia casa</string>
+    <string name="sun_date">Fecha, año-mes-día</string>
+    <string name="sun_lat">Latitud, ° (vacío: la del modelo)</string>
+    <string name="sun_lon">Longitud, ° (vacío: la del modelo)</string>
+    <string name="sun_day">Sol el %1$s: de %2$s a %3$s</string>
+    <string name="sun_row">%1$s: %2$s h de sol (%3$s)</string>
+    <string name="sun_row_none">%1$s: sin sol</string>
+    <string name="sun_no_windows">En este nivel no hay ventanas</string>
+    <string name="sun_window">Ventana</string>
+</resources>

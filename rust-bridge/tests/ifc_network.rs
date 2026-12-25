@@ -462,3 +462,102 @@ fn a_segment_pushed_inside_out_is_refused_and_one_pushed_to_nothing_goes() {
     assert_eq!(d["dragged"]["removed"], 1, "{d}");
     assert!(d["deleted"].as_array().unwrap().iter().any(|g| g == &json!(seg)), "{d}");
 }
+
+/// A riser with a toilet on each of two floors, 2 m from it: `[upper toilet, lower toilet, upper tee, lower tee, riser piece]`.
+fn two_toilets(s: u64) -> [String; 5] {
+    let text = |v: &Value| v.as_str().unwrap_or_else(|| panic!("{v}")).to_string();
+    let mut riser = text(&edit(s, "add_run", None, json!({"preset":"run_sewer_110","path":[[2.3,0,5.0],[2.3,0,-1.0]],"slope":0,"system_name":"Sewer"}))["guid"]);
+    let mut out: Vec<String> = Vec::new();
+    let mut tees = Vec::new();
+    for z in [3.0, 0.0] {
+        let wc = text(&edit(s, "add_preset", None, json!({"preset":"toilet","at":[0,0,z],"rotation":-90}))["guid"]);
+        let waste = port_at(s, &wc, "Waste");
+        assert!((waste[0] - 0.3).abs() < 1e-6 && waste[1].abs() < 1e-6, "{waste:?}");
+        // the tee as much lower as 2 % of the way to it
+        let r = json!({"at": [2.3, 0, waste[2] - 0.036], "branch_dir": [-1, 0, 0]});
+        let tee = edit(s, "split_run", Some(&riser), r);
+        let t = text(&tee["tee"]);
+        riser = text(&tee["segments"][1]);
+        let free = ports(s, &t)["ports"].as_array().unwrap().iter().find(|p| p["connected_to"].is_null()).unwrap().clone();
+        let end: Vec<f64> = free["at"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        edit(s, "add_run", None, json!({"preset":"run_sewer_110","from":port(s, &wc, "Waste"),"to":free["guid"],"slope":0,"path":[[1.0, 0.0, waste[2] + (end[2] - waste[2]) * 0.7 / (end[0] - 0.3)]],"as_given":true}));
+        out.push(wc);
+        tees.push(t);
+    }
+    out.append(&mut tees);
+    out.push(riser);
+    out.try_into().unwrap()
+}
+
+/// A fixture that is moved takes its own branch along: the riser, its tees and the fixtures of the other floors stay.
+#[test]
+fn a_moved_toilet_leaves_the_riser_where_it_is() {
+    let _g = setup();
+    let s = new_model();
+    let [upper, lower, tee, low_tee, riser] = two_toilets(s);
+    assert_eq!(mep(s)["errors"], 0, "{}", mep(s));
+    let places = |s: u64| -> Vec<Vec<Vec<f64>>> { [&lower, &tee, &low_tee, &riser].iter().map(|g| end_ports(s, g)).collect() };
+    let before = places(s);
+    // across the drain, along it both ways, and turned round
+    for (n, (action, how)) in [("move", json!({"dy": 0.3})), ("move", json!({"dx": 0.5})), ("move", json!({"dx": -0.2, "dy": -0.3})), ("rotate", json!({"deg": 45}))].into_iter().enumerate() {
+        let mut p = how.clone();
+        p["drag_runs"] = json!(true);
+        let d = edit(s, action, Some(&upper), p);
+        let laid = &d["laid"][0];
+        assert_eq!(laid["to"], json!(tee), "{how}: {d}");
+        let slope = laid["slope"].as_f64().unwrap();
+        assert!((0.0095..0.05).contains(&slope), "{how}: {slope}");
+        for (a, b) in before.iter().flatten().zip(places(s).iter().flatten()) {
+            assert!(near(a, b), "{how}: {a:?} -> {b:?}");
+        }
+        let c = mep(s);
+        let bad: Vec<&Value> = c["findings"].as_array().unwrap().iter().filter(|f| ["gap", "runs_uphill", "slope_too_small", "bend_too_tight", "piece_too_short"].contains(&f["kind"].as_str().unwrap())).collect();
+        assert!(bad.is_empty(), "{n} {how}: {bad:?}");
+        assert_eq!(c["errors"], 0, "{how}: {c}");
+    }
+    // one step of the history takes the toilet and its branch back
+    let then = end_ports(s, &upper);
+    edit(s, "move", Some(&upper), json!({"dy": 0.2, "drag_runs": true}));
+    ok(json!({"op":"undo","session":s}));
+    assert_eq!(end_ports(s, &upper), then);
+    assert_eq!(mep(s)["errors"], 0);
+}
+
+#[test]
+fn a_toilet_without_room_or_height_for_its_drain_does_not_move() {
+    let _g = setup();
+    let s = new_model();
+    let [upper, ..] = two_toilets(s);
+    let at = rev(s);
+    // 36 mm of fall carry a drain of 110 mm no further than 3.6 m
+    let e = refused(json!({"op":"edit","session":s,"action":"move","target":upper,"params":{"dx":-3.0,"drag_runs":true}}), "edit_failed", "run_follow_failed");
+    assert!(e["msg"].as_str().unwrap().contains("m to fall, it needs"), "{e}");
+    // too near the riser for two bends
+    let e = refused(json!({"op":"edit","session":s,"action":"move","target":upper,"params":{"dx":1.6,"dy":0.1,"drag_runs":true}}), "edit_failed", "run_follow_failed");
+    assert_eq!(e["details"]["why"], "no_room", "{e}");
+    assert_eq!(rev(s), at, "nothing has changed");
+}
+
+/// The branch goes through a wall: its opening and its sleeve are where the new branch passes, the others stay.
+#[test]
+fn the_opening_of_a_branch_goes_with_it() {
+    let _g = setup();
+    let s = new_model();
+    let [upper, ..] = two_toilets(s);
+    edit(s, "add_wall", None, json!({"start":[1.2,-2],"end":[1.2,2],"thickness":0.2,"height":6.0}));
+    let made = edit(s, "add_penetrations", None, json!({}));
+    assert_eq!(made["openings"], 2, "{made}");
+    let table = |s: u64| -> Vec<(i64, i64)> {
+        let t = ok(json!({"op":"penetration_table","session":s}));
+        let mut rows: Vec<(i64, i64)> = t["rows"].as_array().unwrap().iter().map(|r| (r["axis_z_mm"].as_f64().unwrap() as i64, r["offset_mm"].as_f64().unwrap() as i64)).collect();
+        rows.sort();
+        rows
+    };
+    let before = table(s);
+    let d = edit(s, "move", Some(&upper), json!({"dy": 0.4, "drag_runs": true}));
+    let after = table(s);
+    assert_eq!(after.len(), 2, "{d}");
+    assert_eq!(before[0], after[0], "the opening of the lower floor");
+    let now = ok(json!({"op":"penetrations","session":s}));
+    assert_eq!((&now["total"], &now["without_opening"]), (&json!(2), &json!(0)), "{now}");
+}

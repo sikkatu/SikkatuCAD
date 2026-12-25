@@ -66,8 +66,11 @@ interface SheetHost {
     fun change(label: String, then: (JSONObject) -> Unit = {}, failed: (String) -> Unit = {}, what: (DrawingEditor) -> Result<JSONObject>)
 }
 
-/** The words of a shape that is drawn to say something and not to be added: the button that takes it, and what to do. */
-class DrawWords(@StringRes val confirm: Int, val prompts: Map<DrawTool.Prompt, Int>)
+/**
+ * The words of a shape that is drawn to say something and not to be added: the button that takes it, and what to do. [snaps]:
+ * the finger is drawn to the ends of the lines on the sheet, as when it draws one.
+ */
+class DrawWords(@StringRes val confirm: Int, val prompts: Map<DrawTool.Prompt, Int>, val snaps: Boolean = false)
 
 /**
  * What a finger carries over the sheet: the edit that comes of it ([action] with `dx` and `dy` and what is in [params]),

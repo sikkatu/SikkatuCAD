@@ -47,6 +47,9 @@ class IfcEditor(val session: Long) {
         put("points", points)
     }
 
+    /** Many [edits] as one step of the history; what cannot be done is left out and named in the reply. */
+    fun batch(edits: JSONArray): Result<JSONObject> = request("edit_batch") { put("edits", edits).put("atomic", false).put("validate", false) }
+
     fun undo(): Result<JSONObject> = request("undo")
 
     fun redo(): Result<JSONObject> = request("redo")

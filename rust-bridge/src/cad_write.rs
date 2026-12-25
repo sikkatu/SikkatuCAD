@@ -53,6 +53,7 @@ pub(crate) fn fit(doc: &CadDocument, as_dwg: bool) -> Cow<'_, CadDocument> {
     if as_dwg {
         part_tables(&mut out);
     } else {
+        whole_orders(&mut out);
         let lights = doc.entities().filter(|e| matches!(e, EntityType::Light(_))).map(|e| e.common().handle);
         for h in lights {
             if let Some(EntityType::Light(l)) = out.to_mut().get_entity_mut(h) {
@@ -129,6 +130,29 @@ fn leave_out(doc: &mut Cow<CadDocument>, as_dwg: bool) {
             ObjectType::DictionaryWithDefault(d) => d.entries.retain(|(_, h)| !objects.contains(h)),
             _ => {}
         }
+    }
+}
+
+/// Names every object of a block in the table of its draw order. The table of another program names those that were moved,
+/// and an object that it does not name stands by its own handle between them. The writer of a DXF gives the named ones new
+/// numbers above all handles: whatever is not named would go under everything that is.
+fn whole_orders(doc: &mut Cow<CadDocument>) {
+    let orders = crate::scene_more::orders(doc);
+    for (at, o) in doc.objects.iter().map(|(h, o)| (*h, o.clone())).filter(|(_, o)| matches!(o, ObjectType::SortEntitiesTable(_))).collect::<Vec<_>>() {
+        let ObjectType::SortEntitiesTable(mut table) = o else { continue };
+        let as_read = table.raw_dxf_codes.is_some() && table.raw_dxf_version == Some(doc.version);
+        let Some(block) = doc.block_records.iter().find(|b| b.handle == table.block_owner_handle).filter(|_| !as_read && !table.is_empty()) else { continue };
+        let list: Vec<&EntityType> = doc.entities_in_block(&block.name).collect();
+        if list.iter().all(|e| table.contains(e.common().handle)) {
+            continue;
+        }
+        let list: Vec<Handle> = crate::scene_more::in_order(&orders, Some(block.handle), list).iter().map(|e| e.common().handle).collect();
+        let mut places = list.clone();
+        places.sort_by_key(|h| h.value());
+        for (h, place) in list.iter().zip(places) {
+            table.add_entry(*h, place);
+        }
+        doc.to_mut().objects.insert(at, ObjectType::SortEntitiesTable(table));
     }
 }
 

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The check of the networks by kind, the way of a run, the hours of sun. -->
+<resources>
+    <string name="mep_k_gap">Gaps between joined ends</string>
+    <string name="mep_k_port_kind_mismatch">Joined ends that do not belong together</string>
+    <string name="mep_k_system_mismatch">Two systems joined to one another</string>
+    <string name="mep_k_port_size_unknown">Joints without a size</string>
+    <string name="mep_k_open_port">Open ends</string>
+    <string name="mep_k_on_pipe">Ends that touch a pipe without a tee</string>
+    <string name="mep_k_size_mismatch">Sizes that differ at a joint</string>
+    <string name="mep_k_no_system">Outside of any system</string>
+    <string name="mep_k_runs_uphill">Drain that rises</string>
+    <string name="mep_k_slope_too_small">Drain with too little slope</string>
+    <string name="mep_k_pair_too_near">Hot and cold water too near</string>
+    <string name="mep_k_crossing_too_near">Pipes cross too near</string>
+    <string name="mep_k_hot_below_cold">Hot water under cold</string>
+    <string name="mep_k_bend_too_tight">Bend with too small a radius</string>
+    <string name="mep_k_piece_too_short">Too short a piece between two bends</string>
+    <string name="mep_k_branches_too_near">Refrigerant branches too near</string>
+    <string name="mep_k_branch_tilted">Refrigerant branch is tilted</string>
+    <string name="mep_k_fixture_incomplete">Fixture without water or drain</string>
+    <string name="mep_all">Show all</string>
+    <string name="mep_tees">Put tees: %1$d</string>
+    <string name="mep_tees_title">Tees</string>
+    <string name="way_find">Find the way</string>
+    <string name="tip_way_find">The app leads the run to the fixture that you touch, round columns, beams and stairs</string>
+    <string name="way_touch">Touch the fixture or the pipe where the run ends</string>
+    <string name="way_busy">Looking for a way…</string>
+    <string name="way_short">Short</string>
+    <string name="way_few_bends">Fewest bends</string>
+    <string name="way_along_walls">Along the walls</string>
+    <string name="way_is">%1$s: %2$s m, bends %3$d</string>
+    <string name="way_hint">Choose a way: it is shown in the model</string>
+    <string name="way_through">Goes through: %1$s</string>
+    <string name="way_free">Goes through nothing</string>
+    <string name="way_lay">Lay this run</string>
+    <string name="sun_title">Hours of sun</string>
+    <string name="tip_sun">How long the sun shines into each window on a day, with the shade of the house itself</string>
+    <string name="sun_date">Date, year-month-day</string>
+    <string name="sun_lat">Latitude, ° (empty: as in the model)</string>
+    <string name="sun_lon">Longitude, ° (empty: as in the model)</string>
+    <string name="sun_day">Sun on %1$s: from %2$s to %3$s</string>
+    <string name="sun_row">%1$s: %2$s h (%3$s)</string>
+    <string name="sun_row_none">%1$s: no sun</string>
+    <string name="sun_no_windows">There are no windows on this storey</string>
+    <string name="sun_window">Window</string>
+</resources>

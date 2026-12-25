@@ -247,3 +247,43 @@ fn what_was_said_of_a_finding_stays_with_it() {
     let c = clash(s, json!({}));
     assert!(c["findings"].as_array().unwrap().iter().all(|f| f["note"]["status"] == "resolved"), "{c}");
 }
+
+/// A drain has its slope to keep: the pipe under pressure goes round it, whichever of them was drawn first; a cable tray
+/// yields to a pipe, and of two pipes alike the thinner one.
+#[test]
+fn a_drain_yields_to_nobody() {
+    let _g = setup();
+    let sewer = ("run_sewer_110", json!([[0, 0, 1.0], [4, 0, 0.92]]));
+    let water = ("run_cold_water", json!([[2, -1, 0.96], [2, 1, 0.96]]));
+    let duct = ("run_duct_rect", json!([[1, -1, 0.98], [1, 1, 0.98]]));
+    let tray = ("run_cable_tray", json!([[2, -1, 1.0], [2, 1, 1.0]]));
+    let thick = ("run_cold_water", json!([[0, 0, 1.0], [4, 0, 1.0]]));
+    let thin = ("run_hot_water", json!([[2, -1, 1.0], [2, 1, 1.0]]));
+    let mut n = 0;
+    let mut check = |stays: &(&str, Value), moves: &(&str, Value), sizes: [Value; 2]| {
+        for first in [true, false] {
+            n += 1;
+            let s = model(&format!("yield-{n}.ifc"));
+            let lay = |r: &(&str, Value), size: &Value| guid(&run(s, r.0, r.1.clone(), size.clone()));
+            let (a, b) = if first {
+                let a = lay(stays, &sizes[0]);
+                (a, lay(moves, &sizes[1]))
+            } else {
+                let b = lay(moves, &sizes[1]);
+                (lay(stays, &sizes[0]), b)
+            };
+            let c = clash(s, json!({"kinds": ["runs"]}));
+            assert_eq!(c["counts"]["runs"], 1, "{c}");
+            assert_eq!((&c["findings"][0]["a"]["guid"], &c["findings"][0]["b"]["guid"]), (&json!(b), &json!(a)), "{} and {}", stays.0, moves.0);
+            assert_eq!(c["groups"][0]["runs"][0]["guid"], json!(b));
+            assert!(c["groups"][0]["moves"][0]["by"].as_f64().unwrap() > 0.0);
+            ok(json!({"op": "close", "session": s}));
+        }
+    };
+    let none = Value::Null;
+    check(&sewer, &water, [none.clone(), none.clone()]);
+    check(&sewer, &duct, [none.clone(), none.clone()]);
+    check(&duct, &("run_cold_water", json!([[0, 0, 0.98], [3, 0, 0.98]])), [none.clone(), none.clone()]);
+    check(&thick, &tray, [none.clone(), none.clone()]);
+    check(&thick, &thin, [json!({"circle": 0.05}), json!({"circle": 0.022})]);
+}

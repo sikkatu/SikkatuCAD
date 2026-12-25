@@ -44,12 +44,16 @@ earcutr = "0.5.0"
 ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
 # Text shaping for the drawing font: Thai marks, Arabic joining, Indic clusters (the HarfBuzz rules in Rust).
 rustybuzz = { version = "0.20.1", default-features = false, features = ["std"] }
+# Which way each part of a line runs: Arabic and Hebrew from the right, a number among them from the left (UAX #9).
+unicode-bidi = { version = "0.3.18", default-features = false, features = ["std", "hardcoded-data"] }
 # The script of a letter, to find a font of the device for it (already in the build through rustybuzz).
 unicode-script = "0.5.9"
 # The kinds of signs that the patterns of IDS name (`\p{Lu}`, `\w`); already in the build through rustybuzz.
 unicode-properties = "0.1.5"
 # Polygons of rooms (stage C14): the same crate and version as SIKKATU, whole millimetres.
 i_overlay = { version = "9.2.1", default-features = false }
+# reads the pages of a PDF: their lines, fills and letters (`pdf_read.rs`)
+hayro-interpret = { version = "0.10.0", default-features = false, features = ["embed-fonts", "embed-cmaps"] }
 openbim-ifc = { version = "=0.42.0", default-features = false, features = [
     "step", "schema", "properties", "selector", "author", "spatial",
     "validate", "mesh", "colour",

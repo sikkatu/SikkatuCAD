@@ -11,7 +11,7 @@
     <string name="ifc_network">Mostrar red</string>
     <string name="tip_ifc_network">Resaltar todo lo que está conectado al elemento seleccionado</string>
     <string name="ifc_mep_check">Revisar redes</string>
-    <string name="tip_ifc_mep_check">Buscar extremos abiertos, separaciones entre puertos conectados y cambios de medida</string>
+    <string name="tip_ifc_mep_check">Extremos abiertos, separaciones y medidas, pendiente de desagües, agua fría y caliente, codos sin espacio, muebles sin agua o sin desagüe</string>
     <string name="ifc_new_model">Modelo 3D nuevo (IFC)</string>
     <string name="tip_ifc_new_model">Un modelo IFC4 vacío con sus niveles, listo para muros, equipos y tuberías</string>
     <string name="ifc_new_name_default">Casa</string>
@@ -38,7 +38,6 @@
     <string name="ifc_system_row">%1$s · %2$s · %3$d elementos</string>
     <string name="ifc_add_to_system">¿Meter el elemento seleccionado en %1$s?</string>
     <string name="ifc_network_shown">Red: %1$d elementos, %2$d extremos abiertos</string>
-    <string name="ifc_check_result">Redes: separaciones %1$d, extremos abiertos %2$d, cambios de medida %3$d, fuera de un sistema %4$d</string>
     <string name="ifc_check_clean">Redes: sin separaciones, todos los extremos conectados</string>
     <string name="ifc_empty_model">El modelo está vacío por ahora. Agrega el primer elemento: Editar y luego Elementos o Agregar muro</string>
 </resources>

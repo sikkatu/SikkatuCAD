@@ -2,14 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Sikkatu
 
 //! The loads of a house as SIKKATU writes them beside a model: `model.loads.json` beside `model.ifc` (format
-//! `sikkatu-loads`, version 1; `schema/loads.schema.json` there). What each part of the frame takes, the way of the
+//! `sikkatu-loads`, versions 1 and 2; `schema/loads.schema.json` there). What each part of the frame takes, the way of the
 //! weight from the roof down to the piles, and how much goes through each part, by load cases. Nothing is reckoned here
 //! but sums: a combination, or cases that are switched off, are a factor for each case.
 use std::collections::{BTreeMap, HashMap};
 
 use serde_json::Value;
 
-use crate::beside::{Acting, At, Beside, Case, Combination, Fields};
+use crate::beside::{sum, together, Acting, At, Beside, Case, Combination, Fields};
 use crate::ifc_doc::ApiErr;
 use crate::raster::camera::V3;
 use crate::refusal::Refusal;
@@ -115,7 +115,7 @@ fn read(bytes: &[u8]) -> Result<Loads, ApiErr> {
     if v["format"] != "sikkatu-loads" {
         return Err(wrong("not_loads", "this is not a file of loads (sikkatu-loads)"));
     }
-    if v["version"].as_u64() != Some(1) {
+    if !v["version"].as_u64().is_some_and(|x| (1..=2).contains(&x)) {
         return Err(wrong("loads_newer", format!("the file of loads is of version {}: a newer version of this program is needed", v["version"])));
     }
     let top = At { v: &v, path: String::new(), of: "loads" };
@@ -230,7 +230,7 @@ impl Loads {
     /// switched off by `ask`, what is left of them, for which nobody knows the worst.
     pub fn share(&self, p: &Part, ask: &Ask, factors: &[f64]) -> Option<f64> {
         let allow = p.allow_kn?;
-        let all = ask.acting.cases.as_ref().is_none_or(|on| self.cases.iter().all(|c| on.contains(&c.id)));
+        let all = ask.acting.whole(&self.cases);
         let plain = || p.kn.iter().zip(factors).filter(|(_, f)| **f != 0.0).map(|(k, _)| k).sum();
         Some(p.most_kn.filter(|_| all).unwrap_or_else(plain) / allow)
     }
@@ -238,7 +238,8 @@ impl Loads {
     /// Whether everything that lies on the house comes out at the piles: the file is whole.
     pub fn at_the_piles(&self) -> Option<f64> {
         let piles: Vec<&Part> = self.parts.values().filter(|p| p.allow_kn.is_some()).collect();
-        (!piles.is_empty()).then(|| piles.iter().flat_map(|p| &p.kn).sum())
+        let on = together(&self.cases);
+        (!piles.is_empty()).then(|| piles.iter().map(|p| sum(&p.kn, &on)).sum())
     }
 }
 

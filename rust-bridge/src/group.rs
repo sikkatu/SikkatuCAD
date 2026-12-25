@@ -97,6 +97,8 @@ fn lines_of(prim: &Prim, near: &Bounds, f: &mut dyn FnMut(Curve) -> bool) -> boo
         Prim::Line { p, .. } => f(Curve::Seg { a: [p[0], p[1]], b: [p[3], p[4]] }),
         Prim::Poly { p, closed, .. } => path(p, *closed),
         Prim::Face { p, .. } => path(p, true),
+        Prim::Mesh { .. } => false,
+        Prim::Image { edge, .. } => path(edge, true),
         Prim::Fill { loops, .. } => loops.iter().any(|l| path(l, true)),
         Prim::Circle { c, r, .. } => f(Curve::full_circle([c[0], c[1]], *r)),
         Prim::Arc { c, r, a0, a1, .. } => {

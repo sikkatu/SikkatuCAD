@@ -294,7 +294,7 @@ fn visit_curves(prim: &Prim, f: &mut dyn FnMut(Curve)) {
         Prim::Face { p, .. } => path(p, true, f),
         Prim::Circle { c, r, .. } => f(Curve::Arc([c[0], c[1]], *r, 0.0, 360.0, true)),
         Prim::Arc { c, r, a0, a1, .. } => f(Curve::Arc([c[0], c[1]], *r, *a0, *a1, false)),
-        Prim::Text { .. } | Prim::Point { .. } | Prim::Fill { .. } => {}
+        Prim::Text { .. } | Prim::Point { .. } | Prim::Fill { .. } | Prim::Mesh { .. } | Prim::Image { .. } => {}
     }
 }
 

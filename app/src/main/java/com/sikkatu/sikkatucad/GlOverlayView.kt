@@ -85,6 +85,7 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
         OverlayStyle.PREVIEW -> 0xFF2E7D32.toInt()
         OverlayStyle.CUT -> 0xFF0EA5E9.toInt()
         OverlayStyle.NUMBER -> 0xFF0A1020.toInt()
+        OverlayStyle.AXIS -> 0xFFB02A2A.toInt()
         else -> 0xFFD32F2F.toInt()
     }
 
@@ -121,6 +122,13 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
         stroke.color = colour
         stroke.strokeWidth = (if (s.style == OverlayStyle.MEASURE) 3f else 2f) * density
         // the ghost, the guides and what is not placed yet are dashed: they are not in the model
+        if (s.style == OverlayStyle.AXIS) {
+            stroke.strokeWidth = 1.2f * density
+            stroke.pathEffect = DashPathEffect(floatArrayOf(14f * density, 4f * density, 2f * density, 4f * density), 0f)
+            canvas.drawPath(path, stroke)
+            stroke.pathEffect = null
+            return
+        }
         stroke.pathEffect = if (s.style == OverlayStyle.MEASURE || s.style == OverlayStyle.CUT) null else DashPathEffect(floatArrayOf(8f * density, 6f * density), 0f)
         canvas.drawPath(path, stroke)
         stroke.pathEffect = null
@@ -151,9 +159,22 @@ class GlOverlayView @JvmOverloads constructor(context: Context, attrs: Attribute
         canvas.drawText(t.text, x, y, labelText)
     }
 
+    /** The tag of an axis stands in a circle at the end of its line. */
+    private fun drawAxisTag(canvas: Canvas, t: ScreenTag) {
+        labelText.textSize = NUMBER_SP * density
+        val r = max(labelText.measureText(t.text) / 2 + 4f * density, 11f * density)
+        dot.color = 0xF0FFFFFF.toInt()
+        canvas.drawCircle(t.x, t.y, r, dot)
+        ring.color = colourOf(t.style)
+        canvas.drawCircle(t.x, t.y, r, ring)
+        labelText.color = colourOf(t.style)
+        canvas.drawText(t.text, t.x - labelText.measureText(t.text) / 2, t.y - (labelText.ascent() + labelText.descent()) / 2, labelText)
+    }
+
     /** The window stands above the finger (the finger would hide it below); at the top edge of the view it goes below. */
     private fun drawTag(canvas: Canvas, t: ScreenTag) {
         if (t.style == OverlayStyle.PIN) return pins.draw(canvas, t.x, t.y, t.text, NotePins.OPEN)
+        if (t.style == OverlayStyle.AXIS) return drawAxisTag(canvas, t)
         if (t.plain) {
             drawLabel(canvas, t)
             return

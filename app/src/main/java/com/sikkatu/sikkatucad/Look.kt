@@ -25,6 +25,8 @@ data class Look(
     val numbers: Boolean = false,
     /** The free cut, told in the world. */
     val cut: CutPlane? = null,
+    /** The axes of the building are shown; null: on the plan of a storey only. */
+    val axes: Boolean? = null,
 ) {
     /** What becomes of the elements that the colours say nothing about. */
     enum class Rest { PALE, HIDDEN, SHOWN }
@@ -43,7 +45,7 @@ data class Look(
         // Android takes only so much from a screen that goes; more than this was never hidden one by one
         .put("elements", JSONArray(if (elements.size <= MOST_KEPT) elements else emptySet<String>()))
         .put("paint", paint.takeIf { it == null || it.length <= MOST_KEPT * 30 }).put("only", only).put("rest", rest.name)
-        .put("numbers", numbers).put("cut", cut?.encode()).toString()
+        .put("numbers", numbers).put("cut", cut?.encode()).put("axes", axes).toString()
 
     companion object {
         private const val MOST_KEPT = 5000
@@ -55,6 +57,7 @@ data class Look(
             Look(
                 set("storeys"), set("kinds"), set("elements"), text("paint"), if (o.isNull("only")) null else o.getInt("only"),
                 Rest.valueOf(o.optString("rest", Rest.PALE.name)), o.optBoolean("numbers"), text("cut")?.let(CutPlane::decode),
+                if (o.isNull("axes")) null else o.getBoolean("axes"),
             )
         }.getOrDefault(Look())
     }

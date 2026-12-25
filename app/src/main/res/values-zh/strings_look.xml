@@ -3,6 +3,8 @@
 <resources>
     <string name="look_open">视图</string>
     <string name="look_storeys">楼层</string>
+    <string name="look_axes">建筑轴线</string>
+    <string name="tip_look_axes">显示建筑轴线及其编号；在楼层平面上自动显示。测量时可捕捉到轴线</string>
     <string name="look_kinds">显示内容</string>
     <string name="look_layers">图层</string>
     <string name="look_only">仅此</string>

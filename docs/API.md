@@ -141,6 +141,13 @@ Many refusals carry more than `code` and `msg`; the codes and HTTP statuses abov
 | `not_a_segment` | `not_supported_for_format` | `split_run` on something that is not a straight segment with two ports | `target` | — | — |
 | `size_unknown` | `not_supported_for_format` | the size of a segment cannot be read (no sizes in `SKT_Mep` or on its ports) | — | — | — |
 | `branch_along_run` | `bad_args` | `branch_dir` of `split_run` runs along the segment | `branch_dir` | — | — |
+| `no_route` | `edit_failed` | `find_route`, `add_run` without a `path`: something stands in every way, a drain has too little height, the bends have no room, or no way was found | — | `why` (`closed`, `height`, `no_room`, `not_found`), `blocked_by` or `fall`, `needed` | — |
+| `no_free_port` | `bad_args` | `find_route`: the element has no free port of the kind of the run | `from_element`, `to_element` | — | — |
+| `needs_place` | `bad_args` | `sun`: the model does not say where the building stands | `lat` | — | — |
+| `not_a_pdf`, `pdf_locked`, `no_such_page`, `page_not_whole`, `pdf_page_is_picture`, `pdf_page_too_large`, `bad_scale` | `bad_args` | `pdf_pages`, `new_dxf {pdf}`: the file is no PDF, has a password, has no such page, the page has only a picture on it or too many lines, the scale is no number above 0 | `page`, `scale` | — | — |
+| `no_walls_found`, `too_many_lines` | `bad_args` | `find_walls`: no two parallel lines at the distance of a wall on these layers; more lines than it takes | `layers`, `hidden_layers` | — | — |
+| `no_walls_for_plan` | `bad_args` | `plan_sheet`: no storey has walls | `storey` | — | — |
+| `loads_cases_apart`, `results_cases_apart` | `bad_args` | the factors take two cases of which one stands in the place of the other | `loads`, `results` | `cases` | — |
 | `request_id_reused` | `bad_args` | the `request_id` was used in this session for another request (C18.4) | `request_id` | — | — |
 
 A refusal inside `edit_batch` keeps its `reason`, `param`, `details` and `fix`, and has `index`, the number of the
@@ -166,7 +173,8 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `guide` | | `{format: "markdown", text, reference}`: how an agent works with this API, the text of [AGENT.md](AGENT.md); needs no file and no session | yes | yes |
 | `open` | `file` | `{session, format, file, auto, screen, rev, unsaved, reused}` | yes | yes |
 | `sessions` | | `{sessions: [{session, format, file, auto, screen, rev, unsaved}]}` | yes | yes |
-| `new_dxf` | `units` (`mm` by default; `cm`, `m`, `in`, `ft`, `unitless` ...), `template?` (`house_sketch`) | `{session, format: "dxf", rev: 0, unsaved: true}`: a drawing from nothing, save it with `save_as_dxf` or `save_as_dwg`. `template: "house_sketch"` (stage C25) makes the house sketch for Sikkatu: millimetres, the layers of *House sketch* below with their colours, the application `SKT` and a snap and grid of 100 mm; another template is `bad_args` | no | yes |
+| `new_dxf` | `units` (`mm` by default; `cm`, `m`, `in`, `ft`, `unitless` ...), `template?` (`house_sketch`), or `pdf` (a page of a PDF, see *A page of a PDF*) | `{session, format: "dxf", rev: 0, unsaved: true}`: a drawing from nothing, save it with `save_as_dxf` or `save_as_dwg`. `template: "house_sketch"` (stage C25) makes the house sketch for Sikkatu: millimetres, the layers of *House sketch* below with their colours, the application `SKT` and a snap and grid of 100 mm; another template is `bad_args` | no | yes |
+| `pdf_pages` | `file` (or `path`) | `{count, pages: [{page, size_mm, lines, fills, texts, pictures, patterns, scales: [{scale, said}]}]}`: what stands on the pages of a PDF and the scales that they name, the likeliest first; needs no session | yes | yes |
 | `new_ifc` | `name?`, `units?` (`m` by default, or `mm`), `storeys?` (`[{name, elevation}]`, metres; one storey at 0 by default) | `{session, format: "ifc", schema: "IFC4", storeys: [GlobalIds], rev: 0, unsaved: true}`: an IFC4 model from nothing (project, units, the Body and Axis contexts, site, building, storeys); save it with `save` and a `path` or a `file` | yes | no |
 | `palette` | `lang?` (`en`, `ru`, `zh`, `es`; `es` is the Spanish of Mexico, stage C31) | the ready elements by section, with their forms: see *Elements of any class* below; needs no file | yes | yes |
 | `classes` | `schema?` (`IFC4` by default, `IFC4X3`, `IFC2X3`), `root?` (`IfcElement`), `q?` (part of the name) | `{schema, root, total, classes: [{class, group, predefined_types, type_class}]}`: the classes `add_element` can make; needs no file | yes | yes |
@@ -243,12 +251,13 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 
 | `op` | Parameters | Reply | IFC | DWG |
 |---|---|---|---|---|
-| `scene` | `layout?` (a drawing: the name of a paper layout, stage C30) | the flat list of drawable elements; with `layout` the sheet (see *Paper sheets* below), plus `layout` and `paper_handles`. Of a drawing: what is invisible in the file is not in the list; the values of attributes are texts of the type `ATTRIB`; everything of a block reference, a dimension or a table on a frozen layer has that layer in `l`; `unsupported` counts by type what cannot be drawn yet (`IMAGE`, `WIPEOUT`, ...; `XREF` is a reference to another file) | yes | yes |
+| `scene` | `layout?` (a drawing: the name of a paper layout, stage C30) | the flat list of drawable elements; with `layout` the sheet (see *Paper sheets* below), plus `layout` and `paper_handles`. Of a drawing: what is invisible in the file is not in the list; the values of attributes are texts of the type `ATTRIB`; everything of a block reference, a dimension or a table on a frozen layer has that layer in `l`; `unsupported` counts by type what cannot be drawn (`SHAPE`, `OLE2FRAME`; `IMAGE`, `UNDERLAY` and `XREF` when the file they refer to is not there), see *What a drawing refers to* | yes | yes |
 | `tree` | | spatial tree: project, site, building, storeys, elements | yes | no |
 | `notes` | `status?` | C19: the notes of the model (BCF 2.1, `NAME.bcf` beside the model file): `{notes, total, file}` | yes | no |
 | `standard_sets` | `guid` | C13: the property sets of the IFC standard that apply to the element: `{guid, edition, sets}` | yes | no |
 | `wall_elevations` | `walls?`, `storey?`, `all?`, `lang?` | C16: each wall seen from its right, with its openings, sleeves and runs, in millimetres: `{walls, total, units: "mm"}` | yes | no |
 | `wall_sheets` | the same, and `lang?` (`en`, `es`, `ru`, `th`, `zh`) | C16: the elevations of the walls with openings as one DXF sheet for the factory: `{text, marks, ...}` (see *Walls*); no wall with an opening: `nothing_to_draw` | yes | no |
+| `plan_sheet` | `storey?` (GlobalId or name), `height?` (of the cut over the floor, 1.2 m), `scale?` (100), `lang?` (`en`, `es`, `ru`, `th`, `zh`), `title?` | the plan of a storey, or of each one with walls, as a DXF sheet: cut walls, doors with their way, windows, stairs, axes, three rows of dimensions, marks of the openings, names and areas of the rooms, and the table of the openings: `{format: "dxf", text, sheets, scale, height, storeys: [{name, level, turned, axes, openings, paper_mm, rooms}], marks: [{mark, kind, width, height, sill, count}]}` | yes | no |
 | `stair_measure` | `target` (a stair), `norms?` (`th`, `ru`) | C15.3: what the stair measures and what the norms miss (`risers`, `treads`, `riser_heights`, `riser_spread` ...) | yes | no |
 | `section_bands` | | C14.2: the layers of the walls as bands of a cut, for a section of the screen: `{bands: [{guid, normal, edges, rgb}], total}` | yes | no |
 | `get` | `guid` (IFC) or `handle` (drawing) | IFC: all attributes, properties and quantities of one element, and for a product `placement: {origin: [x, y, z], angle}` (where it stands, world metres; the turn of its x axis, degrees counter-clockwise; `rotate` turns about this origin when it gets no `about`). Drawing: `{h, g, ty, layer, color, linetype, lineweight, geom, geom_editable, bbox}`, for an INSERT also `block`, the name of its block; `geom` has the keys that `set_geom` takes | yes | yes |
@@ -257,6 +266,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `snap_at` | `x`, `y`, `tol` (drawing units, greater than 0), `kinds?` (any of `end`, `intersection`, `mid`, `center`, `node`, `nearest`; all by default), `skip_layers?`, `hidden_layers?` (as in `pick_at`) | `{snap: {x, y, kind, h, dist} \| null}`: the one point of the drawing that a point near `(x, y)` is drawn to. The kinds win in the order given here when several are within `tol`; within one kind the nearest point wins. `intersection` is of two different entities (lines, circles and arcs) | no | yes |
 | `linetypes` | | `{drawing:[...], standard:[...]}`; every entry is `{name, description, pattern, in_drawing}`. `drawing` are the linetypes the drawing has (`ByLayer` and `ByBlock` left out; a solid line has an empty `pattern`), `standard` the ones of the standard set (DASHED, HIDDEN, CENTER, PHANTOM, DOT, DASHDOT, DIVIDE, BORDER, each also in the `2` and `X2` size) that it does not have yet. A `pattern` is lengths in drawing units: positive a dash, negative a gap, zero a dot. For a picker: a `name` from either list can be given to `set_linetype` | `not_supported_for_format` | yes |
 | `select` | `box?` `[x0,y0,x1,y1]` with `mode?` (`inside`, the default: what lies in the frame as a whole; `touch`: what has something in it), `like?` (a handle: the same type on the same layer, for an INSERT the same block on any layer), `block?` (a name), `types?`, `layers?`, `handles?`, `hidden_layers?` | `{count, handles, by_type, bbox, length, lines, area, shapes, locked}`: the entities of the drawing that answer to all of it, without a question all of them; hidden layers are left out, and those on locked ones are counted in `locked`. `length` is the sum of the lengths of the `lines` entities that have one, `area` that of the `shapes` closed ones. At most 200 000 handles | `not_supported_for_format` | yes |
+| `find_walls` | `layers?`, `hidden_layers?`, `mm_per_unit?` | the walls of a plan that somebody else drew: `{layers, mm_per_unit, walls: [{id, a, b, thickness_mm}], doors, windows: [{id, a, b, at, width, width_mm, wall, sure}], rooms: [{id, pts, clear, area_m2, label_at, name, kind}], other_layers}`. Without `layers` the likeliest layer is taken, by its name or by the rooms that its lines close in. `sure: false`: a gap in the wall without anything that says door or window. `pts` goes along the middle lines of the walls, as a room of a house sketch does: with `sketch_add` (`room {pts, name, kind}`, `door` or `window {at, width}`) the proposals become a sketch | no | yes |
 | `find_text` | `text`, `case?`, `whole_word?`, `limit?` (1000), `hidden_layers?` | `{count, places, elsewhere, truncated, hits:[{h, part, ty, layer, text, n, bbox, measured?}]}`: where the words stand on the sheet, in TEXT, MTEXT, attributes, tables, leaders, dimensions and inside blocks. They are found as they are read: the formatting codes of MTEXT are looked past, `%%c`, `Ø` and `⌀` are one sign, a new line is a space, and without `case` ё is е. `h` is the entity of the drawing, `part` names the text for `only` of `replace_text`, `n` is how often the words are in it, `measured` marks the number of a dimension, which is no text that can be replaced. `elsewhere` counts the texts that the sheet does not show (paper layouts, hidden layers, blocks that stand nowhere) | `not_supported_for_format` | yes |
 | `preview` | `action`, `target?`, `targets?`, `params` as for `edit` | what one of `trim`, `extend`, `fillet`, `chamfer`, `offset`, `join`, `stretch` would do, and `add` of a `DIMENSION` with `of`; nothing is done. `{gone, come, changed, deleted, created, ...}`: `gone` and `come` are the shapes that would go and come, as in `geom` of `pick_at`. A dimension answers `{kind, text, measure, come}`, and its number is a shape `{k: "text", p, s, h, rot, w}`. For a screen that shows it under the finger | `not_supported_for_format` | yes |
 | `blocks` | | `{blocks:[{name, entities, count, duplicates}]}`: the blocks of the drawing that can be inserted (not layouts and not the anonymous ones that dimensions and hatches make). `count` is how many stand in the model (a row or a grid of an INSERT counts each, a dynamic block with a size of its own counts under its name), `duplicates` how many of them stand exactly on another one | `not_supported_for_format` | yes |
@@ -270,7 +280,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `penetration_table` | `system?`, `storey?`, `format?` (`json`, `csv`) | C17.4: one row per opening for a run, in the columns of `mep_openings.csv` of SIKKATU, whole millimetres: `id` (the opening), `wall` (the host, a wall or a slab), `level`, `kind` (`sewer`, `condensate`, `water`, `refrig`, `vent_out`, `vent_in`, `cable`, `riser` for a pipe through a slab), `device` (the segments), `shape` (`circle`, `rect`), `w_mm`, `h_mm`, `d_mm`; in a wall `offset_mm` (from the start of its line) and `axis_z_mm` (from the floor of its storey), in a slab `x_mm`, `y_mm` (from the origin of the storey); `z_mm`, `depth_mm`, `slope_deg` (through a wall: the slope of the run from the horizontal; through a slab: from the vertical), `sleeve`, `source`; in JSON also `host_class`, `host_name`, `systems`, `segments` with their sizes. Rows by host, then by `offset_mm`. `csv` gives the 18 columns as `text` (`,` between cells) | yes | no |
 | `spaces_detect` | `storey` (GlobalId or name) | C14.4: the rooms the walls of the storey enclose: `{storey, total, spaces, derived, rooms:[{outline, holes, area, perimeter, height, height_from, volume, walls, label_at}]}`. The middle lines of the walls (and of the boundaries `add_boundary`) make a plane graph; its faces less the wall bodies are the rooms, in whole millimetres. `height` is from the top of the floor slab to the bottom of the slab above (`height_from: slab`), else to the top of the walls round it (`walls`); `label_at` the point inside farthest from the edges. `spaces` and `derived` count the `IfcSpace` of the storey and those made by `add_spaces` | yes | no |
 | `quick_report` | `guid` | C14.6, "Сведения": the numbers of one element. A wall: `length`, `thickness`, `height`, `area_gross`, `area_net` (less its openings), `volume`, `openings`, `justify`, `layers:[{material, thickness}]`; a room: `area` (of its floor), `perimeter`, `height`, `volume`, `walls`; a slab or a roof: `area` (of its upper side, along the slope), `area_plan` (of a pitched one: its projection), `perimeter`, `thickness`, `volume`; a segment or fitting of a run: `length`, `diameter`, `systems`, `run: {elements, length, length_by_class, open_ends}`. Always `guid`, `class`, `name`, `storey`, `kind`. Areas and volumes are those of the body: a wall with a level top is its length by its height, one under a roof or a curved one counts by its middle plane. `volume` is of the closed body with its openings cut out; an element with openings also has `volume_gross` (a slab `area_gross` too) and `not_cut`, true when they could not be cut | yes | no |
-| `takeoff` | `storey?` (GlobalId or name), `kinds?` (one or a list), `waste?` (percent, 0 to 100: a number for all kinds or `{"wall": 5, "roof": 10}`), `elements?`, `format?` (`json`, `csv`) | The bill of quantities: `{total, count, totals: {<kind>: {count, ...sums}}, rows:[{kind, count, ...}]}`. Elements that are bought or built alike are one row: the same `type`, `material`, size (`thickness`, or `width` and `height`, or `diameter`, in metres), `external`, `system` (the kind of the system of a run); a room is a row of its own (`name`, `guid`). `kind`, in this order: `wall`, `slab`, `roof`, `covering`, `window`, `door`, `column`, `beam`, `member`, `plate`, `pile`, `footing`, `stair`, `railing`, `pipe`, `duct`, `cable`, `run`, `fitting`, `equipment`, `furniture`, `other` (with `class`), `space`. Sums where they mean something: `length`, `area` (a wall: one side less its openings; a slab: from above; a roof: along the slope; a window or a door: its width by its height; a duct: its sheet), `area_gross` (with the openings), `area_plan`, `perimeter`, `volume` (openings cut out); every one is the sum of the numbers of its elements rounded to three decimals. Nothing is left out or counted twice: `unmeasured` elements of a row have no body, `not_cut` still have their openings in; the slabs of an `IfcRoof` are the roof, the flights of a stair the stair, an assembly without a body is its parts. A run of another program is measured by its body, bent pipes and ducts along their axis; `diameter` is then the outer one unless the file gives the nominal one. With `waste` a row and a total also have `waste` and what has to be bought, beside the measured numbers: `area_with_waste` and `volume_with_waste` of walls, slabs and roofs, `length_with_waste` (and the volume) of columns, beams, members and piles, `volume_with_waste` of plates, footings and stairs, `length_with_waste` of runs (and the sheet of ducts), `area_with_waste` of coverings, `count_with_waste` of the rest, whole pieces row by row; rooms have none. With `"elements": true` also `elements:[{row, guid, name, storey, ...sums}]`, `row` the place in `rows` | yes | no |
+| `takeoff` | `storey?` (GlobalId or name), `kinds?` (one or a list), `waste?` (percent, 0 to 100: a number for all kinds or `{"wall": 5, "roof": 10}`), `elements?`, `format?` (`json`, `csv`) | The bill of quantities: `{total, count, totals: {<kind>: {count, ...sums}}, rows:[{kind, count, ...}]}`. Elements that are bought or built alike are one row: the same `type`, `material`, size (`thickness`, or `width` and `height`, or `diameter`, in metres), `external`, `system` (the kind of the system of a run); a room is a row of its own (`name`, `guid`). `kind`, in this order: `wall`, `slab`, `roof`, `covering`, `window`, `door`, `column`, `beam`, `member`, `plate`, `pile`, `footing`, `stair`, `rebar`, `railing`, `pipe`, `duct`, `cable`, `run`, `fitting`, `equipment`, `furniture`, `other` (with `class`), `space`. Sums where they mean something: `length`, `area` (a wall: one side less its openings; a slab: from above; a roof: along the slope; a window or a door: its width by its height; a duct: its sheet), `area_gross` (with the openings), `area_plan`, `perimeter`, `volume` (openings cut out); every one is the sum of the numbers of its elements rounded to three decimals. Nothing is left out or counted twice: `unmeasured` elements of a row have no body, `not_cut` still have their openings in; the slabs of an `IfcRoof` are the roof, the flights of a stair the stair, an assembly without a body is its parts. A run of another program is measured by its body, bent pipes and ducts along their axis; `diameter` is then the outer one unless the file gives the nominal one. `rebar` are the reinforcing bars, whatever slab, wall or cage they are part of: `count` bars (one `IfcReinforcingBar` is often a whole row of them: its bodies are counted), `steel`, `diameter`, `bar_length`, the sums `length` and `mass` (kg, 7850 kg/m³); a size is taken from the type, then from the bar, then from its body, and `differ` counts the elements whose body is another one than their words say; a mesh has `diameter_across`, `step` and `step_across`. A model with bars also gets `steel: {mass, rows:[{steel, diameter, count, length, mass}], in: {<kind>: {count, volume, mass, per_m3}}, mass_loose}`: the schedule by steel and diameter, the steel in a cubic metre of the walls, slabs and so on that the bars are part of, and the mass of the bars that are part of nothing. With `waste` a row and a total also have `waste` and what has to be bought, beside the measured numbers: `area_with_waste` and `volume_with_waste` of walls, slabs and roofs, `length_with_waste` (and the mass) of bars, `length_with_waste` (and the volume) of columns, beams, members and piles, `volume_with_waste` of plates, footings and stairs, `length_with_waste` of runs (and the sheet of ducts), `area_with_waste` of coverings, `count_with_waste` of the rest, whole pieces row by row; rooms have none. With `"elements": true` also `elements:[{row, guid, name, storey, ...sums}]`, `row` the place in `rows` | yes | no |
 | `compare` | `with` (the older version: `{"session": N}` or a number, `{"file": "NAME"}` or a text, `{"saved": true}` for the file of this session as it lies on the disk), `tolerance?` (metres of a model, 0.0005 by default; units of a drawing, a tenth of a millimetre by default) | What this document has that the older one had not: `{format, same, total, totals: {added, removed, changed, unchanged}, renumbered, tolerance, changes: [...]}`. One edit is one entry of `changes`; what followed from it stands in its `with`. See *Two versions* below | yes | yes |
 | `color_options` | | What a model can be coloured by: `{total, properties:[{path, set, name, count, numbers, distinct, min?, max?, unit?, use_of_strength?, sets?}], measures:[...]}`. `path` goes behind `property:`, a name of `measures` behind `measure:`. `count` elements have the property, with `distinct` different values (at most 100 are counted). `numbers`: all of its values are numbers, from `min` to `max` in `unit`; lengths, areas and volumes are in metres whatever the file writes them in, the others in the unit of the file. A property that stands in several sets under one name also comes once for all of them (`set` is `*`, `sets` how many). `use_of_strength`: by its name it says how much of its strength an element uses (`Utilization`, `Utilisation ratio`, `DCR` ...) | yes | `not_supported_for_format` |
 | `paint` | `color_by`, `scale?`, `values?`, `no_value?`, `filter?`, `highlight?` as `view` takes them, `names?` | The colours of the elements without a picture: `{ids, rgb, row, shown, number?, legend, scale?}`. The entry `i` of `rgb` (the colour as a number, `0xRRGGBB`), `row` (its row of `legend` or `null`), `shown` (`0` not shown, `1` a shadow, `2` shown) and `number` belongs to the element `ids[i + 1]`. With `names` also `name`, `class` and `storey` of every element. A row of `legend` for what has no value has `none: true`. The screen of the app changes its colours with it and keeps the geometry | yes | `class`, `model` and `values` only |
@@ -324,11 +334,34 @@ and every program draws it from there:
 
 The file is not changed: the bytes of an open and save without edits are those of the source.
 
+**What a drawing refers to.** The objects come in the order in which they lie on one another (`SORTENTS`). Besides lines
+and letters the scene has:
+
+* a mask (`WIPEOUT`): a `FILL` with `"ty": "WIPEOUT"`, to be painted in the colour of the sheet, over what comes before it;
+* a body (`3DSOLID`, `REGION`, `BODY`): its edges as lines and one `MESH`, which tells how many `triangles` its
+  surface has (`view` shows it). A body is there whole or not at all: one that cannot be put together keeps the lines that the file has stored
+  for it, and is counted in `unsupported` when there are none;
+* a line without an end (`XLINE`, `RAY`), cut where the rest of the drawing ends;
+* a picture (`IMAGE`): `{"k": "IMAGE", "file", "at": [three corners], "edge": [...]}`, a page of a PDF (`UNDERLAY`) as lines, and
+  another drawing (`XREF`) with its layers named `NAME|LAYER`. The file is looked for beside the drawing: by the end of the
+  path that the drawing says, then by its name in the folders below, three deep. What is not found has its frame and
+  its name on the sheet, and is counted in `unsupported`.
+
+**A page of a PDF.** `new_dxf {"pdf": {"file": "plan.pdf", "page": 1, "scale": 100}}` makes a drawing in millimetres of what
+is drawn on the page: lines, arcs, circles, fills and texts, on the layers that the PDF has, or by the width and the colour
+of the pen (`PDF 0.50 mm`) when it has none. A white fill becomes a mask. `scale` is how many times smaller the paper is;
+without it the one that the page says is taken, and `known: {"p": [x1, y1, x2, y2], "length"}` reckons it from two points of
+the paper (mm from its lower left corner) and what is really between them. The reply has `pdf`: `{page, pages, scale,
+scale_from: "page" | "given" | "known" | "none", layers, lines, ...}`. A page that is only a picture is refused
+(`pdf_page_is_picture`). Letters that were printed as curves stay curves.
+
 ### Check
 
 | `op` | Parameters | Reply | IFC | DWG |
 |---|---|---|---|---|
-| `validate` | | structure problems of the model | yes | no |
+| `validate` | | what the schema finds wrong in the model: its structure, its types and, as `geometry.<TYPE>.<rule>`, the rules of its geometry (a direction without a length, a frame with one of its two directions): `{conformant, summary, counts, errors:[{id, guid, rule, severity, path, msg}], warnings}`; `guid` is the element that the entity belongs to. An edit is refused for a problem that it brings, never for one that was there | yes | no |
+| `grid_axes` | `storey?` (GlobalId or name) | the axes of the building (`IfcGrid`), world metres: `{total, axes:[{tag, family, grid, storey, points, drawn}]}`; `family` is the list of the grid (`u`, `v`, `w`), `points` the line or the arc as the file has it, `drawn` the same with its ends out of the building, as a plan shows it. `view` draws them into a picture from straight above (`"axes": true` or `false` says otherwise) | yes | no |
+| `sun` | `date` (`2026-03-22`), `guid?` (a window), `storey?`, `lat?`, `lon?`, `utc_offset?`, `north?`, `min_elevation?` | how long the sun reaches the windows on that day, in the shade that the building throws on itself: `{date, lat, lon, utc_offset, north, sunrise, sunset, total, windows:[{guid, name, storey, hours, longest, spans:[["06:32","09:10"]]}]}`. It is looked at every two minutes from the middle of a window, on the side out of the house; glass and doors throw no shade. The place is that of the `IfcSite`, the north (degrees from the axis Y to the east) that of the file; without a place `needs_place` | yes | no |
 | `mesh_report` | `detail`: `"problems"` | how many products meshed, which failed, `bbox_m`, verdict | yes | no |
 | `units_report` | | the unit and the real size in metres, with a verdict | yes | yes |
 | `model_check` | `storey?`, `codes?` (a list), `door_approach?` (metres, 0.9), `wheelchair?` | C16: `{errors, warnings, info, counts, findings:[{code, severity, guids, ids, msg, message, at, hint}], codes}` (below); `ids` and `message` are `guids` and `msg` again, by the names of the report of HarnessBIM | yes | no |
@@ -398,7 +431,8 @@ releases of a building: `with` names the second model as `compare` does (`{"sess
 | `runs` | a run that it is not joined to |
 | `other` | a door, a window, a stair, a railing |
 
-* `a` is always the run. `depth` is the shortest way out of this one body, in metres, `null` when it is 3 m or more; `at`
+* `a` is always the run. Of two runs that meet one yields, and it is `a`: a drain that falls by its slope yields to nobody, a
+  duct to it alone, a pipe under pressure to both, a tray or a cable to all of them; of two alike the thinner one. `depth` is the shortest way out of this one body, in metres, `null` when it is 3 m or more; `at`
   the middle of the place, `zone` its size. The deepest come first.
 * What only touches is no finding: when a shift of `tolerance` (5 mm) in one of the ways that the two bodies look parts
   them, they lie side by side. The tolerance is not a depth: a pipe through a web of 6 mm is a finding.
@@ -453,11 +487,14 @@ The 334 cases of the standard (`tests/data/ids_cases`) come out as they are name
 
 ### Loads of a house
 
-SIKKATU writes `NAME.loads.json` beside `NAME.ifc` (format `sikkatu-loads`, version 1): every load on every part of the frame,
+SIKKATU writes `NAME.loads.json` beside `NAME.ifc` (format `sikkatu-loads`, versions 1 and 2): every load on every part of the frame,
 the way of the weight from the roof down to the piles, and how much goes through each part, by load cases. The app finds the
 file by its name; an edited copy (`NAME.edited.ifc`, `NAME.edited-2.ifc`) has the loads of the house it was made from. `with`
 gives another file for as long as the session is open: `{"file"}`, `{"path"}`, or `{"text", "name"}`. Nothing is reckoned
 anew: a combination, or cases that are switched off, are a factor for each case, and a number is `sum of kn[i] * factors[i]`.
+Version 2 has cases that stand in the place of another one: snow that lies on one side of the roof has `instead_of`, the id
+of the even snow. Such cases never act together: a sum takes one of them, factors that take two are refused
+(`loads_cases_apart`, `results_cases_apart`, both ids in `details.cases`).
 
 ```json
 {"op": "loads", "session": 1}
@@ -509,7 +546,7 @@ layer as triangles: `"bundle": true` (binary) answers with the reply and with `S
 
 ### Results of a calculation
 
-SIKKATU writes `NAME.results.json` beside `NAME.ifc` (format `sikkatu-model-results`, version 1): what has been compared with a
+SIKKATU writes `NAME.results.json` beside `NAME.ifc` (format `sikkatu-model-results`, versions 1 and 2): what has been compared with a
 limit, the forces along the columns and beams, the moments of the slabs, what the piles answer with, and how far everything
 moves. The file is found, given with `with` and held against the model as the loads are. The calculation is linear: a number
 under a combination is `sum of cases[i][j] * factors[i]`. At worst for strength (`most`, `least`) the people stand on those slabs
@@ -623,6 +660,7 @@ in memory; **nothing reaches a file until `save`**. The reply of every edit tell
 | `add_note` | `text`, `title?`, `author?`, `guids?`, `camera?`, `snapshot?`; on a drawing `at`, `sheet?`, `shapes?`, `handles?`; on either `assigned?`, `due?`, `priority?`, `photos?`, `voice?`, `seconds?` | C19: a note on elements or on a place of a drawing (BCF 2.1 beside the file): `{note, total, file, stamp}`; see *Notes on a drawing* |
 | `edit_note` | `guid`, and what is to change of `title`, `text`, `assigned`, `due`, `priority`, `status` (`open`, `resolved`), `at`, `sheet`, `shapes`; `comment?` adds an answer, `photos?` and `voice?` add files, `remove?` names files to take away; `author?` | `{note, total, file, stamp}` |
 | `note_file` | `guid`, `name`, `path` (or `file` together with `session`) | writes a photograph or a recording of a note to a file: `{name, bytes, path}` |
+| `notes_copy` | `version?` (`2.1`, `3.0`), `path` (or `file` together with `session`) | writes a copy of the notes as BCF 2.1 or BCF 3.0 for a program that wants that one: `{path, total, version}` |
 | `resolve_note`, `delete_note` | `guid` (of the note), `author?` | C19: closes a note, or takes it away: `{guid, done, total}` |
 | `edit_batch` | `edits: [{target, action, params}, ...]` (at most 1000), `atomic` (default `true`), `validate`, `dry_run`?, `check`?, `allow_empty`?, `request_id`? | the same, plus `results: [{ok, ...}]`, one per edit |
 | `undo` | | `{rev, undone, changed, created, deleted, unsaved, can_undo, can_redo}` |
@@ -812,7 +850,8 @@ polygon (their rectangle is used; in a PDF they are cut at it), `view` and `view
 | `title`, `author`, `date`, `words` | texts for the pages; `words` in the language of the reader: `m`, `mm`, `ft`, `in`, `notes`, `open`, `closed`, `assigned`, `due`, and `.` for the point of a fraction |
 
 The reply: `{pages: [{paper, window, shows, k, sheet?, own?, scales?, tile?}], scale, tiles: [columns, rows], unit,
-unit_unknown, imperial}` and from `save_as_pdf` also `pages_total`, `notes`, `notes_pages`, `path`, `bytes`. `window` is
+unit_unknown, imperial}` and from `save_as_pdf` also `pages_total`, `notes`, `notes_pages`, `path`, `bytes`, and `pictures_left_out` when
+pictures of the drawing were not found or do not read (their frames are printed). `window` is
 where the drawing is seen on the page (millimetres from the lower left corner), `shows` the part of the drawing there, `k`
 millimetres of paper to a unit, `scales` those of the viewports of a sheet. `plot` with `about: true` lists what can be
 chosen: `{papers, scales, sheets: [{name, paper, viewports}], imperial, unit_unknown}`.
@@ -1003,12 +1042,14 @@ How the sketch is read (PR 3.13 of Sikkatu):
 
 * Sleeves. A segment of a system with `sleeve: true` in the palette (water, sewage, drainage, refrigerant) gets a
   sleeve from `add_penetrations`: the smallest pipe of the sleeve set (`sleeves` of the palette; built in: PVC-U by
-  TIS 17, classes 5, 8.5 (default) and 13.5, `[outside diameter, wall]` in mm) whose inside is at least `gap_min`
+  TIS 17, classes 5, 8.5 (default) and 13.5, and steel pipes by GOST 3262-75, `[outside diameter, wall]` in mm;
+  `sleeves.default` of a palette of one's own chooses) whose inside is at least `gap_min`
   (5 mm) larger than what passes (a pipe at an angle: the width of its slant through the thickness; a refrigerant
   pair: the circle around both). The opening is the outside of the sleeve. The sleeve is an `IfcBuildingElementProxy`
   (`USERDEFINED`, `ObjectType` `SLEEVE`) in the opening (`IfcRelFillsElement`), contained in the host's storey, with a
-  hollow circle extruded through the host (through a slab: `slab_above`, 20 mm, over its top), its material
-  (`IfcRelAssociatesMaterial`, `PVC-U`) and `SKT_Sleeve` (`OuterDiameter`, `WallThickness`, `InnerDiameter`,
+  hollow circle extruded through the host (through a slab: `slab_above`, 30 mm, over the finished floor: over the screed and the covering that lie on the slab there, or
+  over the slab itself), its material
+  (`IfcRelAssociatesMaterial`, `PVC-U` or `Steel`) and `SKT_Sleeve` (`OuterDiameter`, `WallThickness`, `InnerDiameter`,
   `Length`, `Material`, `Set`); `SKT_Auto.Source = sleeve`, `From` = the opening. It is made again and goes with its
   opening; deleting the host deletes it; deleting the sleeve alone keeps the opening (`SKT_MepOpening.Sleeve` false).
   A pipe larger than every sleeve gets a plain opening with the gap, named in `sleeve_not_available`. The reply counts
@@ -1110,7 +1151,8 @@ How the sketch is read (PR 3.13 of Sikkatu):
   (`bad_args`). The passport of a save names the notes resolved in the session (`notes_closed`). A topic already in
   the file — of another program or an earlier note — is written back as it was: comments, labels, assignments,
   viewpoints, documents and the project files of the BCF stay; `resolve_note {guid, author?}` changes only its
-  `TopicStatus` (`Closed`), `ModifiedDate` and `ModifiedAuthor`. The files meet the BCF 2.1 schemas of buildingSMART
+  `TopicStatus` (`Closed`), `ModifiedDate` and `ModifiedAuthor`. A file of BCF 3.0 is read like one of 2.1 and stays 3.0
+  when it is written; `notes_copy {version}` makes a copy in either. The files meet the BCF 2.1 schemas of buildingSMART
   (`markup.xsd`, `visinfo.xsd`, `version.xsd`).
 
 ### Elements of any class, ports, systems, runs (stage C10)
@@ -1136,7 +1178,7 @@ Lengths are metres, world coordinates; `at` is `[x, y]` (the floor of the storey
 | `disconnect` | target = port | takes its connection away |
 | `add_system` | `name`, `predefined_type?` (`IfcDistributionSystemEnum`: `REFRIGERATION`, `DOMESTICCOLDWATER`, `SEWAGE` ...), `long_name?` | an `IfcDistributionSystem` serving the building |
 | `assign_system`, `unassign_system` | target = system: `elements` (GlobalIds) | in or out of the system |
-| `split_run` | target = a straight segment (`IfcFlowSegment` with two ports): `along` (metres from its start) or `at` (a point, `[x, y]` measured in plan or `[x, y, z]`), `branch_dir?` (world; made square to the segment; default: to the left of it, horizontal), `branch_diameter?` or `branch_profile?` (default: the size of the segment) | stage C12.2: the segment is cut in two and a tee (`JUNCTION`, three ports: `Run in`, `Run out`, `Branch`) goes between the halves; the halves keep the connections, the storey, the systems and the `Run` of the segment. The reply has `tee`, `segments`, `branch_port` (free) and `branch` (the port as `ports` shows it). A tee nearer to an end than its leg is refused (`tee_too_close_to_end`, with the end port in `details`) |
+| `split_run` | target = a straight segment (`IfcFlowSegment` with two ports): `along` (metres from its start) or `at` (a point, `[x, y]` measured in plan or `[x, y, z]`), `branch_dir?` (world; made square to the segment; default: to the left of it, horizontal), `branch_diameter?` or `branch_profile?` (default: the size of the segment), `branch_flow?` (`SOURCE`, `SINK`) | stage C12.2: the segment is cut in two and a tee (`JUNCTION`, three ports: `Run in`, `Run out`, `Branch`) goes between the halves; the halves keep the connections, the storey, the systems and the `Run` of the segment. The reply has `tee`, `segments`, `branch_port` (free) and `branch` (the port as `ports` shows it). A tee nearer to an end than its leg is refused (`tee_too_close_to_end`, with the end port in `details`) |
 
 The systems of a new element: `system` names one (a GlobalId), `false` none; without it the element joins, for each
 system type its ports carry, the one system of that type the model has, a new one when it has none, and none when it
@@ -1154,12 +1196,17 @@ against the PSD catalogue, which this build does not carry; `ports` reads both.
 | `trace` | `guid`, `limit?` (5000) | `{start, total, elements: [{guid, class, name, depth}], open_ports, length_by_class, systems, truncated}`: what is reached through connected ports, nearest first |
 | `systems` | `members?` | `{systems: [{guid, class, name, predefined_type, elements, members?}]}` |
 | `port_at` | `x`, `y`, `z` (metres), `tol?` (0.05), `free?` (true) | `{port: {...as in ports...} \| null, distance, tol}`: the port nearest to the point within `tol`, free ports only unless `free: false` (stage C12.4: where a touch starts or ends a run) |
-| `mep_check` | `tol?` (0.005 m) | `{errors, warnings, counts: {gap, open_port, size_mismatch, no_system}, findings: [{kind, severity, ...}]}`: connected ports more than `tol` apart (errors), open ports, connected ports of different sizes, elements with ports in no system |
+| `find_route` | `from` or `from_element`, `to` or `to_element`, `preset?`, `profile?`, `system_type?`, `slope?`, `bend_radius?` | up to three ways of a run between two free ports round what is built: `{from, to, system_type, total, routes: [{kind: "short" \| "few_bends" \| "along_walls", path, length, bends, through: [{guid, class, name}]}]}`; see *A run finds its way*. Nothing is written |
+| `mep_check` | `tol?` (0.005 m) | `{errors, warnings, counts: {gap, open_port, size_mismatch, no_system, ...}, findings: [{kind, severity, ...}]}`: connected ports more than `tol` apart (errors), open ports, connected ports of different sizes, elements with ports in no system, and the rules of the systems, see *Rules of the networks* |
 
 **Editing a network (stage C12).**
 
 * **The network follows a move** (`move` and `rotate` with `"drag_runs": true`; off by default in the API, on from the
-  app's screen). The connections are read from `IfcRelConnectsPorts`. The shift goes from the moved element through its
+  app's screen). The connections are read from `IfcRelConnectsPorts`. A **fixture** (anything that is no piece of a run) does
+  not carry off what it is joined to: each of its branches is laid anew from its port to the nearest thing that stays, a tee
+  of a riser or another fixture, with the size, the system and the bends it had, and a drain keeps falling. The reply has
+  `laid` (the new branches) and `replaced` (old GlobalId: the new ones); where the bends have no room or a drain no height
+  the move is refused (`run_follow_failed`, `details.why`). When a **piece of a run** is moved the shift goes from the moved element through its
   ports to all of the network connected to it: equipment, bends, tees and transitions are rigid (they take the shift
   and pass it on through all their ports); a straight segment takes the part of the shift along its axis at the end that
   got it (it gets longer or shorter) and passes on only the part across it. Where a shift reaches an element by two
@@ -1170,6 +1217,22 @@ against the PSD catalogue, which this build does not carry; `ports` reads both.
   elements that followed in `changed`; one `undo` takes it all back. Slopes stay as they were: a segment only moves
   across itself or changes length. A segment that is not one extrusion along its own Z (a file of another program)
   moves as a whole.
+* **A run finds its way.** `add_run` with `from` and `to` and no `path` goes straight where the way is free. Where it is not,
+  a way is looked for (`"route": "auto"`): `short`, `few_bends` and `along_walls` ask for one kind of way, `straight` for none.
+  Columns, beams, footings, piles, stairs, doors, windows, equipment and other runs are closed; a wall is passed square to
+  it and a slab upright, so that `add_penetrations` can open them. A turn is made only where its bend has room and the
+  straight piece between two bends is as long as the system wants it (`min_straight`); a drain never rises. The reply has
+  `route: {kind, path, length, bends, through}`. Without a way: `no_route`, with what stands in it. `"as_given": true` lays the
+  points of `path` as they are, no upright piece is put between them.
+* **Bends without room**: a bend whose radius had to be made smaller is told in the reply of `add_run`:
+  `bends_without_room: [{at, room, needed, radius, radius_wanted}]`.
+* **Rules of the networks** in `mep_check`, from the numbers that `palette` has for each system: `runs_uphill` (error: a drain
+  rises from what drains into it), `slope_too_small` (less than `min_slope` for its diameter), `pair_too_near` and
+  `crossing_too_near` (hot and cold water nearer than `pair_spacing`, `crossing_spacing`), `hot_below_cold`,
+  `bend_too_tight` (`min_bend` diameters), `piece_too_short` (`min_straight`), `branches_too_near` and `branch_tilted`
+  (refrigerant: `branch_spacing`, `branch_tilt`), `fixture_incomplete` (a toilet, a basin, a bath, a shower or a sink without
+  the water or the drain that it needs, `missing`). Each names `element` or `elements`, `at` and the numbers. An `open_port` that
+  ends on the axis of a pipe of its own system says `on_pipe` and has in `fix` the `split_run` that joins it.
 * **`delete` with `"heal": true`** on a piece of a run: when the two ends it leaves face each other on one line and have
   one size, a straight segment joins them (`heal: {done: true, segment, length}`); otherwise `heal: {done: false, why}`.
 * **How two ports go together** (`connect`, the ends of `add_run`, `mep_check`): `match` (kind, system and size within
@@ -1197,7 +1260,7 @@ against the PSD catalogue, which this build does not carry; `ports` reads both.
 left right iso_ne iso_nw iso_se iso_sw walk`); `section` (see *Cuts*); `filter` `{storey, classes, selector,
 hide_guids, isolate_guids, pale_guids}`; `highlight` `[{guids,color}]`; `loads` (see *Loads of a house*); `results` (see *Results of a calculation*); `color_by` (`class`, `storey`, `model`, `none`,
 `property:Pset.Name`, `measure:thickness`, `values`; see *Colours by a number*); `scale`; `values`; `no_value`;
-`legend` (`false` leaves the legend of a scale out of the picture); `labels`; `want` (`["png"]`, `["ids"]`, both); `fit` (see §4). `lineweights` (a drawing: `true` draws the lines with their weight, one pixel per 0.25 mm, up to eight; `false`, a line is one pixel; default `true` since stage C24, as the screen of the app draws them).
+`legend` (`false` leaves the legend of a scale out of the picture); `labels`; `want` (`["png"]`, `["ids"]`, both); `fit` (see §4). `axes` (a model: `true` or `false`; the axes of the building, `IfcGrid`, are drawn by themselves in a view straight from above). `lineweights` (a drawing: `true` draws the lines with their weight, one pixel per 0.25 mm, up to eight; `false`, a line is one pixel; default `true` since stage C24, as the screen of the app draws them).
 
 **Colours by a number.** `color_by` `"property:Set.Name"` paints the elements by a property or a quantity
 (`"property:*.Name"` takes it from any set), `"measure:<size>"` by a size measured as `takeoff` measures it (`length`,
@@ -1373,6 +1436,7 @@ it. A request with `isolate_guids` is not fitted either: what you isolate is wha
 * A `"file"` in a request is `NAME` or `FOLDER/NAME` in this directory. Each part is 1 to 100 characters from
   `A-Z a-z 0-9 . _ -`, starting with a letter or digit; there is **one** folder level. Anything else with a `/`,
   and `..`, is `bad_args`.
+* A model may be packed as `.ifczip`, an archive with one IFC file in it: it is opened as it is, and written as one when the name to save under ends so.
 * The app deletes **loose** files older than 24 hours from this directory when it starts the API. A **folder** goes
   whole when the newest file in it, in its own folders too, is older than **30 days** (one new file keeps all the
   others); a folder without a file goes when it is that old itself. A folder with the person's own work stays: saved

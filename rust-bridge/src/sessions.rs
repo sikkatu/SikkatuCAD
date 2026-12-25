@@ -154,6 +154,7 @@ impl Slot {
 
     /// The document as it is now, and the number of this state. Waits for an edit that is under way.
     pub(crate) fn doc(&self) -> (Doc, u64) {
+        crate::around::enter(self.facts().beside());
         let s = lock(&self.session);
         (s.doc.clone(), s.edit.rev)
     }
@@ -165,6 +166,7 @@ impl Slot {
 
     /// Runs what changes the session; one at a time.
     pub(crate) fn change<R>(&self, f: impl FnOnce(&mut Session) -> R) -> R {
+        crate::around::enter(self.facts().beside());
         let mut s = lock(&self.session);
         let rev = s.edit.rev;
         let out = f(&mut s);

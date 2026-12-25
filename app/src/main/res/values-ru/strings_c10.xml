@@ -12,7 +12,7 @@
     <string name="ifc_network">Показать сеть</string>
     <string name="tip_ifc_network">Подсветить всё, что соединено с выбранным элементом</string>
     <string name="ifc_mep_check">Проверить сети</string>
-    <string name="tip_ifc_mep_check">Найти открытые концы, разрывы между соединёнными портами и смены диаметра</string>
+    <string name="tip_ifc_mep_check">Открытые концы, разрывы и размеры, уклон слива, горячая и холодная, отводы без места, приборы без воды или слива</string>
     <string name="ifc_new_model">Новая 3D-модель (IFC)</string>
     <string name="tip_ifc_new_model">Пустая модель IFC4 с этажами, готовая для стен, оборудования и труб</string>
     <string name="ifc_new_name_default">Дом</string>
@@ -39,7 +39,6 @@
     <string name="ifc_system_row">%1$s · %2$s · элементов: %3$d</string>
     <string name="ifc_add_to_system">Добавить выбранный элемент в систему «%1$s»?</string>
     <string name="ifc_network_shown">Сеть: элементов %1$d, открытых концов %2$d</string>
-    <string name="ifc_check_result">Сети: разрывов %1$d, открытых концов %2$d, смен диаметра %3$d, вне системы %4$d</string>
     <string name="ifc_check_clean">Сети: разрывов нет, все концы соединены</string>
     <string name="ifc_empty_model">Модель пока пустая. Добавьте первый элемент: «Правка», затем «Элементы» или «Добавить стену»</string>
 </resources>

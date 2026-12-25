@@ -354,6 +354,8 @@ pub(super) struct Bend {
     pub k: V3,
     pub centre: V3,
     pub radius: f64,
+    /// The radius that was asked for; the bend is tighter where its pieces are too short.
+    pub wanted: f64,
     pub angle: f64,
     pub x: V3,
 }
@@ -467,6 +469,7 @@ pub(super) fn lay_out(points: &[V3], s: Section, bend_radius: Option<f64>) -> Re
                 k,
                 centre: add(b, mul(p, rad)),
                 radius: rad,
+                wanted: radius,
                 angle: theta,
                 x,
             });

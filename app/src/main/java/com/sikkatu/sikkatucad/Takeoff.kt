@@ -31,6 +31,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
         Quantity("area_plan", R.string.q_area_plan, say(R.string.unit_squared, arrayOf(metre)), 2),
         Quantity("perimeter", R.string.q_perimeter, metre, 2),
         Quantity("volume", R.string.q_volume, say(R.string.unit_cubed, arrayOf(metre)), 3),
+        Quantity("mass", R.string.takeoff_mass, say.word(R.string.takeoff_unit_kg), 1),
     )
 
     private val rows: List<JSONObject> = objects(reply.optJSONArray("rows"))
@@ -57,6 +58,14 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
                 out += Line("${parts.joinToString(" · ")}: ${numbers(row)}", bought(row), false, guids[i].orEmpty())
             }
         }
+        // how much steel a cubic metre of concrete holds
+        val steel = reply.optJSONObject("steel") ?: return out
+        val inside = steel.optJSONObject("in") ?: return out
+        out += Line(say.word(R.string.takeoff_per_concrete), null, true, emptyList())
+        for (kind in inside.keys()) {
+            val of = inside.getJSONObject(kind)
+            if (has(of, "per_m3")) out += Line("${kindName(kind)}: ${AppLanguage.formatNumber(of.optDouble("per_m3"), 1)} ${say.word(R.string.takeoff_unit_kg_m3)}", null, false, emptyList())
+        }
         return out
     }
 
@@ -66,7 +75,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
     fun sheets(title: String, model: String): List<Table.Sheet> {
         val places = HashMap<Int, Int>()
         val bill = bill(title, model, places)
-        return listOfNotNull(bill, purchase(places).takeIf { waste.isNotEmpty() }, listing())
+        return listOfNotNull(bill, purchase(places).takeIf { waste.isNotEmpty() }, steel(), listing())
     }
 
     /** The first rows of a sheet: its title, and what it is about. */
@@ -91,7 +100,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
                 places[i] = table.size + 1
                 table += listOf<Table.Cell?>(
                     Table.Text(name(row) ?: kindName(kind)),
-                    text(row, "material")?.let { Table.Text(it) },
+                    material(row)?.let { Table.Text(it) },
                     size(row)?.let { Table.Text(it) },
                     place(row)?.let { Table.Text(it) },
                     Table.Number(row.optDouble("count"), 0),
@@ -131,7 +140,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
                 val here = table.size + 1
                 table += listOf<Table.Cell?>(
                     Table.Text(name(row) ?: kindName(kind)),
-                    text(row, "material")?.let { Table.Text(it) },
+                    material(row)?.let { Table.Text(it) },
                     size(row)?.let { Table.Text(it) },
                     Table.Number(row.optDouble("waste"), Table.AS_IT_IS) { it.cell("D$top") },
                 ) + used.map { q ->
@@ -147,6 +156,35 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
         return Table.Sheet(say.word(R.string.takeoff_purchase), listOf(38, 26, 16, 10) + used.map { 13 }, table, 3)
     }
 
+    /** The steel by grade and diameter, and how much of it a cubic metre of concrete holds; `null` in a model without bars. */
+    private fun steel(): Table.Sheet? {
+        val steel = reply.optJSONObject("steel") ?: return null
+        val table = ArrayList<List<Table.Cell?>>()
+        table += titled(say.word(R.string.takeoff_steel), text(reply, "storey").orEmpty())
+        val kg = say.word(R.string.takeoff_unit_kg)
+        val heads = listOf(say.word(R.string.takeoff_steel_grade), say.word(R.string.takeoff_diameter), say.word(R.string.takeoff_bars), "${say.word(R.string.q_length)}, $metre", "${say.word(R.string.takeoff_mass)}, $kg")
+        table += heads.map { Table.Text(it, Table.Look.HEAD) }
+        val rows = objects(steel.optJSONArray("rows"))
+        val under = table.size + 2..table.size + 1 + rows.size
+        table += listOf(Table.Text(say.word(R.string.takeoff_k_rebar), Table.Look.SECTION), null, sum(2, under, rows.sumOf { it.optDouble("count") }, 0), null, sum(4, under, steel.optDouble("mass"), 1))
+        for (row in rows) {
+            table += listOf(text(row, "steel")?.let { Table.Text(it) }, Table.Number(row.optDouble("diameter") * 1000.0, Table.AS_IT_IS), Table.Number(row.optDouble("count"), 0),
+                Table.Number(row.optDouble("length"), 2), Table.Number(row.optDouble("mass"), 1))
+        }
+        val inside = steel.optJSONObject("in")
+        if (inside != null) {
+            table += listOf<Table.Cell?>(null)
+            table += listOf(say.word(R.string.takeoff_per_concrete), "", say.word(R.string.takeoff_concrete), "${say.word(R.string.takeoff_mass)}, $kg", say.word(R.string.takeoff_unit_kg_m3)).map { Table.Text(it, Table.Look.HEAD) }
+            for (kind in inside.keys()) {
+                val of = inside.getJSONObject(kind)
+                val here = table.size + 1
+                val each = if (has(of, "per_m3")) Table.Number(of.optDouble("per_m3"), 1) { "${it.cell("D$here")}/${it.cell("C$here")}" } else null
+                table += listOf(Table.Text(kindName(kind)), null, Table.Number(of.optDouble("volume"), 3), Table.Number(of.optDouble("mass"), 1), each)
+            }
+        }
+        return Table.Sheet(say.word(R.string.takeoff_steel), listOf(30, 14, 14, 14, 14), table, 3)
+    }
+
     private fun listing(): Table.Sheet {
         val used = quantities.filter { q -> elements.any { has(it, q.key) } }
         val heads = listOf(R.string.takeoff_kind, R.string.takeoff_mark, R.string.takeoff_what, R.string.ifc_layer_material, R.string.takeoff_size, R.string.ifc_f_storey)
@@ -156,7 +194,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
         for (e in elements) {
             val row = rows.getOrNull(e.optInt("row")) ?: continue
             table += listOf(
-                kindName(row.optString("kind")), text(e, "name"), text(row, "type") ?: text(row, "class"), text(row, "material"), size(row), text(e, "storey"),
+                kindName(row.optString("kind")), text(e, "name"), text(row, "type") ?: name(row), material(row), size(row), text(e, "storey"),
             ).map { t -> t?.let { Table.Text(it) } } + used.map { number(e, it) } + text(e, "guid")?.let { Table.Text(it) }
         }
         return Table.Sheet(say.word(R.string.takeoff_elements), listOf(20, 26, 34, 24, 16, 16) + used.map { 13 } + 26, table, 1, filter = true)
@@ -170,11 +208,14 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
     private fun what(row: JSONObject): List<String> {
         val name = name(row)
         // the type of a wall is often its material and its thickness written out
-        val material = text(row, "material")?.takeIf { name == null || it !in name }
+        val material = material(row)?.takeIf { name == null || it !in name }
         return listOfNotNull(name, material, size(row)?.let { "$it $mm" }, place(row))
     }
 
-    private fun name(row: JSONObject): String? = text(row, "name") ?: text(row, "type") ?: text(row, "class")
+    /** What a thing is made of; of a bar it is its steel. */
+    private fun material(row: JSONObject): String? = text(row, "material") ?: text(row, "steel")
+
+    private fun name(row: JSONObject): String? = text(row, "name") ?: text(row, "type") ?: text(row, "class")?.let { if (it == "IfcReinforcingMesh") say.word(R.string.takeoff_mesh) else it }
 
     /** The size in whole millimetres: a thickness, a section or the width and the height. */
     private fun size(row: JSONObject): String? {
@@ -182,7 +223,11 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
         val plain = DecimalFormat("0.#", DecimalFormatSymbols.getInstance(AppLanguage.currentLocale))
         fun mm(key: String): String? = if (has(row, key)) plain.format(row.optDouble(key) * 1000.0) else null
         val sides = listOfNotNull(mm("width"), mm("height"))
-        return mm("diameter")?.let { "⌀$it" } ?: sides.takeIf { it.size == 2 }?.joinToString(" × ") ?: mm("thickness")
+        val round = mm("diameter")?.let { "⌀$it" }
+        // a mesh: the diameters and the steps along it and across it
+        if (has(row, "step")) return "$round/⌀${mm("diameter_across")}, ${mm("step")} × ${mm("step_across")}"
+        if (round != null && has(row, "bar_length")) return "$round × ${mm("bar_length")}"
+        return round ?: sides.takeIf { it.size == 2 }?.joinToString(" × ") ?: mm("thickness")
     }
 
     /** Outside or inside, and the system of a run. */
@@ -192,7 +237,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
     ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
     /** What the numbers of a row leave out. */
-    private fun note(row: JSONObject): String? = listOf("unmeasured" to R.string.takeoff_unmeasured, "not_cut" to R.string.takeoff_not_cut)
+    private fun note(row: JSONObject): String? = listOf("unmeasured" to R.string.takeoff_unmeasured, "not_cut" to R.string.takeoff_not_cut, "differ" to R.string.takeoff_differ)
         .filter { row.optInt(it.first) > 0 }.joinToString("; ") { say(it.second, arrayOf(row.optInt(it.first))) }.ifEmpty { null }
 
     /** "with 5 % waste: 371.98 m²", or nothing where none is added. */
@@ -235,6 +280,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
             "pile" to R.string.takeoff_k_pile,
             "footing" to R.string.takeoff_k_footing,
             "stair" to R.string.takeoff_k_stair,
+            "rebar" to R.string.takeoff_k_rebar,
             "railing" to R.string.takeoff_k_railing,
             "pipe" to R.string.takeoff_k_pipe,
             "duct" to R.string.takeoff_k_duct,

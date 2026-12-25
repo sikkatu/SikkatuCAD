@@ -262,7 +262,7 @@ class HouseResults(o: JSONObject) : HouseFile {
         val fourth = top + listOf(head(R.string.loads_1_pile, R.string.loads_t_all_kn) + cases.map { text("${it.name}, $kn", Table.Look.HEAD) } + head(R.string.results_t_down, R.string.ui_guid)) +
             piles.map { p ->
                 val by = HouseLoads.numbers(p.optJSONArray("kn"))
-                listOf(text(HouseLoads.placeOf(p)), Table.Number(Math.round(by.sum() * 100) / 100.0, 1)) + by.map { Table.Number(it, 1) } + listOf(number(p, "down_mm", 1), text(p.optString("guid")))
+                listOf(text(HouseLoads.placeOf(p)), Table.Number(p.optDouble("all_kn", by.sum()), 1)) + by.map { Table.Number(it, 1) } + listOf(number(p, "down_mm", 1), text(p.optString("guid")))
             }
         return listOfNotNull(
             Table.Sheet(say.word(R.string.results_t_checks), listOf(30, 16, 26, 12, 12, 12, 12, 12, 40, 26), first, 4, filter = true),

@@ -160,6 +160,22 @@ object CadUi {
     fun dialogChoices(context: Context, items: List<CharSequence>): DarkList =
         DarkList(dialogContext(context), items, android.R.layout.select_dialog_singlechoice)
 
+    /** A dialog where any number of [items] is ticked, first those that are [on]; [then] gets the numbers of the ticked ones. */
+    fun chooseMany(context: Context, title: CharSequence, items: List<CharSequence>, on: Set<Int>, then: (List<Int>) -> Unit) {
+        val c = dialogContext(context)
+        val list = android.widget.ListView(c).apply {
+            choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
+            adapter = DarkList(c, items, android.R.layout.select_dialog_multichoice)
+            on.forEach { setItemChecked(it, true) }
+        }
+        androidx.appcompat.app.AlertDialog.Builder(context)
+            .setTitle(title)
+            .setView(list)
+            .setPositiveButton(R.string.ed_apply) { _, _ -> then(items.indices.filter { list.isItemChecked(it) }) }
+            .setNegativeButton(R.string.s0134, null)
+            .show()
+    }
+
     /** A choice box on a dark window: the chosen value and the rows of its drop-down light, the drop-down dark. */
     fun choiceBox(spinner: Spinner, items: List<CharSequence>) {
         val c = spinner.context
