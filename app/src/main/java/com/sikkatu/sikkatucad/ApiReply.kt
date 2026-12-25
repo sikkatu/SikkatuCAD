@@ -10,6 +10,9 @@ import org.json.JSONObject
  */
 object ApiReply {
 
+    /** A refusal that lies inside of a reply, as [data] would fail with it. */
+    fun refusal(e: JSONObject?): Throwable = IllegalStateException("code=${e?.optString("code") ?: "unknown"} msg=${e?.optString("msg").orEmpty()}")
+
     /** The `data` of a successful reply. A refused request fails with `code=<code> msg=<message>` (see `DrawingEditor.message`). */
     fun data(raw: String): JSONObject {
         val (status, body) = ApiRouter.splitStatus(raw)

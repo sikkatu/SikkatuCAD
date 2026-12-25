@@ -319,7 +319,7 @@ fn unit_type_of(measure: &str) -> String {
 }
 
 /// What one of a unit is in metres (squared, cubed) or in the SI unit without a prefix.
-fn to_si(m: &Model, u: &UnitKind) -> Option<f64> {
+pub(super) fn to_si(m: &Model, u: &UnitKind) -> Option<f64> {
     match u {
         UnitKind::Si { .. } => u.si_scale(),
         UnitKind::Conversion { factor: Some(k), factor_unit: Some(of), .. } => match unit(m, *of)? {

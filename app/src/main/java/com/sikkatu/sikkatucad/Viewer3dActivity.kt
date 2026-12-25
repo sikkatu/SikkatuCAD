@@ -1565,8 +1565,17 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 if (selectedClass == "IfcStair") EditTool(R.string.ifc_stair_fit) { guarded { askStairFit(guid) } } else null,
                 EditTool(R.string.ifc_add_note) { askNote(guid) },
             )
+            // what is cast: its sizes and its concrete, each tried before it is made
+            if (selectedClass in ConcreteScreen.CAST) {
+                groups += listOfNotNull(
+                    if (selectedClass in ConcreteScreen.SIZED) EditTool(R.string.cc_sizes) { guarded { ConcreteScreen(questionsHost).askSizes(guid) } } else null,
+                    EditTool(R.string.cc_concrete) { guarded { ConcreteScreen(questionsHost).askConcrete(guid) } },
+                )
+            }
             groups += listOf(
-                EditTool(R.string.ifc_add_opening) { guarded { askOpening(guid, "add_opening", R.string.ifc_add_opening) } },
+                EditTool(R.string.ifc_add_opening) {
+                    guarded { if (selectedClass in ConcreteScreen.FLAT) ConcreteScreen(questionsHost).askOpenings(guid) { startHole(guid) } else askOpening(guid, "add_opening", R.string.ifc_add_opening) }
+                },
                 EditTool(R.string.ifc_add_door) { guarded { askOpening(guid, "add_door", R.string.ifc_add_door) } },
                 EditTool(R.string.ifc_add_window) { guarded { askOpening(guid, "add_window", R.string.ifc_add_window) } },
             )
@@ -2401,6 +2410,32 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     askIfc(label, listOf(num("along", R.string.ifc_f_along_run, "0.5"))) { q ->
                         runEdit(label) { it.edit(guid, "split_run", q) }
                     }
+                },
+            )
+        )
+    }
+
+    /** An opening in a slab: its middle is where the finger touches the top of it, or two numbers. */
+    private fun startHole(guid: String) {
+        val l = loaded ?: return
+        val element = l.mesh.element(selectedId) ?: return
+        stopMeasure()
+        endLive()
+        endLaying()
+        hideEditPanel()
+        showBanner(getString(R.string.cc_tap_place))
+        val c = l.mesh.centre
+        val middle = DoubleArray(2) { 0.5 * (element.lo[it] + element.hi[it]) + c[it] }
+        binding.glView.startPoints(element.hi[2].toDouble()) { x, y ->
+            stopTaps()
+            ConcreteScreen(questionsHost).askOpening(guid, x + c[0], y + c[1])
+        }
+        showTapBar(
+            listOf(
+                TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() },
+                TapBar.Button(R.string.ed_move_numbers, CadUi.Look.PRIMARY) {
+                    stopTaps()
+                    ConcreteScreen(questionsHost).askOpening(guid, middle[0], middle[1])
                 },
             )
         )
@@ -4528,8 +4563,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 setControlsEnabled(true)
-                saved.onSuccess {
+                saved.onSuccess { reply ->
                     heldByFile(holds)
+                    // a house of SIKKATU: which edits it makes again by itself, and which it only lists
+                    EditOutcome.fate(reply) { id, args -> getString(id, *args) }?.let { AlertDialog.Builder(this).setTitle(R.string.cc_fate).setMessage(it).setPositiveButton(android.R.string.ok, null).show() }
                     val earlier = ExchangeInbox.earlierEdits(dir, name, before)
                     showBanner(if (earlier == null) getString(R.string.save_next_done, name) else getString(R.string.save_next_beside, name, earlier))
                 }.onFailure { showBanner(getString(R.string.ed_save_failed, DrawingEditor.message(it))) }

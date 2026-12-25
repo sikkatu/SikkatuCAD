@@ -727,7 +727,7 @@ pub(super) fn host_site(m: &Model, schema: &Schema, host: EntityId) -> Result<Si
 }
 
 /// `IfcCircleProfileDef` of radius `rad` (model units) at the origin.
-fn circle_profile(ops: &mut Vec<AuthorOp>, rad: f64) -> usize {
+pub(super) fn circle_profile(ops: &mut Vec<AuthorOp>, rad: f64) -> usize {
     ops.push(AuthorOp::Create { type_name: "IfcCartesianPoint".into(), attributes: named(&[("Coordinates", super::ifc_author::reals(&[0.0, 0.0]))]) });
     let c = ops.len() - 1;
     ops.push(AuthorOp::Create { type_name: "IfcAxis2Placement2D".into(), attributes: named(&[("Location", r(c))]) });

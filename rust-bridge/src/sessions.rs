@@ -94,6 +94,8 @@ pub(crate) struct Facts {
     pub notes_at: Option<String>,
     pub stamp: (u64, u128),
     pub source_sha256: Option<String>,
+    /// The hash of the file that the edits of earlier sessions started from.
+    pub first_sha256: Option<String>,
     pub rev: u64,
     pub unsaved: bool,
     pub can_undo: bool,
@@ -110,6 +112,7 @@ impl Facts {
         self.path.clone_from(&s.path);
         self.stamp = s.stamp;
         self.source_sha256 = s.source.as_ref().map(|x| x.0.clone());
+        self.first_sha256 = s.edit.first_sha256();
         self.rev = s.edit.rev;
         self.unsaved = s.edit.unsaved();
         self.can_undo = s.edit.can_undo();

@@ -117,6 +117,28 @@ impl IfcDoc {
         super::ifc_check::op_model_check(&self.model, self.schema, &json!({"rebar": false}), Some(self)).ok()
     }
 
+    /// The findings of the reinforcement of these elements.
+    pub(crate) fn rebar_check_now(&self, guids: &[String]) -> Option<J> {
+        let known: Vec<&String> = guids.iter().filter(|g| find_guid(&self.model, g).is_ok()).collect();
+        if known.is_empty() {
+            return None;
+        }
+        self.op_rebar_check(&json!({"guids": known})).ok()
+    }
+
+    pub(crate) fn is_wall(&self, guid: &str) -> bool {
+        find_guid(&self.model, guid).is_ok_and(|id| is_a(&self.model, self.schema, id, "IfcWall"))
+    }
+
+    /// Whether the section of an element is a circle.
+    pub(crate) fn is_round(&self, guid: &str) -> bool {
+        find_guid(&self.model, guid).is_ok_and(|id| super::ifc_prism::Prism::of(&self.model, self.schema, id).is_ok_and(|p| p.form == super::ifc_prism::Form::Round))
+    }
+
+    pub(crate) fn name_of_guid(&self, guid: &str) -> Option<String> {
+        find_guid(&self.model, guid).ok().and_then(|id| self.name_of(id))
+    }
+
     /// Validate and keep the findings (spec 9.5). `Err` when the schema has no validator.
     pub(crate) fn findings(&self) -> Result<Findings, ApiErr> {
         crate::edit::guarded(|| self.findings_now())
@@ -434,6 +456,8 @@ pub(crate) const ACTIONS: &[&str] = &[
     "split_wall", "set_wall_layers", "add_boundary", "add_spaces",
     // C27 (ifc_take_over.rs)
     "take_over_walls",
+    // ZhB-4 (ifc_resize.rs, ifc_concrete.rs)
+    "resize", "set_concrete",
     // C14.5, C14.7, C15, C18.8
     "add_covering", "duplicate_storey", "stair_fit", "build",
 ];
@@ -593,6 +617,8 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
         "duplicate_storey" => super::ifc_storey_copy::duplicate_storey(m, schema, target, &p, &mut t)?,
         "stair_fit" => super::ifc_stairs::stair_fit(m, schema, target, &p, &mut t)?,
         "set_wall_layers" => super::ifc_walls::set_wall_layers(m, schema, target, &p, &mut t)?,
+        "resize" => super::ifc_resize::resize(m, schema, target, &p, &mut t)?,
+        "set_concrete" => super::ifc_concrete::set_concrete(m, schema, target, &p, &mut t)?,
         _ => return Err(bad(format!("unknown action: {action}"))),
     }
     if let Some(j) = joined {
@@ -785,7 +811,7 @@ pub(super) fn standard_set(set: &str) -> bool {
 }
 
 /// The entities a reference attribute names: one, a list of them, or none.
-fn refs_of(v: Option<&IV>) -> Vec<ifc::EntityId> {
+pub(super) fn refs_of(v: Option<&IV>) -> Vec<ifc::EntityId> {
     match v {
         Some(IV::Ref(r)) => vec![*r],
         Some(IV::List(l)) => l.iter().filter_map(|x| if let IV::Ref(r) = x { Some(*r) } else { None }).collect(),
@@ -942,7 +968,7 @@ fn set_prop_standard(
 /// Write `slot` of the property (or quantity) `prop` of the set `s`. A property that other sets hold too (an exporter
 /// writes one entity for equal values) is not changed for them: this set gets a copy with the new value in its place.
 #[allow(clippy::too_many_arguments)]
-fn write_member(
+pub(super) fn write_member(
     m: &mut Model,
     schema: &'static Schema,
     s: ifc::EntityId,
@@ -1483,7 +1509,7 @@ pub(super) fn append_list(m: &mut Model, rel: ifc::EntityId, slot: usize, id: if
     m.set_attribute(rel, slot, IV::List(items));
 }
 
-fn new_global_id(seed: &str) -> IV {
+pub(super) fn new_global_id(seed: &str) -> IV {
     let g = ifc::new_guid().unwrap_or_else(|_| ifc::name_based_guid(&["sikkatu", "edit", seed]));
     IV::Text(g.as_str().into())
 }
