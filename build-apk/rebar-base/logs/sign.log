@@ -1,0 +1,212 @@
+Current runner version: '2.338.2'
+##[group]Runner Image Provisioner
+Hosted Compute Agent
+Version: 20261207.648
+Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+Build Date: 2026-12-07T12:11:09Z
+Worker ID: {11808629-c77f-46f7-b39b-f644744119de}
+Region: eastus
+Cloud: Azure
+##[endgroup]
+##[group]Operating System
+Ubuntu
+26.04.1
+LTS
+##[endgroup]
+##[group]Runner Image
+Image: ubuntu-26.04
+Version: 20261214.36.1
+Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+##[endgroup]
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'actions/download-artifact@v4' (SHA:d3f86a106a0bac45b974a628896c90dbdf5c8093)
+Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+Complete job name: sign
+##[group]Run actions/checkout@v4
+with:
+  fetch-depth: 0
+  persist-credentials: false
+  repository: sikkatu/SikkatuCAD
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+  allow-unsafe-pr-checkout: false
+##[endgroup]
+Syncing repository: sikkatu/SikkatuCAD
+##[group]Getting Git version info
+Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/09464cee-d8e1-46c5-b07e-4fcb3bd57919' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
+Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/SikkatuCAD/SikkatuCAD
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git/
+[command]/usr/bin/git remote add origin https://github.com/sikkatu/SikkatuCAD
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+From https://github.com/sikkatu/SikkatuCAD
+ * [new branch]      ci-evidence -> origin/ci-evidence
+ * [new branch]      main        -> origin/main
+ * [new branch]      rebar-base  -> origin/rebar-base
+ * [new tag]         v1.0.0      -> v1.0.0
+ * [new tag]         v1.0.1      -> v1.0.1
+ * [new tag]         v1.0.2      -> v1.0.2
+ * [new tag]         v1.0.3      -> v1.0.3
+ * [new tag]         v1.1.0      -> v1.1.0
+ * [new tag]         v1.2.0      -> v1.2.0
+ * [new tag]         v1.3.0      -> v1.3.0
+ * [new tag]         v1.3.1      -> v1.3.1
+ * [new tag]         v1.3.2      -> v1.3.2
+ * [new tag]         v1.3.3      -> v1.3.3
+ * [new tag]         v1.3.4      -> v1.3.4
+ * [new tag]         v1.3.5      -> v1.3.5
+ * [new tag]         v1.4.0      -> v1.4.0
+ * [new tag]         v1.4.1      -> v1.4.1
+ * [new tag]         v1.5.0      -> v1.5.0
+[command]/usr/bin/git branch --list --remote origin/rebar-base
+  origin/rebar-base
+[command]/usr/bin/git rev-parse refs/remotes/origin/rebar-base
+afaa03ceb5720c9f11f0f79644f4dffde9976544
+##[endgroup]
+##[group]Determining the checkout info
+##[endgroup]
+[command]/usr/bin/git sparse-checkout disable
+[command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+##[group]Checking out the ref
+[command]/usr/bin/git checkout --progress --force -B rebar-base refs/remotes/origin/rebar-base
+Switched to a new branch 'rebar-base'
+branch 'rebar-base' set up to track 'origin/rebar-base'.
+##[endgroup]
+[command]/usr/bin/git log -1 --format=%H
+afaa03ceb5720c9f11f0f79644f4dffde9976544
+##[group]Removing auth
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+##[endgroup]
+##[group]Run actions/download-artifact@v4
+with:
+  name: SikkatuCAD-release-unsigned-apk
+  path: unsigned
+  merge-multiple: false
+  repository: sikkatu/SikkatuCAD
+  run-id: 51811650985
+##[endgroup]
+Downloading single artifact
+(node:2194) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Preparing to download the following artifacts:
+- SikkatuCAD-release-unsigned-apk (ID: 17860698272, Size: 20647954, Expected Digest: sha256:6f2a52bed6765705e0c9af7c210504a2c3e0d5fa1493776299909389c24bdcb5)
+Redirecting to blob download url: https://productionresultssa6.blob.core.windows.net/actions-results/28d0137e-43e9-86f2-94c3-479a4ebf594b/workflow-job-run-2094b2cb-6d93-5c07-b2b1-313e2b9e9680/artifacts/779b568d68785306d2f964313adc62e306eb8820ea9dd94eb59179899d6dc96c.zip
+Starting download of artifact to: /home/runner/work/SikkatuCAD/SikkatuCAD/unsigned
+(node:2194) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+SHA256 digest of downloaded artifact is 6f2a52bed6765705e0c9af7c210504a2c3e0d5fa1493776299909389c24bdcb5
+Artifact download completed successfully.
+Total of 1 artifact(s) downloaded
+Download artifact has finished successfully
+##[group]Run bash .github/sign-apk.sh unsigned/app-release-unsigned.apk "signed/$(bash .github/apk-build.sh name)"
+bash .github/sign-apk.sh unsigned/app-release-unsigned.apk "signed/$(bash .github/apk-build.sh name)"
+shell: /usr/bin/bash -e {0}
+env:
+  SIGNING_KEYSTORE: ***
+  SIGNING_PASSWORD: ***
+##[endgroup]
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::loadLibrary has been called by org.conscrypt.NativeLibraryUtil in an unnamed module (file:/usr/local/lib/android/sdk/build-tools/37.0.0/lib/apksigner.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+Signed: SikkatuCAD-1.5.0-4-gafaa03c.apk, 40207898 bytes
+SHA-256 of the file: 46e62549c2e040362563943cc2eb24d1e60e4128fa51c927e2b511f962d48308
+SHA-256 of the certificate: 94f350e9129e137dc6ca9cf31314a6509a4d95bee7077132646819d22543664b
+##[group]Run actions/upload-artifact@v4
+with:
+  name: SikkatuCAD-apk
+  path: signed/*.apk
+  if-no-files-found: warn
+  compression-level: 6
+  overwrite: false
+  include-hidden-files: false
+##[endgroup]
+(node:2334) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 1 file uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:2334) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 8388608
+Uploaded bytes 16777216
+Uploaded bytes 20742236
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is e7aeb62a78e61a688666ced2fecd86c889b4d1e8ce42bd9215b96f874191dfca
+Finalizing artifact upload
+Artifact SikkatuCAD-apk.zip successfully finalized. Artifact ID 17861323639
+Artifact SikkatuCAD-apk has been successfully uploaded! Final size is 20742236 bytes. Artifact ID is 17861323639
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51811650985/artifacts/17861323639
+Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/02f347a3-349d-4d63-a91b-9b1499c5de7b' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Cleaning up orphan processes
+##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/download-artifact@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
