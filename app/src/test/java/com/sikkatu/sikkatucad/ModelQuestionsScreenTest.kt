@@ -110,7 +110,7 @@ class ModelQuestionsScreenTest : ScreenTest() {
         val request = askedWhere(screen)
         val target = File(folder.root, "plan.dxf").apply { writeBytes(ByteArray(0)) }
         choose(screen, request, target)
-        until("the drawing is written") { target.length() > 10_000 }
-        assertTrue("a drawing with walls and dimensions", objectsIn(target) > 100)
+        // the file grows while it is written: it is there when it can be read
+        until("a drawing with walls and dimensions is written") { runCatching { objectsIn(target) }.getOrDefault(0) > 100 }
     }
 }

@@ -46,6 +46,16 @@ class LookTest {
     private fun signs(look: Look, p: LookPaint? = null) = LookTable(mesh, groups, look, p).let { t -> (1..5).map(t::signOf) }
 
     @Test
+    fun onlyTheBarsThatBelongTogetherKeepTheirColours() {
+        val look = Look().painted(JSONObject().put("color_by", "rebar:position"))
+        assertTrue(look.bars)
+        val signs = signs(look.copy(among = setOf("beam-1", "beam-2")), paint)
+        assertEquals(listOf(LookTable.PALE, LookTable.PAINTED, LookTable.PALE, LookTable.PAINTED, LookTable.PALE), signs)
+        assertNull("the choice is not kept", Look.decode(look.copy(among = setOf("beam-1")).encode()).among)
+        assertNull("other colours end it", look.copy(among = setOf("beam-1")).painted(null).among)
+    }
+
+    @Test
     fun theGroupsCountWhatIsOnTheScreen() {
         assertEquals(listOf("S1" to 2, "S2" to 2, LookGroups.NOWHERE to 1), groups.storeys.map { it.key to it.count })
         assertEquals(listOf("wall" to 2, "beam" to 2, "other:IfcSite" to 1, "space" to 0), groups.kinds.map { it.key to it.count })

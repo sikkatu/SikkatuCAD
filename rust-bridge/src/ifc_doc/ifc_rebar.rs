@@ -14,14 +14,11 @@ use std::f64::consts::PI;
 use ifc::EntityId;
 use serde_json::{json, Map, Value as J};
 
-use super::ifc_curve::Curves;
-use super::ifc_edit::{dot, is_a, unit, V3};
-use super::ifc_mep::{attr, attr_ref, attr_refs};
+use super::ifc_edit::is_a;
+use super::ifc_mep::attr;
 use super::ifc_penetration::{bodies, Size};
 use super::ifc_report::r3;
-use super::ifc_shape::sub;
 use super::ifc_takeoff::{bar_of, tube_of, Reader};
-use super::ifc_walls::representation;
 
 /// Steel, kg/m³.
 const STEEL: f64 = 7850.0;
@@ -54,15 +51,6 @@ pub(super) struct Rebar {
 
 fn apart(a: f64, b: f64, by: f64) -> bool {
     (a - b).abs() > by * a.max(b)
-}
-
-/// How much shorter a way gets when each of its corners is rounded with the radius `r`; nothing where that does not fit.
-fn rounded_off(p: &[V3], r: f64) -> f64 {
-    let sides: Vec<V3> = p.windows(2).map(|w| sub(w[1], w[0])).filter(|d| dot(*d, *d) > 1e-18).collect();
-    let turns: Vec<f64> = sides.windows(2).filter_map(|w| Some(dot(unit(w[0])?, unit(w[1])?).clamp(-1.0, 1.0).acos())).collect();
-    let takes = |i: Option<usize>| i.and_then(|i| turns.get(i)).map_or(0.0, |t| r * (t / 2.0).tan());
-    let fits = sides.iter().enumerate().all(|(i, d)| takes(i.checked_sub(1)) + takes(Some(i)) <= dot(*d, *d).sqrt() + 1e-9);
-    if fits { turns.iter().map(|t| r * (2.0 * (t / 2.0).tan() - t)).sum() } else { 0.0 }
 }
 
 impl Reader<'_> {
@@ -134,10 +122,8 @@ impl Reader<'_> {
 
     /// The diameter and the length of every bar that the body of an element shows.
     fn drawn(&self, id: EntityId) -> Vec<(f64, f64)> {
-        let mut out = Vec::new();
-        let items = representation(self.m, self.schema, id, "Body").map(|rep| attr_refs(self.m, self.schema, rep, "Items")).unwrap_or_default();
-        if items.iter().all(|i| self.disks(*i, 0, &mut out)) && !out.is_empty() {
-            return out;
+        if let Some(bars) = self.bars.borrow_mut().of(id) {
+            return bars.iter().map(|b| (2.0 * b.radius, b.axis.length)).collect();
         }
         // a body of faces: it is measured whole, the way a pipe is
         bodies(self.m, &[id], true)
@@ -151,36 +137,6 @@ impl Reader<'_> {
                 }
             })
             .collect()
-    }
-
-    /// The bars that an item of a body draws along their axes; `false`: it is drawn another way.
-    fn disks(&self, item: EntityId, depth: usize, out: &mut Vec<(f64, f64)>) -> bool {
-        let is = |class: &str| self.schema.entity(class).is_some() && is_a(self.m, self.schema, item, class);
-        if depth > 4 {
-            return false;
-        }
-        if is("IfcMappedItem") {
-            let source = attr_ref(self.m, self.schema, item, "MappingSource").and_then(|s| attr_ref(self.m, self.schema, s, "MappedRepresentation"));
-            let Some(source) = source else { return false };
-            return attr_refs(self.m, self.schema, source, "Items").into_iter().all(|i| self.disks(i, depth + 1, out));
-        }
-        let k = self.units.length_to_metres;
-        let real = |of: EntityId, name: &str| attr(self.m, self.schema, of, name).and_then(|v| v.unwrap_typed().as_f64()).map(|x| x * k).filter(|x| *x > 0.0);
-        if is("IfcSweptDiskSolid") {
-            let curves = Curves { m: self.m, schema: self.schema, length: k, angle: self.units.angle_to_radians.unwrap_or(1.0) };
-            let axis = attr_ref(self.m, self.schema, item, "Directrix").and_then(|d| curves.line(d));
-            let (Some(r), Some(axis)) = (real(item, "Radius"), axis) else { return false };
-            let round = if is("IfcSweptDiskSolidPolygonal") { real(item, "FilletRadius").map_or(0.0, |f| rounded_off(&axis.points, f)) } else { 0.0 };
-            out.push((2.0 * r, axis.length - round));
-            return true;
-        }
-        if is("IfcExtrudedAreaSolid") {
-            let round = attr_ref(self.m, self.schema, item, "SweptArea").and_then(|p| real(p, "Radius"));
-            let (Some(r), Some(l)) = (round, real(item, "Depth")) else { return false };
-            out.push((2.0 * r, l));
-            return true;
-        }
-        false
     }
 
     /// The element that the bars lie in, whatever cage they come in.

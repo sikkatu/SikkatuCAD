@@ -670,8 +670,34 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 then?.invoke(guid)
             }
             id == 0 -> clearSelection()
+            id == selectedId && moreBars() -> Unit
             else -> select(id)
         }
+    }
+
+    /** What the core knows of the selected bar (`rebar`): who has its position, what lies in the same concrete. */
+    private var barAbout: JSONObject? = null
+    private var barStep = 0
+
+    /** A touch of the selected bar again: all of its position, then all the bars of its concrete, then every bar again. */
+    private fun moreBars(): Boolean {
+        val about = barAbout ?: return false
+        fun of(key: String) = guidsOf(about.optJSONArray(key)).toSet()
+        barStep = (barStep + 1) % 3
+        when (barStep) {
+            1 -> about.optJSONObject("position")?.let { BarPosition(it) }?.let { p ->
+                viewerLook.among(of("same"))
+                showBanner(getString(R.string.bars_shown_position, p.mark, p.count, AppLanguage.formatNumber(p.mass, 1)))
+            } ?: return moreBars()
+            2 -> {
+                if (!about.has("together")) return moreBars()
+                val all = of("together")
+                viewerLook.among(all)
+                showBanner(getString(R.string.bars_shown_host, about.optJSONObject("host")?.optString("name").orEmpty(), all.size))
+            }
+            else -> viewerLook.among(null)
+        }
+        return true
     }
 
     private fun select(id: Int) {
@@ -682,6 +708,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             return
         }
         selectedId = id
+        barAbout = null
+        barStep = 0
         selectedLocked = false
         selectedClass = null
         selectedType = null
@@ -701,8 +729,12 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val sid = session
         worker.execute {
             val reply = Viewer3dLoader.properties(sid, guid)
+            val isBar = reply.getOrNull()?.optString("class").orEmpty().startsWith("IfcReinforcing")
+            val about = if (isBar) CadBridge.call(sid, JSONObject().put("op", "rebar").put("guid", guid).put("max_reply_bytes", 0)).getOrNull() else null
+            val report = if (isBar) CadBridge.call(sid, JSONObject().put("op", "quick_report").put("guid", guid)).getOrNull() else null
             runOnUiThread {
                 if (isDestroyed || seq != propertySeq) return@runOnUiThread
+                barAbout = about
                 reply.onSuccess {
                     selectedLocked = PropertyText.isLocked(it)
                     selectedClass = if (it.isNull("class")) null else it.optString("class").ifEmpty { null }
@@ -713,7 +745,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                         if (o != null && o.length() == 3) selectedOrigin = DoubleArray(3) { k -> o.optDouble(k) }.takeIf { v -> v.all { x -> x.isFinite() } }
                         selectedAngle = pl.optDouble("angle").takeIf { a -> a.isFinite() }
                     }
-                    showPanel(PropertyText.fromIfc(it, labels))
+                    showPanel(PropertyText.fromIfc(it, labels), about?.let { a -> BarCard.of(this, a, report) })
                     refreshEditPanel() // the buttons that depend on the class (a tee on a segment)
                 }
                     .onFailure { showPanel(PropertyText.Panel(guid, getString(R.string.prop_load_failed, it.message ?: ""), emptyList())) }
@@ -723,6 +755,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private fun clearSelection() {
         selectedId = 0
+        barAbout = null
+        viewerLook.among(null)
         selectedLocked = false
         selectedClass = null
         selectedType = null
@@ -815,12 +849,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
      * (its name, an attribute, a property or a quantity), a set of the element's own has a "+" for a new property, and
      * "Add property" at the top makes a property in any set. The other rows are only read (their text can be copied).
      */
-    private fun showPanel(panel: PropertyText.Panel) {
+    /** [above]: what goes before the properties. */
+    private fun showPanel(panel: PropertyText.Panel, above: View? = null) {
         binding.propTitle.text = panel.title
         binding.propSubtitle.text = panel.subtitle
         binding.propSubtitle.visibility = if (panel.subtitle.isEmpty()) View.GONE else View.VISIBLE
         val rows = binding.propRows
         rows.removeAllViews()
+        above?.let(rows::addView)
         val guid = if (ifcEditor != null && loaded?.kind == "ifc") selectedGuid() else null
         if (guid != null && panel.rows.any { it is PropertyText.Row.Item && it.edit != null }) {
             rows.addView(LinearLayout(this).apply {

@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+package com.sikkatu.sikkatucad
+
+import android.view.View
+import android.widget.TextView
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.concurrent.thread
+
+/** The reinforcement of a model on the screen: its colours, the card of a bar, all bars of a position and of a slab. */
+class BarsScreenTest : ScreenTest() {
+
+    private val Viewer3dActivity.table: LookTable get() = privately<ViewerLook>("viewerLook").privately("table")
+
+    /** The elements of the model by their names, asked beside the screen, as the app itself does. */
+    private fun Viewer3dActivity.guid(name: String): String = guids.getOrPut(name) {
+        var found = JSONObject()
+        thread { found = model.read("find") { put("selector", "IfcProduct").put("limit", 1000) }.getOrThrow() }.join()
+        found.getJSONArray("items").let { a -> List(a.length()) { a.getJSONObject(it) } }.first { it.optString("name") == name }.getString("guid")
+    }
+
+    private val guids = HashMap<String, String>()
+
+    private fun Viewer3dActivity.sign(name: String): Int = table.signOf(privately<Viewer3dLoader.Loaded>("loaded").mesh.idOf(guid(name))!!)
+
+    private fun words(root: View): List<String> = views(root).filterIsInstance<TextView>().map { it.text.toString() }
+
+    private fun Viewer3dActivity.touch(name: String) {
+        onPicked(privately<Viewer3dLoader.Loaded>("loaded").mesh.idOf(guid(name))!!)
+        worked()
+    }
+
+    @Test
+    fun theBarsAreInColoursAndTheConcreteIsAShadow() {
+        val screen = viewerWith(copyOf("rebar.ifc", "rebar.ifc")).get()
+        assertEquals(LookTable.OWN, screen.sign("Slab"))
+        press(screen, R.id.btnLook, R.string.bars_diameter)
+        until("the bars have their colours") { screen.sign("S0") == LookTable.PAINTED }
+        assertEquals("a finger goes through the concrete", LookTable.PALE, screen.sign("Slab"))
+        val legend = words(screen.findViewById(R.id.lookLegend))
+        assertTrue("$legend", legend.containsAll(listOf("By diameter", "Ø8", "Ø12", "Ø20")))
+        press(screen, R.string.bars_face)
+        until("the sides are there") { "Bottom" in words(screen.findViewById(R.id.lookLegend)) }
+        // the same button again: the usual colours. The legend has the same words over it.
+        views(screen.findViewById<View>(R.id.sideContent)).filterIsInstance<TextView>().first { it.text.toString() == screen.getString(R.string.bars_face) }.performClick()
+        until("as before") { screen.sign("Slab") == LookTable.OWN }
+    }
+
+    @Test
+    fun aBarHasACardAndTouchesGoFromTheBarToAllOfThem() {
+        val screen = viewerWith(copyOf("rebar.ifc", "rebar.ifc")).get()
+        press(screen, R.id.btnLook, R.string.bars_position)
+        until("the bars have their colours") { screen.sign("S0") == LookTable.PAINTED }
+        screen.touch("B0")
+        until("the card is there") { words(screen.findViewById(R.id.propRows)).any { "Position 4" in it } }
+        val card = words(screen.findViewById(R.id.propRows)).first { "Position 4" in it }
+        assertEquals(
+            listOf("Position 4 · straight", "Ø16 A500C · 3.900 m", "4 bars alike, 15.6 m, 24.6 kg", "Lies in: Beam, Level 1", screen.getString(R.string.bars_again)).joinToString("\n"), card,
+        )
+        assertNotNull(views(screen.findViewById<View>(R.id.propRows)).filterIsInstance<BarSketch>().singleOrNull())
+        assertEquals("nothing has changed yet", LookTable.PAINTED, screen.sign("S0"))
+        screen.touch("B0")
+        assertEquals("only its position", listOf(LookTable.PAINTED, LookTable.PALE), listOf("B1", "S0").map { screen.sign(it) })
+        assertEquals("Position 4: 4 bars, 24.6 kg", screen.banner)
+        screen.touch("B0")
+        assertEquals("Beam: 4 bars", screen.banner)
+        screen.touch("B0")
+        assertEquals("all of them again", LookTable.PAINTED, screen.sign("S0"))
+        screen.touch("B0")
+        screen.onPicked(0)
+        assertEquals("a touch of nothing shows all", LookTable.PAINTED, screen.sign("S0"))
+    }
+
+    @Test
+    fun aModelWithoutBarsHasNoButtonsForThem() {
+        val screen = viewerWith(copyOf("sikkatu-house-b.ifc", "house.ifc")).get()
+        screen.findViewById<View>(R.id.btnLook).performClick()
+        assertNull(words(screen.findViewById(R.id.sideContent)).firstOrNull { it == screen.getString(R.string.bars_diameter) })
+    }
+
+    @Test
+    fun aBentBarIsToldByItsSidesInFourLanguages() {
+        val about = JSONObject(
+            """{"position":{"mark":"7","diameter":0.0085,"steel":"A240","form":"stirrup","sides":[60,284,384,284,384,60],"length":1.5,"count":12,"total":18.0,"mass":8.0,
+            "sketch":[[0,0],[1,0],[1,1],[0,1],[0,0]]},"host":{"name":"К1","storey":"Этаж 1"}}""",
+        )
+        val lines = BarCard.lines(about, null, Words("values-ru").say)
+        assertEquals("Позиция 7 · хомут", lines[0])
+        assertTrue(lines[1], lines[1].startsWith("Ø8.5 A240 · 1.500 м") || lines[1].startsWith("Ø8,5 A240 · 1,500 м"))
+        assertEquals("Лежит в: К1, Этаж 1", lines[3])
+        for (l in listOf("values", "values-zh", "values-es")) assertEquals(5, BarCard.lines(about, null, Words(l).say).size)
+    }
+}

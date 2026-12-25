@@ -31,6 +31,12 @@ Everything listed under a version is new since the version below it. The short t
   a cubic metre of concrete. Bars that are parts of a slab or a wall were missing before.
 - **A copy of a slab, of a wall or of a whole storey has its bars**, cages and layers too. Before, bars written as parts of their
   concrete were left behind without a word. "Details" of a bar say its diameter, steel, length, mass and what it lies in.
+- **Reinforcement that you can see through the concrete**: "View" of a model with bars has buttons that make the concrete a shadow
+  and give the bars colours by diameter, position, steel, or bottom, top and stirrups. Bars are smooth lines from afar and tubes
+  near by. The first touch takes a bar, the second one all bars of its position, the third one all bars of that slab or beam. The
+  card has the position, the sketch with the dimensions, the steel, the length, how many there are and their mass.
+- **Every bar is drawn.** Bars with sharp corners, with rounded polygons or with an odd start and end were missing before.
+- "What has changed" sums the bars up by what they lie in: "Slab of level 2: 42 Ø12 before, 48 now", not one line for each bar.
 - **Axes of the building** (IfcGrid) are drawn on a plan and a cut, and a measurement snaps to them.
 - **Hours of sun**: how long the sun shines into each window on a day, with the shade of the house itself.
 - **`.ifczip`** opens without unpacking.

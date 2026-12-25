@@ -433,6 +433,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
             what == "storey" -> R.string.ifc_f_storey
             what == MATERIAL -> R.string.ifc_layer_material
             what == TYPE -> R.string.prop_type
+            what.startsWith(Look.BARS) -> BARS[what.removePrefix(Look.BARS)]?.first
             else -> SIZES.firstOrNull { what == "measure:${it.first}" }?.second
         }
         return known?.let { screen.getString(it) } ?: own.ifEmpty { paint?.scale?.title.orEmpty() }.ifEmpty { what.substringAfterLast('.').substringAfterLast(':') }
@@ -486,9 +487,17 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         r.from != null && r.to != null -> "${number(r.from)} – ${number(r.to)}"
         r.to != null -> "≤ ${number(r.to)}"
         r.from != null -> "> ${number(r.from)}"
+        look.bars -> barWords(r.label)
         r.label == "TRUE" -> screen.getString(R.string.look_yes)
         r.label == "FALSE" -> screen.getString(R.string.look_no)
         else -> r.label
+    }
+
+    /** A row of the legend of bars: the core says "12 mm", a side of the concrete by a word, a mesh by its class. */
+    private fun barWords(label: String): String = when {
+        label.endsWith(" mm") -> "Ø" + (label.removeSuffix(" mm").toDoubleOrNull()?.let { number(it) } ?: label)
+        label.startsWith("Ifc") -> screen.getString(if (label == "IfcReinforcingMesh") R.string.takeoff_mesh else R.string.takeoff_k_rebar)
+        else -> SIDES[label]?.let { screen.getString(it) } ?: label
     }
 
     private fun note(words: String) = TextView(screen).apply {
@@ -724,6 +733,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
                 sc.addView(groupRow(r, g, r.key in look.storeys, { change(look.copy(storeys = look.storeys.flip(r.key))) }) { change(g.onlyStorey(look, r.key)) })
             }
         }
+        if (l.mesh.hasBars) fillBars(sc)
         if (l.kind == "ifc" && !l.mesh.isEmpty) fillColours(sc)
         if (!l.mesh.isEmpty) {
             if (l.axes.isNotEmpty()) {
@@ -744,6 +754,22 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
             for (r in g.kinds) if (r.count > 0) {
                 sc.addView(groupRow(r, g, r.key in look.kinds, { change(look.copy(kinds = look.kinds.flip(r.key))) }) { change(g.onlyKind(look, r.key)) })
             }
+        }
+    }
+
+    /** Only these bars keep their colours, the others are a shadow; null: all of them again. */
+    fun among(guids: Set<String>?) {
+        if (look.among != guids) change(look.copy(among = guids))
+    }
+
+    /** The bars in colours, the concrete round them a shadow. */
+    private fun fillBars(sc: SideColumn) {
+        sc.addView(caption(R.string.bars_title))
+        sc.newGroup()
+        val now = look.paint?.let { JSONObject(it).optString("color_by") }
+        for ((what, words) in BARS) {
+            val on = now == Look.BARS + what
+            sc.addView(pill(words.first, words.second, R.string.bars_tip, if (on) CadUi.Look.PRIMARY else CadUi.Look.NORMAL) { paintBy(if (on) null else by(Look.BARS + what)) })
         }
     }
 
@@ -882,6 +908,13 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         private val SIZES = listOf(
             "thickness" to R.string.q_thickness, "length" to R.string.q_length, "area" to R.string.q_area, "volume" to R.string.q_volume,
             "width" to R.string.look_m_width, "height" to R.string.q_height, "diameter" to R.string.look_m_diameter,
+        )
+        private val BARS = mapOf(
+            "diameter" to (R.string.bars_diameter to R.drawable.ic_i_rebar), "position" to (R.string.bars_position to R.drawable.ic_numbers),
+            "steel" to (R.string.takeoff_steel_grade to R.drawable.ic_layers), "face" to (R.string.bars_face to R.drawable.ic_i_slab),
+        )
+        private val SIDES = mapOf(
+            "lower" to R.string.bars_lower, "upper" to R.string.bars_upper, "level" to R.string.bars_level, "upright" to R.string.bars_upright, "ties" to R.string.bars_ties,
         )
         private val REST = mapOf(Look.Rest.PALE to R.string.look_rest_pale, Look.Rest.HIDDEN to R.string.look_rest_hidden, Look.Rest.SHOWN to R.string.look_rest_shown)
 

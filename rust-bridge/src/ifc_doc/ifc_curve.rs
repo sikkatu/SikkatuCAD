@@ -15,9 +15,100 @@ use super::ifc_shape::sub;
 /// Straight pieces for a whole turn.
 const TURN: f64 = 48.0;
 
+#[derive(Clone, Default)]
 pub(super) struct Line {
     pub points: Vec<V3>,
     pub length: f64,
+    /// The parts of the way that are round.
+    pub arcs: Vec<Round>,
+}
+
+/// A round part of a way, from its point `first` to its point `last`.
+#[derive(Clone)]
+pub(super) struct Round {
+    pub first: usize,
+    pub last: usize,
+    pub centre: V3,
+    /// Two axes as long as the radius: a point of the arc is `centre + x cos a + y sin a`.
+    pub x: V3,
+    pub y: V3,
+    pub from: f64,
+    pub sweep: f64,
+}
+
+impl Round {
+    pub fn at(&self, a: f64) -> V3 {
+        [0, 1, 2].map(|k| self.centre[k] + self.x[k] * a.cos() + self.y[k] * a.sin())
+    }
+
+    pub fn radius(&self) -> f64 {
+        dot(self.x, self.x).sqrt()
+    }
+}
+
+impl Line {
+    /// The way the other way round.
+    fn back(mut self) -> Line {
+        let n = self.points.len().saturating_sub(1);
+        self.points.reverse();
+        self.arcs = self.arcs.into_iter().rev().map(|r| Round { first: n - r.last, last: n - r.first, from: r.from + r.sweep, sweep: -r.sweep, ..r }).collect();
+        self
+    }
+
+    /// `next` follows this way.
+    fn join(&mut self, next: Line) {
+        let again = self.points.last().is_some_and(|p| next.points.first().is_some_and(|q| far(*p, *q) < 1e-6));
+        let shift = self.points.len() - usize::from(again);
+        self.points.extend(next.points.into_iter().skip(usize::from(again)));
+        self.arcs.extend(next.arcs.into_iter().map(|r| Round { first: r.first + shift, last: r.last + shift, ..r }));
+        self.length += next.length;
+    }
+
+    /// Every corner of a way of straight pieces rounded with the radius `r`; `None` where one does not fit.
+    pub fn rounded(&self, r: f64) -> Option<Line> {
+        let mut p: Vec<V3> = Vec::with_capacity(self.points.len());
+        for q in &self.points {
+            if p.last().is_none_or(|l| far(*l, *q) > 1e-9) {
+                p.push(*q);
+            }
+        }
+        if p.len() < 2 || r <= 0.0 {
+            return Some(self.clone());
+        }
+        let dirs: Vec<V3> = p.windows(2).map(|w| unit(sub(w[1], w[0]))).collect::<Option<_>>()?;
+        let sides: Vec<f64> = p.windows(2).map(|w| far(w[0], w[1])).collect();
+        let turn: Vec<f64> = dirs.windows(2).map(|w| dot(w[0], w[1]).clamp(-1.0, 1.0).acos()).collect();
+        // what a corner takes of the sides on both its hands
+        let takes = |corner: Option<usize>| corner.and_then(|i| turn.get(i)).map_or(0.0, |t| r * (t / 2.0).tan());
+        if sides.iter().enumerate().any(|(i, l)| takes(i.checked_sub(1)) + takes(Some(i)) > l + 1e-9) {
+            return None;
+        }
+        let mut out = Line { points: vec![p[0]], length: 0.0, arcs: Vec::new() };
+        for (i, t) in turn.iter().enumerate() {
+            let corner = p[i + 1];
+            if *t < 1e-6 {
+                out.straight_to(corner);
+                continue;
+            }
+            let (d, e, back) = (dirs[i], dirs[i + 1], r * (t / 2.0).tan());
+            let start = [0, 1, 2].map(|k| corner[k] - d[k] * back);
+            // square to the way in, towards the side that it turns to
+            let side = unit([0, 1, 2].map(|k| e[k] - d[k] * t.cos()))?;
+            let centre = [0, 1, 2].map(|k| start[k] + side[k] * r);
+            out.straight_to(start);
+            out.join(arc(centre, side.map(|x| -x * r), d.map(|x| x * r), 0.0, *t));
+        }
+        out.straight_to(p[p.len() - 1]);
+        Some(out)
+    }
+
+    fn straight_to(&mut self, p: V3) {
+        let l = self.points.last().map_or(0.0, |q| far(*q, p));
+        if l > 1e-9 {
+            self.points.push(p);
+            self.length += l;
+        }
+    }
 }
 
 pub(super) struct Curves<'a> {
@@ -36,14 +127,14 @@ fn far(a: V3, b: V3) -> f64 {
 /// The way through `points`, straight from each to the next.
 fn straight(points: Vec<V3>) -> Option<Line> {
     let length = points.windows(2).map(|w| far(w[0], w[1])).sum();
-    (points.len() > 1).then_some(Line { points, length })
+    (points.len() > 1).then_some(Line { points, length, arcs: Vec::new() })
 }
 
 /// A part of a circle: its centre, two axes of the length of the radius, from an angle on over `sweep`.
 fn arc(centre: V3, x: V3, y: V3, from: f64, sweep: f64) -> Line {
     let n = (sweep.abs() / TAU * TURN).ceil().max(1.0) as usize;
-    let at = |a: f64| [0, 1, 2].map(|k| centre[k] + x[k] * a.cos() + y[k] * a.sin());
-    Line { points: (0..=n).map(|i| at(from + sweep * i as f64 / n as f64)).collect(), length: dot(x, x).sqrt() * sweep.abs() }
+    let round = Round { first: 0, last: n, centre, x, y, from, sweep };
+    Line { points: (0..=n).map(|i| round.at(from + sweep * i as f64 / n as f64)).collect(), length: round.radius() * sweep.abs(), arcs: vec![round] }
 }
 
 /// The arc from `a` over `b` to `c`; straight when the three lie on a line.
@@ -79,12 +170,35 @@ impl Curves<'_> {
         attr(self.m, self.schema, id, name)?.as_list()?.iter().map(|x| x.unwrap_typed().as_f64()).collect()
     }
 
+    /// A placement or a transformation operator as the images of the axes and of the origin; a scale is in the axes.
+    pub fn operator(&self, id: EntityId) -> Option<([V3; 3], V3)> {
+        let of = |name: &str| attr_ref(self.m, self.schema, id, name);
+        if is_a(self.m, self.schema, id, "IfcPlacement") {
+            let (at, x, y) = self.frame(id)?;
+            return Some(([x, y, cross(x, y)], at));
+        }
+        let at = self.point(of("LocalOrigin")?)?;
+        let dir = |name: &str| of(name).and_then(|a| self.direction(a));
+        let z = dir("Axis3").unwrap_or([0.0, 0.0, 1.0]);
+        let toward = dir("Axis1").unwrap_or(if z[0].abs() > 0.9 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] });
+        let along = dot(toward, z);
+        let x = unit([0, 1, 2].map(|k| toward[k] - z[k] * along))?;
+        let mut y = cross(z, x);
+        // a mirrored copy says so by its second axis
+        if dir("Axis2").is_some_and(|w| dot(w, y) < 0.0) {
+            y = y.map(|v| -v);
+        }
+        let s = self.number(id, "Scale").unwrap_or(1.0);
+        let more = |name: &str| self.number(id, name).unwrap_or(s);
+        Some(([x.map(|v| v * s), y.map(|v| v * more("Scale2")), z.map(|v| v * more("Scale3"))], at))
+    }
+
     pub fn point(&self, id: EntityId) -> Option<V3> {
         let c = self.numbers(id, "Coordinates")?;
         Some([0, 1, 2].map(|k| c.get(k).copied().unwrap_or(0.0) * self.length))
     }
 
-    fn direction(&self, id: EntityId) -> Option<V3> {
+    pub fn direction(&self, id: EntityId) -> Option<V3> {
         let c = self.numbers(id, "DirectionRatios")?;
         unit([0, 1, 2].map(|k| c.get(k).copied().unwrap_or(0.0)))
     }
@@ -120,15 +234,11 @@ impl Curves<'_> {
             return self.trimmed(id);
         }
         if is("IfcCompositeCurve") {
-            let mut out = Line { points: Vec::new(), length: 0.0 };
+            let mut out = Line::default();
             for s in attr_refs(self.m, self.schema, id, "Segments") {
-                let mut part = self.of(attr_ref(self.m, self.schema, s, "ParentCurve")?, depth + 1)?;
-                if matches!(attr(self.m, self.schema, s, "SameSense"), Some(IV::Bool(false))) {
-                    part.points.reverse();
-                }
-                let again = out.points.last().is_some_and(|p| far(*p, part.points[0]) < 1e-6);
-                out.points.extend(part.points.into_iter().skip(usize::from(again)));
-                out.length += part.length;
+                let part = self.of(attr_ref(self.m, self.schema, s, "ParentCurve")?, depth + 1)?;
+                let back = matches!(attr(self.m, self.schema, s, "SameSense"), Some(IV::Bool(false)));
+                out.join(if back { part.back() } else { part });
             }
             return (out.points.len() > 1).then_some(out);
         }
@@ -152,13 +262,12 @@ impl Curves<'_> {
             })
             .collect::<Option<_>>()?;
         let Some(segments) = attr(self.m, self.schema, id, "Segments").and_then(|s| s.as_list()) else { return straight(all) };
-        let mut out = Line { points: Vec::new(), length: 0.0 };
+        let mut out = Line::default();
         for s in segments {
             let places: Vec<V3> = s.unwrap_typed().as_list()?.iter().map(|i| all.get((i.unwrap_typed().as_f64()? as usize).checked_sub(1)?).copied()).collect::<Option<_>>()?;
             let bent = matches!(s, IV::Typed { type_name, .. } if type_name.eq_ignore_ascii_case("IFCARCINDEX"));
             let part = if bent { arc_over(*places.first()?, *places.get(1)?, *places.get(2)?)? } else { straight(places)? };
-            out.points.extend(part.points.into_iter().skip(usize::from(!out.points.is_empty())));
-            out.length += part.length;
+            out.join(part);
         }
         (out.points.len() > 1).then_some(out)
     }

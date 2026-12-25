@@ -16,13 +16,42 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
+use ifc::geometry::Transform;
 use ifc::spatial::SpatialTree;
 use ifc::{EntityId, Model, Schema};
 
-use super::{ifc_edit, ifc_walls, IfcDoc};
+use super::{ifc_bar, ifc_edit, ifc_walls, IfcDoc};
 use crate::render_scene::{Draw, Info, RenderScene, SceneKind};
 
-pub(super) type Body = Arc<ifc::geometry::GeometryResult<ifc::ProductMesh>>;
+pub(super) type Body = Arc<ifc::geometry::GeometryResult<BodyMesh>>;
+
+/// The body of a product as triangles, in metres in the frame of its placement.
+pub(super) struct BodyMesh {
+    pub world: Transform,
+    /// `x, y, z` of every vertex.
+    pub positions: Vec<f32>,
+    pub indices: Vec<u32>,
+    /// The colour that the file gives it; the last number is 1 for what cannot be seen through.
+    pub rgba: Option<[f32; 4]>,
+    /// A closed body, not a surface.
+    pub solid: bool,
+    /// Its vertices are rings of so many points round the axes of bars ([`ifc_bar::tube`]); 0: any other body.
+    pub sides: u8,
+}
+
+type Coloured<E> = Result<Option<ifc::SurfaceColour>, E>;
+
+fn rgba_of<E>(c: &Coloured<E>) -> Option<[f32; 4]> {
+    let c = c.as_ref().ok()?.as_ref()?;
+    Some([c.rgb[0] as f32, c.rgb[1] as f32, c.rgb[2] as f32, 1.0 - c.transparency.unwrap_or(0.0).clamp(0.0, 1.0) as f32])
+}
+
+impl From<ifc::ProductMesh> for BodyMesh {
+    fn from(m: ifc::ProductMesh) -> BodyMesh {
+        let solid = m.closure == ifc::geometry::compile::MeshClosure::Solid;
+        BodyMesh { world: m.world, positions: m.positions, indices: m.indices, rgba: rgba_of(&m.colour), solid, sides: 0 }
+    }
+}
 
 /// The body of every product that has a shape, in the order of the ids.
 #[derive(Clone)]
@@ -247,18 +276,51 @@ impl IfcDoc {
             let t = Instant::now();
             let run = match &self.built {
                 Some(b) => self.meshes_after(b),
-                None => ifc::product_meshes(&self.model, None).into_iter().map(|(id, r)| (id, Arc::new(r))).collect(),
+                None => self.bodies_of(ifc::geometry::geometric_products(&self.model)),
             };
             Arc::new(Meshes { run, ms: t.elapsed().as_millis() })
         })
     }
 
+    /// The bodies of these products, in the order of the ids: bars as tubes of our own, the rest from the library.
+    fn bodies_of(&self, ids: Vec<EntityId>) -> Vec<(EntityId, Body)> {
+        let units = ifc::geometry::units::resolve(&self.model).ok();
+        let mut steel: Vec<(EntityId, Vec<ifc_bar::Bar>)> = Vec::new();
+        let mut rest = Vec::with_capacity(ids.len());
+        let mut bars = units.as_ref().map(|u| ifc_bar::Bars::new(&self.model, self.schema, u));
+        for id in ids {
+            let is_bar = ifc_edit::is_a(&self.model, self.schema, id, "IfcReinforcingElement");
+            match bars.as_mut().filter(|_| is_bar).and_then(|b| b.of(id)) {
+                Some(b) => steel.push((id, b)),
+                None => rest.push(id),
+            }
+        }
+        let library = if rest.is_empty() { Vec::new() } else { ifc::product_meshes(&self.model, Some(&rest)) };
+        let mut run: Vec<(EntityId, Body)> = library.into_iter().map(|(id, r)| (id, Arc::new(r.map(BodyMesh::from)))).collect();
+        if let Some(units) = units.filter(|_| !steel.is_empty()) {
+            let detail = ifc_bar::Detail::of(self.model.ids_of_type("IFCREINFORCINGBAR").len());
+            let colours = ifc::ColourResolver::new(&self.model).ok();
+            let places = ifc::geometry::products_world_transforms(&self.model, &units, steel.iter().map(|s| s.0));
+            run.extend(steel.iter().zip(places).map(|((id, bars), (_, world))| {
+                let body = world.map(|world| {
+                    let sides = bars.iter().map(|b| detail.sides(b.radius)).max().unwrap_or(6);
+                    let (mut positions, mut indices) = (Vec::new(), Vec::new());
+                    bars.iter().for_each(|b| ifc_bar::tube(b, sides, detail, &mut positions, &mut indices));
+                    let rgba = colours.as_ref().and_then(|c| rgba_of(&c.product_colour(*id)));
+                    BodyMesh { world, positions, indices, rgba, solid: true, sides: sides as u8 }
+                });
+                (*id, Arc::new(body))
+            }));
+            run.sort_by_key(|x| x.0);
+        }
+        run
+    }
+
     /// The bodies of the model as it is now: those of the last building, and the ones that went stale built anew.
     fn meshes_after(&self, b: &Built) -> Vec<(EntityId, Body)> {
         let ids: Vec<EntityId> = b.stale.iter().copied().filter(|id| has_shape(&self.model, *id)).collect();
-        let fresh = if ids.is_empty() { Vec::new() } else { ifc::product_meshes(&self.model, Some(&ids)) };
         let kept = b.meshes.run.iter().filter(|(id, _)| !b.stale.contains(id)).cloned();
-        let mut run: Vec<(EntityId, Body)> = kept.chain(fresh.into_iter().map(|(id, r)| (id, Arc::new(r)))).collect();
+        let mut run: Vec<(EntityId, Body)> = kept.chain(self.bodies_of(ids)).collect();
         run.sort_by_key(|x| x.0);
         run
     }
@@ -282,16 +344,17 @@ impl IfcDoc {
         })
     }
 
-    fn draw_of(&self, id: EntityId, m: &ifc::ProductMesh) -> Draw {
+    fn draw_of(&self, id: EntityId, m: &BodyMesh) -> Draw {
         let mut d = Draw::new(
-            Self::colour_of(m),
-            m.closure == ifc::geometry::compile::MeshClosure::Solid,
+            m.rgba,
+            m.solid,
             m.world.basis,
             m.world.origin,
             m.positions.clone(),
             m.indices.clone(),
             Vec::new(),
         );
+        d.sides = m.sides;
         // C14.2: the layers of a wall of SikkatuCAD as bands of its cut face
         if ifc_edit::is_a(&self.model, self.schema, id, "IfcWall") {
             d.bands = ifc_walls::bands_of(&self.model, self.schema, id, m.world.basis, m.world.origin, &m.positions);
@@ -406,6 +469,7 @@ impl IfcDoc {
         };
         self.render = OnceLock::new();
         self.render_net = OnceLock::new();
+        self.steel = OnceLock::new();
         self.built = built.filter(|_| !change.all).map(|mut b| {
             b.stale.extend(change.products);
             b
@@ -421,6 +485,7 @@ impl IfcDoc {
         self.meshes = OnceLock::new();
         self.render = OnceLock::new();
         self.render_net = OnceLock::new();
+        self.steel = OnceLock::new();
         self.built = None;
     }
 

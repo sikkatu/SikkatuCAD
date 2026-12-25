@@ -206,6 +206,8 @@ impl Target<'_> {
 /// The shortest period of a dash pattern that is drawn, in pixels: a pattern that would come out smaller is enlarged,
 /// so a dashed line never looks solid (the screen's `LinePattern.MIN_PERIOD_PX`).
 pub const MIN_DASH_PERIOD_PX: f64 = 14.0;
+/// A bar whose radius is less than so many pixels is drawn as a line.
+const THIN_PX: f64 = 1.3;
 /// A dot of a pattern, in pixels.
 pub const DOT_PX: f64 = 2.0;
 
@@ -330,6 +332,25 @@ pub fn render(scene: &RenderScene, styles: &[Style], cam: &Camera, opt: &RenderO
                 continue;
             }
             let id = di as u32 + 1;
+            // bars that are about as thin as a pixel are lines: as bodies they fall apart into dots
+            if d.sides > 0 {
+                let thick = |at: V3, r: f64| {
+                    let side = [0, 1, 2].map(|k| at[k] + proj.b.r[k] * r);
+                    let (a, b) = (proj.to_cam(at), proj.to_cam(side));
+                    if a[2] < near || b[2] < near { f64::MAX } else { let (x, y) = (proj.to_screen(a), proj.to_screen(b)); (x.0 - y.0).hypot(x.1 - y.1) }
+                };
+                let axes = d.bar_axes();
+                if axes.iter().all(|(a, b, r)| thick(*a, *r).min(thick(*b, *r)) < THIN_PX) {
+                    let paint = Paint { rgb: st.rgb, alpha: 1.0, id, normal: [0, 0, 0] };
+                    for (a, b, r) in axes {
+                        let Some((a, b)) = cuts.clip_line(a, b) else { continue };
+                        let Some((ca, cb)) = clip_segment(proj.to_cam(a), proj.to_cam(b), |q| q[2] - near) else { continue };
+                        let width = if thick(a, r).min(thick(b, r)) > 0.75 { 2 } else { 1 };
+                        t.thick_line(proj.to_screen(ca), proj.to_screen(cb), width, &paint);
+                    }
+                    continue;
+                }
+            }
             if d.triangle_count() > 0 {
                 world.clear();
                 world.extend((0..d.pos.len() / 3).map(|v| d.world_vertex(v)));

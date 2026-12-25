@@ -41,6 +41,8 @@ pub struct Draw {
     /// С24: the linetype of the lines of a drawing (positive dash, negative gap, zero dot), in drawing units, scaled
     /// by LTSCALE and the entity's own scale: the raster dashes `segs` by it as the screen does. `None`: solid.
     pub dash: Option<Arc<[f64]>>,
+    /// The vertices are rings of so many points round the axes of reinforcing bars; 0: any other body.
+    pub sides: u8,
 }
 
 /// The layers of a wall as bands of colour on its cut face: a point `p` of the cut is in band `k` when
@@ -110,6 +112,30 @@ impl Draw {
         (f(0), f(3))
     }
 
+    /// The straight pieces of the axes of bars, in the world, each with the radius there; nothing for another body.
+    pub fn bar_axes(&self) -> Vec<(V3, V3, f64)> {
+        let n = self.sides as usize;
+        if n < 3 {
+            return Vec::new();
+        }
+        let middle = |ring: usize| {
+            let p: Vec<V3> = (ring * n..(ring + 1) * n).map(|v| self.world_vertex(v)).collect();
+            let c = [0, 1, 2].map(|k| p.iter().map(|q| q[k]).sum::<f64>() / n as f64);
+            let d = [0, 1, 2].map(|k| p[0][k] - c[k]);
+            (c, (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt())
+        };
+        let rings = self.pos.len() / 3 / n;
+        // the first side of a piece says which two rings it joins
+        let joined = |t: &&[u32]| (t[0] as usize).is_multiple_of(n) && t[1] == t[0] + 1 && t[2] as usize == t[0] as usize + n + 1;
+        self.idx
+            .chunks_exact(3)
+            .filter(joined)
+            .map(|t| t[0] as usize / n)
+            .filter(|r| r + 1 < rings)
+            .map(|r| { let ((a, x), (b, y)) = (middle(r), middle(r + 1)); (a, b, x.min(y)) })
+            .collect()
+    }
+
     pub fn triangle_count(&self) -> usize {
         self.idx.len() / 3
     }
@@ -142,6 +168,7 @@ impl Draw {
             lw: 0,
             bands: None,
             dash: None,
+            sides: 0,
         };
         let mut bb = BBox::EMPTY;
         let used: Vec<bool> = {
