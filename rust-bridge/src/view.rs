@@ -192,6 +192,11 @@ pub trait ViewSource {
         let _ = (of, measure);
         Err(err("not_supported_for_format", "the elements of a drawing have no numbers to colour by"))
     }
+    /// The bars of a model by their diameter, steel, position or side: the rows of a legend, and the row of every draw.
+    fn rebar_rows(&self, of: &str) -> Result<(Vec<String>, Vec<Option<usize>>), ApiErr> {
+        let _ = of;
+        Err(err("not_supported_for_format", "a drawing has no bars to colour by"))
+    }
     /// What the numbers of a model are (`color_options`).
     fn color_options(&self) -> Result<Value, ApiErr> {
         Err(err("not_supported_for_format", "the elements of a drawing have no properties to colour by"))
@@ -804,6 +809,13 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
             let of = &p["measure:".len()..];
             c.by_numbers(src.numbers(of, true)?, asked, of, false, &visible)?;
         }
+        // the bars in colours, the concrete round them a shadow
+        p if p.starts_with("rebar:") => {
+            let (labels, of) = src.rebar_rows(&p["rebar:".len()..])?;
+            // a colour each while they last; many positions go round
+            let list: Vec<(String, [u8; 3])> = labels.into_iter().enumerate().map(|(k, l)| (l, PALETTE[k % 11])).collect();
+            c.by_rows(&list, &of, &visible, "(no value)");
+        }
         p if p.starts_with("property:") => {
             let path = &p["property:".len()..];
             if path.is_empty() {
@@ -830,14 +842,14 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
         other => {
             return Err(err(
                 "bad_args",
-                format!("color_by must be class, storey, model, none, property:<Pset.Name>, measure:<size> or values, not {other:?}"),
+                format!("color_by must be class, storey, model, none, property:<Pset.Name>, measure:<size>, rebar:<what> or values, not {other:?}"),
             ))
         }
     }
     // What the picture is not about: beside a scale the elements without a number are only a shadow, so that a beam in a
     // wall is seen.
     let without = match req.get("no_value") {
-        None | Some(Value::Null) if c.scale.is_some() => "pale",
+        None | Some(Value::Null) if c.scale.is_some() || color_by.starts_with("rebar:") => "pale",
         None | Some(Value::Null) => "grey",
         Some(v) => v.as_str().filter(|v| ["grey", "pale", "hide"].contains(v)).ok_or_else(|| err("bad_args", "no_value must be grey, pale or hide"))?,
     };
@@ -1737,7 +1749,7 @@ pub fn mesh_buffers(src: &dyn ViewSource, req: &Value) -> Result<(Value, Vec<u8>
         let d = &scene.draws[*i];
         let st = &plan.styles[*i];
         let (vc, ic, lc) = ((d.pos.len() / 3) as u32, d.idx.len() as u32, (d.segs.len() / 3) as u32);
-        for v in [*i as u32 + 1, fv, vc, fi, ic, fl, lc, (d.closed as u32) | ((d.flip as u32) << 1)] {
+        for v in [*i as u32 + 1, fv, vc, fi, ic, fl, lc, (d.closed as u32) | ((d.flip as u32) << 1) | ((d.sides as u32) << 8)] {
             out.extend_from_slice(&v.to_le_bytes());
         }
         let (rgb, alpha) = if st.pale { (VEIL, PALE) } else { (st.rgb, st.alpha) };

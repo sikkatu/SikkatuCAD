@@ -21,6 +21,26 @@ class MeshModelTest {
 
     private fun indices(m: MeshModel) = IntArray(m.indexCount) { m.indexData.getInt(it * 4) }
 
+    /** A bar that is thinner than a pixel is drawn as thick as one: every point of its rings knows the way from its axis. */
+    @Test
+    fun theRingsOfABarKnowTheirAxis() {
+        // two rings of four round the x axis, of 6 mm
+        val r = 0.006f
+        val ring = { x: Float -> floatArrayOf(x, r, 0f, x, 0f, r, x, -r, 0f, x, 0f, -r) }
+        val blob = SkmbBuilder()
+            .add(SkmbBuilder.El(1, ring(0f) + ring(2f), intArrayOf(0, 1, 5, 0, 5, 4), flags = 1 or (4 shl 8)))
+            .add(SkmbBuilder.El(2, CUBE_POS, CUBE_IDX, flags = 1))
+            .build()
+        val m = MeshModel.parse(blob, ids(2))
+        assertTrue(m.hasBars)
+        assertEquals(listOf(4, 0), m.elements.map { it.sides })
+        fun away(v: Int) = List(4) { m.vertexData.get(v * MeshModel.STRIDE + 20 + it).toInt() and 255 }
+        // 0..255 for -1..1, and a radius of 24 quarters of a millimetre
+        assertEquals(listOf(128, 255, 128, 24), away(0))
+        assertEquals(listOf(128, 128, 0, 24), away(7))
+        assertEquals("no bar", listOf(0, 0, 0, 0), away(8))
+    }
+
     @Test
     fun cubeIsPlacedRelativeToTheCentreAndIndexedGlobally() {
         val blob = SkmbBuilder(doubleArrayOf(100.0, 200.0, 300.0))

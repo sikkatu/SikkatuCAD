@@ -5,6 +5,7 @@
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in uint aId;       // image id, bit 31 = element is a closed solid
 layout(location = 2) in vec4 aColor;    // normalised bytes
+layout(location = 3) in vec4 aAway;     // of a bar: the way from its axis, and its radius as 1/255 of 63.75 mm; 0 = no bar
 
 uniform mat4 uView;
 uniform mat4 uProj;
@@ -18,17 +19,20 @@ uniform vec2 uPivot;
 uniform highp sampler2D uLook;
 uniform int uLookOn;    // 1 = there is such a table
 uniform int uPass;      // 0 = what is shown, 1 = the shadows
+uniform float uPixel;   // the size of a pixel one metre from the eye
 
 out vec3 vView;
 out vec3 vWorld;
 out vec4 vColor;
 flat out uint vId;
 flat out int vMeant;    // 1 = the colour stands for something in a legend
+out vec3 vAway;         // of a bar: its normal, for the eye; 0 = no bar
 
 // every vertex goes to the same point outside the view: the triangle is dropped
 void drop() {
     vView = vec3(0.0);
     vWorld = vec3(0.0);
+    vAway = vec3(0.0);
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 
@@ -59,6 +63,18 @@ void main() {
         p += uOffset;
     }
     vec4 v = uView * vec4(p, 1.0);
+    vAway = vec3(0.0);
+    float thick = aAway.w * 0.06375;
+    if (thick > 0.0) {
+        vec3 away = aAway.xyz * 2.0 - 1.0;
+        // seen from afar a bar is a line of one and a half pixels
+        float least = -v.z * uPixel * 0.75;
+        if (uMode < 3 && least > thick) {
+            p += away * (least - thick);
+            v = uView * vec4(p, 1.0);
+        }
+        vAway = mat3(uView) * away;
+    }
     vView = v.xyz;
     vWorld = p;
     gl_Position = uProj * v;

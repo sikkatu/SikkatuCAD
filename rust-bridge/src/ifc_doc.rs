@@ -55,6 +55,8 @@ pub(crate) use ifc_spaces::between;
 pub(crate) mod ifc_report;
 pub(crate) mod ifc_takeoff;
 mod ifc_curve;
+mod ifc_bar;
+mod ifc_position;
 mod ifc_axes;
 mod ifc_plan;
 mod ifc_sun;
@@ -106,6 +108,8 @@ pub struct IfcDoc {
     render_net: OnceLock<Arc<ifc_built::NetScene>>,
     /// What was built before the last edits: the next building takes over what they did not reach.
     built: Option<ifc_built::Built>,
+    /// The positions of the reinforcement, read on first use.
+    steel: OnceLock<Arc<ifc_position::Steelwork>>,
 }
 
 /// `ISO-10303-21` in the first bytes (after optional BOM / whitespace).
@@ -171,6 +175,7 @@ impl IfcDoc {
             meshes: OnceLock::new(),
             render: OnceLock::new(),
             render_net: OnceLock::new(),
+            steel: OnceLock::new(),
             built: None,
         })
     }
@@ -343,6 +348,7 @@ impl IfcDoc {
             "paint" => view::paint(self, &v),
             "color_options" => ViewSource::color_options(self),
             "takeoff" => ifc_takeoff::op_takeoff(&self.model, self.schema, &v),
+            "rebar" => self.op_rebar(&v),
             "sun" => {
                 let scene = self.render_scene_net().map_or_else(|| self.render_scene(), |n| &n.scene);
                 ifc_sun::op_sun(&self.model, self.schema, scene, &v)
@@ -945,7 +951,7 @@ impl IfcDoc {
     // ---------------------------------------------------------------- meshes
 
     /// `x, y, z` of vertex `v` of `mesh` in world metres.
-    fn world(mesh: &ifc::ProductMesh, v: usize) -> [f64; 3] {
+    fn world(mesh: &ifc_built::BodyMesh, v: usize) -> [f64; 3] {
         let (x, y, z) = (
             mesh.positions[3 * v] as f64,
             mesh.positions[3 * v + 1] as f64,
@@ -960,7 +966,7 @@ impl IfcDoc {
         ]
     }
 
-    fn mesh_bbox(mesh: &ifc::ProductMesh) -> Option<([f64; 3], [f64; 3])> {
+    fn mesh_bbox(mesh: &ifc_built::BodyMesh) -> Option<([f64; 3], [f64; 3])> {
         let n = mesh.positions.len() / 3;
         if n == 0 || mesh.indices.is_empty() {
             return None;
@@ -1115,18 +1121,6 @@ impl IfcDoc {
 
     // ----------------------------------------------------------------- scene
 
-    fn colour_of(m: &ifc::ProductMesh) -> Option<[f32; 4]> {
-        match &m.colour {
-            Ok(Some(c)) => Some([
-                c.rgb[0] as f32,
-                c.rgb[1] as f32,
-                c.rgb[2] as f32,
-                1.0 - c.transparency.unwrap_or(0.0).clamp(0.0, 1.0) as f32,
-            ]),
-            _ => None,
-        }
-    }
-
     fn op_scene(&self) -> Value {
         let run = &self.meshes().run;
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -1159,7 +1153,7 @@ impl IfcDoc {
                     item["bbox"] = bb
                         .map(|(a, b)| json!([a[0], a[1], a[2], b[0], b[1], b[2]]))
                         .unwrap_or(Value::Null);
-                    item["color"] = Self::colour_of(m)
+                    item["color"] = m.rgba
                         .map(|c| {
                             let b = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u32;
                             json!((b(c[0]) << 16) | (b(c[1]) << 8) | b(c[2]))
@@ -1243,7 +1237,7 @@ impl IfcDoc {
                 matrix: ifc::column_major(&m.world),
                 positions: &m.positions,
                 indices: &m.indices,
-                rgba: Self::colour_of(m),
+                rgba: m.rgba,
             });
         }
         Ok(build_glb(&nodes, up_z))
@@ -1361,6 +1355,10 @@ impl ViewSource for IfcDoc {
 
     fn color_options(&self) -> Result<Value, ApiErr> {
         Ok(self.look_options())
+    }
+
+    fn rebar_rows(&self, of: &str) -> Result<(Vec<String>, Vec<Option<usize>>), ApiErr> {
+        self.look_rebar(of)
     }
 
     fn groups(&self) -> view::Groups {

@@ -840,6 +840,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private var uRot = -1
         private var uPivot = -1
         private var uGhostColor = -1
+        private var uPixel = -1
+
+        /** Bars are drawn with four samples to a pixel: thin lines without steps. */
+        private val smooth = SmoothTarget()
 
         // 0 = triangles, 1 = lines, 2 / 3 = preview triangles / lines, 4 / 5 = marker triangles / lines
         private val vaos = IntArray(6)
@@ -940,6 +944,8 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             uRot = GLES20.glGetUniformLocation(program, "uRot")
             uPivot = GLES20.glGetUniformLocation(program, "uPivot")
             uGhostColor = GLES20.glGetUniformLocation(program, "uGhostColor")
+            uPixel = GLES20.glGetUniformLocation(program, "uPixel")
+            smooth.forget()
             GLES30.glGenVertexArrays(6, vaos, 0)
             GLES20.glGenBuffers(7, buffers, 0)
             needsUpload = true // a new context: everything has to be uploaded again
@@ -951,6 +957,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             width = max(w, 1)
             height = max(h, 1)
             GLES20.glViewport(0, 0, width, height)
+        }
+
+        private fun drawPicture() {
+            GLES20.glClearColor(BG[0], BG[1], BG[2], 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            drawScene(0)
         }
 
         override fun onDrawFrame(gl: GL10?) {
@@ -982,9 +994,9 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             }
 
             GLES20.glViewport(0, 0, width, height)
-            GLES20.glClearColor(BG[0], BG[1], BG[2], 1f)
-            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-            drawScene(0)
+            val finely = model?.hasBars == true && look?.bars == true && smooth.begin(width, height)
+            drawPicture()
+            if (finely && !smooth.show()) drawPicture()
             reportScale()
             projectOverlay()
             if (layer.flows) {
@@ -1086,6 +1098,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 b.putFloat(xyz[i * 3]).putFloat(xyz[i * 3 + 1]).putFloat(xyz[i * 3 + 2])
                 b.putInt(PREVIEW_ID)
                 b.put(0x38.toByte()).put(0xBD.toByte()).put(0xF8.toByte()).put(0xFF.toByte())
+                b.putInt(0)
             }
             b.position(0)
             GLES30.glBindVertexArray(vao)
@@ -1139,6 +1152,8 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES30.glVertexAttribIPointer(1, 1, GLES20.GL_UNSIGNED_INT, MeshModel.STRIDE, 12)
             GLES20.glEnableVertexAttribArray(2)
             GLES20.glVertexAttribPointer(2, 4, GLES20.GL_UNSIGNED_BYTE, true, MeshModel.STRIDE, 16)
+            GLES20.glEnableVertexAttribArray(3)
+            GLES20.glVertexAttribPointer(3, 4, GLES20.GL_UNSIGNED_BYTE, true, MeshModel.STRIDE, 20)
         }
 
         /** C14.2: the bands as an RGBA32F texture read with texelFetch (no filtering). */
@@ -1191,6 +1206,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glUseProgram(program)
             GLES20.glUniformMatrix4fv(uView, 1, false, view, 0)
             GLES20.glUniformMatrix4fv(uProj, 1, false, proj, 0)
+            GLES20.glUniform1f(uPixel, camera.pixelSizeAt(1.0, height).toFloat())
             val planes = cuts.take(MAX_CUTS)
             for ((k, p) in planes.withIndex()) {
                 for (c in 0..2) cutValues[k * 4 + c] = p.normal[c].toFloat()

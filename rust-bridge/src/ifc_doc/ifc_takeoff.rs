@@ -113,6 +113,7 @@ pub(super) struct Reader<'a> {
     pub(super) schema: &'a Schema,
     pub(super) units: ifc::geometry::units::UnitScale,
     walls: WallSizes,
+    pub(super) bars: std::cell::RefCell<super::ifc_bar::Bars<'a>>,
 }
 
 pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
@@ -310,7 +311,8 @@ impl<'a> Reader<'a> {
     /// `walls`: walls are to be measured as well.
     pub(super) fn new(m: &'a Model, schema: &'a Schema, walls: bool) -> Result<Reader<'a>, ApiErr> {
         let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
-        Ok(Reader { m, schema, units, walls: if walls { wall_sizes(m, schema) } else { WallSizes::new() } })
+        let bars = std::cell::RefCell::new(super::ifc_bar::Bars::new(m, schema, &units));
+        Ok(Reader { m, schema, units, walls: if walls { wall_sizes(m, schema) } else { WallSizes::new() }, bars })
     }
 
     /// The kind that an element on the screen belongs to: a part that the bill counts with another element is of its kind.

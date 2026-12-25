@@ -27,6 +27,8 @@ data class Look(
     val cut: CutPlane? = null,
     /** The axes of the building are shown; null: on the plan of a storey only. */
     val axes: Boolean? = null,
+    /** Bars that belong together, by GlobalId: only they keep their colours for a while; null: all do. */
+    val among: Set<String>? = null,
 ) {
     /** What becomes of the elements that the colours say nothing about. */
     enum class Rest { PALE, HIDDEN, SHOWN }
@@ -38,7 +40,10 @@ data class Look(
 
     fun shown(): Look = copy(storeys = emptySet(), kinds = emptySet(), elements = emptySet())
 
-    fun painted(by: JSONObject?): Look = copy(paint = by?.toString(), only = null, numbers = numbers && by != null, rest = Rest.PALE)
+    /** The bars are looked at, the concrete is only a shadow. */
+    val bars: Boolean get() = paint?.contains("\"$BARS") == true
+
+    fun painted(by: JSONObject?): Look = copy(paint = by?.toString(), only = null, among = null, numbers = numbers && by != null, rest = Rest.PALE)
 
     fun encode(): String = JSONObject()
         .put("storeys", JSONArray(storeys)).put("kinds", JSONArray(kinds))
@@ -49,6 +54,9 @@ data class Look(
 
     companion object {
         private const val MOST_KEPT = 5000
+
+        /** What `color_by` begins with when it is about reinforcement. */
+        const val BARS = "rebar:"
 
         fun decode(text: String?): Look = runCatching {
             val o = JSONObject(text ?: return Look())
@@ -199,6 +207,9 @@ class LookTable(mesh: MeshModel, val groups: LookGroups?, val look: Look, val pa
     /** Some elements are only a shadow. */
     val shadows: Boolean
 
+    /** The bars are looked at. */
+    val bars: Boolean get() = look.bars && paint != null
+
     /** How many of the shown elements belong to each row of the legend. */
     val counts: IntArray = IntArray(paint?.legend?.size ?: 0)
 
@@ -217,6 +228,7 @@ class LookTable(mesh: MeshModel, val groups: LookGroups?, val look: Look, val pa
             if (!off && paint != null) (row ?: none).let { if (it in counts.indices) counts[it]++ }
             val sign = when {
                 off || asked?.getOrNull(e.id - 1) == 0 -> HIDDEN
+                look.among != null && mesh.guidOf(e.id) !in look.among -> PALE
                 asked?.getOrNull(e.id - 1) == 1 -> PALE
                 paint == null -> OWN
                 !paint.meant -> PAINTED

@@ -152,7 +152,14 @@ pub(crate) fn compare(new: &IfcDoc, old: &IfcDoc, v: &J) -> Result<J, ApiErr> {
     let count = |k: &str| changes.iter().filter(|c| c.kind == k && !hidden(item(&a, &b, c))).count();
     let totals = json!({"added": count("added"), "removed": count("removed"), "changed": count("changed"), "unchanged": pairs.iter().filter(|(_, y)| !hidden(&b.items[*y])).count() - count("changed")});
     let mut list: Vec<(usize, J)> = Vec::new();
-    for (lead, with) in &under {
+    // bars that no other edit took along: a line for each concrete that they lie in
+    let bars: BTreeSet<usize> = under.keys().copied().filter(|i| is_steel(item(&a, &b, &changes[*i]))).collect();
+    if !bars.is_empty() {
+        let all: Vec<&Change> = under.iter().filter(|(lead, _)| bars.contains(lead)).flat_map(|(lead, with)| std::iter::once(lead).chain(with)).map(|i| &changes[*i]).collect();
+        let same: HashMap<&str, &str> = pairs.iter().map(|(x, y)| (a.items[*x].guid.as_str(), b.items[*y].guid.as_str())).collect();
+        list.extend(steel_changes(&a, &b, &all, &tally(old)?, &tally(new)?, &same));
+    }
+    for (lead, with) in under.iter().filter(|(lead, _)| !bars.contains(lead)) {
         let mut e = told(&a, &b, &changes[*lead]);
         // an opening goes with its door and says nothing of its own then
         let with: Vec<&Change> = with.iter().map(|i| &changes[*i]).filter(|c| !hidden(item(&a, &b, c))).collect();
@@ -177,6 +184,100 @@ pub(crate) fn compare(new: &IfcDoc, old: &IfcDoc, v: &J) -> Result<J, ApiErr> {
         "tolerance": tol,
         "changes": list.into_iter().map(|(_, e)| e).collect::<Vec<_>>(),
     }))
+}
+
+fn is_steel(e: &Item) -> bool {
+    e.class.starts_with("IfcReinforcing") || e.class.starts_with("IfcTendon")
+}
+
+/// How many bars of each diameter (in tenths of a millimetre) lie in what, by the `GlobalId` of the concrete.
+type Tally = HashMap<String, BTreeMap<i64, usize>>;
+
+fn tally(doc: &IfcDoc) -> Result<Tally, ApiErr> {
+    let s = doc.steelwork()?;
+    let mut out = Tally::new();
+    for p in &s.positions {
+        for id in &p.of {
+            if let Some(g) = s.host.get(id).and_then(|h| doc.guid_of(*h)) {
+                *out.entry(g).or_default().entry((p.diameter * 1e4).round() as i64).or_insert(0) += p.count / p.of.len().max(1);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The changes of bars as a person tells them: so many of a diameter in this slab before, so many now. `same`: the new
+/// `GlobalId` of what is in both versions.
+fn steel_changes(a: &Side, b: &Side, all: &[&Change], old: &Tally, new: &Tally, same: &HashMap<&str, &str>) -> Vec<(usize, J)> {
+    // the concrete round a bar, whatever cages it lies in; a bar on its own stands by its storey
+    let concrete = |side: &Side, i: usize| -> Option<usize> {
+        let mut at = side.items[i].host.as_ref()?;
+        for _ in 0..8 {
+            let next = *side.by_guid.get(at)?;
+            let e = &side.items[next];
+            if !is_steel(e) && e.class != "IfcElementAssembly" {
+                return Some(next);
+            }
+            at = e.host.as_ref()?;
+        }
+        None
+    };
+    #[derive(Default)]
+    struct In<'c> {
+        guid: Option<String>,
+        name: Option<String>,
+        storey: Option<String>,
+        of: Vec<&'c Change>,
+    }
+    let mut by: BTreeMap<String, In> = BTreeMap::new();
+    for c in all {
+        let (side, i) = match (c.new, c.old) {
+            (Some(i), _) => (b, i),
+            (None, Some(i)) => (a, i),
+            (None, None) => continue,
+        };
+        let host = concrete(side, i).map(|h| &side.items[h]);
+        let guid = host.map(|h| if c.new.is_some() { h.guid.as_str() } else { same.get(h.guid.as_str()).copied().unwrap_or(&h.guid) }.to_string());
+        let storey = side.items[i].storey.clone();
+        let key = guid.clone().unwrap_or_else(|| format!("~{}", storey.as_deref().unwrap_or_default()));
+        let g = by.entry(key).or_default();
+        if g.of.is_empty() {
+            g.name = host.and_then(|h| h.name.clone());
+            g.storey = storey;
+        }
+        g.guid = guid;
+        g.of.push(c);
+    }
+    let back: HashMap<&str, &str> = same.iter().map(|(x, y)| (*y, *x)).collect();
+    by.into_values()
+        .map(|g| {
+            let none = BTreeMap::new();
+            let is = g.guid.as_deref().and_then(|x| new.get(x)).unwrap_or(&none);
+            let was = g.guid.as_deref().and_then(|x| old.get(back.get(x).copied().unwrap_or(x))).unwrap_or(&none);
+            let mut what: Vec<J> = Vec::new();
+            for d in was.keys().chain(is.keys()).collect::<BTreeSet<_>>() {
+                let (x, y) = (was.get(d).copied().unwrap_or(0), is.get(d).copied().unwrap_or(0));
+                if x != y {
+                    what.push(json!({"field": "bars", "diameter": *d as f64 / 1e4, "old": x, "new": y}));
+                }
+            }
+            let other = g.of.iter().filter(|c| c.kind == "changed").count();
+            if other > 0 || what.is_empty() {
+                what.push(json!({"field": "bars_changed", "count": if other > 0 { other } else { g.of.len() }}));
+            }
+            let kind = match g.of[0].kind {
+                k if g.of.iter().all(|c| c.kind == k) && (was.is_empty() || is.is_empty()) => k,
+                _ => "changed",
+            };
+            let (mut lo, mut hi) = (g.of[0].lo, g.of[0].hi);
+            g.of.iter().for_each(|c| grow(&mut lo, &mut hi, c));
+            let order = ["changed", "added", "removed"].iter().position(|k| *k == kind).unwrap_or(3);
+            (order, json!({
+                "kind": kind, "class": "IfcReinforcingBar", "name": g.name, "storey": g.storey, "host": g.guid, "what": what,
+                "bars": g.of.iter().map(|c| told(a, b, c)).collect::<Vec<_>>(), "box": [lo, hi],
+            }))
+        })
+        .collect()
 }
 
 fn item<'a>(a: &'a Side, b: &'a Side, c: &Change) -> &'a Item {
@@ -240,7 +341,7 @@ impl<'a> Side<'a> {
     fn read(doc: &'a IfcDoc) -> Result<Side<'a>, ApiErr> {
         let (m, schema) = (&doc.model, doc.schema);
         let units = ifc::geometry::units::resolve(m).map_err(|e| err("model_broken", format!("project units: {e}")))?;
-        let bodies: HashMap<EntityId, &ifc::ProductMesh> = doc.meshes().run.iter().filter_map(|(id, r)| Some((*id, r.as_ref().as_ref().ok()?))).collect();
+        let bodies: HashMap<EntityId, &super::ifc_built::BodyMesh> = doc.meshes().run.iter().filter_map(|(id, r)| Some((*id, r.as_ref().as_ref().ok()?))).collect();
         let props = doc.props.get_or_init(|| Arc::new(resolved_properties(m).0));
         let quants = doc.quants.get_or_init(|| Arc::new(resolved_quantities(m).0));
         let reader = Reader::new(m, schema, false)?;
@@ -363,7 +464,7 @@ fn valued(v: &PropertyValue) -> J {
     }
 }
 
-fn geo(b: &ifc::ProductMesh) -> Geo {
+fn geo(b: &super::ifc_built::BodyMesh) -> Geo {
     let points: Vec<V3> = b.positions.chunks_exact(3).map(|p| ifc_edit::apply_pt(&b.world, [p[0] as f64, p[1] as f64, p[2] as f64])).collect();
     let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
     for p in &points {

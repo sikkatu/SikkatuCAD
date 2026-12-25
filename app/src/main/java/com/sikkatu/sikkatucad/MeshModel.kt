@@ -21,6 +21,9 @@ class MeshElement(
     val hi: FloatArray,
 ) {
     val closed: Boolean get() = flags and FLAG_CLOSED != 0
+
+    /** Its vertices are rings of so many points round the axes of reinforcing bars; 0: any other body. */
+    val sides: Int get() = (flags shr 8) and 0xFF
     val transparent: Boolean get() = rgba[3] < OPAQUE_ALPHA
 
     companion object {
@@ -43,6 +46,8 @@ class TransparentRange(val element: MeshElement, val firstIndex: Int, val indexC
  *   0  float x, y, z
  *  12  uint  id | (closed ? 0x80000000 : 0)
  *  16  ubyte r, g, b, a   (normalised)
+ *  20  ubyte nx, ny, nz   (0..255 for -1..1) away from the axis of a bar; ubyte its radius in steps of [RADIUS_STEP], 0 = no bar.
+ *      The view makes a bar that is thinner than a pixel as thick as one, so that it does not fall apart into dots.
  *
  * Pure Kotlin, no Android classes: unit-tested on the JVM.
  */
@@ -73,6 +78,9 @@ class MeshModel private constructor(
     val droppedTriangles: Int,
 ) {
     val triangleCount: Int get() = indexCount / 3
+
+    /** Some of the elements are reinforcing bars. */
+    val hasBars: Boolean = elements.any { it.sides > 0 }
     val isEmpty: Boolean get() = elements.isEmpty()
 
     private val byId: Map<Int, MeshElement> = elements.associateBy { it.id }
@@ -94,7 +102,10 @@ class MeshModel private constructor(
     fun worldHi(): DoubleArray = DoubleArray(3) { centre[it] + hi[it] }
 
     companion object {
-        const val STRIDE = 20
+        const val STRIDE = 24
+
+        /** Metres; the thickest bars have a radius of 25 mm. */
+        const val RADIUS_STEP = 0.00025f
         const val HEADER = 48
         const val RECORD = 112
         const val ID_CLOSED_BIT = Int.MIN_VALUE
@@ -258,6 +269,24 @@ class MeshModel private constructor(
                     if (wx > ehi[0]) ehi[0] = wx
                     if (wy > ehi[1]) ehi[1] = wy
                     if (wz > ehi[2]) ehi[2] = wz
+                }
+
+                // bars: every ring of vertices has its middle on the axis
+                val sides = (r.flags shr 8) and 0xFF
+                if (sides > 2) {
+                    var ring = 0
+                    while (ring + sides <= r.vCount) {
+                        val c3 = FloatArray(3)
+                        for (v in 0 until sides) for (k in 0..2) c3[k] += vertexData.getFloat((outV + ring + v) * STRIDE + k * 4) / sides
+                        for (v in 0 until sides) {
+                            val o = (outV + ring + v) * STRIDE
+                            val d = FloatArray(3) { vertexData.getFloat(o + it * 4) - c3[it] }
+                            val len = Math.sqrt((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).toDouble()).toFloat()
+                            if (len > 0f) for (k in 0..2) vertexData.put(o + 20 + k, Math.round((d[k] / len * 0.5f + 0.5f) * 255f).toByte())
+                            vertexData.put(o + 23, Math.round(len / RADIUS_STEP).coerceIn(1, 255).toByte())
+                        }
+                        ring += sides
+                    }
                 }
 
                 // triangles: local -> global indices, mirrored elements re-wound

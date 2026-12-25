@@ -10,6 +10,7 @@ in vec3 vWorld;
 in vec4 vColor;
 flat in uint vId;
 flat in int vMeant;
+in vec3 vAway;
 
 uniform int uMode;          // 0 = shaded surface, 1 = line, 2 = id pass (picking), 3 = ghost surface, 4 = ghost line
 uniform int uCutCount;      // so many planes of uCuts cut the model
@@ -90,7 +91,8 @@ void main() {
         // a colour that stands for something is on the cut face too, not the layers of the wall
         rgb = vMeant == 1 || uPass == 1 ? own : capColour(id);
     } else {
-        vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
+        // a bar is round, the lids at its ends and everything else have flat faces
+        vec3 n = dot(vAway, vAway) > 0.36 ? normalize(vAway) : normalize(cross(dFdx(vView), dFdy(vView)));
         if (n.z < 0.0) n = -n;            // always towards the viewer, like the Rust renderer
         float lit = max(dot(n, normalize(LIGHT)), 0.0);
         // such a colour is shaded a little only, so that it is found in the legend

@@ -66,7 +66,8 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
 
     private fun change(c: JSONObject): Change {
         val under = objects(c.optJSONArray("with"))
-        val all = (listOf(c) + under).mapNotNull { thing(it) }
+        // bars are told by the concrete that they lie in: so many before, so many now
+        val all = (listOf(c) + under + objects(c.optJSONArray("bars"))).mapNotNull { thing(it) }
         val box = c.optJSONArray("box")?.let { b -> (0 until b.length()).flatMap { i -> numbers(b.optJSONArray(i)) }.toDoubleArray() }
         val after = under.takeIf { it.isNotEmpty() && c.has(if (isModel) "guid" else "h") }?.groupingBy { groupOf(it) }?.eachCount()
             ?.entries?.sortedByDescending { it.value }?.joinToString(", ") { (name, n) -> "$name $n" }
@@ -83,7 +84,7 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
 
     /** [beside]: the storey that is named already. */
     private fun said(c: JSONObject, beside: String? = null): Said =
-        Said(kindOf(c), titleOf(c, beside), objects(c.optJSONArray("what")).map { words(it, c) }, text(c, if (isModel) "guid" else "h"))
+        Said(kindOf(c), titleOf(c, beside), objects(c.optJSONArray("what")).map { words(it, c) }, text(c, if (isModel) "guid" else "h") ?: text(c, "host"))
 
     // ---- names
 
@@ -119,6 +120,8 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
             }
             "turned" -> say(R.string.cmp_turned, arrayOf(DrawingUnits.number(w.optDouble("degrees"), 2)))
             "shape" -> say.word(R.string.cmp_shape)
+            "bars" -> "Ø${AppLanguage.formatNumber(w.optDouble("diameter") * 1000.0, 1, minDecimals = 0)}: ${w.optInt("old")} → ${w.optInt("new")}"
+            "bars_changed" -> say(R.string.bars_c_changed, arrayOf(w.optInt("count")))
             "redrawn" -> say(R.string.cmp_redrawn, arrayOf(w.optInt("removed"), w.optInt("added")))
             "view" -> say.word(R.string.cmp_view)
             "length", "width", "thickness", "height", "radius" -> pair(say.word(SIZES.getValue(field))) { v -> (v as? Number)?.let { length(it.toDouble()) } ?: NOTHING }
@@ -193,6 +196,7 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
             "IfcPlate" to R.string.takeoff_k_plate, "IfcPile" to R.string.takeoff_k_pile, "IfcFooting" to R.string.takeoff_k_footing,
             "IfcStair" to R.string.takeoff_k_stair, "IfcStairFlight" to R.string.takeoff_k_stair, "IfcRamp" to R.string.takeoff_k_stair,
             "IfcRailing" to R.string.takeoff_k_railing,
+            "IfcReinforcingBar" to R.string.takeoff_k_rebar, "IfcReinforcingMesh" to R.string.takeoff_k_rebar,
             "IfcPipeSegment" to R.string.takeoff_k_pipe, "IfcDuctSegment" to R.string.takeoff_k_duct,
             "IfcCableCarrierSegment" to R.string.takeoff_k_cable, "IfcCableSegment" to R.string.takeoff_k_cable,
             "IfcFlowSegment" to R.string.takeoff_k_run, "IfcFlowFitting" to R.string.takeoff_k_fitting,

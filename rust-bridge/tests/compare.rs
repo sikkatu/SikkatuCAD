@@ -175,6 +175,31 @@ fn the_same_said_of_many_elements_is_one_edit() {
 }
 
 /// An element that was written again under another `GlobalId` is the same element.
+/// A slab with other bars in it is one line, whatever the number of bars: so many before, so many now.
+#[test]
+fn bars_are_told_by_the_concrete_that_they_lie_in() {
+    let (old, new) = (Doc::fixture("rebar.ifc"), Doc::fixture("rebar.ifc"));
+    // two bars go, and one of another place comes; a bar of the beam is moved
+    for name in ["S0", "S1"] {
+        new.edit("delete", Some(&new.guid("IfcReinforcingBar", name)), json!({}));
+    }
+    new.edit("move", Some(&new.guid("IfcReinforcingBar", "B0")), json!({"dz": 0.02}));
+    let d = new.since(&old);
+    let list = changes(&d);
+    assert_eq!(list.len(), 2, "{d}");
+    let of = |name: &str| list.iter().find(|c| c["name"] == json!(name)).unwrap_or_else(|| panic!("{name}: {d}"));
+    let slab = of("Slab");
+    assert_eq!((&slab["kind"], &slab["class"], &slab["what"]), (&json!("changed"), &json!("IfcReinforcingBar"), &json!([{"field": "bars", "diameter": 0.012, "old": 20, "new": 18}])));
+    assert_eq!(slab["bars"].as_array().unwrap().len(), 2);
+    let beam = of("Beam");
+    assert_eq!((&beam["what"], &beam["storey"]), (&json!([{"field": "bars_changed", "count": 1}]), &json!("Level 1")));
+    // a slab that goes with its bars is one edit, of the slab
+    let gone = Doc::fixture("rebar.ifc");
+    gone.edit("delete", Some(&gone.guid("IfcSlab", "Slab")), json!({}));
+    let d = gone.since(&old);
+    assert_eq!((changes(&d).len(), &changes(&d)[0]["class"]), (1, &json!("IfcSlab")), "{d}");
+}
+
 #[test]
 fn a_new_number_alone_is_no_change() {
     let dir = Files::new("renumbered");

@@ -209,6 +209,78 @@ fn a_copy_of_a_storey_has_all_its_bars() {
     }
 }
 
+/// The sample with some lines written another way, as a file of its own, and one reply about it.
+fn ask_changed(name: &str, lines: &[(&str, &str)], v: Value) -> Value {
+    let mut text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rebar.ifc")).unwrap();
+    for (old, new) in lines {
+        assert_eq!(text.matches(old).count(), 1, "{old}");
+        text = text.replace(old, new);
+    }
+    let path = std::env::temp_dir().join(format!("sikkatu-bars-{name}-{}.ifc", std::process::id()));
+    std::fs::write(&path, text).unwrap();
+    let session: u64 = take(cb_open(CString::new(path.to_str().unwrap()).unwrap().as_ptr())).parse().unwrap();
+    let v = CString::new(json!({"session": session, "max_reply_bytes": 0}).as_object().unwrap().iter().fold(v, |mut v, (k, x)| { v[k.as_str()] = x.clone(); v }).to_string()).unwrap();
+    let r: Value = serde_json::from_str(&take(cb_call(session, v.as_ptr()))).unwrap();
+    cb_close(session);
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(r["ok"], json!(true), "{r}");
+    r["data"].clone()
+}
+
+#[test]
+fn a_bar_is_drawn_whatever_its_file_says() {
+    let bend = "#900=IFCCARTESIANPOINT((3900.,500.,0.));\n#111=IFCPOLYLINE((#109,#110,#900));";
+    for (name, disk) in [
+        // the rounding has no room between two corners; the end is past the end of the axis; it is one of many parts
+        ("fillet", "#112=IFCSWEPTDISKSOLIDPOLYGONAL(#111,6.,$,$,$,4000.);"),
+        ("past", "#112=IFCSWEPTDISKSOLID(#111,6.,$,0.,4000.);"),
+        ("one", "#112=IFCSWEPTDISKSOLID(#111,6.,$,0.,1.);"),
+    ] {
+        let lines = [("#111=IFCPOLYLINE((#109,#110));", bend), ("#112=IFCSWEPTDISKSOLID(#111,6.,$,$,$);", disk)];
+        let r = ask_changed(name, &lines, json!({"op": "mesh_report"}));
+        let bars: Vec<&Value> = r["products"].as_array().unwrap().iter().filter(|p| p["class"].as_str().unwrap().starts_with("IfcReinf")).collect();
+        assert!(bars.len() == 39 && bars.iter().all(|b| b["triangles"].as_u64().unwrap() >= 20), "{name}: {bars:?}");
+        let p = ask_changed(name, &lines, json!({"op": "rebar"}));
+        let bent: Vec<&Value> = p["positions"].as_array().unwrap().iter().filter(|p| p["form"] == "angle" && p["diameter"] == json!(0.012)).collect();
+        assert_eq!((bent.len(), &bent[0]["sides"]), (1, &json!([3906.0, 506.0])), "{name}: {bent:?}");
+        // the model has it with a sharp corner: it is cut for a bend round the smallest mandrel
+        near(&bent[0]["length"], 4.4, 1e-9);
+        near(&bent[0]["cut"], 4.4 - 0.036 * (2.0 - std::f64::consts::FRAC_PI_2), 0.0006);
+    }
+}
+
+#[test]
+fn bars_alike_are_one_position() {
+    let all = ask(json!({"op": "rebar"}));
+    let list = all["positions"].as_array().unwrap();
+    let of = |d: f64| list.iter().filter(|p| p["diameter"] == json!(d)).map(|p| p["count"].as_u64().unwrap()).collect::<Vec<_>>();
+    assert_eq!((of(0.012), of(0.02), of(0.008)), (vec![20, 10], vec![4], vec![3]), "{list:?}");
+    assert_eq!(list.iter().map(|p| p["mark"].as_str().unwrap()).collect::<Vec<_>>(), ["1", "2", "3", "4", "5", "6", "7"]);
+    // as much steel as the bill has, without the mesh
+    let bill = sample(json!({"kinds": "rebar"}));
+    let mesh = bill["rows"].as_array().unwrap().iter().find(|r| r["class"] == "IfcReinforcingMesh").unwrap()["mass"].as_f64().unwrap();
+    near(&all["mass"], bill["steel"]["mass"].as_f64().unwrap() - mesh, 0.01);
+    // one bar knows who is like it and who lies beside it
+    let bar = ask(json!({"op": "find", "selector": "IfcReinforcingBar", "limit": 1}))["items"][0]["guid"].clone();
+    let one = ask(json!({"op": "rebar", "guid": bar}));
+    assert_eq!((one["same"].as_array().unwrap().len(), one["together"].as_array().unwrap().len(), &one["host"]["name"]), (20, 20, &json!("Slab")));
+    assert_eq!(one["face"], json!("lower"));
+    let slab = ask(json!({"op": "rebar", "guid": SLAB}));
+    assert_eq!((slab["bars"].as_array().unwrap().len(), &slab["positions"]), (20, &json!([{"mark": one["position"]["mark"], "elements": 20}])));
+}
+
+#[test]
+fn a_model_is_coloured_by_its_bars_and_the_concrete_is_a_shadow() {
+    let r = ask(json!({"op": "paint", "color_by": "rebar:diameter", "names": true}));
+    let rows: Vec<(&str, u64)> = r["legend"].as_array().unwrap().iter().filter(|l| l["none"] != json!(true)).map(|l| (l["label"].as_str().unwrap(), l["count"].as_u64().unwrap())).collect();
+    assert_eq!(rows, [("8 mm", 3), ("10 mm", 6), ("12 mm", 21), ("14 mm", 1), ("16 mm", 4), ("20 mm", 4)]);
+    for (class, shown) in r["class"].as_array().unwrap().iter().zip(r["shown"].as_array().unwrap()) {
+        assert_eq!(shown == &json!(2), class.as_str().unwrap().starts_with("IfcReinf"), "{class}");
+    }
+    let faces = ask(json!({"op": "paint", "color_by": "rebar:face"}));
+    assert_eq!(faces["legend"][0]["label"], json!("lower"));
+}
+
 #[test]
 fn a_rounded_corner_makes_a_bar_shorter() {
     let bent = [
