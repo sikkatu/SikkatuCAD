@@ -22,7 +22,9 @@ class SteelSchedule(private val reply: JSONObject, private val say: Say) {
 
     /** All positions have their numbers in the model. */
     val numbered: Boolean = reply.optBoolean("numbered")
-    val stock: Double = reply.optDouble("stock", 11.7)
+    /** The lengths of the bars that are sold, in metres, the shorter first. */
+    val stock: List<Double> = reply.optJSONArray("stock")?.let { a -> List(a.length()) { a.optDouble(it) } } ?: listOf(reply.optDouble("stock", 11.7))
+    private fun sold(): String = stock.joinToString(" / ") { n(it, 2) }
     val spare: Double = reply.optDouble("spare", 5.0)
 
     private fun s(id: Int, vararg a: Any) = say(id, arrayOf(*a))
@@ -61,13 +63,13 @@ class SteelSchedule(private val reply: JSONObject, private val say: Say) {
         }
         out += Line(s(R.string.st_elements), true)
         for (e in elements) out += Line("${names(e)}: ${s(R.string.st_kg, n(e.optDouble("mass"), 1))}", false, strings(e, "bars"))
-        out += Line(s(R.string.st_cut, n(stock, 2)), true)
+        out += Line(s(R.string.st_cut, sold()), true)
         for (k in cutting) {
             out += Line("${bar(k)}: ${s(R.string.st_cut_row, n(k.optDouble("bars")), n(k.optDouble("waste"), 1))}", false)
             for (p in objects(k, "too_long")) out += Line(s(R.string.st_too_long, text(p, "mark"), n(p.optDouble("count")), n(p.optDouble("length"))), false, positions.filter { it.optString("mark") == text(p, "mark") }.flatMap { strings(it, "guids") })
         }
         out += Line(s(R.string.st_buy, n(spare, 1)), true)
-        for (b in objects(buy, "bars")) out += Line("${bar(b)}: ${s(R.string.st_buy_row, n(b.optDouble("count")), n(b.optDouble("length"), 1), n(b.optDouble("mass"), 1))}", false)
+        for (b in objects(buy, "bars")) out += Line("${bar(b)}${if (stock.size > 1) ", ${n(b.optDouble("stock"), 2)} ${s(R.string.scale_unit_m)}" else ""}: ${s(R.string.st_buy_row, n(b.optDouble("count")), n(b.optDouble("length"), 1), n(b.optDouble("mass"), 1))}", false)
         val wire = buy.optJSONObject("wire") ?: JSONObject()
         if (wire.optInt("knots") > 0) out += Line(s(R.string.st_wire, n(wire.optDouble("mass"), 1), n(wire.optDouble("knots"))), false)
         if (buy.optInt("chairs") > 0) out += Line(s(R.string.st_chairs, n(buy.optDouble("chairs"))), false)
@@ -168,17 +170,17 @@ class SteelSchedule(private val reply: JSONObject, private val say: Say) {
     }
 
     private fun cuts(): Table.Sheet {
-        val t = titled(s(R.string.st_cut, n(stock, 2)), s(R.string.st_cut_hint))
-        t += head(s(R.string.st_h_bar), s(R.string.st_h_times), s(R.string.st_h_how), "${s(R.string.st_h_rest)}, $mm")
+        val t = titled(s(R.string.st_cut, sold()), s(R.string.st_cut_hint))
+        t += head(s(R.string.st_h_bar), s(R.string.st_h_times), "${s(R.string.q_length)}, ${s(R.string.scale_unit_m)}", s(R.string.st_h_how), "${s(R.string.st_h_rest)}, $mm")
         for (k in cutting) {
-            t += listOf(Table.Text(bar(k), Table.Look.SECTION), Table.Number(k.optDouble("bars"), 0, Table.Look.SECTION), Table.Text(s(R.string.st_waste, n(k.optDouble("waste"), 1), n(k.optDouble("least"))), Table.Look.SECTION), null)
+            t += listOf(Table.Text(bar(k), Table.Look.SECTION), Table.Number(k.optDouble("bars"), 0, Table.Look.SECTION), Table.Text("", Table.Look.SECTION), Table.Text(s(R.string.st_waste, n(k.optDouble("waste"), 1), n(k.optDouble("least"))), Table.Look.SECTION), null)
             for (p in objects(k, "plans")) {
                 val pieces = objects(p, "pieces").joinToString(" + ") { x -> (if (x.optInt("count") > 1) "${x.optInt("count")} × " else "") + "${n(x.optDouble("length"))} (${s(R.string.st_h_pos)} ${text(x, "mark")})" }
-                t += listOf(null, Table.Number(p.optDouble("times"), 0), word(pieces), Table.Number(p.optDouble("rest"), 0))
+                t += listOf(null, Table.Number(p.optDouble("times"), 0), Table.Number(p.optDouble("stock", stock.last()), 2), word(pieces), Table.Number(p.optDouble("rest"), 0))
             }
-            for (p in objects(k, "too_long")) t += listOf(null, Table.Number(p.optDouble("count"), 0), word(s(R.string.st_too_long, text(p, "mark"), n(p.optDouble("count")), n(p.optDouble("length")))), null)
+            for (p in objects(k, "too_long")) t += listOf(null, Table.Number(p.optDouble("count"), 0), null, word(s(R.string.st_too_long, text(p, "mark"), n(p.optDouble("count")), n(p.optDouble("length")))), null)
         }
-        return Table.Sheet(s(R.string.st_h_cut), listOf(16, 12, 70, 14), t, 3)
+        return Table.Sheet(s(R.string.st_h_cut), listOf(16, 12, 12, 70, 14), t, 3)
     }
 
     private fun purchase(): Table.Sheet {
@@ -188,8 +190,8 @@ class SteelSchedule(private val reply: JSONObject, private val say: Say) {
         for (b in objects(buy, "bars")) {
             val row = t.size + 1
             t += listOf(
-                word(bar(b)), word(text(b, "standard")), Table.Number(b.optDouble("count"), 0),
-                Table.Number(b.optDouble("length"), 1) { "${it.cell("C$row")}*${Table.digits(stock)}" }, Table.Number(b.optDouble("mass"), 1),
+                word("${bar(b)}, L=${Math.rint(b.optDouble("stock", stock.last()) * 1000.0).toLong()}"), word(text(b, "standard")), Table.Number(b.optDouble("count"), 0),
+                Table.Number(b.optDouble("length"), 1) { "${it.cell("C$row")}*${Table.digits(b.optDouble("stock", stock.last()))}" }, Table.Number(b.optDouble("mass"), 1),
             )
         }
         val rows = first..t.size

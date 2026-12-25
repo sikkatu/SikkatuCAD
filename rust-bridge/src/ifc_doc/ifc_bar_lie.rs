@@ -17,8 +17,8 @@ use crate::solids::{add, cross, dot, len, mul, sub, unit, Cube, Solid, P};
 
 /// A bar with ribs is so much thicker than its number says.
 pub(super) const RIBS: f64 = 1.08;
-/// By less than this a hand moves two bars apart.
-pub(super) const BY_HAND: f64 = 0.001;
+/// By less than this a hand moves two bars apart: SIKKATU judges by the same number.
+pub(super) const BY_HAND: f64 = 0.002;
 /// Bodies that are drawn into one another by less than this touch.
 const DRAWN: f64 = 0.0005;
 /// Bars whose surfaces are nearer than this are looked at together.
@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(short(0.0117), Some(None));
         let r = at(0.007);
         let g = Grid::of(&r);
-        assert_eq!([0.004, 0.005, 0.006].map(|z| g.free(&r, 1, [0.0, 0.0, z], &[])), [false, true, true]);
+        assert_eq!([0.003, 0.004, 0.005].map(|z| g.free(&r, 1, [0.0, 0.0, z], &[])), [false, true, true]);
     }
 
     #[test]

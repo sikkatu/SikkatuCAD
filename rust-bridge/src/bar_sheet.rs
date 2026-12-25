@@ -218,12 +218,14 @@ impl Pen {
 
     fn cutting(&mut self, v: &J) {
         let lang = self.lang;
-        let stock = v["stock"].as_f64().unwrap_or(11.7) * 1000.0;
+        // the longest bar that is sold takes the whole width
+        let longest = list(&v["cutting"]).iter().flat_map(|k| list(&k["plans"])).filter_map(|p| p["stock"].as_f64()).fold(0.0, f64::max);
+        let stock = if longest > 0.0 { longest } else { 11.7 } * 1000.0;
         let mut rows = Vec::new();
         let mut cuts: Vec<&J> = Vec::new();
         for k in list(&v["cutting"]) {
             for p in list(&k["plans"]) {
-                rows.push(vec![format!("{} {}", size(k["diameter"].as_f64().unwrap_or(0.0), lang), text(&k["steel"])), p["times"].to_string(), String::new(), p["rest"].to_string()]);
+                rows.push(vec![format!("{} {}", size(k["diameter"].as_f64().unwrap_or(0.0), lang), text(&k["steel"])), if v["stock"].is_array() { format!("{} × {}", p["times"], decimal(p["stock"].as_f64().unwrap_or(0.0), 1, lang)) } else { p["times"].to_string() }, String::new(), p["rest"].to_string()]);
                 cuts.push(p);
             }
         }

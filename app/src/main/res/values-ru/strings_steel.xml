@@ -11,7 +11,7 @@
     <string name="st_elements">Сталь по элементам, на один</string>
     <string name="st_cut">Раскрой из прутков %1$s м</string>
     <string name="st_cut_row">прутков: %1$s, обрезки %2$s%%</string>
-    <string name="st_cut_hint">Сначала длинные куски, каждый из первого прутка, где хватает места</string>
+    <string name="st_cut_hint">Каждый пруток заполнен так плотно, как позволяют куски. На рез 5 мм</string>
     <string name="st_waste">обрезки %1$s%%, меньше %2$s прутков не хватит ни при каком раскрое</string>
     <string name="st_too_long">Позиция %1$s длиннее прутка: %2$s шт. по %3$s мм, нужен стык по проекту</string>
     <string name="st_buy">Купить, с запасом %1$s%%</string>
@@ -26,7 +26,7 @@
     <string name="st_format_bvbs">Для гибочного станка (.abs)\nBVBS</string>
     <string name="st_left_out">Не вошли в файл, гнуть по эскизу: %1$s</string>
     <string name="st_stock">Длина прутка и запас</string>
-    <string name="st_f_stock">Пруток в продаже, м</string>
+    <string name="st_f_stock">Прутки в продаже, м (несколько: 10; 12)</string>
     <string name="st_f_spare">Запас при покупке, %</string>
     <string name="st_number">Закрепить номера позиций\nпотом они не сдвинутся при правках</string>
     <string name="st_number_short">Номера позиций</string>

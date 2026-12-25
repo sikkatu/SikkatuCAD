@@ -6,13 +6,16 @@ package com.sikkatu.sikkatucad
 import android.content.Context
 import androidx.appcompat.app.AlertDialog
 import java.io.OutputStream
+import org.json.JSONArray
 
 /** The schedule of the reinforcement on the 3D screen: a line lights up its bars, the rest is saved or asked for from here. */
 class SteelScreen(private val host: ModelQuestions.Host, private val model: String, private val save: (extension: String, ending: String, write: (OutputStream) -> Unit) -> Unit) {
     private val screen get() = host.screen
     private val say: Say = { id, args -> screen.getString(id, *args) }
     private fun prefs() = screen.applicationContext.getSharedPreferences("view_options", Context.MODE_PRIVATE)
-    private val stock get() = prefs().getFloat(STOCK, 11.7f).toDouble().let { Math.rint(it * 1000) / 1000 }
+    /** The lengths that the shops here sell, as the person wrote them: one, or several. */
+    private val written get() = prefs().getString(STOCK, null) ?: "11.7"
+    private val stock get() = JSONArray(lengths(written) ?: listOf(11.7))
     private val spare get() = prefs().getFloat(SPARE, 5f).toDouble()
 
     fun ask() {
@@ -70,14 +73,14 @@ class SteelScreen(private val host: ModelQuestions.Host, private val model: Stri
     private fun askStock() = host.ask(
         screen.getString(R.string.st_stock),
         listOf(
-            FormField(STOCK, screen.getString(R.string.st_f_stock), FormField.Kind.NUMBER, EditForm.fmt(stock)),
+            FormField(STOCK, screen.getString(R.string.st_f_stock), FormField.Kind.TEXT, written),
             FormField(SPARE, screen.getString(R.string.st_f_spare), FormField.Kind.NUMBER, EditForm.fmt(spare)),
         ),
         screen.getString(R.string.ed_apply),
     ) { p ->
-        val (l, more) = p.optDouble(STOCK, 11.7) to p.optDouble(SPARE, 5.0)
-        if (l !in 1.0..100.0 || more !in 0.0..100.0) return@ask host.say(screen.getString(R.string.ed_bad_number, screen.getString(if (l !in 1.0..100.0) R.string.st_f_stock else R.string.st_f_spare)))
-        prefs().edit().putFloat(STOCK, l.toFloat()).putFloat(SPARE, more.toFloat()).apply()
+        val (l, more) = p.optString(STOCK) to p.optDouble(SPARE, 5.0)
+        if (lengths(l) == null || more !in 0.0..100.0) return@ask host.say(screen.getString(R.string.ed_bad_number, screen.getString(if (lengths(l) == null) R.string.st_f_stock else R.string.st_f_spare)))
+        prefs().edit().putString(STOCK, l.trim()).putFloat(SPARE, more.toFloat()).apply()
         ask()
     }
 
@@ -89,8 +92,12 @@ class SteelScreen(private val host: ModelQuestions.Host, private val model: Stri
         dialog.show()
     }
 
-    private companion object {
-        const val STOCK = "rebar_stock"
-        const val SPARE = "rebar_spare"
+    companion object {
+        /** `11,7` is one length, `10; 12` are two; null for what is none. */
+        fun lengths(text: String): List<Double>? = text.trim().split(';', '/', ' ', '\n').filter { it.isNotBlank() }.map { it.trim().replace(',', '.').toDoubleOrNull()?.takeIf { m -> m in 1.0..100.0 } ?: return null }
+            .distinct().sorted().takeIf { it.size in 1..6 }
+
+        private const val STOCK = "rebar_stocks"
+        private const val SPARE = "rebar_spare"
     }
 }

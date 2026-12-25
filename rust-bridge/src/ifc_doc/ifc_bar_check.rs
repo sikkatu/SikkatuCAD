@@ -63,11 +63,11 @@ pub(super) const CODES: &[(&str, &str, Option<&str>)] = &[
     ("loose", "info", None),
 ];
 
-/// The longest bar that is sold, in metres.
-const STOCK: f64 = 11.7;
 const LIMIT: usize = 200;
 /// What is under this is how a model is rounded, not how a bar lies.
 const ROUND: f64 = 0.001;
+/// Bars that go beside one another for no longer than this are not asked for a gap: SIKKATU has the same measure.
+const BESIDE: f64 = 0.5;
 /// A bar that leaves the concrete by so many diameters waits for the next one.
 const STARTER: f64 = 10.0;
 /// A shift is looked for in steps that somebody can build to, up to this.
@@ -186,7 +186,7 @@ impl Check<'_> {
                 if lap {
                     let m = (a1.min(b1) + a0.max(b0)) / 2.0;
                     laps.push(Lap { i, j, long: together, at: add(a.from, mul(u, m - dot(a.from, u))) });
-                } else if together > 0.3 * a.long.min(b.long) && a.host == b.host && a.host.is_some() && clear > 0.002 {
+                } else if together > (0.3 * a.long.min(b.long)).max(BESIDE) && a.host == b.host && a.host.is_some() && clear > 0.002 {
                     let needs = self.norm.map(|n| n.n("gap", match a.face { "upright" => "upright", "upper" => "top", _ => "bottom" })).unwrap_or(0.0).max(mm(a.d().max(b.d())));
                     if mm(clear) < needs - 1.0 {
                         if let Some(f) = self.put("gap", &hosts.0, &[faces.0], 0, mm(clear), needs, Some(p.at)) {
@@ -852,10 +852,8 @@ impl IfcDoc {
     pub(super) fn op_rebar_check(&self, v: &J) -> Result<J, ApiErr> {
         let r = Reader::new(&self.model, self.schema, false)?;
         let norm = Norm::asked(v)?;
-        let stock = match v.get("stock") {
-            None | Some(J::Null) => STOCK,
-            Some(x) => x.as_f64().filter(|x| (1.0..=100.0).contains(x)).ok_or_else(|| Refusal::bad("param_bad_value", "\"stock\": the length of a bar as it is sold, 1 to 100 metres").param("stock"))?,
-        };
+        // a bar is too long when it is longer than the longest one that is sold
+        let stock = super::ifc_bar_list::stock_of(v)?.last().copied().unwrap_or_default();
         let environment = v.get("environment").and_then(J::as_str).unwrap_or("dry");
         if !ENVIRONMENTS.contains(&environment) {
             return Err(Refusal::bad("param_bad_value", format!("\"environment\": {environment:?} is none of dry, damp, outdoor, ground")).param("environment").into());

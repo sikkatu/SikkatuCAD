@@ -11,7 +11,7 @@
     <string name="st_elements">Acero por elemento, de uno</string>
     <string name="st_cut">Corte de barras de %1$s m</string>
     <string name="st_cut_row">%1$s barras, %2$s%% de desperdicio</string>
-    <string name="st_cut_hint">Primero las piezas largas, cada una de la primera barra con espacio</string>
+    <string name="st_cut_hint">Cada varilla se llena lo más posible; el corte se lleva 5 mm</string>
     <string name="st_waste">%1$s%% de desperdicio, ningún corte usa menos de %2$s</string>
     <string name="st_too_long">La posición %1$s es más larga que una barra: %2$s de %3$s mm, hay que proyectar un traslape</string>
     <string name="st_buy">Comprar, con %1$s%% más</string>
@@ -26,7 +26,7 @@
     <string name="st_format_bvbs">Para la dobladora (.abs)\nBVBS</string>
     <string name="st_left_out">No están en el archivo, doblar según el croquis: %1$s</string>
     <string name="st_stock">Largo de barra y reserva</string>
-    <string name="st_f_stock">Barra comercial, m</string>
+    <string name="st_f_stock">Varillas a la venta, m (varias: 10; 12)</string>
     <string name="st_f_spare">Comprar de más, %</string>
     <string name="st_number">Fijar los números de posición\nno cambian con ediciones posteriores</string>
     <string name="st_number_short">Números de posición</string>

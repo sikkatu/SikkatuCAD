@@ -92,6 +92,17 @@ fn every_bar_is_cut_out_of_one_that_is_sold() {
     let s = frame().check(json!({"op": "rebar_schedule", "stock": 6.0, "spare": 0}));
     let long: u64 = list(&s["cutting"]).iter().flat_map(|k| list(&k["too_long"])).map(|p| p["count"].as_u64().unwrap()).sum();
     assert_eq!(long, 34, "the bars of 6.34 m");
+    // out of two lengths that are sold less is left than out of each alone
+    let bought = |stock: Value| {
+        let s = frame().check(json!({"op": "rebar_schedule", "stock": stock, "spare": 0}));
+        assert_eq!(s["stock"], stock);
+        for b in list(&s["buy"]["bars"]) {
+            assert!((b["length"].as_f64().unwrap() - b["stock"].as_f64().unwrap() * b["count"].as_f64().unwrap()).abs() < 1e-6);
+        }
+        list(&s["buy"]["bars"]).iter().map(|b| b["mass"].as_f64().unwrap()).sum::<f64>()
+    };
+    let (ten, twelve, both) = (bought(json!(10.0)), bought(json!(12.0)), bought(json!([10.0, 12.0])));
+    assert!(both < ten.min(twelve), "{ten} {twelve} {both}");
 }
 
 #[test]

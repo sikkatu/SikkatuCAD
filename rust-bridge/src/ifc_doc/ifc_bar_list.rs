@@ -5,8 +5,8 @@
 //! reinforcement of a model. Positions with their shapes, the steel of every element by class and diameter, how to cut the
 //! bars out of those that are sold, and what to buy: bars, wire, chairs, spacers.
 //!
-//! Bars are cut longest first, each out of the first bar that still has room for it: a way that anybody can follow with a
-//! pencil, and the one that SIKKATU cuts by. `least` says how many bars no way of cutting could go below.
+//! Bars are cut the way of SIKKATU (`cutting.rs`), out of one length that is sold or of several. `least` says how many of the
+//! longest bars no way of cutting could go below.
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 
@@ -20,6 +20,7 @@ use super::ifc_rebar::Bars;
 use super::ifc_report::r3;
 use super::ifc_takeoff::{natural, Reader};
 use super::*;
+use crate::cutting::{cut_out, Cut};
 use crate::refusal::Refusal;
 use crate::solids::dot;
 
@@ -139,50 +140,6 @@ impl<'a> Lists<'a> {
     }
 }
 
-/// One bar that is sold and what is cut out of it.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Cut {
-    /// The numbers of the pieces and how many of each.
-    pub pieces: Vec<(usize, usize)>,
-    pub rest: i64,
-}
-
-/// Cuts pieces (length in millimetres, how many) out of bars of `stock`: the longest first, each out of the first bar that
-/// has room for it. The bars, and which pieces are longer than a bar.
-pub(super) fn cut_out(pieces: &[(i64, usize)], stock: i64) -> (Vec<Cut>, Vec<usize>) {
-    let mut order: Vec<usize> = (0..pieces.len()).collect();
-    order.sort_by_key(|i| (-pieces[*i].0, *i));
-    let mut bars: Vec<Cut> = Vec::new();
-    let mut long = Vec::new();
-    // pieces of one length find room at the same bar or further on, so the bars are gone through once for each length
-    let (mut at, mut last) = (0, i64::MAX);
-    for i in order {
-        let (l, n) = pieces[i];
-        if l > stock || l <= 0 {
-            long.push(i);
-            continue;
-        }
-        if l != last {
-            (at, last) = (0, l);
-        }
-        for _ in 0..n {
-            while at < bars.len() && bars[at].rest < l {
-                at += 1;
-            }
-            if at == bars.len() {
-                bars.push(Cut { pieces: Vec::new(), rest: stock });
-            }
-            let b = &mut bars[at];
-            b.rest -= l;
-            match b.pieces.last_mut() {
-                Some(p) if p.0 == i => p.1 += 1,
-                _ => b.pieces.push((i, 1)),
-            }
-        }
-    }
-    (bars, long)
-}
-
 /// How the bars of one steel and diameter are cut.
 struct Plan<'a> {
     kind: Kind,
@@ -194,8 +151,8 @@ struct Plan<'a> {
 }
 
 impl Plan<'_> {
-    fn waste(&self, stock: i64) -> f64 {
-        let all = self.bars.len() as i64 * stock;
+    fn waste(&self) -> f64 {
+        let all: i64 = self.bars.iter().map(|b| b.stock).sum();
         if all > 0 { (all - self.used) as f64 / all as f64 } else { 0.0 }
     }
 
@@ -211,11 +168,27 @@ impl Plan<'_> {
     }
 }
 
+/// The lengths of the bars that are sold, in metres, the shorter first: `stock` is one of them or a list.
+pub(super) fn stock_of(v: &J) -> Result<Vec<f64>, ApiErr> {
+    let wrong = || ApiErr::from(Refusal::bad("param_bad_value", "\"stock\": the length of a bar as it is sold, 1 to 100 metres, or a list of up to 6 of them").param("stock"));
+    let mut out: Vec<f64> = match v.get("stock") {
+        None | Some(J::Null) => vec![STOCK],
+        Some(J::Array(a)) if (1..=6).contains(&a.len()) => a.iter().map(J::as_f64).collect::<Option<_>>().ok_or_else(wrong)?,
+        Some(x) => vec![x.as_f64().ok_or_else(wrong)?],
+    };
+    if out.iter().any(|x| !(1.0..=100.0).contains(x)) {
+        return Err(wrong());
+    }
+    out.sort_by(f64::total_cmp);
+    out.dedup();
+    Ok(out)
+}
+
 fn whole(x: f64) -> i64 {
     (x * 1000.0).round() as i64
 }
 
-fn plans<'a>(rows: &'a [Row<'a>], stock: i64) -> Vec<Plan<'a>> {
+fn plans<'a>(rows: &'a [Row<'a>], stock: &[i64]) -> Vec<Plan<'a>> {
     let mut by: BTreeMap<Kind, Vec<&Row>> = BTreeMap::new();
     rows.iter().for_each(|r| by.entry(kind(r.p.steel.as_deref(), r.p.diameter)).or_default().push(r));
     by.into_iter()
@@ -252,7 +225,7 @@ impl IfcDoc {
             None | Some(J::Null) => Ok(usual),
             Some(x) => x.as_f64().filter(|x| (from..=to).contains(x)).ok_or_else(|| ApiErr::from(Refusal::bad("param_bad_value", format!("\"{key}\": {what}, {from} to {to}")).param(key))),
         };
-        let stock = number("stock", STOCK, 1.0, 100.0, "the length of a bar as it is sold, in metres")?;
+        let stock = stock_of(v)?;
         let spare = number("spare", SPARE, 0.0, 100.0, "how much more than the plan is bought, in per cent")?;
         let s = self.steelwork()?;
         let lists = Lists::read(self, &r, s, v)?;
@@ -320,26 +293,32 @@ impl IfcDoc {
             })
             .collect();
 
-        let stock_mm = whole(stock);
-        let plans = plans(&lists.rows, stock_mm);
+        let stock_mm: Vec<i64> = stock.iter().map(|x| whole(*x)).collect();
+        let longest = stock_mm.last().copied().unwrap_or(1) as f64;
+        let plans = plans(&lists.rows, &stock_mm);
         let more = |n: usize| (n as f64 * (1.0 + spare / 100.0) - 1e-9).ceil() as usize;
         let mut buy = Vec::new();
         let cutting: Vec<J> = plans
             .iter()
             .map(|p| {
-                let long: usize = p.long.iter().map(|i| p.rows[*i].count * (whole(p.rows[*i].p.length) as f64 / stock_mm as f64).ceil() as usize).sum();
-                let n = more(p.bars.len() + long);
-                let whole_bars = Bars { count: n, diameter: metres(&p.kind), length: n as f64 * stock };
-                let mut b = kinds(&p.kind);
-                (b["count"], b["length"], b["mass"]) = (json!(n), json!(r3(whole_bars.length)), json!(mass(&whole_bars)));
-                buy.push(b);
+                // of pieces longer than a bar as many whole ones as they need are bought, of the longest
+                let long: usize = p.long.iter().map(|i| p.rows[*i].count * (whole(p.rows[*i].p.length) as f64 / longest).ceil() as usize).sum();
+                for (mm, m) in stock_mm.iter().zip(&stock) {
+                    let n = more(p.bars.iter().filter(|b| b.stock == *mm).count() + if *mm as f64 == longest { long } else { 0 });
+                    if n > 0 {
+                        let whole_bars = Bars { count: n, diameter: metres(&p.kind), length: n as f64 * m };
+                        let mut b = kinds(&p.kind);
+                        (b["stock"], b["count"], b["length"], b["mass"]) = (json!(m), json!(n), json!(r3(whole_bars.length)), json!(mass(&whole_bars)));
+                        buy.push(b);
+                    }
+                }
                 let mut o = kinds(&p.kind);
                 o["bars"] = json!(p.bars.len());
-                o["least"] = json!((p.used as f64 / stock_mm as f64 - 1e-9).ceil() as usize);
+                o["least"] = json!((p.used as f64 / longest - 1e-9).ceil() as usize);
                 o["used"] = json!(p.used as f64 / 1000.0);
-                o["waste"] = json!((p.waste(stock_mm) * 1000.0).round() / 10.0);
+                o["waste"] = json!((p.waste() * 1000.0).round() / 10.0);
                 o["plans"] = json!(p.alike().iter().map(|(n, c)| json!({
-                    "times": n, "rest": c.rest,
+                    "times": n, "stock": c.stock as f64 / 1000.0, "rest": c.rest,
                     "pieces": c.pieces.iter().map(|(i, n)| json!({"mark": p.rows[*i].p.mark, "length": whole(p.rows[*i].p.length), "count": n})).collect::<Vec<_>>(),
                 })).collect::<Vec<_>>());
                 o["too_long"] = json!(p.long.iter().map(|i| json!({"mark": p.rows[*i].p.mark, "length": whole(p.rows[*i].p.length), "count": p.rows[*i].count})).collect::<Vec<_>>());
@@ -356,7 +335,7 @@ impl IfcDoc {
 
         let all: f64 = steel.values().map(Bars::mass).sum();
         let mut out = json!({
-            "count": steel.values().map(|b| b.count).sum::<usize>(), "mass": r3(all), "stock": stock, "spare": spare,
+            "count": steel.values().map(|b| b.count).sum::<usize>(), "mass": r3(all), "stock": if let [one] = stock[..] { json!(one) } else { json!(stock) }, "spare": spare,
             "positions": lists.rows.iter().map(|x| {
                 let mut o = x.p.json();
                 let one = Bars { count: 1, diameter: x.p.diameter, length: x.p.length };
@@ -517,33 +496,6 @@ fn number(x: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn five_pieces_are_cut_out_of_two_bars() {
-        let (bars, long) = cut_out(&[(3000, 1), (6000, 1), (2000, 1), (5000, 1), (4000, 1), (12_500, 2)], 12_000);
-        assert_eq!(bars, [Cut { pieces: vec![(1, 1), (3, 1)], rest: 1000 }, Cut { pieces: vec![(4, 1), (0, 1), (2, 1)], rest: 3000 }]);
-        assert_eq!(long, [5]);
-        // 4 m of the 24 that are bought
-        assert!((bars.iter().map(|b| b.rest).sum::<i64>() as f64 / 24_000.0 - 0.1667).abs() < 1e-4);
-    }
-
-    #[test]
-    fn every_piece_is_cut_and_no_bar_is_too_short() {
-        let pieces: Vec<(i64, usize)> = (0..60).map(|i| (400 + (i * 7919) % 11_000, 1 + (i * 31 % 17) as usize)).collect();
-        let (bars, long) = cut_out(&pieces, 11_700);
-        assert!(long.is_empty());
-        let mut got = vec![0; pieces.len()];
-        for b in &bars {
-            b.pieces.iter().for_each(|(i, n)| got[*i] += n);
-            assert_eq!(b.rest + b.pieces.iter().map(|(i, n)| pieces[*i].0 * *n as i64).sum::<i64>(), 11_700);
-            assert!(b.rest >= 0);
-        }
-        assert_eq!(got, pieces.iter().map(|p| p.1).collect::<Vec<_>>());
-        // the first bar with room: a rest is never as long as a piece of a later bar
-        for (k, b) in bars.iter().enumerate() {
-            assert!(bars[k + 1..].iter().flat_map(|x| &x.pieces).all(|(i, _)| pieces[*i].0 > b.rest || b.rest < 400), "{k}");
-        }
-    }
 
     #[test]
     fn a_steel_is_told_by_its_class() {
