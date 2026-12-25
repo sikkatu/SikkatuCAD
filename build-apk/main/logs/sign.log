@@ -4,8 +4,8 @@ Hosted Compute Agent
 Version: 20261207.648
 Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
 Build Date: 2026-12-07T12:11:09Z
-Worker ID: {abf0fa29-bf61-471e-b9a6-5f3c2ffba799}
-Region: eastus
+Worker ID: {ecced028-c831-48a9-a671-3785a5398d38}
+Region: westus3
 Cloud: Azure
 ##[endgroup]
 ##[group]Operating System
@@ -55,7 +55,7 @@ Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
 [command]/usr/bin/git version
 git version 2.56.1
 ##[endgroup]
-Temporarily overriding HOME='/home/runner/work/_temp/bd805330-ff7f-4251-8f34-b4a00c14c56e' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/f74b6839-fa70-4594-8e2a-5055b2e37cc3' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
@@ -90,9 +90,9 @@ Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git
 [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
 ##[endgroup]
 ##[group]Fetching the repository
-[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +9bd5b9a954d5b922cbc4e1af1aa1737a76c4a637:refs/remotes/origin/main
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +2579f7e1d13ca96c1122ec1ef9c51759e2fac501:refs/remotes/origin/main
 From https://github.com/sikkatu/SikkatuCAD
- * [new ref]         9bd5b9a954d5b922cbc4e1af1aa1737a76c4a637 -> origin/main
+ * [new ref]         2579f7e1d13ca96c1122ec1ef9c51759e2fac501 -> origin/main
 ##[endgroup]
 ##[group]Determining the checkout info
 ##[endgroup]
@@ -104,7 +104,7 @@ Switched to a new branch 'main'
 branch 'main' set up to track 'origin/main'.
 ##[endgroup]
 [command]/usr/bin/git log -1 --format=%H
-9bd5b9a954d5b922cbc4e1af1aa1737a76c4a637
+2579f7e1d13ca96c1122ec1ef9c51759e2fac501
 ##[group]Removing auth
 [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
 [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
@@ -121,17 +121,17 @@ with:
   path: unsigned
   merge-multiple: false
   repository: sikkatu/SikkatuCAD
-  run-id: 51641636876
+  run-id: 51770067082
 ##[endgroup]
 Downloading single artifact
-(node:2206) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:2213) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Preparing to download the following artifacts:
-- SikkatuCAD-release-unsigned-apk (ID: 17791613610, Size: 17991038, Expected Digest: sha256:65319291fbf407539c0e5280a1062d402720b86832f3467dd7bbea961674c758)
-Redirecting to blob download url: https://productionresultssa2.blob.core.windows.net/actions-results/56a4e56c-2607-8d7d-9aff-e7127cb838e1/workflow-job-run-70de81ea-d408-5834-ba5a-3222f42dba47/artifacts/779b568d68785306d2f964313adc62e306eb8820ea9dd94eb59179899d6dc96c.zip
+- SikkatuCAD-release-unsigned-apk (ID: 17843831777, Size: 20632082, Expected Digest: sha256:d0ebc8ee31616770afaef197c03fc079822b4384446812ab51829e8dbc179347)
+Redirecting to blob download url: https://productionresultssa0.blob.core.windows.net/actions-results/a1fe77ec-33dc-8d74-9b8b-fd6f18687410/workflow-job-run-aa06cfcd-a596-53e8-8d25-212c6c8b9f09/artifacts/779b568d68785306d2f964313adc62e306eb8820ea9dd94eb59179899d6dc96c.zip
 Starting download of artifact to: /home/runner/work/SikkatuCAD/SikkatuCAD/unsigned
-(node:2206) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
-SHA256 digest of downloaded artifact is 65319291fbf407539c0e5280a1062d402720b86832f3467dd7bbea961674c758
+(node:2213) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+SHA256 digest of downloaded artifact is d0ebc8ee31616770afaef197c03fc079822b4384446812ab51829e8dbc179347
 Artifact download completed successfully.
 Total of 1 artifact(s) downloaded
 Download artifact has finished successfully
@@ -148,8 +148,8 @@ WARNING: java.lang.System::loadLibrary has been called by org.conscrypt.NativeLi
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
-Signed: SikkatuCAD-1.5.0.apk, 34313642 bytes
-SHA-256 of the file: ef823781b12deced91b53ee011d196a4b535222c156a884314c09539eed1ccfe
+Signed: SikkatuCAD-1.5.0.apk, 40183322 bytes
+SHA-256 of the file: 1b86f03383789e236b3cb848399c168ddeb83590930e4e8807882c7b9d123381
 SHA-256 of the certificate: 94f350e9129e137dc6ca9cf31314a6509a4d95bee7077132646819d22543664b
 ##[group]Run actions/upload-artifact@v4
 with:
@@ -160,26 +160,26 @@ with:
   overwrite: false
   include-hidden-files: false
 ##[endgroup]
-(node:2339) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:2346) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 With the provided path, there will be 1 file uploaded
 Artifact name is valid!
 Root directory input is valid!
 Beginning upload of artifact content to blob storage
-(node:2339) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(node:2346) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
 Uploaded bytes 8388608
 Uploaded bytes 16777216
-Uploaded bytes 18085108
+Uploaded bytes 20726329
 Finished uploading artifact content to blob storage!
-SHA256 digest of uploaded artifact zip is f9ea755dca2017467234fd86922f5d3888c38218553100ef771a3bd87d56b042
+SHA256 digest of uploaded artifact zip is d1f73286b33eec8e59943b4cd5e554b34ed5c605f5329a42436472647e20a9bd
 Finalizing artifact upload
-Artifact SikkatuCAD-apk.zip successfully finalized. Artifact ID 17792063750
-Artifact SikkatuCAD-apk has been successfully uploaded! Final size is 18085108 bytes. Artifact ID is 17792063750
-Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51641636876/artifacts/17792063750
+Artifact SikkatuCAD-apk.zip successfully finalized. Artifact ID 17843544525
+Artifact SikkatuCAD-apk has been successfully uploaded! Final size is 20726329 bytes. Artifact ID is 17843544525
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51770067082/artifacts/17843544525
 Post job cleanup.
 [command]/usr/bin/git version
 git version 2.56.1
-Temporarily overriding HOME='/home/runner/work/_temp/9752177c-9c22-45db-b48d-4b628f06bf7c' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/37c0969a-6a8b-4d4b-a610-ffd710f8e6e2' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
