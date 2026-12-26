@@ -34,25 +34,36 @@ pub(crate) fn sum(s: &str) -> String {
 }
 
 /// Where the parts of a sheet lie: things of the view go with the view, things of the paper with its lower right corner.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Lie {
-    /// The view, in the drawing.
-    pub view: Box4,
-    /// Where the origin of the view is put.
-    pub shift: P2,
+    /// The views: what each is known by, its box in the drawing and where its origin is put.
+    pub views: Vec<(String, Box4, P2)>,
     pub corner: P2,
 }
 
 impl Lie {
     fn of(v: &J) -> Lie {
-        let n = |k: &str, i: usize| v[k][i].as_f64().unwrap_or(0.0);
-        Lie { view: [0, 1, 2, 3].map(|i| n("view", i)), shift: [n("shift", 0), n("shift", 1)], corner: [n("corner", 0), n("corner", 1)] }
+        let n = |v: &J, k: &str, i: usize| v[k][i].as_f64().unwrap_or(0.0);
+        let one = |v: &J| (v["of"].as_str().unwrap_or("").to_string(), [0, 1, 2, 3].map(|i| n(v, "view", i)), [n(v, "shift", 0), n(v, "shift", 1)]);
+        let views = v["views"].as_array().map_or_else(|| vec![one(v)], |a| a.iter().map(one).collect());
+        Lie { views, corner: [n(v, "corner", 0), n(v, "corner", 1)] }
+    }
+
+    /// The view that something here belongs to.
+    fn part(&self, at: P2) -> Option<&(String, Box4, P2)> {
+        self.views.iter().find(|(_, v, _)| at[0] >= v[0] && at[0] <= v[2] && at[1] >= v[1] && at[1] <= v[3])
     }
 
     /// The origin of the part that something here belongs to.
     fn origin(&self, at: P2) -> P2 {
-        let v = &self.view;
-        if at[0] >= v[0] && at[0] <= v[2] && at[1] >= v[1] && at[1] <= v[3] { self.shift } else { self.corner }
+        self.part(at).map_or(self.corner, |v| v.2)
+    }
+
+    /// Where things that lie there have gone in another version of the sheet: with their view, or with the corner of the paper.
+    fn moved(&self, at: P2, to: &Lie) -> P2 {
+        let with = self.part(at).and_then(|p| Some((p.2, to.views.iter().find(|v| v.0 == p.0)?.2)));
+        let (a, b) = with.unwrap_or((self.corner, to.corner));
+        [b[0] - a[0], b[1] - a[1]]
     }
 }
 
@@ -286,8 +297,8 @@ pub(crate) fn renewed(old: &CadDocument, new: &CadDocument, about: &J) -> Result
     for h in model(old).iter().map(|e| e.common().handle).filter(|h| hand.added.contains(h) || kept.contains(h)) {
         if let Some(mut e) = out.remove_entity(h) {
             let at = middle(&e);
-            let (from, to) = (was.origin(at), if was.origin(at) == was.shift { lie.shift } else { lie.corner });
-            e.as_entity_mut().translate(Vector3::new(to[0] - from[0], to[1] - from[1], 0.0));
+            let d = was.moved(at, &lie);
+            e.as_entity_mut().translate(Vector3::new(d[0], d[1], 0.0));
             hers.push(e);
         }
     }
@@ -377,3 +388,25 @@ pub(crate) fn renewed(old: &CadDocument, new: &CadDocument, about: &J) -> Result
 
 /// Handles that no drawing reaches, for things that were deleted.
 const GONE: u64 = 0x00F0_0000_0000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sheet with two views: what a person has put beside one of them goes with that one, and what stands on the paper with
+    /// the corner of the paper.
+    #[test]
+    fn what_stands_beside_a_view_goes_with_it() {
+        let lie = |second: P2, corner: P2| {
+            let views = json!([{"of": "a:0", "view": [0.0, 0.0, 10.0, 10.0], "shift": [1.0, 1.0]}, {"of": "b:0", "view": [second[0], second[1], second[0] + 10.0, second[1] + 10.0], "shift": second}]);
+            Lie::of(&json!({"corner": corner, "views": views}))
+        };
+        let (was, now) = (lie([20.0, 0.0], [100.0, 0.0]), lie([20.0, 30.0], [140.0, 0.0]));
+        assert_eq!(was.moved([25.0, 5.0], &now), [0.0, 30.0]);
+        assert_eq!(was.moved([5.0, 5.0], &now), [0.0, 0.0]);
+        assert_eq!(was.moved([60.0, 5.0], &now), [40.0, 0.0]);
+        // sheets of before have one view
+        let one = Lie::of(&json!({"corner": [100.0, 0.0], "shift": [3.0, 4.0], "view": [0.0, 0.0, 50.0, 50.0]}));
+        assert_eq!((one.origin([10.0, 10.0]), one.origin([60.0, 10.0])), ([3.0, 4.0], [100.0, 0.0]));
+    }
+}

@@ -232,7 +232,7 @@ fn decimal(x: f64, digits: usize, lang: &str) -> String {
 // ------------------------------------------------------------------------------------------------------------ the sheet
 
 /// The places along one side: values with those that are nearer than `near` to the one before left out; the ends stay.
-fn ladder(mut v: Vec<f64>, near: f64) -> Vec<f64> {
+pub(crate) fn ladder(mut v: Vec<f64>, near: f64) -> Vec<f64> {
     v.sort_by(f64::total_cmp);
     let Some(last) = v.last().copied() else { return v };
     let mut out: Vec<f64> = Vec::new();
@@ -743,7 +743,7 @@ fn led(s: &mut Sheet, path: &[P2; 3]) {
     s.line(MARKS, path[1], path[2]);
 }
 
-fn axis_line(s: &mut Sheet, a: P2, b: P2) {
+pub(crate) fn axis_line(s: &mut Sheet, a: P2, b: P2) {
     // its layer has the dashes
     s.line(AXES, a, b);
 }
@@ -819,7 +819,7 @@ pub(crate) fn called(level: f64, lang: &str) -> String {
     format!("{} {}", word(lang, "at"), level_text(level, lang))
 }
 
-fn level_text(level: f64, lang: &str) -> String {
+pub(crate) fn level_text(level: f64, lang: &str) -> String {
     format!("{}{}", if level > 0.0005 { "+" } else { "" }, decimal(level, 3, lang))
 }
 

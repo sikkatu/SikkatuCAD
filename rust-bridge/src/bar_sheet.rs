@@ -89,6 +89,7 @@ fn sketch(s: &mut Sheet, bar: &J, p: P2, w: f64, high: f64) {
         s.text(TABLE, mid, 2.0, &format!("Ø{d:.0}"), true);
         return;
     }
+    let mut there: Vec<(P2, String)> = Vec::new();
     for (q, l) in drawn.windows(2).zip(&sides) {
         let (a, b) = (q[0], q[1]);
         let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
@@ -101,7 +102,20 @@ fn sketch(s: &mut Sheet, bar: &J, p: P2, w: f64, high: f64) {
         }
         let t = format!("{l:.0}");
         let off = 0.8 + out[0].abs() * crate::font::text_width(&t, 2.0) / 2.0 + out[1].abs() * 1.0;
-        s.text(TABLE, [m[0] + out[0] * off, m[1] + out[1] * off], 2.0, &t, true);
+        let mut c = [m[0] + out[0] * off, m[1] + out[1] * off];
+        // the two hooks of a stirrup stand side by side: one number is for both, others go further out
+        let over = |c: P2, o: &(P2, String)| (c[0] - o.0[0]).abs() < (crate::font::text_width(&t, 2.0) + crate::font::text_width(&o.1, 2.0)) / 2.0 && (c[1] - o.0[1]).abs() < 2.2;
+        if there.iter().any(|o| o.1 == t && over(c, o)) {
+            continue;
+        }
+        for _ in 0..4 {
+            if !there.iter().any(|o| over(c, o)) {
+                break;
+            }
+            c = [c[0] + out[0] * 1.5, c[1] + out[1] * 1.5];
+        }
+        s.text(TABLE, c, 2.0, &t, true);
+        there.push((c, t));
     }
 }
 

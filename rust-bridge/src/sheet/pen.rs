@@ -64,6 +64,19 @@ impl Sheet {
         Ok(Sheet { doc, k, zoom: 1.0, shift: [0.0, 0.0], frame: NOTHING, of: None, said: Vec::new() })
     }
 
+    /// A sheet that is there already: more is written on it. Its letters are ours.
+    pub(crate) fn over(mut doc: CadDocument, k: f64) -> Sheet {
+        let _ = crate::sketch::ensure_app(&mut doc);
+        if !doc.text_styles.contains(LETTERS) {
+            let mut letters = TextStyle::new(LETTERS);
+            letters.handle = doc.allocate_handle();
+            letters.font_file = "tahoma.ttf".into();
+            letters.true_type_font = "Tahoma".into();
+            let _ = doc.text_styles.add(letters);
+        }
+        Sheet { doc, k, zoom: 1.0, shift: [0.0, 0.0], frame: NOTHING, of: None, said: Vec::new() }
+    }
+
     /// Draws in millimetres of the paper from this corner on, whatever the scale.
     pub(crate) fn on_paper<R>(&mut self, corner: P2, draw: impl FnOnce(&mut Sheet) -> R) -> R {
         let was = (std::mem::replace(&mut self.zoom, self.k), std::mem::replace(&mut self.shift, corner));
@@ -138,6 +151,14 @@ impl Sheet {
         let pts: Vec<P2> = c.iter().map(|p| self.at(*p)).collect();
         if pts.len() > 2 {
             self.add("LWPOLYLINE", layer, json!({"pts": pts, "closed": true}));
+        }
+    }
+
+    /// A line of several stretches that is one thing: a bar with its bends.
+    pub(crate) fn path(&mut self, layer: &str, c: &[P2]) {
+        let pts: Vec<P2> = c.iter().map(|p| self.at(*p)).collect();
+        if pts.len() > 1 {
+            self.add("LWPOLYLINE", layer, json!({"pts": pts, "closed": false}));
         }
     }
 
@@ -232,6 +253,16 @@ impl Sheet {
         self.at(add(p, [w, cap]));
         let at = self.at(p);
         self.add("TEXT", layer, json!({"at": at, "height": cap * self.zoom, "text": s}));
+    }
+
+    /// A dimension with words of its own in place of the number: `7×100=700`.
+    pub(crate) fn dim_says(&mut self, level: bool, a: f64, b: f64, from: f64, line: f64, says: &str) {
+        let before = self.doc.entities().count();
+        self.dim(level, a, b, from, line, 0, 0.0);
+        let last = self.doc.entities().skip(before).find(|e| matches!(e, EntityType::Dimension(_))).map(|e| e.common().handle);
+        if let Some(EntityType::Dimension(d)) = last.and_then(|h| self.doc.get_entity_mut(h)) {
+            d.base_mut().set_text_override(Some(says.into()));
+        }
     }
 
     /// A dimension along x (`level`) or y between two places, its line at `line`. `lift`: its number is moved up by so many

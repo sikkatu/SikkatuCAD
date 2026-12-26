@@ -7,6 +7,8 @@
     <string name="sh_busy">正在绘制图纸…</string>
     <string name="sh_make">生成图纸</string>
     <string name="tip_sh_make">填写标题栏并绘制成套图纸</string>
+    <string name="sh_kzh">配筋施工图</string>
+    <string name="tip_sh_kzh">一套图纸：平面布置图、每个构件的配筋、材料表</string>
     <string name="sh_remake">重新绘制</string>
     <string name="sh_update">更新图纸</string>
     <string name="tip_sh_update">按模型当前状态重绘；手工添加的内容会保留</string>
@@ -27,6 +29,16 @@
     <string name="sh_own_pick">选择文件</string>
     <string name="sh_own_kind">标题栏应为 DXF 或 DWG 图形。</string>
     <string name="sh_own_tags">自动识别：%1$d。程序不知道以下栏目应填什么：</string>
+    <string name="sh_ready">添加现成图纸</string>
+    <string name="tip_sh_ready">把 SIKKATU 或其他程序的图纸加入本套：只在标题栏编号，不重新绘制</string>
+    <string name="sh_ready_off">移除现成图纸</string>
+    <string name="tip_sh_ready_off">本套图纸不再包含已添加的图纸</string>
+    <string name="sh_ready_from">现成图纸，来自文件 %1$s</string>
+    <string name="sh_ready_other">其标题栏中已有不同内容：%1$s</string>
+    <string name="sh_ready_kind">现成图纸应为 DXF 或 DWG 图形。</string>
+    <string name="sh_sikkatu_house">此房屋由 SIKKATU 设计，配筋图也由它绘制。请在此添加它的图纸：将编号并合成一套。</string>
+    <string name="sh_bars_all">模型中的全部钢筋都已在图上：%1$d 根。</string>
+    <string name="sh_bars_some">模型 %2$d 根钢筋中有 %1$d 根在图上，其余不属于任何混凝土构件。</string>
     <string name="sh_open">以图形方式打开第 %1$d 张</string>
     <string name="tip_sh_open">查看并在图纸上补充内容；模型会同时关闭</string>
     <string name="sh_all_fresh">图纸与模型一致。</string>
@@ -42,6 +54,8 @@
     <string name="sh_doubtful">您的文字所在处模型已更改，请检查：%1$s</string>
     <string name="sh_dropped">手工移动的线和尺寸已与模型不符：%1$d</string>
     <string name="sh_plans">各层平面图</string>
+    <string name="sh_schemes">带代号的平面布置图</string>
+    <string name="sh_steel">构件配筋图</string>
     <string name="sh_bars">钢筋明细表</string>
     <string name="sh_auto">由程序选择</string>
     <string name="sh_scale">平面图比例</string>

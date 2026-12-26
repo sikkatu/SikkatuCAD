@@ -147,7 +147,9 @@ Many refusals carry more than `code` and `msg`; the codes and HTTP statuses abov
 | `not_a_pdf`, `pdf_locked`, `no_such_page`, `page_not_whole`, `pdf_page_is_picture`, `pdf_page_too_large`, `bad_scale` | `bad_args` | `pdf_pages`, `new_dxf {pdf}`: the file is no PDF, has a password, has no such page, the page has only a picture on it or too many lines, the scale is no number above 0 | `page`, `scale` | — | — |
 | `no_walls_found`, `too_many_lines` | `bad_args` | `find_walls`: no two parallel lines at the distance of a wall on these layers; more lines than it takes | `layers`, `hidden_layers` | — | — |
 | `no_walls_for_plan` | `bad_args` | `plan_sheet`: no storey has walls | `storey` | — | — |
-| `nothing_for_sheets`, `sheet_too_small` | `bad_args` | `sheet_set`: the model has neither a storey with walls nor bars; the plan or a table does not go on the paper that was asked for | `paper`, `scale` | — | — |
+| `nothing_for_sheets`, `sheet_too_small` | `bad_args` | `sheet_set`: the model has neither a storey with walls nor bars; the plan, a table or an element does not go on the paper that was asked for | `paper`, `scale`, `steel_scale` | — | — |
+| `sikkatu_draws_itself` | `not_supported_for_format` | `sheet_set {what: ["steel"]}` of a house of SIKKATU, which draws its bars itself | `ready` | — | — |
+| `sheet_no_frame` | `bad_args` | `sheet_set {ready}`: the drawing has no frame of a paper of the standard | `ready` | — | — |
 | `sheet_no_memory` | `bad_args` | `sheet_set {old}`: another program has saved this sheet without the record of what it was made from | `old` | — | — |
 | `stamp_no_attributes`, `stamp_size`, `too_many_people` | `bad_args` | `sheet_set`, `stamp_about`: the drawing has no attributes; it is not a title block alone in millimetres; more people than the form has rows | `stamp_file`, `people` | — | — |
 | `loads_cases_apart`, `results_cases_apart` | `bad_args` | the factors take two cases of which one stands in the place of the other | `loads`, `results` | `cases` | — |
@@ -900,10 +902,12 @@ nor the request says is empty and is a finding.
 
 | Parameter | |
 |---|---|
-| `what` | any of `general`, `plans`, `bars`; without it all that the model has |
+| `what` | any of `general`, `plans`, `schemes` (where the elements of concrete stand, with their marks), `steel` (each of them with its bars), `bars` (the schedules); without it all that the model has. Asked for by name, `schemes` are made of a model without bars as well |
 | `storeys` | GlobalIds or names, otherwise each storey with walls |
 | `lang` | `ru` (the default), `en`, `zh`, `es` |
-| `paper`, `scale` | `A3` ... `A0`; `50` is 1:50. Without them the first of these on which the plan, its dimensions and its tables have room: A3 at 1:50, 1:75, 1:100, A2 at 1:75, 1:100, A3 at 1:200, A1 at 1:100, A2 and A1 at 1:200, then A0 |
+| `paper`, `scale` | `A3` ... `A0`; `50` is 1:50, for the plans and the schemes. Without them the first of these on which the plan, its dimensions and its tables have room: A3 at 1:50, 1:75, 1:100, A2 at 1:75, 1:100, A3 at 1:200, A1 at 1:100, A2 and A1 at 1:200, then A0 |
+| `steel_scale` | the scale of the elements with their bars, otherwise the program chooses it by their kind: the first paper and scale of its list at which few lines go through what is written |
+| `ready` | drawings that another program has made ready, `[{"path": ...}]` or names: each has a frame of a known paper with form 3 in its corner. They come after the plans, get the numbers of the set, and what their title block leaves empty is filled in. Without it those that are among the `old` ones stay, `[]` takes them out |
 | `height`, `zero` | the cut over the floor (1.2 m); the height of level 0.000 over the sea in metres, otherwise that of the model |
 | `notes`, `references`, `attached` | general notes of one's own; documents, each `{designation, name, note}` |
 | `documents` | `true`: each sheet is a document of its own, `CODE.1`, `CODE.2` ... |
@@ -911,14 +915,24 @@ nor the request says is empty and is a finding.
 | `stamp_file` | a DXF or DWG that is a title block with attributes, in millimetres at 1:1; `false`: the form of the standard again. Without it `old` sheets keep what they have |
 | `old` | the sheets of the time before, `[{"path": ...}]` or names of the API directory: what was asked for then is asked for again, unless the request says something else |
 | `dry` | `true`: only what would come, no texts of drawings |
-| `about` | `true`: only the names that the model has for the title block: `{object, building, bars, zero}` |
+| `about` | `true`: only the names that the model has for the title block: `{object, building, bars, sikkatu, zero}` |
 
-The reply: `{format: "dxf", total, problems, gone?, sheets: [{no, kind, name, file, paper, scale, storey?, text, problems, old?,
-state?, differs?, words_before?, words_now?, by_hand?}]}`. `text` is the drawing, `file` a name for it. With `old`: `state` is
+The reply: `{format: "dxf", total, problems, bars?, gone?, sheets: [{no, kind, name, file, paper, scale, storey?, from?, other_words?,
+text, problems, old?, state?, differs?, words_before?, words_now?, by_hand?}]}`. `kind` is `general`, `plan`, `ready`, `scheme`, `steel`,
+`spec` (a specification that had no room beside its element) or `bars`. `bars: {total, drawn, missing}` counts the bars of the model on the
+finished drawings; `missing` are GlobalIds of those that belong to no element of concrete. `text` is the drawing, `file` a name for it. With `old`: `state` is
 `same`, `changed` or `new`, `words_before` and `words_now` what is written otherwise (twenty at most), `gone` are the sheets that
 the model has nothing for any more, and `by_hand` is what a person has done to the sheet: `{added, changed, deleted, dropped,
 doubtful: [{text, at}]}`. What was added stays, what was moved or deleted stays so as long as the model has the thing;
 `doubtful` are words that a person has changed where the model has changed too, `dropped` lines and dimensions of that kind.
+
+The drawings of the bars. Elements that are alike to 5 mm, with the same bars in the same places, are one mark; beams in one line are one
+beam, slabs poured side by side one slab. A mark is the `Tag` of the element when that is letters and a number, otherwise letters by ГОСТ
+23009-2016 with `м` for what is cast on the site (in other languages `C1`, `B2`), and a number in the order of the drawings. Bars at one
+step are one line with the step, the number and how far the row goes; where a bar has stepped aside the least and the largest step are
+written (`190…210`). A line of a bar has in its XDATA `SKT` a `bar:<GlobalId>` for every bar that it stands for, in equal elements too.
+A house that SIKKATU has designed is refused with `sikkatu_draws_itself` unless `ready` sheets come with it. Of a `ready` sheet `from` is the
+file it was, `other_words` the graphs that have other words than the request.
 
 A sheet remembers what it was made from in an XRECORD `SIKKATU_SHEET` of its root dictionary (DXF and DWG). An element whose
 size, opening or concrete was changed after the calculation puts a warning over the title block of each sheet that shows it.

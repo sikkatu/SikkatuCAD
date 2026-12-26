@@ -7,6 +7,8 @@
     <string name="sh_busy">The sheets are being drawn…</string>
     <string name="sh_make">Make the sheets</string>
     <string name="tip_sh_make">Fill in the title block and draw the set</string>
+    <string name="sh_kzh">Working drawings of the reinforcement</string>
+    <string name="tip_sh_kzh">One set: layout schemes, every element with its bars, specifications, schedules</string>
     <string name="sh_remake">Draw again</string>
     <string name="sh_update">Update the sheets</string>
     <string name="tip_sh_update">Draw the sheets by the model as it is now; what was written into them by hand stays</string>
@@ -27,6 +29,16 @@
     <string name="sh_own_pick">Choose the file</string>
     <string name="sh_own_kind">A title block is a DXF or DWG drawing.</string>
     <string name="sh_own_tags">Known by themselves: %1$d. The program does not know what goes into these:</string>
+    <string name="sh_ready">Add ready sheets</string>
+    <string name="tip_sh_ready">Take sheets of SIKKATU or of another program into this set: they get numbers in the title block, nothing on them is drawn again</string>
+    <string name="sh_ready_off">Take the ready sheets out</string>
+    <string name="tip_sh_ready_off">The set stays without the sheets that were added</string>
+    <string name="sh_ready_from">Ready, from the file %1$s</string>
+    <string name="sh_ready_other">Its title block has other words already: %1$s</string>
+    <string name="sh_ready_kind">A ready sheet is a DXF or DWG drawing.</string>
+    <string name="sh_sikkatu_house">SIKKATU has designed this house and draws its reinforcement itself. Add its sheets here: they are numbered and go into one set.</string>
+    <string name="sh_bars_all">Every bar of the model is on the drawings: %1$d.</string>
+    <string name="sh_bars_some">On the drawings are %1$d of %2$d bars of the model. The others belong to no element of concrete.</string>
     <string name="sh_open">Open sheet %1$d as a drawing</string>
     <string name="tip_sh_open">Look at the sheet and write into it; the model closes meanwhile</string>
     <string name="sh_all_fresh">The sheets are as the model is.</string>
@@ -42,6 +54,8 @@
     <string name="sh_doubtful">Your words stand where the model has changed, look at them: %1$s</string>
     <string name="sh_dropped">Lines and dimensions moved by hand that no longer fit the model: %1$d</string>
     <string name="sh_plans">Plans of the storeys</string>
+    <string name="sh_schemes">Layout schemes with marks</string>
+    <string name="sh_steel">Drawings of the elements with their bars</string>
     <string name="sh_bars">Schedules of the reinforcement</string>
     <string name="sh_auto">the program chooses</string>
     <string name="sh_scale">Scale of the plans</string>

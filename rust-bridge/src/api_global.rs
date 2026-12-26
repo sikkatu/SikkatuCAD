@@ -618,12 +618,16 @@ fn op_sheet_set(slot: &Slot, facts: &Facts, doc: &crate::ifc_doc::IfcDoc, v: &Va
         return Ok(doc.sheet_names());
     }
     let named = |v: &Value| if v.is_string() { json!({"path": v}) } else { v.clone() };
-    let old = match v.get("old") {
-        None | Some(Value::Null) => Vec::new(),
-        // the transport that takes paths takes them bare
-        Some(Value::Array(a)) => a.iter().map(|x| drawing_of(&if allow_path && x.as_str().is_some_and(|s| std::path::Path::new(s).is_absolute()) { named(x) } else { x.clone() }, allow_path)).collect::<Result<Vec<_>, _>>()?,
-        Some(_) => return Err(crate::refusal::Refusal::bad("param_bad_value", "\"old\" is a list of drawings").param("old").into()),
+    let drawings = |key: &'static str| -> Result<Vec<(String, Drawing)>, ApiErr> {
+        match v.get(key) {
+            None | Some(Value::Null) => Ok(Vec::new()),
+            // the transport that takes paths takes them bare
+            Some(Value::Array(a)) => a.iter().map(|x| drawing_of(&if allow_path && x.as_str().is_some_and(|s| std::path::Path::new(s).is_absolute()) { named(x) } else { x.clone() }, allow_path)).collect(),
+            Some(_) => Err(crate::refusal::Refusal::bad("param_bad_value", format!("\"{key}\" is a list of drawings")).param(key).into()),
+        }
     };
+    let old = drawings("old")?;
+    let ready = v.get("ready").filter(|x| !x.is_null()).map(|_| drawings("ready")).transpose()?;
     let mut ask = old.iter().find_map(|(_, d)| memory::recall(d.doc())).map_or(json!({}), |m| m.about["ask"].clone());
     if let (Some(a), Some(o)) = (ask.as_object_mut(), v.as_object()) {
         a.extend(o.iter().map(|(k, x)| (k.clone(), x.clone())));
@@ -637,7 +641,8 @@ fn op_sheet_set(slot: &Slot, facts: &Facts, doc: &crate::ifc_doc::IfcDoc, v: &Va
     let changed = slot.look(|s| s.edit.all_unreckoned());
     let file = std::path::Path::new(facts.beside()).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let old: Vec<(String, acadrust::CadDocument)> = old.into_iter().map(|(n, d)| (n, d.doc().clone())).collect();
-    doc.sheet_set(&ask, &old, own.as_ref(), &changed, &file)
+    let ready = ready.map(|r| r.into_iter().map(|(n, d)| (n, d.doc().clone())).collect());
+    doc.sheet_set(&ask, &old, ready, own.as_ref(), &changed, &file)
 }
 
 /// `sheets_pdf {drawings: [...], path|file}`: the sheets of a set as one PDF, each at its own size.

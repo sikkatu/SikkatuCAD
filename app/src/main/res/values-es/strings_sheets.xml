@@ -7,6 +7,8 @@
     <string name="sh_busy">Dibujando las hojas…</string>
     <string name="sh_make">Hacer las hojas</string>
     <string name="tip_sh_make">Llenar el cuadro de datos y dibujar el juego</string>
+    <string name="sh_kzh">Planos de armado</string>
+    <string name="tip_sh_kzh">Un solo juego: plantas de ubicación, cada elemento con sus varillas, especificaciones y tablas</string>
     <string name="sh_remake">Dibujar de nuevo</string>
     <string name="sh_update">Actualizar las hojas</string>
     <string name="tip_sh_update">Dibujar las hojas con el modelo actual; lo escrito a mano se conserva</string>
@@ -27,6 +29,16 @@
     <string name="sh_own_pick">Elegir el archivo</string>
     <string name="sh_own_kind">El cuadro de datos es un dibujo DXF o DWG.</string>
     <string name="sh_own_tags">Reconocidos: %1$d. El programa no sabe qué va en estos:</string>
+    <string name="sh_ready">Agregar hojas listas</string>
+    <string name="tip_sh_ready">Tomar hojas de SIKKATU o de otro programa: reciben número en el cuadro de datos y nada se dibuja de nuevo</string>
+    <string name="sh_ready_off">Quitar las hojas listas</string>
+    <string name="tip_sh_ready_off">El juego se queda sin las hojas agregadas</string>
+    <string name="sh_ready_from">Lista, del archivo %1$s</string>
+    <string name="sh_ready_other">Su cuadro de datos ya tiene otras palabras: %1$s</string>
+    <string name="sh_ready_kind">Una hoja lista es un dibujo DXF o DWG.</string>
+    <string name="sh_sikkatu_house">SIKKATU diseñó esta casa y dibuja su armado. Agregue aquí sus hojas: reciben número y quedan en un solo juego.</string>
+    <string name="sh_bars_all">Todas las varillas del modelo están en los planos: %1$d.</string>
+    <string name="sh_bars_some">En los planos hay %1$d de las %2$d varillas del modelo. Las demás no pertenecen a ningún elemento de concreto.</string>
     <string name="sh_open">Abrir la hoja %1$d como dibujo</string>
     <string name="tip_sh_open">Ver la hoja y escribir en ella; el modelo se cierra mientras tanto</string>
     <string name="sh_all_fresh">Las hojas corresponden al modelo.</string>
@@ -42,6 +54,8 @@
     <string name="sh_doubtful">Su texto está donde el modelo cambió, revíselo: %1$s</string>
     <string name="sh_dropped">Líneas y cotas movidas a mano que ya no corresponden al modelo: %1$d</string>
     <string name="sh_plans">Plantas de los niveles</string>
+    <string name="sh_schemes">Plantas de ubicación con marcas</string>
+    <string name="sh_steel">Planos de los elementos con sus varillas</string>
     <string name="sh_bars">Tablas del acero de refuerzo</string>
     <string name="sh_auto">lo elige el programa</string>
     <string name="sh_scale">Escala de las plantas</string>

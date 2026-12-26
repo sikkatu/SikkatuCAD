@@ -24,16 +24,16 @@ use crate::scene::Prim;
 const AIR: f64 = 0.12;
 
 /// A row of letters as it lies on the sheet.
-struct Word<'a> {
-    text: &'a str,
-    h: &'a str,
+pub(super) struct Word<'a> {
+    pub text: &'a str,
+    pub h: &'a str,
     layer: &'a str,
     corners: [P2; 4],
     cap: f64,
 }
 
 impl Word<'_> {
-    fn middle(&self) -> P2 {
+    pub fn middle(&self) -> P2 {
         let c = &self.corners;
         [(c[0][0] + c[2][0]) / 2.0, (c[0][1] + c[2][1]) / 2.0]
     }
@@ -61,7 +61,7 @@ impl Word<'_> {
     }
 }
 
-fn words(prims: &[Prim]) -> Vec<Word<'_>> {
+pub(super) fn words(prims: &[Prim]) -> Vec<Word<'_>> {
     let mut out = Vec::new();
     for p in prims {
         let Prim::Text { p, s, h, rot, w, meta } = p else { continue };

@@ -17,18 +17,33 @@ use super::ifc_penetration::ids_of;
 use super::*;
 use crate::refusal::Refusal;
 use crate::sheet::own::Own;
+use crate::sheet::ready::Ready;
 use crate::sheet::set::{self, Ask, House};
 use crate::sheet::{check, form, memory, pen};
 
 /// The classes whose strength somebody has to reckon.
 const CARRY: &[&str] = &["IfcSlab", "IfcColumn", "IfcBeam", "IfcFooting", "IfcPile", "IfcWall", "IfcMember", "IfcStairFlight"];
 
+/// The bars that the lines of a finished drawing stand for.
+fn bars_on(doc: &CadDocument) -> Vec<String> {
+    let of = |e: &acadrust::entities::EntityType| -> Vec<String> {
+        let values = e.common().extended_data.get_record("SKT").map(|r| r.values.as_slice()).unwrap_or_default();
+        values.iter().filter_map(|v| if let acadrust::xdata::XDataValue::String(s) = v { s.strip_prefix("bar:").map(str::to_string) } else { None }).collect()
+    };
+    doc.entities_in_block("*Model_Space").flat_map(of).collect()
+}
+
 impl IfcDoc {
-    /// `v` is the request, `old` the sheets of the time before with their names, `own` the title block of the organisation,
+    /// `v` is the request, `old` the sheets of the time before with their names, `ready` those that another program has made
+    /// (when none are named, those that are among the old ones),
+    /// `own` the title block of the organisation,
     /// `changed` the elements that were changed since the strength was reckoned, `file` what the model is called.
-    pub(crate) fn sheet_set(&self, v: &J, old: &[(String, CadDocument)], own: Option<&Own>, changed: &HashSet<String>, file: &str) -> Result<J, ApiErr> {
-        let mut house = self.house(v, changed)?;
+    pub(crate) fn sheet_set(&self, v: &J, old: &[(String, CadDocument)], ready: Option<Vec<(String, CadDocument)>>, own: Option<&Own>, changed: &HashSet<String>, file: &str) -> Result<J, ApiErr> {
+        let theirs = |d: &CadDocument| memory::recall(d).is_some_and(|m| m.about["kind"] == "ready");
+        let ready: Vec<(String, CadDocument)> = ready.unwrap_or_else(|| old.iter().filter(|o| theirs(&o.1)).cloned().collect());
+        let mut house = self.house(v, changed, !ready.is_empty())?;
         house.file = file.into();
+        house.ready = ready.into_iter().map(|(name, d)| Ready::read(&name, d)).collect::<Result<_, _>>()?;
         let ask = Ask::of(v, &house, own)?;
         let made = set::make(&mut house, &ask)?;
         let mut before: Vec<(&str, &CadDocument, String)> = Vec::new();
@@ -41,6 +56,7 @@ impl IfcDoc {
         let dry = v.get("dry").and_then(J::as_bool).unwrap_or(false);
         let mut sheets = Vec::new();
         let mut problems = 0;
+        let mut drawn: HashSet<String> = HashSet::new();
         for one in made {
             let key = one.about["key"].as_str().unwrap_or("").to_string();
             let mut told = json!({
@@ -49,7 +65,22 @@ impl IfcDoc {
             if let Some(g) = key.strip_prefix("plan:") {
                 told["storey"] = json!(g);
             }
+            if one.about["kind"] == "ready" {
+                told["from"] = one.about["from"].clone();
+                told["other_words"] = one.about["other"].clone();
+            }
+            if one.about["kind"] == "steel" {
+                drawn.extend(bars_on(&one.doc));
+            }
             let mut doc = match before.iter().position(|b| b.2 == key) {
+                // what a person has done to a ready sheet is in it already
+                Some(i) if one.about["kind"] == "ready" => {
+                    told["old"] = json!(before.remove(i).0);
+                    told["state"] = json!("same");
+                    let mut doc = one.doc;
+                    memory::remember(&mut doc, &one.about);
+                    doc
+                }
                 Some(i) => {
                     let (name, was, _) = before.remove(i);
                     let (doc, report) = memory::renewed(was, &one.doc, &one.about)?;
@@ -84,6 +115,12 @@ impl IfcDoc {
             sheets.push(told);
         }
         let mut out = json!({"format": "dxf", "total": sheets.len(), "problems": problems, "sheets": sheets});
+        if !house.pieces.is_empty() && !drawn.is_empty() {
+            // of every bar of the model: whether a finished drawing shows it
+            let all: Vec<String> = ids_of(&self.model, self.schema, "IfcReinforcingBar").into_iter().filter_map(|id| guid(&self.model, self.schema, id)).collect();
+            let missing: Vec<&String> = all.iter().filter(|g| !drawn.contains(*g)).collect();
+            out["bars"] = json!({"total": all.len(), "drawn": all.len() - missing.len(), "missing": missing.iter().take(50).collect::<Vec<_>>()});
+        }
         if !before.is_empty() {
             out["gone"] = json!(before.iter().map(|b| b.0).collect::<Vec<_>>());
         }
@@ -93,7 +130,12 @@ impl IfcDoc {
     /// What the title blocks of this model can say without being told: the names in it.
     pub(crate) fn sheet_names(&self) -> J {
         let (object, building) = self.names();
-        json!({"object": object, "building": building, "bars": !ids_of(&self.model, self.schema, "IfcReinforcingBar").is_empty(), "zero": self.zero()})
+        json!({"object": object, "building": building, "bars": !ids_of(&self.model, self.schema, "IfcReinforcingBar").is_empty(), "sikkatu": self.of_sikkatu(), "zero": self.zero()})
+    }
+
+    /// Whether SIKKATU has designed this house.
+    fn of_sikkatu(&self) -> bool {
+        CARRY.iter().flat_map(|c| ids_of(&self.model, self.schema, c)).any(|id| from_sikkatu(&self.model, self.schema, id))
     }
 
     fn names(&self) -> (String, String) {
@@ -114,7 +156,7 @@ impl IfcDoc {
         Some(z).filter(|z| z.is_finite() && z.abs() > 0.0005)
     }
 
-    fn house(&self, v: &J, changed: &HashSet<String>) -> Result<House, ApiErr> {
+    fn house(&self, v: &J, changed: &HashSet<String>, ready: bool) -> Result<House, ApiErr> {
         let (m, schema) = (&self.model, self.schema);
         let wants = |what: &str| v.get("what").and_then(J::as_array).is_none_or(|a| a.iter().any(|x| x == what));
         let scene = self.render_scene_net().map_or_else(|| self.render_scene(), |n| &n.scene);
@@ -123,14 +165,33 @@ impl IfcDoc {
             Some(x) => x.as_f64().filter(|x| (0.1..=10.0).contains(x)).ok_or_else(|| ApiErr::from(Refusal::bad("param_out_of_range", format!("height must be from 0.1 to 10, not {x}")).param("height")))?,
         };
         let plans = if wants("plans") { ifc_plan::plans(m, schema, scene, height) } else { Vec::new() };
-        let bars = if wants("bars") && !ids_of(m, schema, "IfcReinforcingBar").is_empty() { Some(self.op_rebar_schedule(&json!({"lang": v.get("lang")}), None)?) } else { None };
         let carrying: Vec<EntityId> = CARRY.iter().flat_map(|c| ids_of(m, schema, c)).collect();
+        let sikkatu = self.of_sikkatu();
+        // what SIKKATU has reckoned it draws itself
+        let said = v.get("what").and_then(J::as_array).is_some_and(|a| a.iter().any(|x| x == "steel" || x == "schemes"));
+        if sikkatu && said && !ready {
+            return Err(Refusal::new("not_supported_for_format", "sikkatu_draws_itself", "the bars of this house were laid by SIKKATU, which draws the sheets of them itself: give those in \"ready\"").param("ready").into());
+        }
+        let own = !sikkatu;
+        let bars = if (wants("bars") || wants("steel") || wants("schemes")) && !ids_of(m, schema, "IfcReinforcingBar").is_empty() { Some(self.op_rebar_schedule(&json!({"lang": v.get("lang")}), None)?) } else { None };
+        let lang = v.get("lang").and_then(J::as_str).unwrap_or("ru");
+        let (mut pieces, schemes) = match &bars {
+            Some(b) if own && (wants("steel") || wants("schemes")) => self.pieces(b, wants("schemes"), lang)?,
+            // where the elements stand can be drawn of a model without bars as well, when it is asked for by name
+            None if own && said && wants("schemes") => self.pieces(&J::Null, true, lang)?,
+            _ => (Vec::new(), Vec::new()),
+        };
+        if !wants("steel") {
+            // the marks are those that the drawings would have
+            pieces.iter_mut().for_each(|p| p.idle = true);
+        }
         let unproved = carrying.iter().filter_map(|id| Some((guid(m, schema, *id)?, *id))).filter(|(g, _)| changed.contains(g)).map(|(g, id)| (g, name_of(m, schema, id).unwrap_or_default())).collect();
-        let sikkatu = carrying.iter().any(|id| from_sikkatu(m, schema, *id));
         let (object, building) = self.names();
         Ok(House {
             plans,
             bars,
+            pieces,
+            schemes,
             object,
             building,
             zero: self.zero(),
@@ -138,6 +199,7 @@ impl IfcDoc {
             columns_in_ground: scene.draws.iter().zip(&scene.infos).any(|(d, i)| i.class == "IfcColumn" && d.bbox.lo[2] < -0.15),
             slabs: !ids_of(m, schema, "IfcSlab").is_empty(),
             unproved,
+            ready: Vec::new(),
             project: ids_of(m, schema, "IfcProject").into_iter().next().and_then(|p| guid(m, schema, p)).unwrap_or_default(),
             file: String::new(),
         })

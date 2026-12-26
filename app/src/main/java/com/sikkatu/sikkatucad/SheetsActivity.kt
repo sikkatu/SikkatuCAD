@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import java.io.File
 import java.util.zip.ZipEntry
@@ -79,7 +80,8 @@ class SheetsActivity : PictureListActivity() {
     }) { found ->
         list = found
         show()
-        if (found == null) askStamp()
+        // of a model with bars two sets can be made: the person chooses which
+        if (found == null && (names.optBoolean("sikkatu") || !names.optBoolean("bars"))) askStamp()
     }
 
     private fun paths(files: List<File>) = JSONArray(files.map { it.path })
@@ -88,13 +90,17 @@ class SheetsActivity : PictureListActivity() {
         request("sheets_pdf") { put("drawings", paths(files)).put("path", pdf.path).put("title", title.substringBeforeLast('.')) }
     }
 
-    /** Makes the sheets, or brings those that are there up to date. The sheets of the time before are kept beside them once. */
-    private fun make(): Unit = work(getString(R.string.sh_busy), {
+    /**
+     * Makes the sheets, or brings those that are there up to date. The sheets of the time before are kept beside them once.
+     * [ready]: the sheets of other programs that go into the set; without it those that are in it stay.
+     */
+    private fun make(ready: List<File>? = null): Unit = work(getString(R.string.sh_busy), {
         val old = drawings()
         val own = stamp
         val reply = request("sheet_set") {
-            wish.request().let { w -> w.keys().forEach { put(it, w.get(it)) } }
+            wish.request(names).let { w -> w.keys().forEach { put(it, w.get(it)) } }
             if (old.isNotEmpty()) put("old", paths(old))
+            if (ready != null) put("ready", paths(ready))
             put("stamp_file", own?.path ?: false)
         }
         val into = File(home, DRAWINGS).apply { mkdirs() }
@@ -115,6 +121,7 @@ class SheetsActivity : PictureListActivity() {
         File(home, ANSWERS).writeText(wish.json().toString())
         prefs.edit().putString(LAST, wish.forNext().toString()).apply()
         print(made.map { it.first })
+        File(home, COMING).deleteRecursively()
         reply.optInt("total")
     }) { n ->
         note(resources.getQuantityString(R.plurals.sh_made, n, n))
@@ -151,6 +158,11 @@ class SheetsActivity : PictureListActivity() {
         val found = list
         if (found == null) {
             column.addView(pill(R.string.sh_make, CadUi.Look.PRIMARY) { askStamp() })
+            if (names.optBoolean("sikkatu")) offerReady()
+            else if (names.optBoolean("bars")) column.addView(pill(R.string.sh_kzh) {
+                wish = wish.reinforcement()
+                askStamp()
+            })
             return
         }
         column.addView(caption(if (found.stale) getString(R.string.sh_all_stale) else getString(R.string.sh_all_fresh), 15f))
@@ -161,6 +173,9 @@ class SheetsActivity : PictureListActivity() {
         column.addView(pill(R.string.sh_stamp) { askStamp() })
         column.addView(pill(R.string.sh_content) { askContent() })
         if (stamp == null) column.addView(pill(R.string.sh_own) { askOwn() }) else column.addView(pill(R.string.sh_own_off) { dropOwn() })
+        offerReady()
+        if (found.sheets.any { it.ready }) column.addView(pill(R.string.sh_ready_off) { make(emptyList()) })
+        found.bars?.let { column.addView(caption(it)) }
         if (found.gone.isNotEmpty()) column.addView(caption(getString(R.string.sh_gone, found.gone.joinToString())))
         found.emptyEverywhere?.let { column.addView(caption("✖ $it")) }
         found.sheets.forEachIndexed { i, s -> column.addView(row(i, s)) }
@@ -170,6 +185,11 @@ class SheetsActivity : PictureListActivity() {
             files.firstOrNull { it.name == (s.old ?: s.file) }?.let { f -> column.addView(CadUi.pill(this, getString(R.string.sh_open, s.no), glyph = ButtonGlyphs.of(R.string.sh_open)) { open(f) }) }
         }
         scroll.post { scroll.scrollTo(0, at) }
+    }
+
+    private fun offerReady() {
+        if (names.optBoolean("sikkatu") && list?.sheets.orEmpty().none { it.ready }) column.addView(caption(getString(R.string.sh_sikkatu_house)))
+        column.addView(pill(R.string.sh_ready) { pickReady.launch(arrayOf("*/*")) })
     }
 
     private fun row(i: Int, s: SheetList.Sheet) = CadUi.listRow(this, (listOf("${s.no}  ${s.title}") + listOfNotNull(s.state?.let { "⚠ $it" }, s.byHand) + s.problems.map { "✖ $it" }).joinToString("\n")) { choose(i, turn = true) }.apply {
@@ -207,6 +227,24 @@ class SheetsActivity : PictureListActivity() {
     private fun askContent() = ask(R.string.sh_content, wish.contentFields(say, names), null) {
         wish = it
         make()
+    }
+
+    // ---------------------------------------------------------------- the sheets of other programs
+
+    private val pickReady = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list -> if (list.isNotEmpty()) addReady(list.map { it to nameOf(it) }) }
+
+    /** Sheets that are ready go into the set after those that are in it already, in the order of their names. */
+    private fun addReady(files: List<Pair<Uri, String>>) {
+        if (files.any { !fits(it.second) }) return note(getString(R.string.sh_ready_kind))
+        val old = drawings().associateBy { it.name }
+        val there = list?.sheets.orEmpty().filter { it.ready }.mapNotNull { old[it.old ?: it.file] }
+        val coming = File(home, COMING).apply { deleteRecursively(); mkdirs() }
+        val copied = runCatching {
+            files.sortedBy { inOrder(it.second) }.map { (uri, name) ->
+                File(coming, name).also { to -> contentResolver.openInputStream(uri)?.use { input -> to.outputStream().use { input.copyTo(it) } } ?: error("cannot read $uri") }
+            }
+        }
+        copied.onSuccess { make(there + it) }.onFailure { tell(DrawingEditor.message(it)) }
     }
 
     // ---------------------------------------------------------------- the title block of the organisation
@@ -286,6 +324,7 @@ class SheetsActivity : PictureListActivity() {
         private const val BEFORE = "Before"
         private const val ANSWERS = "sheets.json"
         private const val STAMP = "title-block"
+        private const val COMING = "Coming"
         private const val LAST = "last"
 
         /** Where the sheets of the model [title], read from [uri], are kept. */

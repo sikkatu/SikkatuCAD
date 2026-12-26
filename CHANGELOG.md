@@ -29,6 +29,13 @@ Everything listed under a version is new since the version below it. The short t
   dimensions, marks of doors and windows, names and areas of rooms and the table of the openings; the schedules of the
   reinforcement; and in front of them the general data with the list of the sheets. Each has a frame, a title block by ГОСТ Р
   21.101-2026 and a number, on the smallest paper and at the largest scale that have room for it. One PDF, or a DXF for each.
+- **Working drawings of the reinforcement** with one button, of any model with bars: layout schemes with the marks of piles, footings,
+  columns, walls, beams and slabs, the axes and the heights; every element with its bars, sections, zones of stirrups, steps,
+  dimensions, cover and laps; slabs as two plans of the lower and the upper bars; a specification on each sheet, the bent bars and the
+  steel by marks. Equal elements are one drawing, beams in one line are one beam. The scale and the paper are the first at which
+  nothing is written over lines. The screen tells whether every bar of the model is on a drawing.
+- **Ready sheets** of SIKKATU or of another program go into the set: they get their numbers in the title block, the list of the sheets
+  has them, and nothing on them is drawn again.
 - **The sheets notice that the model has changed**: which of them are out of date, and what stood there and stands there now.
   "Update the sheets" draws them anew, and what you wrote, moved or deleted on them stays.
 - **Each sheet is checked**: words on words or outside the frame, rooms without a name, openings without a mark, references to
