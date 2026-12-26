@@ -23,6 +23,7 @@
 | [build-apk/readme-samples](build-apk/readme-samples/SUMMARY.md) | Build APK | success | `601f299` | 2026-12-12T13:20:34Z |
 | [build-apk/rebar-base](build-apk/rebar-base/SUMMARY.md) | Build APK | success | `afaa03c` | 2026-12-25T17:04:30Z |
 | [build-apk/rebar-check](build-apk/rebar-check/SUMMARY.md) | Build APK | success | `f297c2c` | 2026-12-26T18:46:08Z |
+| [build-apk/rebar-cutting](build-apk/rebar-cutting/SUMMARY.md) | Build APK | success | `e30b000` | 2026-12-26T22:36:22Z |
 | [build-apk/rebar-lists](build-apk/rebar-lists/SUMMARY.md) | Build APK | success | `4936025` | 2026-12-26T19:23:48Z |
 | [build-apk/rebar-view](build-apk/rebar-view/SUMMARY.md) | Build APK | success | `29b3dcc` | 2026-12-25T18:03:39Z |
 | [build-apk/release-1.3.3](build-apk/release-1.3.3/SUMMARY.md) | Build APK | success | `cdb10bc` | 2026-12-14T06:28:57Z |
