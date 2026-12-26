@@ -30,7 +30,7 @@ use crate::refusal::Refusal;
 
 /// The kinds of rows in the order of a table.
 pub(super) const KINDS: &[&str] = &[
-    "wall", "slab", "roof", "covering", "window", "door", "column", "beam", "member", "plate", "pile", "footing", "stair", "rebar", "railing", "pipe",
+    "wall", "slab", "roof", "covering", "window", "door", "column", "beam", "member", "plate", "pile", "footing", "stair", "rebar", "formwork", "railing", "pipe",
     "duct", "cable", "run", "fitting", "equipment", "furniture", "other", "space",
 ];
 
@@ -48,7 +48,8 @@ fn bought_by(kind: &str) -> &'static [&'static str] {
         "rebar" => &["length", "mass"],
         "duct" => &["length", "area"],
         "pipe" | "cable" | "run" => &["length"],
-        "space" => &[],
+        // boards are used many times over
+        "space" | "formwork" => &[],
         _ => &["count"],
     }
 }
@@ -60,6 +61,8 @@ const COLUMNS: &[&str] = &[
     "area_with_waste", "volume_with_waste",
     // of reinforcing bars; behind the others, so that these keep their places
     "steel", "bar_length", "diameter_across", "step", "step_across", "mass", "differ", "mass_with_waste",
+    // of formwork: what it is of
+    "of",
 ];
 
 /// The kinds by the class of the element, the first that fits.
@@ -116,7 +119,8 @@ pub(super) struct Reader<'a> {
     pub(super) bars: std::cell::RefCell<super::ifc_bar::Bars<'a>>,
 }
 
-pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr> {
+/// `boards` measures the formwork of the model, when it is asked for.
+pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J, boards: &dyn Fn(&Reader) -> Result<Vec<super::ifc_formwork::Boards>, ApiErr>) -> Result<J, ApiErr> {
     let kinds: Option<HashSet<&str>> = match v.get("kinds") {
         None | Some(J::Null) => None,
         Some(J::Array(list)) => Some(list.iter().filter_map(|k| k.as_str()).collect()),
@@ -155,6 +159,19 @@ pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr>
                 steel.add(&bars, r.host(id));
             }
             items.push(r.item(id, kind, at));
+        }
+    }
+
+    let elements_measured = items.len();
+    if wanted("formwork") {
+        for b in boards(&r)? {
+            let Some(id) = b.id.filter(|_| b.area() > 0.0005) else { continue };
+            let at = r.storey(id);
+            if storey.is_some() && at != storey {
+                continue;
+            }
+            let of = Map::from_iter([("of".to_string(), json!(b.kind))]);
+            items.push(Item { kind: "formwork", of, sums: BTreeMap::from([("area", b.area())]), guid: guid(m, schema, id), name: name_of(m, schema, id), storey: at.and_then(|s| name_of(m, schema, s)), measured: true, not_cut: false, pieces: 1, differs: false });
         }
     }
 
@@ -213,7 +230,7 @@ pub(super) fn op_takeoff(m: &Model, schema: &Schema, v: &J) -> Result<J, ApiErr>
         }
         list.push(row);
     }
-    let mut out = json!({"total": list.len(), "count": items.len(), "totals": totals});
+    let mut out = json!({"total": list.len(), "count": elements_measured, "totals": totals});
     if !steel.is_empty() {
         out["steel"] = steel.json(&r);
     }
@@ -304,7 +321,7 @@ fn sort_key(of: &Map<String, J>) -> String {
         Some(x) => x.to_string(),
         None => String::new(),
     };
-    ["name", "guid", "steel", "class", "type", "material", "thickness", "diameter", "bar_length", "diameter_across", "step", "step_across", "width", "height", "external", "system"].map(field).join("\u{1}")
+    ["name", "guid", "of", "steel", "class", "type", "material", "thickness", "diameter", "bar_length", "diameter_across", "step", "step_across", "width", "height", "external", "system"].map(field).join("\u{1}")
 }
 
 impl<'a> Reader<'a> {

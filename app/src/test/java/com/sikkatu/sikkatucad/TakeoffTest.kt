@@ -62,6 +62,20 @@ class TakeoffTest {
     }
 
     @Test
+    fun theFormworkIsToldByWhatItIsOf() {
+        val boards = JSONObject(
+            """{"total":2,"count":0,"totals":{"formwork":{"count":19,"area":60.4}},
+                "rows":[{"kind":"formwork","of":"beam","count":1,"area":10.4},{"kind":"formwork","of":"grade","count":18,"area":50.0}],
+                "elements":[{"row":0,"guid":"a","name":"B1","area":10.4}]}""",
+        )
+        AppLanguage.remember(Locale("ru"))
+        val bill = Takeoff(boards, Words("values-ru").say) { it }
+        assertEquals(listOf("Опалубка: 19 шт., 60,40 м²", "Балки: 1 шт., 10,40 м²", "Фундаментные балки: 18 шт., 50,00 м²"), bill.lines().map { it.text })
+        assertTrue("boards are not bought by the square metre", bill.waste.isEmpty() && bill.lines().all { it.bought == null })
+        assertEquals(listOf("a"), bill.lines()[1].guids)
+    }
+
+    @Test
     fun theBillIsInTheLanguageOfTheApp() {
         assertEquals("Стены: 3 шт., 15,50 м, 38,25 м², 7,650 м³", bill("values-ru", Locale("ru")).lines()[0].text)
         assertEquals("с запасом 2,5 %: 39,21 м², 7,841 м³", bill("values-ru", Locale("ru")).lines()[0].bought)

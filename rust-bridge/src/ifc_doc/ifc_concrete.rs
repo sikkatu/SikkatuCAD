@@ -160,6 +160,16 @@ fn class_of(m: &Model, schema: &Schema, id: EntityId, material: Option<EntityId>
     prop_text(m, schema, id, SET, "StrengthClass").filter(|s| !s.trim().is_empty()).or_else(|| of("Description")).or_else(|| of("Name"))
 }
 
+/// Whether the model says of what class the concrete of an element is.
+pub(super) fn classed(r: &Reader, id: EntityId) -> bool {
+    r.kind(id).is_some_and(|k| CAST.contains(&k)) && given(r.m, r.schema, id).is_ok_and(|g| class_of(r.m, r.schema, id, g.as_ref().map(Given::material)).is_some())
+}
+
+/// Whether it comes to the site finished: nothing is poured there.
+pub(super) fn precast(m: &Model, schema: &Schema, id: EntityId) -> bool {
+    ["CastingMethod", "ConstructionMethod"].iter().filter_map(|n| prop_text(m, schema, id, SET, n)).any(|t| t.to_lowercase().replace([' ', '-', '_'], "").contains("precast"))
+}
+
 /// The part of `element_sizes` about the concrete.
 pub(super) fn told(r: &Reader, id: EntityId) -> J {
     let (m, schema) = (r.m, r.schema);

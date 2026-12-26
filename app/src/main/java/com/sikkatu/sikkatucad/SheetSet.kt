@@ -26,6 +26,7 @@ class SheetWish(private val said: JSONObject) {
         FormField("plans", say.word(R.string.sh_plans), FormField.Kind.FLAG, said.optBoolean("plans", true).toString()),
         // what SIKKATU has reckoned it draws itself
         FormField("schemes", say.word(R.string.sh_schemes), FormField.Kind.FLAG, said.optBoolean("schemes", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
+        FormField("formwork", say.word(R.string.sh_formwork), FormField.Kind.FLAG, said.optBoolean("formwork", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
         FormField("steel", say.word(R.string.sh_steel), FormField.Kind.FLAG, said.optBoolean("steel", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
         FormField("bars", say.word(R.string.sh_bars), FormField.Kind.FLAG, said.optBoolean("bars", true).toString()).takeIf { names.optBoolean("bars") },
         FormField("scale", say.word(R.string.sh_scale), FormField.Kind.CHOICE, text("scale"), listOf("") + SCALES, listOf(say.word(R.string.sh_auto)) + SCALES.map { "1:$it" }),
@@ -45,7 +46,7 @@ class SheetWish(private val said: JSONObject) {
     }
 
     /** The set of the reinforcement alone. */
-    fun reinforcement(): SheetWish = SheetWish(JSONObject(said.toString()).put("plans", false).put("schemes", true).put("steel", true).put("bars", true))
+    fun reinforcement(): SheetWish = SheetWish(JSONObject(said.toString()).put("plans", false).put("schemes", true).put("formwork", true).put("steel", true).put("bars", true))
 
     /** What the title block of the organisation asks for and the program does not know, by tag. */
     fun withFields(form: JSONObject): SheetWish = SheetWish(JSONObject(said.toString()).put("fields", form))
@@ -67,7 +68,7 @@ class SheetWish(private val said: JSONObject) {
         if (people.length() > 0) stamp.put("people", people)
         said.optJSONObject("fields")?.let { stamp.put("fields", it) }
         val out = JSONObject().put("lang", lang).put("stamp", stamp)
-        val kinds = listOf("plans", "schemes", "steel", "bars").filterNot { names.optBoolean("sikkatu") && it in setOf("schemes", "steel") }
+        val kinds = listOf("plans", "schemes", "formwork", "steel", "bars").filterNot { names.optBoolean("sikkatu") && it in setOf("schemes", "formwork", "steel") }
         out.put("what", JSONArray(listOf("general") + kinds.filter { said.optBoolean(it, true) }))
         for (key in listOf("scale", "height", "zero")) text(key).replace(',', '.').toDoubleOrNull()?.let { out.put(key, it) }
         text("paper").takeIf { it.isNotEmpty() }?.let { out.put("paper", it) }

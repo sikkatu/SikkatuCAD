@@ -275,18 +275,7 @@ pub(crate) fn draw(s: &mut Sheet, v: &View, lang: &str, first: usize) -> usize {
     }
     // ---- where it is cut
     for (at, stands, nth) in &v.cuts {
-        let t = (first + nth).to_string();
-        for (n, side) in [(0, -1.0), (1, 1.0)] {
-            let edge = if *stands { [b[1], b[3]][n] } else { [b[0], b[2]][n] };
-            let (p, q) = (edge + side * 3.0 * k, edge + side * 9.0 * k);
-            let r = crate::font::text_width(&t, 3.5 * k) / 2.0;
-            let (a, c, w) = if *stands { ([*at, p], [*at, q], [*at + r + 1.2 * k, (p + q) / 2.0]) } else { ([p, *at], [q, *at], [(p + q) / 2.0, *at + 2.8 * k]) };
-            // below and on the left the dimensions stand: there the stroke goes over them
-            s.line_of(MARKS, a, c, 70);
-            s.text(MARKS, w, 3.5 * k, &t, true);
-            taken.words.push([w[0] - r, w[1] - 1.8 * k, w[0] + r, w[1] + 1.8 * k]);
-            taken.lines.push((a, c));
-        }
+        cut(s, &mut taken, &b, *at, *stands, &(first + nth).to_string(), 0.0);
     }
     // ---- the heights of its lower and its upper face, at the right
     for (y, z) in &v.levels {
@@ -366,6 +355,33 @@ pub(crate) fn draw(s: &mut Sheet, v: &View, lang: &str, first: usize) -> usize {
         }
     }
     taken.crowd
+}
+
+/// The two strokes of a section with its number, before and behind what is cut. `stands`: the plane goes up the sheet.
+/// `look`: which way one looks at it, up the axis or down; nothing where it looks the same from both sides.
+pub(crate) fn cut(s: &mut Sheet, taken: &mut Taken, b: &Box4, at: f64, stands: bool, t: &str, look: f64) {
+    let k = s.k;
+    for (n, side) in [(0, -1.0), (1, 1.0)] {
+        let edge = if stands { [b[1], b[3]][n] } else { [b[0], b[2]][n] };
+        let (p, q) = (edge + side * 3.0 * k, edge + side * 9.0 * k);
+        let r = crate::font::text_width(t, 3.5 * k) / 2.0;
+        let (a, c, w) = if stands { ([at, p], [at, q], [at + r + 1.2 * k, (p + q) / 2.0]) } else { ([p, at], [q, at], [(p + q) / 2.0 - if look == 0.0 { 0.0 } else { side * k }, at + 2.8 * k]) };
+        // below and on the left the dimensions stand: there the stroke goes over them
+        s.line_of(MARKS, a, c, 70);
+        if look != 0.0 {
+            // an arrow at the outer end of the stroke, away from the number
+            let (o, way) = (c, look * k);
+            let p = |far: f64, wide: f64| if stands { [o[0] + far * way, o[1] - side * wide * k] } else { [o[0] - side * wide * k, o[1] + far * way] };
+            s.line(MARKS, p(0.0, 0.0), p(6.0, 0.0));
+            for w in [-0.8, 0.8] {
+                s.line(MARKS, p(6.0, 0.0), p(3.5, w));
+            }
+            taken.lines.push((p(0.0, 0.0), p(6.0, 0.0)));
+        }
+        s.text(MARKS, w, 3.5 * k, t, true);
+        taken.words.push([w[0] - r, w[1] - 1.8 * k, w[0] + r, w[1] + 1.8 * k]);
+        taken.lines.push((a, c));
+    }
 }
 
 /// Where a leader may begin: at the place that was named, and elsewhere along the bar.

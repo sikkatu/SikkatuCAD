@@ -55,6 +55,7 @@
     <string name="sh_dropped">Lines and dimensions moved by hand that no longer fit the model: %1$d</string>
     <string name="sh_plans">Plans of the storeys</string>
     <string name="sh_schemes">Layout schemes with marks</string>
+    <string name="sh_formwork">Formwork drawings with the areas</string>
     <string name="sh_steel">Drawings of the elements with their bars</string>
     <string name="sh_bars">Schedules of the reinforcement</string>
     <string name="sh_auto">the program chooses</string>

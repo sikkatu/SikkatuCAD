@@ -215,7 +215,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
     /** What a thing is made of; of a bar it is its steel. */
     private fun material(row: JSONObject): String? = text(row, "material") ?: text(row, "steel")
 
-    private fun name(row: JSONObject): String? = text(row, "name") ?: text(row, "type") ?: text(row, "class")?.let { if (it == "IfcReinforcingMesh") say.word(R.string.takeoff_mesh) else it }
+    private fun name(row: JSONObject): String? = text(row, "of")?.let { kindName(it) } ?: text(row, "name") ?: text(row, "type") ?: text(row, "class")?.let { if (it == "IfcReinforcingMesh") say.word(R.string.takeoff_mesh) else it }
 
     /** The size in whole millimetres: a thickness, a section or the width and the height. */
     private fun size(row: JSONObject): String? {
@@ -281,6 +281,10 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
             "footing" to R.string.takeoff_k_footing,
             "stair" to R.string.takeoff_k_stair,
             "rebar" to R.string.takeoff_k_rebar,
+            "formwork" to R.string.takeoff_k_formwork,
+            // of formwork: what the bill of the elements has among the slabs and the foundations
+            "raft" to R.string.takeoff_k_raft,
+            "grade" to R.string.takeoff_k_grade,
             "railing" to R.string.takeoff_k_railing,
             "pipe" to R.string.takeoff_k_pipe,
             "duct" to R.string.takeoff_k_duct,

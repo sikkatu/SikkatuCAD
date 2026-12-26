@@ -436,8 +436,8 @@ fn a_sheet_says_that_the_strength_is_not_checked() {
     let (r, files) = d.make(&m, json!({"stamp": stamp()}));
     let sheets = r["sheets"].as_array().unwrap();
     for (s, w) in sheets.iter().zip(warned(&files)) {
-        // a plan, a scheme and a drawing warn when the element is on them
-        assert!(w || ["plan", "scheme", "steel"].contains(&s["kind"].as_str().unwrap()), "{s}");
+        // a plan, a scheme, a formwork drawing and one of the bars warn when the element is on them
+        assert!(w || ["plan", "scheme", "formwork", "steel"].contains(&s["kind"].as_str().unwrap()), "{s}");
         assert!(w || !["Фундаментная плита", "фундаментной плиты"].iter().any(|x| s["name"].as_str().unwrap().contains(x)), "{s}");
         assert_eq!(codes(s).len(), 0, "{s}");
     }

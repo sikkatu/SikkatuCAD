@@ -156,6 +156,17 @@ impl Sheet {
 
     /// The rows of the tables on it whose first heading is `head`, from their left edge in millimetres of the paper.
     fn rows(&self, head: &str) -> Vec<Vec<(f64, String)>> {
+        self.rows_within(head, 140.0)
+    }
+
+    /// The table of the formwork down to its last line.
+    fn boards(&self) -> Vec<Vec<(f64, String)>> {
+        let mut rows = self.rows_within("Марка", 156.0);
+        rows.truncate(1 + rows.iter().position(|r| r[0].1 == "Итого").unwrap_or_else(|| panic!("{rows:?}")));
+        rows
+    }
+
+    fn rows_within(&self, head: &str, wide: f64) -> Vec<Vec<(f64, String)>> {
         let at = |t: &Thing| [t.at[0] / self.k, t.at[1] / self.k];
         let words = self.words("TABLE");
         // a table that goes on beside itself has its headings once more
@@ -168,7 +179,7 @@ impl Sheet {
             let mut rows: BTreeMap<i64, Vec<(f64, String)>> = BTreeMap::new();
             for t in &words {
                 let p = at(t);
-                if p[0] > h[0] - 9.0 && p[0] < (h[0] + 140.0).min(right - 9.0) && p[1] < h[1] - 5.0 && p[1] > low + 3.0 {
+                if p[0] > h[0] - 9.0 && p[0] < (h[0] + wide).min(right - 9.0) && p[1] < h[1] - 5.0 && p[1] > low + 3.0 {
                     rows.entry(-(p[1] * 2.0).round() as i64).or_default().push((p[0] - h[0], t.words.clone()));
                 }
             }
@@ -238,7 +249,7 @@ fn laid(d: &Desk) -> House {
     h
 }
 
-const ALL: [&str; 4] = ["general", "schemes", "steel", "bars"];
+const ALL: [&str; 5] = ["general", "schemes", "formwork", "steel", "bars"];
 
 /// From the finished drawings alone: how many bars of each position there are, how thick and how long they are, and which bar
 /// of the model a line stands for.
@@ -430,4 +441,138 @@ fn ready_sheets_are_collected_and_numbered() {
     // and none are left when none are named
     let none = theirs.op(json!({"op": "sheet_set", "old": old, "ready": [], "what": ["general", "plans"], "dry": true}));
     assert_eq!((none["total"].as_u64(), none["gone"].as_array().map(Vec::len)), (Some(3), Some(2)));
+}
+
+/// How much formwork and concrete the small frame takes, against numbers that were reckoned by hand from its sizes.
+#[test]
+fn the_formwork_is_what_a_hand_count_gives() {
+    let d = desk("boards");
+    let h = laid(&d);
+    let v = h.op(json!({"op": "formwork"}));
+    let near = |x: &Value, want: f64, what: &str| assert!((x.as_f64().unwrap() - want).abs() < 0.0051, "{what}: {x} and not {want}");
+    let kind = |k: &str| v["kinds"].as_array().unwrap().iter().find(|x| x["kind"] == k).unwrap_or_else(|| panic!("no {k} in {v}")).clone();
+    // six footings 1.6 by 1.6 and 0.6 high, at their sides alone
+    near(&kind("footing")["side"], 6.0 * 4.0 * 1.6 * 0.6, "footings");
+    near(&kind("footing")["soffit"], 0.0, "under the footings");
+    // the slab 12.4 by 5.4 without its opening, the beams and what of the columns stands out beside them; its edges and those of the opening
+    near(&kind("slab")["soffit"], 12.4 * 5.4 - 1.5 * 2.0 - 2.0 * 12.4 * 0.3 - 3.0 * 4.6 * 0.3 - 6.0 * 0.4 * 0.1, "under the slab");
+    near(&kind("slab")["side"], (2.0 * (12.4 + 5.4) + 2.0 * (1.5 + 2.0)) * 0.2, "edges of the slab");
+    // the beams between the columns, 0.4 of them under the slab, and the four ends that look out
+    near(&kind("beam")["soffit"], 2.0 * (12.4 - 1.2) * 0.3 + 3.0 * 4.6 * 0.3, "under the beams");
+    near(&kind("beam")["side"], (4.0 * (12.4 - 1.2) + 6.0 * 4.6 + 4.0 * 0.3) * 0.4, "sides of the beams");
+    // a column all round up to the beams, and what of it the beams leave free
+    near(&kind("column")["side"], 6.0 * (1.6 * 3.0 + (0.4 + 3.0 * 0.1) * 0.4), "columns");
+    near(&kind("wall")["area"], 2.0 * (4.0 + 0.2) * 2.4, "wall");
+    // a pile is cast in the ground
+    near(&kind("pile")["area"], 0.0, "piles");
+    // what two of them fill is poured once
+    let concrete = 6.0 * 1.6 * 1.6 * 0.6 + 6.0 * 0.09 * 4.0 + (12.4 * 5.4 - 3.0) * 0.2 + (2.0 * 12.4 + 3.0 * 4.6) * 0.12 + 6.0 * (0.16 * 3.4 - 0.4 * 0.3 * 0.4) + 4.0 * 0.2 * 2.4;
+    near(&v["concrete"], concrete, "concrete");
+    // the bill has it by what it is of, and no waste is added to it
+    let bill = h.op(json!({"op": "takeoff", "kinds": ["formwork"], "waste": 10}));
+    assert_eq!((&bill["totals"]["formwork"]["area"], &bill["count"]), (&v["area"], &json!(0)));
+    assert!(bill["totals"]["formwork"].get("waste").is_none(), "{bill}");
+    assert_eq!(bill["rows"].as_array().unwrap().iter().map(|r| r["of"].as_str().unwrap()).collect::<Vec<_>>(), ["beam", "column", "footing", "slab", "wall"]);
+}
+
+/// The numbers of a cell as they are written.
+fn number(t: &str) -> f64 {
+    if t == "–" { 0.0 } else { t.replace(['\u{a0}', ' '], "").replace(',', ".").parse().unwrap_or_else(|_| panic!("{t} is no number")) }
+}
+
+/// The formwork drawings from the finished files alone: the tables together are what the model takes, every element that is cast
+/// into boards is on them, the opening has its size, the sections have the heights.
+#[test]
+fn a_formwork_drawing_has_the_sizes_and_the_boards() {
+    let d = desk("forms");
+    let h = laid(&d);
+    let (r, sheets) = h.sheets(&["formwork"], "ru");
+    assert_eq!(r["problems"], 0, "{r}");
+    assert!(sheets.iter().all(|s| s.kind == "formwork"));
+    assert_eq!(sheets.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Опалубка фундаментов", "Опалубка колонн, балок и плит на отм. +3,200", "Опалубка стен на отм. +3,200"]);
+    let v = h.op(json!({"op": "formwork"}));
+    let (mut boards, mut concrete) = (0.0, 0.0);
+    for s in &sheets {
+        let rows = s.boards();
+        let (last, rest) = rows.split_last().unwrap();
+        let sums: Vec<f64> = last[1..].iter().map(|c| number(&c.1)).collect();
+        for i in 0..4 {
+            let sum: f64 = rest.iter().map(|r| number(&r[r.len() - 4 + i].1)).sum();
+            assert!((sum - sums[i]).abs() < 0.03, "{}: column {i} is {sum} and not {}", s.name, sums[i]);
+        }
+        boards += sums[2];
+        concrete += sums[3];
+    }
+    assert!((boards - v["area"].as_f64().unwrap()).abs() < 0.02, "{boards} {}", v["area"]);
+    let piles = v["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "pile").unwrap()["concrete"].as_f64().unwrap();
+    assert!((concrete + piles - v["concrete"].as_f64().unwrap()).abs() < 0.02, "{concrete} {piles} {}", v["concrete"]);
+    let on: BTreeSet<&str> = sheets.iter().flat_map(|s| s.said("guid:").into_iter().chain(s.said("also:"))).collect();
+    for class in ["IfcFooting", "IfcColumn", "IfcBeam", "IfcSlab", "IfcWall"] {
+        for e in h.all(class) {
+            assert!(on.contains(e["guid"].as_str().unwrap()), "{} is on no formwork drawing", e["name"]);
+        }
+    }
+    let floor = &sheets[1];
+    let words: BTreeSet<&str> = floor.things.iter().filter(|t| t.kind == "TEXT").map(|t| t.words.as_str()).collect();
+    for w in ["1500×2000", "Бм1 300×400", "400×400", "1–1", "2–2", "+3,200", "+3,000", "+2,600", "-0,400"] {
+        assert!(words.contains(w), "{w} is not in {words:?}");
+    }
+    assert!(words.iter().any(|w| w.ends_with(" t=200")), "{words:?}");
+}
+
+/// A storey of a cellar with nothing in it, a metre under the ground floor: what stands on the ground floor is not drawn on it,
+/// and not counted twice.
+#[test]
+fn what_stands_on_the_next_floor_is_not_of_this_one() {
+    let d = desk("cellar");
+    let path = d.0.join("house.ifc");
+    let cellar = "#90001=IFCCARTESIANPOINT((0.,0.,-1.));\n#90002=IFCAXIS2PLACEMENT3D(#90001,$,$);\n#90003=IFCLOCALPLACEMENT($,#90002);\n#90004=IFCBUILDINGSTOREY('0cellarcellarcellar001',$,'Cellar',$,$,#90003,$,$,.ELEMENT.,-1.);\nENDSEC;\nEND-ISO";
+    let text = small().ifc();
+    assert_eq!(text.matches("ENDSEC;\nEND-ISO").count(), 1);
+    std::fs::write(&path, text.replace("ENDSEC;\nEND-ISO", cellar)).unwrap();
+    let h = House::open(&path);
+    for name in ["K1", "S1", "B1", "W1"] {
+        let g = h.all("IfcElement").iter().find(|e| e["name"] == name).unwrap()["guid"].clone();
+        h.op(json!({"op": "edit", "target": g, "action": "lay_rebar", "params": {}, "allow_empty": true}));
+    }
+    let (_, sheets) = h.sheets(&["schemes", "formwork"], "ru");
+    let names: Vec<&str> = sheets.iter().map(|s| s.name.as_str()).collect();
+    assert!(!names.iter().any(|n| n.contains("-1,000")), "{names:?}");
+    let boards: f64 = sheets.iter().filter(|s| s.kind == "formwork").map(|s| { let r = s.boards(); let l = &r[r.len() - 1]; number(&l[l.len() - 2].1) }).sum();
+    let v = h.op(json!({"op": "formwork"}));
+    assert!((boards - v["area"].as_f64().unwrap()).abs() < 0.02, "{boards} {}", v["area"]);
+}
+
+/// A column that goes up through two floors in one piece is cast up to each of them: a half of it is on either sheet, and the
+/// concrete where it goes through the slab is that of the slab.
+#[test]
+fn a_column_through_two_floors_is_cast_floor_by_floor() {
+    let mut c: Vec<(&'static str, &'static str, P, P)> = Vec::new();
+    for (n, x, y) in [("K1", 0.0, 0.0), ("K2", 4.0, 0.0), ("K3", 0.0, 4.0), ("K4", 4.0, 4.0)] {
+        c.push(("IFCCOLUMN", n, [x, y, 0.0], [x + 0.3, y + 0.3, 6.0]));
+    }
+    c.push(("IFCSLAB", "S1", [0.0, 0.0, 2.8], [4.3, 4.3, 3.0]));
+    c.push(("IFCSLAB", "S2", [0.0, 0.0, 6.0], [4.3, 4.3, 6.2]));
+    let f = Frame { cast: c, bars: Vec::new(), opening: None, pipe: None, steel: "A500C" };
+    let d = desk("tall");
+    let path = d.0.join("house.ifc");
+    std::fs::write(&path, f.ifc()).unwrap();
+    let h = House::open(&path);
+    for name in ["K1", "S1"] {
+        let g = h.all("IfcElement").iter().find(|e| e["name"] == name).unwrap()["guid"].clone();
+        h.op(json!({"op": "edit", "target": g, "action": "lay_rebar", "params": {}, "allow_empty": true}));
+    }
+    let (_, sheets) = h.sheets(&["formwork"], "ru");
+    assert_eq!(sheets.len(), 2, "{:?}", sheets.iter().map(|s| &s.name).collect::<Vec<_>>());
+    let mut all = 0.0;
+    for (s, high) in sheets.iter().zip([2.8, 3.0]) {
+        let mine: Vec<Vec<(f64, String)>> = s.boards().into_iter().filter(|r| r[0].1.starts_with("Км")).collect();
+        assert!(!mine.is_empty() && mine.iter().all(|r| r[1].1.ends_with("H=3000")), "{mine:?}");
+        let sum = |i: usize| mine.iter().map(|r| number(&r[r.len() - i].1)).sum::<f64>();
+        assert!((sum(2) - 4.0 * 1.2 * high).abs() < 0.03 && (sum(1) - 4.0 * 0.09 * high).abs() < 0.03, "{mine:?}");
+        all += sum(2);
+    }
+    let v = h.op(json!({"op": "formwork"}));
+    let columns = v["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "column").unwrap()["area"].as_f64().unwrap();
+    assert!((all - columns).abs() < 0.03, "{all} {columns}");
 }

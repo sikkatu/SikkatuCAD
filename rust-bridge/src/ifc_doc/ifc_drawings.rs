@@ -20,6 +20,7 @@ use super::ifc_takeoff::Reader;
 use super::*;
 use crate::plan_sheet::Axis;
 use crate::sheet::place::{Shape, P2};
+use crate::sheet::forms::Form as Formwork;
 use crate::sheet::scheme::{Item, Scheme};
 use crate::sheet::steel::{Bars, Drawn, Piece, View, What, Zone};
 use crate::solids::{add, cross, dot, mul, sub, unit, P};
@@ -47,7 +48,7 @@ const CUT: f64 = 1.2;
 const OVER: f64 = 1.0;
 /// The kinds in the ground, those that stand and those that lie.
 const BASE: &[&str] = &["pile", "footing", "raft", "grade"];
-const STANDS: &[&str] = &["column", "wall"];
+pub(super) const STANDS: &[&str] = &["column", "wall"];
 const LIES: &[&str] = &["beam", "member", "slab", "roof", "stair"];
 
 /// A direction without the right angles in it, from -45 to 45 degrees.
@@ -100,7 +101,7 @@ struct Alike<'a> {
 impl IfcDoc {
     /// The elements with bars as they are drawn, from the ground up, and with `layouts` those of concrete without bars and the
     /// schemes of where all of them stand. `schedule`: the reply of `rebar_schedule`.
-    pub(super) fn pieces(&self, schedule: &J, layouts: bool, lang: &str) -> Result<(Vec<Piece>, Vec<Scheme>), ApiErr> {
+    pub(super) fn pieces(&self, schedule: &J, layouts: bool, forms: bool, lang: &str) -> Result<(Vec<Piece>, Vec<Scheme>, Vec<Formwork>), ApiErr> {
         let r = Reader::new(&self.model, self.schema, false)?;
         let lying = Lying::read(self, &r)?;
         let marks = lying.steel.positions.iter().map(|p| p.mark.clone()).collect();
@@ -152,12 +153,25 @@ impl IfcDoc {
             p.names.dedup();
             pieces.push(p);
         }
-        let schemes = if layouts { self.schemes(&r, &lying, &pieces, &places) } else { Vec::new() };
-        Ok((pieces, schemes))
+        if !layouts {
+            return Ok((pieces, Vec::new(), Vec::new()));
+        }
+        let (schemes, turn) = self.schemes(&r, &lying, &pieces, &places);
+        let forms = if forms { self.forms(&r, &lying, &schemes, turn) } else { Vec::new() };
+        Ok((pieces, schemes, forms))
     }
 
-    /// Where the elements stand: what is in the ground, and for every storey what stands and what lies on it.
-    fn schemes(&self, r: &Reader, lying: &Lying, pieces: &[Piece], places: &[Vec<Vec<&Cast>>]) -> Vec<Scheme> {
+    /// The bodies of concrete, each with what it is on a drawing.
+    pub(super) fn concrete_of<'a>(&self, r: &Reader, lying: &'a Lying<'a>) -> Vec<(&'a Cast, &'static str)> {
+        let m = Maker { doc: self, lying, marks: Vec::new() };
+        let hosts: BTreeSet<EntityId> = lying.rods.iter().filter_map(|b| b.host).collect();
+        let known: BTreeSet<&str> = lying.casts.iter().filter(|c| hosts.contains(&c.id)).map(|c| c.kind).collect();
+        lying.casts.iter().filter(|c| hosts.contains(&c.id) || of_concrete(r, c, &known)).map(|c| (c, m.unit(c, Vec::new()).kind)).collect()
+    }
+
+    /// Where the elements stand: what is in the ground, and for every storey what stands and what lies on it. And how far the
+    /// building is turned to lie along the sheet, radians.
+    fn schemes(&self, r: &Reader, lying: &Lying, pieces: &[Piece], places: &[Vec<Vec<&Cast>>]) -> (Vec<Scheme>, f64) {
         let (m, schema) = (&self.model, self.schema);
         let mut floors: Vec<f64> = super::ifc_penetration::ids_of(m, schema, "IfcBuildingStorey").into_iter().filter_map(|s| Some(ifc::product_world_transform(m, &r.units, s).ok()?.origin[2])).collect();
         floors.sort_by(f64::total_cmp);
@@ -207,19 +221,29 @@ impl IfcDoc {
         let above: Vec<Shape> = base.iter().flat_map(|x| x.shapes.iter().cloned()).collect();
         for (what, items, below) in [("piles", piles, above), ("base", base, Vec::new())] {
             if !items.is_empty() {
-                out.push(Scheme { what, level: None, items, below, axes: axes.clone() });
+                out.push(Scheme { what, storey: None, level: None, items, below, axes: axes.clone() });
             }
         }
         // a post is cut over the floor of its storey, a short one in its middle; one that no storey has gets a floor of its own
-        let cut_at = |c: &Cast, floor: f64| {
+        // `next`: the floor over it. Between two that are near to one another the cut is half way up, not in what stands on the upper one
+        let cut_at = |c: &Cast, floor: f64, next: f64| {
             let (lo, hi) = (c.solid.cube.lo[2], c.solid.cube.hi[2]);
-            let (z, middle) = (floor + CUT, (lo + hi) / 2.0);
+            let (z, middle) = (floor + CUT.min((next - floor) / 2.0), (lo + hi) / 2.0);
             if lo < z && hi > z { Some(z) } else { (hi - lo < CUT + 0.3 && middle > floor - 0.5 && middle < z + 0.5).then_some(middle) }
         };
+        // a slab that something stands on is a floor, though the model has no storey there
+        for c in all().filter(|x| x.1.kind == "slab").flat_map(|x| x.2.iter()) {
+            let top = c.solid.cube.hi[2];
+            let on = |p: &&Cast| p.solid.cube.lo[2] < top + 0.05 && p.solid.cube.hi[2] > top + CUT && p.solid.cube.meets(&c.solid.cube.grown(0.05));
+            if !floors.iter().any(|f| (f - top).abs() < OVER) && all().filter(|x| STANDS.contains(&x.1.kind)).flat_map(|x| x.2.iter().copied()).any(|p| on(&p)) {
+                floors.push(top);
+            }
+        }
+        floors.sort_by(f64::total_cmp);
         let mut posts: Vec<&Cast> = all().filter(|x| STANDS.contains(&x.1.kind)).flat_map(|x| x.2.iter().copied()).collect();
         posts.sort_by(|a, b| a.solid.cube.lo[2].total_cmp(&b.solid.cube.lo[2]));
         for c in posts {
-            if !floors.iter().any(|f| cut_at(c, *f).is_some()) {
+            if !floors.iter().any(|f| cut_at(c, *f, floors.iter().copied().filter(|o| *o > *f).fold(f64::INFINITY, f64::min)).is_some()) {
                 floors.push(c.solid.cube.lo[2]);
             }
         }
@@ -228,10 +252,10 @@ impl IfcDoc {
         }
         floors.sort_by(f64::total_cmp);
         for (n, floor) in floors.iter().enumerate() {
-            let posts: Vec<Item> = all().filter(|x| STANDS.contains(&x.1.kind)).map(|(i, _, u)| item(i, u, u.iter().filter_map(|c| Some(cut(c, cut_at(c, *floor)?))).flatten().collect())).filter(|x| !x.shapes.is_empty()).collect();
+            let posts: Vec<Item> = all().filter(|x| STANDS.contains(&x.1.kind)).map(|(i, _, u)| item(i, u, u.iter().filter_map(|c| Some(cut(c, cut_at(c, *floor, floors.get(n + 1).copied().unwrap_or(f64::INFINITY))?))).flatten().collect())).filter(|x| !x.shapes.is_empty()).collect();
             let below: Vec<Shape> = posts.iter().flat_map(|x| x.shapes.iter().cloned()).collect();
             if !posts.is_empty() {
-                out.push(Scheme { what: "posts", level: Some(*floor), items: posts, below: Vec::new(), axes: axes.clone() });
+                out.push(Scheme { what: "posts", storey: Some(n), level: Some(*floor), items: posts, below: Vec::new(), axes: axes.clone() });
             }
             // what lies over this storey, up to the next one; with the first what is lower as well
             let (from, to) = (if n == 0 { f64::NEG_INFINITY } else { floor + OVER }, floors.get(n + 1).map_or(f64::INFINITY, |f| f + OVER));
@@ -247,9 +271,9 @@ impl IfcDoc {
             if slab.is_some() {
                 lies.iter_mut().filter(|x| ["beam", "member"].contains(&x.kind)).for_each(|x| x.under = true);
             }
-            out.push(Scheme { what: "floor", level: level.map(|z| (z * 1000.0).round() / 1000.0), items: lies, below, axes: axes.clone() });
+            out.push(Scheme { what: "floor", storey: Some(n), level: level.map(|z| (z * 1000.0).round() / 1000.0), items: lies, below, axes: axes.clone() });
         }
-        out
+        (out, turn)
     }
 
     /// The mark that the model gives an element: a few letters and a number in its `Tag`.
@@ -332,11 +356,9 @@ impl<'a> Maker<'a> {
             i += 1;
         }
         if let Some(r) = idle_too {
-            // of a material that is said to be concrete, or a kind that has bars elsewhere
-            let known: BTreeSet<&str> = out.iter().map(|u| u.casts[0].kind).chain(["pile", "footing"]).collect();
-            let of_concrete = |c: &Cast| super::ifc_concrete::share(r.m, r.schema, c.id).is_ok_and(|s| s > 0.85) && (known.contains(c.kind) || super::ifc_concrete::told(r, c.id)["class"].is_string());
+            let known: BTreeSet<&str> = out.iter().map(|u| u.casts[0].kind).collect();
             let had: BTreeSet<EntityId> = out.iter().flat_map(|u| u.casts.iter().map(|c| c.id)).collect();
-            out.extend(self.lying.casts.iter().filter(|c| !had.contains(&c.id) && of_concrete(c)).map(|c| self.unit(c, Vec::new())));
+            out.extend(self.lying.casts.iter().filter(|c| !had.contains(&c.id) && of_concrete(r, c, &known)).map(|c| self.unit(c, Vec::new())));
         }
         out.sort_by_key(|u| u.casts.iter().map(|c| c.id).min());
         out
@@ -864,6 +886,11 @@ fn same_bars(a: &mut View, b: &View) {
             }
         }
     }
+}
+
+/// Whether a body is cast: its material is said to be concrete, or its kind has bars elsewhere in the model (`known`).
+fn of_concrete(r: &Reader, c: &Cast, known: &BTreeSet<&str>) -> bool {
+    super::ifc_concrete::share(r.m, r.schema, c.id).is_ok_and(|s| s > 0.85) && (known.contains(c.kind) || ["pile", "footing"].contains(&c.kind) || super::ifc_concrete::classed(r, c.id))
 }
 
 /// The lowest and the highest place of a view from the front, with their heights in the building in metres.

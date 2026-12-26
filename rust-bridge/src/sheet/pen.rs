@@ -113,6 +113,11 @@ impl Sheet {
         q
     }
 
+    /// Something reaches as far as this: the number of a dimension, whose place is only known when it is drawn.
+    pub(crate) fn takes(&mut self, p: P2) {
+        self.at(p);
+    }
+
     fn add(&mut self, ty: &str, layer: &str, geom: Value) -> Option<acadrust::types::Handle> {
         let (h, _) = crate::draw_ops::add(&mut self.doc, &json!({"type": ty, "layer": layer, "geom": geom})).ok()?;
         let h = crate::draw_ops::parse_handle(&h).ok()?;
@@ -365,20 +370,40 @@ fn even(s: &str, cap: f64, w: f64, rows: Vec<String>) -> Vec<String> {
     best
 }
 
+/// The parts of a word that a line may end after: Chinese is written without spaces, a line of it ends after any sign, only a
+/// comma or a stop does not begin the next one.
+fn parts(word: &str) -> Vec<String> {
+    let wide = |c: char| ('\u{2e80}'..='\u{9fff}').contains(&c) || ('\u{ff00}'..='\u{ffef}').contains(&c);
+    let mut out: Vec<String> = Vec::new();
+    let mut last = ' ';
+    for c in word.chars() {
+        let joined = !wide(c) && !wide(last) || "。，、；：！？）》」".contains(c) || "（《「".contains(last);
+        match out.last_mut() {
+            Some(l) if joined => l.push(c),
+            _ => out.push(c.into()),
+        }
+        last = c;
+    }
+    out
+}
+
 /// Words in rows that are not wider than `w`; a word that is wider stands alone.
 pub(crate) fn wrapped(s: &str, cap: f64, w: f64) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for part in s.lines() {
         let mut new = true;
         for word in part.split_whitespace() {
-            match out.last_mut() {
-                Some(l) if !new && crate::font::text_width(&format!("{l} {word}"), cap) <= w => {
-                    l.push(' ');
-                    l.push_str(word);
+            for (i, piece) in parts(word).into_iter().enumerate() {
+                let between = if i == 0 { " " } else { "" };
+                match out.last_mut() {
+                    Some(l) if !new && crate::font::text_width(&format!("{l}{between}{piece}"), cap) <= w => {
+                        l.push_str(between);
+                        l.push_str(&piece);
+                    }
+                    _ => out.push(piece),
                 }
-                _ => out.push(word.to_string()),
+                new = false;
             }
-            new = false;
         }
     }
     if out.is_empty() { vec![String::new()] } else { out }
@@ -449,5 +474,23 @@ fn styles(doc: &mut CadDocument, k: f64) {
     }
     if let Some(l) = doc.layers.get_mut(AXES) {
         l.line_type = DASHDOT.into();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_of_chinese_ends_where_it_is_full() {
+        let t = "模板面积按混凝土接触面计算，扣除构件相交处和洞口。构件重叠处的混凝土只计一次。0.5 MPa";
+        let rows = wrapped(t, 2.5, 60.0);
+        assert!(rows.len() > 1 && rows.iter().all(|r| crate::font::text_width(r, 2.5) <= 60.0), "{rows:?}");
+        // nothing is lost, and no line begins with a comma
+        assert_eq!(rows.concat().replace(' ', ""), t.replace(' ', ""));
+        assert!(rows.iter().all(|r| !r.starts_with(['，', '。'])), "{rows:?}");
+        // words with spaces are broken at them alone, as before
+        assert_eq!(wrapped("one two three", 2.5, 14.0), ["one two", "three"]);
+        assert_eq!(wrapped("Борта снимать", 2.5, 1.0), ["Борта", "снимать"]);
     }
 }
