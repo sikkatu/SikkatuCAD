@@ -143,7 +143,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
     }
 
     private fun makeTable(l: Viewer3dLoader.Loaded) =
-        LookTable(l.mesh, l.groups, look, paint.takeIf { !host.lit }).also { table = it }
+        paint.takeIf { !host.lit }.let { p -> LookTable(l.mesh, l.groups, look, p, p?.takeIf { !it.meant }?.shown) }.also { table = it }
 
     private fun change(to: Look) {
         look = to
@@ -776,6 +776,9 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
     fun onlyBars(guids: Set<String>) {
         if (look.bars) among(guids) else paintBy(by(Look.BARS + "face"), guids)
     }
+
+    /** The model in the colours that a request asks for; null: in its usual ones. */
+    fun wear(colours: JSONObject?) = paintBy(colours)
 
     /** The model in colours by [what], with the legend. */
     fun colour(what: String) = paintBy(by(what))

@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-use super::pages::{unseen, Book};
+use super::pages::{unseen, Book, Shared};
 use super::{turned, Source, PAPERS};
 use crate::note_parts as parts;
 use crate::notes::Note;
@@ -116,7 +116,7 @@ pub(super) fn mark(pdf: &mut Pdf, s: &Shown, r: [f64; 4]) -> Id {
 pub(super) struct Picture {
     /// Its number among the pictures of the file.
     pub n: usize,
-    size: [f64; 2],
+    pub size: [f64; 2],
 }
 
 /// Width, height and colours of a JPEG, when a PDF can take it as it is.
@@ -232,20 +232,24 @@ fn png(pdf: &mut Pdf, b: &[u8]) -> Option<(Id, usize, usize)> {
 }
 
 pub(super) fn picture(book: &mut Book, bytes: &[u8]) -> Option<Picture> {
+    picture_in(&mut book.pdf, &mut book.shared, bytes)
+}
+
+pub(super) fn picture_in(pdf: &mut Pdf, shared: &mut Shared, bytes: &[u8]) -> Option<Picture> {
     let (id, w, h) = if bytes.starts_with(&[0xFF, 0xD8]) {
         let (w, h, parts) = jpeg_size(bytes)?;
         let space = if parts == 1 { "/DeviceGray" } else { "/DeviceRGB" };
-        (book.pdf.packed_stream(&format!("/Type/XObject/Subtype/Image/Width {w}/Height {h}/BitsPerComponent 8/ColorSpace{space}/Filter/DCTDecode"), bytes), w, h)
+        (pdf.packed_stream(&format!("/Type/XObject/Subtype/Image/Width {w}/Height {h}/BitsPerComponent 8/ColorSpace{space}/Filter/DCTDecode"), bytes), w, h)
     } else {
-        png(&mut book.pdf, bytes)?
+        png(pdf, bytes)?
     };
-    Some(Picture { n: book.shared.picture(id), size: [w as f64, h as f64] })
+    Some(Picture { n: shared.picture(id), size: [w as f64, h as f64] })
 }
 
 // ------------------------------------------------------------------------------------------ the pages that tell
 
 /// A text in rows of at most `wide` millimetres. Between words where there are any, else anywhere (Chinese has none).
-fn rows(s: &str, cap: f64, wide: f64) -> Vec<String> {
+pub(super) fn rows(s: &str, cap: f64, wide: f64) -> Vec<String> {
     let mut out = Vec::new();
     let width = |s: &str| crate::font::text_width(s, cap);
     for line in s.lines() {

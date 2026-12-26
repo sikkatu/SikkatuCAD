@@ -78,6 +78,7 @@ mod ifc_embed;
 mod ifc_nodes;
 mod ifc_joint;
 mod ifc_pour;
+mod ifc_site;
 mod ifc_skin;
 mod ifc_sheets;
 mod ifc_sun;
@@ -131,6 +132,8 @@ pub struct IfcDoc {
     built: Option<ifc_built::Built>,
     /// The positions of the reinforcement, read on first use.
     steel: OnceLock<Arc<ifc_position::Steelwork>>,
+    /// The elements with the steps of their bars, in the language that they were asked for first.
+    site: OnceLock<Arc<crate::site::Site>>,
 }
 
 /// `ISO-10303-21` in the first bytes (after optional BOM / whitespace).
@@ -197,6 +200,7 @@ impl IfcDoc {
             render: OnceLock::new(),
             render_net: OnceLock::new(),
             steel: OnceLock::new(),
+            site: OnceLock::new(),
             built: None,
         })
     }
@@ -363,6 +367,7 @@ impl IfcDoc {
                 }))
             }
             "pours" => self.op_pours(&v),
+            "site" => crate::site::reply(&*self.site_in(crate::site::lang_of(&v))?, &v, &crate::site::Known::default()),
             "formwork" => self.op_formwork(&v),
             "element_sizes" => {
                 let id = self.resolve(&v)?;

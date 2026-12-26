@@ -156,6 +156,20 @@ pub(crate) fn topic_set(x: &str, name: &str, value: &str) -> String {
     }
 }
 
+/// What a topic is labelled with.
+pub(crate) fn labels(x: &str) -> Vec<String> {
+    all(x, &["Markup", "Topic"], "Labels").iter().map(|e| unesc(x[e.body[0]..e.body[1]].trim())).filter(|l| !l.is_empty()).collect()
+}
+
+/// The markup with these labels and no others.
+pub(crate) fn labelled(x: &str, labels: &[String]) -> String {
+    let mut m = x.to_string();
+    while let Some(e) = all(&m, &["Markup", "Topic"], "Labels").into_iter().next() {
+        m = format!("{}{}", m[..e.start].trim_end(), &m[e.end..]);
+    }
+    labels.iter().fold(m, |m, l| topic_add(&m, "Labels", &format!("<Labels>{}</Labels>", esc(l))))
+}
+
 /// The markup with an element at its end, or before the first `before`.
 fn markup_add(x: &str, element: &str, before: Option<&str>) -> String {
     let Some(r) = within(x, &["Markup"]) else { return x.to_string() };

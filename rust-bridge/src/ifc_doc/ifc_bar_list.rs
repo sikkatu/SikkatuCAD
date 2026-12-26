@@ -212,13 +212,7 @@ struct Alike {
 
 impl IfcDoc {
     fn knots(&self, l: &Lying, of: &HashSet<EntityId>) -> usize {
-        let grid = Grid::of(&l.rods);
-        let near = |a: f64, b: f64| (a - b).abs() < 0.002;
-        let tied = |i: u32, j: u32, apart: f64| {
-            let (a, b) = (&l.rods[i as usize], &l.rods[j as usize]);
-            of.contains(&a.id) && of.contains(&b.id) && near(apart, a.r + b.r) && (a.tie() || b.tie() || dot(a.along, b.along).abs() < 0.9)
-        };
-        grid.pairs(&l.rods).iter().filter(|((i, j), p)| tied(*i, *j, p.apart)).count()
+        knots(l).into_iter().filter(|(a, b)| of.contains(a) && of.contains(b)).count()
     }
 
     pub(crate) fn op_rebar_schedule(&self, v: &J, before: Option<&IfcDoc>) -> Result<J, ApiErr> {
@@ -419,9 +413,20 @@ impl IfcDoc {
     }
 }
 
+/// The pairs of bars that are tied where they cross.
+pub(super) fn knots(l: &Lying) -> Vec<(EntityId, EntityId)> {
+    let near = |a: f64, b: f64| (a - b).abs() < 0.002;
+    let pairs = Grid::of(&l.rods).pairs(&l.rods);
+    pairs.iter().map(|((i, j), p)| (&l.rods[*i as usize], &l.rods[*j as usize], p.apart))
+        .filter(|(a, b, apart)| near(*apart, a.r + b.r) && (a.tie() || b.tie() || dot(a.along, b.along).abs() < 0.9))
+        .map(|(a, b, _)| (a.id, b.id)).collect()
+}
+
 /// How many chairs hold the upper bars of the slabs, and how many spacers keep the bars off the formwork.
-fn propped(l: &Lying, ids: &HashSet<EntityId>) -> (usize, usize) {
+pub(super) fn propped(l: &Lying, ids: &HashSet<EntityId>) -> (usize, usize) {
     let (mut chairs, mut spacers) = (0.0, 0.0);
+    // a whole number that came out a hair larger is that number
+    let up = |x: f64| (x - 1e-6).ceil();
     let mut by: BTreeMap<EntityId, Vec<usize>> = BTreeMap::new();
     l.rods.iter().enumerate().filter(|(_, r)| ids.contains(&r.id)).filter_map(|(i, r)| Some((r.host?, i))).for_each(|(h, i)| by.entry(h).or_default().push(i));
     for (h, rods) in by {
@@ -429,23 +434,35 @@ fn propped(l: &Lying, ids: &HashSet<EntityId>) -> (usize, usize) {
         let main = || rods.iter().map(|i| &l.rods[*i]).filter(|r| !r.tie());
         let run = main().max_by(|a, b| a.long.total_cmp(&b.long)).map(|r| r.along);
         let thin = main().map(|r| 2.0 * r.r).fold(f64::INFINITY, f64::min);
-        match c.form(run) {
+        match super::ifc_drawings::lies(c, run) {
             Form::Plate(n, thick) => {
                 let step = (DIAMETERS * thin).min(APART);
                 let area = c.volume / thick.max(1e-6);
                 if n[2].abs() > 0.5 {
                     if main().any(|r| r.face == "upper") {
-                        chairs += (area / (APART * APART)).ceil();
+                        chairs += up(area / (APART * APART));
                     }
-                    spacers += (area / (step * step)).ceil();
+                    spacers += up(area / (step * step));
                 } else {
-                    spacers += 2.0 * (area / (step * step)).ceil();
+                    spacers += 2.0 * up(area / (step * step));
                 }
             }
             // two below and one at each side, along the beam; round a column four
-            Form::Line(u) => { let (a, b) = c.span(u); spacers += 4.0 * (((b - a) / APART).ceil() + 1.0); }
-            Form::Post => spacers += 4.0 * (((c.solid.cube.hi[2] - c.solid.cube.lo[2]) / APART).ceil() + 1.0),
-            Form::Block => {}
+            Form::Line(u) => { let (a, b) = c.span(u); spacers += 4.0 * (up((b - a) / APART) + 1.0); }
+            Form::Post => spacers += 4.0 * (up((c.solid.cube.hi[2] - c.solid.cube.lo[2]) / APART) + 1.0),
+            // a net on the ground stands on four at least, and so does the one over it
+            Form::Block => {
+                let step = (DIAMETERS * thin).min(APART);
+                // of a stair the plate under its treads
+                let area = match main().filter(|r| r.along[2].abs() > 0.1 && r.along[2].abs() < 0.95).max_by(|a, b| a.long.total_cmp(&b.long)).filter(|_| c.kind == "stair") {
+                    Some(r) => { let l = r.along; let (a, b) = c.span([-l[1], l[0], 0.0]); r.long * (b - a) / (l[0] * l[0] + l[1] * l[1]).sqrt() }
+                    None => c.volume / (c.solid.cube.hi[2] - c.solid.cube.lo[2]).max(1e-6),
+                };
+                if main().any(|r| r.face == "upper") {
+                    chairs += up(area / (APART * APART)).max(4.0);
+                }
+                spacers += up(area / (step * step)).max(4.0);
+            }
         }
     }
     (chairs as usize, spacers as usize)

@@ -38,8 +38,18 @@ class ModelQuestions(private val host: Host) {
         /** Keeps [notes] beside the model, as `add_note` takes them, and says how many. */
         fun notes(notes: List<JSONObject>)
 
+        /**
+         * The model in the colours of a request ([colours]: `color_by`, `filter`, `highlight` as `paint` has them), seen so
+         * that [box] (the least and the largest corner in the coordinates of the model) fills the screen; null: as usual again. [then]: the card and the
+         * shapes that belong to it, once what was lit up before is out of the way.
+         */
+        fun look(colours: JSONObject?, box: List<DoubleArray>?, then: () -> Unit = {})
+
+        /** The screen of a note that is there already. */
+        fun openNote(guid: String)
+
         /** The card at the bottom, and the shapes over the model (in the coordinates of the model); null: they go. */
-        fun card(title: String, hint: String, steps: List<LivePanel.Step>, apply: String, onApply: () -> Unit)
+        fun card(title: String, hint: String, steps: List<LivePanel.Step>, apply: String, onCancel: () -> Unit = {}, onApply: () -> Unit)
         fun shape(path: List<DoubleArray>?, width: Double, height: Double)
         fun endCard()
     }

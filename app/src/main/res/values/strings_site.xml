@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bars of an element step by step, and what is looked at before the concrete comes. -->
+<resources>
+    <string name="site_title">Rebar on site</string>
+    <string name="tip_site_title">What to put in first and how many, a picture of each step, the checks before concreting and the report</string>
+    <string name="tip_site_back">The step before</string>
+    <string name="tip_site_next">The step after</string>
+    <string name="tip_site_take">The whole list of what is taken for this step</string>
+    <string name="site_busy">Preparing the steps and the checks…</string>
+    <string name="site_none">The model has no bars that lie in concrete</string>
+    <string name="site_total">Elements %1$s. Right %2$s, wrong %3$s, left to look at %4$s</string>
+    <string name="site_loose">Bars that lie in none of the elements: %1$s</string>
+    <string name="site_row">%1$s bars, %2$s kg</string>
+    <string name="site_state">right %1$s, wrong %2$s, left %3$s</string>
+    <string name="site_old">changed in the model since: %1$s</string>
+    <string name="site_since">The model has changed since</string>
+    <string name="site_all_right">all is right</string>
+    <string name="site_steps">Assemble by steps: %1$s</string>
+    <string name="site_checks">Look before concreting: %1$s of %2$s left</string>
+    <string name="site_show">Show in the model</string>
+    <string name="site_report">Report of the checks, PDF</string>
+    <string name="site_steps_pdf">All steps with pictures, PDF</string>
+    <string name="site_busy_pdf">Preparing the PDF with pictures…</string>
+    <string name="site_step">%1$s. Step %2$s of %3$s. %4$s</string>
+    <string name="site_back">Back</string>
+    <string name="site_next">Next</string>
+    <string name="site_take">What to take</string>
+    <string name="site_to_checks">To the checks</string>
+    <string name="site_right">Right</string>
+    <string name="site_wrong">Wrong: say what is wrong</string>
+    <string name="site_note">Photograph, voice, words</string>
+    <string name="site_clear">Take the answer back</string>
+    <string name="site_twice">Check twice here</string>
+    <string name="site_changed">The model has changed since the calculation: what a mistake costs was reckoned for the model of before</string>
+    <string name="site_unread">The file of results beside the model cannot be read: where a mistake is dangerous is not known</string>
+</resources>

@@ -51,6 +51,12 @@ Everything listed under a version is new since the version below it. The short t
   another, with the bars as they lie in the model. The layout schemes send to them.
 - **Ready sheets** of SIKKATU or of another program go into the set: they get their numbers in the title block, the list of the sheets
   has them, and nothing on them is drawn again.
+- **Rebar on site**: every element with bars in the order that the house is built. Its bars are tied step by step: what comes first, how
+  many of which position, at which step, and on the model the bars of the step are bright, those that lie there already grey. Before
+  concreting five to eight things are looked at with the numbers of the model and the tolerances of SP 70.13330; "Right" and "Wrong" are
+  notes with photographs and a voice, and an answer is marked when the model has changed since. When the file of results of SIKKATU says what
+  a mistake costs, the place comes first. The report is a PDF with pictures, answers and photographs, and a page for the certificate of
+  hidden works whose names, dates and signatures are left empty. All of it works without a network.
 - **The sheets notice that the model has changed**: which of them are out of date, and what stood there and stands there now.
   "Update the sheets" draws them anew, and what you wrote, moved or deleted on them stays.
 - **Each sheet is checked**: words on words or outside the frame, rooms without a name, openings without a mark, references to

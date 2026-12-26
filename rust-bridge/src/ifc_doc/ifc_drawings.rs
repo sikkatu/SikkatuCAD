@@ -29,7 +29,7 @@ use crate::solids::{add, cross, dot, mul, sub, unit, P};
 
 const UP: P = [0.0, 0.0, 1.0];
 /// Places nearer than this are one place, in millimetres: hands draw no better.
-const ONE: f64 = 3.0;
+pub(super) const ONE: f64 = 3.0;
 /// Two steps that differ by less are one step.
 const STEP: f64 = 6.0;
 /// The bars of the two faces of a wall stand in front of one another when they are no further apart.
@@ -42,7 +42,7 @@ const SEEN: f64 = 30.0;
 const AROUND: f64 = 250.0;
 
 /// A plate that looks up more than this lies, any other stands.
-const LYING: f64 = 0.5;
+pub(super) const LYING: f64 = 0.5;
 
 /// So high over the floor what stands is cut, metres.
 pub(super) const CUT: f64 = 1.2;
@@ -68,39 +68,39 @@ fn square(a: f64) -> f64 {
     if a.abs() < 0.002 { 0.0 } else { a }
 }
 
-fn mm(x: f64) -> f64 {
+pub(super) fn mm(x: f64) -> f64 {
     x * 1000.0
 }
 
 /// The kinds of elements in the order of the drawings, from the ground up, and the letters of their marks: those of
 /// ГОСТ 23009-2016 with the letter of what is cast on the site (ГОСТ 21.501-2018, 4.6), and those for the other languages.
-const ORDER: &[(&str, &str, &str)] = &[
+pub(super) const ORDER: &[(&str, &str, &str)] = &[
     ("pile", "См", "P"), ("footing", "Фм", "F"), ("raft", "ФПм", "FS"), ("grade", "ФБм", "GB"), ("column", "Км", "C"), ("wall", "СТм", "W"), ("beam", "Бм", "B"), ("member", "Бм", "B"), ("slab", "Пм", "S"), ("roof", "Пм", "S"), ("stair", "ЛМм", "ST"),
 ];
 
 /// An element as it is drawn: one body, or beams in a line.
-struct Unit<'a> {
-    kind: &'static str,
-    casts: Vec<&'a Cast>,
-    rods: Vec<&'a Rod>,
-    form: Form,
+pub(super) struct Unit<'a> {
+    pub kind: &'static str,
+    pub casts: Vec<&'a Cast>,
+    pub rods: Vec<&'a Rod>,
+    pub form: Form,
 }
 
 /// A bar on a view, in millimetres: how far each of its points is before the plane.
-struct Flat<'a> {
-    rod: &'a Rod,
-    pos: usize,
-    pts: Vec<[f64; 3]>,
+pub(super) struct Flat<'a> {
+    pub rod: &'a Rod,
+    pub pos: usize,
+    pub pts: Vec<[f64; 3]>,
 }
 
-struct Maker<'a> {
-    doc: &'a IfcDoc,
-    lying: &'a Lying<'a>,
-    joints: Vec<super::ifc_joint::Joint>,
+pub(super) struct Maker<'a> {
+    pub doc: &'a IfcDoc,
+    pub lying: &'a Lying<'a>,
+    pub joints: Vec<super::ifc_joint::Joint>,
     /// The number of a position by the bar.
-    marks: Vec<String>,
+    pub marks: Vec<String>,
     /// What is cast into the concrete, and the mark of each.
-    embeds: &'a [(super::ifc_embed::Embed, String, usize)],
+    pub embeds: &'a [(super::ifc_embed::Embed, String, usize)],
 }
 
 /// An element that is drawn like others: the place of its kind, the drawing, and the bodies of each of them.
@@ -327,7 +327,7 @@ impl IfcDoc {
 impl<'a> Maker<'a> {
     /// The bodies that have bars, beams of one line together.
     /// With `idle` also those of concrete that have none.
-    fn units(&self, idle_too: Option<&Reader>) -> Vec<Unit<'a>> {
+    pub(super) fn units(&self, idle_too: Option<&Reader>) -> Vec<Unit<'a>> {
         let mut of: BTreeMap<EntityId, Vec<&Rod>> = BTreeMap::new();
         self.lying.rods.iter().filter_map(|r| Some((r.host?, r))).for_each(|(h, r)| of.entry(h).or_default().push(r));
         let mut out: Vec<Unit> = Vec::new();
@@ -422,10 +422,10 @@ impl<'a> Maker<'a> {
         Region::of(&slice(&c.solid.tris, &f, (c.solid.cube.lo[2] + c.solid.cube.hi[2]) / 2.0), 0.0)
     }
 
-    /// An element as it is drawn, and a text that is the same for all that are drawn alike.
-    fn piece(&self, r: &Reader, u: &Unit, schedule: &J) -> Option<(Piece, String)> {
-        // seen from one end or from the other, whichever comes first: beams that are turned round are alike
-        let frames: Vec<Frame> = match u.form {
+    /// The frames that an element may be drawn in: seen from one end or from the other, whichever comes first, for beams that are
+    /// turned round are alike.
+    pub(super) fn frames(&self, u: &Unit) -> Vec<Frame> {
+        match u.form {
             Form::Line(d) => vec![self.front(u, d), self.front(u, mul(d, -1.0))],
             Form::Post => {
                 let a = frame_of(&u.casts[0].solid.tris, UP).map_or([1.0, 0.0, 0.0], |f| f.u);
@@ -445,7 +445,12 @@ impl<'a> Maker<'a> {
                 let ways = if matches!(u.form, Form::Block) { vec![a, cross(UP, a), mul(a, -1.0), cross(a, UP)] } else { vec![a] };
                 ways.into_iter().map(|d| self.plan(u, d, n)).collect()
             }
-        };
+        }
+    }
+
+    /// An element as it is drawn, and a text that is the same for all that are drawn alike.
+    pub(super) fn piece(&self, r: &Reader, u: &Unit, schedule: &J) -> Option<(Piece, String)> {
+        let frames = self.frames(u);
         let made = frames.into_iter().filter_map(|f| {
             let views = self.views(u, &f)?;
             let same = views.iter().map(|v| v.alike(!matches!(u.form, Form::Post))).collect::<Vec<_>>().join("\n");
@@ -623,7 +628,7 @@ impl<'a> Maker<'a> {
     }
 
     /// Bars as they are seen in a frame.
-    fn flat(&self, rods: &[&'a Rod], f: &Frame) -> Vec<Flat<'a>> {
+    pub(super) fn flat(&self, rods: &[&'a Rod], f: &Frame) -> Vec<Flat<'a>> {
         let of = |r: &&'a Rod| {
             let pos = *self.lying.steel.at.get(&r.id)?;
             Some(Flat { rod: r, pos, pts: r.points.iter().map(|p| f.to(*p).map(mm)).collect() })
@@ -716,7 +721,7 @@ impl<'a> Maker<'a> {
         out
     }
 
-    fn guid(&self, r: &Rod) -> String {
+    pub(super) fn guid(&self, r: &Rod) -> String {
         guid(&self.doc.model, self.doc.schema, r.id).unwrap_or_default()
     }
 
@@ -843,7 +848,7 @@ impl<'a> Maker<'a> {
     }
 
     /// Bars that lie beside one another at one step are a row: one of them is drawn, with the step and how far the row goes.
-    fn rows(&self, flat: &[Flat]) -> Vec<Bars> {
+    pub(super) fn rows(&self, flat: &[Flat]) -> Vec<Bars> {
         // the same bar moved to another place
         let mut groups: Vec<(usize, Vec<P2>, Vec<(P2, Vec<&Flat>)>)> = Vec::new();
         for b in flat {
@@ -980,14 +985,7 @@ fn same_bars(a: &mut View, b: &View) {
 /// One body with its bars, and what it is on a drawing.
 fn unit_of<'a>(casts: &[Cast], c: &'a Cast, rods: Vec<&'a Rod>) -> Unit<'a> {
     let run = rods.iter().filter(|r| !r.tie()).max_by(|a, b| a.long.total_cmp(&b.long)).map(|r| r.along);
-    let mut form = c.form(run.or_else(|| way(c)));
-    let size = sub(c.solid.cube.hi, c.solid.cube.lo);
-    if let (Form::Block, "slab" | "roof", Some((n, t))) = (form, c.kind, sloped(c)) {
-        form = Form::Plate(n, t);
-    }
-    if c.kind == "pile" || form == Form::Block && size[2] > 2.5 * size[0].max(size[1]) {
-        form = Form::Post;
-    }
+    let form = lies(c, run);
     let kind = match (c.kind, form) {
         ("footing", Form::Plate(..)) => "raft",
         ("footing", Form::Line(_)) => "grade",
@@ -995,6 +993,18 @@ fn unit_of<'a>(casts: &[Cast], c: &'a Cast, rods: Vec<&'a Rod>) -> Unit<'a> {
     };
     let kind = if kind == "slab" && on_the_ground(casts, c) { "raft" } else { kind };
     Unit { kind, casts: vec![c], rods, form }
+}
+
+/// The way that a body lies, by the way of its longest bar: a slab that slopes is a plate too, a pile stands.
+pub(super) fn lies(c: &Cast, run: Option<P>) -> Form {
+    let form = c.form(run.or_else(|| way(c)));
+    let size = sub(c.solid.cube.hi, c.solid.cube.lo);
+    match (form, c.kind) {
+        (_, "pile") => Form::Post,
+        (Form::Block, _) if size[2] > 2.5 * size[0].max(size[1]) => Form::Post,
+        (Form::Block, "slab" | "roof") => sloped(c).map_or(form, |(n, t)| Form::Plate(n, t)),
+        _ => form,
+    }
 }
 
 /// The longer way of a body in plan.
@@ -1088,7 +1098,7 @@ fn runs(at: &[f64]) -> Vec<Zone> {
 /// The stirrups of a beam or a column as zones: at least four steps alike are one, steps that are nearly alike between them
 /// are one with its least and its largest step, for a stirrup steps aside where another bar is. The end of a zone is the
 /// beginning of the next one.
-fn zones(at: &[f64]) -> Vec<Zone> {
+pub(super) fn zones(at: &[f64]) -> Vec<Zone> {
     let gaps: Vec<f64> = at.windows(2).map(|w| w[1] - w[0]).collect();
     let mut out: Vec<Zone> = Vec::new();
     let mut i = 0;
@@ -1228,7 +1238,7 @@ pub(super) fn clipped(p: P2, q: P2, b: &[f64; 4]) -> Option<(P2, P2)> {
 }
 
 /// The concrete over the bars of a slab or a wall: `half` its thickness, on one side of it or at least on both.
-fn cover(flat: &[Flat], half: f64, low: bool) -> Vec<(bool, f64)> {
+pub(super) fn cover(flat: &[Flat], half: f64, low: bool) -> Vec<(bool, f64)> {
     let least = flat.iter().flat_map(|b| b.pts.iter().map(|p| if low { p[2] + half - mm(b.rod.r) } else { half - p[2] - mm(b.rod.r) })).fold(f64::INFINITY, f64::min);
     if least.is_finite() && least > 0.0 { vec![(false, least)] } else { Vec::new() }
 }

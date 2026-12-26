@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bars of an element step by step, and what is looked at before the concrete comes. -->
+<resources>
+    <string name="site_title">Armado en obra</string>
+    <string name="tip_site_title">Qué se coloca primero y cuánto, una imagen de cada paso, la revisión antes del colado y el informe</string>
+    <string name="tip_site_back">El paso anterior</string>
+    <string name="tip_site_next">El paso siguiente</string>
+    <string name="tip_site_take">La lista completa de lo que se toma</string>
+    <string name="site_busy">Preparando los pasos y la revisión…</string>
+    <string name="site_none">El modelo no tiene varillas dentro del concreto</string>
+    <string name="site_total">Elementos %1$s. Bien %2$s, mal %3$s, falta revisar %4$s</string>
+    <string name="site_loose">Varillas que no están en ningún elemento: %1$s</string>
+    <string name="site_row">%1$s varillas, %2$s kg</string>
+    <string name="site_state">bien %1$s, mal %2$s, faltan %3$s</string>
+    <string name="site_old">cambió después en el modelo: %1$s</string>
+    <string name="site_since">El modelo cambió después</string>
+    <string name="site_all_right">todo bien</string>
+    <string name="site_steps">Armar paso a paso: %1$s</string>
+    <string name="site_checks">Revisar antes del colado: faltan %1$s de %2$s</string>
+    <string name="site_show">Mostrar en el modelo</string>
+    <string name="site_report">Informe de la revisión, PDF</string>
+    <string name="site_steps_pdf">Todos los pasos con imágenes, PDF</string>
+    <string name="site_busy_pdf">Preparando el PDF con imágenes…</string>
+    <string name="site_step">%1$s. Paso %2$s de %3$s. %4$s</string>
+    <string name="site_back">Atrás</string>
+    <string name="site_next">Siguiente</string>
+    <string name="site_take">Qué tomar</string>
+    <string name="site_to_checks">A la revisión</string>
+    <string name="site_right">Bien</string>
+    <string name="site_wrong">Mal: decir qué está mal</string>
+    <string name="site_note">Foto, voz, texto</string>
+    <string name="site_clear">Quitar la marca</string>
+    <string name="site_twice">Revise dos veces aquí</string>
+    <string name="site_changed">El modelo cambió después del cálculo: el costo de un error se calculó para el modelo anterior</string>
+    <string name="site_unread">El archivo de resultados junto al modelo no se puede leer: no se sabe dónde es peligroso un error</string>
+</resources>

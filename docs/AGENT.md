@@ -103,6 +103,9 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * A steel plate or anchor bolts in the concrete: `edit` `add_embed {at: [x, y, z], face: [x, y, z]}` on the slab, the column, the wall, with
   `dry_run` and `check: ["rebar_check"]` first. `embed` tells where it went, by how much it was moved and how deep the anchors go; `clear:
   false` means that it runs into bars that cannot step aside, then another place is better. The strength of a part is not reckoned: say so.
+* How an element is tied and what is looked at before concreting: `site`, then `site {guid, lang}`; read the steps out one at a time, with the counts
+  of `take`. What the person finds goes into `site_answer {guid, check, answer}`: only what they have seen themselves, never `ok` by yourself.
+  With a `danger` begin with it. The report is `site_report {guids, file}`; names, dates and signatures in it stay empty, they are not yours to fill.
 
 * A run between two fixtures: `add_run` with `from` (or `from_element`) and `to` and no `path` finds its own way round
   columns, beams, stairs and other runs; `find_route` shows up to three ways first. `no_route` names what stands in it.

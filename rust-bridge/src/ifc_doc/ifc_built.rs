@@ -473,6 +473,7 @@ impl IfcDoc {
         self.render = OnceLock::new();
         self.render_net = OnceLock::new();
         self.steel = OnceLock::new();
+        self.site = OnceLock::new();
         self.built = built.filter(|_| !change.all).map(|mut b| {
             b.stale.extend(change.products);
             b
@@ -489,6 +490,7 @@ impl IfcDoc {
         self.render = OnceLock::new();
         self.render_net = OnceLock::new();
         self.steel = OnceLock::new();
+        self.site = OnceLock::new();
         self.built = None;
     }
 
