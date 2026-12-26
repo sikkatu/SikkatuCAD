@@ -549,6 +549,12 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         let _one = lock(&sessions::NOTES);
         out["notes_added"] = json!(crate::notes::from_findings(facts.beside(), &out, op)?);
     }
+    // an element with another size or concrete than the house was reckoned with
+    if op == "quick_report" && out["class"].as_str().is_some_and(|c| CARRY.contains(&c)) {
+        if let Some(true) = out["guid"].as_str().map(|g| slot.look(|s| s.edit.unreckoned(g))) {
+            out["strength"] = json!("not_checked");
+        }
+    }
     if op == "summary" {
         // C18.5: the file under the model, which the document itself does not know
         let name = std::path::Path::new(&facts.path).file_name().map(|n| n.to_string_lossy().into_owned());
@@ -557,6 +563,9 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
     }
     Ok(out)
 }
+
+/// The classes of elements that SIKKATU reckons the strength of.
+const CARRY: &[&str] = &["IfcSlab", "IfcColumn", "IfcBeam", "IfcFooting", "IfcPile", "IfcWall", "IfcWallStandardCase", "IfcMember"];
 
 /// `save_as_pdf`: the drawing on paper, see `plot`. The document and what is unsaved in it stay as they are.
 fn save_as_pdf(slot: &Slot, v: &Value, allow_path: bool) -> Result<Value, ApiErr> {
@@ -630,7 +639,8 @@ fn beside_of<T: Beside>(held: &Mutex<Option<Held<T>>>, facts: &Facts, v: &Value,
     }
     let file = crate::beside::of(&mut held, &facts.path)?;
     let same = match (facts.source_sha256.as_deref(), facts.rev) {
-        (Some(sha), _) if sha != file.sha256() => "other",
+        // the house that they were reckoned for, edited and saved by another session
+        (Some(sha), _) if sha != file.sha256() => if facts.first_sha256.as_deref() == Some(file.sha256()) { "changed" } else { "other" },
         (Some(_), 0) => "same",
         _ => "changed",
     };
@@ -790,7 +800,7 @@ pub const API_OPS: &[&str] = &[
     // Stage C12: the port nearest to a touch
     "port_at", "find_route",
     // Stage C18.5: the model in short; stage C16: the check of the model; stage C17: where runs pass walls and slabs
-    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "plan_sheet", "notes", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "spaces_detect", "quick_report", "standard_sets",
+    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "plan_sheet", "notes", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "spaces_detect", "element_sizes", "quick_report", "standard_sets",
     // the model against a file of requirements (IDS)
     "ids_check",
     // how much of what a model has

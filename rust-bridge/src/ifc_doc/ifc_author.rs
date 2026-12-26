@@ -574,6 +574,9 @@ fn add_opening(
     p: &J,
     t: &mut Touched,
 ) -> Result<(), ApiErr> {
+    if action == "add_opening" && super::ifc_hole::lies(m, schema, wall) {
+        return super::ifc_hole::cut(m, schema, wall, p, t);
+    }
     if !is_a(m, schema, wall, "IfcWall") {
         let got = m.get(wall).map(|e| e.type_name.to_string()).unwrap_or_default();
         return Err(bad(format!("the target of an opening must be a wall (IfcWall), not {got}")));

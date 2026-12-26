@@ -212,6 +212,8 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
 
         fun objects(a: JSONArray?): List<JSONObject> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
 
+        fun strings(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }
+
         private fun numbers(a: JSONArray?): List<Double> = (0 until (a?.length() ?: 0)).map { a!!.optDouble(it, 0.0) }
     }
 }

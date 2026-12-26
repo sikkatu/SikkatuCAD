@@ -61,6 +61,11 @@ mod ifc_bar_lie;
 mod ifc_bar_list;
 mod ifc_norm;
 mod ifc_position;
+mod ifc_prism;
+mod ifc_hole;
+mod ifc_resize;
+mod ifc_bar_follow;
+mod ifc_concrete;
 mod ifc_axes;
 mod ifc_plan;
 mod ifc_sun;
@@ -344,6 +349,10 @@ impl IfcDoc {
                     "edition": ifc_standard::edition(self.schema),
                     "sets": ifc_standard::sets_for(&self.model, self.schema, id),
                 }))
+            }
+            "element_sizes" => {
+                let id = self.resolve(&v)?;
+                ifc_resize::op_element_sizes(&self.model, self.schema, id)
             }
             "quick_report" => {
                 let id = self.resolve(&v)?;

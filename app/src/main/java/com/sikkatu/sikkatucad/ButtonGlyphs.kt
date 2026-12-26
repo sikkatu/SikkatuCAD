@@ -171,6 +171,8 @@ object ButtonGlyphs {
         R.string.ifc_mep_check to g(R.drawable.ic_i_mep_check, R.string.tip_ifc_mep_check),
         R.string.ifc_model_check to g(R.drawable.ic_check, R.string.tip_ifc_model_check),
         R.string.st_title to g(R.drawable.ic_doc, R.string.tip_st_title),
+        R.string.cc_sizes to g(R.drawable.ic_tool_stretch, R.string.tip_cc_sizes),
+        R.string.cc_concrete to g(R.drawable.ic_i_takeoff, R.string.tip_cc_concrete),
         R.string.barc_tool to g(R.drawable.ic_i_rebar, R.string.tip_barc_tool),
         R.string.clash_title to g(R.drawable.ic_i_across, R.string.tip_clash),
         R.string.ids_title to g(R.drawable.ic_doc, R.string.tip_ids),

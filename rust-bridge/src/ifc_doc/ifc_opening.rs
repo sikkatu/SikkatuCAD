@@ -715,6 +715,43 @@ fn boxes_of(m: &Model, schema: &Schema, id: EntityId) -> Vec<EntityId> {
         .collect()
 }
 
+/// The boxes that stand for an element go round its body as it is now.
+pub(super) fn fit_boxes(m: &mut Model, schema: &'static Schema, to_m: f64, id: EntityId) -> Result<(), ApiErr> {
+    if !boxes_of(m, schema, id).is_empty() {
+        let (local, _) = body_points(m, id)?;
+        boxes_round(m, schema, to_m, id, &local);
+    }
+    Ok(())
+}
+
+fn boxes_round(m: &mut Model, schema: &'static Schema, to_m: f64, id: EntityId, local: &[V3]) {
+    if local.is_empty() {
+        return;
+    }
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for q in local {
+        for k in 0..3 {
+            lo[k] = lo[k].min(q[k]);
+            hi[k] = hi[k].max(q[k]);
+        }
+    }
+    for bb in boxes_of(m, schema, id) {
+        let corner = push(
+            m,
+            "IFCCARTESIANPOINT",
+            vec![IV::List(lo.iter().map(|x| IV::Real(super::ifc_edit::snap(*x / to_m))).collect())],
+        );
+        let old_corner = m.get(bb).and_then(|e| e.attributes.first()).and_then(|v| v.as_ref_id());
+        m.set_attribute(bb, 0, IV::Ref(corner));
+        for k in 0..3 {
+            m.set_attribute(bb, k + 1, IV::Real(super::ifc_edit::snap((hi[k] - lo[k]) / to_m)));
+        }
+        if let Some(c) = old_corner {
+            collect_garbage(m, schema, vec![c]);
+        }
+    }
+}
+
 fn pos_num(p: &J, key: &str) -> Result<Option<f64>, ApiErr> {
     match num(p, key)? {
         Some(x) if x > 0.0 => Ok(Some(x)),
@@ -724,6 +761,9 @@ fn pos_num(p: &J, key: &str) -> Result<Option<f64>, ApiErr> {
 }
 
 fn resize_opening(m: &mut Model, schema: &'static Schema, target: EntityId, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
+    if let Some(host) = ifc::voided_element_of(m, schema, target).ok().flatten().filter(|h| super::ifc_hole::lies(m, schema, *h)) {
+        return super::ifc_hole::resize(m, schema, target, host, p, t);
+    }
     let width = pos_num(p, "width")?;
     let height = pos_num(p, "height")?;
     let sill = num(p, "sill")?;
@@ -803,30 +843,7 @@ fn resize_opening(m: &mut Model, schema: &'static Schema, target: EntityId, p: &
     settle(m, schema, &tr.fillers, &before[1..], &vec![[0.0, 0.0, dz]; tr.fillers.len()], t)?;
     mark(m, schema, t, tr.opening);
     // 4. what states the size: the boxes of the opening, OverallWidth and OverallHeight of the fillers
-    if !local.is_empty() {
-        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-        for q in &local {
-            for k in 0..3 {
-                lo[k] = lo[k].min(q[k]);
-                hi[k] = hi[k].max(q[k]);
-            }
-        }
-        for bb in boxes_of(m, schema, tr.opening) {
-            let corner = push(
-                m,
-                "IFCCARTESIANPOINT",
-                vec![IV::List(lo.iter().map(|x| IV::Real(super::ifc_edit::snap(*x / to_m))).collect())],
-            );
-            let old_corner = m.get(bb).and_then(|e| e.attributes.first()).and_then(|v| v.as_ref_id());
-            m.set_attribute(bb, 0, IV::Ref(corner));
-            for k in 0..3 {
-                m.set_attribute(bb, k + 1, IV::Real(super::ifc_edit::snap((hi[k] - lo[k]) / to_m)));
-            }
-            if let Some(c) = old_corner {
-                collect_garbage(m, schema, vec![c]);
-            }
-        }
-    }
+    boxes_round(m, schema, to_m, tr.opening, &local);
     for f in &tr.fillers {
         let ty = m.get(*f).map(|e| e.type_name.to_string()).unwrap_or_default();
         let mut set = |name: &str, v: f64| {

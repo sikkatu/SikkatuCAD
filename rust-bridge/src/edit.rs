@@ -84,17 +84,28 @@ pub struct JRec {
     pub target: String,
     pub params: Value,
     pub at: String,
+    /// The elements that an edit of one changed with it (`"all": true` of `resize` and `set_concrete`), the target
+    /// included; empty when it is the target alone.
+    pub elements: Vec<String>,
 }
 
 impl JRec {
     fn json(&self) -> Value {
-        json!({"rev": self.rev, "action": self.action, "target": self.target, "params": self.params, "at": self.at})
+        let mut out = json!({"rev": self.rev, "action": self.action, "target": self.target, "params": self.params, "at": self.at});
+        if !self.elements.is_empty() {
+            out["elements"] = json!(self.elements);
+        }
+        out
     }
 
     fn from_json(v: &Value) -> JRec {
         let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
-        JRec { rev: v["rev"].as_u64().unwrap_or(0), action: text("action"), target: text("target"), params: v["params"].clone(), at: text("at") }
+        JRec { rev: v["rev"].as_u64().unwrap_or(0), action: text("action"), target: text("target"), params: v["params"].clone(), at: text("at"), elements: texts(&v["elements"]) }
     }
+}
+
+fn texts(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect()
 }
 
 /// What earlier sessions left in the passport next to the file this session opened: the chain of edits that led to it.
@@ -382,6 +393,8 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
     let (dry, allow_empty) = (flag("dry_run"), flag("allow_empty"));
     let check_mep = wants_check(v, "mep_check");
     let check_model = wants_check(v, "model_check");
+    // the bars in what the edit changed, only when they are asked for by name: it takes a second on a whole house
+    let check_rebar = v.get("check").is_some_and(|c| !c.is_boolean()) && wants_check(v, "rebar_check");
     // C18.4: the same request_id in the same session answers what it answered, and does not edit again
     let replay_key = match v.get("request_id") {
         None | Some(Value::Null) => None,
@@ -419,8 +432,9 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
         }
     }
     if dry {
-        return dry_run(s, &edits, batch, atomic, validate, allow_empty, check_mep, check_model);
+        return dry_run(s, &edits, batch, atomic, validate, allow_empty, check_mep, check_model, check_rebar);
     }
+    let bars_before = check_rebar.then(|| s.doc.clone());
     let mep_before = if check_mep { mep_now(s) } else { None };
     let model_before = if check_model { model_now(s) } else { None };
     let rev_before = s.edit.rev;
@@ -504,6 +518,7 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
             target,
             params: e.get("params").cloned().unwrap_or_else(|| json!({})),
             at: at.clone(),
+            elements: Some(texts(if batch { &results[i]["elements"] } else { touched.info.get("elements").unwrap_or(&Value::Null) })).filter(|x| x.len() > 1).unwrap_or_default(),
         });
     }
     let step_params = if recs.len() == 1 && edits.len() == 1 {
@@ -566,6 +581,9 @@ fn edit(s: &mut Session, v: &Value, batch: bool) -> Result<Value, ApiErr> {
             Some(now) => diff_findings(&now, model_before.as_ref()),
             None => json!({"skipped": "model_check is for IFC models"}),
         };
+    }
+    if let Some(was) = bars_before {
+        put_rebar(&mut out, &was, &s.doc, &touched);
     }
     if sikkatu_notice(s, &edits, true) {
         out["sikkatu_notice"] = sikkatu_notice_json();
@@ -649,19 +667,64 @@ fn sikkatu_notice(s: &mut Session, edits: &[Value], mark: bool) -> bool {
         return false;
     }
     let path = s.path.clone();
-    let from_sikkatu = *s.edit.sikkatu_folder.get_or_insert_with(|| {
-        let Some(dir) = std::path::Path::new(&path).parent().filter(|_| !path.is_empty()) else { return false };
-        std::fs::read(dir.join("folder.json"))
-            .ok()
-            .filter(|b| b.len() < 1 << 20)
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            .and_then(|v| v.get("source").and_then(|x| x.as_str()).map(|x| x.eq_ignore_ascii_case("sikkatu")))
-            .unwrap_or(false)
-    });
+    let from_sikkatu = *s.edit.sikkatu_folder.get_or_insert_with(|| sikkatu_folder(&path).is_some());
     if from_sikkatu && mark {
         s.edit.sikkatu_noted = true;
     }
     from_sikkatu
+}
+
+/// `folder.json` of the folder that `path` lies in, when SIKKATU published it.
+fn sikkatu_folder(path: &str) -> Option<Value> {
+    let dir = std::path::Path::new(path).parent().filter(|_| !path.is_empty())?;
+    let bytes = std::fs::read(dir.join("folder.json")).ok().filter(|b| b.len() < 1 << 20)?;
+    let v: Value = serde_json::from_slice(&bytes).ok()?;
+    v.get("source").and_then(|x| x.as_str()).is_some_and(|x| x.eq_ignore_ascii_case("sikkatu")).then_some(v)
+}
+
+/// What becomes of the edits of a house that goes back to SIKKATU: it does again what `repeats` of its `folder.json`
+/// names, a list of actions, and only lists the rest. Without the field it does the moving of a wall again.
+fn sikkatu_fate(chain: &Chain, doc: &Doc) -> Option<Value> {
+    let folder = sikkatu_folder(&chain.path)?;
+    let Doc::Ifc(doc) = doc else { return None };
+    let named = folder.get("repeats").and_then(|x| x.as_array()).map(|a| texts(&json!(a)));
+    let earlier = chain.prior.iter().flat_map(|p| p.journal.iter().map(JRec::from_json));
+    let (mut edits, mut again) = (Vec::new(), 0usize);
+    for r in earlier.chain(chain.journal.iter().cloned()) {
+        let repeated = match &named {
+            // a round section is no size that SIKKATU has
+            Some(list) => list.contains(&r.action) && !(r.action == "resize" && doc.is_round(&r.target)),
+            None => r.action == "move" && doc.is_wall(&r.target),
+        };
+        again += usize::from(repeated);
+        edits.push(json!({"action": r.action, "target": r.target, "name": doc.name_of_guid(&r.target), "elements": r.elements.len().max(1), "repeated": repeated}));
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    let listed = edits.len() - again;
+    let cut = edits.len() > MANY_EDITS;
+    edits.truncate(MANY_EDITS);
+    Some(json!({"repeats": named.unwrap_or_else(|| vec!["move".into()]), "repeated": again, "listed": listed, "edits": edits, "truncated": cut}))
+}
+
+/// Edits named in one reply of a save.
+const MANY_EDITS: usize = 200;
+
+/// The edits after which nobody has reckoned the strength of an element again.
+const UNRECKONED: &[&str] = &["resize", "set_concrete", "add_opening", "move", "rotate", "add_slab", "add_column", "add_beam", "clone", "slide", "resize_opening"];
+
+impl EditState {
+    /// The hash of the file that the first of all edits started from, when the passport tells it.
+    pub fn first_sha256(&self) -> Option<String> {
+        self.prior.as_ref()?.source["sha256"].as_str().map(str::to_ascii_lowercase)
+    }
+
+    /// Whether an element was given another size, place, opening or concrete since the house was reckoned.
+    pub fn unreckoned(&self, guid: &str) -> bool {
+        let earlier = self.prior.iter().flat_map(|p| p.journal.iter().map(JRec::from_json));
+        earlier.chain(self.journal.iter().cloned()).any(|r| UNRECKONED.contains(&r.action.as_str()) && (r.target == guid || r.elements.iter().any(|e| e == guid)))
+    }
 }
 
 fn sikkatu_notice_json() -> Value {
@@ -707,7 +770,9 @@ fn dry_run(
     allow_empty: bool,
     check_mep: bool,
     check_model: bool,
+    check_rebar: bool,
 ) -> Result<Value, ApiErr> {
+    let bars_before = check_rebar.then(|| s.doc.clone());
     let s = &mut s.apart();
     let mep_before = if check_mep { mep_now(s) } else { None };
     let model_before = if check_model { model_now(s) } else { None };
@@ -765,6 +830,9 @@ fn dry_run(
             _ => json!({"skipped": "model_check is for IFC models"}),
         };
     }
+    if let Some(was) = bars_before {
+        put_rebar(&mut out, &was, &s.doc, &touched);
+    }
     if sikkatu_notice(s, edits, false) {
         out["sikkatu_notice"] = sikkatu_notice_json();
     }
@@ -777,6 +845,20 @@ fn model_now(s: &Session) -> Option<Value> {
         Doc::Ifc(doc) => doc.model_check_now(),
         Doc::Cad(_) => None,
     }
+}
+
+/// `checks.rebar_check` of an edit: what is wrong with the bars of the elements that it changed and was not before.
+fn put_rebar(out: &mut Value, was: &Doc, now: &Doc, touched: &Touched) {
+    if !out["checks"].is_object() {
+        out["checks"] = json!({});
+    }
+    out["checks"]["rebar_check"] = match (was, now) {
+        (Doc::Ifc(was), Doc::Ifc(now)) => {
+            let old = was.rebar_check_now(&touched.changed);
+            now.rebar_check_now(&touched.changed).map_or(Value::Null, |x| diff_findings(&x, old.as_ref()))
+        }
+        _ => json!({"skipped": "rebar_check is for IFC models"}),
+    };
 }
 
 /// The findings of `model_check` that were not there before (one finding = its code and its elements; the numbers
@@ -1468,7 +1550,7 @@ pub(crate) fn save(slot: &Slot, op: &str, v: &Value, allow_path: bool, has_sessi
         reply["unsaved"] = json!(slot.facts().unsaved);
         return Ok(reply);
     }
-    let (doc, rev, chain) = slot.look(|s| (s.doc.clone(), s.edit.rev, passport.then(|| Chain::of(s))));
+    let (doc, rev, chain) = slot.look(|s| (s.doc.clone(), s.edit.rev, Chain::of(s)));
     let mut reply = write_doc(&doc, op, slot.source_format, &target, allow_loss)?;
     reply["overwrote_source"] = json!(over_source);
     // 1.3.5 (А4): a copy elsewhere leaves the source file without the edits, so the session stays unsaved; a save
@@ -1487,7 +1569,10 @@ pub(crate) fn save(slot: &Slot, op: &str, v: &Value, allow_path: bool, has_sessi
         s.edit.unsaved()
     });
     reply["unsaved"] = json!(unsaved);
-    if let Some(chain) = chain {
+    if let Some(fate) = sikkatu_fate(&chain, &doc) {
+        reply["sikkatu"] = fate;
+    }
+    if passport {
         let (passport, file) = write_passport(&chain, &target, v)?;
         reply["passport"] = passport;
         reply["passport_file"] = json!(file);

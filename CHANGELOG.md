@@ -45,6 +45,15 @@ Everything listed under a version is new since the version below it. The short t
   sold, bent too tight. By SP 63 (Russia) too, when asked: cover, laps, gaps, steps of bars and stirrups, too little steel, each
   with its clause. All bars of one column and one beam are one line, with the shift that frees them; a touch shows the place, one
   button makes notes of them. The same findings come with "Check the model".
+- **"Sizes"** of a slab, a footing, a column, a pile or a beam, in the models of other programs too: the thickness or the section, what stays
+  where it is, this one or all that are like it. Bars go with the faces and ties get their new length, openings go through again, and the
+  tables of the element tell the new size.
+- **"Class of concrete"** of one element or of the whole frame, in the material and in its properties.
+- **An opening in a slab** or a footing: a touch or two numbers, a rectangle or a circle, right through or as deep as you say.
+- **What will change is told before it changes**: concrete and steel before and after, the walls and beams that the new face runs into and
+  by how much, what the checks of the model would find. Nothing beside it is cut without a word. An element that was changed after the
+  calculation says that its strength is not checked.
+- **A house of SIKKATU says at saving which edits SIKKATU makes again** by itself and which it only lists.
 - **Every bar is drawn.** Bars with sharp corners, with rounded polygons or with an odd start and end were missing before.
 - "What has changed" sums the bars up by what they lie in: "Slab of level 2: 42 Ø12 before, 48 now", not one line for each bar.
 - **Axes of the building** (IfcGrid) are drawn on a plan and a cut, and a measurement snaps to them.

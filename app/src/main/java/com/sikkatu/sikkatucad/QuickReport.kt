@@ -86,6 +86,7 @@ object QuickReport {
             }
             else -> put(R.string.q_volume, "volume", m3, 3)
         }
+        if (q.optString("strength") == "not_checked") out += say.word(R.string.cc_not_reckoned)
         if (out.isEmpty()) out += q.optString("class")
         return out
     }
