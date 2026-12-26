@@ -11,7 +11,7 @@
     <string name="st_elements">Steel by elements, one of each</string>
     <string name="st_cut">Cutting out of bars of %1$s m</string>
     <string name="st_cut_row">%1$s bars, %2$s%% waste</string>
-    <string name="st_cut_hint">The longest pieces first, each out of the first bar that has room for it</string>
+    <string name="st_cut_hint">Every bar is filled as well as the pieces allow, a cut takes 5 mm</string>
     <string name="st_waste">%1$s%% waste, no plan needs fewer than %2$s</string>
     <string name="st_too_long">Position %1$s is longer than a bar: %2$s of %3$s mm, a lap has to be designed</string>
     <string name="st_buy">To buy, with %1$s%% more</string>
@@ -26,7 +26,7 @@
     <string name="st_format_bvbs">For a bending machine (.abs)\nBVBS</string>
     <string name="st_left_out">Not in the file, bend them by the sketch: %1$s</string>
     <string name="st_stock">Length of a bar and the reserve</string>
-    <string name="st_f_stock">A bar that is sold, m</string>
+    <string name="st_f_stock">Bars that are sold, m (several: 10; 12)</string>
     <string name="st_f_spare">Buy more by, %</string>
     <string name="st_number">Keep the numbers of the positions\nthey stay whatever is changed later</string>
     <string name="st_number_short">Numbers of positions</string>

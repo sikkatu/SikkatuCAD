@@ -52,6 +52,21 @@ class SteelScheduleTest {
     }
 
     @Test
+    fun barsOfSeveralLengthsAreToldApart() {
+        assertEquals(listOf(11.7), SteelScreen.lengths("11,7"))
+        assertEquals(listOf(10.0, 12.0), SteelScreen.lengths(" 12; 10 ;12"))
+        for (wrong in listOf("", "0.5", "ten", "10; x")) assertEquals(wrong, null, SteelScreen.lengths(wrong))
+        val two = JSONObject(reply.toString()).put("stock", org.json.JSONArray(listOf(10, 12)))
+        two.getJSONObject("buy").put("bars", org.json.JSONArray("""[{"steel":"A500C","diameter":0.008,"stock":10,"count":3,"length":30,"mass":11.8},{"steel":"A500C","diameter":0.008,"stock":12,"count":2,"length":24,"mass":9.5}]"""))
+        val s = SteelSchedule(two, Words("values-ru").say)
+        val lines = s.lines().map { it.text }
+        assertTrue("$lines", lines.any { "10 / 12 м" in it } && lines.any { it.startsWith("Ø8 A500C, 12 м: прутков: 2") || it.startsWith("Ø8 A500C, 12 м: ") })
+        val bytes = ByteArrayOutputStream().also { Table.Format.values()[0].write(s.sheets("Дом"), it) }.toByteArray()
+        val all = ZipInputStream(ByteArrayInputStream(bytes)).use { z -> generateSequence { z.nextEntry }.joinToString("") { z.readBytes().toString(Charsets.UTF_8) } }
+        assertTrue("Ø8 A500C, L=12000" in all && "*12" in all && "*10" in all)
+    }
+
+    @Test
     fun theWordsAreThereInFourLanguages() {
         for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
             val s = SteelSchedule(reply, Words(folder).say)

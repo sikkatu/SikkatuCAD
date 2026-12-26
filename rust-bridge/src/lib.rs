@@ -47,6 +47,7 @@ mod note_parts;
 mod bcf3;
 pub mod notes;
 mod corner;
+mod cutting;
 mod dim_new;
 mod modify;
 mod outline;
