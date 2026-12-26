@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use super::ifc_bar_lie::nearest;
 use super::ifc_bar_region::{Edge, Frame, Region, P2};
 use crate::exact;
-use crate::solids::{add, len, mul, sub, unit, P};
+use crate::solids::{add, dot, len, mul, sub, unit, P};
 
 /// Which bars of an element these are: the number of the first one. Every kind has numbers of its own, so that one more bar of
 /// one kind does not change those of the others.
@@ -58,6 +58,8 @@ pub(super) struct Net {
 pub(super) struct Joins<'a> {
     pub stock: f64,
     pub lap: &'a dyn Fn(f64) -> f64,
+    /// Planes where the concrete is poured in two goes: the points with `n·p = h`, and whether what `n` looks away from is first.
+    pub joints: Vec<(P, f64, bool)>,
     pub anchor: &'a dyn Fn(f64) -> f64,
 }
 
@@ -221,6 +223,28 @@ pub(super) fn pieces(a: f64, b: f64, stock: f64, lap: f64, second: bool) -> Vec<
     while out[out.len() - 1][1] < b - 1e-6 {
         let from = out[out.len() - 1][1] - lap;
         out.push([from, (from + stock).min(b)]);
+    }
+    out
+}
+
+/// The runs of a bar between construction joints: `at` where it goes through each of them, and whether its beginning is on the side
+/// that is poured first. What comes first stands out by a lap, every second bar by 2.3 of them, so that no more than half of the bars
+/// are joined in one place; the bar that comes after lies beside the end of it. One that would be too short on either side to be held
+/// goes through in one piece.
+pub(super) fn between_joints(run: [f64; 2], at: &[(f64, bool)], lap: f64, second: bool) -> Vec<[f64; 2]> {
+    let mut out = vec![run];
+    let far = if second { 2.3 * lap } else { lap };
+    for (c, begins) in at {
+        let [a, b] = out[out.len() - 1];
+        // where the lap is
+        let (from, to) = if *begins { (c + far - lap, c + far) } else { (c - far, c - far + lap) };
+        let (first, next) = if *begins { (c - a, b - to) } else { (b - c, from - a) };
+        if first < lap || next < 0.3 * lap {
+            continue;
+        }
+        let last = out.len() - 1;
+        out[last] = [a, to];
+        out.push([from, b]);
     }
     out
 }
@@ -418,7 +442,15 @@ impl Plate<'_> {
                 return;
             }
         }
-        let all = pieces(run[0], run[1], self.joins.stock - more, lap, second);
+        // where a line of this way goes through the joints
+        let (p, q) = (self.point(way, 0.0, at, h), self.point(way, 1.0, at, h));
+        let mut cuts: Vec<(f64, bool)> = self.joins.joints.iter().filter_map(|(n, far, low)| {
+            let (o, k) = (dot(*n, p), dot(*n, sub(q, p)));
+            let x = (far - o) / k;
+            (k.abs() > 0.01 && x > run[0] && x < run[1]).then_some((x, (k > 0.0) == *low))
+        }).collect();
+        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let all: Vec<[f64; 2]> = between_joints(run, &cuts, lap, second).into_iter().flat_map(|r| pieces(r[0], r[1], self.joins.stock - more, lap, second)).collect();
         let last = all.len() - 1;
         for (i, p) in all.into_iter().enumerate() {
             // the bar beside it lies nearer to the middle, away from the edge
@@ -469,6 +501,8 @@ impl Plate<'_> {
         let b = r.bounds();
         // so far from the next bar that nobody takes the two for a lap
         let clear = (4.5 * n.d).max(0.062) + n.d;
+        // and so far at least: upright bars need more between them for the concrete to get down
+        let tight = if self.stands { 0.053 } else { (4.0 * n.d).min(0.05) + 0.003 } + n.d;
         let hold = ((self.joins.anchor)(n.d) * 100.0 - 1e-6).ceil() / 100.0;
         for e in along(r) {
             let y = e.a[1];
@@ -498,9 +532,11 @@ impl Plate<'_> {
                     // a beam lies along the opening: it has the bars
                     break;
                 }
-                let place = (0..70).map(|k| at + into * ASIDE * k as f64).find(|x| {
+                let place = |clear: f64| (0..70).map(|k| at + into * ASIDE * k as f64).find(|x| {
                     !beam(*x) && rows.iter().all(|w| w.net != net || w.way != way || (w.at - x).abs() > clear - 1e-6 || w.run[1] < x0 - hold || w.run[0] > x1 + hold)
                 });
+                // between bars that are lapped there is less room
+                let place = place(clear).or_else(|| place(tight));
                 let Some(x) = place else { break };
                 let Some(run) = r.runs(x, off, self.side).into_iter().find(|u| u[0] < (x0 + x1) / 2.0 && u[1] > (x0 + x1) / 2.0) else { break };
                 let foot = self.stands && way == 1 && run[0] < b[0][0] + self.side + 1e-6 && x0 - hold < run[0];

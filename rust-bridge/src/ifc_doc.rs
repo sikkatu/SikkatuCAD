@@ -74,6 +74,8 @@ mod ifc_axes;
 mod ifc_plan;
 mod ifc_drawings;
 mod ifc_formwork;
+mod ifc_joint;
+mod ifc_pour;
 mod ifc_skin;
 mod ifc_sheets;
 mod ifc_sun;
@@ -358,6 +360,7 @@ impl IfcDoc {
                     "sets": ifc_standard::sets_for(&self.model, self.schema, id),
                 }))
             }
+            "pours" => self.op_pours(&v),
             "formwork" => self.op_formwork(&v),
             "element_sizes" => {
                 let id = self.resolve(&v)?;
@@ -1387,6 +1390,10 @@ impl ViewSource for IfcDoc {
 
     fn rebar_rows(&self, of: &str) -> Result<(Vec<String>, Vec<Option<usize>>), ApiErr> {
         self.look_rebar(of)
+    }
+
+    fn pour_rows(&self) -> Result<(Vec<String>, Vec<Option<usize>>), ApiErr> {
+        self.look_pours()
     }
 
     fn groups(&self) -> view::Groups {

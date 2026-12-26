@@ -1536,6 +1536,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_model_check) { askModelCheck() },
             if (loaded?.mesh?.hasBars == true) EditTool(R.string.barc_tool) { BarChecks(questionsHost).ask() } else null,
             if (loaded?.mesh?.hasBars == true) EditTool(R.string.st_title) { steelSchedule() } else null,
+            EditTool(R.string.pour_title) { PourScreen(questionsHost).ask() },
             // runs against what is built, and the model against what a client asks of it (IDS)
             EditTool(R.string.clash_title) { ClashActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data) },
             EditTool(R.string.loads_title) { showBeside("loads") },
@@ -1571,6 +1572,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     if (selectedClass in ConcreteScreen.SIZED) EditTool(R.string.cc_sizes) { guarded { ConcreteScreen(questionsHost).askSizes(guid) } } else null,
                     EditTool(R.string.cc_concrete) { guarded { ConcreteScreen(questionsHost).askConcrete(guid) } },
                     if (selectedClass in LayScreen.LAID) EditTool(R.string.lay_title) { guarded { LayScreen(questionsHost).ask(guid) } } else null,
+                    if (selectedClass in PourScreen.JOINTED) EditTool(R.string.joint_add) { guarded { startJoint(guid) } } else null,
                 )
             }
             // a bar that the program laid: the rule of its element, and whether the program may move it
@@ -2456,6 +2458,31 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         )
     }
 
+    /** A construction joint through the selected element: where the finger touches it, or two numbers. */
+    private fun startJoint(guid: String) {
+        val l = loaded ?: return
+        val element = l.mesh.element(selectedId) ?: return
+        val flat = selectedClass in PourScreen.FLAT
+        stopMeasure()
+        endLive()
+        endLaying()
+        hideEditPanel()
+        showBanner(getString(R.string.joint_tap))
+        val c = l.mesh.centre
+        val middle = DoubleArray(2) { 0.5 * (element.lo[it] + element.hi[it]) + c[it] }
+        fun ask(x: Double, y: Double) {
+            stopTaps()
+            PourScreen(questionsHost).askJoint(guid, x, y, flat)
+        }
+        binding.glView.startPoints(element.hi[2].toDouble()) { x, y -> ask(x + c[0], y + c[1]) }
+        showTapBar(
+            listOf(
+                TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() },
+                TapBar.Button(R.string.ed_move_numbers, CadUi.Look.PRIMARY) { ask(middle[0], middle[1]) },
+            )
+        )
+    }
+
     /** Any element class of IFC: the list of the core (`classes`), then a box of it placed with a tap. */
     private fun askAnyClass() {
         worker.execute {
@@ -2852,6 +2879,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 viewerLook.onlyBars(guids.toSet())
                 at?.let { p -> binding.glView.lookAt(FloatArray(3) { (p[it] - c[it] - NEAR_BAR).toFloat() }, FloatArray(3) { (p[it] - c[it] + NEAR_BAR).toFloat() }) }
                 showBanner(message)
+            }
+
+            override fun paint(what: String) {
+                hideEditPanel()
+                viewerLook.colour(what)
             }
 
             override fun notes(notes: List<JSONObject>) {

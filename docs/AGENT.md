@@ -97,6 +97,9 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   `ready: [...]`, they are numbered and put into the set.
 * How much formwork and how much concrete to order: `formwork {storey?}`. Its `concrete` counts a place that a beam and a slab share
   once; the volumes of `takeoff` are those of the elements as they are drawn, and their sum is more than is poured.
+* What is poured on one day, in which order and how many cubic metres to order: `pours {waste: 5}`. When one pour is too much for a day, set a
+  joint in its slab: `edit` `add_joint {at: [x, y]}` with `dry_run` first, and tell the person where it went and why. The place of a joint is
+  agreed with the designer; say so.
 
 * A run between two fixtures: `add_run` with `from` (or `from_element`) and `to` and no `path` finds its own way round
   columns, beams, stairs and other runs; `find_route` shows up to three ways first. `no_route` names what stands in it.

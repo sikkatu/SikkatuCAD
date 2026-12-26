@@ -23,15 +23,16 @@ use super::ifc_bar_lie::{Cast, Lying};
 use super::ifc_drawings::STANDS;
 use super::ifc_bar_region::Frame;
 use super::ifc_edit::guid;
+use super::ifc_pour::Stage;
 use super::ifc_report::r3;
-use super::ifc_skin::{area, cut, faces, fine, neighbours, own, rank, volume, FAR, FINE, IP};
+use super::ifc_skin::{cut, faces, fine, neighbours, own, rank, volume, Flat, FAR, FINE, IP};
 use super::ifc_takeoff::Reader;
 use super::*;
 use crate::refusal::Refusal;
 use crate::sheet::forms::{Cut, Form, Row};
 use crate::sheet::place::{grow, Box4, Shape, NOTHING};
 use crate::sheet::scheme::{bounds, Item, Scheme};
-use crate::solids::cross;
+use crate::solids::{cross, P};
 
 /// So far before a face something is looked for that covers it, metres.
 const TOUCH: f64 = 0.001;
@@ -59,11 +60,11 @@ impl Boards {
 
 const PLATES: &[&str] = &["slab", "roof", "raft"];
 
-/// The boards of one body among the others. `casts` say what each of them is on a drawing. `within`: only the sides between
-/// two heights.
-fn boards(i: usize, casts: &[(&Cast, &'static str)], within: Option<(f64, f64)>) -> Boards {
+/// The faces of one body among the others that boards stand at, and whether they are under it. `casts` say what each of them is
+/// on a drawing.
+pub(super) fn boarded(i: usize, casts: &[(&Cast, &'static str)]) -> Vec<(Flat, bool)> {
     let (c, kind) = casts[i];
-    let mut out = Boards { id: Some(c.id), kind, ..Boards::default() };
+    let mut out = Vec::new();
     let on_ground = ["raft", "footing", "grade"].contains(&kind);
     if kind == "pile" {
         return out;
@@ -85,29 +86,64 @@ fn boards(i: usize, casts: &[(&Cast, &'static str)], within: Option<(f64, f64)>)
                 over.extend(cut(&o.solid.tris, &f, -TOUCH));
             }
         }
-        let mut left = flat.overlay(&over, OverlayRule::Difference, FillRule::NonZero);
-        if let Some((lo, hi)) = within.filter(|_| n[2].abs() < 0.01) {
-            // `u` is level here, so `v` goes straight up or down
-            let y = |z: f64| (z - f.o[2]) * f.v[2].signum();
-            let part: Vec<IP> = [[-FAR, y(lo)], [FAR, y(lo)], [FAR, y(hi)], [-FAR, y(hi)]].map(fine).to_vec();
-            let flat: Vec<Vec<IP>> = left.into_iter().flatten().collect();
-            left = flat.overlay(&vec![part], OverlayRule::Intersect, FillRule::EvenOdd);
+        let shapes = flat.overlay(&over, OverlayRule::Difference, FillRule::NonZero);
+        if !shapes.is_empty() {
+            out.push((Flat { f, shapes, of: None }, n[2] < -LEANS));
         }
-        let a = area(&left);
-        if n[2] < -LEANS { out.soffit += a } else { out.side += a }
     }
     out
 }
 
-/// The outlines that runs in a plane make together, millimetres.
+/// How much of such faces is on one side of some planes: under it, and at its sides.
+pub(super) fn measured(faces: &[(Flat, bool)], planes: &[(P, f64)]) -> (f64, f64) {
+    let mut out = (0.0, 0.0);
+    for (f, under) in faces {
+        // a level face is on one side of a level plane, or on the other
+        let a = f.within(planes).map_or(0.0, |f| f.area());
+        if *under { out.0 += a } else { out.1 += a }
+    }
+    out
+}
+
+/// The planes between two heights.
+pub(super) fn between(lo: f64, hi: f64) -> Vec<(P, f64)> {
+    let mut out = Vec::new();
+    if hi.is_finite() {
+        out.push(([0.0, 0.0, 1.0], hi));
+    }
+    if lo.is_finite() {
+        out.push(([0.0, 0.0, -1.0], -lo));
+    }
+    out
+}
+
+/// Whether a model has concrete at all. The bodies of a large one take their time: nothing is read where there is none.
+pub(super) fn has_concrete(r: &Reader) -> bool {
+    let ids = |class: &str| super::ifc_penetration::ids_of(r.m, r.schema, class);
+    !ids("IfcReinforcingElement").is_empty() || ids("IfcElement").into_iter().any(|id| matches!(r.kind(id), Some("pile" | "footing")) || super::ifc_concrete::classed(r, id))
+}
+
+/// The boards of one body.
+fn boards(i: usize, casts: &[(&Cast, &'static str)], planes: &[(P, f64)]) -> Boards {
+    let (soffit, side) = measured(&boarded(i, casts), planes);
+    Boards { id: Some(casts[i].0.id), kind: casts[i].1, soffit, side, concrete: 0.0 }
+}
+
+/// The outlines that runs in a plane make together.
+pub(super) fn union(runs: &Vec<Vec<IP>>) -> Vec<Vec<Vec<IP>>> {
+    let none: Vec<Vec<IP>> = Vec::new();
+    runs.overlay(&none, OverlayRule::Union, FillRule::NonZero)
+}
+
+/// Outlines in millimetres.
 fn shapes(list: Vec<Vec<Vec<IP>>>) -> Vec<Shape> {
     let k = 1000.0 / FINE;
     list.into_iter().map(|s| s.into_iter().map(|l| l.iter().map(|p| [p.x as f64 * k, p.y as f64 * k]).collect()).collect()).collect()
 }
 
 /// The place across a plan where a section says most: through openings and across beams, never along one. `across`: which
-/// coordinate the place is on.
-fn best_cut(s: &Scheme, across: usize) -> Option<f64> {
+/// coordinate the place is on; `not`: where joints are, for one line is not to stand on another.
+fn best_cut(s: &Scheme, across: usize, not: &[f64]) -> Option<f64> {
     let along = 1 - across;
     let boxes: Vec<(&str, Box4)> = s.items.iter().flat_map(|x| x.shapes.iter().map(|q| (x.kind, bounds(std::slice::from_ref(q))))).collect();
     let holes: Vec<Box4> = s.items.iter().filter(|x| PLATES.contains(&x.kind)).flat_map(|x| x.shapes.iter().flat_map(|q| q[1..].iter().map(|l| bounds(&[vec![l.clone()]])))).collect();
@@ -136,14 +172,15 @@ fn best_cut(s: &Scheme, across: usize) -> Option<f64> {
     };
     let centre = middle(&whole);
     // the middle of a thing before a place beside it
-    at.into_iter().enumerate().map(|(i, c)| (worth(c) + if i < whole_things { 0.5 } else { 0.0 }, c)).max_by(|a, b| a.0.total_cmp(&b.0).then((b.1 - centre).abs().total_cmp(&(a.1 - centre).abs()))).map(|x| x.1)
+    let beside = |c: f64| if not.iter().any(|x| (x - c).abs() < 500.0) { -100.0 } else { 0.0 };
+    at.into_iter().enumerate().map(|(i, c)| (worth(c) + beside(c) + if i < whole_things { 0.5 } else { 0.0 }, c)).max_by(|a, b| a.0.total_cmp(&b.0).then((b.1 - centre).abs().total_cmp(&(a.1 - centre).abs()))).map(|x| x.1)
 }
 
 impl IfcDoc {
     /// The formwork drawings: what is in the ground, and each storey with what stands under its floor.
     pub(super) fn forms(&self, r: &Reader, lying: &Lying, schemes: &[Scheme], turn: f64) -> Vec<Form> {
         let casts = self.concrete_of(r, lying);
-        let measured: Vec<Boards> = (0..casts.len()).map(|i| boards(i, &casts, None)).collect();
+        let measured: Vec<Boards> = (0..casts.len()).map(|i| boards(i, &casts, &[])).collect();
         let near = neighbours(&casts, 0.01);
         let skins: Vec<_> = (0..casts.len()).map(|i| own(i, &casts, &near)).collect();
         let up = |z: f64| Some(([0.0, 0.0, 1.0], z));
@@ -159,7 +196,7 @@ impl IfcDoc {
                     items.extend(s.items.iter().map(|x| copy(x, x.under)));
                     o.scheme = new(items);
                 }
-                None => out.push(Form { scheme: new(s.items.iter().map(|x| copy(x, x.under)).collect()), cuts: Vec::new(), rows: Vec::new() }),
+                None => out.push(Form { scheme: new(s.items.iter().map(|x| copy(x, x.under)).collect()), cuts: Vec::new(), rows: Vec::new(), joints: Vec::new(), pours: Vec::new() }),
             }
         }
         // what is under a foundation slab is not seen
@@ -173,15 +210,33 @@ impl IfcDoc {
         let (sin, cos) = crate::exact::sin_cos(turn);
         let (x, y) = ([cos, sin, 0.0], [-sin, cos, 0.0]);
         // a post that goes through several floors is cast up to each of them: what of it belongs to which storey
-        let storeys: Vec<usize> = (0..out.len()).filter(|i| out[*i].scheme.storey.is_some()).collect();
-        let tops: Vec<f64> = storeys.iter().map(|i| {
-            let s = &out[*i].scheme;
-            let top = s.items.iter().filter(|x| !STANDS.contains(&x.kind)).map(|x| x.high).fold(f64::NEG_INFINITY, f64::max);
-            if s.what == "floor" && Some(i) != storeys.last() || top > f64::NEG_INFINITY && Some(i) != storeys.last() { top } else { f64::INFINITY }
-        }).collect();
-        for (n, f) in out.iter_mut().enumerate() {
-            let place = storeys.iter().position(|i| *i == n);
-            let band = place.map_or((f64::NEG_INFINITY, f64::INFINITY), |p| (tops[..p].iter().copied().filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max), tops[p]));
+        let stages = super::ifc_pour::Stages::of(self.storeys(r), &casts);
+        let plan = super::ifc_pour::Plan::of(r, casts.clone(), self.storeys(r));
+        for f in &mut out {
+            // ---- what of it is poured at one go
+            let on = |p: P| [crate::solids::dot(p, x) * 1000.0, crate::solids::dot(p, y) * 1000.0];
+            let here: Vec<Stage> = match (f.scheme.what, f.scheme.storey) {
+                ("base", _) => vec![Stage::Base],
+                (_, Some(n)) => vec![Stage::Posts(n), Stage::Floor(n)],
+                _ => Vec::new(),
+            };
+            for (j, joint) in plan.joints.iter().enumerate().filter(|(j, _)| plan.of[*j].is_some_and(|s| here.contains(&s))) {
+                let Some(ends) = plan.line(j) else { continue };
+                f.joints.push(crate::sheet::forms::Joint { name: joint.name.clone(), ends: ends.map(on), parts: !plan.idle.contains(&j) });
+            }
+            for (k, p) in plan.pours.iter().enumerate().filter(|(_, p)| here.contains(&p.stage)) {
+                let same: Vec<usize> = (0..plan.pours.len()).filter(|n| plan.pours[*n].stage == p.stage).collect();
+                f.pours.push(crate::sheet::forms::Pour {
+                    no: k + 1,
+                    what: match p.stage { Stage::Posts(_) => "posts", Stage::Floor(_) if p.parts.iter().any(|i| plan.casts[plan.parts[*i].cast].1 == "stair") => "floor_stair", Stage::Floor(_) => "floor", _ => "base" },
+                    part: (same.len() > 1).then(|| (same.iter().position(|n| *n == k).unwrap_or(0) + 1, same.len())),
+                    volume: p.parts.iter().map(|i| plan.concrete(&plan.parts[*i])).sum(),
+                    ends: plan.stop_ends(k),
+                    at: if same.len() > 1 { plan.places(k).into_iter().map(on).collect() } else { Vec::new() },
+                    after: plan.after(k).into_iter().map(|n| n + 1).collect(),
+                });
+            }
+            let band = f.scheme.storey.map_or((f64::NEG_INFINITY, f64::INFINITY), |n| stages.band(n));
             // ---- what it takes
             for i in &f.scheme.items {
                 let part = |c: usize| -> Option<(f64, f64)> {
@@ -202,7 +257,7 @@ impl IfcDoc {
                 row.count += 1;
                 for c in of {
                     let (b, poured) = match part(c) {
-                        Some(p) => (boards(c, &casts, Some(p)), volume(&skins[c], up(p.1)) - volume(&skins[c], up(p.0))),
+                        Some(p) => (boards(c, &casts, &between(p.0, p.1)), volume(&skins[c], up(p.1)) - volume(&skins[c], up(p.0))),
                         None => (measured[c].clone(), volume(&skins[c], None)),
                     };
                     row.soffit += b.soffit;
@@ -215,7 +270,9 @@ impl IfcDoc {
             let mine: Vec<(&Cast, bool, bool)> = f.scheme.items.iter().flat_map(|i| i.guids.iter().filter_map(|g| by.get(g).map(|c| (casts[*c].0, STANDS.contains(&i.kind), i.kind == "stair")))).collect();
             let up = |c: &Cast| { let (lo, hi) = c.span([0.0, 0.0, 1.0]); (lo.max(band.0), hi.min(band.1)) };
             for along in [true, false] {
-                let Some(at) = best_cut(&f.scheme, usize::from(along)) else { continue };
+                let i = usize::from(along);
+                let not: Vec<f64> = f.joints.iter().filter(|j| (j.ends[0][i] - j.ends[1][i]).abs() < 5.0).map(|j| j.ends[0][i]).collect();
+                let Some(at) = best_cut(&f.scheme, i, &not) else { continue };
                 let u = if along { x } else { y };
                 let frame = Frame { o: [0.0; 3], u, v: [0.0, 0.0, 1.0], n: cross(u, [0.0, 0.0, 1.0]) };
                 let h = if along { -at } else { at } / 1000.0;
@@ -250,16 +307,13 @@ impl IfcDoc {
 
     /// The boards of every body of concrete.
     pub(super) fn boards(&self, r: &Reader) -> Result<Vec<Boards>, ApiErr> {
-        // the bodies of a large model take their time: nothing is read where there is no concrete
-        let ids = |class: &str| super::ifc_penetration::ids_of(r.m, r.schema, class);
-        let told = !ids("IfcReinforcingElement").is_empty() || ids("IfcElement").into_iter().any(|id| matches!(r.kind(id), Some("pile" | "footing")) || super::ifc_concrete::classed(r, id));
-        if !told {
+        if !has_concrete(r) {
             return Ok(Vec::new());
         }
         let lying = Lying::read(self, r)?;
         let casts = self.concrete_of(r, &lying);
         let near = neighbours(&casts, 0.01);
-        Ok((0..casts.len()).filter(|i| !super::ifc_concrete::precast(r.m, r.schema, casts[*i].0.id)).map(|i| Boards { concrete: volume(&own(i, &casts, &near), None), ..boards(i, &casts, None) }).collect())
+        Ok((0..casts.len()).filter(|i| !super::ifc_concrete::precast(r.m, r.schema, casts[*i].0.id)).map(|i| Boards { concrete: volume(&own(i, &casts, &near), None), ..boards(i, &casts, &[]) }).collect())
     }
 
     pub(crate) fn op_formwork(&self, v: &J) -> Result<J, ApiErr> {
@@ -307,7 +361,7 @@ mod tests {
         let slab = [brick([-0.5, -0.5, 2.8], [5.5, 2.0, 3.0]), brick([-0.5, 2.0, 2.8], [2.0, 3.0, 3.0]), brick([3.0, 2.0, 2.8], [5.5, 3.0, 3.0]), brick([-0.5, 3.0, 2.8], [5.5, 3.5, 3.0])];
         let mut casts: Vec<(&Cast, &'static str)> = vec![(&foot, "footing"), (&posts[0], "column"), (&posts[1], "column"), (&beam, "beam")];
         casts.extend(slab.iter().map(|s| (s, "slab")));
-        let of: Vec<Boards> = (0..casts.len()).map(|i| boards(i, &casts, None)).collect();
+        let of: Vec<Boards> = (0..casts.len()).map(|i| boards(i, &casts, &[])).collect();
         let near = |x: f64, want: f64| assert!((x - want).abs() < 1e-3, "{x} and not {want}");
         // the footing: its sides, for it stands on the ground
         near(of[0].side, 2.0 * (7.0 + 2.3) * 0.4);
@@ -324,6 +378,6 @@ mod tests {
         near(of[4..].iter().map(|b| b.soffit).sum(), 6.0 * 4.0 - 1.0 - 5.3 * 0.3);
         near(of[4..].iter().map(|b| b.side).sum(), (2.0 * (6.0 + 4.0) + 4.0) * 0.2);
         // of a post only what is lower than 1 m
-        near(boards(1, &casts, Some((0.0, 1.0))).side, 1.2);
+        near(boards(1, &casts, &between(0.0, 1.0)).side, 1.2);
     }
 }

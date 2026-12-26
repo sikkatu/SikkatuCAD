@@ -197,6 +197,10 @@ pub trait ViewSource {
         let _ = of;
         Err(err("not_supported_for_format", "a drawing has no bars to colour by"))
     }
+    /// What of a model is poured at one go: the rows of a legend, and the row of every draw.
+    fn pour_rows(&self) -> Result<(Vec<String>, Vec<Option<usize>>), ApiErr> {
+        Err(err("not_supported_for_format", "a drawing has no concrete to colour by"))
+    }
     /// What the numbers of a model are (`color_options`).
     fn color_options(&self) -> Result<Value, ApiErr> {
         Err(err("not_supported_for_format", "the elements of a drawing have no properties to colour by"))
@@ -435,6 +439,7 @@ pub fn class_style(class: &str) -> ([u8; 3], f32) {
         "ifccurtainwall" => (rgb(0x9F, 0xD0, 0xE8), 0.5),
         "ifcplate" | "ifcmember" => (rgb(0x8F, 0xA3, 0xB8), 1.0),
         "ifcspace" => (rgb(0x7F, 0xC8, 0xA9), 0.35),
+        "ifcvirtualelement" => (rgb(0xD9, 0x1A, 0x1A), 1.0),
         "ifcsite" | "ifcgeographicelement" => (rgb(0xC9, 0xD3, 0xB4), 1.0),
         "ifcbuildingelementproxy" => (rgb(0xB8, 0xA9, 0x9A), 1.0),
         _ if c.starts_with("ifcduct") => (rgb(0x58, 0xA6, 0xD6), 1.0),
@@ -691,7 +696,7 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
     } else if selector.is_none() && scene.kind == SceneKind::Ifc {
         // Rooms, voids and virtual elements are not what people mean by "the building".
         for (i, info) in scene.infos.iter().enumerate() {
-            visible[i] = !is_no_thing(&info.class);
+            visible[i] = !info.unseen;
         }
     }
     if let Some(sel) = selector {
@@ -816,6 +821,12 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
             let list: Vec<(String, [u8; 3])> = labels.into_iter().enumerate().map(|(k, l)| (l, PALETTE[k % 11])).collect();
             c.by_rows(&list, &of, &visible, "(no value)");
         }
+        // what is poured at one go in a colour, what is no concrete a shadow
+        "pour" => {
+            let (labels, of) = src.pour_rows()?;
+            let list: Vec<(String, [u8; 3])> = labels.into_iter().enumerate().map(|(k, l)| { let own = if l == "joint" { class_style("IfcVirtualElement").0 } else { PALETTE[k % 11] }; (l, own) }).collect();
+            c.by_rows(&list, &of, &visible, "(no value)");
+        }
         p if p.starts_with("property:") => {
             let path = &p["property:".len()..];
             if path.is_empty() {
@@ -842,14 +853,14 @@ fn make_plan(src: &dyn ViewSource, scene: &RenderScene, req: &Value) -> Result<P
         other => {
             return Err(err(
                 "bad_args",
-                format!("color_by must be class, storey, model, none, property:<Pset.Name>, measure:<size>, rebar:<what> or values, not {other:?}"),
+                format!("color_by must be class, storey, model, none, property:<Pset.Name>, measure:<size>, rebar:<what>, pour or values, not {other:?}"),
             ))
         }
     }
     // What the picture is not about: beside a scale the elements without a number are only a shadow, so that a beam in a
     // wall is seen.
     let without = match req.get("no_value") {
-        None | Some(Value::Null) if c.scale.is_some() || color_by.starts_with("rebar:") => "pale",
+        None | Some(Value::Null) if c.scale.is_some() || color_by == "pour" || color_by.starts_with("rebar:") => "pale",
         None | Some(Value::Null) => "grey",
         Some(v) => v.as_str().filter(|v| ["grey", "pale", "hide"].contains(v)).ok_or_else(|| err("bad_args", "no_value must be grey, pale or hide"))?,
     };

@@ -9,7 +9,7 @@
 //! reads the finished drawing finds each bar of the model on it.
 
 use super::pen::{Sheet, DIMS, FLOOR, MARKS, WALL};
-use super::place::{grow, len, sub, unit, Box4, Taken, NOTHING, P2};
+use super::place::{add, grow, len, mul, sub, unit, Box4, Taken, NOTHING, P2};
 
 pub(crate) const BAR: &str = "REBAR";
 
@@ -99,6 +99,8 @@ pub(crate) struct View {
     pub levels: Vec<(f64, f64)>,
     /// The concrete over the bars: over stirrups (`true`) or over the others.
     pub cover: Vec<(bool, f64)>,
+    /// The construction joints that go through it: the name and the ends.
+    pub joints: Vec<(String, [P2; 2])>,
 }
 
 /// To five millimetres: how near elements are to be drawn once.
@@ -132,6 +134,7 @@ impl View {
         };
         let mut bars: Vec<String> = self.bars.iter().map(|b| format!("{} {} {:?} {}", b.pos, b.count, b.step.map(near), lines(b))).collect();
         bars.sort();
+        self.joints.iter().for_each(|(name, l)| out += &format!("{name}{}|", l.iter().map(p).collect::<String>()));
         out + &bars.join("|")
     }
 
@@ -163,6 +166,27 @@ fn ladder(mut v: Vec<f64>, least: f64) -> Vec<f64> {
         *o = l;
     }
     out
+}
+
+/// A construction joint: a line of long strokes that goes a little out of the concrete, and its name at the end of it.
+pub(crate) fn joint(s: &mut Sheet, taken: &mut Taken, ends: &[P2; 2], name: &str, lang: &str) {
+    let k = s.k;
+    let out = mul(unit(sub(ends[1], ends[0])), 4.0 * k);
+    let (p, q) = (sub(ends[0], out), add(ends[1], out));
+    s.strokes(WALL, p, q, 6.0, 2.0);
+    // words that it goes through are harder to read than those over a thin line
+    taken.lines.extend([(p, q); 5]);
+    let name = super::forms::joint_name(name, lang);
+    let cap = 2.5 * k;
+    let spots: Vec<P2> = [0.97, 0.03, 0.9, 0.1, 0.8, 0.2, 0.7, 0.3, 0.6, 0.4, 0.5].iter().map(|t| add(p, mul(sub(q, p), *t))).collect();
+    match taken.led_from(&spots, crate::font::text_width(&name, cap), cap, 0.0, k) {
+        Some((path, mid)) => {
+            s.line(MARKS, path[0], path[1]);
+            s.line(MARKS, path[1], path[2]);
+            s.text(MARKS, mid, cap, &name, true);
+        }
+        None => taken.crowd += UNSAID,
+    }
 }
 
 /// A bar without its words is as bad as so many lines through words.
@@ -263,7 +287,8 @@ pub(crate) fn draw(s: &mut Sheet, v: &View, lang: &str, first: usize) -> usize {
                 line -= 8.0 * k;
             }
         }
-        let stops = ladder(v.outline.iter().flatten().map(|p| p[i]).collect(), 0.8 * k);
+        let joints = v.joints.iter().filter(|(_, l)| (l[0][i] - l[1][i]).abs() < 5.0).map(|(_, l)| l[0][i]);
+        let stops = ladder(v.outline.iter().flatten().map(|p| p[i]).chain(joints).collect(), 0.8 * k);
         if stops.len() > 2 && stops.len() <= 14 {
             chain(s, level, &stops, from, line);
             band(&mut taken, level, b[i], b[i + 2], line, k);
@@ -276,6 +301,9 @@ pub(crate) fn draw(s: &mut Sheet, v: &View, lang: &str, first: usize) -> usize {
     // ---- where it is cut
     for (at, stands, nth) in &v.cuts {
         cut(s, &mut taken, &b, *at, *stands, &(first + nth).to_string(), 0.0);
+    }
+    for (name, ends) in &v.joints {
+        joint(s, &mut taken, ends, name, lang);
     }
     // ---- the heights of its lower and its upper face, at the right
     for (y, z) in &v.levels {

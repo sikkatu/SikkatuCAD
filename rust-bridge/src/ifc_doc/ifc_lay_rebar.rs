@@ -462,6 +462,38 @@ fn supports(near: &Around, f: &Frame, h: [f64; 2], half: f64, line: &[EntityId],
     out
 }
 
+/// Beams in one line with what holds them: where a construction joint may part them.
+pub(super) struct BeamLine {
+    pub ids: Vec<EntityId>,
+    /// A point of its axis, the way along it, half its width.
+    pub o: P,
+    pub u: P,
+    pub half: f64,
+    /// From where to where along it the concrete goes, and what holds it there.
+    pub ends: [f64; 2],
+    pub supports: Vec<[f64; 2]>,
+}
+
+/// The lines of these beams, each once.
+pub(super) fn beam_lines(r: &Reader, beams: &BTreeSet<EntityId>) -> Vec<BeamLine> {
+    if beams.is_empty() {
+        return Vec::new();
+    }
+    let near = Around::of(r, beams, true);
+    let mut out: Vec<BeamLine> = Vec::new();
+    for id in beams {
+        if out.iter().any(|l| l.ids.contains(id)) {
+            continue;
+        }
+        let Ok(Spot { what: What::Line { frame, half, lo, hi, parts }, .. }) = describe(r, &near, *id) else { continue };
+        let ids: Vec<EntityId> = parts.iter().map(|p| p.0).collect();
+        let (a, b) = (parts[0].1[0], parts[parts.len() - 1].1[1]);
+        let supports = supports(&near, &frame, [lo, hi], half, &ids, a - 0.02, b + 0.02);
+        out.push(BeamLine { ids, o: frame.o, u: frame.u, half, ends: [a, b], supports });
+    }
+    out
+}
+
 // ------------------------------------------------------------------------------------------- the rule in the model
 
 /// The rule that stands in an element.
@@ -531,15 +563,23 @@ struct Shapes<'a> {
     m: &'a Model,
     schema: &'a Schema,
     of: HashMap<EntityId, String>,
+    joints: Vec<super::ifc_joint::Joint>,
 }
 
 impl<'a> Shapes<'a> {
     fn new(m: &'a Model, schema: &'a Schema) -> Shapes<'a> {
-        Shapes { m, schema, of: HashMap::new() }
+        Shapes { m, schema, of: HashMap::new(), joints: super::ifc_joint::joints(m, schema) }
     }
 
     fn own(&mut self, id: EntityId) -> String {
-        self.of.entry(id).or_insert_with(|| shape_of(self.m, self.schema, id)).clone()
+        let (m, schema, joints) = (self.m, self.schema, &self.joints);
+        self.of.entry(id).or_insert_with(|| {
+            let shape = shape_of(m, schema, id);
+            // a joint through it is as good as another shape: its bars are cut there
+            let g = if joints.is_empty() { None } else { guid(m, schema, id) };
+            let cut: Vec<String> = g.iter().flat_map(|g| super::ifc_joint::through(joints, g)).map(|j| format!("{:?} {} {}", j.n, j.h, j.low)).collect();
+            if cut.is_empty() { shape } else { crate::sha256::hex_of(format!("{shape} {}", cut.join(" ")).as_bytes())[..16].to_string() }
+        }).clone()
     }
 
     /// What stands in the model for an element with these neighbours.
@@ -653,7 +693,17 @@ fn cage_of(r: &Reader, near: &Around, job: &Job, with: &BTreeSet<EntityId>, yard
     // half of the bars are lapped in one place
     let lap = |d: f64| (norm.n("lap", "pulled") * l0(d)).max(norm.n("lap", "bars") * d * 1000.0).max(norm.n("lap", "mm")) / 1000.0;
     let anchor = |d: f64| l0(d).max(norm.n("anchor", "bars") * d * 1000.0).max(norm.n("anchor", "mm")) / 1000.0;
-    let joins = Joins { stock: steel.stock, lap: &lap, anchor: &anchor };
+    let set = super::ifc_joint::joints(r.m, r.schema);
+    let of: Vec<EntityId> = match &spot.what { What::Thin { parts, .. } => parts.clone(), _ => vec![spot.id] };
+    let mut joints: Vec<(P, f64, bool)> = Vec::new();
+    for g in of.iter().filter_map(|i| guid(r.m, r.schema, *i)) {
+        for j in super::ifc_joint::through(&set, &g) {
+            if !joints.iter().any(|x| x.0 == j.n && x.1 == j.h) {
+                joints.push((j.n, j.h, j.low));
+            }
+        }
+    }
+    let joins = Joins { stock: steel.stock, lap: &lap, joints, anchor: &anchor };
     let mm = |path: &str, a: f64, b: f64| metres(rule, path, a, b);
     let d = |path: &str| mm(path, 4.0, 50.0);
     let step = |path: &str| mm(path, 40.0, 1000.0);
@@ -1651,8 +1701,8 @@ fn drawn(l: &Laid, steel: &str) -> Drawn {
 struct Shared {
     ty: Option<EntityId>,
     map: EntityId,
-    /// The representation that every bar of the type shows; the older edition lets each bar have one of its own.
-    shown: Option<EntityId>,
+    /// The item that the representation of every bar of the type has; in the older edition each bar has one of its own.
+    item: Option<EntityId>,
 }
 
 struct Writer {
@@ -1682,7 +1732,7 @@ impl Writer {
             for ty in ids_of(m, schema, "IfcReinforcingBarType") {
                 let Some(tag) = attr(m, schema, ty, "Tag").and_then(|v| v.as_text()).filter(|x| x.starts_with(TAG)).map(|x| x[TAG.len()..].to_string()) else { continue };
                 let Some(map) = attr_refs(m, schema, ty, "RepresentationMaps").first().copied() else { continue };
-                w.shared.insert(tag, Shared { ty: Some(ty), map, shown: None });
+                w.shared.insert(tag, Shared { ty: Some(ty), map, item: None });
             }
         }
         Ok(w)
@@ -1791,7 +1841,7 @@ impl Writer {
         } else {
             None
         };
-        let s = Shared { ty, map, shown: None };
+        let s = Shared { ty, map, item: None };
         self.shared.insert(d.key.clone(), s);
         Ok(s)
     }
@@ -1812,24 +1862,25 @@ impl Writer {
         id
     }
 
-    /// What a bar shows: the shape of its type.
+    /// What a bar shows: the shape of its type. The item is one for all that are alike, the representation is each one's own, for
+    /// the standard has it so.
     fn show(&mut self, m: &mut Model, key: &str, s: Shared) -> EntityId {
-        let shown = match s.shown {
+        let item = match s.item {
             Some(x) => x,
             None => {
                 let one = *self.one.get_or_insert_with(|| {
                     let o = push(m, "IFCCARTESIANPOINT", vec![IV::List(vec![IV::Real(0.0); 3])]);
                     push(m, "IFCCARTESIANTRANSFORMATIONOPERATOR3D", vec![IV::Null, IV::Null, IV::Ref(o), IV::Real(1.0), IV::Null])
                 });
-                let item = push(m, "IFCMAPPEDITEM", vec![IV::Ref(s.map), IV::Ref(one)]);
-                push(m, "IFCSHAPEREPRESENTATION", vec![IV::Ref(self.context), IV::Text("Body".into()), IV::Text("MappedRepresentation".into()), IV::List(vec![IV::Ref(item)])])
+                push(m, "IFCMAPPEDITEM", vec![IV::Ref(s.map), IV::Ref(one)])
             }
         };
         if self.new {
             if let Some(x) = self.shared.get_mut(key) {
-                x.shown = Some(shown);
+                x.item = Some(item);
             }
         }
+        let shown = push(m, "IFCSHAPEREPRESENTATION", vec![IV::Ref(self.context), IV::Text("Body".into()), IV::Text("MappedRepresentation".into()), IV::List(vec![IV::Ref(item)])]);
         push(m, "IFCPRODUCTDEFINITIONSHAPE", vec![IV::Null, IV::Null, IV::List(vec![IV::Ref(shown)])])
     }
 

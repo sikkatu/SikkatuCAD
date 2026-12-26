@@ -32,6 +32,9 @@ class ModelQuestions(private val host: Host) {
         /** These bars in colours, all else pale, seen from near by [at] (in the coordinates of the model). */
         fun showBars(guids: List<String>, at: DoubleArray?, message: String)
 
+        /** The model in colours by [what], as `color_by` has it. */
+        fun paint(what: String)
+
         /** Keeps [notes] beside the model, as `add_note` takes them, and says how many. */
         fun notes(notes: List<JSONObject>)
 

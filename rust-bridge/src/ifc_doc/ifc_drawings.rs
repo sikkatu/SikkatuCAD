@@ -43,13 +43,21 @@ const AROUND: f64 = 250.0;
 const LYING: f64 = 0.5;
 
 /// So high over the floor what stands is cut, metres.
-const CUT: f64 = 1.2;
+pub(super) const CUT: f64 = 1.2;
 /// What is no higher than this over a floor belongs to what is under it.
-const OVER: f64 = 1.0;
+pub(super) const OVER: f64 = 1.0;
 /// The kinds in the ground, those that stand and those that lie.
-const BASE: &[&str] = &["pile", "footing", "raft", "grade"];
+pub(super) const BASE: &[&str] = &["pile", "footing", "raft", "grade"];
 pub(super) const STANDS: &[&str] = &["column", "wall"];
 const LIES: &[&str] = &["beam", "member", "slab", "roof", "stair"];
+
+/// Where what stands is cut to be shown on a floor. `next`: the floor over it. Between two that are near to one another the cut is
+/// half way up, not in what stands on the upper one; a short post is cut in its middle.
+pub(super) fn cut_at(c: &Cast, floor: f64, next: f64) -> Option<f64> {
+    let (lo, hi) = (c.solid.cube.lo[2], c.solid.cube.hi[2]);
+    let (z, middle) = (floor + CUT.min((next - floor) / 2.0), (lo + hi) / 2.0);
+    if lo < z && hi > z { Some(z) } else { (hi - lo < CUT + 0.3 && middle > floor - 0.5 && middle < z + 0.5).then_some(middle) }
+}
 
 /// A direction without the right angles in it, from -45 to 45 degrees.
 fn square(a: f64) -> f64 {
@@ -86,6 +94,7 @@ struct Flat<'a> {
 struct Maker<'a> {
     doc: &'a IfcDoc,
     lying: &'a Lying<'a>,
+    joints: Vec<super::ifc_joint::Joint>,
     /// The number of a position by the bar.
     marks: Vec<String>,
 }
@@ -105,7 +114,7 @@ impl IfcDoc {
         let r = Reader::new(&self.model, self.schema, false)?;
         let lying = Lying::read(self, &r)?;
         let marks = lying.steel.positions.iter().map(|p| p.mark.clone()).collect();
-        let m = Maker { doc: self, lying: &lying, marks };
+        let m = Maker { doc: self, lying: &lying, marks, joints: super::ifc_joint::joints(&self.model, self.schema) };
         let mut out: Vec<Alike> = Vec::new();
         for u in m.units(layouts.then_some(&r)) {
             let Some((piece, same)) = m.piece(&r, &u, schedule) else { continue };
@@ -163,19 +172,13 @@ impl IfcDoc {
 
     /// The bodies of concrete, each with what it is on a drawing.
     pub(super) fn concrete_of<'a>(&self, r: &Reader, lying: &'a Lying<'a>) -> Vec<(&'a Cast, &'static str)> {
-        let m = Maker { doc: self, lying, marks: Vec::new() };
-        let hosts: BTreeSet<EntityId> = lying.rods.iter().filter_map(|b| b.host).collect();
-        let known: BTreeSet<&str> = lying.casts.iter().filter(|c| hosts.contains(&c.id)).map(|c| c.kind).collect();
-        lying.casts.iter().filter(|c| hosts.contains(&c.id) || of_concrete(r, c, &known)).map(|c| (c, m.unit(c, Vec::new()).kind)).collect()
+        concrete_among(r, &lying.casts, &lying.rods.iter().filter_map(|b| b.host).collect())
     }
 
     /// Where the elements stand: what is in the ground, and for every storey what stands and what lies on it. And how far the
     /// building is turned to lie along the sheet, radians.
     fn schemes(&self, r: &Reader, lying: &Lying, pieces: &[Piece], places: &[Vec<Vec<&Cast>>]) -> (Vec<Scheme>, f64) {
         let (m, schema) = (&self.model, self.schema);
-        let mut floors: Vec<f64> = super::ifc_penetration::ids_of(m, schema, "IfcBuildingStorey").into_iter().filter_map(|s| Some(ifc::product_world_transform(m, &r.units, s).ok()?.origin[2])).collect();
-        floors.sort_by(f64::total_cmp);
-        floors.dedup_by(|a, b| *a - *b < 0.5);
         // the building lies along the sheet
         let axes = &self.axes();
         let walls: Vec<_> = super::ifc_walls::walls_of(m, schema, None, false).into_iter().filter(|w| !w.virt && w.len() > 0.05).collect();
@@ -224,33 +227,9 @@ impl IfcDoc {
                 out.push(Scheme { what, storey: None, level: None, items, below, axes: axes.clone() });
             }
         }
-        // a post is cut over the floor of its storey, a short one in its middle; one that no storey has gets a floor of its own
-        // `next`: the floor over it. Between two that are near to one another the cut is half way up, not in what stands on the upper one
-        let cut_at = |c: &Cast, floor: f64, next: f64| {
-            let (lo, hi) = (c.solid.cube.lo[2], c.solid.cube.hi[2]);
-            let (z, middle) = (floor + CUT.min((next - floor) / 2.0), (lo + hi) / 2.0);
-            if lo < z && hi > z { Some(z) } else { (hi - lo < CUT + 0.3 && middle > floor - 0.5 && middle < z + 0.5).then_some(middle) }
-        };
-        // a slab that something stands on is a floor, though the model has no storey there
-        for c in all().filter(|x| x.1.kind == "slab").flat_map(|x| x.2.iter()) {
-            let top = c.solid.cube.hi[2];
-            let on = |p: &&Cast| p.solid.cube.lo[2] < top + 0.05 && p.solid.cube.hi[2] > top + CUT && p.solid.cube.meets(&c.solid.cube.grown(0.05));
-            if !floors.iter().any(|f| (f - top).abs() < OVER) && all().filter(|x| STANDS.contains(&x.1.kind)).flat_map(|x| x.2.iter().copied()).any(|p| on(&p)) {
-                floors.push(top);
-            }
-        }
-        floors.sort_by(f64::total_cmp);
-        let mut posts: Vec<&Cast> = all().filter(|x| STANDS.contains(&x.1.kind)).flat_map(|x| x.2.iter().copied()).collect();
-        posts.sort_by(|a, b| a.solid.cube.lo[2].total_cmp(&b.solid.cube.lo[2]));
-        for c in posts {
-            if !floors.iter().any(|f| cut_at(c, *f, floors.iter().copied().filter(|o| *o > *f).fold(f64::INFINITY, f64::min)).is_some()) {
-                floors.push(c.solid.cube.lo[2]);
-            }
-        }
-        if floors.is_empty() {
-            floors.push(all().flat_map(|x| x.2.iter()).map(|c| c.solid.cube.lo[2]).fold(f64::INFINITY, f64::min));
-        }
-        floors.sort_by(f64::total_cmp);
+        // a post is cut over the floor of its storey, a short one in its middle
+        let list: Vec<(&Cast, &'static str)> = all().flat_map(|(_, p, u)| u.iter().map(move |c| (*c, p.kind))).collect();
+        let floors = super::ifc_pour::Stages::of(self.storeys(r), &list).floors;
         for (n, floor) in floors.iter().enumerate() {
             let posts: Vec<Item> = all().filter(|x| STANDS.contains(&x.1.kind)).map(|(i, _, u)| item(i, u, u.iter().filter_map(|c| Some(cut(c, cut_at(c, *floor, floors.get(n + 1).copied().unwrap_or(f64::INFINITY))?))).flatten().collect())).filter(|x| !x.shapes.is_empty()).collect();
             let below: Vec<Shape> = posts.iter().flat_map(|x| x.shapes.iter().cloned()).collect();
@@ -296,7 +275,7 @@ impl<'a> Maker<'a> {
         let mut lines: Vec<(P, Unit)> = Vec::new();
         for (h, rods) in of {
             let Some(c) = self.lying.cast.get(&h).map(|i| &self.lying.casts[*i]) else { continue };
-            let u = self.unit(c, rods);
+            let u = unit_of(&self.lying.casts, c, rods);
             match u.form {
                 Form::Line(d) => lines.push((if (d[0], d[1]) < (0.0, 0.0) { mul(d, -1.0) } else { d }, u)),
                 _ => out.push(u),
@@ -358,30 +337,10 @@ impl<'a> Maker<'a> {
         if let Some(r) = idle_too {
             let known: BTreeSet<&str> = out.iter().map(|u| u.casts[0].kind).collect();
             let had: BTreeSet<EntityId> = out.iter().flat_map(|u| u.casts.iter().map(|c| c.id)).collect();
-            out.extend(self.lying.casts.iter().filter(|c| !had.contains(&c.id) && of_concrete(r, c, &known)).map(|c| self.unit(c, Vec::new())));
+            out.extend(self.lying.casts.iter().filter(|c| !had.contains(&c.id) && of_concrete(r, c, &known)).map(|c| unit_of(&self.lying.casts, c, Vec::new())));
         }
         out.sort_by_key(|u| u.casts.iter().map(|c| c.id).min());
         out
-    }
-
-    /// One body with its bars, and what it is on a drawing.
-    fn unit(&self, c: &'a Cast, rods: Vec<&'a Rod>) -> Unit<'a> {
-        let run = rods.iter().filter(|r| !r.tie()).max_by(|a, b| a.long.total_cmp(&b.long)).map(|r| r.along);
-        let mut form = c.form(run.or_else(|| self.way(c)));
-        let size = sub(c.solid.cube.hi, c.solid.cube.lo);
-        if let (Form::Block, "slab" | "roof", Some((n, t))) = (form, c.kind, sloped(c)) {
-            form = Form::Plate(n, t);
-        }
-        if c.kind == "pile" || form == Form::Block && size[2] > 2.5 * size[0].max(size[1]) {
-            form = Form::Post;
-        }
-        let kind = match (c.kind, form) {
-            ("footing", Form::Plate(..)) => "raft",
-            ("footing", Form::Line(_)) => "grade",
-            (k, _) => ORDER.iter().find(|o| o.0 == k).map_or("member", |o| o.0),
-        };
-        let kind = if kind == "slab" && self.on_the_ground(c) { "raft" } else { kind };
-        Unit { kind, casts: vec![c], rods, form }
     }
 
     /// Two sides and the height of what stands, two sides and the length of what lies, the thickness of a plate; millimetres.
@@ -402,19 +361,6 @@ impl<'a> Maker<'a> {
     fn region(&self, c: &Cast) -> Option<Region> {
         let f = Frame { o: [0.0; 3], u: [1.0, 0.0, 0.0], v: [0.0, 1.0, 0.0], n: UP };
         Region::of(&slice(&c.solid.tris, &f, (c.solid.cube.lo[2] + c.solid.cube.hi[2]) / 2.0), 0.0)
-    }
-
-    /// The longer way of a body in plan.
-    fn way(&self, c: &Cast) -> Option<P> {
-        crate::solids::along(&c.solid.tris).filter(|u| u[2].abs() < 0.1)
-    }
-
-    /// A slab with nothing of concrete under it lies on the ground.
-    fn on_the_ground(&self, c: &Cast) -> bool {
-        let lowest = self.lying.casts.iter().filter(|o| o.kind != "pile").map(|o| o.solid.cube.lo[2]).fold(f64::INFINITY, f64::min);
-        c.solid.cube.lo[2] < lowest + 0.3 && self.lying.casts.iter().any(|o| o.kind == "column" || o.kind == "wall") && !self.lying.casts.iter().any(|o| {
-            ["column", "wall", "beam"].contains(&o.kind) && o.solid.cube.hi[2] < c.solid.cube.lo[2] + 0.05 && o.solid.cube.meets(&c.solid.cube.grown(0.1))
-        })
     }
 
     /// An element as it is drawn, and a text that is the same for all that are drawn alike.
@@ -665,8 +611,21 @@ impl<'a> Maker<'a> {
                 if under { beside.push((p, q)) } else { beside.extend(outside(p, q, &outline)) }
             }
         }
+        // the joints that go through it, but in a section, for that is cut along them
+        let whose: Vec<String> = u.casts.iter().filter_map(|c| guid(&self.doc.model, self.doc.schema, c.id)).collect();
+        let mut joints: Vec<(String, [P2; 2])> = Vec::new();
+        for j in self.joints.iter().filter(|j| !matches!(what, What::Section(_)) && j.cuts.iter().any(|c| whose.contains(c))) {
+            let (x, y) = (dot(j.n, f.u), dot(j.n, f.v));
+            let across = x * x + y * y;
+            if across < 0.1 {
+                continue;
+            }
+            let far = mm(j.h - dot(j.n, f.o)) / across;
+            let (at, way) = ([x * far, y * far], [-y * 1e5, x * 1e5]);
+            joints.extend(clipped(crate::sheet::place::sub(at, way), crate::sheet::place::add(at, way), &b).map(|(p, q)| (j.name.clone(), [p, q])));
+        }
         beside.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]).then(a.0[1].total_cmp(&b.0[1])).then(a.1[0].total_cmp(&b.1[0])).then(a.1[1].total_cmp(&b.1[1])));
-        Some(View { what, outline, beside, bars: Vec::new(), cuts: Vec::new(), zones: Vec::new(), dashed: under, levels: Vec::new(), cover: Vec::new() })
+        Some(View { what, outline, beside, bars: Vec::new(), cuts: Vec::new(), zones: Vec::new(), dashed: under, levels: Vec::new(), cover: Vec::new(), joints })
     }
 
     fn guid(&self, r: &Rod) -> String {
@@ -886,6 +845,45 @@ fn same_bars(a: &mut View, b: &View) {
             }
         }
     }
+}
+
+/// One body with its bars, and what it is on a drawing.
+fn unit_of<'a>(casts: &[Cast], c: &'a Cast, rods: Vec<&'a Rod>) -> Unit<'a> {
+    let run = rods.iter().filter(|r| !r.tie()).max_by(|a, b| a.long.total_cmp(&b.long)).map(|r| r.along);
+    let mut form = c.form(run.or_else(|| way(c)));
+    let size = sub(c.solid.cube.hi, c.solid.cube.lo);
+    if let (Form::Block, "slab" | "roof", Some((n, t))) = (form, c.kind, sloped(c)) {
+        form = Form::Plate(n, t);
+    }
+    if c.kind == "pile" || form == Form::Block && size[2] > 2.5 * size[0].max(size[1]) {
+        form = Form::Post;
+    }
+    let kind = match (c.kind, form) {
+        ("footing", Form::Plate(..)) => "raft",
+        ("footing", Form::Line(_)) => "grade",
+        (k, _) => ORDER.iter().find(|o| o.0 == k).map_or("member", |o| o.0),
+    };
+    let kind = if kind == "slab" && on_the_ground(casts, c) { "raft" } else { kind };
+    Unit { kind, casts: vec![c], rods, form }
+}
+
+/// The longer way of a body in plan.
+fn way(c: &Cast) -> Option<P> {
+    crate::solids::along(&c.solid.tris).filter(|u| u[2].abs() < 0.1)
+}
+
+/// A slab with nothing of concrete under it lies on the ground.
+fn on_the_ground(casts: &[Cast], c: &Cast) -> bool {
+    let lowest = casts.iter().filter(|o| o.kind != "pile").map(|o| o.solid.cube.lo[2]).fold(f64::INFINITY, f64::min);
+    c.solid.cube.lo[2] < lowest + 0.3 && casts.iter().any(|o| o.kind == "column" || o.kind == "wall") && !casts.iter().any(|o| {
+        ["column", "wall", "beam"].contains(&o.kind) && o.solid.cube.hi[2] < c.solid.cube.lo[2] + 0.05 && o.solid.cube.meets(&c.solid.cube.grown(0.1))
+    })
+}
+
+/// The bodies of concrete among these, each with what it is on a drawing. `hosts`: those that have bars.
+pub(super) fn concrete_among<'a>(r: &Reader, casts: &'a [Cast], hosts: &BTreeSet<EntityId>) -> Vec<(&'a Cast, &'static str)> {
+    let known: BTreeSet<&str> = casts.iter().filter(|c| hosts.contains(&c.id)).map(|c| c.kind).collect();
+    casts.iter().filter(|c| hosts.contains(&c.id) || of_concrete(r, c, &known)).map(|c| (c, unit_of(casts, c, Vec::new()).kind)).collect()
 }
 
 /// Whether a body is cast: its material is said to be concrete, or its kind has bars elsewhere in the model (`known`).

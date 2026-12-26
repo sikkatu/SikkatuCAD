@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is poured at one go, and the construction joints between -->
+<resources>
+    <string name="pour_title">Colados de concreto</string>
+    <string name="pour_piles">Pilotes</string>
+    <string name="pour_base">Cimentación</string>
+    <string name="pour_posts">Columnas y muros, %1$s</string>
+    <string name="pour_floor">Losas y trabes sobre %1$s</string>
+    <string name="pour_floor_stair">Losas, trabes y escaleras sobre %1$s</string>
+    <string name="pour_part">, parte %1$d de %2$d</string>
+    <string name="pour_amount">%1$s m³, pedir %2$s m³</string>
+    <string name="pour_boards">cimbra %1$s m²</string>
+    <string name="pour_steel">varilla %1$s kg</string>
+    <string name="pour_after">después del colado %1$s</string>
+    <string name="pour_total">En total %1$s m³, pedir %2$s m³ (%3$s %% de reserva)</string>
+    <string name="pour_none">El modelo no tiene concreto colado en obra</string>
+    <string name="pour_joints">Juntas de colado</string>
+    <string name="pour_no_joints">Aún no hay juntas. Elige una losa, trabe o muro y toca «Junta de colado»</string>
+    <string name="pour_paint">Colorear por colados</string>
+    <string name="pour_waste">Reserva por pérdidas, %</string>
+    <string name="pour_write">Escribir los colados en el modelo para otros programas</string>
+    <string name="pour_stale">Los colados escritos en el modelo ya no valen: escríbelos de nuevo</string>
+    <string name="pour_written">Colados en el modelo</string>
+    <string name="pour_legend">Colado %1$s</string>
+    <string name="pour_legend_two">Colados %1$s</string>
+    <string name="joint_add">Junta de colado</string>
+    <string name="joint_one">Junta de colado %1$s</string>
+    <string name="joint_row">%1$s: tapón %2$s m²</string>
+    <string name="joint_bars">Varillas que pasan: %1$s, la más larga sale %2$s m</string>
+    <string name="joint_idle">Todavía no separa nada: los muros se unen en otro lugar, hace falta otra junta</string>
+    <string name="joint_lost">El concreto por el que pasaba ya no está: elimínala</string>
+    <string name="joint_show">Mostrar</string>
+    <string name="joint_swap">Colar primero el otro lado</string>
+    <string name="joint_tap">Toca el lugar de la junta</string>
+    <string name="joint_place">Lugar (x, y), m</string>
+    <string name="joint_way">Dirección</string>
+    <string name="joint_across">A través del lado largo</string>
+    <string name="joint_along">A lo largo del lado largo</string>
+    <string name="joint_stands">La junta queda en x %1$s, y %2$s, mide %3$s m y pasa por elementos: %4$s</string>
+    <string name="joint_moved">Se movió %1$s m, porque ahí no se permite: %2$s</string>
+    <string name="joint_w_beam">una junta cruza la trabe %1$s solo en el tercio medio del claro (SP 70, 5.3.12)</string>
+    <string name="joint_w_along">la junta iría a lo largo de la trabe %1$s; va a través de las trabes o entre ellas (SP 70, 5.3.12)</string>
+    <string name="joint_w_support">a lo largo de las trabes, una junta va solo en los dos cuartos medios del claro de la losa (SP 70, 5.3.12)</string>
+    <string name="joint_w_footing">pasaría por la zapata %1$s, que se cuela de una vez</string>
+    <string name="joint_w_near">%1$s está demasiado cerca: las varillas no tienen lugar para el traslape</string>
+    <string name="joint_w_side">en una losa plana, la junta va a lo largo del lado corto (SP 70, 5.3.12)</string>
+    <string name="joint_w_beside">ese lugar está en el borde o fuera del elemento</string>
+    <string name="joint_laps">Las varillas se traslapan en la junta: %1$s piezas más, %2$s kg de acero en lugar de %3$s kg</string>
+    <string name="joint_whole">Aquí no hay varillas colocadas por el programa: las demás pasan por la junta tal como están</string>
+    <string name="joint_agree">Acuerda el lugar de la junta con el proyectista</string>
+    <string name="tip_pour_title">Qué se cuela de una vez, en qué orden y cuánto concreto pedir</string>
+    <string name="tip_joint_add">Junta donde se detiene el colado; las varillas se traslapan ahí</string>
+    <string name="tip_pour_paint">Cada colado con su color</string>
+</resources>

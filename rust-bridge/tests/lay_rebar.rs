@@ -317,6 +317,27 @@ fn bars_follow_the_concrete_and_keep_their_names() {
     assert!(!h.bars().values().any(|b| (40_001..50_000).contains(&b.number())));
 }
 
+/// The standard lets a representation of a shape belong to one product, though the bars of a type look alike.
+#[test]
+fn every_bar_has_a_representation_of_its_own() {
+    let _one = desk();
+    let path = std::env::temp_dir().join(format!("sikkatu-own-shape-{}.ifc", std::process::id()));
+    let out = path.with_extension("out.ifc");
+    std::fs::write(&path, cast(&[("IFCSLAB", "S", [0.0, 0.0, 3.0], [4.0, 3.0, 3.2])]).ifc()).unwrap();
+    let s = ok(json!({"op": "open", "path": path}))["session"].as_u64().unwrap();
+    let g = ok(json!({"op": "find", "session": s, "selector": "IfcSlab"}))["items"][0]["guid"].clone();
+    ok(json!({"op": "edit", "session": s, "target": g, "action": "lay_rebar", "params": {}}));
+    ok(json!({"op": "save", "session": s, "path": out}));
+    ok(json!({"op": "close", "session": s}));
+    let text = std::fs::read_to_string(&out).unwrap();
+    let _ = (std::fs::remove_file(&path), std::fs::remove_file(&out));
+    let shapes: Vec<&str> = text.lines().filter_map(|l| l.split_once("IFCPRODUCTDEFINITIONSHAPE($,$,")).map(|l| l.1).collect();
+    let bars = text.lines().filter(|l| l.contains("=IFCREINFORCINGBAR(")).count();
+    let own: std::collections::BTreeSet<&&str> = shapes.iter().collect();
+    assert!(bars > 40 && shapes.len() > bars, "{bars} bars, {} shapes", shapes.len());
+    assert_eq!(own.len(), shapes.len(), "two products show one representation");
+}
+
 #[test]
 fn a_small_hole_cuts_no_bar() {
     let d = desk();

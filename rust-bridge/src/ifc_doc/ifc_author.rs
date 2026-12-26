@@ -61,7 +61,7 @@ pub(crate) fn is_author_action(a: &str) -> bool {
 
 /// The authoring actions that name no element (`clone` and the openings name one).
 pub(crate) fn needs_no_target(a: &str) -> bool {
-    matches!(a, "add_storey" | "add_wall" | "add_slab" | "add_covering" | "add_column" | "add_beam" | "add_boundary" | "add_spaces" | "take_over_walls")
+    matches!(a, "add_storey" | "add_wall" | "add_slab" | "add_covering" | "add_column" | "add_beam" | "add_boundary" | "add_spaces" | "take_over_walls" | "write_pours")
 }
 
 pub(super) fn pos_num(p: &J, key: &str) -> Result<f64, ApiErr> {
@@ -297,6 +297,21 @@ pub(super) fn body(ops: &mut Vec<AuthorOp>, s: &Site, solid: usize, product: usi
     });
 }
 
+/// Gives a body a colour of its own, its parts from 0 to 1.
+pub(super) fn coloured(ops: &mut Vec<AuthorOp>, schema: &Schema, solid: usize, name: &str, rgb: [f64; 3], through: f64) {
+    let mut make = |class: &str, attributes: Vec<(String, IV)>| {
+        ops.push(AuthorOp::Create { type_name: class.into(), attributes });
+        ops.len() - 1
+    };
+    let colour = make("IfcColourRgb", named(&[("Red", IV::Real(rgb[0])), ("Green", IV::Real(rgb[1])), ("Blue", IV::Real(rgb[2]))]));
+    let look = make("IfcSurfaceStyleRendering", named(&[("SurfaceColour", r(colour)), ("Transparency", IV::Real(through)), ("ReflectanceMethod", IV::Enum("NOTDEFINED".into()))]));
+    let mut style = make("IfcSurfaceStyle", named(&[("Name", IV::Text(name.into())), ("Side", IV::Enum("BOTH".into())), ("Styles", IV::List(vec![r(look)]))]));
+    if schema.name().to_ascii_uppercase().starts_with("IFC2X3") {
+        style = make("IfcPresentationStyleAssignment", named(&[("Styles", IV::List(vec![r(style)]))]));
+    }
+    make("IfcStyledItem", named(&[("Item", r(solid)), ("Styles", IV::List(vec![r(style)]))]));
+}
+
 /// A local placement in the container's frame; `xdir` and `zdir` are world directions.
 pub(super) fn placement(
     ops: &mut Vec<AuthorOp>,
@@ -375,6 +390,7 @@ pub(crate) fn run(
         "add_spaces" => super::ifc_spaces::add_spaces(m, schema, p, t),
         // C27: walls of other programs become walls of SikkatuCAD
         "take_over_walls" => super::ifc_take_over::take_over_walls(m, schema, p, t),
+        "write_pours" => super::ifc_pour::write_pours(m, schema, t),
         "add_slab" => add_slab(m, schema, p, t),
         "add_covering" => super::ifc_room_parts::covering(m, schema, p, t),
         "add_column" => add_column(m, schema, p, t),

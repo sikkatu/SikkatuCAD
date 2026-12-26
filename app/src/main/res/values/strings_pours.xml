@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is poured at one go, and the construction joints between -->
+<resources>
+    <string name="pour_title">Pours of concrete</string>
+    <string name="pour_piles">Piles</string>
+    <string name="pour_base">Foundations</string>
+    <string name="pour_posts">Columns and walls, %1$s</string>
+    <string name="pour_floor">Slabs and beams over %1$s</string>
+    <string name="pour_floor_stair">Slabs, beams and stairs over %1$s</string>
+    <string name="pour_part">, part %1$d of %2$d</string>
+    <string name="pour_amount">%1$s m³, order %2$s m³</string>
+    <string name="pour_boards">formwork %1$s m²</string>
+    <string name="pour_steel">bars %1$s kg</string>
+    <string name="pour_after">after pour %1$s</string>
+    <string name="pour_total">In all %1$s m³, order %2$s m³ (%3$s %% spare)</string>
+    <string name="pour_none">The model has no concrete that is poured on the site</string>
+    <string name="pour_joints">Construction joints</string>
+    <string name="pour_no_joints">No joints yet. Choose a slab, a beam or a wall and touch Construction joint</string>
+    <string name="pour_paint">Colour by pours</string>
+    <string name="pour_waste">Spare for losses, %</string>
+    <string name="pour_write">Write the pours into the model for other programs</string>
+    <string name="pour_stale">The pours written in the model are out of date: write them again</string>
+    <string name="pour_written">Pours in the model</string>
+    <string name="pour_legend">Pour %1$s</string>
+    <string name="pour_legend_two">Pours %1$s</string>
+    <string name="joint_add">Construction joint</string>
+    <string name="joint_one">Construction joint %1$s</string>
+    <string name="joint_row">%1$s: stop end %2$s m²</string>
+    <string name="joint_bars">Bars that go through: %1$s, the longest stands out by %2$s m</string>
+    <string name="joint_idle">It parts nothing yet: the walls hang together elsewhere, it takes one more joint</string>
+    <string name="joint_lost">The concrete that it went through is gone: delete it</string>
+    <string name="joint_show">Show it</string>
+    <string name="joint_swap">Pour the other side first</string>
+    <string name="joint_tap">Touch the place of the joint</string>
+    <string name="joint_place">Place (x, y), m</string>
+    <string name="joint_way">Which way it goes</string>
+    <string name="joint_across">Across the longer side</string>
+    <string name="joint_along">Along the longer side</string>
+    <string name="joint_stands">The joint stands at x %1$s, y %2$s, %3$s m long, through elements: %4$s</string>
+    <string name="joint_moved">Moved by %1$s m, because this is not allowed there: %2$s</string>
+    <string name="joint_w_beam">a joint goes through the beam %1$s in the middle third of its span only (SP 70, 5.3.12)</string>
+    <string name="joint_w_along">the joint would go along the beam %1$s, it goes across beams or between them (SP 70, 5.3.12)</string>
+    <string name="joint_w_support">along beams a joint goes in the two middle quarters of the span of the slab only (SP 70, 5.3.12)</string>
+    <string name="joint_w_footing">it would go through the footing %1$s, which is poured at once</string>
+    <string name="joint_w_near">%1$s is too near: the bars have no room for their laps</string>
+    <string name="joint_w_side">a joint of a flat slab goes along its shorter side (SP 70, 5.3.12)</string>
+    <string name="joint_w_beside">this place is at the edge or beside the element</string>
+    <string name="joint_laps">The bars are lapped at the joint: %1$s pieces more, steel %2$s kg instead of %3$s kg</string>
+    <string name="joint_whole">No bars were laid by the program here: those of others go through the joint as they are</string>
+    <string name="joint_agree">Agree the place of the joint with the designer</string>
+    <string name="tip_pour_title">What is poured at one go, in which order, and how much concrete to order</string>
+    <string name="tip_joint_add">A joint where the concrete stops for the day; the bars are lapped there</string>
+    <string name="tip_pour_paint">Each pour in its own colour</string>
+</resources>

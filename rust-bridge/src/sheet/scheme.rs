@@ -153,8 +153,10 @@ pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str) -> u
 
 /// The scheme, or the plan of a formwork drawing: with the places where it is cut (`true`: along x), the sizes of what is
 /// cast under the marks, and the openings crossed out with their sizes.
-pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, cuts: Option<&[(f64, bool)]>) -> usize {
+pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, more: Option<&super::forms::Extra>) -> usize {
     let k = s.k;
+    let cuts = more.map(|m| m.cuts);
+    let joints = more.map_or(&[][..], |m| m.joints);
     let mut taken = Taken::default();
     let mut b = NOTHING;
     for x in &v.items {
@@ -235,7 +237,7 @@ pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, cuts
             // the forms are set by the edges of all that is cast
             let of = |kinds: &[&str]| v.items.iter().filter(|x| kinds.contains(&x.kind)).flat_map(|x| x.shapes.iter().map(|q| bounds(std::slice::from_ref(q)))).filter(|b| b[u + 2] - b[u] < 1.5 * (b[w + 2] - b[w]).max(400.0) || kinds == plates).flat_map(|b| [b[u], b[u + 2]]).collect::<Vec<f64>>();
             let (slabs, beams, posts) = (of(&plates), of(&["beam", "member", "grade", "footing"]), of(&["column", "wall"]));
-            let all = |x: &[&[f64]]| ladder(x.iter().flat_map(|x| x.iter().copied()).chain(at.iter().copied()).chain([b[u], b[u + 2]]).collect(), 1.5);
+            let all = |x: &[&[f64]]| ladder(x.iter().flat_map(|x| x.iter().copied()).chain(at.iter().copied()).chain(joints.iter().filter_map(|j| ((j.ends[0][u] - j.ends[1][u]).abs() < 5.0).then_some(j.ends[0][u]))).chain([b[u], b[u + 2]]).collect(), 1.5);
             let holes: Vec<f64> = holes_of(v).iter().flat_map(|b| [b[u], b[u + 2]]).collect();
             let mut choice = vec![all(&[&slabs, &holes, &beams, &posts]), all(&[&slabs, &holes, &beams]), all(&[&slabs, &holes, &posts]), all(&[&slabs, &holes]), all(&[&holes])];
             // foundations have the row of the scheme where that of all their edges has no room
@@ -276,6 +278,17 @@ pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, cuts
             taken.lines.push((p(end), p(b[w + 2] + 5.0 * k)));
             s.circle(AXES, p(end - ring), ring);
             s.text(AXES, p(end - ring), 3.5 * k, &a.tag, true);
+        }
+    }
+    // ---- the joints: a line of long strokes that goes out of the concrete, its name at the end, the pours on both sides
+    for j in joints {
+        super::steel::joint(s, &mut taken, &j.ends, &j.name, lang);
+    }
+    for p in more.iter().flat_map(|m| m.pours).filter(|p| !p.at.is_empty()) {
+        let t = super::forms::word(lang, "pour").replace("{n}", &p.no.to_string());
+        let wide = crate::font::text_width(&t, 3.5 * k);
+        if let Some(c) = taken.best(p.at.iter().copied(), wide, 3.5 * k, 1.0 * k) {
+            s.text(MARKS, c, 3.5 * k, &t, true);
         }
     }
     // ---- the marks: those of the smallest first, for they have the least room

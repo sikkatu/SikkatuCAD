@@ -316,7 +316,19 @@ pub(super) struct Lying<'a> {
 }
 
 /// The kinds of elements that are cast.
-const CAST: &[&str] = &["wall", "slab", "roof", "column", "beam", "member", "pile", "footing", "stair"];
+pub(super) const CAST: &[&str] = &["wall", "slab", "roof", "column", "beam", "member", "pile", "footing", "stair"];
+
+impl Cast {
+    /// A body without its openings.
+    pub fn new(r: &Reader, id: EntityId, kind: &'static str, tris: Vec<[P; 3]>) -> Cast {
+        // where an opening is there is no concrete
+        let (tris, closed) = match super::ifc_lay_rebar::opened(r.m, r.schema, id).filter(|t| crate::solids::watertight(t)) {
+            Some(t) => (t, true),
+            None => { let c = crate::solids::watertight(&tris); (tris, c) }
+        };
+        Cast { id, kind, volume: volume(&tris), solid: Solid { cube: Cube::of(tris.iter().flatten().copied()), closed, tris } }
+    }
+}
 
 impl<'a> Lying<'a> {
     pub fn read(doc: &'a IfcDoc, r: &Reader) -> Result<Lying<'a>, super::ApiErr> {
@@ -348,15 +360,7 @@ impl<'a> Lying<'a> {
             if tris.is_empty() {
                 continue;
             }
-            let volume = volume(&tris);
-            let solid = Solid { cube: Cube::of(tris.iter().flatten().copied()), closed: crate::solids::watertight(&tris), tris };
-            casts.push(Cast { id: *id, kind, solid, volume });
-        }
-        // where an opening is there is no concrete
-        for c in &mut casts {
-            let Some(tris) = super::ifc_lay_rebar::opened(r.m, r.schema, c.id).filter(|t| crate::solids::watertight(t)) else { continue };
-            c.volume = volume(&tris);
-            c.solid = Solid { cube: Cube::of(tris.iter().flatten().copied()), closed: true, tris };
+            casts.push(Cast::new(r, *id, kind, tris));
         }
         let cast = casts.iter().enumerate().map(|(i, c)| (c.id, i)).collect();
         Ok(Lying { steel, rods, casts, cast })
