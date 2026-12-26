@@ -15,6 +15,8 @@ use std::f64::consts::PI;
 use ifc::EntityId;
 use serde_json::{json, Value as J};
 
+use crate::exact;
+
 use super::ifc_bar::Bar;
 use super::ifc_curve::Line;
 use super::ifc_edit::{cross, dot, guid, is_a, unit, V3};
@@ -81,7 +83,7 @@ fn pieces(l: &Line, d: f64) -> Vec<Piece> {
 /// A bend that is drawn as a row of short straight parts is a bend.
 fn chords(list: Vec<Piece>, d: f64) -> Vec<Piece> {
     let turn = |a: &Piece, b: &Piece| match (a, b) {
-        (Piece::Leg(u, _), Piece::Leg(v, _)) => unit(cross(*u, *v)).map(|n| (dot(*u, *v).clamp(-1.0, 1.0).acos(), n)),
+        (Piece::Leg(u, _), Piece::Leg(v, _)) => unit(cross(*u, *v)).map(|n| (exact::acos(dot(*u, *v).clamp(-1.0, 1.0)), n)),
         _ => None,
     };
     let short = |p: &Piece| matches!(p, Piece::Leg(_, l) if *l < 4.0 * d);
@@ -107,7 +109,7 @@ fn chords(list: Vec<Piece>, d: f64) -> Vec<Piece> {
             let long: f64 = list[i..j].iter().map(|p| if let Piece::Leg(_, l) = p { *l } else { 0.0 }).sum();
             // the parts are the chords of the arc, with half a step at both ends
             let step = bend.0 / (j - i) as f64;
-            out.push(Piece::Arc(bend.0, long / (j - i) as f64 / (2.0 * (step / 2.0).sin()), bend.1));
+            out.push(Piece::Arc(bend.0, long / (j - i) as f64 / (2.0 * exact::sin(step / 2.0)), bend.1));
             i = j;
         } else {
             out.push(match &list[i] {
@@ -136,7 +138,7 @@ impl Shape {
                 }
             }
             let twist = match (normals.last(), going) {
-                (Some(m), Some(along)) => dot(cross(*m, n), along).atan2(dot(*m, n)),
+                (Some(m), Some(along)) => exact::atan2(dot(cross(*m, n), along), dot(*m, n)),
                 _ => 0.0,
             };
             normals.push(n);
@@ -147,7 +149,7 @@ impl Shape {
             match p {
                 Piece::Leg(u, l) => {
                     if let Some(g) = going {
-                        let a = dot(g, u).clamp(-1.0, 1.0).acos();
+                        let a = exact::acos(dot(g, u).clamp(-1.0, 1.0));
                         if let Some(n) = unit(cross(g, u)).filter(|_| a > 0.017) {
                             bend(&mut out, a, 0.0, n, going);
                         }
@@ -160,7 +162,7 @@ impl Shape {
                 Piece::Arc(a, r, n) => {
                     bend(&mut out, a, r, n, going);
                     // turned about the axis of the bend by its angle
-                    going = going.map(|g| { let (s, c) = a.sin_cos(); let side = cross(n, g); [0, 1, 2].map(|k| g[k] * c + side[k] * s) });
+                    going = going.map(|g| { let (s, c) = exact::sin_cos(a); let side = cross(n, g); [0, 1, 2].map(|k| g[k] * c + side[k] * s) });
                 }
             }
         }
@@ -172,7 +174,7 @@ impl Shape {
     /// What a bend adds to a straight part beside it when that is measured over the outer faces.
     fn outer(&self, b: &Bend) -> f64 {
         let r = b.radius + self.diameter / 2.0;
-        if b.angle <= PI / 2.0 + 1e-6 { r * (b.angle / 2.0).tan() } else { r }
+        if b.angle <= PI / 2.0 + 1e-6 { r * exact::tan(b.angle / 2.0) } else { r }
     }
 
     fn sides(&self, less: f64) -> Vec<f64> {
@@ -182,7 +184,7 @@ impl Shape {
                 // where a drawn stirrup closes there is a corner like the one before it
                 let closing = if self.closed { self.bends.last() } else { None };
                 let ends = [if i == 0 { closing } else { self.bends.get(i - 1) }, if i < n { self.bends.get(i) } else { closing }].into_iter().flatten();
-                ends.fold(self.legs[i], |l, b| l + self.outer(b) - less * self.diameter * (b.angle.min(PI / 2.0) / 2.0).tan())
+                ends.fold(self.legs[i], |l, b| l + self.outer(b) - less * self.diameter * exact::tan(b.angle.min(PI / 2.0) / 2.0))
             })
             .collect()
     }
@@ -200,7 +202,7 @@ impl Shape {
     /// The length to cut, along the axis; a corner that is drawn sharp is bent round the smallest mandrel, `inner` its radius.
     pub fn length(&self, inner: f64) -> f64 {
         let r = inner + self.diameter / 2.0;
-        self.legs.iter().sum::<f64>() + self.bends.iter().map(|b| if b.radius > 1e-6 { b.radius * b.angle } else { -r * (2.0 * (b.angle.min(3.0) / 2.0).tan() - b.angle) }).sum::<f64>()
+        self.legs.iter().sum::<f64>() + self.bends.iter().map(|b| if b.radius > 1e-6 { b.radius * b.angle } else { -r * (2.0 * exact::tan(b.angle.min(3.0) / 2.0) - b.angle) }).sum::<f64>()
     }
 
     fn turns_on(&self) -> bool {
@@ -226,7 +228,7 @@ impl Shape {
     }
 
     /// What two bars of one shape have in common, the same from both ends.
-    fn key(&self) -> Vec<i64> {
+    pub fn key(&self) -> Vec<i64> {
         let mm = |x: f64| (x * 1000.0).round() as i64;
         let deg = |x: f64| x.to_degrees().round() as i64;
         let sides: Vec<i64> = self.outside().into_iter().map(mm).collect();
@@ -245,7 +247,7 @@ impl Shape {
         let most = sides.iter().copied().fold(1e-9, f64::max);
         let drawn = |l: f64| (l / most).sqrt().max(0.2);
         if self.form() == "ring" {
-            return (0..=24).map(|i| { let (s, c) = (PI * i as f64 / 12.0).sin_cos(); [r3(0.5 * c), r3(0.5 * s)] }).collect();
+            return (0..=24).map(|i| { let (s, c) = exact::sin_cos(PI * i as f64 / 12.0); [r3(0.5 * c), r3(0.5 * s)] }).collect();
         }
         let (mut at, mut d, mut n) = ([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let mut p = vec![at];
@@ -254,7 +256,7 @@ impl Shape {
             p.push(at);
             let Some(b) = self.bends.get(i) else { break };
             let turn = |v: V3, about: V3, by: f64| {
-                let (s, c) = by.sin_cos();
+                let (s, c) = exact::sin_cos(by);
                 let (w, along) = (cross(about, v), dot(about, v));
                 [0, 1, 2].map(|k| v[k] * c + w[k] * s + about[k] * along * (1.0 - c))
             };
@@ -281,7 +283,8 @@ pub(super) struct Position {
     pub diameter: f64,
     pub steel: Option<String>,
     pub shape: Option<Shape>,
-    /// How long one bar is.
+    /// How long one bar is cut: along its axis, a corner that is drawn sharp bent round the smallest mandrel; the length that
+    /// the model itself says goes first.
     pub length: f64,
     /// How many bars there are, and in which elements.
     pub count: usize,
@@ -289,11 +292,6 @@ pub(super) struct Position {
 }
 
 impl Position {
-    /// The length to cut one bar at: along its axis, the corners that are drawn sharp bent round the smallest mandrel.
-    pub fn cut(&self) -> f64 {
-        self.shape.as_ref().filter(|s| s.bends.iter().any(|b| b.radius < 1e-6)).map_or(self.length, |s| s.length(mandrel(self.diameter, self.steel.as_deref())))
-    }
-
     pub fn mass(&self) -> f64 {
         super::ifc_rebar::Bars { count: self.count, diameter: self.diameter, length: self.length * self.count as f64 }.mass()
     }
@@ -305,6 +303,8 @@ pub(super) struct Steelwork {
     pub positions: Vec<Position>,
     /// The position of an element that is bars of one kind; a mesh has none.
     pub at: HashMap<EntityId, usize>,
+    /// How many bars such an element is.
+    pub bars: HashMap<EntityId, usize>,
     /// The concrete that an element lies in.
     pub host: HashMap<EntityId, EntityId>,
     /// `lower`, `upper`, `ties`, `upright` or `level`.
@@ -349,6 +349,7 @@ impl Steelwork {
                 given: mark.is_some(), mark: mark.unwrap_or_default(), diameter: only.diameter, steel: bars.steel.clone(), shape, length: each, count: 0, of: Vec::new(),
             });
             p.count += only.count;
+            out.bars.insert(id, only.count);
             p.of.push(id);
             lie.extend(axes.map(|a| (id, a)));
         }
@@ -370,8 +371,7 @@ impl Steelwork {
             (!a.given, digits(&a.mark), a.mark.as_str(), order[&a.of[0]]).cmp(&(!b.given, digits(&b.mark), b.mark.as_str(), order[&b.of[0]]))
                 .then(b.diameter.total_cmp(&a.diameter)).then(b.length.total_cmp(&a.length)).then(a.of[0].cmp(&b.of[0]))
         });
-        let ever = r.m.ids_of_type("IFCPROJECT").iter().find_map(|p| prop_real(r.m, r.schema, *p, STEEL_SET, "LastPosition")).unwrap_or(0.0) as u32;
-        let mut last = self.positions.iter().filter(|p| p.given).map(|p| digits(&p.mark)).max().unwrap_or(0).max(ever);
+        let mut last = self.positions.iter().filter(|p| p.given).map(|p| digits(&p.mark)).max().unwrap_or(0).max(last_ever(r));
         for p in self.positions.iter_mut().filter(|p| !p.given) {
             last += 1;
             p.mark = last.to_string();
@@ -413,6 +413,56 @@ impl Steelwork {
     }
 }
 
+/// `number_rebar`: every position gets its number written into the model and keeps it from then on, whatever becomes of the
+/// others. A number that this program wrote on bars which are now of several shapes stays with most of them, the others get new
+/// ones; the highest number that there ever was is kept too, so that none is given twice.
+pub(super) fn number_rebar(m: &mut ifc::Model, schema: &'static ifc::Schema, t: &mut super::ifc_edit::Touched) -> Result<(), super::ApiErr> {
+    let digits = |s: &str| s.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<u32>().unwrap_or(0);
+    let mut edits: Vec<ifc::PropertyEdit> = Vec::new();
+    let (mut fresh, mut all) = (0, 0);
+    let highest = {
+        let r = Reader::new(m, schema, false)?;
+        let s = Steelwork::read(&r);
+        let mut highest = s.positions.iter().map(|p| digits(&p.mark)).max().unwrap_or(0).max(last_ever(&r));
+        let ours = |p: &Position| p.given && p.of.first().is_some_and(|id| prop_text(m, schema, *id, STEEL_SET, "Position").is_some());
+        // of the shapes that have one of our numbers the most common one keeps it
+        let mut keeps: HashMap<&str, usize> = HashMap::new();
+        for (i, p) in s.positions.iter().enumerate().filter(|p| ours(p.1)) {
+            let k = keeps.entry(p.mark.as_str()).or_insert(i);
+            if s.positions[*k].count < p.count {
+                *k = i;
+            }
+        }
+        for (i, p) in s.positions.iter().enumerate() {
+            all += 1;
+            if p.given && (!ours(p) || keeps.get(p.mark.as_str()) == Some(&i)) {
+                continue;
+            }
+            let mark = if p.given { highest += 1; highest.to_string() } else { p.mark.clone() };
+            fresh += 1;
+            edits.extend(p.of.iter().map(|id| ifc::PropertyEdit::set(*id, STEEL_SET, "Position", ifc::Value::Typed { type_name: "IFCLABEL".into(), value: Box::new(ifc::Value::Text(mark.clone().into())) })));
+        }
+        highest
+    };
+    if all == 0 {
+        return Err(super::err("not_found", "the model has no reinforcing bars"));
+    }
+    if fresh > 0 {
+        edits.extend(m.ids_of_type("IFCPROJECT").first().map(|p| ifc::PropertyEdit::set(*p, STEEL_SET, "LastPosition", ifc::Value::Typed { type_name: "IFCINTEGER".into(), value: Box::new(ifc::Value::Integer(highest as i64)) })));
+        let seed = ifc::fresh_seed().map_err(|e| super::err("internal", format!("no random source for a GlobalId: {e}")))?;
+        ifc::apply_property_edits(m, &edits, seed).map_err(|e| super::err("edit_failed", format!("number_rebar: {e}")))?;
+    }
+    t.info.insert("positions".into(), json!(all));
+    t.info.insert("numbered".into(), json!(fresh));
+    t.info.insert("last".into(), json!(highest));
+    Ok(())
+}
+
+/// The highest number that a position of this model ever had.
+fn last_ever(r: &Reader) -> u32 {
+    r.m.ids_of_type("IFCPROJECT").iter().find_map(|p| prop_real(r.m, r.schema, *p, STEEL_SET, "LastPosition")).unwrap_or(0.0) as u32
+}
+
 /// The smallest radius that a bar is bent round, on its inside (SP 63.13330.2018, 10.3.33): ribbed bars 2.5 d, from 20 mm 4 d;
 /// plain ones half of that.
 pub(super) fn mandrel(d: f64, steel: Option<&str>) -> f64 {
@@ -431,7 +481,7 @@ impl Position {
         let mm = |v: Vec<f64>| v.into_iter().map(|x| (x * 1000.0).round()).collect::<Vec<_>>();
         let mut out = json!({
             "mark": self.mark, "given": self.given, "diameter": (self.diameter * 1e4).round() / 1e4, "steel": self.steel,
-            "length": r3(self.length), "cut": r3(self.cut()), "count": self.count, "total": r3(self.length * self.count as f64), "mass": r3(self.mass()),
+            "length": r3(self.length), "count": self.count, "total": r3(self.length * self.count as f64), "mass": r3(self.mass()),
         });
         if let Some(s) = &self.shape {
             let form = s.form();
@@ -526,7 +576,7 @@ impl IfcDoc {
             for id in &p.of {
                 if let Some(h) = s.host.get(id) {
                     let e = hosts.entry(*h).or_insert((0, 0.0));
-                    let n = p.count / p.of.len().max(1);
+                    let n = s.bars.get(id).copied().unwrap_or(1);
                     e.0 += n;
                     e.1 += one * n as f64;
                 }

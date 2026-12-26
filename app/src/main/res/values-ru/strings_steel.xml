@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The schedule of the reinforcement: positions, cutting, what to buy. -->
+<resources>
+    <string name="st_title">Ведомость арматуры</string>
+    <string name="tip_st_title">Позиции с формами, сталь по элементам, раскрой прутков и список покупок</string>
+    <string name="st_busy">Считаю арматуру…</string>
+    <string name="st_all">Позиций: %1$s, стержней: %2$s, %3$s кг</string>
+    <string name="st_position">%1$s мм × %2$s = %3$s кг</string>
+    <string name="st_length">%1$s мм</string>
+    <string name="st_kg">%1$s кг</string>
+    <string name="st_elements">Сталь по элементам, на один</string>
+    <string name="st_cut">Раскрой из прутков %1$s м</string>
+    <string name="st_cut_row">прутков: %1$s, обрезки %2$s%%</string>
+    <string name="st_cut_hint">Сначала длинные куски, каждый из первого прутка, где хватает места</string>
+    <string name="st_waste">обрезки %1$s%%, меньше %2$s прутков не хватит ни при каком раскрое</string>
+    <string name="st_too_long">Позиция %1$s длиннее прутка: %2$s шт. по %3$s мм, нужен стык по проекту</string>
+    <string name="st_buy">Купить, с запасом %1$s%%</string>
+    <string name="st_buy_row">прутков: %1$s, %2$s м, %3$s кг</string>
+    <string name="st_buy_hint">Проволока на каждый узел, подставки и фиксаторы через метр, под тонкими стержнями через 50 диаметров</string>
+    <string name="st_wire">Вязальная проволока 1,2 мм: %1$s кг, узлов: %2$s</string>
+    <string name="st_chairs">Подставки под верхние стержни: %1$s</string>
+    <string name="st_spacers">Фиксаторы защитного слоя: %1$s</string>
+    <string name="st_save">Сохранить</string>
+    <string name="st_more">Ещё</string>
+    <string name="st_format_dxf">Лист с эскизами (.dxf)\nведомость деталей, расход стали, спецификация, раскрой</string>
+    <string name="st_format_bvbs">Для гибочного станка (.abs)\nBVBS</string>
+    <string name="st_left_out">Не вошли в файл, гнуть по эскизу: %1$s</string>
+    <string name="st_stock">Длина прутка и запас</string>
+    <string name="st_f_stock">Пруток в продаже, м</string>
+    <string name="st_f_spare">Запас при покупке, %</string>
+    <string name="st_number">Закрепить номера позиций\nпотом они не сдвинутся при правках</string>
+    <string name="st_number_short">Номера позиций</string>
+    <string name="st_since">Что изменилось с последнего сохранения</string>
+    <string name="st_since_none">Арматура та же</string>
+    <string name="st_ch_added">новая</string>
+    <string name="st_ch_removed">исчезла</string>
+    <string name="st_ch_shape">другая форма</string>
+    <string name="st_ch_count">другое число</string>
+    <string name="st_details">Ведомость деталей</string>
+    <string name="st_steel">Расход стали</string>
+    <string name="st_spec">Спецификация</string>
+    <string name="st_h_pos">Поз.</string>
+    <string name="st_h_bar">Стержень</string>
+    <string name="st_h_form">Форма</string>
+    <string name="st_h_sides">Стороны</string>
+    <string name="st_h_angles">Загибы</string>
+    <string name="st_h_each">Масса ед.</string>
+    <string name="st_h_all">Всего</string>
+    <string name="st_h_element">Марка элемента</string>
+    <string name="st_h_one">На один</string>
+    <string name="st_h_standard">Обозначение</string>
+    <string name="st_h_name">Наименование</string>
+    <string name="st_h_times">Прутков</string>
+    <string name="st_h_how">Что отрезать от одного</string>
+    <string name="st_h_rest">Остаток</string>
+    <string name="st_h_cut">Раскрой</string>
+    <string name="st_h_buy">Купить</string>
+    <string name="st_b_wire">Вязальная проволока, 1,2 мм</string>
+    <string name="st_b_chairs">Подставки под верхние стержни</string>
+    <string name="st_b_spacers">Фиксаторы защитного слоя</string>
+</resources>

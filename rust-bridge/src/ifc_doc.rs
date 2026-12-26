@@ -58,6 +58,7 @@ mod ifc_curve;
 mod ifc_bar;
 mod ifc_bar_check;
 mod ifc_bar_lie;
+mod ifc_bar_list;
 mod ifc_norm;
 mod ifc_position;
 mod ifc_axes;
@@ -353,6 +354,7 @@ impl IfcDoc {
             "takeoff" => ifc_takeoff::op_takeoff(&self.model, self.schema, &v),
             "rebar" => self.op_rebar(&v),
             "rebar_check" => self.op_rebar_check(&v),
+            "rebar_schedule" => self.op_rebar_schedule(&v, None),
             "sun" => {
                 let scene = self.render_scene_net().map_or_else(|| self.render_scene(), |n| &n.scene);
                 ifc_sun::op_sun(&self.model, self.schema, scene, &v)

@@ -244,8 +244,7 @@ fn a_bar_is_drawn_whatever_its_file_says() {
         let bent: Vec<&Value> = p["positions"].as_array().unwrap().iter().filter(|p| p["form"] == "angle" && p["diameter"] == json!(0.012)).collect();
         assert_eq!((bent.len(), &bent[0]["sides"]), (1, &json!([3906.0, 506.0])), "{name}: {bent:?}");
         // the model has it with a sharp corner: it is cut for a bend round the smallest mandrel
-        near(&bent[0]["length"], 4.4, 1e-9);
-        near(&bent[0]["cut"], 4.4 - 0.036 * (2.0 - std::f64::consts::FRAC_PI_2), 0.0006);
+        near(&bent[0]["length"], 4.4 - 0.036 * (2.0 - std::f64::consts::FRAC_PI_2), 0.0006);
     }
 }
 

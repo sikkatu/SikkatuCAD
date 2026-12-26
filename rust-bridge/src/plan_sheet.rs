@@ -360,7 +360,7 @@ const ROOMS: &str = "ROOM";
 const TABLE: &str = "TABLE";
 const TITLE: &str = "TITLE";
 
-struct Sheet {
+pub(crate) struct Sheet {
     doc: CadDocument,
     /// Millimetres of the building to one of the paper.
     k: f64,
@@ -372,6 +372,30 @@ struct Sheet {
 }
 
 impl Sheet {
+    /// An empty sheet with the layers and styles of all the others.
+    pub(crate) fn blank(k: f64) -> Result<Sheet, String> {
+        let mut doc = crate::draw_ops::new_document(&json!({"units": "mm"})).map_err(|e| e.1)?;
+        styles(&mut doc, k);
+        Ok(Sheet { doc, k, shift: [0.0, 0.0], frame: NOTHING, of: None })
+    }
+
+    pub(crate) fn layer(&mut self, name: &str, aci: i64, lineweight: i64) {
+        let _ = crate::draw_ops::add_layer(&mut self.doc, &json!({"name": name, "aci": aci, "lineweight": lineweight}));
+    }
+
+    /// How wide and how high it is on the paper.
+    pub(crate) fn size(&self) -> [f64; 2] {
+        [((self.frame[2] - self.frame[0]) / self.k).ceil(), ((self.frame[3] - self.frame[1]) / self.k).ceil()]
+    }
+
+    /// The drawing as the text of a DXF.
+    pub(crate) fn write(mut self) -> Result<String, String> {
+        crate::dim_build::add_blocks(&mut self.doc);
+        crate::assign_missing_handles(&mut self.doc);
+        let bytes = DxfWriter::new(&self.doc).write_to_vec().map_err(|e| format!("dxf write: {e}"))?;
+        String::from_utf8(bytes).map_err(|e| format!("dxf is not UTF-8: {e}"))
+    }
+
     fn at(&mut self, p: P2) -> P2 {
         let q = add(p, self.shift);
         grow(&mut self.frame, q);
@@ -391,7 +415,7 @@ impl Sheet {
         Some(h)
     }
 
-    fn line(&mut self, layer: &str, a: P2, b: P2) {
+    pub(crate) fn line(&mut self, layer: &str, a: P2, b: P2) {
         if len(sub(a, b)) > 1e-6 {
             let (a, b) = (self.at(a), self.at(b));
             self.add("LINE", layer, json!({"start": a, "end": b}));
@@ -409,7 +433,7 @@ impl Sheet {
         }
     }
 
-    fn outline(&mut self, layer: &str, c: &[P2]) {
+    pub(crate) fn outline(&mut self, layer: &str, c: &[P2]) {
         let pts: Vec<P2> = c.iter().map(|p| self.at(*p)).collect();
         if pts.len() > 2 {
             self.add("LWPOLYLINE", layer, json!({"pts": pts, "closed": true}));
@@ -456,7 +480,7 @@ impl Sheet {
     }
 
     /// A row of letters `cap` high (on the building); `mid`: its middle is at the point, else its left end.
-    fn text(&mut self, layer: &str, p: P2, cap: f64, s: &str, mid: bool) {
+    pub(crate) fn text(&mut self, layer: &str, p: P2, cap: f64, s: &str, mid: bool) {
         if s.is_empty() {
             return;
         }
@@ -1078,9 +1102,7 @@ fn spots(shape: &Shape, w: f64, h: f64) -> (Vec<P2>, bool) {
 /// The drawing of the plans, one above the other: its text and what is on it. `scale`: 100 for 1:100.
 pub(crate) fn dxf(plans: &mut [Plan], scale: f64, lang: &str, title: &str) -> Result<(String, Value), String> {
     let marks = mark(plans, lang);
-    let mut doc = crate::draw_ops::new_document(&json!({"units": "mm"})).map_err(|e| e.1)?;
-    styles(&mut doc, scale);
-    let mut s = Sheet { doc, k: scale, shift: [0.0, 0.0], frame: NOTHING, of: None };
+    let mut s = Sheet::blank(scale)?;
     let mut storeys = Vec::new();
     let mut top: Option<f64> = None;
     for plan in plans.iter() {
@@ -1135,9 +1157,5 @@ pub(crate) fn dxf(plans: &mut [Plan], scale: f64, lang: &str, title: &str) -> Re
         }
         storeys.push(got);
     }
-    crate::dim_build::add_blocks(&mut s.doc);
-    crate::assign_missing_handles(&mut s.doc);
-    let bytes = DxfWriter::new(&s.doc).write_to_vec().map_err(|e| format!("dxf write: {e}"))?;
-    let text = String::from_utf8(bytes).map_err(|e| format!("dxf is not UTF-8: {e}"))?;
-    Ok((text, json!({"storeys": storeys, "marks": marks})))
+    Ok((s.write()?, json!({"storeys": storeys, "marks": marks})))
 }
