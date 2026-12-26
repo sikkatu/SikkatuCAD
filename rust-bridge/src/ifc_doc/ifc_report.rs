@@ -24,7 +24,8 @@ use super::ifc_walls::{axis_of, layers, walls_of, WALL_SET};
 use super::*;
 
 pub(super) fn r3(x: f64) -> f64 {
-    (x * 1000.0).round() / 1000.0
+    // the sum of nothing is -0.0, and nobody wants to read that
+    (x * 1000.0).round() / 1000.0 + 0.0
 }
 
 type Tri = [[f64; 3]; 3];

@@ -30,6 +30,8 @@ const WORDS: &[(&str, [&str; 4])] = &[
     ("sketch", ["Sketch", "Эскиз", "简图", "Croquis"]),
     ("element", ["Element", "Марка элемента", "构件", "Elemento"]),
     ("class", ["Steel of class", "Арматура класса", "钢筋级别", "Acero de clase"]),
+    ("cast", ["Embedded parts", "Изделия закладные", "预埋件", "Piezas ahogadas"]),
+    ("flat", ["Plate of", "Прокат марки", "钢板", "Placa de"]),
     ("sum", ["Together", "Итого", "小计", "Subtotal"]),
     ("all", ["All", "Всего", "合计", "Total"]),
     ("standard", ["Standard", "Обозначение", "标准", "Norma"]),
@@ -140,12 +142,37 @@ fn steel(v: &J, lang: &'static str) -> Table<'static> {
             x += col;
         }
     }
+    // what is cast in: the anchors by their diameter, the plates by their thickness, behind the bars
+    let mut cast: BTreeMap<(bool, String), Vec<i64>> = BTreeMap::new();
+    let tenths = |k: &J| (k["size"].as_f64().unwrap_or(0.0) * 10.0).round() as i64;
+    for k in list(&v["embeds"]).iter().flat_map(|e| list(&e["steel"])) {
+        let of = cast.entry((k["flat"].as_bool().unwrap_or(false), text(&k["steel"]))).or_default();
+        if !of.contains(&tenths(k)) {
+            of.push(tenths(k));
+            of.sort_unstable();
+        }
+    }
+    if !cast.is_empty() {
+        let w = col * cast.values().map(|s| s.len() + 1).sum::<usize>() as f64;
+        head.push(([x, 0.0, x + w, high], word(lang, "cast").to_string()));
+    }
+    for ((flat, steel), sizes) in &cast {
+        let w = col * (sizes.len() + 1) as f64;
+        head.push(([x, high, x + w, 2.0 * high], format!("{} {steel}", word(lang, if *flat { "flat" } else { "class" }))));
+        for t in sizes.iter().map(|d| if *flat { format!("−{}", decimal(*d as f64 / 10.0, usize::from(d % 10 != 0), lang)) } else { size(*d as f64 / 1e4, lang) }).chain([word(lang, "sum").to_string()]) {
+            head.push(([x, 2.0 * high, x + col, 3.0 * high], t));
+            columns.push(col);
+            x += col;
+        }
+    }
     head.push(([x, 0.0, x + col, 3.0 * high], word(lang, "all").to_string()));
     columns.push(col);
     // the elements that are alike are one line, its mass that of one of them; the last line is all of the model
-    let mut lines: Vec<(String, &[J], f64)> = list(&v["elements"]).iter().map(|e| (called(e), list(&e["by"]), e["mass"].as_f64().unwrap_or(0.0))).collect();
-    lines.push((word(lang, "all").into(), list(&v["steel"]), v["mass"].as_f64().unwrap_or(0.0)));
-    let rows = lines.into_iter().map(|(name, by, all)| {
+    // how many of each kind of what is cast in go into one of a line
+    let kinds_in = |e: &J| -> Vec<(usize, f64)> { list(&e["embeds"]).iter().filter_map(|x| Some((list(&v["embeds"]).iter().position(|k| k["mark"] == x["mark"])?, x["count"].as_f64()?))).collect() };
+    let mut lines: Vec<(String, &[J], f64, Vec<(usize, f64)>)> = list(&v["elements"]).iter().map(|e| (called(e), list(&e["by"]), e["mass"].as_f64().unwrap_or(0.0), kinds_in(e))).collect();
+    lines.push((word(lang, "all").into(), list(&v["steel"]), v["mass"].as_f64().unwrap_or(0.0), list(&v["embeds"]).iter().enumerate().map(|(i, k)| (i, k["count"].as_f64().unwrap_or(0.0))).collect()));
+    let rows = lines.into_iter().map(|(name, by, mut all, parts)| {
         let mut row = vec![Cell::Left(name)];
         for (class, (_, ds)) in &kinds {
             let of = |d: i64| by.iter().filter(|k| k["steel"].as_str().unwrap_or("") == class && (k["diameter"].as_f64().unwrap_or(0.0) * 1e4).round() as i64 == d).filter_map(|k| k["mass"].as_f64()).sum::<f64>();
@@ -156,6 +183,16 @@ fn steel(v: &J, lang: &'static str) -> Table<'static> {
                 row.push(Cell::Middle(if kg > 0.0 { decimal(kg, 1, lang) } else { "–".into() }));
             }
             row.push(Cell::Middle(decimal(sum, 1, lang)));
+        }
+        for ((flat, steel), sizes) in &cast {
+            let of = |d: i64| parts.iter().flat_map(|(i, n)| list(&v["embeds"][*i]["steel"]).iter().filter(move |k| k["flat"] == *flat && k["steel"] == steel.as_str() && tenths(k) == d).filter_map(move |k| Some(k["mass"].as_f64()? * n))).sum::<f64>();
+            let mut sum = 0.0;
+            for kg in sizes.iter().map(|d| of(*d)) {
+                sum += kg;
+                row.push(Cell::Middle(if kg > 0.0 { decimal(kg, 1, lang) } else { "–".into() }));
+            }
+            row.push(Cell::Middle(if sum > 0.0 { decimal(sum, 1, lang) } else { "–".into() }));
+            all += sum;
         }
         row.push(Cell::Middle(decimal(all, 1, lang)));
         row
@@ -239,6 +276,10 @@ pub(crate) fn tables<'a>(v: &'a J, lang: &str) -> Vec<(&'static str, Table<'a>)>
                     Cell::Middle(text(&p["mark"])), Cell::Left(standard), Cell::Left(format!("{} {grade}, L={l:.0}", size(d, lang)).replace(" ,", ",")),
                     Cell::Middle(b["count"].to_string()), Cell::Middle(decimal(p["mass_each"].as_f64().unwrap_or(0.0), 2, lang)), empty(),
                 ]);
+            }
+            for b in list(&e["embeds"]) {
+                let Some(k) = list(&v["embeds"]).iter().find(|k| k["mark"] == b["mark"]) else { continue };
+                rows.push(vec![Cell::Middle(text(&k["mark"])), Cell::Left(text(&k["by"])), Cell::Left(text(&k["name"])), Cell::Middle(b["count"].to_string()), Cell::Middle(decimal(k["mass_each"].as_f64().unwrap_or(0.0), 2, lang)), empty()]);
             }
         }
         let head = [("pos", 15.0), ("standard", 45.0), ("name", 65.0), ("count", 12.0), ("each", 20.0), ("note", 25.0)].map(|(k, w)| (word(lang, k).to_string(), w));

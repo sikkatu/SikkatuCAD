@@ -634,6 +634,11 @@ fn every_ready_element_of_the_palette_goes_into_a_valid_model() {
                 "run" => json!({"path":[[x, 0.0],[x + 2.0, 0.0],[x + 3.5, 1.5]]}),
                 "linear" | "stair" => json!({"start":[x, 5.0],"end":[x + 2.5, 5.0]}),
                 "outline" => json!({"points":[[x, 10.0],[x + 2.0, 10.0],[x + 2.0, 12.0],[x, 12.0]]}),
+                // cast into concrete: a block of its own under each
+                "embed" => {
+                    let block = json!({"class":"IfcFooting","at":[x, 20.0],"shape":{"box":{"size":[2.0, 2.0, 1.5]}}});
+                    json!({"at":[x, 20.0, 1.5], "host": edit(s, "add_element", None, block)["guid"]})
+                }
                 other => panic!("{id}: kind {other}"),
             };
             p["preset"] = json!(id);

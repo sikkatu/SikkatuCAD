@@ -55,6 +55,7 @@
     <string name="takeoff_k_stair">楼梯和坡道</string>
     <string name="takeoff_k_rebar">钢筋</string>
     <string name="takeoff_k_formwork">模板</string>
+    <string name="takeoff_k_fixing">预埋件和锚栓</string>
     <string name="takeoff_k_raft">筏板</string>
     <string name="takeoff_k_grade">基础梁</string>
     <string name="takeoff_mesh">钢筋网</string>

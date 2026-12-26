@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Ready elements of the IFC palette (stage C10). Lengths are metres in the element's own frame: x across its face, y into its back (a wall unit's back is +y), z up from its origin. `elevation` is the height of the origin above the storey floor. `parts` are boxes (`box`: [x, y, z], from `at` = middle of the bottom) and cylinders (`cyl`: [diameter, length] along `axis`, from `at` = middle of the start). A port's `dir` points out of the element; `d` is its nominal diameter.",
+  "about": "Ready elements of the IFC palette (stage C10). Lengths are metres in the element's own frame: x across its face, y into its back (a wall unit's back is +y), z up from its origin. `elevation` is the height of the origin above the storey floor. `parts` are boxes (`box`: [x, y, z], from `at` = middle of the bottom) and cylinders (`cyl`: [diameter, length] along `axis`, from `at` = middle of the start). A port's `dir` points out of the element; `d` is its nominal diameter. An item of the kind `embed` is cast into concrete: `embed` are the parameters of `add_embed`.",
   "systems": {
     "SEWAGE": {"bend_angles": [15, 30, 45, 67.5, 87.5], "tee_angles": [45, 87.5], "max_joint_deflection": 2, "wall_clearance": 0.02, "penetration_clearance": 0.02, "sleeve": true, "opening_kind": "sewer", "min_bend": 0.5, "min_straight": [[0.05, 0.1], [9, 0.13]], "min_slope": [[0.065, 0.02], [0.16, 0.01], [9, 0.005]], "source": "Wavin AS+: отводы 15/30/45/67/87, раструб герметичен при изломе 2 (EN ISO 1451-1); зазоры — СП 40-108: в свету до конструкции не меньше 20 мм; min_slope: наименьший уклон по наружному диаметру — IPC, табл. 704.1 (до 2 1/2 дюйма 1/4 дюйма на фут, 3–6 дюймов 1/8, от 8 дюймов 1/16); min_bend (радиус в диаметрах) и min_straight (прямой кусок между двумя отводами: две глубины раструба, м) — предложение"},
     "DRAINAGE": {"bend_angles": [15, 30, 45, 67.5, 87.5], "tee_angles": [45, 87.5], "max_joint_deflection": 2, "wall_clearance": 0.02, "penetration_clearance": 0.02, "sleeve": true, "opening_kind": "condensate", "min_bend": 0.5, "min_straight": [[0.05, 0.1], [9, 0.13]], "min_slope": [[0.04, 0.01], [0.065, 0.02], [0.16, 0.01], [9, 0.005]], "source": "как SEWAGE (раструбные трубы); зазоры — СП 40-108: в свету до конструкции не меньше 20 мм; конденсат до 40 мм — 1 %, остальное как SEWAGE"},
@@ -110,6 +110,24 @@
          "parts": [{"box": [1.0, 1.0, 1.0], "at": [0, 0, 0]}]}
       ]
     },
+    {"id": "embed", "label": {"en": "Embedded", "ru": "Закладные", "zh": "预埋件", "es": "Ahogados"},
+      "items": [
+        {"id": "embed_plate_150", "icon": "embed_plate", "kind": "embed",
+         "label": {"en": "Embedded plate 150×150", "ru": "Закладная 150×150", "zh": "预埋钢板 150×150", "es": "Placa ahogada 150×150"},
+         "class": "IfcDiscreteAccessory", "predefined_type": "ANCHORPLATE", "embed": {"plate": [0.15, 0.15, 0.008], "anchors": [2, 2], "d": 0.01}},
+        {"id": "embed_plate_200", "icon": "embed_plate", "kind": "embed",
+         "label": {"en": "Embedded plate 200×200", "ru": "Закладная 200×200", "zh": "预埋钢板 200×200", "es": "Placa ahogada 200×200"},
+         "class": "IfcDiscreteAccessory", "predefined_type": "ANCHORPLATE", "embed": {"plate": [0.2, 0.2, 0.01], "anchors": [2, 2], "d": 0.012}},
+        {"id": "embed_plate_300", "icon": "embed_plate_long", "kind": "embed",
+         "label": {"en": "Embedded plate 300×200", "ru": "Закладная 300×200", "zh": "预埋钢板 300×200", "es": "Placa ahogada 300×200"},
+         "class": "IfcDiscreteAccessory", "predefined_type": "ANCHORPLATE", "embed": {"plate": [0.3, 0.2, 0.01], "anchors": [3, 2], "d": 0.012}},
+        {"id": "anchor_bolt", "icon": "anchor_bolt", "kind": "embed",
+         "label": {"en": "Anchor bolt, bent", "ru": "Анкерный болт с отгибом", "zh": "弯钩地脚螺栓", "es": "Ancla con gancho"},
+         "class": "IfcMechanicalFastener", "predefined_type": "ANCHORBOLT", "embed": {"bolt": "bent", "d": 0.02, "count": [2, 2], "spacing": [0.2, 0.2], "out": 0.1}},
+        {"id": "anchor_bolt_plate", "icon": "anchor_bolt_plate", "kind": "embed",
+         "label": {"en": "Anchor bolt with a plate", "ru": "Анкерный болт с плитой", "zh": "带锚板地脚螺栓", "es": "Ancla con placa"},
+         "class": "IfcMechanicalFastener", "predefined_type": "ANCHORBOLT", "embed": {"bolt": "plate", "d": 0.02, "count": [2, 2], "spacing": [0.2, 0.2], "out": 0.1}}
+      ]},
     {
       "id": "hvac",
       "label": {"en": "Air conditioning", "ru": "Кондиционирование", "zh": "空调", "es": "Aire acondicionado"},

@@ -130,7 +130,7 @@ impl IfcDoc {
     /// What the title blocks of this model can say without being told: the names in it.
     pub(crate) fn sheet_names(&self) -> J {
         let (object, building) = self.names();
-        json!({"object": object, "building": building, "bars": !ids_of(&self.model, self.schema, "IfcReinforcingBar").is_empty(), "sikkatu": self.of_sikkatu(), "zero": self.zero()})
+        json!({"object": object, "building": building, "bars": !ids_of(&self.model, self.schema, "IfcReinforcingBar").is_empty(), "embeds": super::ifc_embed::any(&self.model, self.schema), "sikkatu": self.of_sikkatu(), "zero": self.zero()})
     }
 
     /// Whether SIKKATU has designed this house.
@@ -156,6 +156,18 @@ impl IfcDoc {
         Some(z).filter(|z| z.is_finite() && z.abs() > 0.0005)
     }
 
+    /// The list of what is cast in with the names of the elements in place of the marks, which are not ours to give.
+    fn by_names(&self, mut e: crate::sheet::embeds::Embeds) -> crate::sheet::embeds::Embeds {
+        let all = super::ifc_embed::embeds(&self.model, self.schema, &[]);
+        for s in &mut e.spots {
+            let there = all.iter().find(|x| ((x.f.o[2] - s.level).abs() < 1e-6) && x.guid == s.guid);
+            if let Some(n) = there.and_then(|x| x.host).and_then(|h| name_of(&self.model, self.schema, h)) {
+                s.host = n;
+            }
+        }
+        e
+    }
+
     fn house(&self, v: &J, changed: &HashSet<String>, ready: bool) -> Result<House, ApiErr> {
         let (m, schema) = (&self.model, self.schema);
         let wants = |what: &str| v.get("what").and_then(J::as_array).is_none_or(|a| a.iter().any(|x| x == what));
@@ -168,20 +180,37 @@ impl IfcDoc {
         let carrying: Vec<EntityId> = CARRY.iter().flat_map(|c| ids_of(m, schema, c)).collect();
         let sikkatu = self.of_sikkatu();
         // what SIKKATU has reckoned it draws itself
-        let said = v.get("what").and_then(J::as_array).is_some_and(|a| a.iter().any(|x| x == "steel" || x == "schemes" || x == "formwork"));
+        let named = |list: &[&str]| v.get("what").and_then(J::as_array).is_some_and(|a| a.iter().filter_map(J::as_str).any(|x| list.contains(&x)));
+        let said = named(&["steel", "schemes", "formwork", "nodes"]);
         if sikkatu && said && !ready {
             return Err(Refusal::new("not_supported_for_format", "sikkatu_draws_itself", "the bars of this house were laid by SIKKATU, which draws the sheets of them itself: give those in \"ready\"").param("ready").into());
         }
         let own = !sikkatu;
-        let bars = if (wants("bars") || wants("steel") || wants("schemes") || wants("formwork")) && !ids_of(m, schema, "IfcReinforcingBar").is_empty() { Some(self.op_rebar_schedule(&json!({"lang": v.get("lang")}), None)?) } else { None };
+        let bars = if (wants("bars") || wants("steel") || wants("schemes") || wants("formwork") || wants("nodes")) && !ids_of(m, schema, "IfcReinforcingBar").is_empty() { Some(self.op_rebar_schedule(&json!({"lang": v.get("lang")}), None)?) } else { None };
         let lang = v.get("lang").and_then(J::as_str).unwrap_or("ru");
-        let layouts = wants("schemes") || wants("formwork");
-        let (mut pieces, mut schemes, forms) = match &bars {
+        // what is cast in is told from the axes and by the marks of the elements: those come with the layouts
+        let cast = wants("embeds") && super::ifc_embed::any(m, schema);
+        let layouts = wants("schemes") || wants("formwork") || wants("nodes") || cast;
+        let (mut pieces, mut schemes, forms, mut embeds, mut nodes) = match &bars {
             Some(b) if own && (wants("steel") || layouts) => self.pieces(b, layouts, wants("formwork"), lang)?,
             // where the elements stand can be drawn of a model without bars as well, when it is asked for by name
-            None if own && said && layouts => self.pieces(&J::Null, true, wants("formwork"), lang)?,
-            _ => (Vec::new(), Vec::new(), Vec::new()),
+            None if own && (said || cast) && layouts => self.pieces(&J::Null, true, wants("formwork") && said, lang)?,
+            // in a house of SIKKATU it is ours all the same: there the elements have their names
+            _ if cast => { let (_, _, _, e, _) = self.pieces(&J::Null, true, false, lang)?; (Vec::new(), Vec::new(), Vec::new(), self.by_names(e), Vec::new()) }
+            _ => Default::default(),
         };
+        if bars.is_none() && !said {
+            // a model without bars has no other sheet of its concrete unless it was asked for
+            pieces.clear();
+            schemes.clear();
+        }
+        if !wants("nodes") {
+            nodes.clear();
+            schemes.iter_mut().for_each(|s| s.nodes.clear());
+        }
+        if !cast {
+            embeds = Default::default();
+        }
         if !wants("schemes") {
             schemes.clear();
         }
@@ -197,6 +226,8 @@ impl IfcDoc {
             pieces,
             schemes,
             forms,
+            embeds,
+            nodes,
             object,
             building,
             zero: self.zero(),

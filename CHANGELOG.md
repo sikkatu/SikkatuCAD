@@ -42,6 +42,13 @@ Everything listed under a version is new since the version below it. The short t
   with the spare for losses, with the formwork and the steel of each pour; "Colour by pours" shows them in the model. A joint is set with
   a touch of a slab, a beam or a wall. It goes only where SP 70.13330 lets it, and moves to the nearest such place by itself; the bars are
   lapped at it, and the drawings have it with its distances. Other programs get the pours as groups in the IFC file.
+- **Embedded parts**: steel plates with anchors and anchor bolts are among the elements to add. A touch of the concrete says where; the program finds
+  the nearest place with room for the anchors, chooses how long they are and moves stirrups and bars of the nets aside, none is cut.
+  A part goes, turns, is copied and deleted with its concrete, is counted in the bill of quantities, and the check of the reinforcement
+  finds one that is in the way of bars, not flush or too near to an edge. The drawings have a list with the place of each, a drawing of
+  every kind for the workshop, and their steel in the table.
+- **Details** in the set of working drawings: how columns and walls stand on their foundation, go through the floors and meet one
+  another, with the bars as they lie in the model. The layout schemes send to them.
 - **Ready sheets** of SIKKATU or of another program go into the set: they get their numbers in the title block, the list of the sheets
   has them, and nothing on them is drawn again.
 - **The sheets notice that the model has changed**: which of them are out of date, and what stood there and stands there now.

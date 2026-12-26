@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Steel that is cast into concrete: plates with anchors and anchor bolts. -->
+<resources>
+    <string name="embed_tap">请点按要放置预埋件的混凝土表面：板顶或板底，墙、柱、梁的侧面。模型可照常旋转。</string>
+    <string name="embed_no_concrete">手指处没有混凝土</string>
+    <string name="embed_stands">中心位于 x %1$s，y %2$s，标高 %3$s</string>
+    <string name="embed_edges">到表面边缘：左 %1$s，右 %2$s，下 %3$s，上 %4$s 米</string>
+    <string name="embed_edges_flat">到表面边缘：沿长向 %1$s 和 %2$s，横向 %3$s 和 %4$s 米</string>
+    <string name="embed_moved">相对点按位置移动了 %1$s 毫米：避开混凝土边缘或钢筋</string>
+    <string name="embed_plain">锚筋长 %1$s 毫米，直筋。其后混凝土 %2$s 毫米。质量 %3$s 千克</string>
+    <string name="embed_plate">锚筋长 %1$s 毫米，端部带锚板。其后混凝土 %2$s 毫米。质量 %3$s 千克</string>
+    <string name="embed_bent">螺栓埋深 %1$s 毫米，端部带弯钩。其后混凝土 %2$s 毫米。质量 %3$s 千克</string>
+    <string name="embed_aside">为锚筋让位而移动的钢筋：%1$s 根，均未切断</string>
+    <string name="embed_in_way">锚筋与无法移动的钢筋相碰，请另选位置</string>
+    <string name="embed_strength">程序不计算预埋件的承载力：其荷载由设计人员校核</string>
+    <string name="embed_elsewhere">另选位置</string>
+</resources>

@@ -39,7 +39,7 @@
     <string name="sh_sikkatu_house">此房屋由 SIKKATU 设计，配筋图也由它绘制。请在此添加它的图纸：将编号并合成一套。</string>
     <string name="sh_bars_all">模型中的全部钢筋都已在图上：%1$d 根。</string>
     <string name="sh_bars_some">模型 %2$d 根钢筋中有 %1$d 根在图上，其余不属于任何混凝土构件。</string>
-    <string name="sh_open">以图形方式打开第 %1$d 张</string>
+    <string name="sh_open">以图形方式打开第 %1$s 张</string>
     <string name="tip_sh_open">查看并在图纸上补充内容；模型会同时关闭</string>
     <string name="sh_all_fresh">图纸与模型一致。</string>
     <string name="sh_all_stale">模型已更改：部分图纸已过期。</string>
@@ -56,6 +56,8 @@
     <string name="sh_plans">各层平面图</string>
     <string name="sh_schemes">带代号的平面布置图</string>
     <string name="sh_formwork">模板图（含模板面积）</string>
+    <string name="sh_nodes">节点详图</string>
+    <string name="sh_embeds">预埋件及其加工图</string>
     <string name="sh_steel">构件配筋图</string>
     <string name="sh_bars">钢筋明细表</string>
     <string name="sh_auto">由程序选择</string>

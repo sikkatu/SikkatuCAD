@@ -39,6 +39,8 @@ pub(crate) struct Scheme {
     /// The columns and walls under a floor, what stands on piles.
     pub below: Vec<Shape>,
     pub axes: Vec<Axis>,
+    /// The details that are drawn of places on it: the number, and where.
+    pub nodes: Vec<(usize, P2)>,
 }
 
 /// The words of the titles: whose layout it is, in the case that the language asks for.
@@ -108,7 +110,7 @@ pub(crate) fn spec(s: &Scheme, pieces: &[Piece], on: &dyn Fn(usize) -> Option<us
     let rows = of.into_iter().map(|(i, n)| {
         let p = &pieces[i];
         let at = on(i).map(|n| word(lang, "sheet_no").replace("{n}", &n.to_string())).unwrap_or_default();
-        let note = if p.idle { word(lang, "no_bars") } else { "" };
+        let note = if p.bare { word(lang, "no_bars") } else { "" };
         vec![Cell::Middle(p.mark.clone()), Cell::Left(at), Cell::Left(format!("{} {}", word(lang, &format!("one_{}", p.kind)), sized(p)).trim_end().into()), Cell::Middle(n.to_string()), Cell::Left(note.into())]
     });
     let head = [("mark", 14.0), ("standard", 26.0), ("name", 84.0), ("count", 10.0), ("note", 36.0)].map(|(k, w)| (word(lang, k).to_string(), w));
@@ -146,14 +148,14 @@ pub(crate) fn level(a: &Axis) -> bool {
     a.points.len() == 2 && (a.points[0][1] - a.points[1][1]).abs() < 0.02 * (a.points[0][0] - a.points[1][0]).abs()
 }
 
-/// Draws the scheme with its origin at the origin of the sheet; tells how crowded it is.
-pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str) -> usize {
-    plan(s, v, pieces, lang, None)
+/// Draws the scheme with its origin at the origin of the sheet; tells how crowded it is. `on`: the sheet that a detail is on.
+pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, on: &dyn Fn(usize) -> Option<usize>) -> usize {
+    plan(s, v, pieces, lang, None, Some(on))
 }
 
 /// The scheme, or the plan of a formwork drawing: with the places where it is cut (`true`: along x), the sizes of what is
 /// cast under the marks, and the openings crossed out with their sizes.
-pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, more: Option<&super::forms::Extra>) -> usize {
+pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, more: Option<&super::forms::Extra>, on: Option<&dyn Fn(usize) -> Option<usize>>) -> usize {
     let k = s.k;
     let cuts = more.map(|m| m.cuts);
     let joints = more.map_or(&[][..], |m| m.joints);
@@ -284,6 +286,9 @@ pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, more
     for j in joints {
         super::steel::joint(s, &mut taken, &j.ends, &j.name, lang);
     }
+    if let Some(m) = more {
+        super::embeds::draw(s, &mut taken, m.embeds);
+    }
     for p in more.iter().flat_map(|m| m.pours).filter(|p| !p.at.is_empty()) {
         let t = super::forms::word(lang, "pour").replace("{n}", &p.no.to_string());
         let wide = crate::font::text_width(&t, 3.5 * k);
@@ -324,6 +329,24 @@ pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, more
             None => taken.crowd += UNSAID,
         }
         s.of = None;
+    }
+    // ---- the details: a ring round the place, the number of the detail over the line and that of its sheet under it
+    for (no, at) in v.nodes.iter().filter(|_| on.is_some()) {
+        let r = 4.5 * k;
+        s.circle(FLOOR, *at, r);
+        let half = std::f64::consts::FRAC_1_SQRT_2 * r;
+        let (over, under) = (no.to_string(), on.and_then(|f| f(*no)).map_or(String::new(), |n| n.to_string()));
+        let wide = crate::font::text_width(&over, cap).max(crate::font::text_width(&under, cap)) + 1.5 * k;
+        let from: Vec<P2> = [[half, half], [-half, half], [half, -half], [-half, -half]].iter().map(|d| [at[0] + d[0], at[1] + d[1]]).collect();
+        match taken.led_from(&from, wide, cap, cap, k) {
+            Some((path, mid)) => {
+                s.line(MARKS, path[0], path[1]);
+                s.line(MARKS, path[1], path[2]);
+                s.text(MARKS, mid, cap, &over, true);
+                s.text(MARKS, [mid[0], path[1][1] - 0.9 * k - cap / 2.0], cap, &under, true);
+            }
+            None => taken.crowd += UNSAID,
+        }
     }
     // ---- the sizes of the openings, each in it or led out of it
     for b in holes_of(v).iter().filter(|_| cuts.is_some()) {

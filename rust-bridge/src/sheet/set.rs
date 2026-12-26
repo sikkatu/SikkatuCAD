@@ -12,8 +12,10 @@ use acadrust::CadDocument;
 use serde_json::{json, Value as J};
 
 use super::concrete;
+use super::embeds::{self, Embeds};
 use super::form::{self, Paper};
 use super::forms::{self, Form};
+use super::nodes;
 use super::own::Own;
 use super::pen::{Sheet, Side, TITLE};
 use super::place::{Box4, Corner, Free, P2};
@@ -57,6 +59,9 @@ fn word(lang: &str, key: &str) -> &'static str {
 /// The standards that the program names itself, as their title pages have them.
 const STANDARDS: &[(&str, &str)] = &[
     ("ГОСТ 34028-2016", "Прокат арматурный для железобетонных конструкций. Технические условия"),
+    ("ГОСТ 14098-2014", "Соединения сварные арматуры и закладных изделий железобетонных конструкций. Типы, конструкции и размеры"),
+    ("ГОСТ 19903-2015", "Прокат листовой горячекатаный. Сортамент"),
+    ("ГОСТ 24379.1-2012", "Болты фундаментные. Конструкция и размеры"),
     ("ГОСТ Р 52544-2006", "Прокат арматурный свариваемый периодического профиля классов А500С и В500С для армирования железобетонных конструкций. Технические условия"),
 ];
 
@@ -73,6 +78,10 @@ pub(crate) struct House {
     pub schemes: Vec<Scheme>,
     /// The formwork drawings.
     pub forms: Vec<Form>,
+    /// What is cast into the concrete.
+    pub embeds: Embeds,
+    /// The details of where elements meet.
+    pub nodes: Vec<nodes::Node>,
     pub object: String,
     pub building: String,
     /// The height of the zero of the building over the sea, metres.
@@ -155,7 +164,7 @@ const WARNING: f64 = 22.0;
 /// The mark of a set by what is in it (ГОСТ Р 21.101-2026, table В.1).
 fn mark(v: &J, house: &House) -> &'static str {
     let wants = |what: &str| v.get("what").and_then(J::as_array).is_none_or(|a| a.iter().any(|x| x == what));
-    let (plans, bars) = (wants("plans") && !house.plans.is_empty(), (wants("bars") || wants("steel")) && house.bars.is_some() || !house.schemes.is_empty() || !house.forms.is_empty() || !house.ready.is_empty());
+    let (plans, bars) = (wants("plans") && !house.plans.is_empty(), (wants("bars") || wants("steel")) && house.bars.is_some() || !house.schemes.is_empty() || !house.forms.is_empty() || !house.embeds.kinds.is_empty() || !house.ready.is_empty());
     match (plans, bars) {
         (false, true) => "КЖ",
         (true, true) => "АС",
@@ -198,6 +207,10 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         }
     }
     let marks = crate::plan_sheet::mark(&mut plans, lang);
+    // the specifications name what is cast in by the drawings of this set
+    if let Some(b) = house.bars.as_mut() {
+        b["embeds"] = embeds::told(&house.embeds, &ask.code, lang);
+    }
     // where the elements are drawn with their specifications the steel is told by their marks, and no bar is written twice
     let drawn = house.pieces.iter().any(|p| !p.idle);
     let marked = house.bars.as_ref().filter(|_| drawn).map(|v| concrete::by_marks(&house.pieces, v));
@@ -206,7 +219,7 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         _ => Vec::new(),
     };
     let ready = std::mem::take(&mut house.ready);
-    if plans.is_empty() && bars.is_empty() && !drawn && house.schemes.is_empty() && house.forms.is_empty() && ready.is_empty() {
+    if plans.is_empty() && bars.is_empty() && !drawn && house.schemes.is_empty() && house.forms.is_empty() && house.embeds.kinds.is_empty() && house.nodes.is_empty() && ready.is_empty() {
         return Err(Refusal::bad("nothing_for_sheets", "the model has no storey with walls and no bars: there is nothing to make sheets of").into());
     }
     let house = &*house;
@@ -241,7 +254,7 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
             tables.push(Table::notes(concrete::word(lang, "notes"), 120.0, notes));
         }
         let name = scheme::called(v, lang);
-        let (paper, k, put, at, _) = arrange(&|s| _ = scheme::draw(s, v, &house.pieces, lang), &name, false, &tables, "scheme", ask, !warned.is_empty())?;
+        let (paper, k, put, at, _) = arrange(&|s| _ = scheme::draw(s, v, &house.pieces, lang, &|_| Some(88)), &name, false, &tables, "scheme", ask, !warned.is_empty())?;
         jobs.push(Job { kind: "scheme", key: format!("scheme:{}:{}", v.what, v.level.map_or(String::new(), |z| format!("{z:.1}"))), name, paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned });
         layouts.push(tables);
     }
@@ -256,8 +269,15 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         jobs.push(Job { kind: "formwork", key: format!("formwork:{}:{}", v.what, v.level.map_or(String::new(), |z| format!("{z:.1}"))), name, paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned });
         boards.push(tables);
     }
-    // ---- the elements with their bars
     let many = papers(ask)?;
+    // ---- what is cast into it
+    let cast: Vec<Table> = if house.embeds.kinds.is_empty() { Vec::new() } else { embeds::tables(&house.embeds, &ask.code, lang) };
+    if !cast.is_empty() {
+        for (n, (paper, put)) in spread(&cast, ask, &many, false)?.into_iter().enumerate() {
+            jobs.push(Job { kind: "embeds", key: format!("embeds:{}", n + 1), name: format!("{}{}", embeds::word(lang, "title"), if n == 0 { String::new() } else { format!(" {}", word(lang, "goes")) }), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: None, scheme: None, warned: Vec::new() });
+        }
+    }
+    // ---- the elements with their bars
     let none = json!({});
     let schedule = house.bars.as_ref().unwrap_or(&none);
     let parts = concrete::parts(&house.pieces);
@@ -277,6 +297,14 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
                 jobs.push(Job { kind: "spec", key: format!("spec:{n}:{m}"), name: format!("{}. {}", p.name, concrete::word(lang, "spec")), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: Some(n), scheme: None, warned: warned(p) });
             }
         }
+    }
+    // ---- where they meet
+    let said = Table::notes(concrete::word(lang, "notes"), 100.0, nodes::notes(lang));
+    let details = if house.nodes.is_empty() { Vec::new() } else {
+        nodes::pages(&house.nodes, lang, &many, asked_scale(ask, "node_scale")?, [said.wide(), said.whole() + OVER], &|p| ask.free(p, careful).0).map_err(internal)?.ok_or_else(|| ApiErr::from(Refusal::bad("sheet_too_small", "a detail does not go on this sheet at this scale").param("node_scale")))?
+    };
+    for (n, p) in details.iter().enumerate() {
+        jobs.push(Job { kind: "nodes", key: format!("nodes:{}", n + 1), name: nodes::called(p, lang), paper: p.paper.clone(), k: p.k, tables: Vec::new(), plan: None, steel: Some(n), scheme: None, warned: house.unproved.iter().map(|x| x.1.as_str()).collect() });
     }
     // ---- the schedules
     let everyone: Vec<&str> = house.unproved.iter().map(|x| x.1.as_str()).collect();
@@ -304,11 +332,37 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
     }
     let names = general_names(first.len(), lang);
     let front = first.into_iter().enumerate().map(|(n, (paper, put))| Job { kind: "general", key: format!("general:{}", n + 1), name: names[n].clone(), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: None, scheme: None, warned: everyone.clone() });
-    let jobs: Vec<Job> = front.collect::<Vec<_>>().into_iter().chain(jobs).collect();
+    let mut jobs: Vec<Job> = front.collect::<Vec<_>>().into_iter().chain(jobs).collect();
+    let total = jobs.len();
+    // ---- a plate with its anchors is a product: a document of its own behind the set, on the smallest sheet
+    let mut made: Vec<(usize, Vec<Table>)> = Vec::new();
+    for (i, e) in house.embeds.kinds.iter().enumerate() {
+        let Some(m) = e.made.as_ref().filter(|_| e.drawn()) else { continue };
+        let tables = embeds::sheet(e, m, lang);
+        let paper = Paper::of("A4").ok_or_else(|| internal("no A4 in the file of the forms".into()))?;
+        let free = ask.free(&paper, false).0;
+        let mut found = None;
+        for k in embeds::SCALES {
+            let b = Sheet::measured(*k, |s| embeds::part(s, m, lang)).map_err(internal)?;
+            if let Some((put, at, _)) = on(&free, [(b[2] - b[0]) / k, (b[3] - b[1]) / k], &tables, false) {
+                found = Some((*k, put, [at[0] - b[0] / k, at[1] - b[3] / k]));
+                break;
+            }
+        }
+        let Some((k, put, at)) = found else {
+            return Err(Refusal::bad("sheet_too_small", format!("the drawing of {} does not go on an A4", e.mark)).details(json!({"mark": e.mark})).into());
+        };
+        jobs.push(Job { kind: "product", key: format!("product:{}", e.mark), name: embeds::word(lang, "one").replace("{m}", &e.mark), paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned: Vec::new() });
+        made.push((i, tables));
+    }
     // now the schemes can say on which sheet an element is
     let on = |piece: usize| {
         let page = pages.iter().position(|p| p.parts.iter().any(|i| parts[*i].piece == piece))?;
         jobs.iter().position(|j| j.kind == "steel" && j.steel == Some(page)).map(|n| n + 1)
+    };
+    let detail = |no: usize| {
+        let page = details.iter().position(|p| p.at.iter().any(|x| x.0 + 1 == no))?;
+        jobs.iter().position(|j| j.kind == "nodes" && j.steel == Some(page)).map(|n| n + 1)
     };
     for (t, v) in layouts.iter_mut().zip(&house.schemes) {
         t[0] = scheme::spec(v, &house.pieces, &on, lang);
@@ -316,7 +370,6 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
 
     // ---- drawn
     let base = form::graphs(&ask.v["stamp"], "3")?;
-    let total = jobs.len();
     let mut out = Vec::new();
     for (n, job) in jobs.iter().enumerate() {
         if job.kind == "ready" {
@@ -346,6 +399,8 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
             "steel" | "spec" => job.steel.map_or(&[], |n| &works[n]),
             "scheme" => job.scheme.as_ref().map_or(&[], |n| &layouts[n.0]),
             "formwork" => job.scheme.as_ref().map_or(&[], |n| &boards[n.0]),
+            "embeds" => &cast,
+            "product" => job.scheme.as_ref().and_then(|n| made.iter().find(|m| m.0 == n.0)).map_or(&[], |m| &m.1),
             _ => job.plan.as_ref().map_or(&[], |p| &sides[p.0]),
         };
         let mut lie = json!({"corner": [job.paper.size[0] * job.k, 0.0], "shift": [0.0, 0.0], "view": [0.0, 0.0, -1.0, -1.0]});
@@ -361,10 +416,19 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
             }
             shows = crate::plan_sheet::shown(plan);
         }
-        if let Some((i, at)) = &job.scheme {
+        if let (Some((i, at)), "product") = (&job.scheme, job.kind) {
+            let e = &house.embeds.kinds[*i];
+            s.shift = [at[0] * job.k, at[1] * job.k];
+            if let Some(m) = &e.made {
+                embeds::part(&mut s, m, lang);
+            }
+            lie["shift"] = json!(s.shift);
+            lie["view"] = json!(s.frame);
+            shows = json!({"marks": [e.mark]});
+        } else if let Some((i, at)) = &job.scheme {
             s.shift = [at[0] * job.k, at[1] * job.k];
             let v = if job.kind == "formwork" { &house.forms[*i].scheme } else { &house.schemes[*i] };
-            if job.kind == "formwork" { forms::draw(&mut s, &house.forms[*i], &house.pieces, lang) } else { scheme::draw(&mut s, v, &house.pieces, lang) };
+            if job.kind == "formwork" { forms::draw(&mut s, &house.forms[*i], &house.pieces, lang) } else { scheme::draw(&mut s, v, &house.pieces, lang, &detail) };
             lie["shift"] = json!(s.shift);
             lie["view"] = json!(s.frame);
             let mut of: Vec<&str> = v.items.iter().map(|x| house.pieces[x.piece].mark.as_str()).collect();
@@ -378,6 +442,17 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
             lie["views"] = concrete::draw(&mut s, &house.pieces, &parts, &pages[n], lang);
             let of: Vec<&str> = pages[n].parts.iter().map(|i| house.pieces[parts[*i].piece].mark.as_str()).collect();
             shows = json!({"marks": of});
+        }
+        if let (Some(n), "nodes") = (job.steel, job.kind) {
+            crate::bar_sheet::dress(&mut s);
+            s.layer(super::steel::BAR, 7, 80);
+            nodes::put(&mut s, &house.nodes, &details[n], lang);
+            if n == 0 {
+                if let Some(c) = ask.free(&job.paper, careful).0.corner(said.wide(), said.whole() + OVER, Corner::RightTop) {
+                    s.on_paper([0.0, 0.0], |s| said.draw(s, [c[0], c[1] - OVER], 0..said.rows.len(), &said.title));
+                }
+            }
+            shows = json!({"details": details[n].at.iter().map(|x| x.0 + 1).collect::<Vec<_>>()});
         }
         for (t, put) in &job.tables {
             let t = &tables[*t];
@@ -408,8 +483,18 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         if n > 0 {
             g.retain(|k, _| !k.starts_with('a'));
         }
+        // a product has the form of products: its own designation, its mass and its scale
+        let product = job.scheme.as_ref().filter(|_| job.kind == "product").map(|x| &house.embeds.kinds[x.0]);
+        if let Some(e) = product {
+            g.insert("1".into(), e.designation(&ask.code));
+            g.insert("24".into(), if form::tongue(lang) == "ru" { format!("{:.2}", e.mass).replace('.', ",") } else { format!("{:.2}", e.mass) });
+            g.insert("25".into(), format!("1:{}", job.k));
+            g.insert("8".into(), "1".into());
+            g.remove("7");
+        }
+        let stamp = if product.is_some() { "4" } else { "3" };
         let tight = match ask.own {
-            None => form::draw(&mut s, &job.paper, [0.0, 0.0], "3", &g, lang),
+            None => form::draw(&mut s, &job.paper, [0.0, 0.0], stamp, &g, lang),
             Some(own) => {
                 let f = job.paper.frame();
                 s.on_paper([0.0, 0.0], |s| form::edge(s, &job.paper));
@@ -422,8 +507,8 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
             s.on_paper([0.0, 0.0], |s| warn(s, &b, &job.warned, lang));
         }
         let about = json!({
-            "v": 1, "key": job.key, "kind": job.kind, "name": job.name, "no": n + 1, "total": total, "documents": ask.documents, "designation": g.get("1"),
-            "paper": job.paper.name, "scale": job.k, "paper_at": [0.0, 0.0], "form": if ask.own.is_some() { "own" } else { "3" }, "lie": lie, "shows": shows,
+            "v": 1, "key": job.key, "kind": job.kind, "name": job.name, "no": if product.is_some() { 1 } else { n + 1 }, "total": if product.is_some() { 1 } else { total }, "documents": ask.documents || product.is_some(), "designation": g.get("1"),
+            "paper": job.paper.name, "scale": job.k, "paper_at": [0.0, 0.0], "form": if ask.own.is_some() { "own" } else { stamp }, "lie": lie, "shows": shows,
             "model": {"file": house.file, "project": house.project}, "ask": asked(ask.v),
         });
         out.push(Made { doc: s.doc, about, tight });
@@ -612,15 +697,19 @@ fn general(house: &House, ask: &Ask, names: &[String]) -> Vec<Table<'static>> {
         ask.v.get(key).and_then(J::as_array).into_iter().flatten().map(|d| ["designation", "name", "note"].map(|k| d[k].as_str().unwrap_or("").trim().to_string())).collect()
     };
     let mut referred: Vec<[String; 3]> = Vec::new();
-    if let (Some(v), true) = (&house.bars, ask.wants("bars")) {
-        for s in v["steel"].as_array().into_iter().flatten().filter_map(|k| k["standard"].as_str()) {
-            if !referred.iter().any(|r| r[0] == s) {
-                referred.push([s.to_string(), STANDARDS.iter().find(|x| x.0 == s).map_or("", |x| x.1).to_string(), String::new()]);
-            }
+    let mut refer = |s: &str| {
+        if !referred.iter().any(|r| r[0] == s) {
+            referred.push([s.to_string(), STANDARDS.iter().find(|x| x.0 == s).map_or("", |x| x.1).to_string(), String::new()]);
         }
+    };
+    if let (Some(v), true) = (&house.bars, ask.wants("bars")) {
+        v["steel"].as_array().into_iter().flatten().filter_map(|k| k["standard"].as_str()).for_each(&mut refer);
     }
+    house.embeds.standards().into_iter().for_each(refer);
     referred.extend(given("references"));
-    let attached = given("attached");
+    // the drawings of the products are documents of their own (ГОСТ 21.501-2018, 7.1.16)
+    let mut attached: Vec<[String; 3]> = house.embeds.kinds.iter().filter(|k| k.drawn()).map(|k| { let [by, name] = k.named(&ask.code, lang); [by, name, String::new()] }).collect();
+    attached.extend(given("attached"));
     let mut rows: Vec<Vec<Cell>> = Vec::new();
     for (key, list) in [("referred", referred), ("attached", attached)] {
         if !list.is_empty() {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Steel that is cast into concrete: plates with anchors and anchor bolts. -->
+<resources>
+    <string name="embed_tap">Touch the concrete where the part goes: a slab from above or below, the side of a wall, a column or a beam. The model turns as usual.</string>
+    <string name="embed_no_concrete">There is no concrete under the finger</string>
+    <string name="embed_stands">Its middle stands at x %1$s, y %2$s, level %3$s</string>
+    <string name="embed_edges">To the edges of the face: left %1$s, right %2$s, below %3$s, above %4$s m</string>
+    <string name="embed_edges_flat">To the edges of the face: along it %1$s and %2$s, across it %3$s and %4$s m</string>
+    <string name="embed_moved">Moved %1$s mm from where you touched: the edge of the concrete or bars were in the way</string>
+    <string name="embed_plain">Anchors %1$s mm long, straight. Concrete behind them: %2$s mm. Mass %3$s kg</string>
+    <string name="embed_plate">Anchors %1$s mm long with plates at their ends. Concrete behind them: %2$s mm. Mass %3$s kg</string>
+    <string name="embed_bent">Bolts %1$s mm deep, bent at their ends. Concrete behind them: %2$s mm. Mass %3$s kg</string>
+    <string name="embed_aside">Bars moved aside to let the anchors in: %1$s. None is cut</string>
+    <string name="embed_in_way">The anchors run into bars that cannot go aside. Choose another place</string>
+    <string name="embed_strength">How much the part carries is not calculated: the load on it is checked by the designer</string>
+    <string name="embed_elsewhere">Another place</string>
+</resources>

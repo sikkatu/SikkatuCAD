@@ -20,7 +20,9 @@ use super::ifc_takeoff::Reader;
 use super::*;
 use crate::plan_sheet::Axis;
 use crate::sheet::place::{Shape, P2};
+use crate::sheet::embeds::{self, Embeds};
 use crate::sheet::forms::Form as Formwork;
+use crate::sheet::nodes::Node;
 use crate::sheet::scheme::{Item, Scheme};
 use crate::sheet::steel::{Bars, Drawn, Piece, View, What, Zone};
 use crate::solids::{add, cross, dot, mul, sub, unit, P};
@@ -97,6 +99,8 @@ struct Maker<'a> {
     joints: Vec<super::ifc_joint::Joint>,
     /// The number of a position by the bar.
     marks: Vec<String>,
+    /// What is cast into the concrete, and the mark of each.
+    embeds: &'a [(super::ifc_embed::Embed, String, usize)],
 }
 
 /// An element that is drawn like others: the place of its kind, the drawing, and the bodies of each of them.
@@ -110,11 +114,12 @@ struct Alike<'a> {
 impl IfcDoc {
     /// The elements with bars as they are drawn, from the ground up, and with `layouts` those of concrete without bars and the
     /// schemes of where all of them stand. `schedule`: the reply of `rebar_schedule`.
-    pub(super) fn pieces(&self, schedule: &J, layouts: bool, forms: bool, lang: &str) -> Result<(Vec<Piece>, Vec<Scheme>, Vec<Formwork>), ApiErr> {
+    pub(super) fn pieces(&self, schedule: &J, layouts: bool, forms: bool, lang: &str) -> Result<(Vec<Piece>, Vec<Scheme>, Vec<Formwork>, Embeds, Vec<Node>), ApiErr> {
         let r = Reader::new(&self.model, self.schema, false)?;
         let lying = Lying::read(self, &r)?;
+        let (embeds, kinds) = self.embeds_of(&lying.casts, lang);
         let marks = lying.steel.positions.iter().map(|p| p.mark.clone()).collect();
-        let m = Maker { doc: self, lying: &lying, marks, joints: super::ifc_joint::joints(&self.model, self.schema) };
+        let m = Maker { doc: self, lying: &lying, marks, joints: super::ifc_joint::joints(&self.model, self.schema), embeds: &embeds };
         let mut out: Vec<Alike> = Vec::new();
         for u in m.units(layouts.then_some(&r)) {
             let Some((piece, same)) = m.piece(&r, &u, schedule) else { continue };
@@ -163,11 +168,65 @@ impl IfcDoc {
             pieces.push(p);
         }
         if !layouts {
-            return Ok((pieces, Vec::new(), Vec::new()));
+            return Ok((pieces, Vec::new(), Vec::new(), Embeds { kinds, spots: Vec::new() }, Vec::new()));
         }
-        let (schemes, turn) = self.schemes(&r, &lying, &pieces, &places);
-        let forms = if forms { self.forms(&r, &lying, &schemes, turn) } else { Vec::new() };
-        Ok((pieces, schemes, forms))
+        let (mut schemes, turn) = self.schemes(&r, &lying, &pieces, &places);
+        let plane = Plane::of(turn);
+        let (spots, there) = self.spots(&embeds, &lying, &pieces, schemes.first().map_or(&[][..], |s| &s.axes), &plane);
+        let forms = if forms { self.forms(&r, &lying, &schemes, turn, &there) } else { Vec::new() };
+        let nodes = self.nodes(&r, &lying, &mut schemes, &plane);
+        Ok((pieces, schemes, forms, Embeds { kinds, spots }, nodes))
+    }
+
+    /// What is cast into the concrete with the mark and the kind of each, and the kinds.
+    pub(super) fn embeds_of(&self, casts: &[Cast], lang: &str) -> (Vec<(super::ifc_embed::Embed, String, usize)>, Vec<embeds::Kind>) {
+        let mut kinds: Vec<embeds::Kind> = Vec::new();
+        let mut out = Vec::new();
+        for e in super::ifc_embed::embeds(&self.model, self.schema, casts) {
+            let mark = e.mark(lang);
+            let k = kinds.iter().position(|k| k.mark == mark && k.bolt == e.bolt && (k.mass - e.mass).abs() < 0.01).unwrap_or_else(|| {
+                kinds.push(e.kind(&mark));
+                kinds.len() - 1
+            });
+            kinds[k].count += 1;
+            out.push((e, mark, k));
+        }
+        (out, kinds)
+    }
+
+    /// Where each embedded part goes: for the list of them, from below up, and on the plans, each with what it is in and how high.
+    #[allow(clippy::type_complexity)]
+    fn spots(&self, all: &[(super::ifc_embed::Embed, String, usize)], lying: &Lying, pieces: &[Piece], axes: &[Axis], plane: &Plane) -> (Vec<embeds::Spot>, Vec<(String, f64, embeds::Cast)>) {
+        let flat = Frame { o: [0.0; 3], u: [1.0, 0.0, 0.0], v: [0.0, 1.0, 0.0], n: UP };
+        let mut list: Vec<(embeds::Spot, String, embeds::Cast)> = all.iter().filter_map(|(e, mark, kind)| {
+            let host = guid(&self.model, self.schema, e.host?)?;
+            let at = plane.at(e.f.o[0], e.f.o[1]);
+            let body = lying.cast.get(&e.host?).map(|i| &lying.casts[*i]);
+            let corner = body.map_or(at, |c| { let mut b = crate::sheet::place::NOTHING; c.solid.tris.iter().flatten().for_each(|p| crate::sheet::place::grow(&mut b, plane.at(p[0], p[1]))); [b[0], b[1]] });
+            let from = |i: usize| {
+                let mine = axes.iter().filter(|a| if i == 0 { crate::sheet::scheme::upright(a) } else { crate::sheet::scheme::level(a) });
+                let near = mine.map(|a| (a.tag.clone(), at[i] - (a.points[0][i] + a.points[1][i]) / 2.0)).min_by(|a, b| a.1.abs().total_cmp(&b.1.abs()));
+                near.map_or_else(|| (String::new(), (at[i] - corner[i]).round()), |(t, x)| (t, x.round()))
+            };
+            let called = pieces.iter().find(|p| p.guids.contains(&host)).map(|p| p.mark.clone()).or_else(|| self.name_of(e.host?)).unwrap_or_default();
+            let side = if e.f.n[2] > 0.7 { "top" } else if e.f.n[2] < -0.7 { "bottom" } else { "side" };
+            let mut c = cast_of(e, mark, &flat, side == "top");
+            c.shape.iter_mut().for_each(|p| *p = plane.at(p[0] / 1000.0, p[1] / 1000.0));
+            c.lines.iter_mut().for_each(|(p, q)| (*p, *q) = (plane.at(p[0] / 1000.0, p[1] / 1000.0), plane.at(q[0] / 1000.0, q[1] / 1000.0)));
+            Some((embeds::Spot { kind: *kind, guid: e.guid.clone(), host: called, side, from: [from(0), from(1)], level: e.f.o[2] }, host, c))
+        }).collect();
+        list.sort_by(|a, b| {
+            let z = |x: &(embeds::Spot, String, embeds::Cast)| (x.0.level * 10.0).round() as i64;
+            let m = |x: &(embeds::Spot, String, embeds::Cast)| x.2.middle();
+            z(a).cmp(&z(b)).then(a.0.kind.cmp(&b.0.kind)).then((m(a)[0] / 10.0).round().total_cmp(&(m(b)[0] / 10.0).round())).then(m(a)[1].total_cmp(&m(b)[1]))
+        });
+        let mut there = Vec::new();
+        let spots = list.into_iter().enumerate().map(|(i, (s, host, mut c))| {
+            c.no = Some(i + 1);
+            there.push((host, s.level, c));
+            s
+        }).collect();
+        (spots, there)
     }
 
     /// The bodies of concrete, each with what it is on a drawing.
@@ -224,7 +283,7 @@ impl IfcDoc {
         let above: Vec<Shape> = base.iter().flat_map(|x| x.shapes.iter().cloned()).collect();
         for (what, items, below) in [("piles", piles, above), ("base", base, Vec::new())] {
             if !items.is_empty() {
-                out.push(Scheme { what, storey: None, level: None, items, below, axes: axes.clone() });
+                out.push(Scheme { what, storey: None, level: None, items, below, axes: axes.clone(), nodes: Vec::new() });
             }
         }
         // a post is cut over the floor of its storey, a short one in its middle
@@ -234,7 +293,7 @@ impl IfcDoc {
             let posts: Vec<Item> = all().filter(|x| STANDS.contains(&x.1.kind)).map(|(i, _, u)| item(i, u, u.iter().filter_map(|c| Some(cut(c, cut_at(c, *floor, floors.get(n + 1).copied().unwrap_or(f64::INFINITY))?))).flatten().collect())).filter(|x| !x.shapes.is_empty()).collect();
             let below: Vec<Shape> = posts.iter().flat_map(|x| x.shapes.iter().cloned()).collect();
             if !posts.is_empty() {
-                out.push(Scheme { what: "posts", storey: Some(n), level: Some(*floor), items: posts, below: Vec::new(), axes: axes.clone() });
+                out.push(Scheme { what: "posts", storey: Some(n), level: Some(*floor), items: posts, below: Vec::new(), axes: axes.clone(), nodes: Vec::new() });
             }
             // what lies over this storey, up to the next one; with the first what is lower as well
             let (from, to) = (if n == 0 { f64::NEG_INFINITY } else { floor + OVER }, floors.get(n + 1).map_or(f64::INFINITY, |f| f + OVER));
@@ -250,7 +309,7 @@ impl IfcDoc {
             if slab.is_some() {
                 lies.iter_mut().filter(|x| ["beam", "member"].contains(&x.kind)).for_each(|x| x.under = true);
             }
-            out.push(Scheme { what: "floor", storey: Some(n), level: level.map(|z| (z * 1000.0).round() / 1000.0), items: lies, below, axes: axes.clone() });
+            out.push(Scheme { what: "floor", storey: Some(n), level: level.map(|z| (z * 1000.0).round() / 1000.0), items: lies, below, axes: axes.clone(), nodes: Vec::new() });
         }
         (out, turn)
     }
@@ -415,8 +474,14 @@ impl<'a> Maker<'a> {
                 concrete,
                 size: self.size(u),
                 idle: u.rods.is_empty(),
+                bare: u.rods.is_empty(),
                 volume: u.casts.iter().map(|c| c.volume).sum(),
                 laps: laps(&u.rods),
+                embeds: {
+                    let mut n: BTreeMap<usize, usize> = BTreeMap::new();
+                    self.embeds.iter().filter(|e| u.casts.iter().any(|c| Some(c.id) == e.0.host)).for_each(|e| *n.entry(e.2).or_insert(0) += 1);
+                    n.into_iter().collect()
+                },
                 positions: positions.into_iter().map(|(p, n)| (self.marks[p].clone(), n)).filter(|p| known(&p.0)).collect(),
                 views,
             },
@@ -625,7 +690,30 @@ impl<'a> Maker<'a> {
             joints.extend(clipped(crate::sheet::place::sub(at, way), crate::sheet::place::add(at, way), &b).map(|(p, q)| (j.name.clone(), [p, q])));
         }
         beside.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]).then(a.0[1].total_cmp(&b.0[1])).then(a.1[0].total_cmp(&b.1[0])).then(a.1[1].total_cmp(&b.1[1])));
-        Some(View { what, outline, beside, bars: Vec::new(), cuts: Vec::new(), zones: Vec::new(), dashed: under, levels: Vec::new(), cover: Vec::new(), joints })
+        Some(View { what, outline, beside, bars: Vec::new(), cuts: Vec::new(), zones: Vec::new(), dashed: under, levels: Vec::new(), cover: Vec::new(), joints, embeds: self.cast_on(u, f, &what, &b) })
+    }
+
+    /// What is cast into an element, as it is seen in a frame. On the plans of a slab each part is on that of its own face.
+    fn cast_on(&self, u: &Unit, f: &Frame, what: &What, b: &[f64; 4]) -> Vec<embeds::Cast> {
+        let mut out = Vec::new();
+        for (e, mark, _) in self.embeds.iter().filter(|e| u.casts.iter().any(|c| Some(c.id) == e.0.host)) {
+            let looks = dot(e.f.n, f.n);
+            if *what == What::Lower && looks > 0.5 || *what == What::Upper && looks < -0.5 {
+                continue;
+            }
+            let pts: Vec<P> = e.tris.iter().flatten().map(|p| f.to(*p).map(mm)).collect();
+            let (lo, hi) = pts.iter().map(|p| p[2]).fold((f64::INFINITY, f64::NEG_INFINITY), |s, z| (s.0.min(z), s.1.max(z)));
+            // a section shows what it goes through
+            if matches!(what, What::Section(_)) && (lo > SEEN || hi < -SEEN) {
+                continue;
+            }
+            let c = cast_of(e, mark, f, looks > -0.5 || matches!(what, What::Section(_)));
+            let m = c.middle();
+            if m[0] > b[0] - AROUND && m[0] < b[2] + AROUND && m[1] > b[1] - AROUND && m[1] < b[3] + AROUND {
+                out.push(c);
+            }
+        }
+        out
     }
 
     fn guid(&self, r: &Rod) -> String {
@@ -831,6 +919,48 @@ impl<'a> Maker<'a> {
             bad(*a).cmp(&bad(*b)).then((a - long * 0.3).abs().total_cmp(&(b - long * 0.3).abs()))
         }).unwrap_or(long / 2.0)
     }
+}
+
+/// An embedded part in a frame: the outline of its plate or the round of its bolt, and its anchors where they are not seen end on.
+fn cast_of(e: &super::ifc_embed::Embed, mark: &str, f: &Frame, seen: bool) -> embeds::Cast {
+    let flat = |p: P| { let q = f.to(p); [mm(q[0]), mm(q[1])] };
+    let plate = e.make.as_ref().map(|m| m.plate);
+    let shape: Vec<P2> = match plate {
+        Some(Some([a, b, t])) => hull([0, 1].iter().flat_map(|k| [[-a, -b], [a, -b], [a, b], [-a, b]].map(|c| flat(e.f.from([c[0] / 2.0, c[1] / 2.0, -t * f64::from(*k)])))).collect()),
+        Some(None) => {
+            let (r, top) = e.make.as_ref().map_or((0.0, 0.0), |m| (m.d / 2.0, m.out));
+            // the round of its shank, or how it stands out
+            let round = |h: f64| (0..12).map(move |i| { let (s, c) = crate::exact::sin_cos(f64::from(i) * std::f64::consts::PI / 6.0); [r * c, r * s, h] });
+            hull(round(0.0).chain(round(top)).map(|p| flat(e.f.from(p))).collect())
+        }
+        None => hull(e.tris.iter().flatten().map(|p| flat(*p)).collect()),
+    };
+    let lines = e.axes().iter().flat_map(|(l, _)| l.windows(2).map(|w| (flat(w[0]), flat(w[1]))).collect::<Vec<_>>()).filter(|(p, q)| crate::sheet::place::len(crate::sheet::place::sub(*q, *p)) > 20.0).collect();
+    embeds::Cast { mark: mark.into(), guid: e.guid.clone(), no: None, shape, lines, seen }
+}
+
+/// The outline round points.
+fn hull(mut pts: Vec<P2>) -> Vec<P2> {
+    pts.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    pts.dedup_by(|a, b| (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01);
+    if pts.len() < 3 {
+        return pts;
+    }
+    let turn = |o: P2, a: P2, b: P2| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    let half = |of: &mut dyn Iterator<Item = P2>| {
+        let mut l: Vec<P2> = Vec::new();
+        for p in of {
+            while l.len() > 1 && turn(l[l.len() - 2], l[l.len() - 1], p) <= 1e-6 {
+                l.pop();
+            }
+            l.push(p);
+        }
+        l.pop();
+        l
+    };
+    let mut out = half(&mut pts.iter().copied());
+    out.extend(half(&mut pts.iter().rev().copied()));
+    out
 }
 
 /// The drawing of an element stands for the bars of one that is alike as well: each line for the bar in the same place of it.
@@ -1081,7 +1211,7 @@ fn apart(p: P2, a: P2, b: P2) -> f64 {
 }
 
 /// The part of a line in a box.
-fn clipped(p: P2, q: P2, b: &[f64; 4]) -> Option<(P2, P2)> {
+pub(super) fn clipped(p: P2, q: P2, b: &[f64; 4]) -> Option<(P2, P2)> {
     let d = [q[0] - p[0], q[1] - p[1]];
     let (mut t0, mut t1) = (0.0f64, 1.0f64);
     for k in 0..2 {

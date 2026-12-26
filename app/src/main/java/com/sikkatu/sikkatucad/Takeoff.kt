@@ -282,6 +282,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
             "stair" to R.string.takeoff_k_stair,
             "rebar" to R.string.takeoff_k_rebar,
             "formwork" to R.string.takeoff_k_formwork,
+            "fixing" to R.string.takeoff_k_fixing,
             // of formwork: what the bill of the elements has among the slabs and the foundations
             "raft" to R.string.takeoff_k_raft,
             "grade" to R.string.takeoff_k_grade,

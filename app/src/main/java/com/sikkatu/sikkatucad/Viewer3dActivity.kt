@@ -219,7 +219,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 steps.mode != MeasureMode.NONE -> stopMeasure()
                 live != null -> endLive()
                 laying != null -> endLaying()
-                binding.glView.pointsActive || asksForNote || asksForEnd != null -> stopTaps()
+                binding.glView.pointsActive || asksForNote || asksForPart || asksForEnd != null -> stopTaps()
                 choosesWay -> questions.endWay()
                 binding.sidePanel.visibility == View.VISIBLE -> hideEditPanel()
                 binding.propertyPanel.visibility == View.VISIBLE -> clearSelection()
@@ -1997,7 +1997,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (item.isPoint && from != null && item.mount.isNotEmpty() && item.mount != "floor") {
             fields.add(FormField("on_selected", getString(R.string.ifc_mount_on_selected), FormField.Kind.FLAG, "true"))
         }
-        val byTap = item.isPoint || item.isRun
+        val byTap = item.isPoint || item.isRun || item.isEmbed
         askIfc(item.label, fields, getString(if (byTap) R.string.ifc_place else R.string.ed_add)) { form ->
             val fromSelected = form.optBoolean("from_selected", false)
             val alongWall = form.optBoolean("along_wall", false)
@@ -2012,6 +2012,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             when {
                 item.isPoint -> startPlacing(item.label, "add_preset", p, p.optDouble("elevation", item.elevation), item)
                 item.isRun -> startRoute(item, p, if (fromSelected) from else null)
+                item.isEmbed -> startEmbed(item, p)
                 else -> runEdit(item.label) { it.edit(null, "add_preset", p) }
             }
         }
@@ -2024,6 +2025,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private fun stopTaps() {
         binding.glView.stopPoints()
+        if (asksForPart) binding.glView.askSurface(done = null)
+        asksForPart = false
         asksForNote = false
         asksForEnd = null
         binding.glView.throughPins = false
@@ -2388,7 +2391,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     /** Ends a placing or a run being drawn, writing nothing: the ghost and the card go. */
     private fun endLaying() {
-        if (asksForNote || asksForEnd != null) stopTaps()
+        if (asksForNote || asksForPart || asksForEnd != null) stopTaps()
         questions.endWay()
         if (laying == null) return
         laying = null
@@ -2456,6 +2459,38 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 },
             )
         )
+    }
+
+    /** The next touch says where in the concrete a part goes. */
+    private var asksForPart = false
+
+    /** A plate or a bolt of the palette: the finger touches the face of the concrete that it is cast into. */
+    private fun startEmbed(item: PaletteItem, p: JSONObject) {
+        val l = loaded ?: return
+        stopMeasure()
+        endLive()
+        endLaying()
+        hideEditPanel()
+        questionsHost.read("find", { put("selector", EmbedScreen.CONCRETE).put("limit", l.mesh.ids.size.coerceAtLeast(1)).put("max_reply_bytes", 0) }) { r ->
+            if (loaded !== l) return@read
+            val guids = VersionChanges.objects(r.optJSONArray("items")).mapTo(HashSet()) { it.optString("guid") }
+            val concrete = HashSet<Int>()
+            l.mesh.ids.forEachIndexed { i, g -> if (g in guids) concrete += i }
+            asksForPart = true
+            showBanner(getString(R.string.embed_tap))
+            showTapBar(listOf(TapBar.Button(R.string.s0134, CadUi.Look.DANGER) { stopTaps() }))
+            binding.glView.askSurface({ it in concrete }) { s ->
+                val guid = s?.let { l.mesh.guidOf(it.element) }
+                when {
+                    loaded !== l -> stopTaps()
+                    s == null || guid == null -> showBanner(getString(R.string.embed_no_concrete))
+                    else -> {
+                        val c = l.mesh.centre
+                        EmbedScreen(questionsHost).attempt(item.label, p, guid, DoubleArray(3) { s.point[it] + c[it] }, s.normal, { stopTaps() }) { startEmbed(item, p) }
+                    }
+                }
+            }
+        }
     }
 
     /** A construction joint through the selected element: where the finger touches it, or two numbers. */

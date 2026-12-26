@@ -671,7 +671,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
 
     fun stopAsking() {
         asking = false
-        b.glView.askSurface(null)
+        b.glView.askSurface(done = null)
         b.bannerText.visibility = View.GONE
     }
 

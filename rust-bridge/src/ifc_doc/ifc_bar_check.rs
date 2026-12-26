@@ -32,7 +32,9 @@ use ifc::EntityId;
 use serde_json::{json, Value as J};
 
 use super::ifc_bar_lie::{to_triangle, Cast, Form, Grid, Lying, Pair, Rod};
+use super::ifc_bar_lay::Yard;
 use super::ifc_edit::guid;
+use super::ifc_embed::{Amiss, Embed};
 use super::ifc_mep::name_of;
 use super::ifc_norm::Norm;
 use super::ifc_penetration::{bodies, ids_of};
@@ -48,6 +50,7 @@ pub(super) const CODES: &[(&str, &str, Option<&str>)] = &[
     ("joint", "error", None),
     ("opening", "error", None),
     ("outside", "error", None),
+    ("embed_bar", "error", None),
     ("long", "error", None),
     ("bend", "error", Some("bend")),
     ("lap", "warning", Some("lap")),
@@ -60,6 +63,9 @@ pub(super) const CODES: &[(&str, &str, Option<&str>)] = &[
     ("thin", "warning", Some("tie")),
     ("short", "warning", Some("anchor")),
     ("position", "warning", None),
+    ("embed_off", "warning", None),
+    ("embed_deep", "warning", None),
+    ("embed_edge", "warning", None),
     ("loose", "info", None),
 ];
 
@@ -104,6 +110,10 @@ struct Check<'a> {
     codes: Option<HashSet<String>>,
     only: Option<HashSet<EntityId>>,
     by_host: BTreeMap<EntityId, Vec<usize>>,
+    /// What is cast into the concrete, the bodies of concrete with what they are, and those beside each.
+    embeds: Vec<Embed>,
+    all: Vec<(&'a Cast, &'static str)>,
+    near: Vec<Vec<usize>>,
     found: BTreeMap<Key, Found>,
 }
 
@@ -761,6 +771,83 @@ impl Check<'_> {
         }
     }
 
+    /// What is cast in: whether its anchors run into bars, whether it is flush, and the concrete round it.
+    fn cast_in(&mut self) {
+        let embeds = std::mem::take(&mut self.embeds);
+        for e in &embeds {
+            let hosts: Vec<EntityId> = e.host.into_iter().collect();
+            let sort = e.id.0 as i64;
+            if self.want("embed_bar") && self.asked(&hosts) {
+                let axes = e.stretches();
+                let cube = e.cube().grown(0.03);
+                let solid = Solid { cube: e.cube(), closed: crate::solids::watertight(&e.tris), tris: e.tris.clone() };
+                for i in 0..self.l.rods.len() {
+                    let a = self.rod(i);
+                    if !Cube::of(a.points.iter().copied()).grown(a.r).meets(&cube) {
+                        continue;
+                    }
+                    // of ours by the axes, else by the body
+                    let mut worst: Option<(f64, f64, P)> = None;
+                    for w in a.points.windows(2) {
+                        for (l, d) in &axes {
+                            for v in l.windows(2) {
+                                let (s, t) = super::ifc_bar_lie::nearest([w[0], w[1]], [v[0], v[1]]);
+                                let (has, needs) = (len(sub(s, t)), a.r + d / 2.0);
+                                if needs - has > 0.002 && worst.is_none_or(|x| needs - has > x.1 - x.0) {
+                                    worst = Some((has, needs, mul(add(s, t), 0.5)));
+                                }
+                            }
+                        }
+                        if axes.is_empty() {
+                            let near = solid.tris.iter().map(|t| to_triangle([w[0], w[1]], t)).fold(f64::INFINITY, f64::min);
+                            let mid = mul(add(w[0], w[1]), 0.5);
+                            let through = inside(mid, &solid);
+                            if (near < a.r - 0.002 || through) && worst.is_none() {
+                                worst = Some((if through { 0.0 } else { near }, a.r, mid));
+                            }
+                        }
+                    }
+                    let Some((has, needs, at)) = worst else { continue };
+                    let (face, id) = (a.face, a.id);
+                    if let Some(f) = self.put("embed_bar", &hosts, &[face, "embed"], sort, mm(has), mm(needs), Some(at)) {
+                        f.bars.insert(id);
+                        f.with.insert(e.id);
+                    }
+                }
+            }
+            if !["embed_off", "embed_deep", "embed_edge"].iter().any(|c| self.want(c)) || !self.asked(&hosts) {
+                continue;
+            }
+            for x in super::ifc_embed::amiss(e, &self.all, &self.near) {
+                let (code, has, needs) = match x {
+                    Amiss::Off(h) if !h.is_finite() => ("embed_off", 1000.0, 0.0),
+                    Amiss::Off(h) => ("embed_off", h.abs(), 0.0),
+                    Amiss::Deep(h, n) => ("embed_deep", h.max(0.0), n),
+                    Amiss::Edge(h, n) => ("embed_edge", h, n),
+                };
+                if let Some(f) = self.put(code, &hosts, &["embed"], sort, has, needs, Some(e.f.o)) {
+                    f.with.insert(e.id);
+                }
+            }
+        }
+        self.embeds = embeds;
+    }
+
+    /// The shift that takes a part that is cast in out of the way of the bars.
+    fn embed_out(&self, f: &Found) -> Option<J> {
+        let e = self.embeds.iter().find(|e| f.with.contains(&e.id))?;
+        let mut yard = Yard::default();
+        let round = e.cube().grown(0.4);
+        self.l.rods.iter().filter(|r| Cube::of(r.points.iter().copied()).meets(&round)).for_each(|r| yard.put(&r.points, r.d()));
+        for (l, d) in self.embeds.iter().filter(|x| x.id != e.id).flat_map(|x| x.stretches()) {
+            yard.put(&l, d);
+        }
+        let v = super::ifc_embed::way_out(e, &self.all, &self.near, &yard)?;
+        let by = len(v);
+        let way = if v[2].abs() > 0.7 * by { if v[2] > 0.0 { "up" } else { "down" } } else { "aside" };
+        Some(json!({"side": 1, "by": mm(by).round(), "way": way, "vector": v.map(r3), "guid": e.guid}))
+    }
+
     /// The least shift of the bars of one side that frees them, and leaves them in their concrete.
     fn way_out(&self, grid: &Grid, f: &Found, environment: &str) -> Option<J> {
         let rods = &self.l.rods;
@@ -828,6 +915,7 @@ fn many(face: &str) -> &'static str {
         "upper" => "upper bars",
         "upright" => "upright bars",
         "ties" => "stirrups",
+        "embed" => "embedded part",
         _ => "bars",
     }
 }
@@ -862,6 +950,10 @@ fn say(f: &Found, hosts: &[J], way: Option<&J>) -> String {
         "thin" => format!("{face} of {has} mm, not less than {needs} mm; {n} bars"),
         "short" => format!("position {mark}, {n} bars: {has} mm long, not less than {needs} mm"),
         "position" => format!("position {mark}: {has} different bars have this number"),
+        "embed_bar" => format!("the anchors of an embedded part run into {n} {face}, by up to {} mm", (f.needs - f.has).ceil()),
+        "embed_off" => format!("an embedded part is {} from the face of the concrete", if f.has < 1000.0 { format!("{has} mm") } else { "away".into() }),
+        "embed_deep" => format!("{has} mm of concrete over the ends of the anchors of an embedded part, not less than {needs} mm"),
+        "embed_edge" => format!("{has} mm from an anchor of an embedded part to the edge of the concrete, not less than {needs} mm"),
         _ => format!("{n} {face} lie in no concrete, and nothing says where they belong"),
     };
     let freed = way.map(|w| format!("; free when the {} move {} mm {}", f.faces.get(w["side"].as_u64().unwrap_or(0) as usize).copied().map_or("bars", many), w["by"], w["way"].as_str().unwrap_or_default())).unwrap_or_default();
@@ -896,7 +988,10 @@ impl IfcDoc {
         }
         let mut by_host: BTreeMap<EntityId, Vec<usize>> = BTreeMap::new();
         l.rods.iter().enumerate().filter_map(|(i, r)| Some((r.host?, i))).for_each(|(h, i)| by_host.entry(h).or_default().push(i));
-        let mut c = Check { l: &l, r: &r, norm, codes, only, by_host, found: BTreeMap::new() };
+        let embeds = super::ifc_embed::embeds(&self.model, self.schema, &l.casts);
+        let all = if embeds.is_empty() { Vec::new() } else { self.concrete_of(&r, &l) };
+        let near = super::ifc_skin::neighbours(&all, 0.01);
+        let mut c = Check { l: &l, r: &r, norm, codes, only, by_host, embeds, all, near, found: BTreeMap::new() };
         let grid = Grid::of(&l.rods);
         if ["joint", "gap", "lap"].iter().any(|k| c.want(k)) {
             c.meet(&grid.pairs(&l.rods));
@@ -907,6 +1002,7 @@ impl IfcDoc {
         c.laid();
         c.past_supports();
         c.alike(stock);
+        c.cast_in();
 
         let g = |id: &EntityId| guid(&self.model, self.schema, *id);
         let mut list: Vec<&Found> = c.found.values().collect();
@@ -929,7 +1025,8 @@ impl IfcDoc {
                 let (_, severity, rule) = CODES.iter().find(|x| x.0 == f.code).copied().unwrap_or(("", "info", None));
                 let hosts: Vec<J> = f.hosts.iter().take(20).map(|h| called(self, *h)).collect();
                 let kind = (f.faces.clone(), f.hosts.iter().filter_map(|h| c.cast(Some(*h))).map(|x| x.1.kind).collect());
-                let way = (f.code == "joint" && f.more["twice"] != true && stuck.get(&kind).is_none_or(|n| *n < 3)).then(|| c.way_out(&grid, f, environment)).flatten();
+
+                let way = if f.code == "embed_bar" { c.embed_out(f) } else { (f.code == "joint" && f.more["twice"] != true && stuck.get(&kind).is_none_or(|n| *n < 3)).then(|| c.way_out(&grid, f, environment)).flatten() };
                 if f.code == "joint" && way.is_none() {
                     *stuck.entry(kind).or_insert(0) += 1;
                 }

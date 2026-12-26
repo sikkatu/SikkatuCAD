@@ -13,7 +13,8 @@ data class PaletteField(val key: String, val kind: String, val label: String, va
 
 /**
  * One ready element of the palette (stage C10): what the button shows and what the form asks. [kind] is `point`
- * (placed with a tap), `run` (a route of taps), `linear`, `outline` or `stair` (their points come in the form).
+ * (placed with a tap), `run` (a route of taps), `embed` (cast into the concrete that is touched), `linear`, `outline` or
+ * `stair` (their points come in the form).
  */
 data class PaletteItem(
     val id: String,
@@ -34,6 +35,7 @@ data class PaletteItem(
 ) {
     val isPoint: Boolean get() = kind == "point"
     val isRun: Boolean get() = kind == "run"
+    val isEmbed: Boolean get() = kind == "embed"
 }
 
 data class PaletteCategory(val id: String, val label: String, val items: List<PaletteItem>)
@@ -146,6 +148,10 @@ object PaletteModel {
             val want = p.optJSONArray("size")
             val have = sizeField.default.split(',').mapNotNull { it.trim().toDoubleOrNull() }
             if (want != null && have.size == 3 && (0 until 3).all { Math.abs(want.optDouble(it) - have[it]) < 1e-9 }) p.remove("size")
+        }
+        // the form gives a pair of numbers with a height that it does not show
+        if (item.isEmbed) for (f in item.fields.filter { it.kind == "point" }) {
+            p.optJSONArray(f.key)?.takeIf { it.length() > 2 }?.let { a -> p.put(f.key, JSONArray().put(a.get(0)).put(a.get(1))) }
         }
         if (p.optDouble("bend_radius", 1.0) == 0.0) p.remove("bend_radius")
         if (p.optString("name").isBlank()) p.remove("name")

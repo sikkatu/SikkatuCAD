@@ -28,6 +28,8 @@ class SheetWish(private val said: JSONObject) {
         FormField("schemes", say.word(R.string.sh_schemes), FormField.Kind.FLAG, said.optBoolean("schemes", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
         FormField("formwork", say.word(R.string.sh_formwork), FormField.Kind.FLAG, said.optBoolean("formwork", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
         FormField("steel", say.word(R.string.sh_steel), FormField.Kind.FLAG, said.optBoolean("steel", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
+        FormField("nodes", say.word(R.string.sh_nodes), FormField.Kind.FLAG, said.optBoolean("nodes", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
+        FormField("embeds", say.word(R.string.sh_embeds), FormField.Kind.FLAG, said.optBoolean("embeds", true).toString()).takeIf { names.optBoolean("embeds") },
         FormField("bars", say.word(R.string.sh_bars), FormField.Kind.FLAG, said.optBoolean("bars", true).toString()).takeIf { names.optBoolean("bars") },
         FormField("scale", say.word(R.string.sh_scale), FormField.Kind.CHOICE, text("scale"), listOf("") + SCALES, listOf(say.word(R.string.sh_auto)) + SCALES.map { "1:$it" }),
         FormField("paper", say.word(R.string.pl_paper), FormField.Kind.CHOICE, text("paper"), listOf("") + PAPERS, listOf(say.word(R.string.sh_auto)) + PAPERS),
@@ -46,7 +48,7 @@ class SheetWish(private val said: JSONObject) {
     }
 
     /** The set of the reinforcement alone. */
-    fun reinforcement(): SheetWish = SheetWish(JSONObject(said.toString()).put("plans", false).put("schemes", true).put("formwork", true).put("steel", true).put("bars", true))
+    fun reinforcement(): SheetWish = SheetWish(JSONObject(said.toString()).put("plans", false).apply { REINFORCEMENT.forEach { put(it, true) } })
 
     /** What the title block of the organisation asks for and the program does not know, by tag. */
     fun withFields(form: JSONObject): SheetWish = SheetWish(JSONObject(said.toString()).put("fields", form))
@@ -68,7 +70,7 @@ class SheetWish(private val said: JSONObject) {
         if (people.length() > 0) stamp.put("people", people)
         said.optJSONObject("fields")?.let { stamp.put("fields", it) }
         val out = JSONObject().put("lang", lang).put("stamp", stamp)
-        val kinds = listOf("plans", "schemes", "formwork", "steel", "bars").filterNot { names.optBoolean("sikkatu") && it in setOf("schemes", "formwork", "steel") }
+        val kinds = (listOf("plans") + REINFORCEMENT).filterNot { names.optBoolean("sikkatu") && it in setOf("schemes", "formwork", "steel", "nodes") }
         out.put("what", JSONArray(listOf("general") + kinds.filter { said.optBoolean(it, true) }))
         for (key in listOf("scale", "height", "zero")) text(key).replace(',', '.').toDoubleOrNull()?.let { out.put(key, it) }
         text("paper").takeIf { it.isNotEmpty() }?.let { out.put("paper", it) }
@@ -80,6 +82,9 @@ class SheetWish(private val said: JSONObject) {
     companion object {
         /** The letter of working drawings in a title block of ГОСТ Р 21.101. */
         private const val WORKING = "Р"
+
+        /** What a set of the reinforcement is made of. */
+        private val REINFORCEMENT = listOf("schemes", "formwork", "steel", "nodes", "embeds", "bars")
 
         private val STAMP = listOf(
             "code" to R.string.sh_code, "mark" to R.string.sh_mark, "object" to R.string.sh_object, "building" to R.string.sh_building, "stage" to R.string.sh_stage,
@@ -105,10 +110,22 @@ class SheetWish(private val said: JSONObject) {
 /** A key that sorts names as people count: sheet 2 stands before sheet 10. */
 fun inOrder(name: String): String = Regex("\\d+").replace(name.lowercase()) { it.value.padStart(9, '0') }
 
+/**
+ * The place of a drawing of a set by the name of its file: the sheets by their numbers (`1-2-КЖ-10`), then the drawings of
+ * the products by their marks (`1-2-КЖ.И-МН2`).
+ */
+fun placeInSet(file: String): String {
+    val name = file.substringBeforeLast('.')
+    val number = name.takeLastWhile { it.isDigit() }
+    val product = number.isNotEmpty() && name.dropLast(number.length).lastOrNull()?.isLetter() == true
+    return if (product) "1" + inOrder(name) else "0" + number.padStart(9, '0') + name
+}
+
 /** The reply of `sheet_set` in the words of the screen. */
 class SheetList(reply: JSONObject, private val say: Say) {
 
-    class Sheet(val no: Int, val title: String, val file: String, val old: String?, val stale: Boolean, val state: String?, val byHand: String?, val problems: List<String>, val ready: Boolean)
+    /** [no]: its number, of the drawing of a product its mark. */
+    class Sheet(val no: String, val title: String, val file: String, val old: String?, val stale: Boolean, val state: String?, val byHand: String?, val problems: List<String>, val ready: Boolean)
 
     private val all = VersionChanges.objects(reply.optJSONArray("sheets"))
 
@@ -150,7 +167,7 @@ class SheetList(reply: JSONObject, private val say: Say) {
         val lost = hand?.optInt("dropped") ?: 0
         val problems = VersionChanges.objects(o.optJSONArray("problems")).filterNot { it.optString("code") == "empty_graph" && it.optString("graph") in missing }.mapNotNull { problem(it) }.distinct()
         return Sheet(
-            o.optInt("no"), title, o.optString("file"), VersionChanges.text(o, "old"), state == "changed" || state == "new", told,
+            if (o.optString("kind") == "product") o.optString("file").substringBeforeLast('.').substringAfterLast('-') else o.optInt("no").toString(), title, o.optString("file"), VersionChanges.text(o, "old"), state == "changed" || state == "new", told,
             if (parts.isEmpty()) from else s(R.string.sh_by_hand, parts.joinToString()), listOfNotNull(other) + look + (if (lost > 0) listOf(s(R.string.sh_dropped, lost)) else emptyList()) + problems, from != null,
         )
     }

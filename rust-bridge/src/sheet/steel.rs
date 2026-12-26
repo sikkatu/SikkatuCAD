@@ -27,12 +27,16 @@ pub(crate) struct Piece {
     pub size: Vec<f64>,
     /// The model has no bars in it: it stands on the schemes only.
     pub idle: bool,
+    /// It has no bars at all, whether it is drawn or not.
+    pub bare: bool,
     /// Cubic metres of one.
     pub volume: f64,
     /// The bars of one: position and number.
     pub positions: Vec<(String, usize)>,
     /// The least lap of bars of a diameter, millimetres.
     pub laps: Vec<(f64, f64)>,
+    /// What is cast into one: which kind, and how many.
+    pub embeds: Vec<(usize, usize)>,
     pub views: Vec<View>,
 }
 
@@ -101,6 +105,8 @@ pub(crate) struct View {
     pub cover: Vec<(bool, f64)>,
     /// The construction joints that go through it: the name and the ends.
     pub joints: Vec<(String, [P2; 2])>,
+    /// What is cast into it.
+    pub embeds: Vec<super::embeds::Cast>,
 }
 
 /// To five millimetres: how near elements are to be drawn once.
@@ -134,6 +140,9 @@ impl View {
         };
         let mut bars: Vec<String> = self.bars.iter().map(|b| format!("{} {} {:?} {}", b.pos, b.count, b.step.map(near), lines(b))).collect();
         bars.sort();
+        let mut embeds: Vec<String> = self.embeds.iter().map(|e| format!("{} {}|", e.mark, p(&e.middle()))).collect();
+        embeds.sort();
+        out += &embeds.concat();
         self.joints.iter().for_each(|(name, l)| out += &format!("{name}{}|", l.iter().map(p).collect::<String>()));
         out + &bars.join("|")
     }
@@ -305,6 +314,7 @@ pub(crate) fn draw(s: &mut Sheet, v: &View, lang: &str, first: usize) -> usize {
     for (name, ends) in &v.joints {
         joint(s, &mut taken, ends, name, lang);
     }
+    super::embeds::draw(s, &mut taken, &v.embeds);
     // ---- the heights of its lower and its upper face, at the right
     for (y, z) in &v.levels {
         let t = level_text(*z, lang);

@@ -190,13 +190,18 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         Handler(t.looper).also { aimHandler = it }
     }
 
-    /** A place on the model: the point (centre-relative), and where the surface looks there. */
-    class Surface(val point: DoubleArray, val normal: DoubleArray)
+    /** A place on the model: the point (centre-relative), where the surface looks there, and the id of what it is of. */
+    class Surface(val point: DoubleArray, val normal: DoubleArray, val element: Int)
 
     private var surfaceAsker: ((Surface?) -> Unit)? = null
+    private var surfaceOf: ((Int) -> Boolean)? = null
 
-    /** The next tap asks for the surface under the finger (null: there is none) instead of picking; null: no more. */
-    fun askSurface(done: ((Surface?) -> Unit)?) {
+    /**
+     * The next tap asks for the surface under the finger (null: there is none) instead of picking; null: no more. [among]:
+     * the ids of the elements that count, pale ones too; what is before them is looked through.
+     */
+    fun askSurface(among: ((Int) -> Boolean)? = null, done: ((Surface?) -> Unit)?) {
+        surfaceOf = among
         surfaceAsker = done
     }
 
@@ -204,22 +209,23 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val w = width
         val h = height
         val handler = rays()
+        val among = surfaceOf
         queueEvent {
             val ray = renderer.camera.ray(x, y, w, h)
             handler.post {
                 val m = castModel
                 val found = if (ray == null || m == null) null else {
                     val d = doubleArrayOf(ray[3], ray[4], ray[5])
-                    castRay(m, doubleArrayOf(ray[0], ray[1], ray[2]), d)?.let { Surface(it.point, MeshRay.normal(m, it, d)) }
+                    castRay(m, doubleArrayOf(ray[0], ray[1], ray[2]), d, among)?.let { Surface(it.point, MeshRay.normal(m, it, d), it.element) }
                 }
                 main.post { done(found) }
             }
         }
     }
 
-    private fun castRay(m: MeshModel, o: DoubleArray, d: DoubleArray): MeshRay.Hit? {
+    private fun castRay(m: MeshModel, o: DoubleArray, d: DoubleArray, among: ((Int) -> Boolean)? = null): MeshRay.Hit? {
         val look = castLook
-        return MeshRay.cast(m, o, d, castCuts) { look == null || look.touches(it) }
+        return MeshRay.cast(m, o, d, castCuts) { if (among == null) look == null || look.touches(it) else among(it) && (look == null || look.shows(it)) }
     }
 
     fun stopAim() {

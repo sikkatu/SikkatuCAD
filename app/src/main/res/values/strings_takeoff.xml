@@ -55,6 +55,7 @@
     <string name="takeoff_k_stair">Stairs and ramps</string>
     <string name="takeoff_k_rebar">Reinforcement</string>
     <string name="takeoff_k_formwork">Formwork</string>
+    <string name="takeoff_k_fixing">Embedded parts and anchors</string>
     <string name="takeoff_k_raft">Foundation slab</string>
     <string name="takeoff_k_grade">Grade beams</string>
     <string name="takeoff_mesh">Reinforcing mesh</string>

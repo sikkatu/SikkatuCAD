@@ -65,6 +65,7 @@ pub(crate) struct Form {
     pub rows: Vec<Row>,
     pub joints: Vec<Joint>,
     pub pours: Vec<Pour>,
+    pub embeds: Vec<super::embeds::Cast>,
 }
 
 const WORDS: &[(&str, [&str; 4])] = &[
@@ -140,6 +141,9 @@ pub(crate) fn tables(f: &Form, pieces: &[Piece], lang: &str) -> Vec<Table<'stati
     if !f.joints.is_empty() {
         notes.push(word(lang, "joint_says").into());
     }
+    if !f.embeds.is_empty() {
+        notes.push(super::embeds::word(lang, "no_in").into());
+    }
     notes.extend(f.joints.iter().filter(|j| !j.parts).map(|j| word(lang, "joint_idle").replace("{name}", &joint_name(&j.name, lang))));
     let notes = notes.into_iter().enumerate().map(|(i, t)| format!("{} {t}", i + 1)).collect();
     let mut out = vec![Table::plain(word(lang, "boards"), &head, 12.0, 6.0, rows)];
@@ -170,6 +174,7 @@ pub(crate) struct Extra<'a> {
     pub cuts: &'a [(f64, bool)],
     pub joints: &'a [Joint],
     pub pours: &'a [Pour],
+    pub embeds: &'a [super::embeds::Cast],
 }
 
 /// The plan with its origin at the origin of the sheet, its sections under it or at its right.
@@ -178,7 +183,7 @@ pub(crate) fn draw(s: &mut Sheet, f: &Form, pieces: &[Piece], lang: &str) -> usi
     let here = s.shift;
     let whole = std::mem::replace(&mut s.frame, NOTHING);
     let places: Vec<(f64, bool)> = f.cuts.iter().map(|c| (c.at, c.along)).collect();
-    let mut crowd = scheme::plan(s, &f.scheme, pieces, lang, Some(&Extra { cuts: &places, joints: &f.joints, pours: &f.pours }));
+    let mut crowd = scheme::plan(s, &f.scheme, pieces, lang, Some(&Extra { cuts: &places, joints: &f.joints, pours: &f.pours, embeds: &f.embeds }), None);
     let b = s.frame;
     // a long building has its sections under it, any other beside it, so that the whole goes on a sheet that lies
     let under = b[2] - b[0] > 1.5 * (b[3] - b[1]);

@@ -24,7 +24,7 @@ use super::ifc_bar_follow::bars_in;
 use super::ifc_bar_lay::{bent, circle, kind_of, rectangle, Cage, Few, Joins, Laid, Line, Net, Pad, Plate, Post, Section, Under, Yard};
 use super::ifc_bar_region::{frame_of, slice, Frame, Region, P2};
 use super::ifc_bar_rule::{amounts, compared, least, merged, metres, number, Kind};
-use super::ifc_edit::{append_list, apply_pt, compose, guid, invert, leave_list, new_global_id, owner_history_of, push, relations_of, slot_of, Touched, IV};
+use super::ifc_edit::{lin, append_list, apply_pt, compose, guid, invert, leave_list, new_global_id, owner_history_of, push, relations_of, slot_of, Touched, IV};
 use super::ifc_mep::{attr, attr_ref, attr_refs, name_of, write_props};
 use super::ifc_norm::Norm;
 use super::ifc_penetration::{bodies, ids_of, prop_text, AUTO_SET};
@@ -42,6 +42,9 @@ const RULE: &str = "Rule";
 const SHAPE: &str = "Shape";
 /// The neighbours that the bars were laid by, their GlobalIds.
 const WITH: &str = "With";
+/// What is cast into it, as one word; and of a bar that went aside for that: by how much, and where it lies now.
+const CAST_IN: &str = "Cast";
+const ASIDE: &str = "Aside";
 const FROZEN: &str = "Frozen";
 const SOURCE: &str = "rebar";
 
@@ -502,6 +505,16 @@ fn rule_of(m: &Model, schema: &Schema, id: EntityId) -> Option<J> {
 }
 
 /// The elements that have a rule.
+/// Whether the bars of an element are laid by a rule.
+pub(super) fn has_rule(m: &Model, schema: &Schema, id: EntityId) -> bool {
+    rule_of(m, schema, id).is_some()
+}
+
+/// The bars that lie in a model: what each is in, its axis in the world and its diameter.
+pub(super) fn lines(r: &Reader) -> Vec<(Option<EntityId>, Vec<P>, f64)> {
+    rods(r).into_iter().map(|x| (x.host, x.points, x.d)).collect()
+}
+
 fn ruled(m: &Model, schema: &Schema) -> Vec<EntityId> {
     let mut out = BTreeSet::new();
     for set in m.ids_of_type("IFCPROPERTYSET") {
@@ -763,7 +776,35 @@ fn cage_of(r: &Reader, near: &Around, job: &Job, with: &BTreeSet<EntityId>, yard
                 Vec::new()
             };
             let taken = |p: P| within.iter().any(|s| inside(p, s));
-            Plate { taken: &taken, frame: *frame, lo: *lo, hi: *hi, region, nets, outer, cover, side, edges, grow, beams: if wall { Vec::new() } else { beams_under(near, with, frame, *lo, *hi) }, far, capped, stands: wall, joins }.lay(yard, &mut cage);
+            // the walls that its ends meet: its bars are tied into them
+            let met: Vec<Solid> = if wall {
+                let mine = Cube { lo: me.lo, hi: me.hi }.grown(0.03);
+                let across = |c: &Near| super::ifc_bar_region::frame_of(&c.tris, UP).is_some_and(|f| { let long = |w: P| { let (a, b) = c.tris.iter().flatten().map(|p| dot(*p, w)).fold((f64::INFINITY, f64::NEG_INFINITY), |s, x| (s.0.min(x), s.1.max(x))); b - a }; let along = if long(f.u) >= long(f.v) { f.u } else { f.v }; dot(along, frame.u).abs() < 0.8 });
+                near.casts.iter().filter(|c| with.contains(&c.id) && c.kind == "wall" && c.id != spot.id && mine.meets(&Cube { lo: c.lo, hi: c.hi }) && across(c)).inspect(|c| near.meet(c)).map(|c| Solid { cube: Cube { lo: c.lo, hi: c.hi }, closed: true, tris: c.tris.clone() }).collect()
+            } else {
+                Vec::new()
+            };
+            let beyond = |p: P, way: P| {
+                let mine = |q: P| met.iter().any(|s| inside(q, s));
+                // the seam between two bodies is in neither: two steps in the open end it
+                let mut last = 0.0;
+                for i in 1..=60 {
+                    let far = f64::from(i) * 0.01;
+                    if mine(add(p, mul(way, far))) { last = far } else if far - last > 0.015 { break }
+                }
+                // more than a wall is thick goes along it, and is no end
+                if last < 0.005 || last > 0.59 {
+                    return 0.0;
+                }
+                let (mut a, mut b) = (last, last + 0.01);
+                for _ in 0..8 {
+                    let c = (a + b) / 2.0;
+                    if mine(add(p, mul(way, c))) { a = c } else { b = c }
+                }
+                // to a tenth of a millimetre
+                (a * 1e4).round() / 1e4
+            };
+            Plate { taken: &taken, beyond: &beyond, frame: *frame, lo: *lo, hi: *hi, region, nets, outer, cover, side, edges, grow, beams: if wall { Vec::new() } else { beams_under(near, with, frame, *lo, *hi) }, far, capped, stands: wall, joins }.lay(yard, &mut cage);
         }
         What::Pad { frame, half, lo, hi } => {
             let (n, c) = (net("bars")?.ok_or_else(|| ApiErr::from(Refusal::bad("rule_value", "a footing needs \"bars\"").param("bars")))?, cover("cover_mm")?);
@@ -1255,6 +1296,7 @@ impl Scheme<'_, '_> {
         }
         let round = |points: &[P]| points.iter().any(|p| (0..3).all(|i| p[i] > lo[i] && p[i] < hi[i]));
         let mut yard = Yard::default();
+        super::ifc_embed::in_the_way(m, schema).iter().filter(|x| round(&x.0)).for_each(|x| yard.put_anchor(&x.0, x.1));
         self.fixed.iter().map(|i| &self.lie[*i]).filter(|x| round(&x.points)).for_each(|x| yard.put(&x.points, x.d));
         let mut later: Vec<(u8, EntityId)> = Vec::new();
         for h in self.rules.iter().filter(|h| !hosts.contains(h)) {
@@ -1457,6 +1499,7 @@ fn run(m: &mut Model, schema: &'static Schema, near: &Around, mut jobs: Vec<Job>
         super::ifc_edit::cascade_remove(m, schema, b, &mut t.deleted)?;
         told.deleted += 1;
     }
+    let embeds = super::ifc_embed::told_of(m, schema);
     let mut w = Writer::new(m, schema, k)?;
     let mut says_all = Vec::new();
     for ((host, plan), (_, old)) in plans.into_iter().zip(olds) {
@@ -1464,11 +1507,12 @@ fn run(m: &mut Model, schema: &'static Schema, near: &Around, mut jobs: Vec<Job>
         told.kg[1] += w.write(m, host, old, plan.bars, &plan.steel, t, told)?;
         let shape = Shapes::new(m, schema).told(host, &plan.met.iter().copied().map(Some).collect::<Vec<_>>());
         let with: Vec<String> = plan.met.iter().filter_map(|x| guid(m, schema, *x)).collect();
-        let says = [(RULE, plan.rule.to_string(), "IFCTEXT"), (SHAPE, shape, "IFCLABEL"), (WITH, with.join(" "), "IFCTEXT")];
+        let says = [(RULE, plan.rule.to_string(), "IFCTEXT"), (SHAPE, shape, "IFCLABEL"), (WITH, with.join(" "), "IFCTEXT"), (CAST_IN, cast_in(&embeds, host), "IFCLABEL")];
         let has = |name: &str| prop_text(m, schema, host, STEEL_SET, name).unwrap_or_default();
         if says.iter().any(|(name, text, _)| has(name) != *text) {
-            if says[2].1.is_empty() && !has(WITH).is_empty() {
-                drop_prop(m, schema, host, WITH)?;
+            let empty: Vec<&str> = says[2..].iter().filter(|x| x.1.is_empty() && !has(x.0).is_empty()).map(|x| x.0).collect();
+            for name in empty {
+                drop_prop(m, schema, host, name)?;
             }
             says_all.extend(says.into_iter().filter(|x| !x.1.is_empty()).map(|(name, text, ty)| (host, STEEL_SET.to_string(), name.to_string(), json!(text), Some(ty))));
         }
@@ -1517,7 +1561,7 @@ fn remove(m: &mut Model, schema: &'static Schema, hosts: &BTreeSet<EntityId>, t:
         super::ifc_edit::cascade_remove(m, schema, *b, &mut t.deleted)?;
     }
     for h in hosts {
-        for name in [RULE, SHAPE, WITH] {
+        for name in [RULE, SHAPE, WITH, CAST_IN] {
             if prop_text(m, schema, *h, STEEL_SET, name).is_some() {
                 drop_prop(m, schema, *h, name)?;
             }
@@ -1618,7 +1662,7 @@ pub(super) fn follow(m: &mut Model, schema: &'static Schema, t: &mut Touched) ->
         all.into_iter().filter(|h| !shapes.same(*h)).collect()
     };
     if changed.is_empty() {
-        return Ok(());
+        return round_embeds(m, schema, t);
     }
     let r = Reader::new(m, schema, false)?;
     let near = Around::of(&r, &changed, false);
@@ -1630,6 +1674,119 @@ pub(super) fn follow(m: &mut Model, schema: &'static Schema, t: &mut Touched) ->
     let n = jobs.iter().map(|j| j.spot.hosts().len()).sum();
     let told = run(m, schema, &near, jobs, false, t)?;
     t.info.insert("rebar".into(), told_json(&told, n));
+    round_embeds(m, schema, t)
+}
+
+// ------------------------------------------------------------------------------------------- embedded parts
+
+/// A way that is nearly one of the three of a frame as that one.
+fn straight(n: P, home: &Transform) -> P {
+    home.basis.iter().copied().find(|w| dot(*w, n).abs() > 0.98).unwrap_or(n)
+}
+
+/// What is cast into an element, as one word; nothing when there is nothing.
+fn cast_in(embeds: &[(EntityId, String)], host: EntityId) -> String {
+    let all: Vec<&str> = embeds.iter().filter(|e| e.0 == host).map(|e| e.1.as_str()).collect();
+    if all.is_empty() { String::new() } else { crate::sha256::hex_of(all.join(" ").as_bytes())[..16].to_string() }
+}
+
+/// When only what is cast into an element has changed its bars are not laid again: those in the way of an anchor go aside, a
+/// stirrup along its beam, a bar of a net beside itself, and come back when the way is free. The bars along a beam or a column
+/// stay: a part is set where it passes them.
+fn round_embeds(m: &mut Model, schema: &'static Schema, t: &mut Touched) -> Result<(), ApiErr> {
+    let embeds = super::ifc_embed::told_of(m, schema);
+    let hosts: Vec<(EntityId, String)> = ruled(m, schema).into_iter().map(|h| (h, cast_in(&embeds, h))).filter(|(h, now)| prop_text(m, schema, *h, STEEL_SET, CAST_IN).unwrap_or_default() != *now).collect();
+    if hosts.is_empty() {
+        return Ok(());
+    }
+    let mut moves: Vec<(EntityId, P, Option<String>)> = Vec::new();
+    let mut stuck = 0;
+    {
+        let r = Reader::new(m, schema, false)?;
+        let lie = rods(&r);
+        let anchors = super::ifc_embed::in_the_way(m, schema);
+        let clear = |points: &[P], d: f64| {
+            let cube = Cube::of(points.iter().copied()).grown(0.05);
+            let mut yard = Yard::default();
+            anchors.iter().filter(|a| Cube::of(a.0.iter().copied()).meets(&cube)).for_each(|a| yard.put(&a.0, a.1));
+            yard.free(points, d)
+        };
+        for (h, _) in &hosts {
+            let home = ifc::product_world_transform(m, &r.units, *h).map_err(|e| err("model_broken", format!("placement of the element: {e}")))?;
+            let net = r.kind(*h).is_some_and(|k| ["slab", "roof", "wall"].contains(&k));
+            let ours: Vec<usize> = (0..lie.len()).filter(|i| lie[*i].host == Some(*h) && by_program(m, schema, lie[*i].id) && !frozen(m, schema, lie[*i].id)).collect();
+            for i in ours {
+                let x = &lie[i];
+                // where the rule has it: a bar that went aside before remembers by how much, and where it lay then
+                let local = |p: P| apply_pt(&invert(&home), p);
+                let was: Option<P> = prop_text(m, schema, x.id, STEEL_SET, ASIDE).and_then(|s| {
+                    let n: Vec<f64> = s.split_whitespace().filter_map(|w| w.parse().ok()).collect();
+                    let q = local(x.middle());
+                    (n.len() == 6 && (0..3).all(|k| (n[3 + k] - q[k]).abs() < 0.0015)).then(|| lin(&home, [n[0], n[1], n[2]]))
+                });
+                let by = was.unwrap_or([0.0; 3]);
+                let at: Vec<P> = x.points.iter().map(|p| sub(*p, by)).collect();
+                if was.is_none() && clear(&at, x.d) {
+                    continue;
+                }
+                let tie = at.len() > 4 && len(sub(at[0], at[at.len() - 1])) < 0.5 * x.long;
+                // the way across a stirrup, the way beside a straight bar in its net
+                let way = if tie {
+                    let c = middle(&at);
+                    // its ends go askew: of the whole ring the plane is even
+                    unit(at.windows(2).map(|w| cross(sub(w[0], c), sub(w[1], c))).fold([0.0; 3], add)).map(|n| straight(n, &home))
+                } else if net {
+                    let long = at.windows(2).max_by(|a, b| len(sub(a[1], a[0])).total_cmp(&len(sub(b[1], b[0])))).and_then(|w| unit(sub(w[1], w[0])));
+                    let through = super::ifc_penetration::bodies(m, &[*h], false).into_iter().next().map(|b| b.axis(b.thin_axis()));
+                    long.zip(through).and_then(|(a, n)| unit(cross(n, a)))
+                } else {
+                    None
+                };
+                let Some(way) = way else { stuck += usize::from(!clear(&at, x.d)); continue };
+                // everything else that lies there
+                let round = Cube::of(at.iter().copied()).grown(0.12);
+                let mut yard = Yard::default();
+                for (_, o) in lie.iter().enumerate().filter(|(j, o)| *j != i && Cube::of(o.points.iter().copied()).meets(&round)) {
+                    // what it touches where it is it may go on touching
+                    let mut one = Yard::default();
+                    one.put(&o.points, o.d);
+                    if one.free(&at, x.d) {
+                        yard.put(&o.points, o.d);
+                    }
+                }
+                anchors.iter().filter(|a| Cube::of(a.0.iter().copied()).meets(&round)).for_each(|a| yard.put(&a.0, a.1));
+                let found = (0..=12).flat_map(|k| [k as f64, -(k as f64)]).map(|k| mul(way, k * 0.005)).find(|v| yard.free(&at.iter().map(|p| add(*p, *v)).collect::<Vec<_>>(), x.d));
+                let Some(v) = found else { stuck += usize::from(!clear(&at, x.d)); continue };
+                let shift = sub(v, by);
+                if len(shift) < 1e-6 {
+                    continue;
+                }
+                let told = (len(v) > 1e-6).then(|| {
+                    let (a, q) = (lin(&invert(&home), v), local(add(middle(&at), v)));
+                    a.iter().chain(&q).map(|x| format!("{:.4}", x + 0.0)).collect::<Vec<_>>().join(" ")
+                });
+                moves.push((x.id, shift, told));
+            }
+        }
+    }
+    let n = moves.len();
+    let mut says = Vec::new();
+    for (id, v, told) in moves {
+        let whole = Transform { basis: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], origin: v };
+        super::ifc_edit::place_delta(m, schema, id, whole, t)?;
+        match told {
+            Some(s) => says.push((id, STEEL_SET.to_string(), ASIDE.to_string(), json!(s), Some("IFCTEXT"))),
+            None => drop_prop(m, schema, id, ASIDE)?,
+        }
+        t.changed.extend(guid(m, schema, id).filter(|g| !t.changed.contains(g)));
+    }
+    for (h, now) in hosts {
+        if now.is_empty() { drop_prop(m, schema, h, CAST_IN)? } else { says.push((h, STEEL_SET.to_string(), CAST_IN.to_string(), json!(now), Some("IFCLABEL"))) }
+    }
+    write_props(m, schema, says, &mut Touched::default())?;
+    if n + stuck > 0 {
+        t.info.insert("bars_aside".into(), json!({"moved": n, "stuck": stuck}));
+    }
     Ok(())
 }
 

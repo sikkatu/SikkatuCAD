@@ -462,6 +462,8 @@ pub(crate) const ACTIONS: &[&str] = &[
     "lay_rebar", "freeze_rebar",
     // ZhB-8 (ifc_joint.rs, ifc_pour.rs)
     "add_joint", "swap_joint", "write_pours",
+    // ZhB-8 (ifc_embed.rs)
+    "add_embed",
     // C14.5, C14.7, C15, C18.8
     "add_covering", "duplicate_storey", "stair_fit", "build",
 ];
@@ -540,6 +542,8 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     }
     // ZhB-8: a construction joint goes through what is there now
     super::ifc_joint::follow(m, schema, &mut t)?;
+    // ZhB-8: what is cast in stays flush with its face
+    super::ifc_embed::follow(m, schema, &mut t)?;
     // ZhB-5: bars that were laid by a rule are laid again when their concrete has changed
     if !matches!(action, "lay_rebar" | "freeze_rebar" | "number_rebar" | "set_attr" | "set_prop" | "set_prop_batch") {
         super::ifc_lay_rebar::follow(m, schema, &mut t)?;
@@ -616,7 +620,14 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
             // C12.3: with `heal`, a piece taken out of a run leaves no gap when its neighbours face each other
             let plan = super::ifc_network::heal_plan(m, schema, target, &p);
             super::ifc_lay_rebar::before_delete(m, schema, target)?;
+            // steel that is cast in goes with its concrete
+            let cast_in = super::ifc_embed::cast_into(m, schema, target);
             delete(m, schema, target, &mut t)?;
+            for e in cast_in.into_iter().filter(|e| *e != target) {
+                if m.contains(e) {
+                    delete(m, schema, e, &mut t)?;
+                }
+            }
             if let Some(plan) = plan {
                 super::ifc_network::heal(m, schema, plan, &mut t)?;
             }
@@ -638,6 +649,7 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
         "lay_rebar" => super::ifc_lay_rebar::lay_rebar(m, schema, target, &p, &mut t)?,
         "add_joint" => super::ifc_joint::add_joint(m, schema, target, &p, &mut t)?,
         "swap_joint" => super::ifc_joint::swap_joint(m, schema, target, &mut t)?,
+        "add_embed" => super::ifc_embed::add_embed(m, schema, target, &p, &mut t)?,
         "freeze_rebar" => super::ifc_lay_rebar::freeze_rebar(m, schema, target, &p, &mut t)?,
         _ => return Err(bad(format!("unknown action: {action}"))),
     }
@@ -710,7 +722,7 @@ fn attr_value(declared: &DeclaredType, optional: bool, aggregate: bool, name: &s
     }
 }
 
-fn set_attr(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
+pub(super) fn set_attr(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
     let name = text(p, "name")?;
     let value = p.get("value").ok_or_else(|| bad("params need \"value\""))?;
     let type_name = m.get(id).map(|e| e.type_name.to_string()).unwrap_or_default();

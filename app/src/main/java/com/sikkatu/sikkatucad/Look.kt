@@ -267,6 +267,9 @@ class LookTable(mesh: MeshModel, val groups: LookGroups?, val look: Look, val pa
     /** Whether a finger finds the element: it is there, and more than a shadow. */
     fun touches(id: Int): Boolean = signOf(id) !in HIDDEN..PALE
 
+    /** Whether it is on the screen at all, be it as a shadow. */
+    fun shows(id: Int): Boolean = signOf(id) != HIDDEN
+
     companion object {
         const val WIDTH = 1024
         const val OWN = 0
