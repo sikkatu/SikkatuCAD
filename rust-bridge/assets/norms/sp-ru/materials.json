@@ -1,0 +1,43 @@
+{
+  "note": "Прочности и модули материалов каркаса по классам, МПа. Бетон — тяжёлый, на сжатие; для железобетона дома — от B15. rb_n и rbt_n — нормативные (они же расчётные второй группы), rb и rbt — расчётные первой группы без коэффициентов условий работы, eb — начальный модуль упругости, creep — коэффициент ползучести при влажности воздуха выше 75 %, 40–75 % и ниже 40 %. Арматура: rs_n — нормативное сопротивление растяжению, rs — расчётное, rsc_long и rsc_short — сжатию при длительной и только кратковременной нагрузке, rsw — поперечной арматуры, es — модуль упругости. Марка, купленная в другой стране, приводится к классу таблицей страны, а не здесь.",
+  "concrete": {
+    "sources": {
+      "rb_n_mpa": {"doc": "sp63", "clause": "таблица 6.7"},
+      "rbt_n_mpa": {"doc": "sp63", "clause": "таблица 6.7"},
+      "rb_mpa": {"doc": "sp63", "clause": "таблица 6.8"},
+      "rbt_mpa": {"doc": "sp63", "clause": "таблица 6.8"},
+      "eb_mpa": {"doc": "sp63", "clause": "таблица 6.11"},
+      "creep_humid": {"doc": "sp63", "clause": "таблица 6.12"},
+      "creep_normal": {"doc": "sp63", "clause": "таблица 6.12"},
+      "creep_dry": {"doc": "sp63", "clause": "таблица 6.12"}
+    },
+    "rows": [
+      {"class": "B15", "rb_n_mpa": 11, "rbt_n_mpa": 1.1, "rb_mpa": 8.5, "rbt_mpa": 0.75, "eb_mpa": 24000, "creep_humid": 2.4, "creep_normal": 3.4, "creep_dry": 4.8},
+      {"class": "B20", "rb_n_mpa": 15, "rbt_n_mpa": 1.35, "rb_mpa": 11.5, "rbt_mpa": 0.9, "eb_mpa": 27500, "creep_humid": 2, "creep_normal": 2.8, "creep_dry": 4},
+      {"class": "B25", "rb_n_mpa": 18.5, "rbt_n_mpa": 1.55, "rb_mpa": 14.5, "rbt_mpa": 1.05, "eb_mpa": 30000, "creep_humid": 1.8, "creep_normal": 2.5, "creep_dry": 3.6},
+      {"class": "B30", "rb_n_mpa": 22, "rbt_n_mpa": 1.75, "rb_mpa": 17, "rbt_mpa": 1.15, "eb_mpa": 32500, "creep_humid": 1.6, "creep_normal": 2.3, "creep_dry": 3.2},
+      {"class": "B35", "rb_n_mpa": 25.5, "rbt_n_mpa": 1.95, "rb_mpa": 19.5, "rbt_mpa": 1.3, "eb_mpa": 34500, "creep_humid": 1.5, "creep_normal": 2.1, "creep_dry": 3},
+      {"class": "B40", "rb_n_mpa": 29, "rbt_n_mpa": 2.1, "rb_mpa": 22, "rbt_mpa": 1.4, "eb_mpa": 36000, "creep_humid": 1.4, "creep_normal": 1.9, "creep_dry": 2.8},
+      {"class": "B45", "rb_n_mpa": 32, "rbt_n_mpa": 2.25, "rb_mpa": 25, "rbt_mpa": 1.5, "eb_mpa": 37000, "creep_humid": 1.3, "creep_normal": 1.8, "creep_dry": 2.6},
+      {"class": "B50", "rb_n_mpa": 36, "rbt_n_mpa": 2.45, "rb_mpa": 27.5, "rbt_mpa": 1.6, "eb_mpa": 38000, "creep_humid": 1.2, "creep_normal": 1.6, "creep_dry": 2.4},
+      {"class": "B55", "rb_n_mpa": 39.5, "rbt_n_mpa": 2.6, "rb_mpa": 30, "rbt_mpa": 1.7, "eb_mpa": 39000, "creep_humid": 1.1, "creep_normal": 1.5, "creep_dry": 2.2},
+      {"class": "B60", "rb_n_mpa": 43, "rbt_n_mpa": 2.75, "rb_mpa": 33, "rbt_mpa": 1.8, "eb_mpa": 39500, "creep_humid": 1, "creep_normal": 1.4, "creep_dry": 2}
+    ]
+  },
+  "rebar": {
+    "sources": {
+      "rs_n_mpa": {"doc": "sp63", "clause": "таблица 6.13"},
+      "rs_mpa": {"doc": "sp63", "clause": "таблица 6.14"},
+      "rsc_long_mpa": {"doc": "sp63", "clause": "таблица 6.14"},
+      "rsc_short_mpa": {"doc": "sp63", "clause": "таблица 6.14"},
+      "rsw_mpa": {"doc": "sp63", "clause": "таблица 6.15"},
+      "es_mpa": {"doc": "sp63", "clause": "6.2.12"}
+    },
+    "rows": [
+      {"class": "A240", "rs_n_mpa": 240, "rs_mpa": 210, "rsc_long_mpa": 210, "rsc_short_mpa": 210, "rsw_mpa": 170, "es_mpa": 200000},
+      {"class": "A400", "rs_n_mpa": 390, "rs_mpa": 340, "rsc_long_mpa": 340, "rsc_short_mpa": 340, "rsw_mpa": 280, "es_mpa": 200000},
+      {"class": "A500", "rs_n_mpa": 500, "rs_mpa": 435, "rsc_long_mpa": 435, "rsc_short_mpa": 400, "rsw_mpa": 300, "es_mpa": 200000},
+      {"class": "B500", "rs_n_mpa": 500, "rs_mpa": 415, "rsc_long_mpa": 415, "rsc_short_mpa": 380, "rsw_mpa": 300, "es_mpa": 200000}
+    ]
+  }
+}

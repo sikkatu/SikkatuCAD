@@ -1534,6 +1534,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_mep_check) { questions.askNetworks() },
             // C16, C17: the check of the model, the openings for runs and their table
             EditTool(R.string.ifc_model_check) { askModelCheck() },
+            if (loaded?.mesh?.hasBars == true) EditTool(R.string.barc_tool) { BarChecks(questionsHost).ask() } else null,
             // runs against what is built, and the model against what a client asks of it (IDS)
             EditTool(R.string.clash_title) { ClashActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data) },
             EditTool(R.string.loads_title) { showBeside("loads") },
@@ -2557,7 +2558,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                     val title = getString(R.string.ifc_model_check_result, c.optInt("errors"), c.optInt("warnings"), c.optInt("info"))
                     val labels = rows.map { f ->
                         val mark = when (f.optString("severity")) { "error" -> "\u2716"; "warning" -> "\u26A0"; else -> "\u2139" }
-                        "$mark ${CoreMessages.finding(f.optString("msg"), AppLanguage.current)}"
+                        // the reinforcement has numbers and places of its own: the sentence is made of them
+                        val bars = if (f.has("hosts")) BarFindings.finding(f) { id, a -> getString(id, *a) }.let { listOf(it.place, it.text).filter { t -> t.isNotEmpty() }.joinToString(". ") } else null
+                        "$mark ${bars ?: CoreMessages.finding(f.optString("msg"), AppLanguage.current)}"
                     }
                     AlertDialog.Builder(this)
                         .setTitle(title)
@@ -2799,8 +2802,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     /** What is asked of the model and answered with a list: the check of the networks, the sun, the way of a run. */
-    private val questions: ModelQuestions by lazy {
-        ModelQuestions(object : ModelQuestions.Host {
+    private val questions: ModelQuestions by lazy { ModelQuestions(questionsHost) }
+
+    private val questionsHost: ModelQuestions.Host by lazy {
+        object : ModelQuestions.Host {
             override val screen get() = this@Viewer3dActivity
             override fun storeys(then: (List<IfcEditor.Storey>) -> Unit) = listed({ it.storeys() }, then)
 
@@ -2813,6 +2818,23 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             }
 
             override fun lightUp(guids: List<String>, message: String) = this@Viewer3dActivity.lightUp(guids, message)
+            override fun showBars(guids: List<String>, at: DoubleArray?, message: String) {
+                val c = loaded?.mesh?.centre ?: return
+                hideEditPanel()
+                viewerLook.onlyBars(guids.toSet())
+                at?.let { p -> binding.glView.lookAt(FloatArray(3) { (p[it] - c[it] - NEAR_BAR).toFloat() }, FloatArray(3) { (p[it] - c[it] + NEAR_BAR).toFloat() }) }
+                showBanner(message)
+            }
+
+            override fun notes(notes: List<JSONObject>) {
+                val ed = ifcEditor ?: return
+                worker.execute {
+                    val done = notes.map { n -> ed.read("add_note") { n.keys().forEach { put(it, n.get(it)) } } }
+                    val kept = done.count { it.isSuccess }
+                    runOnUiThread { if (!isDestroyed) showBanner(done.firstOrNull { it.isFailure }?.exceptionOrNull()?.let { DrawingEditor.message(it) } ?: getString(R.string.barc_noted, kept)) }
+                }
+            }
+
             override fun say(text: String) = showBanner(text)
             override fun ask(title: String, fields: List<FormField>, ok: String, onOk: (JSONObject) -> Unit) = askIfc(title, fields, ok, onOk)
             override fun change(label: String, what: (IfcEditor) -> Result<JSONObject>) = runEdit(label) { what(it) }
@@ -2838,7 +2860,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 livePanel?.hide()
                 binding.glView.setPreview(null)
             }
-        })
+        }
     }
 
     /** The card shows the ways that a run can take. */
@@ -4634,6 +4656,9 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     }
 
     companion object {
+        /** A place among the bars is looked at from as near as this, metres. */
+        private const val NEAR_BAR = 0.5
+
         /** How the core begins when the manifest beside the model says why there is no file (`beside.rs`). */
         private const val LEFT_OUT = "msg=SIKKATU left the "
 

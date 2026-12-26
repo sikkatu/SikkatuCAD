@@ -29,6 +29,12 @@ class ModelQuestions(private val host: Host) {
         fun change(label: String, what: (IfcEditor) -> Result<JSONObject>)
         fun storeys(then: (List<IfcEditor.Storey>) -> Unit)
 
+        /** These bars in colours, all else pale, seen from near by [at] (in the coordinates of the model). */
+        fun showBars(guids: List<String>, at: DoubleArray?, message: String)
+
+        /** Keeps [notes] beside the model, as `add_note` takes them, and says how many. */
+        fun notes(notes: List<JSONObject>)
+
         /** The card at the bottom, and the shapes over the model (in the coordinates of the model); null: they go. */
         fun card(title: String, hint: String, steps: List<LivePanel.Step>, apply: String, onApply: () -> Unit)
         fun shape(path: List<DoubleArray>?, width: Double, height: Double)

@@ -114,7 +114,7 @@ impl IfcDoc {
 
     /// C16: `model_check` of the model as it is now (for `check` of an edit).
     pub(crate) fn model_check_now(&self) -> Option<J> {
-        super::ifc_check::op_model_check(&self.model, self.schema, &json!({}), Some(self)).ok()
+        super::ifc_check::op_model_check(&self.model, self.schema, &json!({"rebar": false}), Some(self)).ok()
     }
 
     /// Validate and keep the findings (spec 9.5). `Err` when the schema has no validator.

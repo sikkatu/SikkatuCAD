@@ -27,7 +27,9 @@
 //! | `space_unreachable` | warning | a room of a storey cannot be reached through doors (or boundaries without a wall) from an entrance or a stair |
 //! | `door_blocked` | warning | furniture or equipment stands in front of a door: `door_approach` metres deep (0.9 by default), as wide as the door; `wheelchair: true` — 1.5 deep and 1.5 wide on both sides (СП 59: 1.2 on the side the door opens away from, 1.5 on the side it opens to; the side is not told by every program, so both get 1.5) |
 //!
-//! Rooms for the last three are the ones `spaces_detect` finds from the walls (whether or not spaces were made).
+//! | `joint`, `opening`, `outside`, `long`, `bend`, `lap`, `reach`, `cover`, `gap`, `far`, `step`, `least`, `thin`, `short`, `position`, `loose` | as `rebar_check` has them | the reinforcement, by the rules of `rebar_check`; the finding has all that it says there. `norm`, `stock` and `environment` are passed on, `rebar: false` leaves it out |
+//!
+//! Rooms for the three before are the ones `spaces_detect` finds from the walls (whether or not spaces were made).
 //!
 //! A wall is judged by the box of its body: the long side in plan is its axis, the short one its thickness, so walls
 //! of any program are judged alike. Overlaps of elements are judged by their turned boxes.
@@ -66,6 +68,16 @@ pub(super) const CODES: &[(&str, &str)] = &[
     ("stair_arrival_blocked", "error"),
 ];
 
+/// How bad a finding is; the codes of the reinforcement are those of its own check.
+fn severity(code: &str) -> &'static str {
+    let bars = super::ifc_bar_check::CODES.iter().map(|c| (c.0, c.1));
+    CODES.iter().copied().chain(bars).find(|c| c.0 == code).map_or("info", |c| c.1)
+}
+
+fn all_codes() -> Vec<&'static str> {
+    CODES.iter().map(|c| c.0).chain(super::ifc_bar_check::CODES.iter().map(|c| c.0)).collect()
+}
+
 const MAX_FINDINGS: usize = 500;
 /// A wall end this close to another wall is joined to it; from here to `END_GAP_MAX` it stops short.
 const END_GAP_MIN: f64 = 0.03;
@@ -89,7 +101,7 @@ impl Findings {
         if self.list.len() >= MAX_FINDINGS {
             return;
         }
-        let severity = CODES.iter().find(|c| c.0 == code).map(|c| c.1).unwrap_or("info");
+        let severity = severity(code);
         let r = |x: f64| (x * 1e4).round() / 1e4;
         let guids: Vec<String> = guids.into_iter().flatten().collect();
         // `message` and `ids`: the same as `msg` and `guids`, by the names of the report of HarnessBIM
@@ -308,10 +320,10 @@ fn class_of(m: &Model, schema: &Schema, id: EntityId) -> String {
 pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J, doc: Option<&IfcDoc>) -> Result<J, ApiErr> {
     let codes: Option<HashSet<String>> = v.get("codes").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_string)).collect());
     if let Some(cs) = &codes {
-        if let Some(bad) = cs.iter().find(|c| !CODES.iter().any(|k| k.0 == c.as_str())) {
+        if let Some(bad) = cs.iter().find(|c| !all_codes().contains(&c.as_str())) {
             return Err(crate::refusal::Refusal::bad("param_bad_value", format!("\"codes\": {bad} is not a code of model_check"))
                 .param("codes")
-                .details(json!({"codes": CODES.iter().map(|c| c.0).collect::<Vec<_>>()}))
+                .details(json!({"codes": all_codes()}))
                 .into());
         }
     }
@@ -566,7 +578,31 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J, doc: Option<&Ifc
 
     super::ifc_check_rooms::run(&mut f, m, schema, v, &want, &on_storey, storey.as_deref())?;
 
-    let total = |sev: &str| CODES.iter().filter(|c| c.1 == sev).map(|c| f.counts.get(c.0).copied().unwrap_or(0)).sum::<usize>();
+    // the reinforcement; whoever only counts what an edit has changed leaves it out
+    let bars = super::ifc_bar_check::CODES.iter().any(|c| want(c.0)) && v.get("rebar").and_then(J::as_bool) != Some(false);
+    let steel = match doc.filter(|_| bars && !m.ids_of_type("IFCREINFORCINGBAR").is_empty()) {
+        Some(doc) => {
+            let mut ask = json!({"storey": storey, "limit": MAX_FINDINGS, "norm": v["norm"], "stock": v["stock"]});
+            if let Some(e) = v.get("environment") {
+                ask["environment"] = e.clone();
+            }
+            if let Some(cs) = &codes {
+                ask["codes"] = json!(cs.iter().filter(|c| super::ifc_bar_check::CODES.iter().any(|k| k.0 == c.as_str())).collect::<Vec<_>>());
+            }
+            let mut r = doc.op_rebar_check(&ask)?;
+            for (code, n) in super::ifc_bar_check::CODES.iter().filter_map(|c| Some((c.0, r["counts"][c.0]["findings"].as_u64()?))) {
+                f.counts.insert(code, n as usize);
+            }
+            for x in r["findings"].as_array_mut().into_iter().flatten().take(MAX_FINDINGS.saturating_sub(f.list.len())) {
+                x["ids"] = x["guids"].clone();
+                f.list.push(x.take());
+            }
+            json!({"norm": r["norm"], "note": r["note"], "checked": r["checked"], "skipped": r["skipped"]})
+        }
+        None => J::Null,
+    };
+
+    let total = |sev: &str| f.counts.iter().filter(|c| severity(c.0) == sev).map(|c| c.1).sum::<usize>();
     let shown = f.list.len();
     Ok(json!({
         "errors": total("error"),
@@ -575,7 +611,8 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J, doc: Option<&Ifc
         "counts": f.counts,
         "findings": f.list,
         "findings_shown": shown,
-        "codes": CODES.iter().map(|c| c.0).collect::<Vec<_>>(),
+        "rebar": steel,
+        "codes": all_codes(),
     }))
 }
 
