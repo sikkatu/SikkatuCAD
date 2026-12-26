@@ -24,10 +24,11 @@ use crate::layout;
 use crate::pdf::ink::{Colors, Place};
 use crate::refusal::Refusal;
 use crate::scene_emit::{self, prim_meta};
+use crate::sheet::check::Stand;
 use crate::snap::PickIndex;
 use crate::view::ApiErr;
 
-pub(crate) use pages::file;
+pub(crate) use pages::{file, files};
 
 /// Paper by its name: width and height upright, millimetres.
 const PAPERS: [(&str, [f64; 2]); 17] = [
@@ -127,6 +128,8 @@ pub(crate) struct Plan<'a> {
     tiles: [usize; 2],
     hidden: HashSet<String>,
     colors: Option<Colors>,
+    /// What a sheet with a frame of its own is called.
+    called: Option<String>,
 }
 
 fn numbers<const N: usize>(v: &Value, key: &str) -> Result<Option<[f64; N]>, ApiErr> {
@@ -194,6 +197,17 @@ fn unprinted(doc: &CadDocument, v: &Value) -> HashSet<String> {
     let asked = v.get("hidden_layers").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string));
     let own = doc.layers.iter().filter(|l| l.flags.off || l.flags.frozen || !l.is_plottable || l.name.eq_ignore_ascii_case("Defpoints")).map(|l| l.name.clone());
     asked.chain(own).collect()
+}
+
+/// The frame of a drawing that is a sheet of a set, when nothing else is asked for. Such a sheet is in millimetres.
+fn framed(doc: &CadDocument, v: &Value) -> Option<(Stand, Option<String>)> {
+    if doc.header.insertion_units != 4 || ["paper", "scale", "fit", "area", "center", "tiles", "margin", "landscape"].iter().any(|k| v.get(*k).is_some_and(|x| !x.is_null() && x != false)) {
+        return None;
+    }
+    let memory = crate::sheet::memory::recall(doc);
+    let about = memory.as_ref().map(|m| &m.about);
+    let called = about.map(|a| format!("{} {}", a["no"], a["name"].as_str().unwrap_or("")));
+    Some((Stand::of(doc, about)?, called))
 }
 
 /// Whether somebody has drawn on a sheet or put a view on it.
@@ -307,13 +321,30 @@ impl<'a> Plan<'a> {
             Some(c) => return Err(Refusal::bad("no_such_value", format!("\"colors\" is own, color, black or grey, not {c}")).param("colors").into()),
         };
         let mut plan = Plan {
-            pages: Vec::new(), sheets: Vec::new(), unit, unit_unknown: !known && asked.is_none(), imperial, scale: None, middle: None, tiles: [1, 1], hidden: unprinted(doc, v), colors,
+            pages: Vec::new(), sheets: Vec::new(), unit, unit_unknown: !known && asked.is_none(), imperial, scale: None, middle: None, tiles: [1, 1], hidden: unprinted(doc, v), colors, called: None,
         };
         match v.get("sheets") {
-            None | Some(Value::Null) => plan.model(index, v)?,
+            None | Some(Value::Null) => match framed(doc, v) {
+                Some((stand, called)) => plan.framed(&stand, called, v.get("colors").is_none_or(Value::is_null)),
+                None => plan.model(index, v)?,
+            },
             Some(which) => plan.sheets(doc, which, v)?,
         }
         Ok(plan)
+    }
+
+    /// A drawing that is one sheet with a frame: its own paper, its own scale, nothing round it.
+    fn framed(&mut self, stand: &Stand, called: Option<String>, own: bool) {
+        let size = stand.paper.size;
+        let k = 1.0 / stand.k;
+        self.unit = 1.0;
+        self.scale = Some(stand.k);
+        self.middle = Some([stand.corner[0] + size[0] * stand.k / 2.0, stand.corner[1] + size[1] * stand.k / 2.0]);
+        self.called = called;
+        // drawings of buildings are black, whatever colours their layers have on the screen (5.1.4 of ГОСТ Р 21.101-2026)
+        self.colors = self.colors.or(own.then_some(Colors::Black));
+        let place = Place { a: k, b: 0.0, x: -stand.corner[0] * k, y: -stand.corner[1] * k };
+        self.pages.push(Page { source: Source::Model, size, window: [0.0, 0.0, size[0], size[1]], place, tile: None, joins: [false; 4], strip: false });
     }
 
     fn model(&mut self, index: &PickIndex, v: &Value) -> Result<(), ApiErr> {
@@ -502,7 +533,8 @@ pub(crate) fn plot(doc: &CadDocument, index: &PickIndex, v: &Value) -> Result<Va
         let sheets: Vec<Value> = layout::of_paper(doc).into_iter().filter(|(_, b)| is_used(doc, b)).map(|(l, b)| sheet_of(doc, l, b)).map(|s| json!({"name": s.name, "paper": s.size, "viewports": s.viewports.len()})).collect();
         let papers: Vec<Value> = PAPERS.iter().map(|(n, s)| json!({"name": n, "size": s})).collect();
         return Ok(json!({"papers": papers, "scales": if imperial { IMPERIAL.to_vec() } else { METRIC.to_vec() }, "sheets": sheets, "imperial": imperial,
-                         "unit_unknown": !matches!(doc.header.insertion_units, 1..=18)}));
+                         "unit_unknown": !matches!(doc.header.insertion_units, 1..=18),
+                         "framed": framed(doc, &json!({})).map(|(s, _)| json!({"paper": s.paper.name, "size": s.paper.size, "scale": s.k}))}));
     }
     let plan = Plan::of(doc, index, v)?;
     if plan.pages.is_empty() {

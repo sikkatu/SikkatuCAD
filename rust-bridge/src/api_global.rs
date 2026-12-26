@@ -291,6 +291,7 @@ pub(crate) fn new_for_screen(request: &str) -> Result<Value, ApiErr> {
     match v.get("op").and_then(|x| x.as_str()) {
         Some(op @ ("new_dxf" | "new_ifc")) => new_document(op, &v, true, true),
         Some("pdf_pages") => crate::pdf_read::op_pages(pdf_bytes(&v, true)?),
+        Some("sheets_pdf") => sheets_pdf(&v, true),
         Some("open_backup") => crate::backup::open(&v),
         Some(op @ ("notes" | "add_note" | "edit_note" | "resolve_note" | "delete_note" | "note_file" | "notes_copy")) if v.get("beside").is_some() => notes_of_file(op, &v),
         _ => Err(err("no_session", "unknown session 0")),
@@ -417,6 +418,7 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         // Numbers of a measurement (С7): arithmetic on the points. The app asks through the session of the open file
         // (`cb_call`), the global entry answers the same without one.
         "measure_points" => return crate::snap::measure_points(&v),
+        "sheets_pdf" => return sheets_pdf(&v, allow_path),
         "palette" => return crate::ifc_doc::ifc_palette::op_palette(&v),
         "run_directions" => return crate::ifc_doc::ifc_mep::op_run_directions(&v),
         "classes" => return crate::ifc_doc::ifc_palette::op_classes(&v),
@@ -527,6 +529,7 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
             Some(Doc::Cad(_)) => Err(err("not_supported_for_format", "\"with\" is a second model (IFC), not a drawing")),
         },
         Doc::Ifc(doc) if op == "loads" => op_loads(slot, &facts, doc, &v, allow_path).map(|x| x.0),
+        Doc::Ifc(doc) if op == "sheet_set" => op_sheet_set(slot, &facts, doc, &v, allow_path),
         Doc::Ifc(doc) if op == "results" => op_results(slot, &facts, doc, &v, allow_path).map(|x| x.0),
         Doc::Ifc(doc) if over_the_house(&v).is_some() => view_over(slot, &facts, doc, &v).map(|o| o.reply()),
         // a file of requirements that lies beside the model, named as any other file
@@ -594,6 +597,77 @@ fn save_as_pdf(slot: &Slot, v: &Value, allow_path: bool) -> Result<Value, ApiErr
     out["path"] = json!(target);
     out["bytes"] = json!(bytes.len());
     Ok(out)
+}
+
+/// A drawing beside a request, a name of the API directory or `{"path"}`.
+fn drawing_of(named: &Value, allow_path: bool) -> Result<(String, Drawing), ApiErr> {
+    let named = if named.is_string() { json!({"file": named}) } else { named.clone() };
+    let path = resolve_input(&named, allow_path)?;
+    let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    match read_session(&path).map(|s| s.doc).map_err(open_error)? {
+        Doc::Cad(d) => Ok((name, d)),
+        Doc::Ifc(_) => Err(err("not_supported_for_format", format!("{name} is a model, not a drawing"))),
+    }
+}
+
+/// `sheet_set`: the sheets of a model. With `old` they are those of the time before, brought up to date: what was asked for
+/// then is asked again, unless the request says something else.
+fn op_sheet_set(slot: &Slot, facts: &Facts, doc: &crate::ifc_doc::IfcDoc, v: &Value, allow_path: bool) -> Result<Value, ApiErr> {
+    use crate::sheet::{memory, own::Own};
+    if v.get("about").and_then(|x| x.as_bool()) == Some(true) {
+        return Ok(doc.sheet_names());
+    }
+    let named = |v: &Value| if v.is_string() { json!({"path": v}) } else { v.clone() };
+    let old = match v.get("old") {
+        None | Some(Value::Null) => Vec::new(),
+        // the transport that takes paths takes them bare
+        Some(Value::Array(a)) => a.iter().map(|x| drawing_of(&if allow_path && x.as_str().is_some_and(|s| std::path::Path::new(s).is_absolute()) { named(x) } else { x.clone() }, allow_path)).collect::<Result<Vec<_>, _>>()?,
+        Some(_) => return Err(crate::refusal::Refusal::bad("param_bad_value", "\"old\" is a list of drawings").param("old").into()),
+    };
+    let mut ask = old.iter().find_map(|(_, d)| memory::recall(d.doc())).map_or(json!({}), |m| m.about["ask"].clone());
+    if let (Some(a), Some(o)) = (ask.as_object_mut(), v.as_object()) {
+        a.extend(o.iter().map(|(k, x)| (k.clone(), x.clone())));
+    }
+    let own = match v.get("stamp_file").filter(|x| !x.is_null()) {
+        // the forms of the standard again
+        Some(Value::Bool(false)) => None,
+        Some(f) => Some(Own::read(drawing_of(&if allow_path && f.as_str().is_some_and(|s| std::path::Path::new(s).is_absolute()) { named(f) } else { f.clone() }, allow_path)?.1.doc().clone())?),
+        None => old.iter().find_map(|(_, d)| Own::of_sheet(d.doc(), memory::recall(d.doc())?.about["scale"].as_f64()?)),
+    };
+    let changed = slot.look(|s| s.edit.all_unreckoned());
+    let file = std::path::Path::new(facts.beside()).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let old: Vec<(String, acadrust::CadDocument)> = old.into_iter().map(|(n, d)| (n, d.doc().clone())).collect();
+    doc.sheet_set(&ask, &old, own.as_ref(), &changed, &file)
+}
+
+/// `sheets_pdf {drawings: [...], path|file}`: the sheets of a set as one PDF, each at its own size.
+fn sheets_pdf(v: &Value, allow_path: bool) -> Result<Value, ApiErr> {
+    let list = v.get("drawings").and_then(|x| x.as_array()).filter(|a| !a.is_empty()).ok_or_else(|| crate::refusal::Refusal::bad("param_missing", "\"drawings\": those that go into the file, in their order").param("drawings"))?;
+    let read = list.iter().map(|x| {
+        let named = if allow_path && x.as_str().is_some_and(|s| std::path::Path::new(s).is_absolute()) { json!({"path": x}) } else { x.clone() };
+        drawing_of(&named, allow_path).map(|d| d.1)
+    });
+    let docs: Vec<Drawing> = read.collect::<Result<_, ApiErr>>()?;
+    let target = resolve_path(v, allow_path)?;
+    let seen: Vec<_> = docs.iter().map(|d| d.seen()).collect();
+    let pages: Vec<_> = docs.iter().zip(&seen).map(|(d, s)| (d.doc(), &s.index)).collect();
+    let (bytes, mut out) = crate::plot::files(&pages, v, &target)?;
+    write_whole(&target, &bytes)?;
+    out["path"] = json!(target);
+    out["bytes"] = json!(bytes.len());
+    Ok(out)
+}
+
+/// A file that is there whole or not at all.
+fn write_whole(target: &str, bytes: &[u8]) -> Result<(), ApiErr> {
+    if let Some(parent) = std::path::Path::new(target).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let tmp = format!("{target}.partial");
+    std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, target)).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        err("io", format!("write {target}: {e}"))
+    })
 }
 
 /// The older version that `compare` names: `with` is `{"session": N}`, `{"file": "NAME"}`, `{"path": "..."}` or
@@ -800,7 +874,7 @@ pub const API_OPS: &[&str] = &[
     // Stage C12: the port nearest to a touch
     "port_at", "find_route",
     // Stage C18.5: the model in short; stage C16: the check of the model; stage C17: where runs pass walls and slabs
-    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "plan_sheet", "notes", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "spaces_detect", "element_sizes", "rebar_rule", "quick_report", "standard_sets",
+    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "plan_sheet", "sheet_set", "sheet_check", "stamp_about", "notes", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "spaces_detect", "element_sizes", "rebar_rule", "quick_report", "standard_sets",
     // the model against a file of requirements (IDS)
     "ids_check",
     // how much of what a model has
@@ -824,13 +898,13 @@ pub const API_OPS: &[&str] = &[
 /// global ops of `call_inner` (the test `every_op_is_read_or_write` checks it).
 pub const WRITE_OPS: &[&str] = &[
     "edit", "edit_batch", "undo", "redo", "apply_texts", "save", "save_as_dxf", "save_as_dwg", "add", "share",
-    "new_ifc", "new_dxf", "palette_add", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "save_as_pdf", "take_over_walls",
+    "new_ifc", "new_dxf", "palette_add", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "save_as_pdf", "sheets_pdf", "take_over_walls",
 ];
 
 /// The ops of the global entry that need no session (besides [`API_OPS`]).
 pub const GLOBAL_OPS: &[&str] = &[
     "show", "show_pending", "show_take", "ui_state", "measure_points", "palette", "classes", "guide", "new_ifc",
-    "health", "sessions", "new_dxf", "open", "close", "close_all", "palette_add", "run_directions", "pdf_pages",
+    "health", "sessions", "new_dxf", "open", "close", "close_all", "palette_add", "run_directions", "pdf_pages", "sheets_pdf",
 ];
 
 /// `read` or `write` (C18.7).
@@ -914,6 +988,7 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
         // A model (C10) or a drawing from nothing; the app and the agent save it with save / save_as_dxf / save_as_dwg.
         "new_ifc" | "new_dxf" => new_document(op, &v, false, allow_path),
         "pdf_pages" => crate::pdf_read::op_pages(pdf_bytes(&v, allow_path)?),
+        "sheets_pdf" => sheets_pdf(&v, allow_path),
         "health" => Ok(json!({
             "api": API_LEVEL,
             "version": env!("CARGO_PKG_VERSION"),

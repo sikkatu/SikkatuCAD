@@ -721,6 +721,13 @@ impl EditState {
     }
 
     /// Whether an element was given another size, place, opening or concrete since the house was reckoned.
+    /// Every element of which that is true: the target of such an edit and what came with it.
+    pub fn all_unreckoned(&self) -> std::collections::HashSet<String> {
+        let earlier = self.prior.iter().flat_map(|p| p.journal.iter().map(JRec::from_json));
+        let of = earlier.chain(self.journal.iter().cloned()).filter(|r| UNRECKONED.contains(&r.action.as_str()));
+        of.flat_map(|r| std::iter::once(r.target).chain(r.elements)).collect()
+    }
+
     pub fn unreckoned(&self, guid: &str) -> bool {
         let earlier = self.prior.iter().flat_map(|p| p.journal.iter().map(JRec::from_json));
         earlier.chain(self.journal.iter().cloned()).any(|r| UNRECKONED.contains(&r.action.as_str()) && (r.target == guid || r.elements.iter().any(|e| e == guid)))
@@ -1571,6 +1578,13 @@ pub(crate) fn save(slot: &Slot, op: &str, v: &Value, allow_path: bool, has_sessi
     reply["unsaved"] = json!(unsaved);
     if let Some(fate) = sikkatu_fate(&chain, &doc) {
         reply["sikkatu"] = fate;
+    }
+    // a sheet that SIKKATU drew: its next release draws it anew, and what was done to it stays in this file alone
+    if let Doc::Cad(d) = &doc {
+        use crate::sheet::{check::Stand, memory};
+        if sikkatu_folder(&chain.path).is_some() && memory::recall(d.doc()).is_none() && Stand::of(d.doc(), None).is_some() {
+            reply["sikkatu_sheet"] = json!(true);
+        }
     }
     if passport {
         let (passport, file) = write_passport(&chain, &target, v)?;

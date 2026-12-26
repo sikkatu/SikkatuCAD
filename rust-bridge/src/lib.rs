@@ -40,6 +40,7 @@ mod sketch_edit;
 pub mod layout;
 pub mod view;
 mod plan_sheet;
+mod sheet;
 mod bar_sheet;
 mod exact;
 pub mod wall_sheet;

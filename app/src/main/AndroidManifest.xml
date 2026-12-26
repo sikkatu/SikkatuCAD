@@ -124,6 +124,13 @@
             android:theme="@style/Theme.SikkatuCAD" />
 
         <activity
+            android:name="com.sikkatu.sikkatucad.SheetsActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
+            android:exported="false"
+            android:label="@string/sh_title"
+            android:theme="@style/Theme.SikkatuCAD" />
+
+        <activity
             android:name="com.sikkatu.sikkatucad.PdfActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode"
             android:exported="false"

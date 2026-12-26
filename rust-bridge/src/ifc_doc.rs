@@ -72,6 +72,7 @@ mod ifc_bar_follow;
 mod ifc_concrete;
 mod ifc_axes;
 mod ifc_plan;
+mod ifc_sheets;
 mod ifc_sun;
 mod ifc_rebar;
 mod ifc_look;
@@ -301,7 +302,7 @@ impl IfcDoc {
             "apply_texts" => Err(err("bad_args", "apply_texts changes the model: call it on a session")),
             "sketch" => Err(err("not_supported_for_format", "not a drawing: a house sketch is a DXF drawing (new_dxf with \"template\": \"house_sketch\")")),
             "layouts" => Err(err("not_supported_for_format", "not a drawing: an IFC model has no paper layouts")),
-            "blocks" | "measure" | "line_circles" | "select" | "find_text" | "find_walls" | "preview" | "plot" => Err(err(
+            "sheet_check" | "stamp_about" | "blocks" | "measure" | "line_circles" | "select" | "find_text" | "find_walls" | "preview" | "plot" => Err(err(
                 "not_supported_for_format",
                 "not a drawing: an IFC model has no blocks, and its elements are measured by their properties (get)",
             )),

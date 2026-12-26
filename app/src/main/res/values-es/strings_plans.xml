@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, a plan of a storey on a sheet. -->
+<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, the height of the cut of a plan. -->
 <resources>
     <string name="pdf_has_lines">Esta página la hizo un programa: tiene líneas y letras. Con ellas se puede hacer un dibujo para medir y editar. O ponla como imagen debajo de un croquis.</string>
     <string name="pdf_scan">Este PDF solo tiene una imagen, sin líneas. Puedes ponerla debajo de un croquis y dibujar el plano encima.</string>
@@ -27,9 +27,6 @@
     <string name="tool_walls_make">Hacer un croquis</string>
     <string name="tool_walls_room">Cuarto %1$d</string>
     <string name="tool_walls_made">El croquis es un dibujo nuevo: %1$s. El plano queda como estaba</string>
-    <string name="plan_sheet">Planta de un nivel (DXF)</string>
-    <string name="tip_plan_sheet">Planta en una hoja: muros, ejes, tres filas de cotas, marcas de vanos, áreas y tabla de vanos</string>
     <string name="plan_all">Todos los niveles</string>
-    <string name="plan_scale">Escala 1 :</string>
     <string name="plan_height">Altura del corte sobre el piso, m</string>
 </resources>

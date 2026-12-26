@@ -303,7 +303,7 @@ impl<'a> Book<'a> {
 
     fn name_of(&self, p: &Page) -> String {
         match p.source {
-            Source::Model => self.plan.scale.map(ratio).unwrap_or_default(),
+            Source::Model => self.plan.called.clone().or_else(|| self.plan.scale.map(ratio)).unwrap_or_default(),
             Source::Sheet(i) => self.plan.sheets[i].name.clone(),
         }
     }
@@ -487,22 +487,34 @@ fn outline_of(doc: &CadDocument, v: &Viewport) -> Option<Vec<[f64; 2]>> {
 
 /// The file and what to say of it. `path` is the drawing.
 pub(crate) fn file(doc: &CadDocument, index: &PickIndex, v: &Value, path: &str) -> Result<(Vec<u8>, Value), crate::view::ApiErr> {
-    let plan = Plan::of(doc, index, v)?;
+    files(&[(doc, index)], v, path)
+}
+
+/// The same of several drawings, one after the other in one file: the sheets of a set.
+pub(crate) fn files(list: &[(&CadDocument, &PickIndex)], v: &Value, path: &str) -> Result<(Vec<u8>, Value), crate::view::ApiErr> {
+    let plans: Vec<Plan> = list.iter().map(|(doc, index)| Plan::of(doc, index, v)).collect::<Result<_, _>>()?;
+    let (Some(plan), Some((doc, index))) = (plans.first(), list.first().copied()) else {
+        return Err(crate::refusal::Refusal::bad("nothing_to_print", "there is nothing to print here").into());
+    };
     let said = |key: &str| v.get(key).and_then(Value::as_str).map(str::to_string).filter(|s| !s.trim().is_empty());
     let stem = std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let now = crate::edit::now_iso();
     let says = Says { title: said("title").unwrap_or(stem), date: v.get("date").and_then(Value::as_str).map_or_else(|| now.chars().take(10).collect(), str::to_string) };
-    let notes = report::chosen(path, v)?;
-    if plan.pages.is_empty() && notes.is_empty() {
+    let notes = if list.len() > 1 { Vec::new() } else { report::chosen(path, v)? };
+    if plans.iter().all(|p| p.pages.is_empty()) && notes.is_empty() {
         return Err(crate::refusal::Refusal::bad("nothing_to_print", "there is nothing to print here").into());
     }
     let mut pdf = Pdf::new();
     let (catalog, tree, resources) = (pdf.reserve(), pdf.reserve(), pdf.reserve());
     let words = Words(v.get("words").cloned().unwrap_or(json!({})));
     let mut letters = Letters::default();
-    let mut book = Book { doc, index, plan: &plan, words, pdf, shared: Shared::default(), whites: Whites { doc, seen: HashMap::new() }, tree, resources, pages: Vec::new(), pins: HashMap::new() };
-    for i in 0..plan.pages.len() {
-        book.page(&mut letters, i, &says, &notes);
+    let mut book = Book { doc, index, plan, words, pdf, shared: Shared::default(), whites: Whites { doc, seen: HashMap::new() }, tree, resources, pages: Vec::new(), pins: HashMap::new() };
+    for ((doc, index), plan) in list.iter().zip(&plans) {
+        (book.doc, book.index, book.plan) = (doc, index, plan);
+        book.whites = Whites { doc, seen: HashMap::new() };
+        for i in 0..plan.pages.len() {
+            book.page(&mut letters, i, &says, &notes);
+        }
     }
     let of_drawing = book.pages.len();
     let mut left_out = if notes.is_empty() { Vec::new() } else { report::pages(&mut book, &mut letters, &notes, &says.title, &says.date) };
@@ -541,6 +553,9 @@ pub(crate) fn file(doc: &CadDocument, index: &PickIndex, v: &Value, path: &str) 
     root.push_str(">>");
     pdf.put(catalog, root);
     let mut out = plan.json();
+    if list.len() > 1 {
+        out = json!({"pages": plans.iter().flat_map(|p| p.json()["pages"].as_array().cloned().unwrap_or_default()).collect::<Vec<_>>()});
+    }
     out["pages_total"] = json!(pages.len());
     out["notes"] = json!(notes.len());
     out["notes_pages"] = json!(pages.len() - of_drawing);

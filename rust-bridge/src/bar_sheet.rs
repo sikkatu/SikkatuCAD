@@ -8,11 +8,12 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value as J};
 
-use crate::plan_sheet::{P2, Sheet};
+use crate::sheet::form::tongue;
+use crate::sheet::pen::{Sheet, TABLE};
+use crate::sheet::place::P2;
+use crate::sheet::table::{Cell, Table};
 
-const TABLE: &str = "TABLE";
 const BAR: &str = "REBAR";
-const CAP: f64 = 2.5;
 const ROW: f64 = 8.0;
 /// A table goes on beside itself where it gets higher than this.
 const HIGH: f64 = 250.0;
@@ -66,193 +67,123 @@ fn size(d: f64, lang: &str) -> String {
     format!("Ø{}", if (mm - mm.round()).abs() < 0.05 { format!("{mm:.0}") } else { decimal(mm, 1, lang) })
 }
 
-/// Tables that stand side by side, from left to right.
-struct Pen {
-    s: Sheet,
-    x: f64,
-    lang: &'static str,
+/// The shape of a bar in a cell, with its sides.
+fn sketch(s: &mut Sheet, bar: &J, p: P2, w: f64, high: f64) {
+    let points: Vec<P2> = list(&bar["sketch"]).iter().map(|q| [q[0].as_f64().unwrap_or(0.0), q[1].as_f64().unwrap_or(0.0)]).collect();
+    if points.len() < 2 {
+        return;
+    }
+    let span = |k: usize| points.iter().map(|q| q[k]).fold((f64::INFINITY, f64::NEG_INFINITY), |s, x| (s.0.min(x), s.1.max(x)));
+    let ((x0, x1), (y0, y1)) = (span(0), span(1));
+    // room for the numbers beside the bar
+    let k = ((w - 24.0) / (x1 - x0).max(0.05)).min((high - 9.0) / (y1 - y0).max(0.05));
+    let mid = [p[0] + w / 2.0, p[1] - high / 2.0];
+    let at = |q: P2| [mid[0] + (q[0] - (x0 + x1) / 2.0) * k, mid[1] + (q[1] - (y0 + y1) / 2.0) * k];
+    let drawn: Vec<P2> = points.iter().map(|q| at(*q)).collect();
+    for q in drawn.windows(2) {
+        s.line(BAR, q[0], q[1]);
+    }
+    let sides: Vec<f64> = list(&bar["sides"]).iter().filter_map(J::as_f64).collect();
+    if bar["form"] == "ring" {
+        let d = sides.first().copied().unwrap_or(0.0) / std::f64::consts::PI;
+        s.text(TABLE, mid, 2.0, &format!("Ø{d:.0}"), true);
+        return;
+    }
+    for (q, l) in drawn.windows(2).zip(&sides) {
+        let (a, b) = (q[0], q[1]);
+        let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        // on the side that looks away from the middle of the bar
+        let (vx, vy) = (b[0] - a[0], b[1] - a[1]);
+        let n = (vx * vx + vy * vy).sqrt().max(1e-9);
+        let mut out = [-vy / n, vx / n];
+        if (m[0] - mid[0]) * out[0] + (m[1] - mid[1]) * out[1] < -1e-6 || (out[1] < 0.0 && points.len() == 2) {
+            out = [-out[0], -out[1]];
+        }
+        let t = format!("{l:.0}");
+        let off = 0.8 + out[0].abs() * crate::font::text_width(&t, 2.0) / 2.0 + out[1].abs() * 1.0;
+        s.text(TABLE, [m[0] + out[0] * off, m[1] + out[1] * off], 2.0, &t, true);
+    }
 }
 
-impl Pen {
-    fn words(&mut self, p: P2, w: f64, high: f64, t: &str, mid: bool) {
-        if t.is_empty() {
-            return;
-        }
-        // letters that do not fit are made lower, not cut off
-        let wide = crate::font::text_width(t, CAP);
-        let cap = if wide > w - 2.0 { (CAP * (w - 2.0) / wide).max(1.2) } else { CAP };
-        let x = if mid { p[0] + (w - crate::font::text_width(t, cap)) / 2.0 } else { p[0] + 1.0 };
-        self.s.text(TABLE, [x, p[1] - high / 2.0 - cap / 2.0], cap, t, false);
+/// The steel of each element: a column for each diameter under its class.
+fn steel(v: &J, lang: &'static str) -> Table<'static> {
+    let mut kinds: BTreeMap<String, (String, Vec<i64>)> = BTreeMap::new();
+    for k in list(&v["steel"]) {
+        let of = kinds.entry(text(&k["steel"])).or_insert_with(|| (text(&k["standard"]), Vec::new()));
+        of.1.push((k["diameter"].as_f64().unwrap_or(0.0) * 1e4).round() as i64);
     }
-
-    fn boxed(&mut self, p: P2, w: f64, high: f64) {
-        self.s.outline(TABLE, &[p, [p[0] + w, p[1]], [p[0] + w, p[1] - high], [p[0], p[1] - high]]);
-    }
-
-    /// A table: its columns with their widths, then rows of cells; `draw` puts something else than letters into a cell.
-    fn table(&mut self, title: &str, head: &[(&str, f64)], rows: &[Vec<String>], high: f64, mut draw: impl FnMut(&mut Pen, usize, usize, P2, f64) -> bool) {
-        let wide: f64 = head.iter().map(|h| h.1).sum();
-        let most = ((HIGH - 1.5 * ROW) / high).floor().max(1.0) as usize;
-        for (part, chunk) in rows.chunks(most).enumerate() {
-            let (left, top) = (self.x, 0.0);
-            self.s.text(TABLE, [left, top + 3.0], 3.5, &if part == 0 { title.to_string() } else { format!("{title} ({})", part + 1) }, false);
-            let mut x = left;
-            for (name, w) in head {
-                self.boxed([x, top], *w, 1.5 * ROW);
-                self.words([x, top], *w, 1.5 * ROW, name, true);
-                x += w;
-            }
-            for (i, row) in chunk.iter().enumerate() {
-                let y = top - 1.5 * ROW - high * i as f64;
-                let mut x = left;
-                for (c, (_, w)) in head.iter().enumerate() {
-                    self.boxed([x, y], *w, high);
-                    if !draw(self, part * most + i, c, [x, y], *w) {
-                        let t = row.get(c).map_or("", String::as_str);
-                        self.words([x, y], *w, high, t, c == 0 || t.chars().all(|c| !c.is_alphabetic()));
-                    }
-                    x += w;
-                }
-            }
-            self.x += wide + GAP;
+    let (first, col, high) = (45.0, 16.0, ROW);
+    let mut columns = vec![first];
+    let mut head = vec![([0.0, 0.0, first, 3.0 * high], word(lang, "element").to_string())];
+    let mut x = first;
+    for (class, (standard, ds)) in &kinds {
+        let w = col * (ds.len() + 1) as f64;
+        head.push(([x, 0.0, x + w, high], format!("{} {class}", word(lang, "class"))));
+        head.push(([x, high, x + w, 2.0 * high], standard.clone()));
+        for t in ds.iter().map(|d| size(*d as f64 / 1e4, lang)).chain([word(lang, "sum").to_string()]) {
+            head.push(([x, 2.0 * high, x + col, 3.0 * high], t));
+            columns.push(col);
+            x += col;
         }
     }
-
-    /// The shape of a bar in a cell, with its sides.
-    fn sketch(&mut self, bar: &J, p: P2, w: f64, high: f64) {
-        let points: Vec<P2> = list(&bar["sketch"]).iter().map(|q| [q[0].as_f64().unwrap_or(0.0), q[1].as_f64().unwrap_or(0.0)]).collect();
-        if points.len() < 2 {
-            return;
-        }
-        let span = |k: usize| points.iter().map(|q| q[k]).fold((f64::INFINITY, f64::NEG_INFINITY), |s, x| (s.0.min(x), s.1.max(x)));
-        let ((x0, x1), (y0, y1)) = (span(0), span(1));
-        // room for the numbers beside the bar
-        let k = ((w - 24.0) / (x1 - x0).max(0.05)).min((high - 9.0) / (y1 - y0).max(0.05));
-        let mid = [p[0] + w / 2.0, p[1] - high / 2.0];
-        let at = |q: P2| [mid[0] + (q[0] - (x0 + x1) / 2.0) * k, mid[1] + (q[1] - (y0 + y1) / 2.0) * k];
-        let drawn: Vec<P2> = points.iter().map(|q| at(*q)).collect();
-        for q in drawn.windows(2) {
-            self.s.line(BAR, q[0], q[1]);
-        }
-        let sides: Vec<f64> = list(&bar["sides"]).iter().filter_map(J::as_f64).collect();
-        if bar["form"] == "ring" {
-            let d = sides.first().copied().unwrap_or(0.0) / std::f64::consts::PI;
-            self.s.text(TABLE, mid, 2.0, &format!("Ø{d:.0}"), true);
-            return;
-        }
-        for (q, l) in drawn.windows(2).zip(&sides) {
-            let (a, b) = (q[0], q[1]);
-            let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-            // on the side that looks away from the middle of the bar
-            let (vx, vy) = (b[0] - a[0], b[1] - a[1]);
-            let n = (vx * vx + vy * vy).sqrt().max(1e-9);
-            let mut out = [-vy / n, vx / n];
-            if (m[0] - mid[0]) * out[0] + (m[1] - mid[1]) * out[1] < -1e-6 || (out[1] < 0.0 && points.len() == 2) {
-                out = [-out[0], -out[1]];
+    head.push(([x, 0.0, x + col, 3.0 * high], word(lang, "all").to_string()));
+    columns.push(col);
+    // the elements that are alike are one line, its mass that of one of them; the last line is all of the model
+    let mut lines: Vec<(String, &[J], f64)> = list(&v["elements"]).iter().map(|e| (called(e), list(&e["by"]), e["mass"].as_f64().unwrap_or(0.0))).collect();
+    lines.push((word(lang, "all").into(), list(&v["steel"]), v["mass"].as_f64().unwrap_or(0.0)));
+    let rows = lines.into_iter().map(|(name, by, all)| {
+        let mut row = vec![Cell::Left(name)];
+        for (class, (_, ds)) in &kinds {
+            let of = |d: i64| by.iter().filter(|k| k["steel"].as_str().unwrap_or("") == class && (k["diameter"].as_f64().unwrap_or(0.0) * 1e4).round() as i64 == d).filter_map(|k| k["mass"].as_f64()).sum::<f64>();
+            let mut sum = 0.0;
+            for d in ds {
+                let kg = of(*d);
+                sum += kg;
+                row.push(Cell::Middle(if kg > 0.0 { decimal(kg, 1, lang) } else { "–".into() }));
             }
-            let t = format!("{l:.0}");
-            let off = 0.8 + out[0].abs() * crate::font::text_width(&t, 2.0) / 2.0 + out[1].abs() * 1.0;
-            self.s.text(TABLE, [m[0] + out[0] * off, m[1] + out[1] * off], 2.0, &t, true);
+            row.push(Cell::Middle(decimal(sum, 1, lang)));
+        }
+        row.push(Cell::Middle(decimal(all, 1, lang)));
+        row
+    });
+    let rows = rows.collect();
+    Table { title: word(lang, "steel").into(), columns, head: (3.0 * high, head), row: high, rows, text: false }
+}
+
+fn cutting<'a>(v: &'a J, lang: &'static str) -> Option<Table<'a>> {
+    // the longest bar that is sold takes the whole width
+    let longest = list(&v["cutting"]).iter().flat_map(|k| list(&k["plans"])).filter_map(|p| p["stock"].as_f64()).fold(0.0, f64::max);
+    let stock = if longest > 0.0 { longest } else { 11.7 } * 1000.0;
+    let mut rows: Vec<Vec<Cell<'a>>> = Vec::new();
+    for k in list(&v["cutting"]) {
+        for p in list(&k["plans"]) {
+            rows.push(vec![
+                Cell::Middle(format!("{} {}", size(k["diameter"].as_f64().unwrap_or(0.0), lang), text(&k["steel"]))),
+                Cell::Middle(if v["stock"].is_array() { format!("{} × {}", p["times"], decimal(p["stock"].as_f64().unwrap_or(0.0), 1, lang)) } else { p["times"].to_string() }),
+                Cell::Drawn(Box::new(move |s, at, _, _| pieces(s, p, at, stock))),
+                Cell::Middle(p["rest"].to_string()),
+            ]);
         }
     }
+    let columns = [("size", 28.0), ("times", 16.0), ("how", STOCK + 10.0), ("rest", 20.0)].map(|(k, w)| (word(lang, k).to_string(), w));
+    (!rows.is_empty()).then(|| Table::plain(word(lang, "cut"), &columns, 1.5 * ROW, 10.0, rows))
+}
 
-    /// The steel of each element: a column for each diameter under its class.
-    fn steel(&mut self, v: &J) {
-        let lang = self.lang;
-        let mut kinds: BTreeMap<String, (String, Vec<i64>)> = BTreeMap::new();
-        for k in list(&v["steel"]) {
-            let of = kinds.entry(text(&k["steel"])).or_insert_with(|| (text(&k["standard"]), Vec::new()));
-            of.1.push((k["diameter"].as_f64().unwrap_or(0.0) * 1e4).round() as i64);
-        }
-        let (first, col) = (45.0, 16.0);
-        let high = ROW;
-        let columns: usize = kinds.values().map(|k| k.1.len() + 1).sum();
-        let left = self.x;
-        self.s.text(TABLE, [left, 3.0], 3.5, word(lang, "steel"), false);
-        self.boxed([left, 0.0], first, 3.0 * high);
-        self.words([left, 0.0], first, 3.0 * high, word(lang, "element"), true);
-        let mut x = left + first;
-        for (class, (standard, ds)) in &kinds {
-            let w = col * (ds.len() + 1) as f64;
-            self.boxed([x, 0.0], w, high);
-            self.words([x, 0.0], w, high, &format!("{} {class}", word(lang, "class")), true);
-            self.boxed([x, -high], w, high);
-            self.words([x, -high], w, high, standard, true);
-            for (i, d) in ds.iter().enumerate() {
-                self.boxed([x + col * i as f64, -2.0 * high], col, high);
-                self.words([x + col * i as f64, -2.0 * high], col, high, &size(*d as f64 / 1e4, lang), true);
+/// What is cut out of one bar, in its order.
+fn pieces(s: &mut Sheet, plan: &J, at: P2, stock: f64) {
+    let (mut x, y) = (at[0] + 5.0, at[1] - 6.5);
+    for piece in list(&plan["pieces"]) {
+        let l = piece["length"].as_f64().unwrap_or(0.0);
+        let w = l / stock * STOCK;
+        for _ in 0..piece["count"].as_u64().unwrap_or(0) {
+            s.outline(BAR, &[[x, y], [x + w, y], [x + w, y - 1.5], [x, y - 1.5]]);
+            let t = format!("{}: {l:.0}", text(&piece["mark"]));
+            let cap = (2.0 * (w - 0.5) / crate::font::text_width(&t, 2.0)).min(2.0);
+            if cap > 0.7 {
+                s.text(TABLE, [x + w / 2.0, y + 1.8], cap, &t, true);
             }
-            self.boxed([x + w - col, -2.0 * high], col, high);
-            self.words([x + w - col, -2.0 * high], col, high, word(lang, "sum"), true);
             x += w;
         }
-        self.boxed([x, 0.0], col, 3.0 * high);
-        self.words([x, 0.0], col, 3.0 * high, word(lang, "all"), true);
-        // the elements that are alike are one line, its mass that of one of them; the last line is all of the model
-        let mut lines: Vec<(String, &[J], f64)> = list(&v["elements"]).iter().map(|e| (called(e), list(&e["by"]), e["mass"].as_f64().unwrap_or(0.0))).collect();
-        lines.push((word(lang, "all").into(), list(&v["steel"]), v["mass"].as_f64().unwrap_or(0.0)));
-        for (i, (name, by, all)) in lines.iter().enumerate() {
-            let y = -high * (3 + i) as f64;
-            self.boxed([left, y], first, high);
-            self.words([left, y], first, high, name, false);
-            let mut x = left + first;
-            for (class, (_, ds)) in &kinds {
-                let of = |d: i64| by.iter().filter(|k| k["steel"].as_str().unwrap_or("") == class && (k["diameter"].as_f64().unwrap_or(0.0) * 1e4).round() as i64 == d).filter_map(|k| k["mass"].as_f64()).sum::<f64>();
-                let mut sum = 0.0;
-                for d in ds {
-                    let kg = of(*d);
-                    sum += kg;
-                    self.boxed([x, y], col, high);
-                    self.words([x, y], col, high, &if kg > 0.0 { decimal(kg, 1, lang) } else { "–".into() }, true);
-                    x += col;
-                }
-                self.boxed([x, y], col, high);
-                self.words([x, y], col, high, &decimal(sum, 1, lang), true);
-                x += col;
-            }
-            self.boxed([x, y], col, high);
-            self.words([x, y], col, high, &decimal(*all, 1, lang), true);
-        }
-        self.x += first + col * (columns + 1) as f64 + GAP;
-    }
-
-    fn cutting(&mut self, v: &J) {
-        let lang = self.lang;
-        // the longest bar that is sold takes the whole width
-        let longest = list(&v["cutting"]).iter().flat_map(|k| list(&k["plans"])).filter_map(|p| p["stock"].as_f64()).fold(0.0, f64::max);
-        let stock = if longest > 0.0 { longest } else { 11.7 } * 1000.0;
-        let mut rows = Vec::new();
-        let mut cuts: Vec<&J> = Vec::new();
-        for k in list(&v["cutting"]) {
-            for p in list(&k["plans"]) {
-                rows.push(vec![format!("{} {}", size(k["diameter"].as_f64().unwrap_or(0.0), lang), text(&k["steel"])), if v["stock"].is_array() { format!("{} × {}", p["times"], decimal(p["stock"].as_f64().unwrap_or(0.0), 1, lang)) } else { p["times"].to_string() }, String::new(), p["rest"].to_string()]);
-                cuts.push(p);
-            }
-        }
-        if rows.is_empty() {
-            return;
-        }
-        let head = [(word(lang, "size"), 28.0), (word(lang, "times"), 16.0), (word(lang, "how"), STOCK + 10.0), (word(lang, "rest"), 20.0)];
-        self.table(word(lang, "cut"), &head, &rows, 10.0, |pen, i, c, p, _| {
-            if c != 2 {
-                return false;
-            }
-            let (mut x, y) = (p[0] + 5.0, p[1] - 6.5);
-            for piece in list(&cuts[i]["pieces"]) {
-                let l = piece["length"].as_f64().unwrap_or(0.0);
-                let w = l / stock * STOCK;
-                for _ in 0..piece["count"].as_u64().unwrap_or(0) {
-                    pen.s.outline(BAR, &[[x, y], [x + w, y], [x + w, y - 1.5], [x, y - 1.5]]);
-                    let t = format!("{}: {l:.0}", text(&piece["mark"]));
-                    let cap = (2.0 * (w - 0.5) / crate::font::text_width(&t, 2.0)).min(2.0);
-                    if cap > 0.7 {
-                        pen.s.text(TABLE, [x + w / 2.0, y + 1.8], cap, &t, true);
-                    }
-                    x += w;
-                }
-            }
-            true
-        });
     }
 }
 
@@ -264,56 +195,67 @@ fn called(e: &J) -> String {
     if n > 1 { format!("{some} ({n})") } else { some }
 }
 
-/// The schedules of a reply of `rebar_schedule` as a DXF, and which there are.
-pub(crate) fn dxf(v: &J, lang: &str) -> Result<(String, J), String> {
-    let lang: &'static str = match lang { "ru" => "ru", "zh" => "zh", "es" => "es", _ => "en" };
-    let mut pen = Pen { s: Sheet::blank(1.0)?, x: 0.0, lang };
-    pen.s.layer(BAR, 7, 50);
-    let mut there = Vec::new();
+/// The tables of a reply of `rebar_schedule`, each with its key.
+pub(crate) fn tables<'a>(v: &'a J, lang: &str) -> Vec<(&'static str, Table<'a>)> {
+    let lang: &'static str = tongue(lang);
+    let mut out = Vec::new();
     let positions = list(&v["positions"]);
     let bent: Vec<&J> = positions.iter().filter(|p| p["form"].as_str().is_some_and(|f| f != "straight")).collect();
     if !bent.is_empty() {
-        there.push("details");
-        let rows: Vec<Vec<String>> = bent.iter().map(|p| vec![text(&p["mark"])]).collect();
-        pen.table(word(lang, "details"), &[(word(lang, "pos"), 15.0), (word(lang, "sketch"), 75.0)], &rows, 25.0, |pen, i, c, p, w| {
-            if c == 1 {
-                pen.sketch(bent[i], p, w, 25.0);
-            }
-            c == 1
+        let rows = bent.iter().map(|p| {
+            let p: &'a J = p;
+            vec![Cell::Middle(text(&p["mark"])), Cell::Drawn(Box::new(move |s: &mut Sheet, at: P2, w: f64, high: f64| sketch(s, p, at, w, high)))]
         });
+        out.push(("details", Table::plain(word(lang, "details"), &[(word(lang, "pos").into(), 15.0), (word(lang, "sketch").into(), 75.0)], 1.5 * ROW, 25.0, rows.collect())));
     }
     if !list(&v["elements"]).is_empty() {
-        there.extend(["steel", "spec"]);
-        pen.steel(v);
+        out.push(("steel", steel(v, lang)));
         let mut rows = Vec::new();
         for e in list(&v["elements"]) {
-            rows.push(vec![String::new(), String::new(), called(e), String::new(), String::new(), String::new()]);
+            // the name of an element is a heading over its bars
+            let empty = || Cell::Left(String::new());
+            rows.push(vec![empty(), empty(), Cell::Under(called(e)), empty(), empty(), empty()]);
             for b in list(&e["positions"]) {
                 let Some(p) = positions.iter().find(|p| p["mark"] == b["mark"]) else { continue };
                 let grade = text(&p["grade"]);
                 let d = p["diameter"].as_f64().unwrap_or(0.0);
                 let l = p["length"].as_f64().unwrap_or(0.0) * 1000.0;
                 let standard = list(&v["steel"]).iter().find(|k| k["steel"] == p["grade"]).map(|k| text(&k["standard"])).unwrap_or_default();
-                rows.push(vec![text(&p["mark"]), standard, format!("{} {grade}, L={l:.0}", size(d, lang)).replace(" ,", ","), b["count"].to_string(), decimal(p["mass_each"].as_f64().unwrap_or(0.0), 2, lang), String::new()]);
+                rows.push(vec![
+                    Cell::Middle(text(&p["mark"])), Cell::Left(standard), Cell::Left(format!("{} {grade}, L={l:.0}", size(d, lang)).replace(" ,", ",")),
+                    Cell::Middle(b["count"].to_string()), Cell::Middle(decimal(p["mass_each"].as_f64().unwrap_or(0.0), 2, lang)), empty(),
+                ]);
             }
         }
-        let head = [("pos", 15.0), ("standard", 45.0), ("name", 65.0), ("count", 12.0), ("each", 20.0), ("note", 25.0)].map(|(k, w)| (word(lang, k), w));
-        pen.table(word(lang, "spec"), &head, &rows, ROW, |pen, i, c, p, w| {
-            // the name of an element is a heading over its bars, with a line under it
-            let heading = c == 2 && rows[i][0].is_empty();
-            if heading {
-                let t = &rows[i][2];
-                pen.words(p, w, ROW, t, true);
-                let l = crate::font::text_width(t, CAP).min(w - 2.0);
-                pen.s.line(TABLE, [p[0] + (w - l) / 2.0, p[1] - ROW / 2.0 - CAP / 2.0 - 0.6], [p[0] + (w + l) / 2.0, p[1] - ROW / 2.0 - CAP / 2.0 - 0.6]);
-            }
-            heading
-        });
+        let head = [("pos", 15.0), ("standard", 45.0), ("name", 65.0), ("count", 12.0), ("each", 20.0), ("note", 25.0)].map(|(k, w)| (word(lang, k).to_string(), w));
+        out.push(("spec", Table::plain(word(lang, "spec"), &head, 1.5 * ROW, ROW, rows)));
     }
-    if list(&v["cutting"]).iter().any(|k| !list(&k["plans"]).is_empty()) {
-        there.push("cutting");
-        pen.cutting(v);
+    out.extend(cutting(v, lang).map(|t| ("cutting", t)));
+    out
+}
+
+/// The layer that the bars of the tables are drawn on.
+pub(crate) fn dress(s: &mut Sheet) {
+    s.layer(BAR, 7, 50);
+}
+
+/// The schedules of a reply of `rebar_schedule` as a DXF, and which there are. The tables stand side by side; one that is too
+/// high goes on beside itself.
+pub(crate) fn dxf(v: &J, lang: &str) -> Result<(String, J), String> {
+    let mut s = Sheet::blank(1.0)?;
+    dress(&mut s);
+    let mut there = Vec::new();
+    let mut x = 0.0;
+    for (key, t) in tables(v, lang) {
+        there.push(key);
+        let mut from = 0;
+        while from < t.rows.len() {
+            let n = t.fit(from, HIGH).max(1);
+            let title = if from == 0 { t.title.clone() } else { format!("{} ({})", t.title, from / n + 1) };
+            x = t.draw(&mut s, [x, 0.0], from..from + n, &title)[0] + GAP;
+            from += n;
+        }
     }
-    let size = pen.s.size();
-    Ok((pen.s.write()?, json!({"tables": there, "paper_mm": size})))
+    let size = s.size();
+    Ok((s.write()?, json!({"tables": there, "paper_mm": size})))
 }

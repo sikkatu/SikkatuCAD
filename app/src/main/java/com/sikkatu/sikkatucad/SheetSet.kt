@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+package com.sikkatu.sikkatucad
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * What a person has said for the sheets of a model (`sheet_set` of the core): the words of the title block, and what the set
+ * is made of. One flat object that is kept beside the sheets. What nobody has said stays out of the title block.
+ */
+class SheetWish(private val said: JSONObject) {
+
+    private fun text(key: String): String = said.optString(key).trim()
+
+    val lang: String get() = text("lang").ifEmpty { "ru" }
+
+    /** The fields of the title block; [names] is what the model calls itself, [last] what was written the time before in another model. */
+    fun stampFields(say: Say, names: JSONObject, last: JSONObject): List<FormField> {
+        fun known(key: String) = if (said.has(key)) text(key) else last.optString(key).ifEmpty { names.optString(key) }
+        return STAMP.map { (key, word) -> FormField(key, say.word(word), FormField.Kind.TEXT, known(key).ifEmpty { if (key == "stage") WORKING else "" }) }
+    }
+
+    fun contentFields(say: Say, names: JSONObject): List<FormField> = listOfNotNull(
+        FormField("plans", say.word(R.string.sh_plans), FormField.Kind.FLAG, said.optBoolean("plans", true).toString()),
+        FormField("bars", say.word(R.string.sh_bars), FormField.Kind.FLAG, said.optBoolean("bars", true).toString()).takeIf { names.optBoolean("bars") },
+        FormField("scale", say.word(R.string.sh_scale), FormField.Kind.CHOICE, text("scale"), listOf("") + SCALES, listOf(say.word(R.string.sh_auto)) + SCALES.map { "1:$it" }),
+        FormField("paper", say.word(R.string.pl_paper), FormField.Kind.CHOICE, text("paper"), listOf("") + PAPERS, listOf(say.word(R.string.sh_auto)) + PAPERS),
+        FormField("lang", say.word(R.string.ifc_f_sheet_lang), FormField.Kind.CHOICE, lang, LANGS.map { it.first }, LANGS.map { it.second }),
+        FormField("height", say.word(R.string.plan_height), FormField.Kind.NUMBER, text("height").ifEmpty { "1.2" }),
+        FormField("zero", say.word(R.string.sh_zero), FormField.Kind.NUMBER, text("zero").ifEmpty { names.optDouble("zero").takeIf { it.isFinite() }?.let { EditForm.fmt(it) }.orEmpty() }),
+        FormField("notes", say.word(R.string.sh_notes), FormField.Kind.TEXT, said.optString("notes")),
+        FormField("documents", say.word(R.string.sh_documents), FormField.Kind.FLAG, said.optBoolean("documents").toString()),
+    )
+
+    /** The same with the answers of a form; an answer that was taken back is gone. */
+    fun with(form: JSONObject, fields: List<FormField>): SheetWish {
+        val out = JSONObject(said.toString())
+        for (f in fields) if (form.has(f.key)) out.put(f.key, form.get(f.key)) else out.remove(f.key)
+        return SheetWish(out)
+    }
+
+    /** What the title block of the organisation asks for and the program does not know, by tag. */
+    fun withFields(form: JSONObject): SheetWish = SheetWish(JSONObject(said.toString()).put("fields", form))
+
+    fun json(): JSONObject = JSONObject(said.toString())
+
+    /** The words that the next model begins with: those of the office and not those of the house. */
+    fun forNext(): JSONObject = JSONObject().apply { for (key in OFFICE) if (said.has(key)) put(key, text(key)) }
+
+    fun request(): JSONObject {
+        val stamp = JSONObject()
+        for (key in listOf("code", "mark", "organisation", "customer")) text(key).takeIf { it.isNotEmpty() }?.let { stamp.put(key, it) }
+        // for these the core has words of its own: that a person has left one empty is said too
+        for (key in listOf("object", "building", "stage")) if (said.has(key)) stamp.put(key, text(key))
+        val roles = ROLES.getValue(if (lang in ROLES) lang else "en")
+        val people = JSONArray()
+        PEOPLE.forEachIndexed { i, key -> text(key).takeIf { it.isNotEmpty() }?.let { people.put(JSONObject().put("role", roles[i]).put("name", it)) } }
+        if (people.length() > 0) stamp.put("people", people)
+        said.optJSONObject("fields")?.let { stamp.put("fields", it) }
+        val out = JSONObject().put("lang", lang).put("stamp", stamp)
+        out.put("what", JSONArray(listOf("general") + listOf("plans", "bars").filter { said.optBoolean(it, true) }))
+        for (key in listOf("scale", "height", "zero")) text(key).replace(',', '.').toDoubleOrNull()?.let { out.put(key, it) }
+        text("paper").takeIf { it.isNotEmpty() }?.let { out.put("paper", it) }
+        said.optString("notes").lines().map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { out.put("notes", JSONArray(it)) }
+        if (said.optBoolean("documents")) out.put("documents", true)
+        return out
+    }
+
+    companion object {
+        /** The letter of working drawings in a title block of ГОСТ Р 21.101. */
+        private const val WORKING = "Р"
+
+        private val STAMP = listOf(
+            "code" to R.string.sh_code, "mark" to R.string.sh_mark, "object" to R.string.sh_object, "building" to R.string.sh_building, "stage" to R.string.sh_stage,
+            "organisation" to R.string.sh_organisation, "drawn" to R.string.sh_drawn, "checked" to R.string.sh_checked, "standards" to R.string.sh_standards,
+            "chief" to R.string.sh_chief, "customer" to R.string.sh_customer,
+        )
+        private val OFFICE = listOf("stage", "organisation", "drawn", "checked", "standards", "chief", "lang", "fields")
+        private val PEOPLE = listOf("drawn", "checked", "standards", "chief")
+
+        /** What the people are called in the title block, in the language of the sheets. */
+        private val ROLES = mapOf(
+            "ru" to listOf("Разраб.", "Проверил", "Н. контр.", "ГИП"),
+            "en" to listOf("Drawn by", "Checked by", "Std. check", "Chief eng."),
+            "zh" to listOf("设计", "校对", "标准化", "审定"),
+            "es" to listOf("Elaboró", "Revisó", "Normas", "Aprobó"),
+        )
+        private val SCALES = listOf("20", "25", "50", "75", "100", "200")
+        private val PAPERS = listOf("A3", "A2", "A1", "A0")
+        private val LANGS = listOf("ru" to "Русский", "en" to "English", "zh" to "中文", "es" to "Español")
+    }
+}
+
+/** The reply of `sheet_set` in the words of the screen. */
+class SheetList(reply: JSONObject, private val say: Say) {
+
+    class Sheet(val no: Int, val title: String, val file: String, val old: String?, val stale: Boolean, val state: String?, val byHand: String?, val problems: List<String>)
+
+    private val all = VersionChanges.objects(reply.optJSONArray("sheets"))
+
+    /** The graphs of the title block that are empty on every sheet: they are told once. */
+    private val missing: List<String> = all.map { emptyGraphs(it) }.reduceOrNull { a, b -> a.filter { it in b } }.orEmpty()
+    val emptyEverywhere: String? = missing.takeIf { it.isNotEmpty() }?.let { g -> s(R.string.sh_p_graph, g.map { graph(it) }.distinct().joinToString()) }
+
+    val sheets: List<Sheet> = all.map { sheet(it) }
+    val stale: Boolean get() = sheets.any { it.stale }
+    val problems: Int get() = sheets.sumOf { it.problems.size }
+
+    /** Sheets of the time before that the model has nothing for any more. */
+    val gone: List<String> = VersionChanges.strings(reply.optJSONArray("gone"))
+
+    private fun s(id: Int, vararg a: Any): String = say(id, arrayOf(*a))
+
+    private fun sheet(o: JSONObject): Sheet {
+        val scale = o.optDouble("scale", 1.0)
+        val title = listOfNotNull(o.optString("name"), o.optString("paper"), if (scale > 1.0) "1:" + AppLanguage.formatNumber(scale, 1, minDecimals = 0) else null).joinToString(" · ")
+        val state = o.optString("state")
+        val was = VersionChanges.strings(o.optJSONArray("words_before"))
+        val now = VersionChanges.strings(o.optJSONArray("words_now"))
+        val told = when (state) {
+            "changed" -> if (was.isEmpty() && now.isEmpty()) s(R.string.sh_stale) else s(R.string.sh_stale_words, few(was), few(now))
+            "new" -> s(R.string.sh_new)
+            else -> null
+        }
+        val hand = o.optJSONObject("by_hand")
+        val parts = listOf("added" to R.string.sh_hand_added, "changed" to R.string.sh_hand_changed, "deleted" to R.string.sh_hand_deleted).mapNotNull { (k, w) -> hand?.optInt(k)?.takeIf { it > 0 }?.let { s(w, it) } }
+        val look = VersionChanges.objects(hand?.optJSONArray("doubtful")).map { s(R.string.sh_doubtful, it.optString("text")) }
+        val lost = hand?.optInt("dropped") ?: 0
+        val problems = VersionChanges.objects(o.optJSONArray("problems")).filterNot { it.optString("code") == "empty_graph" && it.optString("graph") in missing }.mapNotNull { problem(it) }.distinct()
+        return Sheet(
+            o.optInt("no"), title, o.optString("file"), VersionChanges.text(o, "old"), state == "changed" || state == "new", told,
+            if (parts.isEmpty()) null else s(R.string.sh_by_hand, parts.joinToString()), look + (if (lost > 0) listOf(s(R.string.sh_dropped, lost)) else emptyList()) + problems,
+        )
+    }
+
+    private fun emptyGraphs(o: JSONObject): List<String> = VersionChanges.objects(o.optJSONArray("problems")).filter { it.optString("code") == "empty_graph" }.map { it.optString("graph") }
+
+    private fun graph(number: String): String = GRAPHS[number]?.let { say.word(it) } ?: number
+
+    /** The first of many words, for a line. */
+    private fun few(list: List<String>): String = if (list.isEmpty()) "–" else list.take(FEW).joinToString() + if (list.size > FEW) " …" else ""
+
+    private fun problem(o: JSONObject): String? {
+        val text = o.optString("text")
+        fun graph() = graph(o.optString("graph"))
+        return when (o.optString("code")) {
+            "word_on_word" -> s(R.string.sh_p_words, text, o.optString("other"))
+            "word_outside" -> s(R.string.sh_p_outside, text)
+            "empty_view" -> s(R.string.sh_p_empty)
+            "room_no_name" -> if (text.isEmpty() || text == "null") s(R.string.sh_p_room) else s(R.string.sh_p_room_name, text)
+            "room_no_area" -> s(R.string.sh_p_room_area)
+            "opening_no_mark" -> s(R.string.sh_p_mark)
+            "opening_no_size" -> s(R.string.sh_p_size, text)
+            "no_such_sheet" -> s(R.string.sh_p_reference, o.optString("sheet"))
+            "empty_graph" -> s(R.string.sh_p_graph, graph())
+            "graph_too_long" -> s(R.string.sh_p_long, graph())
+            "no_title_block" -> s(R.string.sh_p_block)
+            "no_frame" -> s(R.string.sh_p_frame)
+            else -> null
+        }
+    }
+
+    companion object {
+        private const val FEW = 6
+        private val GRAPHS = mapOf(
+            "1" to R.string.sh_code, "2" to R.string.sh_object, "3" to R.string.sh_building, "4" to R.string.sh_g_name, "5" to R.string.sh_g_name, "6" to R.string.sh_stage,
+            "7" to R.string.sh_g_number, "9" to R.string.sh_organisation, "11.1" to R.string.sh_drawn, "24" to R.string.sh_g_mass, "25" to R.string.sh_scale, "27" to R.string.sh_customer,
+        )
+    }
+}

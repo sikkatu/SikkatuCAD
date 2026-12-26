@@ -498,6 +498,15 @@ fn transition_length(d0: f64, d1: f64) -> f64 {
 
 /// A number of a property set of `id`, read straight from the relationships (no cache to keep in step).
 pub(super) fn prop_real(m: &Model, schema: &Schema, id: EntityId, pset: &str, prop: &str) -> Option<f64> {
+    prop_of(m, schema, id, pset, prop)?.unwrap_typed().as_f64()
+}
+
+/// Whether an element comes from SIKKATU: it has the number there, a word like `slb-1`.
+pub(super) fn from_sikkatu(m: &Model, schema: &Schema, id: EntityId) -> bool {
+    prop_of(m, schema, id, "SKT_Element", "id").map(|v| v.unwrap_typed()).is_some_and(|v| v.as_text().is_some() || v.as_f64().is_some())
+}
+
+fn prop_of<'a>(m: &'a Model, schema: &Schema, id: EntityId, pset: &str, prop: &str) -> Option<&'a IV> {
     for rel in relations_of(m, schema, id, "IfcRelDefinesByProperties", "RelatedObjects").unwrap_or_default() {
         let Some(set) = attr_ref(m, schema, rel, "RelatingPropertyDefinition") else {
             continue;
@@ -508,7 +517,7 @@ pub(super) fn prop_real(m: &Model, schema: &Schema, id: EntityId, pset: &str, pr
         for p in attr_refs(m, schema, set, "HasProperties") {
             if name_of_prop(m, schema, p).as_deref() == Some(prop) {
                 if let Some(v) = attr(m, schema, p, "NominalValue") {
-                    return v.unwrap_typed().as_f64();
+                    return Some(v);
                 }
             }
         }

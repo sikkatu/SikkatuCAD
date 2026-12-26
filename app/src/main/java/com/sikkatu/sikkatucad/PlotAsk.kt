@@ -44,7 +44,7 @@ data class PlotAsk(
         scale?.let { put("scale", it) }
         if (tiles) put("tiles", true)
         center?.let { put("center", JSONArray().put(it.x).put(it.y)) }
-        if (colors != Colors.OWN) put("colors", colors.key)
+        put("colors", colors.key)
         notes.key?.let { put("notes", it) }
         unit?.let { put("unit", it) }
         if (hidden.isNotEmpty()) put("hidden_layers", JSONArray(hidden))
@@ -115,6 +115,9 @@ class PlotAbout(json: JSONObject) {
     /** The sheets that the drawing has itself. */
     val sheets: List<String> = names(json, "sheets")
     val unitUnknown: Boolean = json.optBoolean("unit_unknown")
+
+    /** The drawing is a sheet with a frame: it goes on its own paper at its own scale, and there is nothing to choose. */
+    val framed: Boolean = json.optJSONObject("framed") != null
 
     private fun names(json: JSONObject, key: String): List<String> =
         json.optJSONArray(key)?.let { a -> List(a.length()) { a.getJSONObject(it).optString("name") } }.orEmpty()

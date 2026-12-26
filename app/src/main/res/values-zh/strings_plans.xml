@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, a plan of a storey on a sheet. -->
+<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, the height of the cut of a plan. -->
 <resources>
     <string name="pdf_has_lines">此页面由程序生成，含有线条和文字，可以转成能测量和编辑的图纸；也可以作为图片垫在草图下面。</string>
     <string name="pdf_scan">此 PDF 只有图片，没有线条。可以把它垫在草图下面描图。</string>
@@ -27,9 +27,6 @@
     <string name="tool_walls_make">生成房屋草图</string>
     <string name="tool_walls_room">房间 %1$d</string>
     <string name="tool_walls_made">房屋草图已存为新图纸：%1$s，原平面图保持不变</string>
-    <string name="plan_sheet">楼层平面图 (DXF)</string>
-    <string name="tip_plan_sheet">图纸上的楼层平面：墙、轴线、三道尺寸、门窗编号、面积和门窗表</string>
     <string name="plan_all">所有楼层</string>
-    <string name="plan_scale">比例 1 :</string>
     <string name="plan_height">剖切高度（距地面），米</string>
 </resources>

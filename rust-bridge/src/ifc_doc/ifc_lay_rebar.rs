@@ -980,9 +980,9 @@ struct Told {
 }
 
 /// Whether an element was made by SIKKATU, which lays the bars of its houses itself.
-fn from_sikkatu(m: &Model, schema: &Schema, id: EntityId) -> bool {
+fn laid_there(m: &Model, schema: &Schema, id: EntityId) -> bool {
     // the slabs of a roof are parts of it, and the roof has the mark
-    [Some(id), super::ifc_takeoff::whole_of(m, schema, id)].into_iter().flatten().any(|e| super::ifc_mep::prop_real(m, schema, e, "SKT_Element", "id").is_some())
+    [Some(id), super::ifc_takeoff::whole_of(m, schema, id)].into_iter().flatten().any(|e| super::ifc_mep::from_sikkatu(m, schema, e))
 }
 
 /// Bars are laid in concrete: refused for an element of something else, or of which only a layer is concrete. One that says
@@ -1014,7 +1014,7 @@ fn such(r: &Reader, near: &Around, spot: &Spot) -> Vec<Spot> {
     let kind = near.at(spot.id).map(|c| c.kind);
     let mut out = Vec::new();
     for c in near.casts.iter().filter(|c| Some(c.kind) == kind || matches!((kind, c.kind), (Some("slab"), "roof") | (Some("roof"), "slab"))) {
-        if seen.contains(&c.id) || from_sikkatu(r.m, r.schema, c.id) || of_concrete(r, c.id).is_err() {
+        if seen.contains(&c.id) || laid_there(r.m, r.schema, c.id) || of_concrete(r, c.id).is_err() {
             continue;
         }
         if let Ok(o) = describe(r, near, c.id) {
@@ -1030,7 +1030,7 @@ fn such(r: &Reader, near: &Around, spot: &Spot) -> Vec<Spot> {
 pub(super) fn lay_rebar(m: &mut Model, schema: &'static Schema, target: EntityId, p: &J, t: &mut Touched) -> Result<(), ApiErr> {
     let r = Reader::new(m, schema, false)?;
     let flag = |k: &str| p.get(k).and_then(J::as_bool).unwrap_or(false);
-    if from_sikkatu(m, schema, target) {
+    if laid_there(m, schema, target) {
         return Err(refuse("sikkatu_lays", "the bars of a house from SIKKATU are laid by SIKKATU: they come with its next release"));
     }
     of_concrete(&r, target)?;
@@ -2066,7 +2066,7 @@ pub(super) fn op_rebar_rule(doc: &IfcDoc, id: EntityId) -> Result<J, ApiErr> {
     let r = Reader::new(m, schema, false)?;
     let mut out = json!({"guid": guid(m, schema, id), "name": name_of(m, schema, id), "class": m.get(id).and_then(|e| schema.entity(&e.type_name)).map(|d| d.name.clone())});
     let near = Around::built(&r, doc.meshes());
-    if from_sikkatu(m, schema, id) {
+    if laid_there(m, schema, id) {
         out["no_rule"] = json!({"code": "not_supported_for_format", "reason": "sikkatu_lays", "msg": "the bars of a house from SIKKATU are laid by SIKKATU: they come with its next release"});
         return Ok(out);
     }

@@ -412,7 +412,7 @@ fn what_cannot_be_laid_is_refused_with_its_reason() {
     assert_eq!(h.refused(&h.named("S"), json!({})), "not_of_concrete");
     let n = text.matches("\n#").count();
     let slab = text.lines().find(|l| l.contains("=IFCSLAB(")).unwrap().split('=').next().unwrap().to_string();
-    let mark = format!("#{}=IFCPROPERTYSINGLEVALUE('id',$,IFCINTEGER(7),$);\n#{}=IFCPROPERTYSET('9000000000000000000001',$,'SKT_Element',$,(#{}));\n#{}=IFCRELDEFINESBYPROPERTIES('9000000000000000000002',$,$,$,({slab}),#{});\nENDSEC;\nEND-ISO", n + 1, n + 2, n + 1, n + 3, n + 2);
+    let mark = format!("#{}=IFCPROPERTYSINGLEVALUE('id',$,IFCIDENTIFIER('slb-1'),$);\n#{}=IFCPROPERTYSET('9000000000000000000001',$,'SKT_Element',$,(#{}));\n#{}=IFCRELDEFINESBYPROPERTIES('9000000000000000000002',$,$,$,({slab}),#{});\nENDSEC;\nEND-ISO", n + 1, n + 2, n + 1, n + 3, n + 2);
     let h = d.open(&text.replace("ENDSEC;\nEND-ISO", &mark));
     assert_eq!(h.refused(&h.named("S"), json!({})), "sikkatu_lays");
     assert_eq!(h.op(json!({"op": "rebar_rule", "guid": h.named("S")}))["no_rule"]["reason"], "sikkatu_lays");

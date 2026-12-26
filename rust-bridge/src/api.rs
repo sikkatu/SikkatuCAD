@@ -121,12 +121,15 @@ pub fn dispatch(
         "find_text" => crate::words::find(doc, &index(doc), &v),
         "find_walls" => crate::find_walls::op(doc, &build_scene(doc), &v),
         "preview" => crate::modify::preview(doc, &index(doc), &v),
+        // A sheet of a set: what is wrong with it; a title block: what its attributes are taken for
+        "sheet_check" => Ok(crate::sheet::check::check(doc)),
+        "stamp_about" => Ok(crate::sheet::own::Own::read(doc.clone())?.about()),
         "plot" => crate::plot::plot(doc, &index(doc), &v),
         "line_circles" => crate::line_circles::list(doc, &crate::line_circles::Rings::find(doc), &v),
         // Phase 3 operations that exist for IFC models only (spec 8.4: the
         // fixed code for "this op does not apply to this file kind").
         "tree" | "find" | "validate" | "mesh_report" | "glb" | "ports" | "trace" | "systems" | "mep_check" | "storeys"
-        | "port_at" | "find_route" | "model_check" | "ids_check" | "clash" | "loads" | "results" | "penetrations" | "penetration_table" | "wall_elevations" | "stair_measure" | "section_bands" | "wall_sheets" | "plan_sheet" | "spaces_detect" | "quick_report" | "element_sizes" | "rebar_rule" | "takeoff" | "rebar" | "rebar_check" | "rebar_schedule" | "sun" | "grid_axes" | "standard_sets" => Err((
+        | "port_at" | "find_route" | "model_check" | "ids_check" | "clash" | "loads" | "results" | "penetrations" | "penetration_table" | "wall_elevations" | "stair_measure" | "section_bands" | "wall_sheets" | "plan_sheet" | "sheet_set" | "spaces_detect" | "quick_report" | "element_sizes" | "rebar_rule" | "takeoff" | "rebar" | "rebar_check" | "rebar_schedule" | "sun" | "grid_axes" | "standard_sets" => Err((
             "not_supported_for_format".to_string(),
             format!("op {op} is available for IFC models, not for drawings"),
         )),

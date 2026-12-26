@@ -543,6 +543,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 if (editor !== ed) return@onScreen
                 got.onSuccess { about ->
                     val kept = PlotAsk.kept(this).copy(hidden = printedNot())
+                    if (about.framed && sheet == null) return@onSuccess makePdf(PlotAsk(colors = PlotAsk.Colors.BLACK, hidden = kept.hidden))
                     val model = { openModel { openTool { PlotTool(it, kept, about, notes.notes.any { n -> n.sheet == null }) { ask -> makePdf(ask) } } } }
                     if (about.sheets.isEmpty()) return@onSuccess model()
                     // the sheet on the screen first, then all of them, then the model
@@ -4083,6 +4084,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
                 if (isDestroyed) return@runOnUiThread
                 saved.onSuccess { reply ->
                     leftOut(reply)?.let { AlertDialog.Builder(this).setMessage(it).setPositiveButton(android.R.string.ok, null).show() }
+                    if (reply.optBoolean("sikkatu_sheet")) AlertDialog.Builder(this).setMessage(getString(R.string.sh_sikkatu, name)).setPositiveButton(android.R.string.ok, null).show()
                     val earlier = ExchangeInbox.earlierEdits(dir, name, known)
                     binding.statusText.text =
                         if (earlier == null) getString(R.string.save_next_done, name) else getString(R.string.save_next_beside, name, earlier)
