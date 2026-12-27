@@ -38,6 +38,12 @@ class EditOutcome(reply: JSONObject, kind: String, round: Boolean, private val s
             }
             if (b.optInt("left") > 0) line(s(R.string.cc_bars_left, whole(b, "left")))
         }
+        // the bars that the program laid lie by their rule again
+        reply.optJSONObject("rebar")?.let { b ->
+            val kg = b.optJSONObject("kg") ?: JSONObject()
+            line(s(R.string.lay_followed, whole(b, "laid"), AppLanguage.formatNumber(kg.optDouble("before", 0.0), 1), AppLanguage.formatNumber(kg.optDouble("after", 0.0), 1)))
+            if (b.optInt("stuck") > 0) line(s(R.string.lay_stuck, whole(b, "stuck")))
+        }
         reply.optJSONObject("openings")?.let { o ->
             if (o.optInt("fitted") > 0) line(s(R.string.cc_openings, whole(o, "fitted")))
             if (o.optInt("left") > 0) line(s(R.string.cc_openings_left, whole(o, "left")))

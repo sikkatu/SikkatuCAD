@@ -109,6 +109,24 @@ fn given(m: &Model, schema: &Schema, id: EntityId) -> Result<Option<Given>, ApiE
     }
 }
 
+/// Which part of the thickness of an element is concrete: all of it when it has one material or none, an error when none of what
+/// it is given is concrete.
+pub(super) fn share(m: &Model, schema: &Schema, id: EntityId) -> Result<f64, ApiErr> {
+    if given(m, schema, id)?.is_none() {
+        return Ok(1.0);
+    }
+    let layers: Vec<(f64, bool)> = materials_of(m, schema, id)
+        .into_iter()
+        .flat_map(|(_, top)| leaves(m, schema, top))
+        .filter_map(|way| {
+            let thick = way.iter().rev().find_map(|n| attr(m, schema, *n, "LayerThickness").and_then(|v| v.unwrap_typed().as_f64()))?;
+            Some((thick, is_concrete(m, schema, *way.last()?)))
+        })
+        .collect();
+    let all: f64 = layers.iter().map(|l| l.0).sum();
+    Ok(if all > 0.0 { layers.iter().filter(|l| l.1).map(|l| l.0).sum::<f64>() / all } else { 1.0 })
+}
+
 /// The elements that a material is given to, however deep it lies in what they are given.
 fn users(m: &Model, schema: &Schema, material: EntityId) -> BTreeSet<EntityId> {
     let mut out = BTreeSet::new();

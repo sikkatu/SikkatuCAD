@@ -147,6 +147,7 @@ object BarCard {
         about.optJSONObject("host")?.let { h ->
             out += "${say.word(R.string.q_host)}: " + listOf(h.optString("name").ifBlank { h.optString("class").removePrefix("Ifc") }, h.optString("storey")).filter { it.isNotBlank() && it != "null" }.joinToString(", ")
         }
+        if (about.has("laid")) out += say.word(if (about.optBoolean("frozen")) R.string.lay_held else R.string.lay_by_rule)
         out += say.word(R.string.bars_again)
         return out
     }

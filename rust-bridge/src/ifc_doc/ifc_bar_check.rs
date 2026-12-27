@@ -183,10 +183,13 @@ impl Check<'_> {
                 let on = 5.0 * d;
                 let goes_on = (a0 < b0 - on && a1 < b1 - on) || (b0 < a0 - on && b1 < a1 - on);
                 lap = together > 0.0 && goes_on && clear <= (4.0 * d).min(0.05);
-                if lap {
+                // a bar of a slab that ends beside one of a beam does not go on in it: each belongs to a net or a cage of its own
+                let kind = |r: &Rod| self.cast(r.host).map_or("", |c| c.1.kind);
+                let strangers = a.host != b.host && [(a, b), (b, a)].iter().any(|(x, y)| matches!(kind(x), "slab" | "roof") && matches!(kind(y), "beam" | "member"));
+                if lap && !strangers {
                     let m = (a1.min(b1) + a0.max(b0)) / 2.0;
                     laps.push(Lap { i, j, long: together, at: add(a.from, mul(u, m - dot(a.from, u))) });
-                } else if together > (0.3 * a.long.min(b.long)).max(BESIDE) && a.host == b.host && a.host.is_some() && clear > 0.002 {
+                } else if !lap && together > (0.3 * a.long.min(b.long)).max(BESIDE) && a.host == b.host && a.host.is_some() && clear > 0.002 {
                     let needs = self.norm.map(|n| n.n("gap", match a.face { "upright" => "upright", "upper" => "top", _ => "bottom" })).unwrap_or(0.0).max(mm(a.d().max(b.d())));
                     if mm(clear) < needs - 1.0 {
                         if let Some(f) = self.put("gap", &hosts.0, &[faces.0], 0, mm(clear), needs, Some(p.at)) {
@@ -497,6 +500,11 @@ impl Check<'_> {
                 if [-0.9, 0.0, 0.9].iter().any(|k| !inside(mid(at + k * half), &self.l.casts[of].solid)) {
                     continue; // an opening, or the end of the slab
                 }
+                // a beam that is cast with the slab has bars of its own there
+                let in_beam = |p: P| self.l.casts.iter().any(|c| matches!(c.kind, "beam" | "member") && self.by_host.contains_key(&c.id) && inside(p, &c.solid));
+                if !wall && in_beam(mid(*at)) {
+                    continue;
+                }
                 let (ids, p) = ([a.id, b.id], mid(*at));
                 if let Some(f) = self.put("far", &[h], &[face], 0, mm(*gap).round(), far, Some(p)) {
                     f.bars.extend(ids);
@@ -572,7 +580,15 @@ impl Check<'_> {
         let (kind, mid) = (c.kind, (from + to) / 2.0);
         let main: Vec<usize> = rods.iter().copied().filter(|i| { let r = self.rod(*i); matches!(r.face, "lower" | "upper") && dot(r.along, u).abs() > 0.99 }).collect();
         let ties: Vec<usize> = rods.iter().copied().filter(|i| self.rod(*i).tie()).collect();
-        let lower: Vec<usize> = main.iter().copied().filter(|i| { let r = self.rod(*i); let s = r.span(u); r.face == "lower" && s.0 < mid && mid < s.1 }).collect();
+        // bars that go on through a line of beams belong to one of them and hold all of them
+        let lower: Vec<usize> = (0..self.l.rods.len())
+            .filter(|i| {
+                let r = self.rod(*i);
+                let s = r.span(u);
+                let on = |t: f64| add(r.from, mul(r.along, (t - dot(r.from, u)) / dot(r.along, u)));
+                r.face == "lower" && dot(r.along, u).abs() > 0.99 && s.0 < mid && mid < s.1 && (r.host == Some(h) || self.cast(r.host).is_some_and(|c| c.1.kind == kind) && inside(on(mid), &c.solid))
+            })
+            .collect();
         let Some(low) = lower.iter().map(|i| self.rod(*i).middle()[2]).min_by(f64::total_cmp) else { return };
         let depth = z.1 - low;
         if kind == "beam" && mm(high) >= n.n("frame", "beam_h_mm") {
@@ -664,6 +680,10 @@ impl Check<'_> {
             for i in &rods {
                 let a = self.rod(*i);
                 let Some((rs, rbt)) = self.strengths(a).filter(|_| a.face == "upper") else { continue };
+                // a bar like the letter U goes round the edge and holds nothing over a support
+                if dot(sub(a.points[a.points.len() - 1], a.points[0]), a.along).abs() < a.long / 2.0 {
+                    continue;
+                }
                 let steps = (a.long / PACE).ceil() as usize;
                 let on = |x: f64| add(a.from, mul(a.along, x));
                 let there: Vec<bool> = (0..=steps).map(|k| held(on((k as f64 * PACE).min(a.long)))).collect();

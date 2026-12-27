@@ -562,6 +562,10 @@ impl IfcDoc {
                 out["position"] = s.positions[*p].json();
                 out["same"] = json!(list(&s.positions[*p].of));
             }
+            if super::ifc_lay_rebar::by_program(&self.model, self.schema, id) {
+                out["laid"] = json!(true);
+                out["frozen"] = json!(super::ifc_lay_rebar::frozen(&self.model, self.schema, id));
+            }
             if let Some(h) = s.host.get(&id) {
                 let mut near: Vec<EntityId> = s.host.iter().filter(|(_, x)| *x == h).map(|(b, _)| *b).collect();
                 near.sort();

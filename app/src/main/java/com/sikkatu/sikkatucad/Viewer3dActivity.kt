@@ -1570,6 +1570,16 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 groups += listOfNotNull(
                     if (selectedClass in ConcreteScreen.SIZED) EditTool(R.string.cc_sizes) { guarded { ConcreteScreen(questionsHost).askSizes(guid) } } else null,
                     EditTool(R.string.cc_concrete) { guarded { ConcreteScreen(questionsHost).askConcrete(guid) } },
+                    if (selectedClass in LayScreen.LAID) EditTool(R.string.lay_title) { guarded { LayScreen(questionsHost).ask(guid) } } else null,
+                )
+            }
+            // a bar that the program laid: the rule of its element, and whether the program may move it
+            barAbout?.takeIf { it.has("laid") }?.let { about ->
+                val held = about.optBoolean("frozen")
+                val word = if (held) R.string.lay_release else R.string.lay_hold
+                groups += listOfNotNull(
+                    about.optJSONObject("host")?.optString("guid")?.takeIf { it.isNotEmpty() }?.let { h -> EditTool(R.string.lay_title) { guarded { LayScreen(questionsHost).ask(h) } } },
+                    EditTool(word) { guarded { runEdit(getString(word)) { it.edit(guid, "freeze_rebar", JSONObject().put("on", !held)) } } },
                 )
             }
             groups += listOf(

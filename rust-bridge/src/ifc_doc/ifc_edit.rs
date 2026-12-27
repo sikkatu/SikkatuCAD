@@ -458,6 +458,8 @@ pub(crate) const ACTIONS: &[&str] = &[
     "take_over_walls",
     // ZhB-4 (ifc_resize.rs, ifc_concrete.rs)
     "resize", "set_concrete",
+    // ZhB-5 (ifc_lay_rebar.rs)
+    "lay_rebar", "freeze_rebar",
     // C14.5, C14.7, C15, C18.8
     "add_covering", "duplicate_storey", "stair_fit", "build",
 ];
@@ -534,6 +536,10 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     if e["action"].as_str() != Some("add_penetrations") {
         super::ifc_penetration::follow(m, schema, &mut t)?;
     }
+    // ZhB-5: bars that were laid by a rule are laid again when their concrete has changed
+    if !matches!(action, "lay_rebar" | "freeze_rebar" | "number_rebar" | "set_attr" | "set_prop" | "set_prop_batch") {
+        super::ifc_lay_rebar::follow(m, schema, &mut t)?;
+    }
     Ok(t)
 }
 
@@ -593,6 +599,7 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
             let drag = p.get("drag_runs").and_then(|x| x.as_bool()).unwrap_or(false);
             let before = if drag { super::ifc_network::port_positions(m, schema, target) } else { Vec::new() };
             place(m, schema, target, action, &p, &mut t)?;
+            super::ifc_lay_rebar::after_move(m, schema, target, &mut t)?;
             if !before.is_empty() {
                 super::ifc_network::drag(m, schema, target, &before, &mut t)?;
             }
@@ -600,6 +607,7 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
         "delete" => {
             // C12.3: with `heal`, a piece taken out of a run leaves no gap when its neighbours face each other
             let plan = super::ifc_network::heal_plan(m, schema, target, &p);
+            super::ifc_lay_rebar::before_delete(m, schema, target)?;
             delete(m, schema, target, &mut t)?;
             if let Some(plan) = plan {
                 super::ifc_network::heal(m, schema, plan, &mut t)?;
@@ -619,6 +627,8 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
         "set_wall_layers" => super::ifc_walls::set_wall_layers(m, schema, target, &p, &mut t)?,
         "resize" => super::ifc_resize::resize(m, schema, target, &p, &mut t)?,
         "set_concrete" => super::ifc_concrete::set_concrete(m, schema, target, &p, &mut t)?,
+        "lay_rebar" => super::ifc_lay_rebar::lay_rebar(m, schema, target, &p, &mut t)?,
+        "freeze_rebar" => super::ifc_lay_rebar::freeze_rebar(m, schema, target, &p, &mut t)?,
         _ => return Err(bad(format!("unknown action: {action}"))),
     }
     if let Some(j) = joined {
@@ -1514,7 +1524,7 @@ pub(super) fn new_global_id(seed: &str) -> IV {
     IV::Text(g.as_str().into())
 }
 
-fn owner_history_of(m: &Model, schema: &Schema, id: ifc::EntityId) -> IV {
+pub(super) fn owner_history_of(m: &Model, schema: &Schema, id: ifc::EntityId) -> IV {
     let ty = m.get(id).map(|e| e.type_name.to_string()).unwrap_or_default();
     ifc::attribute_slot(schema, &ty, "OwnerHistory")
         .ok()
