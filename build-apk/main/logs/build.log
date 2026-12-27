@@ -4,8 +4,8 @@ Hosted Compute Agent
 Version: 20261207.648
 Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
 Build Date: 2026-12-07T12:11:09Z
-Worker ID: {7ff8e3eb-799a-4d9e-9a43-49c78c4a4566}
-Region: westus
+Worker ID: {3b15980f-2dd1-45b8-8c25-01dd37dda2b2}
+Region: eastus
 Cloud: Azure
 ##[endgroup]
 ##[group]Operating System
@@ -60,7 +60,7 @@ Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
 [command]/usr/bin/git version
 git version 2.56.1
 ##[endgroup]
-Temporarily overriding HOME='/home/runner/work/_temp/37821e86-c9b4-4fb2-813f-62f87f08b41e' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/16c6e3e3-92bd-460d-a28b-db0ed8032c39' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
@@ -117,7 +117,7 @@ From https://github.com/sikkatu/SikkatuCAD
 [command]/usr/bin/git branch --list --remote origin/main
   origin/main
 [command]/usr/bin/git rev-parse refs/remotes/origin/main
-3d0558d29f90522ec90656e45f7cc9e2cf21c37f
+43008e81f969545303d804ffb664768b32d618ac
 ##[endgroup]
 ##[group]Determining the checkout info
 ##[endgroup]
@@ -129,7 +129,7 @@ Switched to a new branch 'main'
 branch 'main' set up to track 'origin/main'.
 ##[endgroup]
 [command]/usr/bin/git log -1 --format=%H
-3d0558d29f90522ec90656e45f7cc9e2cf21c37f
+43008e81f969545303d804ffb664768b32d618ac
 ##[group]Run missing=$(git ls-files '*.rs' '*.kt' '*.kts' '*.py' '*.sh' | xargs grep -L SPDX-License-Identifier || true)
 missing=$(git ls-files '*.rs' '*.kt' '*.kts' '*.py' '*.sh' | xargs grep -L SPDX-License-Identifier || true)
 if [ -n "$missing" ]; then
@@ -169,7 +169,7 @@ with:
 ##[group]Installed distributions
 Resolved Java 17.0.21+2 from tool-cache
 Setting Java 17.0.21+2 as the default
-(node:2371) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:2326) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Creating toolchains.xml for JDK version 17 from temurin
 Writing to /home/runner/.m2/toolchains.xml
@@ -183,15 +183,13 @@ Java configuration:
 Creating settings.xml with server-id: github
 Writing to /home/runner/.m2/settings.xml
 Cache hit for: setup-java-Linux-x64-gradle-730fdecc1c61cfa0fadd0f80d6324026039b3966b338d7a4beac0ad4ae26179b
-(node:2371) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
-Received 33554432 of 797335654 (4.2%), 31.9 MBs/sec
-Received 159383552 of 797335654 (20.0%), 75.9 MBs/sec
-Received 310378496 of 797335654 (38.9%), 98.6 MBs/sec
-Received 465567744 of 797335654 (58.4%), 110.9 MBs/sec
-Received 633339904 of 797335654 (79.4%), 120.7 MBs/sec
-Received 797335654 of 797335654 (100.0%), 129.3 MBs/sec
+(node:2326) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 234881024 of 797335654 (29.5%), 224.0 MBs/sec
+Received 486539264 of 797335654 (61.0%), 232.0 MBs/sec
+Received 708837376 of 797335654 (88.9%), 224.3 MBs/sec
+Received 797335654 of 797335654 (100.0%), 229.0 MBs/sec
 Cache Size: ~760 MB (797335654 B)
-[command]/usr/bin/tar -xf /home/runner/work/_temp/1042ea6c-7065-4848-ae06-3b1eea8cb4d5/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+[command]/usr/bin/tar -xf /home/runner/work/_temp/4c8c4218-bc2f-4592-a1e0-992aa1c92534/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
 Cache restored successfully
 Cache restored from key: setup-java-Linux-x64-gradle-730fdecc1c61cfa0fadd0f80d6324026039b3966b338d7a4beac0ad4ae26179b
 ##[group]Run dtolnay/rust-toolchain@master
@@ -230,7 +228,7 @@ env:
   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=17]
+##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=113]
 ##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
 ##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
 echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
@@ -239,7 +237,7 @@ env:
   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=12]
+##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=11]
 ##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
 ##[group]Run if ! command -v rustup &>/dev/null; then
 if ! command -v rustup &>/dev/null; then
@@ -293,7 +291,7 @@ info: downloading 5 components
 
   1.99.0-x86_64-unknown-linux-gnu installed - rustc 1.99.0 (b940084d7 2026-09-28)
 
-##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=10266]
+##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=11073]
 ##[start-action display=rustup default 1.99.0;id=__dtolnay_rust-toolchain.__run_5]
 ##[group]Run rustup default "$toolchain" --force-non-host
 rustup default "$toolchain" --force-non-host
@@ -322,7 +320,7 @@ env:
   CARGO_HOME: /home/runner/.cargo
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=40]
+##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=37]
 ##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
 ##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
 if [ -z "${CARGO_INCREMENTAL+set}" ]; then
@@ -334,7 +332,7 @@ env:
   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
   CARGO_HOME: /home/runner/.cargo
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=14]
+##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=11]
 ##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
 ##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
 if [ -z "${CARGO_TERM_COLOR+set}" ]; then
@@ -347,7 +345,7 @@ env:
   CARGO_HOME: /home/runner/.cargo
   CARGO_INCREMENTAL: 0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=15]
+##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=10]
 ##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
 ##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
 # implemented in 1.66, stabilized in 1.68, made default in 1.70
@@ -385,7 +383,7 @@ env:
   CARGO_TERM_COLOR: always
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=24]
+##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=30]
 ##[start-action display=rustc +1.99.0 --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
 ##[group]Run rustc +"$toolchain" --version --verbose
 rustc +"$toolchain" --version --verbose
@@ -405,7 +403,7 @@ commit-date: 2026-09-28
 host: x86_64-unknown-linux-gnu
 release: 1.99.0
 LLVM version: 23.1.1
-##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=21]
+##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=22]
 ##[group]Run Swatinem/rust-cache@v2
 with:
   workspaces: rust-bridge
@@ -460,17 +458,12 @@ Cache Key:
 
 ... Restoring cache ...
 Cache hit for: v0-rust-build-Linux-x64-047e4e37-f98333af
-Received 16777216 of 1009701218 (1.7%), 16.0 MBs/sec
-Received 134217728 of 1009701218 (13.3%), 64.0 MBs/sec
-Received 268435456 of 1009701218 (26.6%), 85.3 MBs/sec
-Received 402653184 of 1009701218 (39.9%), 96.0 MBs/sec
-Received 545259520 of 1009701218 (54.0%), 103.9 MBs/sec
-Received 704643072 of 1009701218 (69.8%), 111.9 MBs/sec
-Received 855638016 of 1009701218 (84.7%), 116.5 MBs/sec
-Received 994050048 of 1009701218 (98.4%), 118.4 MBs/sec
-Received 1009701218 of 1009701218 (100.0%), 118.3 MBs/sec
+Received 260046848 of 1009701218 (25.8%), 247.5 MBs/sec
+Received 536870912 of 1009701218 (53.2%), 255.6 MBs/sec
+Received 805306368 of 1009701218 (79.8%), 255.6 MBs/sec
+Received 1009701218 of 1009701218 (100.0%), 259.0 MBs/sec
 Cache Size: ~963 MB (1009701218 B)
-[command]/usr/bin/tar -xf /home/runner/work/_temp/af2d4801-788f-4746-a5fc-6241fe02a7ed/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+[command]/usr/bin/tar -xf /home/runner/work/_temp/365322d7-8f52-4730-a354-049a56b0f1c1/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
 Cache restored successfully
 Restored from cache key "v0-rust-build-Linux-x64-047e4e37-f98333af" full match: true.
 ##[group]Run taiki-e/install-action@v2
@@ -541,8 +534,8 @@ cargo-binstall:  INFO   - cargo-ndk-env => /home/runner/.cargo/bin/cargo-ndk-env
 cargo-binstall:  INFO   - cargo-ndk-runner => /home/runner/.cargo/bin/cargo-ndk-runner
 cargo-binstall:  INFO   - cargo-ndk-test => /home/runner/.cargo/bin/cargo-ndk-test
 cargo-binstall:  INFO Installing binaries...
-cargo-binstall:  INFO Done in 1.67929072s
-##[end-action id=__taiki-e_install-action.__run;outcome=success;conclusion=success;duration_ms=1809]
+cargo-binstall:  INFO Done in 835.633068ms
+##[end-action id=__taiki-e_install-action.__run;outcome=success;conclusion=success;duration_ms=1204]
 ##[start-action display=Run Set-StrictMode -Version Latest;id=__taiki-e_install-action.__run_2]
 ##[end-action id=__taiki-e_install-action.__run_2;outcome=skipped;conclusion=skipped;duration_ms=0]
 ##[group]Run actions/cache/restore@v4
@@ -566,14 +559,13 @@ env:
   CARGO_TERM_COLOR: always
   CACHE_ON_FAILURE: false
 ##[endgroup]
-(node:2609) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:2603) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Cache hit for: samples-9a19be6b0d1cc6c8f47046bf2a44ce56531692e87553f6bf5f22bfd6e842da5b
-(node:2609) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
-Received 9589252 of 17977860 (53.3%), 9.1 MBs/sec
-Received 17977860 of 17977860 (100.0%), 14.8 MBs/sec
+(node:2603) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 17977860 of 17977860 (100.0%), 99.7 MBs/sec
 Cache Size: ~17 MB (17977860 B)
-[command]/usr/bin/tar -xf /home/runner/work/_temp/35ded819-2138-4d39-87b7-36c1acae57ce/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+[command]/usr/bin/tar -xf /home/runner/work/_temp/2d00e895-d248-477e-b8e8-cb4a1df71f17/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
 Cache restored successfully
 Cache restored from key: samples-9a19be6b0d1cc6c8f47046bf2a44ce56531692e87553f6bf5f22bfd6e842da5b
 ##[group]Run python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
@@ -633,17 +625,17 @@ env:
 ##[endgroup]
     Updating crates.io index
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `ci` profile [optimized] target(s) in 4m 38s
+    Finished `ci` profile [optimized] target(s) in 4m 54s
      Running unittests src/lib.rs (target/ci/deps/cadbridge-4e28e41a4b7f858f)
 
-running 277 tests
+running 282 tests
 test acis::tests::a_body_that_is_not_whole_is_none ... ok
-test bcf3::tests::a_camera_of_ours_gets_the_shape_that_3_wants ... ok
 test around::tests::a_file_is_found_beside_the_drawing_and_below_it ... ok
-test acis::tests::a_body_has_the_volume_that_its_sizes_give ... ok
-test api_global::tests::a_session_too_many_goes_as_soon_as_a_request_is_done ... ok
+test bcf3::tests::a_camera_of_ours_gets_the_shape_that_3_wants ... ok
 test beside::tests::the_file_is_found_beside_the_model_and_beside_its_edited_copies ... ok
+test acis::tests::a_body_has_the_volume_that_its_sizes_give ... ok
 test cad_read::tests::a_drawing_with_a_password_is_told_by_its_section ... ok
+test api_global::tests::a_session_too_many_goes_as_soon_as_a_request_is_done ... ok
 test bcf3::tests::a_file_of_3_is_read_and_stays_one ... ok
 test cad_write::tests::every_table_of_a_dwg_has_a_handle_of_its_own ... ok
 test cad_write::tests::a_drawing_of_r14_has_no_line_weights ... ok
@@ -654,16 +646,16 @@ test curve::tests::numbers_that_make_no_curve_give_the_points_of_the_file ... ok
 test cad_write::tests::a_drawing_older_than_r12_gets_a_version_other_programs_know ... ok
 test cutting::tests::a_bar_is_filled_better_than_by_the_first_that_fits ... ok
 test cutting::tests::bars_are_filled_and_a_cut_takes_its_part ... ok
-test cad_write::tests::a_shape_of_another_program_without_a_picture_does_not_stop_a_save ... ok
 test cutting::tests::every_piece_is_cut_whatever_there_is ... ok
 test cutting::tests::positions_of_one_length_go_one_after_the_other ... ok
 test dim_build::tests::the_text_follows_the_style ... ok
 test dim_build::tests::the_text_of_the_person_wins ... ok
+test cad_write::tests::the_angles_of_a_light_are_the_same_in_both_formats ... ok
 test drawing::tests::a_new_version_is_put_together_from_the_old_one ... ok
 test drawing::tests::a_reader_and_an_edit_do_not_meet ... ok
+test cad_write::tests::a_shape_of_another_program_without_a_picture_does_not_stop_a_save ... ok
 test drawing::tests::an_edit_that_breaks_off_leaves_the_drawing_as_it_was ... ok
 test curve::tests::the_net_is_the_curve_that_is_drawn ... ok
-test cad_write::tests::the_angles_of_a_light_are_the_same_in_both_formats ... ok
 test drawing::tests::an_edit_that_breaks_off_leaves_the_model_as_it_was ... ok
 test edit::tests::bars_laid_again_bring_no_findings_that_were_there ... ok
 test exchange::tests::a_request_can_bring_colours ... ok
@@ -678,40 +670,40 @@ test fill::tests::winding_does_not_matter_and_islands_count_again ... ok
 test font::tests::a_bracket_opens_to_the_words_that_it_holds ... ok
 test font::tests::a_capital_is_as_high_as_asked_and_a_hole_stays_a_hole ... ok
 test drawing::tests::a_large_drawing_keeps_all_its_steps ... ok
-test font::tests::a_letter_of_a_font_of_the_device_is_drawn_when_the_device_has_one ... ok
+test font::tests::a_number_beside_arabic_and_hebrew_words_is_read_from_the_left ... ok
 test font::tests::arabic_letters_join_and_run_from_the_right ... ok
 test font::tests::missing_characters_do_not_break_a_text ... ok
-test font::tests::a_number_beside_arabic_and_hebrew_words_is_read_from_the_left ... ok
+test font::tests::a_letter_of_a_font_of_the_device_is_drawn_when_the_device_has_one ... ok
 test font::tests::thai_marks_sit_on_their_consonant ... ok
 test font::tests::the_built_in_fonts_have_what_a_drawing_needs ... ok
 test font::tests::the_descent_is_a_third_of_a_capital_or_so ... ok
 test font::tests::widths_grow_with_the_text_and_the_height ... ok
+test hatch_build::tests::a_bulge_of_one_is_a_half_circle ... ok
 test hatch_build::tests::a_curved_edge_goes_by_its_net_or_through_its_fit_points ... ok
 test hatch_build::tests::a_hole_interrupts_the_lines ... ok
-test hatch_build::tests::a_bulge_of_one_is_a_half_circle ... ok
+test hatch_build::tests::a_pattern_too_dense_is_refused ... ok
 test hatch_build::tests::dashes_are_cut_to_the_region ... ok
 test hatch_build::tests::horizontal_lines_every_two_units_inside_a_square ... ok
-test ids::tests::a_draft_of_the_standard_is_read_and_said ... ok
 test ids::tests::limits_hold_together ... ok
+test ids::tests::a_draft_of_the_standard_is_read_and_said ... ok
 test ids::tests::numbers_are_equal_as_the_standard_has_it ... ok
 test ids::tests::what_is_wrong_in_a_file_is_told ... ok
 test ifc_doc::ifc_bar::tests::a_tube_is_closed_and_as_thick_after_a_corner_as_before ... ok
-test hatch_build::tests::a_pattern_too_dense_is_refused ... ok
 test ifc_doc::ifc_bar::tests::corners_are_rounded_where_that_fits ... ok
+test ifc_doc::ifc_bar_follow::tests::a_bar_in_the_middle_stays_there ... ok
 test ifc_doc::ifc_bar_follow::tests::a_tie_keeps_its_cover_and_its_hooks_their_corner ... ok
 test ifc_doc::ifc_bar_follow::tests::an_arc_that_would_be_torn_is_left ... ok
 test ifc_doc::ifc_bar_lie::tests::a_pair_is_found_once_wherever_it_is ... ok
 test ifc_doc::ifc_bar_lie::tests::a_piece_and_a_triangle ... ok
 test ifc_doc::ifc_bar_lie::tests::bars_that_touch_are_tied_and_bars_in_one_another_are_in_the_way ... ok
-test ifc_doc::ifc_bar_follow::tests::a_bar_in_the_middle_stays_there ... ok
 test ifc_doc::ifc_bar_list::tests::a_steel_is_told_by_its_class ... ok
-test ifc_doc::ifc_bar_region::tests::a_body_is_cut_at_the_height_of_its_bars ... ok
 test ifc_doc::ifc_bar_region::tests::a_bar_keeps_its_cover_at_every_edge ... ok
+test ifc_doc::ifc_bar_region::tests::a_body_is_cut_at_the_height_of_its_bars ... ok
 test ifc_doc::ifc_bar_region::tests::a_plan_is_an_outline_and_its_holes ... ok
-test ifc_doc::ifc_bar_rule::tests::a_rule_takes_the_numbers_that_it_knows ... ok
-test ifc_doc::ifc_bar_rule::tests::the_least_keeps_to_the_code ... ok
 test ifc_doc::ifc_bar_region::tests::slabs_side_by_side_are_one ... ok
-test ifc_doc::ifc_built::tests::a_refused_edit_keeps_what_was_built ... ok
+test ifc_doc::ifc_bar_rule::tests::the_least_keeps_to_the_code ... ok
+test drawing::tests::the_screen_is_told_only_what_has_changed ... ok
+test ifc_doc::ifc_bar_rule::tests::a_rule_takes_the_numbers_that_it_knows ... ok
 test ifc_doc::ifc_concrete::tests::a_class_is_found_in_words ... ok
 test ifc_doc::ifc_concrete::tests::a_name_may_tell_the_strength_in_numbers_of_its_own ... ok
 test ifc_doc::ifc_curve::tests::an_arc_over_three_points_is_as_long_as_its_circle_says ... ok
@@ -727,14 +719,14 @@ test ifc_doc::ifc_follow::tests::a_step_to_the_side_takes_two_gentle_bends ... o
 test ifc_doc::ifc_formwork::tests::a_small_frame_is_as_it_is_counted_by_hand ... ok
 test ifc_doc::ifc_hole::tests::a_way_past_the_corner_is_not_through ... ok
 test ifc_doc::ifc_loads::tests::axes_are_sorted_as_people_count ... ok
-test drawing::tests::the_screen_is_told_only_what_has_changed ... ok
 test ifc_doc::ifc_loads::tests::numbers_are_written_as_in_the_language_of_the_file ... ok
+test ifc_doc::ifc_mep::tests::a_scaled_cylinder_keeps_its_section_round ... ok
 test ifc_doc::ifc_new::tests::names_go_into_step_as_step_writes_them ... ok
 test ifc_doc::ifc_norm::tests::a_code_knows_its_steel_and_concrete_whatever_the_letters ... ok
 test ifc_doc::ifc_norm::tests::the_numbers_of_the_codes_are_those_of_sikkatu ... ok
-test ifc_doc::ifc_mep::tests::a_scaled_cylinder_keeps_its_section_round ... ok
-test ifc_doc::ifc_palette::tests::every_text_of_the_palette_is_in_every_language_of_the_app ... ok
 test ifc_doc::ifc_palette::tests::classes_are_the_concrete_elements_with_their_types ... ok
+test ifc_doc::ifc_palette::tests::every_text_of_the_palette_is_in_every_language_of_the_app ... ok
+test ifc_doc::ifc_palette::tests::the_op_speaks_three_languages_and_gives_the_fields_of_each_kind ... ok
 test ifc_doc::ifc_palette::tests::the_palette_speaks_ifc4 ... ok
 test ifc_doc::ifc_penetration::tests::a_leaning_pipe_gets_a_longer_opening ... ok
 test ifc_doc::ifc_penetration::tests::a_line_through_a_wall_is_inside_for_its_thickness ... ok
@@ -756,6 +748,8 @@ test ifc_doc::ifc_shape::tests::a_stair_outline_has_two_corners_a_step_and_close
 test ifc_doc::ifc_shape::tests::a_straight_run_is_one_piece ... ok
 test ifc_doc::ifc_shape::tests::short_pieces_get_a_tighter_bend_and_a_u_turn_is_refused ... ok
 test ifc_doc::ifc_shape::tests::the_section_keeps_its_x_through_a_rise ... ok
+test ifc_doc::ifc_site::tests::stirrups_are_told_in_few_stretches_and_each_of_them_once ... ok
+test ifc_doc::ifc_site::tests::the_step_is_that_of_most_bars_and_an_opening_is_none ... ok
 test ifc_doc::ifc_skin::tests::a_plane_parts_what_a_skin_holds ... ok
 test ifc_doc::ifc_skin::tests::what_two_bodies_fill_is_poured_once ... ok
 test ifc_doc::ifc_sleeve::tests::the_smallest_sleeve_with_room_is_taken ... ok
@@ -763,39 +757,39 @@ test ifc_doc::ifc_sleeve::tests::two_circles_are_enclosed_exactly ... ok
 test ifc_doc::ifc_spaces::tests::a_box_of_four_walls_is_one_room_by_its_inner_faces ... ok
 test ifc_doc::ifc_spaces::tests::a_partition_makes_two_rooms_and_a_crossing_four ... ok
 test ifc_doc::ifc_spaces::tests::the_label_point_is_deep_inside ... ok
-test ifc_doc::ifc_palette::tests::the_op_speaks_three_languages_and_gives_the_fields_of_each_kind ... ok
+test ifc_doc::ifc_standard::tests::the_standard_sets_of_three_editions_are_built_in ... ok
 test ifc_doc::ifc_sun::tests::the_days_are_counted ... ok
 test ifc_doc::ifc_sun::tests::the_sun_stands_where_the_almanac_has_it ... ok
 test ifc_doc::ifc_take_over::tests::the_hull_of_a_sloping_wall_is_its_outline ... ok
 test ifc_doc::ifc_takeoff::tests::a_bent_duct_is_as_long_as_its_axis ... ok
-test ifc_doc::ifc_standard::tests::the_standard_sets_of_three_editions_are_built_in ... ok
+test ifc_doc::ifc_takeoff::tests::a_pipe_is_round_whichever_way_it_lies ... ok
 test ifc_doc::ifc_takeoff::tests::a_rafter_is_measured_along_itself ... ok
 test ifc_doc::ifc_takeoff::tests::pieces_are_bought_whole ... ok
 test ifc_doc::ifc_takeoff::tests::the_number_of_an_element_is_no_part_of_its_type ... ok
 test ifc_doc::ifc_walls::tests::a_wall_into_the_middle_of_another_stops_at_its_face ... ok
 test ifc_doc::ifc_walls::tests::four_walls_in_a_ring_meet_in_mitred_corners ... ok
-test ifc_doc::ifc_takeoff::tests::a_pipe_is_round_whichever_way_it_lies ... ok
 test ifc_doc::ifc_walls::tests::walls_nearly_in_line_meet_end_to_end ... ok
 test layer::tests::a_layer_lies_over_the_one_that_carries_it ... ok
 test layer::tests::a_long_line_goes_on_in_the_next_one ... ok
 test layer::tests::a_map_has_no_light_on_it ... ok
-test layout::tests::a_segment_is_cut_at_the_frame ... ok
 test layout::tests::a_polyline_leaving_and_coming_back_gives_two_pieces ... ok
+test layout::tests::a_segment_is_cut_at_the_frame ... ok
 test layout::tests::a_square_cut_by_a_corner_of_the_frame_is_a_smaller_square ... ok
 test lengths::tests::only_lengths_change ... ok
 test lengths::tests::the_spellings_of_the_spec_read_as_metres ... ok
 test loads::tests::what_is_asked_for_is_told_apart ... ok
+test note_parts::tests::a_child_of_the_topic_is_not_one_of_its_documents ... ok
 test note_parts::tests::a_cloud_looks_outwards_whichever_way_it_was_drawn ... ok
 test note_parts::tests::a_place_comes_back_to_where_it_was ... ok
 test note_parts::tests::an_arrow_has_its_head_at_the_end ... ok
 test note_parts::tests::what_is_added_can_be_read_and_taken_out ... ok
-test note_parts::tests::a_child_of_the_topic_is_not_one_of_its_documents ... ok
-test notes::tests::a_zip_reads_back ... ok
 test notes::tests::a_topic_of_another_program_comes_back_as_it_was ... ok
+test notes::tests::a_zip_reads_back ... ok
 test notes::tests::markup_and_viewpoint_read_back ... ok
 test parallel::tests::a_narrow_neck_closes ... ok
-test parallel::tests::an_open_line_and_an_arc ... ok
 test parallel::tests::a_square_gets_smaller_and_larger_squares ... ok
+test parallel::tests::an_open_line_and_an_arc ... ok
+test ifc_doc::ifc_built::tests::a_refused_edit_keeps_what_was_built ... ok
 test pdf::ink::tests::a_line_is_seen_on_white_paper ... ok
 test pdf::ink::tests::a_pattern_begins_with_a_dash ... ok
 test pdf::ink::tests::a_place_on_a_place ... ok
@@ -808,7 +802,7 @@ test plane_curves::tests::numbers_that_were_rounded_still_meet ... ok
 test drawing::tests::the_scene_after_an_edit_is_the_one_that_is_built_from_nothing ... ok
 test plot::report::tests::a_text_goes_over_rows_between_words ... ok
 test plot::report::tests::the_size_of_a_jpeg_is_in_its_frame ... ok
-test parallel::tests::every_line_keeps_its_distance ... ok
+test raster::camera::tests::front_view_looks_north_from_the_south ... ok
 test raster::camera::tests::iso_cameras_sit_in_the_named_quadrant ... ok
 test raster::camera::tests::orbit_ortho_keeps_one_scale ... ok
 test raster::camera::tests::perspective_depth_key_grows_towards_the_camera ... ok
@@ -819,7 +813,7 @@ test raster::clip::tests::a_triangle_cut_through_the_middle_gives_a_quad ... ok
 test raster::clip::tests::box_test_matches_keep_side ... ok
 test raster::clip::tests::fully_inside_is_kept_and_fully_outside_vanishes ... ok
 test raster::clip::tests::segments_are_shortened_at_the_plane ... ok
-test raster::camera::tests::front_view_looks_north_from_the_south ... ok
+test raster::png::tests::a_flat_image_compresses_to_almost_nothing ... ok
 test raster::png::tests::contact_sheet_places_frames_on_a_grid ... ok
 test raster::png::tests::crc32_matches_the_published_check_value ... ok
 test raster::png::tests::png_round_trips_pixels_exactly ... ok
@@ -828,25 +822,25 @@ test raster::png::tests::the_capitals_are_seven_pixels_high_and_cyrillic_is_draw
 test raster::tests::a_cube_from_the_front_fills_its_silhouette_with_its_id ... ok
 test raster::tests::a_dashed_line_leaves_gaps_where_its_pattern_says ... ok
 test raster::tests::an_empty_scene_renders_the_background ... ok
-test raster::tests::cut_faces_keep_their_colour_when_outlines_are_on ... ok
+test parallel::tests::every_line_keeps_its_distance ... ok
 test raster::tests::dash_patterns_follow_the_rule_of_the_screen ... ok
 test raster::tests::dashes_run_on_across_the_corners ... ok
+test raster::tests::cut_faces_keep_their_colour_when_outlines_are_on ... ok
 test raster::tests::hidden_draws_are_skipped_and_counted_as_not_submitted ... ok
-test raster::tests::inward_wound_closed_meshes_are_repaired_by_the_signed_volume ... ok
 test raster::tests::line_weights_make_drawing_lines_thicker_only_when_asked ... ok
+test raster::tests::inward_wound_closed_meshes_are_repaired_by_the_signed_volume ... ok
 test raster::tests::lines_are_drawn_with_their_id_and_survive_near_clipping ... ok
-test raster::tests::nearer_geometry_hides_farther_geometry ... ok
 test raster::tests::screen_door_transparency_lets_the_background_object_show ... ok
 test raster::tests::section_cap_paints_cut_walls_in_the_cap_colour ... ok
 test raster::tests::the_layers_of_a_wall_are_bands_of_its_cut ... ok
 test raster::tests::without_a_section_the_walls_show_their_roof_not_the_cap ... ok
 test refusal::tests::metres_read_well ... ok
+test raster::tests::nearer_geometry_hides_farther_geometry ... ok
 test refusal::tests::the_extra_fields_ride_behind_the_text_and_come_apart_in_the_reply ... ok
-test raster::png::tests::a_flat_image_compresses_to_almost_nothing ... ok
 test results::tests::a_step_at_the_face_of_a_support_counts_on_its_free_side_only ... ok
 test results::tests::what_is_asked_for_is_told_apart ... ok
-test scale::tests::a_few_large_numbers_do_not_hide_the_others ... ok
 test scale::tests::a_limit_has_its_steps_and_holds_itself ... ok
+test scale::tests::a_few_large_numbers_do_not_hide_the_others ... ok
 test scale::tests::borders_of_ones_own_take_the_limit_in ... ok
 test scale::tests::few_numbers_have_a_colour_each ... ok
 test scale::tests::larger_is_darker_in_every_ramp ... ok
@@ -855,49 +849,53 @@ test scale::tests::numbers_are_written_as_short_as_they_are ... ok
 test scale::tests::the_use_of_strength_is_known_by_its_names ... ok
 test scale::tests::what_a_request_says_of_the_scale_is_checked ... ok
 test scene_build::tests::plain_text_rules_match_legacy_kotlin ... ok
-test sha256::tests::pieces_give_the_same_hash_as_the_whole ... ok
 test sha256::tests::lengths_around_the_padding_edge ... ok
+test sha256::tests::pieces_give_the_same_hash_as_the_whole ... ok
 test sheet::check::tests::a_reader_is_sent_to_sheets_by_words_and_not_by_parts_of_words ... ok
 test sheet::check::tests::words_that_touch_do_not_lie_on_each_other ... ok
 test sheet::form::tests::people_get_the_rows_that_the_form_has_for_them ... ok
 test sha256::tests::the_published_vectors ... ok
 test sheet::memory::tests::what_stands_beside_a_view_goes_with_it ... ok
 test sheet::own::tests::a_tag_is_known_by_its_number_or_by_its_name ... ok
-test sheet::form::tests::the_file_of_the_forms_holds_together ... ok
-test sheet::place::tests::a_word_without_room_is_led_away ... ok
 test sheet::pen::tests::a_line_of_chinese_ends_where_it_is_full ... ok
-test sheet::table::tests::a_long_table_goes_on_beside_itself_and_on_the_next_page ... ok
+test sheet::place::tests::a_word_without_room_is_led_away ... ok
+test sheet::form::tests::the_file_of_the_forms_holds_together ... ok
+test sheet::place::tests::things_are_put_beside_each_other_and_never_on_each_other ... ok
 test sheet::table::tests::a_row_with_long_words_is_higher ... ok
+test sheet::table::tests::a_long_table_goes_on_beside_itself_and_on_the_next_page ... ok
+test site::tests::every_word_is_there_in_four_languages_with_the_same_places ... ok
+test site::tests::how_far_a_bar_may_be_from_its_place ... ok
 test sketch::tests::a_click_on_or_near_the_first_point_closes_an_outline ... ok
 test sketch::tests::an_arc_is_read_along_the_arc ... ok
-test sheet::place::tests::things_are_put_beside_each_other_and_never_on_each_other ... ok
-test sketch::tests::crossing_sides_are_found ... ok
-test sketch::tests::layers_carry_their_storey ... ok
-test sketch::tests::names_say_their_kind_in_every_language_of_the_app ... ok
 test sketch::tests::captions_decode_escapes_and_drop_their_area_line ... ok
+test site::tests::what_somebody_has_written_is_told_without_the_numbers ... ok
+test sketch::tests::layers_carry_their_storey ... ok
+test sketch::tests::crossing_sides_are_found ... ok
+test sketch::tests::names_say_their_kind_in_every_language_of_the_app ... ok
 test sketch::tests::the_name_of_an_l_shaped_room_is_inside_it ... ok
 test sketch::tests::the_kitchen_of_s07_has_four_points_and_its_living_room_eleven ... ok
 test snap::tests::points_in_space_are_measured_in_space ... ok
 test snap::tests::a_segment_meets_a_circle_and_an_arc_only_within_the_sweep ... ok
+test snap::tests::the_numbers_of_a_measurement ... ok
 test snap::tests::two_circles_meet_in_two_points ... ok
 test snap::tests::two_segments_cross_where_they_do ... ok
-test snap::tests::the_numbers_of_a_measurement ... ok
 test solids::tests::a_panel_let_into_a_wall_is_in_it ... ok
-test solids::tests::a_pipe_through_a_beam ... ok
 test solids::tests::a_pipe_on_a_beam_only_touches_it ... ok
+test solids::tests::a_pipe_through_a_beam ... ok
 test solids::tests::between_the_flanges_there_is_room ... ok
 test solids::tests::what_is_inside_and_what_is_beside ... ok
 test solids::tests::a_web_of_a_few_millimetres_is_met ... ok
-test table_build::tests::a_two_by_two_table_has_three_and_three_lines ... ok
 test table_build::tests::a_merged_cell_loses_the_lines_inside_it ... ok
+test table_build::tests::a_two_by_two_table_has_three_and_three_lines ... ok
 test table_build::tests::an_empty_table_draws_nothing ... ok
 test text_layout::tests::a_left_text_on_its_baseline_stays_at_its_insertion_point ... ok
 test text_layout::tests::centre_and_middle_put_the_box_around_the_alignment_point ... ok
 test text_layout::tests::fit_keeps_the_height_and_aligned_scales_it ... ok
 test text_layout::tests::mtext_rows_hang_from_the_top_and_centre_one_by_one ... ok
-test tolerance_build::tests::a_frame_is_read_as_rows_of_cells ... ok
 test text_layout::tests::mtext_wraps_at_spaces_and_never_cuts_a_word ... ok
+test tolerance_build::tests::a_frame_is_read_as_rows_of_cells ... ok
 test view::tests::bundles_round_trip_and_truncation_is_detected ... ok
+test view::tests::class_colours_are_stable_and_windows_are_see_through ... ok
 test view::tests::colours_parse_in_both_spellings ... ok
 test view::tests::contact_sheet_columns_follow_the_spec ... ok
 test view::tests::non_ascii_text_is_shown_as_question_marks ... ok
@@ -906,7 +904,6 @@ test words::tests::a_new_word_keeps_the_dress_of_the_old_one ... ok
 test words::tests::a_text_is_read_as_on_the_sheet ... ok
 test words::tests::a_word_is_found_whatever_its_letters_wear ... ok
 test xml::tests::a_document_is_read_with_its_prefixes_and_entities ... ok
-test view::tests::class_colours_are_stable_and_windows_are_see_through ... ok
 test xml::tests::a_file_of_another_encoding_is_read ... ok
 test xml::tests::what_is_wrong_is_told_with_its_line ... ok
 test xsd_regex::tests::a_pattern_means_the_whole_text ... ok
@@ -915,7 +912,7 @@ test xsd_regex::tests::no_pattern_makes_it_slow ... ok
 test plane_curves::tests::where_two_curves_meet_both_are ... ok
 test ifc_doc::ifc_built::tests::what_an_edit_does_not_reach_is_taken_over_and_the_rest_is_right ... ok
 
-test result: ok. 277 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.58s
+test result: ok. 282 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.87s
 
      Running unittests src/bin/cadtool.rs (target/ci/deps/cadtool-abcb594b341e8a31)
 
@@ -926,18 +923,18 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/aci_palette_sync.rs (target/ci/deps/aci_palette_sync-1613005a1c82422f)
 
 running 2 tests
-test the_palette_of_the_app_is_the_one_of_the_core ... ok
 test an_index_is_drawn_in_the_colour_of_autocad ... ok
+test the_palette_of_the_app_is_the_one_of_the_core ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/api_agent.rs (target/ci/deps/api_agent-11846bb0f0cfc684)
 
 running 11 tests
-test a_door_beyond_the_end_of_the_wall_is_refused_with_the_nearest_place ... ok
-test a_dry_run_answers_in_full_and_changes_neither_rev_nor_history_nor_the_file ... ok
-test a_dry_run_of_a_drawing_changes_nothing ... ok
 test a_flat_of_two_rooms_is_built_in_one_request_and_a_bad_wall_is_a_defect ... ok
+test a_dry_run_of_a_drawing_changes_nothing ... ok
+test a_dry_run_answers_in_full_and_changes_neither_rev_nor_history_nor_the_file ... ok
+test a_door_beyond_the_end_of_the_wall_is_refused_with_the_nearest_place ... ok
 test a_repeated_request_id_does_not_make_a_second_wall ... ok
 test a_run_that_turns_back_names_the_corner_and_the_angle ... ok
 test a_window_over_the_top_of_the_wall_is_refused_with_the_height_that_fits ... ok
@@ -946,7 +943,7 @@ test an_unknown_target_a_missing_size_and_a_taken_port_say_which_parameter ... o
 test creating_in_an_ifc2x3_model_is_refused_and_points_to_a_new_model ... ok
 test the_guide_for_an_agent_comes_without_a_file ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.91s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.05s
 
      Running tests/api_dispatch.rs (target/ci/deps/api_dispatch-b2aec9375f66357f)
 
@@ -979,7 +976,7 @@ test session_cap_drops_the_oldest_auto_session_but_never_an_opened_one ... ok
 test the_view_fit_is_visible_through_the_api ... ok
 test units_report_verdicts ... ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.20s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.74s
 
      Running tests/api_md.rs (target/ci/deps/api_md-24bda922f64f3945)
 
@@ -991,16 +988,16 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/api_reading.rs (target/ci/deps/api_reading-64708258bd80830d)
 
 running 8 tests
-test a_long_reply_comes_in_pages_and_the_pages_add_up ... ok
-test every_op_is_read_or_write ... ok
-test a_palette_of_ones_own_joins_the_built_in_one ... ok
-test a_token_that_only_reads_cannot_change_anything ... ok
 test every_kind_of_door_is_written_and_read_back ... ok
+test every_op_is_read_or_write ... ok
+test a_long_reply_comes_in_pages_and_the_pages_add_up ... ok
+test a_token_that_only_reads_cannot_change_anything ... ok
+test a_palette_of_ones_own_joins_the_built_in_one ... ok
 test every_reply_says_its_size ... ok
 test lengths_can_be_written_with_their_unit ... ok
 test the_model_in_short ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
 
      Running tests/bridge_roundtrip.rs (target/ci/deps/bridge_roundtrip-2e7285e5f716807d)
 
@@ -1012,17 +1009,17 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/clash.rs (target/ci/deps/clash-04cabc0cd45c9eb0)
 
 running 9 tests
-test a_drain_yields_to_nobody ... ok
 test a_shift_leaves_room_to_every_side ... ok
-test a_wall_with_an_opening_lets_the_run_pass ... ok
+test a_drain_yields_to_nobody ... ok
 test a_pipe_through_beams_is_one_run_with_one_way_out ... ok
+test a_wall_with_an_opening_lets_the_run_pass ... ok
 test runs_that_cross_and_runs_that_meet ... ok
 test the_check_of_the_model_has_it_too ... ok
 test two_models_are_checked_together ... ok
 test what_only_touches_is_left_out ... ok
 test what_was_said_of_a_finding_stays_with_it ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
 
      Running tests/compare.rs (target/ci/deps/compare-83b6e12712470b18)
 
@@ -1034,13 +1031,13 @@ test a_wall_moved_in_a_drawing_is_one_edit ... ok
 test an_old_polyline_saved_as_a_new_one_is_the_same ... ok
 test a_new_number_alone_is_no_change ... ok
 test bars_are_told_by_the_concrete_that_they_lie_in ... ok
-test separate_edits_of_a_drawing_stay_separate ... ok
 test a_moved_wall_is_one_edit ... ok
+test separate_edits_of_a_drawing_stay_separate ... ok
 test a_line_moved_in_a_dwg_and_the_same_in_the_dxf_of_it ... ok
 test the_same_said_of_many_elements_is_one_edit ... ok
 test edits_of_a_model_are_told_one_by_one ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.12s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.46s
 
      Running tests/damaged_files.rs (target/ci/deps/damaged_files-afcc408fc0009a21)
 
@@ -1055,13 +1052,13 @@ test a_model_space_that_lost_its_name_is_shown ... ok
 test a_whole_dwg_of_every_version_opens ... ok
 test a_spoiled_dwg_is_an_error_or_the_same_drawing ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.87s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.95s
 
      Running tests/draw_ops.rs (target/ci/deps/draw_ops-d98fb48696ce661b)
 
 running 27 tests
-test a_dimension_changes_layer_and_colour_and_keeps_them_in_the_file ... ok
 test a_drawing_lists_its_blocks_and_takes_one_more_of_them ... ok
+test a_dimension_changes_layer_and_colour_and_keeps_them_in_the_file ... ok
 test a_leader_is_a_path_with_an_arrow_and_a_note_that_survive_a_save ... ok
 test a_leader_without_a_note_and_the_leaders_that_are_refused ... ok
 test a_line_of_a_real_dwg_moves_by_100_and_nothing_else_changes ... ok
@@ -1074,10 +1071,10 @@ test blocks_and_measuring_are_for_drawings ... ok
 test clone_makes_a_row_of_copies_and_never_copies_the_guid ... ok
 test drawing_only_ops_are_refused_for_an_ifc_model ... ok
 test dxf_clone_drops_skt_xdata ... ok
-test layers_are_made_changed_renamed_and_deleted ... ok
-test explode_turns_a_rectangle_into_four_lines ... ok
-test entities_become_a_block_that_is_inserted_again_and_kept_in_the_file ... ok
 test measuring_gives_length_perimeter_and_area_in_drawing_units ... ok
+test explode_turns_a_rectangle_into_four_lines ... ok
+test layers_are_made_changed_renamed_and_deleted ... ok
+test entities_become_a_block_that_is_inserted_again_and_kept_in_the_file ... ok
 test mirror_flips_about_a_line_with_or_without_the_original ... ok
 test new_drawing_takes_every_type_and_survives_a_save ... ok
 test pick_at_answers_an_insert_for_what_is_inside_a_block ... ok
@@ -1088,7 +1085,7 @@ test set_geom_refuses_what_it_cannot_do ... ok
 test status_tells_when_the_file_under_the_session_changed ... ok
 test the_shapes_of_the_live_drawing_are_what_the_core_adds ... ok
 
-test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
 
      Running tests/dxf_open.rs (target/ci/deps/dxf_open-b65476548fbf8627)
 
@@ -1103,7 +1100,7 @@ test bridge_scene_equals_the_golden_dumps_for_dxf ... ok
 test every_dxf_feature_fixture_yields_a_drawing ... ok
 test roundtrip_dxf_pair_matches_and_gets_the_h2_viewport ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
 
      Running tests/edit_api.rs (target/ci/deps/edit_api-a2cb4dcbf7dace29)
 
@@ -1134,28 +1131,28 @@ test set_prop_writes_and_removes_a_property ... ok
 test undo_and_redo_are_byte_exact ... ok
 test unknown_action_is_bad_args ... ok
 
-test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.41s
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.76s
 
      Running tests/embeds.rs (target/ci/deps/embeds-e4cb591bcc461703)
 
 running 9 tests
-test a_part_goes_where_its_concrete_goes ... ok
 test a_model_of_the_older_edition_takes_parts_too ... ok
 test a_part_is_in_the_schedule_and_the_take_off ... ok
 test a_plate_stands_flush_in_the_face_that_was_touched ... ok
+test a_part_goes_where_its_concrete_goes ... ok
 test a_ready_part_is_named_by_its_size ... ok
 test bars_go_round_the_anchors_and_come_back ... ok
 test copies_have_their_parts_and_their_bars_round_them ... ok
 test the_check_finds_a_part_that_is_not_right ... ok
 test what_does_not_go_is_refused_with_its_reason_and_a_way_out ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.31s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.35s
 
      Running tests/find_walls.rs (target/ci/deps/find_walls-7b3fd483a137e446)
 
 running 2 tests
-test what_is_found_becomes_a_sketch ... ok
 test the_walls_openings_and_rooms_of_a_plan_are_found ... ok
+test what_is_found_becomes_a_sketch ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
@@ -1163,13 +1160,13 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 4 tests
 test golden_dxf_dimension_linear ... ok
-test golden_dxf_3dface ... ok
 test golden_dxf_block_instanced ... ok
+test golden_dxf_3dface ... ok
 test golden_mep_dwg ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
-     Running tests/heavy_ifc.rs (target/ci/deps/heavy_ifc-1dc446b025fc729a)
 
+     Running tests/heavy_ifc.rs (target/ci/deps/heavy_ifc-1dc446b025fc729a)
 
 running 3 tests
 test write_heavy_files ... ignored
@@ -1183,8 +1180,8 @@ test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 running 4 tests
 test a_file_that_asks_for_the_impossible_is_told_so ... ok
 test the_file_of_requirements_can_be_named ... ok
-test what_a_check_finds_can_be_put_right_at_once ... ok
 test the_official_cases_come_out_as_they_are_named ... ok
+test what_a_check_finds_can_be_put_right_at_once ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
 
@@ -1192,9 +1189,9 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 10 tests
 test a_door_and_a_window_cut_the_wall_and_fill_the_hole ... ok
+test a_wall_is_made_where_it_was_asked_and_the_model_stays_valid ... ok
 test an_ifc2x3_model_gets_its_owner_history_on_new_elements ... ok
 test another_release_takes_new_elements_too ... ok
-test a_wall_is_made_where_it_was_asked_and_the_model_stays_valid ... ok
 test authoring_is_one_undo_step_and_undo_restores_the_file_exactly ... ok
 test authoring_refuses_bad_input_and_changes_nothing ... ok
 test clone_copies_with_the_openings_and_moves_each_copy ... ok
@@ -1202,7 +1199,7 @@ test every_element_kind_is_made_and_a_save_reads_back ... ok
 test ifc_clone_drops_skt ... ok
 test the_elements_of_a_copied_storey_are_not_those_of_the_house ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.82s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.92s
 
      Running tests/ifc_glb.rs (target/ci/deps/ifc_glb-27283e0f000e310e)
 
@@ -1212,18 +1209,18 @@ test equal_colours_share_a_material_and_transparency_blends ... ok
 test non_finite_matrix_values_do_not_poison_the_json ... ok
 test one_triangle_is_a_valid_glb ... ok
 test parse_glb_rejects_damaged_files ... ok
-test unusable_nodes_are_skipped_and_counted ... ok
 test y_up_adds_the_rotating_root_node ... ok
-     Running tests/ifc_mep.rs (target/ci/deps/ifc_mep-8afca8029a7de5f7)
+test unusable_nodes_are_skipped_and_counted ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
+     Running tests/ifc_mep.rs (target/ci/deps/ifc_mep-8afca8029a7de5f7)
 
 running 10 tests
-test a_new_model_is_valid_has_its_storeys_and_saves ... ok
 test a_preset_brings_its_type_its_ports_and_a_system ... ok
-test a_sewer_falls_snaps_to_free_ports_and_undo_gives_the_file_back ... ok
+test a_new_model_is_valid_has_its_storeys_and_saves ... ok
 test a_run_joins_two_units_with_bends_and_the_network_reads_through ... ok
+test a_sewer_falls_snaps_to_free_ports_and_undo_gives_the_file_back ... ok
 test an_existing_model_in_its_own_units_takes_presets_and_an_ifc2x3_one_says_why_not ... ok
 test any_class_takes_any_of_the_shapes ... ok
 test classes_and_the_palette_need_no_file ... ok
@@ -1231,7 +1228,7 @@ test every_element_class_of_ifc4_can_be_made_as_a_box ... ok
 test every_ready_element_of_the_palette_goes_into_a_valid_model ... ok
 test ports_and_connections_by_hand_and_systems_by_name ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.83s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.06s
 
      Running tests/ifc_mep_rules.rs (target/ci/deps/ifc_mep_rules-182d501f05650c07)
 
@@ -1242,14 +1239,14 @@ test a_fixture_of_another_program_lacks_what_it_has_no_port_for ... ok
 test an_open_end_on_a_pipe_asks_for_a_tee ... ok
 test hot_and_cold_water_keep_apart ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
 
      Running tests/ifc_mount.rs (target/ci/deps/ifc_mount-a680f48d7d16707c)
 
 running 5 tests
 test a_run_along_a_wall_keeps_off_its_face_and_moves_with_it ... ok
-test a_turn_takes_a_bend_of_the_system_or_is_refused ... ok
 test a_wall_unit_hangs_on_the_wall_and_goes_with_it ... ok
+test a_turn_takes_a_bend_of_the_system_or_is_refused ... ok
 test the_direction_under_the_finger ... ok
 test walls_joined_to_a_moved_wall_follow_it ... ok
 
@@ -1259,9 +1256,9 @@ test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 15 tests
 test a_copy_of_an_element_keeps_its_ports_without_their_connections ... ok
-test a_deleted_tee_heals_into_one_straight_segment_and_a_bend_does_not ... ok
 test a_move_across_the_pipe_carries_the_segment_and_the_bend_and_the_next_segment_gives ... ok
 test a_move_along_the_pipe_lengthens_only_the_first_segment ... ok
+test a_deleted_tee_heals_into_one_straight_segment_and_a_bend_does_not ... ok
 test a_move_the_network_cannot_follow_is_refused_and_changes_nothing ... ok
 test a_moved_toilet_leaves_the_riser_where_it_is ... ok
 test a_pair_of_ports_is_judged_once_for_connect_runs_and_the_check ... ok
@@ -1274,7 +1271,7 @@ test a_touch_finds_the_nearest_free_port ... ok
 test the_first_new_element_in_a_model_from_sikkatu_says_it_will_not_go_back ... ok
 test the_opening_of_a_branch_goes_with_it ... ok
 
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
 
      Running tests/ifc_new_model.rs (target/ci/deps/ifc_new_model-6eb15f02d8271e24)
 
@@ -1282,15 +1279,15 @@ running 2 tests
 test a_new_model_is_empty_centred_at_the_origin_and_has_its_storeys ... ok
 test the_first_wall_goes_into_an_empty_model ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
      Running tests/ifc_opening.rs (target/ci/deps/ifc_opening-159d3d693cf1a0c4)
 
 running 11 tests
 test a_wall_and_a_window_made_here_slide_and_resize ... ok
-test every_door_and_window_of_the_samples_works_or_says_why ... ok
-test move_normal_wall ... ok
 test deleting_a_wall_leaves_its_window_and_names_it ... ok
+test move_normal_wall ... ok
+test every_door_and_window_of_the_samples_works_or_says_why ... ok
 test resize_height_and_sill ... ok
 test resize_is_refused_when_it_does_not_fit ... ok
 test resize_window ... ok
@@ -1299,22 +1296,22 @@ test slide_out_of_wall ... ok
 test slide_window ... ok
 test the_actions_are_listed ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.65s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.09s
 
      Running tests/ifc_ops.rs (target/ci/deps/ifc_ops-1f2fd75d1bca6a05)
 
 running 20 tests
 test a_damaged_archive_and_ifcxml_are_named_not_mistaken_for_dxf ... ok
-test bad_requests_get_the_right_error_codes ... ok
 test closing_a_session_forgets_it ... ok
+test bad_requests_get_the_right_error_codes ... ok
 test garbage_that_only_looks_like_ifc_is_an_error_not_a_panic ... ok
 test drawing_operations_on_an_ifc_session_are_refused_cleanly ... ok
 test broken_model_gets_a_verdict_with_guids_and_grouped_reasons ... ok
 test ifc_operations_on_a_drawing_session_are_refused_cleanly ... ok
 test find_and_get_agree_with_each_other ... ok
 test info_describes_the_reference_house ... ok
-test glb_has_one_valid_node_per_meshed_product ... ok
 test glb_options_subset_of_guids_and_z_up ... ok
+test glb_has_one_valid_node_per_meshed_product ... ok
 test mesh_report_matches_the_spec_numbers ... ok
 test save_to_an_impossible_path_is_an_io_error ... ok
 test open_detects_ifc_by_content_not_by_name ... ok
@@ -1325,14 +1322,14 @@ test save_then_reopen_keeps_every_class_and_every_guid ... ok
 test validate_reports_the_known_findings_of_the_reference_house ... ok
 test large_ifc2x3_models_open_and_mesh_without_a_verdict ... ok
 
-test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.80s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.54s
 
      Running tests/ifc_probe_numbers.rs (target/ci/deps/ifc_probe_numbers-305be2602a84be31)
 
 running 1 test
 test fzk_haus_reads_and_meshes_as_in_spec ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
 
      Running tests/ifc_quantities.rs (target/ci/deps/ifc_quantities-dafb4ca476e43a59)
 
@@ -1340,7 +1337,7 @@ running 2 tests
 test a_roof_of_sikkatu_has_an_area ... ok
 test a_house_of_another_program_is_measured_as_it_stands ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
 
      Running tests/ifc_reading.rs (target/ci/deps/ifc_reading-e1a1895fb4cae5a5)
 
@@ -1360,26 +1357,26 @@ test a_bar_is_drawn_whatever_its_file_says ... ok
 test a_mesh_with_its_sides_in_feet_is_weighed_by_its_bars ... ok
 test a_copy_of_a_slab_has_its_bars ... ok
 test a_model_is_coloured_by_its_bars_and_the_concrete_is_a_shadow ... ok
-test a_copy_of_a_storey_has_all_its_bars ... ok
-test a_rounded_corner_makes_a_bar_shorter ... ok
 test a_table_of_bars_has_their_mass ... ok
-test bars_alike_are_one_position ... ok
+test a_rounded_corner_makes_a_bar_shorter ... ok
+test a_bar_tells_what_it_is_and_where_it_lies ... ok
+test a_copy_of_a_storey_has_all_its_bars ... ok
 test bars_in_a_slab_and_a_wall_are_counted_and_weighed ... ok
 test bars_alone_know_how_much_steel_a_wall_holds ... ok
+test bars_alike_are_one_position ... ok
 test bars_in_concrete_stand_on_its_storey ... ok
-test a_bar_tells_what_it_is_and_where_it_lies ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
 
      Running tests/ifc_route.rs (target/ci/deps/ifc_route-8233fdd41108de56)
 
 running 4 tests
 test a_drain_only_goes_down ... ok
 test a_run_goes_round_a_column_and_straight_where_nothing_stands ... ok
-test what_shuts_the_way_is_named_and_the_ways_differ ... ok
 test a_wall_is_passed_square_and_gets_its_opening ... ok
+test what_shuts_the_way_is_named_and_the_ways_differ ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
 
      Running tests/ifc_sleeve.rs (target/ci/deps/ifc_sleeve-02bca3af7edb59e2)
 
@@ -1390,7 +1387,7 @@ test a_sleeve_goes_with_its_wall_and_stands_over_a_slab ... ok
 test the_factory_gets_a_sheet_of_each_wall_with_its_openings_and_sleeves ... ok
 test the_palette_lists_the_sleeve_pipes ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
 
      Running tests/ifc_stairs.rs (target/ci/deps/ifc_stairs-4c8c24ebb38c97b6)
 
@@ -1403,13 +1400,13 @@ test quarter_and_half_turn_stairs ... ok
 test the_body_of_a_stair_gives_the_numbers_it_was_made_with ... ok
 test the_slab_above_is_cut_over_the_stair_and_the_cut_follows_it ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
 
      Running tests/ifc_standard.rs (target/ci/deps/ifc_standard-373852ec24a6211b)
 
 running 3 tests
-test runs_and_ports_carry_the_standard_nominal_diameter ... ok
 test the_sets_of_an_element_are_listed_with_their_properties ... ok
+test runs_and_ports_carry_the_standard_nominal_diameter ... ok
 test walls_slabs_and_rooms_get_their_base_quantities_and_outer_walls_are_external ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
@@ -1420,28 +1417,28 @@ running 6 tests
 test runs_of_another_program_are_measured_by_their_bodies ... ok
 test the_house_of_sikkatu_is_counted ... ok
 test the_bill_is_a_table_too ... ok
-test a_house_of_another_program_is_counted ... ok
 test a_storey_and_a_kind_are_counted_alone ... ok
+test a_house_of_another_program_is_counted ... ok
 test what_is_bought_is_more_by_the_waste ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
 
      Running tests/ifc_texts.rs (target/ci/deps/ifc_texts-b835f43c0c75f972)
 
 running 3 tests
+test a_translation_is_undone_with_its_steps_and_the_saved_file_keeps_it ... ok
 test a_bad_request_is_refused_before_anything_is_written ... ok
 test the_texts_of_a_model_are_listed_with_places_that_name_them ... ok
-test a_translation_is_undone_with_its_steps_and_the_saved_file_keeps_it ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.23s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.40s
 
      Running tests/ifc_walls.rs (target/ci/deps/ifc_walls-4d5547a7299bdabc)
 
 running 18 tests
 test a_boundary_without_a_wall_divides_rooms ... ok
-test a_slab_a_floor_and_a_ceiling_by_a_room_follow_its_walls ... ok
 test a_storey_is_copied_above_with_its_elements_and_rooms ... ok
 test an_end_near_another_wall_goes_onto_it_and_a_tee_stops_at_the_face ... ok
+test a_slab_a_floor_and_a_ceiling_by_a_room_follow_its_walls ... ok
 test layers_in_millimetres_of_any_material_and_a_ventilated_gap ... ok
 test layers_justify_and_wall_types ... ok
 test quick_report_of_a_slab_and_a_run ... ok
@@ -1457,7 +1454,7 @@ test the_palette_offers_materials_and_wall_types_in_the_language_asked ... ok
 test wall_types_of_ones_own_come_from_a_palette_file ... ok
 test walls_join_into_a_ring_and_bound_one_room ... ok
 
-test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.34s
 
      Running tests/jni_symbols.rs (target/ci/deps/jni_symbols-e80b043e3578d11e)
 
@@ -1466,14 +1463,14 @@ test every_native_method_of_the_kotlin_class_has_a_symbol ... ok
 test the_jni_entry_points_are_the_ones_the_app_binds_to ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
      Running tests/lay_rebar.rs (target/ci/deps/lay_rebar-41a90ffe4d5caccc)
+
 
 running 14 tests
 test a_cap_lies_on_the_heads_of_its_piles ... ok
-test a_frame_is_laid_part_by_part_and_nothing_is_in_the_way ... ok
 test a_model_of_the_older_edition_is_laid_too ... ok
 test a_neighbour_that_goes_or_comes_is_noticed ... ok
+test a_frame_is_laid_part_by_part_and_nothing_is_in_the_way ... ok
 test a_slab_with_an_opening_is_laid_at_one_touch ... ok
 test a_small_hole_cuts_no_bar ... ok
 test bars_follow_the_concrete_and_keep_their_names ... ok
@@ -1485,16 +1482,16 @@ test walls_that_go_through_columns_and_one_another ... ok
 test what_a_person_did_stays ... ok
 test what_cannot_be_laid_is_refused_with_its_reason ... ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.67s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.54s
 
      Running tests/layouts.rs (target/ci/deps/layouts-648664628a4180cf)
 
 running 3 tests
 test a_viewport_cuts_the_model_at_its_frame_and_leaves_out_its_frozen_layers ... ok
-test the_a3_sheet_of_the_probe_shows_the_plan_at_one_to_fifty ... ok
 test the_sheets_of_the_samples_are_listed_and_drawn ... ok
+test the_a3_sheet_of_the_probe_shows_the_plan_at_one_to_fifty ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
      Running tests/legacy_text.rs (target/ci/deps/legacy_text-865520d37972e292)
 
@@ -1507,20 +1504,20 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 13 tests
 test a_polyline_can_be_a_circle_too ... ok
-test a_bend_between_two_lines_is_an_arc ... ok
 test a_request_that_names_no_such_circle_says_so ... ok
+test a_bend_between_two_lines_is_an_arc ... ok
 test a_ring_that_is_not_closed_is_an_arc ... ok
 test circles_with_lines_at_them_and_of_few_pieces ... ok
-test few_pieces_are_an_arc_only_beside_circles_of_lines ... ok
 test rings_that_share_a_corner_are_both_found ... ok
 test a_drawing_on_the_grid_of_a_plotter_tells_how_it_rounds ... ok
+test few_pieces_are_an_arc_only_beside_circles_of_lines ... ok
 test a_curve_that_bends_unevenly_is_no_arc ... ok
 test the_curves_of_a_block_are_made_in_the_block ... ok
 test what_only_looks_like_a_circle_is_left_alone ... ok
 test what_is_made_first_does_not_matter ... ok
 test the_curves_of_a_real_drawing_are_found_and_made ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
 
      Running tests/line_types.rs (target/ci/deps/line_types-515a6d76b2460882)
 
@@ -1541,7 +1538,7 @@ running 2 tests
 test the_scene_tells_the_weight_a_line_is_drawn_with ... ok
 test a_view_draws_the_weights_as_the_screen_unless_told_not_to ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/loads.rs (target/ci/deps/loads-1a56ed65d9266fe7)
 
@@ -1560,23 +1557,23 @@ test the_way_down_goes_through_every_part_that_hands_something_on ... ok
 test what_is_no_part_of_the_frame_tells_what_it_puts_on_it ... ok
 test what_lies_on_a_storey_lies_there_once ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
 
      Running tests/look.rs (target/ci/deps/look-502d823fc66d5e70)
 
 running 10 tests
 test a_cut_shows_the_colour_of_the_number ... ok
 test a_model_comes_with_its_groups ... ok
-test the_legend_is_not_only_for_latin_letters ... ok
 test a_cut_can_be_turned_any_way ... ok
+test the_legend_is_not_only_for_latin_letters ... ok
 test the_scale_is_what_the_request_says ... ok
-test values_come_with_the_request ... ok
 test a_pale_element_is_seen_through ... ok
+test values_come_with_the_request ... ok
 test a_calculated_frame_is_coloured_by_how_much_it_is_loaded ... ok
 test two_cuts_open_a_corner ... ok
 test what_a_model_can_be_coloured_by ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.42s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.90s
 
      Running tests/measure_jni.rs (target/ci/deps/measure_jni-2bfb23f4269746e9)
 
@@ -1616,15 +1613,15 @@ test openings_of_two_pipes_side_by_side ... ok
 test the_reply_names_every_code_and_refuses_an_unknown_one ... ok
 test walls_that_cross_without_a_cut ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
 
      Running tests/no_lost_work.rs (target/ci/deps/no_lost_work-70134d74ca3637a0)
 
 running 9 tests
+test a_file_on_the_screen_is_the_one_a_name_means ... ok
+test a_new_version_of_a_file_does_not_drop_the_edits_of_a_program ... ok
 test a_new_version_of_a_file_does_not_take_the_drawing_from_the_screen ... ok
 test a_revision_number_is_never_given_twice ... ok
-test a_new_version_of_a_file_does_not_drop_the_edits_of_a_program ... ok
-test a_file_on_the_screen_is_the_one_a_name_means ... ok
 test a_translated_copy_leaves_the_drawing_as_it_is ... ok
 test a_translated_copy_leaves_the_model_as_it_is ... ok
 test an_edit_in_place_of_a_saved_one_is_unsaved ... ok
@@ -1632,8 +1629,8 @@ test four_files_of_programs_leave_the_person_room ... ok
 test no_request_closes_what_is_on_the_screen ... ok
 
 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
-     Running tests/no_waiting.rs (target/ci/deps/no_waiting-65976b1f2c5a60a5)
 
+     Running tests/no_waiting.rs (target/ci/deps/no_waiting-65976b1f2c5a60a5)
 
 running 4 tests
 test two_requests_that_open_the_same_file_share_it ... ok
@@ -1641,20 +1638,20 @@ test a_model_comes_to_the_viewer_in_one_piece ... ok
 test a_copy_of_the_work_outlives_the_app ... ok
 test a_picture_for_an_agent_keeps_nobody_waiting ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.46s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
 
      Running tests/notes_on_drawings.rs (target/ci/deps/notes_on_drawings-66364bf9ea3d4ebb)
 
 running 10 tests
 test a_drawing_that_is_read_from_a_copy_has_its_notes_beside_the_file_itself ... ok
 test a_note_can_be_finished_after_the_app_was_taken_away ... ok
-test a_note_is_where_it_was_put_with_all_that_belongs_to_it ... ok
 test a_drawing_that_is_saved_as_its_edited_copy_keeps_its_notes ... ok
-test a_screen_learns_that_somebody_wrote_a_note ... ok
+test a_note_is_where_it_was_put_with_all_that_belongs_to_it ... ok
 test a_note_stays_at_its_place_when_the_unit_is_set_right ... ok
+test an_agent_writes_and_reads_notes_by_the_names_of_files ... ok
+test a_screen_learns_that_somebody_wrote_a_note ... ok
 test a_model_and_a_drawing_of_one_name_have_their_own_notes_in_one_file ... ok
 test a_note_goes_on_after_it_was_written ... ok
-test an_agent_writes_and_reads_notes_by_the_names_of_files ... ok
 test what_makes_no_note_is_told_so_and_nothing_is_written ... ok
 
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
@@ -1670,16 +1667,16 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 9 tests
 test a_damaged_or_foreign_passport_is_ignored ... ok
-test a_file_that_changed_since_its_passport_starts_a_fresh_chain ... ok
 test a_passport_of_the_first_release_is_taken_over_and_the_chain_is_capped ... ok
 test folders_in_file_names ... ok
+test a_file_that_changed_since_its_passport_starts_a_fresh_chain ... ok
 test passport_batch ... ok
 test passport_journal ... ok
 test show_queue_through_the_api ... ok
 test the_chain_of_edits_goes_on_when_an_edited_file_is_opened_again ... ok
 test the_journal_is_not_cut_at_twenty_steps_and_stops_at_ten_thousand ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.35s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.88s
 
      Running tests/pdf_read.rs (target/ci/deps/pdf_read-c314894482a946b6)
 
@@ -1715,15 +1712,15 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 
 running 7 tests
-test axes_have_their_circles_and_their_row ... ok
 test a_sheet_keeps_the_rules_that_both_programs_have ... ok
+test axes_have_their_circles_and_their_row ... ok
+test the_arrow_to_the_north_leaves_the_title_alone ... ok
 test a_model_without_walls_has_no_plan ... ok
 test the_wall_is_open_where_a_door_is ... ok
 test the_plan_of_a_house_has_its_walls_sizes_marks_and_rooms ... ok
-test the_arrow_to_the_north_leaves_the_title_alone ... ok
 test words_do_not_lie_on_each_other ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.17s
 
      Running tests/plot.rs (target/ci/deps/plot-abbbfe6f95d617b3)
 
@@ -1736,52 +1733,52 @@ test a_note_is_seen_through_the_views_of_a_sheet_and_on_the_sheet_itself ... ok
 test a_sheet_is_printed_at_its_own_size_with_its_views_at_theirs ... ok
 test a_text_can_be_found_in_every_script ... ok
 test a_sheet_that_the_printer_has_no_paper_for_is_smaller_or_in_parts ... ok
-test a_sheet_is_printed_as_its_settings_say ... ok
 test a_view_with_a_round_edge_is_cut_by_it ... ok
+test a_sheet_is_printed_as_its_settings_say ... ok
 test the_colours_of_a_dark_sheet_are_legible_on_white ... ok
+test the_foot_of_a_page_has_a_ruler_that_can_be_checked ... ok
 test the_dashes_of_a_view_are_those_of_the_paper ... ok
 test the_file_says_its_scale_to_programs_that_measure ... ok
-test the_foot_of_a_page_has_a_ruler_that_can_be_checked ... ok
-test without_a_scale_it_is_the_first_of_a_ruler_that_fits ... ok
-test a_metre_at_1_50_is_20_mm_whatever_the_unit_of_the_drawing ... ok
 test what_is_too_large_goes_over_pages_that_overlap ... ok
+test without_a_scale_it_is_the_first_of_a_ruler_that_fits ... ok
 test the_notes_are_on_the_drawing_and_on_pages_behind_it ... ok
+test a_metre_at_1_50_is_20_mm_whatever_the_unit_of_the_drawing ... ok
 
 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
 
      Running tests/pours.rs (target/ci/deps/pours-fbf7cb0b53547cb0)
 
 running 7 tests
-test a_joint_stands_only_where_the_code_has_it ... ok
 test a_joint_goes_with_the_concrete ... ok
-test a_joint_is_on_the_formwork_drawing_with_its_pours ... ok
+test a_joint_stands_only_where_the_code_has_it ... ok
 test bars_are_lapped_at_a_joint_and_whole_again_without_it ... ok
+test a_joint_is_on_the_formwork_drawing_with_its_pours ... ok
 test other_programs_get_the_pours_as_groups ... ok
 test the_pours_are_what_a_hand_count_gives ... ok
 test walls_in_a_ring_take_two_joints ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.28s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.29s
 
      Running tests/rebar_check.rs (target/ci/deps/rebar_check-2ca157ef6eca8654)
 
 running 9 tests
+test a_request_can_ask_for_less ... ok
 test a_frame_that_is_right_has_no_finding ... ok
 test bars_in_one_place_are_found_and_the_shift_frees_them ... ok
-test a_request_can_ask_for_less ... ok
 test bars_out_of_the_concrete_are_found_and_starters_are_not ... ok
+test bars_through_openings_and_pipes_are_found ... ok
 test bars_that_nobody_can_buy_or_bend_are_found ... ok
 test the_check_of_a_model_has_the_findings_among_its_own ... ok
-test bars_through_openings_and_pipes_are_found ... ok
 test bars_that_do_not_hold_are_found ... ok
 test what_a_code_asks_of_a_layer_is_judged ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
 
      Running tests/rebar_schedule.rs (target/ci/deps/rebar_schedule-6a702df1382a7614)
 
 running 8 tests
-test a_stirrup_is_cut_with_its_corners_round ... ok
 test a_bending_machine_gets_a_line_for_each_position ... ok
+test a_stirrup_is_cut_with_its_corners_round ... ok
 test the_steel_is_that_of_the_bill_of_quantities ... ok
 test every_bar_is_cut_out_of_one_that_is_sold ... ok
 test wire_chairs_and_spacers_are_counted_where_the_bars_lie ... ok
@@ -1789,43 +1786,43 @@ test the_sheet_is_a_drawing_and_is_the_same_every_time ... ok
 test numbers_stay_and_none_is_given_twice ... ok
 test what_is_another_in_the_new_version_is_told_by_position_and_by_mass ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
 
      Running tests/release_135.rs (target/ci/deps/release_135-eb70930eabbe6619)
 
 running 7 tests
 test a2_a_nul_in_the_text_of_an_error_is_an_error_not_an_abort ... ok
 test a1_new_records_of_the_tables_have_handles_of_their_own ... ok
+test a4_a_copy_elsewhere_leaves_the_session_unsaved ... ok
 test a3_walls_stopped_at_the_faces_of_a_column_are_joined_and_a_real_gap_is_found ... ok
 test b1_openings_are_judged_as_sikkatu_puts_them ... ok
-test a4_a_copy_elsewhere_leaves_the_session_unsaved ... ok
 test b2_b3_other_is_a_choice_and_a_stair_room_is_a_stair ... ok
 test b5_a_footing_carries_a_floor_and_an_l_shaped_room_is_judged_inside ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
 
      Running tests/resize.rs (target/ci/deps/resize-74035f5e8e52384a)
 
 running 9 tests
-test a_beam_grows_down_and_its_ties_with_it ... ok
-test a_thicker_slab_keeps_its_top_its_cover_and_leaves_the_beam ... ok
-test a_wider_column_has_wider_ties ... ok
 test a_section_of_a_frame_changes_for_all_columns_or_for_one ... ok
+test a_thicker_slab_keeps_its_top_its_cover_and_leaves_the_beam ... ok
+test a_beam_grows_down_and_its_ties_with_it ... ok
+test a_wider_column_has_wider_ties ... ok
 test an_opening_in_a_slab_counts_the_bars_and_names_the_beam ... ok
 test slabs_of_another_program_change_with_their_layers_and_numbers ... ok
 test the_concrete_of_one_element_or_of_the_whole_frame ... ok
 test the_passport_names_what_changed_and_sikkatu_what_it_does_again ... ok
 test what_cannot_be_set_is_refused_with_its_reason ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.35s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.64s
 
      Running tests/results.rs (target/ci/deps/results-a2d233f125710ded)
 
 running 13 tests
+test a_case_that_stands_in_for_another_moves_the_house_only_when_it_is_asked_for ... ok
 test a_check_names_its_combination_when_the_file_does ... ok
 test a_file_that_is_not_there_or_not_right_is_said_so ... ok
 test a_file_without_faces_is_shown_as_it_is ... ok
-test a_case_that_stands_in_for_another_moves_the_house_only_when_it_is_asked_for ... ok
 test a_part_is_coloured_by_how_much_of_its_limit_it_has_used ... ok
 test a_picture_for_a_report_has_the_notes_on_it_and_the_app_is_asked_the_same ... ok
 test a_slab_has_two_maps_at_worst_and_one_under_a_combination ... ok
@@ -1836,7 +1833,7 @@ test the_file_beside_the_model_is_read_and_says_what_is_nearest_to_its_limit ...
 test the_house_goes_down_as_far_as_its_cases_together_say ... ok
 test the_manifest_tells_why_there_are_no_results ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.20s
 
      Running tests/save_formats.rs (target/ci/deps/save_formats-58829c5b4862c73c)
 
@@ -1855,9 +1852,9 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/scene.rs (target/ci/deps/scene-6ef2f1d92ff71f2e)
 
 running 4 tests
-test scene_point_keeps_z ... ok
 test scene_line_text_handle_echoes_dxf_group5 ... ok
 test scene_solid_uses_boundary_corners_four_corner_order ... ok
+test scene_point_keeps_z ... ok
 test scene_smoke_no_panic_on_real_samples ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
@@ -1883,27 +1880,27 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/scene_color.rs (target/ci/deps/scene_color-f60f9ec22d3db4ab)
 
 running 2 tests
-test by_layer_resolves_to_layer_color ... ok
 test entity_colors_resolve_per_spec ... ok
+test by_layer_resolves_to_layer_color ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/scene_curves.rs (target/ci/deps/scene_curves-312d13cbc5c2d594)
 
 running 3 tests
+test lw_bulge_is_a_true_arc ... ok
 test spline_becomes_unbroken_poly ... ok
 test ellipse_sampling_lies_on_true_ellipse ... ok
-test lw_bulge_is_a_true_arc ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/scene_dimension.rs (target/ci/deps/scene_dimension-dbd2ec7fd1796e73)
 
 running 9 tests
-test defpoints_in_dimension_block_are_skipped ... ok
-test dim_anonymous_block_is_used_first ... ok
-test a_dimension_made_here_reads_on_its_drawing ... ok
 test dim_handle_shared_even_without_anonymous_block ... ok
+test dim_anonymous_block_is_used_first ... ok
+test defpoints_in_dimension_block_are_skipped ... ok
+test a_dimension_made_here_reads_on_its_drawing ... ok
 test dim_is_drawn_with_offset_arrows_and_text ... ok
 test dim_horizontal_runs_along_x_and_keeps_the_handle ... ok
 test dim_radius_gets_the_text_of_the_style ... ok
@@ -1918,29 +1915,29 @@ running 8 tests
 test a_pattern_too_dense_keeps_the_outline_and_a_light_fill_and_warns ... ok
 test a_table_with_an_anonymous_block_is_drawn_from_the_block ... ok
 test hatch_ansi31_inside ... ok
-test hatch_solid_area ... ok
 test a_text_with_a_sign_the_font_lacks_still_draws_and_does_not_panic ... ok
+test hatch_solid_area ... ok
 test table_grid_and_text ... ok
 test text_has_letters_in_the_picture_scene ... ok
 test view_shows_the_text_as_letters ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
 
      Running tests/scene_insert.rs (target/ci/deps/scene_insert-d4f7bfbb4d635b4a)
 
 running 4 tests
-test global_prim_limit_truncates_and_latches ... ok
 test insert_cycle_is_detected_not_recursed ... ok
-test insert_descendant_handle_is_parent_child ... ok
+test global_prim_limit_truncates_and_latches ... ok
 test insert_rot30_scale_mirror_two_level_nest_matches_manual_math ... ok
+test insert_descendant_handle_is_parent_child ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/scene_json_keys.rs (target/ci/deps/scene_json_keys-a49d9fadde00a6bd)
 
 running 3 tests
-test text_height_does_not_collide_with_handle ... ok
 test every_prim_kind_keeps_h_as_string_and_has_no_extra_collision ... ok
+test text_height_does_not_collide_with_handle ... ok
 test mep_dwg_text_heights_survive_json ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
@@ -1948,8 +1945,8 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/scene_meta.rs (target/ci/deps/scene_meta-5c016aa95921fb8a)
 
 running 2 tests
-test declared_bounds_from_header_extents ... ok
 test bounds_and_source_counts ... ok
+test declared_bounds_from_header_extents ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -1959,24 +1956,24 @@ running 10 tests
 test a_frame_of_tolerances_has_its_cells_signs_and_words ... ok
 test a_mask_covers_what_was_drawn_before_it_and_not_what_comes_after ... ok
 test a_picture_goes_into_the_pdf ... ok
-test a_drawing_that_another_refers_to_is_drawn_in_its_place ... ok
-test a_saved_dxf_keeps_the_order_of_drawing ... ok
 test a_picture_is_found_beside_the_drawing_and_in_folders_below ... ok
-test endless_lines_cross_the_drawing_and_do_not_widen_it ... ok
+test a_saved_dxf_keeps_the_order_of_drawing ... ok
 test an_axis_grows_with_the_drawing_that_is_edited ... ok
+test a_drawing_that_another_refers_to_is_drawn_in_its_place ... ok
+test endless_lines_cross_the_drawing_and_do_not_widen_it ... ok
 test objects_are_drawn_in_the_order_that_the_drawing_says ... ok
 test drawings_that_refer_to_each_other_come_to_an_end ... ok
 
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
      Running tests/scene_shapes.rs (target/ci/deps/scene_shapes-5c0d5a9a5c878905)
 
-
 running 6 tests
+test a_curved_leader_goes_through_its_points ... ok
 test a_face_of_a_mesh_with_five_corners_shows_its_outline ... ok
+test a_clockwise_arc_of_a_hatch_border_runs_clockwise ... ok
 test a_multiline_has_its_lines_where_the_file_puts_them ... ok
 test a_spline_is_the_curve_of_its_net ... ok
-test a_clockwise_arc_of_a_hatch_border_runs_clockwise ... ok
-test a_curved_leader_goes_through_its_points ... ok
 test an_arc_of_a_polyline_is_on_its_own_side_and_as_deep_as_its_bulge ... ok
 
 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
@@ -1997,56 +1994,69 @@ running 2 tests
 test example_2000_gets_a_core_viewport_that_contains_the_real_content ... ok
 test ordinary_drawings_keep_plain_extents ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
 
      Running tests/scene_wcs.rs (target/ci/deps/scene_wcs-d3660c38508e9ce6)
 
 running 3 tests
-test text_insert_point_wcs_with_tilted_normal ... ok
 test a_point_is_in_wcs_whatever_its_normal ... ok
 test default_z_normal_leaves_circle_center_untouched ... ok
+test text_insert_point_wcs_with_tilted_normal ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/scene_wcs_arc.rs (target/ci/deps/scene_wcs_arc-89919a74b270fb10)
 
 running 4 tests
-test text_neg_z ... ok
-test arc_tilted_x ... ok
 test arc_neg_z ... ok
 test circle_tilted_x ... ok
+test arc_tilted_x ... ok
+test text_neg_z ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/sheets.rs (target/ci/deps/sheets-6a877fb1d61da42d)
 
 running 12 tests
+test a_house_of_sikkatu_has_its_notes_and_its_bars_are_left_to_it ... ok
 test a_sheet_saved_as_dwg_is_still_known ... ok
 test a_sheet_says_that_the_strength_is_not_checked ... ok
-test a_house_of_sikkatu_has_its_notes_and_its_bars_are_left_to_it ... ok
 test a_framed_sheet_is_printed_on_its_own_paper ... ok
 test a_sheet_that_the_model_has_outgrown_keeps_what_a_person_did ... ok
-test sheets_are_numbered_through_and_documents_have_numbers_after_a_point ... ok
-test the_frame_and_the_title_block_have_the_sizes_of_the_standard_in_the_pdf ... ok
-test what_is_wrong_with_a_sheet_is_found ... ok
 test the_title_block_of_an_organisation_takes_the_place_of_the_standard_one ... ok
+test sheets_are_numbered_through_and_documents_have_numbers_after_a_point ... ok
+test what_is_wrong_with_a_sheet_is_found ... ok
 test what_is_not_known_stays_empty_and_is_told ... ok
 test who_saves_a_sheet_of_sikkatu_is_told_that_it_is_drawn_anew ... ok
+test the_frame_and_the_title_block_have_the_sizes_of_the_standard_in_the_pdf ... ok
 test no_word_lies_on_another_or_outside_the_frame ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.41s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.62s
 
      Running tests/shown_right.rs (target/ci/deps/shown_right-e78ad74e7844924f)
 
 running 6 tests
-test a_reference_on_a_frozen_layer_is_hidden_whole ... ok
-test a_touch_finds_what_the_screen_shows ... ok
 test a_dimension_has_its_own_colour_and_layer ... ok
-test an_invisible_object_is_not_drawn ... ok
+test a_reference_on_a_frozen_layer_is_hidden_whole ... ok
 test a_reference_to_another_file_is_named ... ok
+test an_invisible_object_is_not_drawn ... ok
+test a_touch_finds_what_the_screen_shows ... ok
 test the_values_of_attributes_are_drawn_with_their_block ... ok
 
 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/site.rs (target/ci/deps/site-aa3cf30132f466a3)
+
+running 7 tests
+test a_column_begins_at_the_starters_of_its_footing ... ok
+test a_stair_is_laid_on_its_slope ... ok
+test an_answer_is_a_note_that_knows_what_it_was_given_for ... ok
+test each_step_takes_the_bars_that_lie_there ... ok
+test the_report_has_the_answers_the_pictures_and_empty_lines_for_the_names ... ok
+test the_steps_take_what_the_schedule_has ... ok
+test what_a_mistake_costs_is_told_where_it_is_made ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
 
      Running tests/sketch.rs (target/ci/deps/sketch-b3fc6f645a8a0dc7)
 
@@ -2079,43 +2089,43 @@ test a_wall_under_a_slope_keeps_both_heights_and_a_gable_is_left ... ok
 test fzk_haus_gives_its_straight_walls_and_names_the_others ... ok
 test the_walls_of_sikkatu_become_ours_keep_their_ids_and_follow_a_moved_wall ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
 
      Running tests/text_align.rs (target/ci/deps/text_align-46fee5d863461daf)
 
 running 5 tests
-test fit_and_aligned_texts_run_from_point_to_point ... ok
-test texts_left_on_their_baseline_keep_their_scene_as_it_was ... ok
 test a_table_cell_without_a_height_takes_the_height_of_the_table_style ... ok
 test every_alignment_puts_the_row_in_the_middle_of_its_circle ... ok
+test texts_left_on_their_baseline_keep_their_scene_as_it_was ... ok
+test fit_and_aligned_texts_run_from_point_to_point ... ok
 test an_mtext_with_a_width_wraps_at_its_spaces ... ok
-     Running tests/tools_2d.rs (target/ci/deps/tools_2d-9f8db2daee4a8948)
 
 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
+     Running tests/tools_2d.rs (target/ci/deps/tools_2d-9f8db2daee4a8948)
 
 running 19 tests
-test a_frame_a_kind_and_a_block_choose_objects ... ok
 test a_cut_of_a_closed_line_may_run_over_its_beginning ... ok
+test a_frame_a_kind_and_a_block_choose_objects ... ok
 test a_frame_carries_what_lies_in_it_and_stretches_the_rest ... ok
 test a_part_of_a_block_stops_a_cut_and_is_not_cut ... ok
 test a_round_corner_touches_lines_and_arcs ... ok
-test a_line_is_drawn_on_to_the_next_one ... ok
 test a_parallel_line_goes_to_the_side_of_the_finger ... ok
+test a_line_is_drawn_on_to_the_next_one ... ok
 test circles_arcs_and_polylines_are_cut_where_they_are_crossed ... ok
 test a_tap_cuts_a_line_between_its_crossings ... ok
 test a_dimension_is_made_of_what_is_touched ... ok
+test lines_with_common_ends_become_one ... ok
 test many_objects_are_changed_in_one_step ... ok
 test old_lines_and_free_curves_are_measured ... ok
-test lines_with_common_ends_become_one ... ok
 test copies_have_parts_of_their_own ... ok
-test nothing_is_lost_or_made_up_by_a_cut ... ok
 test the_corners_of_a_polyline_are_rounded_one_or_all ... ok
+test nothing_is_lost_or_made_up_by_a_cut ... ok
 test two_lines_are_brought_to_a_corner ... ok
 test words_are_found_and_changed_wherever_they_stand ... ok
 test splines_and_ellipses_keep_the_form_of_what_stays ... ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
 
      Running tests/view_fit.rs (target/ci/deps/view_fit-cc4d375c7023e3b6)
 
@@ -2126,35 +2136,35 @@ test view_set_uses_the_same_fit ... ok
 test huge_drawing_is_fitted_to_its_bulk ... ok
 test ordinary_files_are_not_touched ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.84s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.00s
 
      Running tests/view_ops.rs (target/ci/deps/view_ops-f8545278d2a72200)
 
 running 14 tests
-test bundles_and_error_paths ... ok
 test a_broken_model_is_not_a_silent_picture ... ok
-test cameras_walk_custom_and_orbit ... ok
+test bundles_and_error_paths ... ok
 test drawings_render_through_the_same_operations ... ok
+test cameras_walk_custom_and_orbit ... ok
 test colour_modes_and_their_legends ... ok
 test highlight_shows_through_walls_and_unknown_guids_are_reported ... ok
 test filters_choose_what_is_drawn ... ok
 test ids_name_the_element_under_a_pixel_and_the_sky_is_empty ... ok
-test iso_ne_of_the_fzk_house_is_a_picture_of_a_house ... ok
 test mesh_buffers_are_a_self_consistent_binary ... ok
-test overview_is_one_3x3_sheet_with_captions ... ok
+test iso_ne_of_the_fzk_house_is_a_picture_of_a_house ... ok
 test plans_give_one_plan_per_storey_and_sections_split_the_box ... ok
-test orbit_12_gives_twelve_different_frames_in_a_4x3_sheet ... ok
+test overview_is_one_3x3_sheet_with_captions ... ok
 test section_at_1_2_m_is_a_plan_with_capped_walls_and_windows_as_gaps ... ok
+test orbit_12_gives_twelve_different_frames_in_a_4x3_sheet ... ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.78s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.36s
 
      Running tests/working_drawings.rs (target/ci/deps/working_drawings-33375c2c29c0d7af)
 
 running 12 tests
 test a_column_through_two_floors_is_cast_floor_by_floor ... ok
 test a_formwork_drawing_has_the_sizes_and_the_boards ... ok
-test an_opening_is_cut_out_of_the_concrete ... ok
 test a_scheme_shows_every_element_and_where_it_is_drawn ... ok
+test an_opening_is_cut_out_of_the_concrete ... ok
 test details_show_how_walls_and_a_floor_are_tied ... ok
 test every_bar_is_drawn_and_stands_in_one_row ... ok
 test parts_that_are_cast_in_have_their_places_and_their_drawings ... ok
@@ -2164,7 +2174,7 @@ test the_rows_of_a_slab_add_up ... ok
 test the_same_model_gives_the_same_drawings_in_every_language ... ok
 test what_stands_on_the_next_floor_is_not_of_this_one ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.60s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.15s
 
    Doc-tests cadbridge
 
@@ -2184,7 +2194,7 @@ env:
   CACHE_ON_FAILURE: false
 ##[endgroup]
     Checking cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 29.08s
+    Finished `release` profile [optimized] target(s) in 33.60s
 ##[group]Run cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release --locked
 cd rust-bridge && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release --locked
 shell: /usr/bin/bash -e {0}
@@ -2198,7 +2208,7 @@ env:
 ##[endgroup]
     Building arm64-v8a (aarch64-linux-android)
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 2m 02s
+    Finished `release` profile [optimized] target(s) in 2m 18s
      Copying libraries to /home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/jniLibs
 ##[group]Run ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
 ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
@@ -2248,8 +2258,8 @@ env:
 ##[endgroup]
     Building arm64-v8a (aarch64-linux-android)
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 47.66s
-- libcadbridge.so: 34478232 bytes
+    Finished `release` profile [optimized] target(s) in 51.59s
+- libcadbridge.so: 35014088 bytes
 - ifc_probe (arm64, release): 5992248 bytes
 ##[group]Run cd rust-bridge && cargo build --profile ci --locked --features cli --lib
 cd rust-bridge && cargo build --profile ci --locked --features cli --lib
@@ -2262,7 +2272,7 @@ env:
   CARGO_TERM_COLOR: always
   CACHE_ON_FAILURE: false
 ##[endgroup]
-    Finished `ci` profile [optimized] target(s) in 0.08s
+    Finished `ci` profile [optimized] target(s) in 0.09s
 ##[group]Run ./gradlew :app:testDebugUnitTest --no-daemon
 ./gradlew :app:testDebugUnitTest --no-daemon
 shell: /usr/bin/bash -e {0}
@@ -2294,11 +2304,11 @@ Daemon will be stopped at the end of the build
 > Task :app:generateDebugResources
 > Task :app:packageDebugResources
 > Task :app:mapDebugSourceSetPaths
-> Task :app:checkDebugAarMetadata
 > Task :app:createDebugCompatibleScreenManifests
+> Task :app:checkDebugAarMetadata
 > Task :app:extractDeepLinksDebug
-> Task :app:mergeDebugResources
 > Task :app:parseDebugLocalResources
+> Task :app:mergeDebugResources
 > Task :app:processDebugMainManifest
 > Task :app:dataBindingGenBaseClassesDebug
 > Task :app:processDebugManifest
@@ -2306,11 +2316,11 @@ Daemon will be stopped at the end of the build
 > Task :app:collectScreenTestAndroid
 > Task :app:preDebugUnitTestBuild UP-TO-DATE
 > Task :app:javaPreCompileDebugUnitTest
+> Task :app:processDebugManifestForPackage
 > Task :app:mergeDebugShaders
 > Task :app:compileDebugShaders NO-SOURCE
 > Task :app:generateDebugAssets UP-TO-DATE
 > Task :app:mergeDebugAssets
-> Task :app:processDebugManifestForPackage
 error: string too large to encode using UTF-8 written instead as 'STRING_TOO_LARGE'.
 
 > Task :app:processDebugResources
@@ -2323,10 +2333,10 @@ w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/
 w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/MainActivity.kt:758:19 Unnecessary safe call on a non-null receiver of type Intent?
 w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/MainScreens.kt:34:16 'overridePendingTransition(Int, Int): Unit' is deprecated. Deprecated in Java
 w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/SceneLoader.kt:202:26 Name shadowed: i
-w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:1697:23 No cast needed
-w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:2022:55 No cast needed
-w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:3122:63 No cast needed
-w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:3315:51 No cast needed
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:1699:23 No cast needed
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:2024:55 No cast needed
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:3141:63 No cast needed
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:3334:51 No cast needed
 
 > Task :app:compileDebugJavaWithJavac
 > Task :app:processDebugJavaRes
@@ -2343,7 +2353,7 @@ w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/test/java/com/sikkatu/
 > Task :app:processDebugUnitTestJavaRes
 > Task :app:testDebugUnitTest
 
-BUILD SUCCESSFUL in 4m 50s
+BUILD SUCCESSFUL in 5m 13s
 31 actionable tasks: 31 executed
 ##[group]Run ./gradlew :app:assembleDebug --no-daemon
 ./gradlew :app:assembleDebug --no-daemon
@@ -2387,18 +2397,18 @@ Daemon will be stopped at the end of the build
 > Task :app:compressDebugAssets
 > Task :app:desugarDebugFileDependencies
 > Task :app:dexBuilderDebug
-> Task :app:processDebugJavaRes UP-TO-DATE
 > Task :app:mergeDebugGlobalSynthetics
+> Task :app:processDebugJavaRes UP-TO-DATE
 > Task :app:mergeDebugStartupProfile
 > Task :app:checkDebugDuplicateClasses
 > Task :app:mergeDebugJniLibFolders
 > Task :app:mergeLibDexDebug
 > Task :app:mergeDebugJavaResource
 > Task :app:mergeDebugNativeLibs
+> Task :app:mergeProjectDexDebug
 > Task :app:validateSigningDebug
 > Task :app:writeDebugAppMetadata
 > Task :app:writeDebugSigningConfigVersions
-> Task :app:mergeProjectDexDebug
 
 > Task :app:stripDebugDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libcadbridge.so.
@@ -2408,7 +2418,7 @@ Unable to strip the following libraries, packaging them as they are: libcadbridg
 > Task :app:createDebugApkListingFileRedirect
 > Task :app:assembleDebug
 
-BUILD SUCCESSFUL in 35s
+BUILD SUCCESSFUL in 38s
 40 actionable tasks: 19 executed, 21 up-to-date
 ##[group]Run actions/upload-artifact@v4
 with:
@@ -2426,22 +2436,22 @@ env:
   CARGO_TERM_COLOR: always
   CACHE_ON_FAILURE: false
 ##[endgroup]
-(node:9926) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:9982) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 With the provided path, there will be 1 file uploaded
 Artifact name is valid!
 Root directory input is valid!
 Beginning upload of artifact content to blob storage
-(node:9926) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(node:9982) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
 Uploaded bytes 8388608
 Uploaded bytes 16777216
-Uploaded bytes 23536115
+Uploaded bytes 23775576
 Finished uploading artifact content to blob storage!
-SHA256 digest of uploaded artifact zip is c791aedefd3f2d09e402710fc3df48c4726befcdfaac16fa8b0864eeaf9be12a
+SHA256 digest of uploaded artifact zip is e12bbddd3cd9d76ecc979ad216c63a5b4973fb1ee19bee74d4b010cf59432d06
 Finalizing artifact upload
-Artifact SikkatuCAD-debug-apk.zip successfully finalized. Artifact ID 17996013913
-Artifact SikkatuCAD-debug-apk has been successfully uploaded! Final size is 23536115 bytes. Artifact ID is 17996013913
-Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/52158310485/artifacts/17996013913
+Artifact SikkatuCAD-debug-apk.zip successfully finalized. Artifact ID 17997083887
+Artifact SikkatuCAD-debug-apk has been successfully uploaded! Final size is 23775576 bytes. Artifact ID is 17997083887
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/52161782990/artifacts/17997083887
 ##[group]Run ./gradlew :app:assembleRelease --no-daemon
 ./gradlew :app:assembleRelease --no-daemon
 shell: /usr/bin/bash -e {0}
@@ -2464,9 +2474,9 @@ Daemon will be stopped at the end of the build
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
 > Task :app:mapReleaseSourceSetPaths
-> Task :app:checkReleaseAarMetadata
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
+> Task :app:checkReleaseAarMetadata
 > Task :app:parseReleaseLocalResources
 > Task :app:mergeReleaseResources
 > Task :app:processReleaseMainManifest
@@ -2474,25 +2484,25 @@ Daemon will be stopped at the end of the build
 > Task :app:processReleaseManifest
 > Task :app:javaPreCompileRelease
 > Task :app:extractProguardFiles
-> Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseNativeLibs
+> Task :app:processReleaseManifestForPackage
+> Task :app:checkReleaseDuplicateClasses
 > Task :app:desugarReleaseFileDependencies
 > Task :app:mergeReleaseStartupProfile
-> Task :app:mergeReleaseNativeLibs
-> Task :app:checkReleaseDuplicateClasses
-> Task :app:mergeReleaseArtProfile
-> Task :app:mergeReleaseShaders
-> Task :app:compileReleaseShaders NO-SOURCE
-> Task :app:generateReleaseAssets UP-TO-DATE
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libcadbridge.so.
 
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseShaders
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
 > Task :app:mergeReleaseAssets
 > Task :app:compressReleaseAssets
-> Task :app:extractReleaseNativeSymbolTables
 > Task :app:extractReleaseVersionControlInfo
-> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
 error: string too large to encode using UTF-8 written instead as 'STRING_TOO_LARGE'.
@@ -2507,10 +2517,10 @@ w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/
 w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/MainActivity.kt:758:19 Unnecessary safe call on a non-null receiver of type Intent?
 w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/MainScreens.kt:34:16 'overridePendingTransition(Int, Int): Unit' is deprecated. Deprecated in Java
 w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/SceneLoader.kt:202:26 Name shadowed: i
-w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:1697:23 No cast needed
-w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:2022:55 No cast needed
-w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:3122:63 No cast needed
-w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:3315:51 No cast needed
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:1699:23 No cast needed
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:2024:55 No cast needed
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:3141:63 No cast needed
+w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/sikkatucad/Viewer3dActivity.kt:3334:51 No cast needed
 
 > Task :app:compileReleaseJavaWithJavac
 > Task :app:generateReleaseLintVitalReportModel
@@ -2527,7 +2537,7 @@ w: file:///home/runner/work/SikkatuCAD/SikkatuCAD/app/src/main/java/com/sikkatu/
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 3m 50s
+BUILD SUCCESSFUL in 3m 58s
 49 actionable tasks: 49 executed
 ##[group]Run bash .github/apk-build.sh check app/build/outputs/apk/release/app-release-unsigned.apk
 bash .github/apk-build.sh check app/build/outputs/apk/release/app-release-unsigned.apk
@@ -2540,7 +2550,7 @@ env:
   CARGO_TERM_COLOR: always
   CACHE_ON_FAILURE: false
 ##[endgroup]
-the APK says "v1.5.0-28-g3d0558d", git says "v1.5.0-28-g3d0558d"
+the APK says "v1.5.0-30-g43008e8", git says "v1.5.0-30-g43008e8"
 ##[group]Run actions/upload-artifact@v4
 with:
   name: SikkatuCAD-release-unsigned-apk
@@ -2557,32 +2567,32 @@ env:
   CARGO_TERM_COLOR: always
   CACHE_ON_FAILURE: false
 ##[endgroup]
-(node:10236) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:10300) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 With the provided path, there will be 1 file uploaded
 Artifact name is valid!
 Root directory input is valid!
 Beginning upload of artifact content to blob storage
-(node:10236) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(node:10300) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
 Uploaded bytes 8388608
 Uploaded bytes 16777216
-Uploaded bytes 22092334
+Uploaded bytes 22327832
 Finished uploading artifact content to blob storage!
-SHA256 digest of uploaded artifact zip is 8a537c7f8069a89ac2e3dcda2d8bd332e68b40170c4e6aac6b699747cd559d1d
+SHA256 digest of uploaded artifact zip is 84aac89372a910ff0d4ffae403f256aa1d2a83e81dee37199e4b7e2d679a33ce
 Finalizing artifact upload
-Artifact SikkatuCAD-release-unsigned-apk.zip successfully finalized. Artifact ID 17996064662
-Artifact SikkatuCAD-release-unsigned-apk has been successfully uploaded! Final size is 22092334 bytes. Artifact ID is 17996064662
-Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/52158310485/artifacts/17996064662
+Artifact SikkatuCAD-release-unsigned-apk.zip successfully finalized. Artifact ID 17997851315
+Artifact SikkatuCAD-release-unsigned-apk has been successfully uploaded! Final size is 22327832 bytes. Artifact ID is 17997851315
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/52161782990/artifacts/17997851315
 Post job cleanup.
 Cache up-to-date.
 Post job cleanup.
-(node:10257) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:10323) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Cache hit occurred on the primary key setup-java-Linux-x64-gradle-730fdecc1c61cfa0fadd0f80d6324026039b3966b338d7a4beac0ad4ae26179b, not saving cache.
 Post job cleanup.
 [command]/usr/bin/git version
 git version 2.56.1
-Temporarily overriding HOME='/home/runner/work/_temp/46f5a22e-42d2-4054-bb6c-85957653cdcb' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/d0ad543a-a966-4c7c-95c5-551e2eb78a2f' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
