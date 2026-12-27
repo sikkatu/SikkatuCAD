@@ -232,6 +232,23 @@ fn cells(s: &mut Sheet, of: &J, at: P2, g: &Graphs, lang: &str, side: Side, tigh
         let cap = w["cap"].as_f64().unwrap_or(2.5);
         s.words_in(TITLE, &placed(w, at), &[cap, 2.2, 2.0, 1.8], w[lang].as_str().unwrap_or(""), along(w));
     }
+    graphs_in(s, of, at, g, lang, side, tight);
+}
+
+/// Words in the graphs of a form that stands there already.
+pub(crate) fn fill(s: &mut Sheet, paper: &Paper, corner: P2, form: &str, g: &Graphs, lang: &str) {
+    let block = paper.block(size(form));
+    s.on_paper(corner, |s| graphs_in(s, &file()["forms"][form], [block[0], block[1]], g, tongue(lang), Side::Middle, &mut Vec::new()));
+}
+
+/// The box of a graph on the paper.
+pub(crate) fn cell(form: &str, graph: &str, paper: &Paper) -> Option<Box4> {
+    let block = paper.block(size(form));
+    list(&file()["forms"][form]["cells"]).iter().find(|c| c["graph"] == graph).map(|c| placed(c, [block[0], block[1]]))
+}
+
+fn graphs_in(s: &mut Sheet, of: &J, at: P2, g: &Graphs, lang: &str, side: Side, tight: &mut Vec<String>) {
+    let along = |c: &J| if side == Side::Up { Side::Up } else if c["align"] == "left" { Side::Left } else { side };
     for c in list(&of["cells"]) {
         let Some(name) = c["graph"].as_str() else { continue };
         let Some(t) = g.get(name) else { continue };

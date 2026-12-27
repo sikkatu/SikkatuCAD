@@ -4,11 +4,19 @@
 //! A small frame with its reinforcement, written as a model by the tests themselves: three columns, a beam and a slab.
 #![allow(dead_code)]
 use std::fmt::Write as _;
+use std::sync::{Mutex, MutexGuard};
 
 use cadbridge::api_global;
 use serde_json::{json, Value};
 
 pub type P = [f64; 3];
+
+/// The turn of a test that opens models. No more than four of them may be open at a time, and the tests of a file run side
+/// by side, as many as the machine has cores.
+pub fn turn() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 #[derive(Clone)]
 pub struct Bar {

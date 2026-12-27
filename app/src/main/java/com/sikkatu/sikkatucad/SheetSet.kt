@@ -24,6 +24,9 @@ class SheetWish(private val said: JSONObject) {
 
     fun contentFields(say: Say, names: JSONObject): List<FormField> = listOfNotNull(
         FormField("plans", say.word(R.string.sh_plans), FormField.Kind.FLAG, said.optBoolean("plans", true).toString()),
+        // what SIKKATU has reckoned it draws itself
+        FormField("schemes", say.word(R.string.sh_schemes), FormField.Kind.FLAG, said.optBoolean("schemes", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
+        FormField("steel", say.word(R.string.sh_steel), FormField.Kind.FLAG, said.optBoolean("steel", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
         FormField("bars", say.word(R.string.sh_bars), FormField.Kind.FLAG, said.optBoolean("bars", true).toString()).takeIf { names.optBoolean("bars") },
         FormField("scale", say.word(R.string.sh_scale), FormField.Kind.CHOICE, text("scale"), listOf("") + SCALES, listOf(say.word(R.string.sh_auto)) + SCALES.map { "1:$it" }),
         FormField("paper", say.word(R.string.pl_paper), FormField.Kind.CHOICE, text("paper"), listOf("") + PAPERS, listOf(say.word(R.string.sh_auto)) + PAPERS),
@@ -41,6 +44,9 @@ class SheetWish(private val said: JSONObject) {
         return SheetWish(out)
     }
 
+    /** The set of the reinforcement alone. */
+    fun reinforcement(): SheetWish = SheetWish(JSONObject(said.toString()).put("plans", false).put("schemes", true).put("steel", true).put("bars", true))
+
     /** What the title block of the organisation asks for and the program does not know, by tag. */
     fun withFields(form: JSONObject): SheetWish = SheetWish(JSONObject(said.toString()).put("fields", form))
 
@@ -49,7 +55,8 @@ class SheetWish(private val said: JSONObject) {
     /** The words that the next model begins with: those of the office and not those of the house. */
     fun forNext(): JSONObject = JSONObject().apply { for (key in OFFICE) if (said.has(key)) put(key, text(key)) }
 
-    fun request(): JSONObject {
+    /** [names]: what the core has told of the model. */
+    fun request(names: JSONObject = JSONObject()): JSONObject {
         val stamp = JSONObject()
         for (key in listOf("code", "mark", "organisation", "customer")) text(key).takeIf { it.isNotEmpty() }?.let { stamp.put(key, it) }
         // for these the core has words of its own: that a person has left one empty is said too
@@ -60,7 +67,8 @@ class SheetWish(private val said: JSONObject) {
         if (people.length() > 0) stamp.put("people", people)
         said.optJSONObject("fields")?.let { stamp.put("fields", it) }
         val out = JSONObject().put("lang", lang).put("stamp", stamp)
-        out.put("what", JSONArray(listOf("general") + listOf("plans", "bars").filter { said.optBoolean(it, true) }))
+        val kinds = listOf("plans", "schemes", "steel", "bars").filterNot { names.optBoolean("sikkatu") && it in setOf("schemes", "steel") }
+        out.put("what", JSONArray(listOf("general") + kinds.filter { said.optBoolean(it, true) }))
         for (key in listOf("scale", "height", "zero")) text(key).replace(',', '.').toDoubleOrNull()?.let { out.put(key, it) }
         text("paper").takeIf { it.isNotEmpty() }?.let { out.put("paper", it) }
         said.optString("notes").lines().map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { out.put("notes", JSONArray(it)) }
@@ -93,10 +101,13 @@ class SheetWish(private val said: JSONObject) {
     }
 }
 
+/** A key that sorts names as people count: sheet 2 stands before sheet 10. */
+fun inOrder(name: String): String = Regex("\\d+").replace(name.lowercase()) { it.value.padStart(9, '0') }
+
 /** The reply of `sheet_set` in the words of the screen. */
 class SheetList(reply: JSONObject, private val say: Say) {
 
-    class Sheet(val no: Int, val title: String, val file: String, val old: String?, val stale: Boolean, val state: String?, val byHand: String?, val problems: List<String>)
+    class Sheet(val no: Int, val title: String, val file: String, val old: String?, val stale: Boolean, val state: String?, val byHand: String?, val problems: List<String>, val ready: Boolean)
 
     private val all = VersionChanges.objects(reply.optJSONArray("sheets"))
 
@@ -107,6 +118,12 @@ class SheetList(reply: JSONObject, private val say: Say) {
     val sheets: List<Sheet> = all.map { sheet(it) }
     val stale: Boolean get() = sheets.any { it.stale }
     val problems: Int get() = sheets.sumOf { it.problems.size }
+
+    /** Whether every bar of the model is on a drawing. */
+    val bars: String? = reply.optJSONObject("bars")?.let { b ->
+        val (all, drawn) = b.optInt("total") to b.optInt("drawn")
+        if (drawn == all) s(R.string.sh_bars_all, all) else s(R.string.sh_bars_some, drawn, all)
+    }
 
     /** Sheets of the time before that the model has nothing for any more. */
     val gone: List<String> = VersionChanges.strings(reply.optJSONArray("gone"))
@@ -124,6 +141,8 @@ class SheetList(reply: JSONObject, private val say: Say) {
             "new" -> s(R.string.sh_new)
             else -> null
         }
+        val from = VersionChanges.text(o, "from")?.let { s(R.string.sh_ready_from, it) }
+        val other = VersionChanges.strings(o.optJSONArray("other_words")).takeIf { it.isNotEmpty() }?.let { g -> s(R.string.sh_ready_other, g.map { graph(it) }.distinct().joinToString()) }
         val hand = o.optJSONObject("by_hand")
         val parts = listOf("added" to R.string.sh_hand_added, "changed" to R.string.sh_hand_changed, "deleted" to R.string.sh_hand_deleted).mapNotNull { (k, w) -> hand?.optInt(k)?.takeIf { it > 0 }?.let { s(w, it) } }
         val look = VersionChanges.objects(hand?.optJSONArray("doubtful")).map { s(R.string.sh_doubtful, it.optString("text")) }
@@ -131,7 +150,7 @@ class SheetList(reply: JSONObject, private val say: Say) {
         val problems = VersionChanges.objects(o.optJSONArray("problems")).filterNot { it.optString("code") == "empty_graph" && it.optString("graph") in missing }.mapNotNull { problem(it) }.distinct()
         return Sheet(
             o.optInt("no"), title, o.optString("file"), VersionChanges.text(o, "old"), state == "changed" || state == "new", told,
-            if (parts.isEmpty()) null else s(R.string.sh_by_hand, parts.joinToString()), look + (if (lost > 0) listOf(s(R.string.sh_dropped, lost)) else emptyList()) + problems,
+            if (parts.isEmpty()) from else s(R.string.sh_by_hand, parts.joinToString()), listOfNotNull(other) + look + (if (lost > 0) listOf(s(R.string.sh_dropped, lost)) else emptyList()) + problems, from != null,
         )
     }
 

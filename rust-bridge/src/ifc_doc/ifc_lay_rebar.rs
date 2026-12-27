@@ -250,10 +250,18 @@ fn net_of(m: &Model, schema: &Schema, c: &Near) -> Result<Vec<[P; 3]>, ApiErr> {
     if ifc::openings_of(m, schema, c.id).unwrap_or_default().is_empty() {
         return Ok(c.tris.clone());
     }
-    let cut = ifc::geometry::compile::compile_product_mesh_net(m, c.id, ifc::geometry::compile::Tolerance::MILLIMETRE).ok().flatten();
-    let mesh = cut.map(|n| n.mesh).filter(|x| !x.indices.is_empty()).ok_or_else(|| refuse("openings_not_cut", "the openings cannot be cut out of the body of the element: bars would go through them"))?;
+    opened(m, schema, c.id).ok_or_else(|| refuse("openings_not_cut", "the openings cannot be cut out of the body of the element: bars would go through them"))
+}
+
+/// The body of an element without its openings; nothing when it has none or when they cannot be cut out.
+pub(super) fn opened(m: &Model, schema: &Schema, id: EntityId) -> Option<Vec<[P; 3]>> {
+    if ifc::openings_of(m, schema, id).unwrap_or_default().is_empty() {
+        return None;
+    }
+    let mesh = ifc::geometry::compile::compile_product_mesh_net(m, id, ifc::geometry::compile::Tolerance::MILLIMETRE).ok().flatten()?.mesh;
     let p: Vec<P> = mesh.positions.iter().map(|p| [p.x, p.y, p.z]).collect();
-    Ok(mesh.indices.chunks_exact(3).filter_map(|t| Some([*p.get(t[0] as usize)?, *p.get(t[1] as usize)?, *p.get(t[2] as usize)?])).collect())
+    let tris: Vec<[P; 3]> = mesh.indices.chunks_exact(3).filter_map(|t| Some([*p.get(t[0] as usize)?, *p.get(t[1] as usize)?, *p.get(t[2] as usize)?])).collect();
+    Some(tris).filter(|t| !t.is_empty())
 }
 
 /// The section of a body between two heights, when it is the same all the way.

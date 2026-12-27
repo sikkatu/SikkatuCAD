@@ -1,0 +1,433 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Sikkatu
+
+// The working drawings of reinforced concrete (ZhB-7). They are judged by what stands in the finished DXF files alone: the
+// words of the tables, the lines and the records of the lines, against what `rebar_schedule` says of the model.
+#[path = "rebar_frame/mod.rs"]
+mod rebar_frame;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::MutexGuard;
+
+use cadbridge::api_global::call;
+use rebar_frame::{Frame, P};
+use serde_json::{json, Value};
+
+fn ask(req: &Value) -> Value {
+    let (_, b) = call(&req.to_string(), true);
+    serde_json::from_str(&b).unwrap_or_else(|e| panic!("not JSON ({e}): {b}"))
+}
+
+#[track_caller]
+fn ok(req: Value) -> Value {
+    let v = ask(&req);
+    assert_eq!(v["ok"], true, "{req} -> {v}");
+    v["data"].clone()
+}
+
+/// The folder of a test, and its turn: both are given back when its models are closed.
+struct Desk(PathBuf, #[allow(dead_code)] MutexGuard<'static, ()>);
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn desk(name: &str) -> Desk {
+    let turn = rebar_frame::turn();
+    let d = std::env::temp_dir().join(format!("sikkatu-works-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    Desk(d, turn)
+}
+
+/// A model that is open for a test.
+struct House(u64);
+
+impl Drop for House {
+    fn drop(&mut self) {
+        ask(&json!({"op": "close", "session": self.0}));
+    }
+}
+
+impl House {
+    fn open(path: &std::path::Path) -> House {
+        House(ok(json!({"op": "open", "path": path}))["session"].as_u64().unwrap())
+    }
+
+    #[track_caller]
+    fn op(&self, mut req: Value) -> Value {
+        req["session"] = json!(self.0);
+        ok(req)
+    }
+
+    fn refused(&self, mut req: Value) -> String {
+        req["session"] = json!(self.0);
+        let v = ask(&req);
+        assert_eq!(v["ok"], false, "{req} -> {v}");
+        v["error"]["reason"].as_str().unwrap_or_else(|| panic!("{v}")).to_string()
+    }
+
+    fn all(&self, class: &str) -> Vec<Value> {
+        self.op(json!({"op": "find", "selector": class, "limit": 5000}))["items"].as_array().unwrap().clone()
+    }
+
+    /// The sheets of these kinds and the reply without their texts.
+    #[track_caller]
+    fn sheets(&self, what: &[&str], lang: &str) -> (Value, Vec<Sheet>) {
+        let mut r = self.op(json!({"op": "sheet_set", "what": what, "lang": lang, "stamp": {"code": "1-2", "object": "House", "building": "House", "organisation": "Studio", "people": [{"role": "Разраб.", "name": "Ivanov"}]}}));
+        let made = r["sheets"].as_array_mut().unwrap().iter_mut().map(|s| {
+            let text = s.as_object_mut().unwrap().remove("text").unwrap().as_str().unwrap().to_string();
+            Sheet { kind: s["kind"].as_str().unwrap().into(), name: s["name"].as_str().unwrap().into(), k: s["scale"].as_f64().unwrap(), things: things(&text), text }
+        });
+        let made = made.collect();
+        (r, made)
+    }
+}
+
+/// An object of a drawing as its file has it.
+#[derive(Debug, Default)]
+struct Thing {
+    kind: String,
+    layer: String,
+    words: String,
+    at: [f64; 2],
+    points: usize,
+    /// The strings of its record.
+    said: Vec<String>,
+}
+
+struct Sheet {
+    kind: String,
+    name: String,
+    k: f64,
+    things: Vec<Thing>,
+    text: String,
+}
+
+/// The objects of the model space of a DXF: pairs of a code and a value, nothing of the program that wrote it.
+fn things(dxf: &str) -> Vec<Thing> {
+    let lines: Vec<&str> = dxf.lines().collect();
+    let pairs: Vec<(i32, &str)> = lines.chunks_exact(2).map(|p| (p[0].trim().parse().unwrap(), p[1].trim_end())).collect();
+    let from = pairs.windows(2).position(|w| w[0] == (0, "SECTION") && w[1] == (2, "ENTITIES")).unwrap() + 2;
+    let mut out: Vec<Thing> = Vec::new();
+    for (code, value) in &pairs[from..] {
+        if *code == 0 {
+            if *value == "ENDSEC" {
+                break;
+            }
+            out.push(Thing { kind: (*value).into(), ..Thing::default() });
+            continue;
+        }
+        let Some(t) = out.last_mut() else { continue };
+        match code {
+            8 => t.layer = (*value).into(),
+            1 if t.kind == "TEXT" => t.words = (*value).into(),
+            10 => {
+                t.points += 1;
+                if t.points == 1 {
+                    t.at[0] = value.trim().parse().unwrap();
+                }
+            }
+            20 if t.points == 1 => t.at[1] = value.trim().parse().unwrap(),
+            1000 => t.said.push((*value).into()),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A row of a specification: the mark over it, its position, its name and its number.
+#[derive(Debug, Clone, PartialEq)]
+struct Row {
+    mark: String,
+    marks: u64,
+    pos: String,
+    name: String,
+    count: u64,
+}
+
+impl Sheet {
+    fn words(&self, layer: &str) -> Vec<&Thing> {
+        self.things.iter().filter(|t| t.kind == "TEXT" && t.layer == layer).collect()
+    }
+
+    /// The rows of the tables on it whose first heading is `head`, from their left edge in millimetres of the paper.
+    fn rows(&self, head: &str) -> Vec<Vec<(f64, String)>> {
+        let at = |t: &Thing| [t.at[0] / self.k, t.at[1] / self.k];
+        let words = self.words("TABLE");
+        // a table that goes on beside itself has its headings once more
+        let mut heads: Vec<[f64; 2]> = words.iter().filter(|t| t.words == head).map(|t| at(t)).collect();
+        heads.sort_by(|a, b| a[0].total_cmp(&b[0]).then(b[1].total_cmp(&a[1])));
+        let mut out = Vec::new();
+        for (i, h) in heads.iter().enumerate() {
+            let right = heads.iter().map(|o| o[0]).filter(|x| *x > h[0] + 100.0).fold(f64::INFINITY, f64::min);
+            let low = heads.iter().enumerate().filter(|(j, o)| *j != i && (o[0] - h[0]).abs() < 30.0 && o[1] < h[1]).map(|o| o.1[1]).fold(f64::NEG_INFINITY, f64::max);
+            let mut rows: BTreeMap<i64, Vec<(f64, String)>> = BTreeMap::new();
+            for t in &words {
+                let p = at(t);
+                if p[0] > h[0] - 9.0 && p[0] < (h[0] + 140.0).min(right - 9.0) && p[1] < h[1] - 5.0 && p[1] > low + 3.0 {
+                    rows.entry(-(p[1] * 2.0).round() as i64).or_default().push((p[0] - h[0], t.words.clone()));
+                }
+            }
+            out.extend(rows.into_values().map(|mut r| { r.sort_by(|a, b| a.0.total_cmp(&b.0)); r }));
+        }
+        out
+    }
+
+    /// The bars of its specification.
+    fn spec(&self) -> Vec<Row> {
+        let mut out = Vec::new();
+        // the bent bars of the schedule have their positions too, with sketches
+        if self.kind == "bars" {
+            return out;
+        }
+        let mut mark = (String::new(), 0);
+        for r in self.rows("Поз.") {
+            let one = |t: &str| t.split_once(" (").and_then(|(m, n)| Some((m.to_string(), n.strip_suffix(" шт.)")?.parse().ok()?)));
+            if let [(_, t)] = &r[..] {
+                // what is written under the table is of no mark
+                mark = one(t).unwrap_or_default();
+            } else if r[0].0 < 8.0 && r.len() >= 5 {
+                assert!(mark.1 > 0, "a bar without a mark: {r:?}");
+                out.push(Row { mark: mark.0.clone(), marks: mark.1, pos: r[0].1.clone(), name: r[2].1.clone(), count: r[3].1.parse().unwrap() });
+            }
+        }
+        out
+    }
+
+    fn said(&self, key: &str) -> Vec<&str> {
+        self.things.iter().flat_map(|t| &t.said).filter_map(|s| s.strip_prefix(key)).collect()
+    }
+}
+
+/// One storey of a small frame, with what makes drawings hard: footings on piles that have no bars, a slab with an opening
+/// poured with the one beside it, a wall with none, beams both ways, columns that stand at the edge and in the middle.
+fn small() -> Frame {
+    let mut c: Vec<(&'static str, &'static str, P, P)> = vec![("IFCSLAB", "S1", [-0.2, -0.2, 3.0], [6.0, 5.2, 3.2])];
+    for (j, y) in [0.0, 5.0].into_iter().enumerate() {
+        for (i, x) in [0.0, 6.0, 12.0].into_iter().enumerate() {
+            let n = 3 * j + i;
+            c.push(("IFCFOOTING", ["F1", "F2", "F3", "F4", "F5", "F6"][n], [x - 0.8, y - 0.8, -1.0], [x + 0.8, y + 0.8, -0.4]));
+            c.push(("IFCPILE", ["P1", "P2", "P3", "P4", "P5", "P6"][n], [x - 0.15, y - 0.15, -5.0], [x + 0.15, y + 0.15, -1.0]));
+            c.push(("IFCCOLUMN", ["K1", "K2", "K3", "K4", "K5", "K6"][n], [x - 0.2, y - 0.2, -0.4], [x + 0.2, y + 0.2, 3.0]));
+        }
+    }
+    for (a, b, y) in [("B1", "B2", 0.0), ("B3", "B4", 5.0)] {
+        c.push(("IFCBEAM", a, [-0.2, y - 0.15, 2.6], [6.0, y + 0.15, 3.0]));
+        c.push(("IFCBEAM", b, [6.0, y - 0.15, 2.6], [12.2, y + 0.15, 3.0]));
+    }
+    for (n, x) in [("B5", 0.0), ("B6", 6.0), ("B7", 12.0)] {
+        c.push(("IFCBEAM", n, [x - 0.15, 0.2, 2.6], [x + 0.15, 4.8, 3.0]));
+    }
+    c.push(("IFCSLAB", "S2", [6.0, -0.2, 3.0], [12.2, 5.2, 3.2]));
+    c.push(("IFCWALL", "W1", [7.0, 2.0, 3.2], [11.0, 2.2, 5.6]));
+    Frame { cast: c, bars: Vec::new(), opening: Some(([1.5, 1.5, 2.9], [3.0, 3.5, 3.3])), pipe: None, steel: "A500C" }
+}
+
+fn laid(d: &Desk) -> House {
+    let path = d.0.join("house.ifc");
+    std::fs::write(&path, small().ifc()).unwrap();
+    let h = House::open(&path);
+    for name in ["F1", "K1", "S1", "B1", "B5", "W1"] {
+        let g = h.all("IfcElement").iter().find(|e| e["name"] == name).unwrap()["guid"].clone();
+        h.op(json!({"op": "edit", "target": g, "action": "lay_rebar", "params": {"all": true}, "allow_empty": true}));
+    }
+    h
+}
+
+const ALL: [&str; 4] = ["general", "schemes", "steel", "bars"];
+
+/// From the finished drawings alone: how many bars of each position there are, how thick and how long they are, and which bar
+/// of the model a line stands for.
+#[test]
+fn every_bar_is_drawn_and_stands_in_one_row() {
+    let d = desk("bars");
+    let h = laid(&d);
+    let (r, sheets) = h.sheets(&ALL, "ru");
+    assert_eq!(r["problems"], 0, "{r}");
+    let v = h.op(json!({"op": "rebar_schedule"}));
+    // ---- the numbers
+    let mut told: BTreeMap<String, u64> = BTreeMap::new();
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
+    let mut rows: Vec<Row> = Vec::new();
+    for s in &sheets {
+        for row in s.spec() {
+            assert!(!rows.iter().any(|o| o.mark == row.mark && o.pos == row.pos), "{row:?} is there twice");
+            *told.entry(row.pos.clone()).or_default() += row.marks * row.count;
+            assert_eq!(names.entry(row.pos.clone()).or_insert_with(|| row.name.clone()), &row.name);
+            rows.push(row);
+        }
+    }
+    assert!(rows.len() > 20, "{rows:?}");
+    let positions = v["positions"].as_array().unwrap();
+    assert_eq!(told.len(), positions.len());
+    for p in positions {
+        let mark = p["mark"].as_str().unwrap();
+        let mm = |k: &str| (p[k].as_f64().unwrap() * 1000.0).round();
+        assert_eq!(told[mark], p["count"].as_u64().unwrap(), "position {mark}");
+        assert_eq!(names[mark], format!("Ø{} {}, L={}", mm("diameter"), p["grade"].as_str().unwrap(), mm("length")));
+    }
+    // ---- the lines
+    let mut drawn: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for s in sheets.iter().filter(|s| s.kind == "steel") {
+        for g in s.said("bar:") {
+            drawn.entry(g.into()).or_default().insert(s.name.clone());
+        }
+        // whatever is in the table has its number beside a line of the same sheet, or beside one of the other plan of a slab
+        let marks: BTreeSet<&str> = s.words("TEXT").iter().filter_map(|t| t.words.split_once("   ").map(|x| x.0)).collect();
+        let more: BTreeSet<&str> = sheets.iter().filter(|o| o.name.split('.').next() == s.name.split('.').next()).flat_map(|o| o.words("TEXT")).filter_map(|t| t.words.split_once("   ").map(|x| x.0)).collect();
+        for row in s.spec() {
+            assert!(marks.contains(row.pos.as_str()) || more.contains(row.pos.as_str()), "{}: {row:?} is not drawn", s.name);
+        }
+    }
+    let bars: BTreeSet<String> = h.all("IfcReinforcingBar").iter().map(|b| b["guid"].as_str().unwrap().into()).collect();
+    assert_eq!(drawn.keys().cloned().collect::<BTreeSet<_>>(), bars);
+    assert_eq!((r["bars"]["total"].as_u64(), r["bars"]["drawn"].as_u64()), (Some(bars.len() as u64), Some(bars.len() as u64)));
+    // ---- the steel by marks is the steel of the model
+    let kg = |t: &str| t.replace(['\u{a0}', ' '], "").replace(',', ".").parse::<f64>().unwrap();
+    let last = sheets.iter().filter(|s| s.kind == "bars").flat_map(|s| s.words("TABLE")).filter(|t| t.words.chars().all(|c| c.is_ascii_digit() || ", \u{a0}".contains(c)) && t.words.contains(',')).map(|t| kg(&t.words)).fold(0.0, f64::max);
+    assert!((last - v["mass"].as_f64().unwrap()).abs() < 0.2, "{last} {}", v["mass"]);
+}
+
+/// What the labels of the rows say, added up, is what the specification of the element has.
+#[test]
+fn the_rows_of_a_slab_add_up() {
+    let d = desk("rows");
+    let h = laid(&d);
+    let (_, sheets) = h.sheets(&["steel"], "ru");
+    let slabs: Vec<&Sheet> = sheets.iter().filter(|s| s.name.starts_with("Плит")).collect();
+    let mut by: BTreeMap<String, u64> = BTreeMap::new();
+    for s in &slabs {
+        let w = s.words("TEXT");
+        for t in &w {
+            let Some((pos, _)) = t.words.split_once("   Ø") else { continue };
+            // what stands under the shelf, right under these words
+            let under = w.iter().filter(|o| (t.at[0] - o.at[0]).abs() < 12.0 * s.k && t.at[1] - o.at[1] > 2.0 * s.k && t.at[1] - o.at[1] < 5.0 * s.k).find(|o| o.words.ends_with(" шт.") && !o.words.contains('Ø'));
+            let n = under.map_or(1, |o| o.words.trim_end_matches(" шт.").rsplit([' ', '×']).next().unwrap().parse().unwrap());
+            *by.entry(pos.into()).or_default() += n;
+        }
+    }
+    let spec: BTreeMap<String, u64> = slabs.iter().flat_map(|s| s.spec()).map(|r| (r.pos, r.count)).collect();
+    assert_eq!(by, spec);
+}
+
+/// Each element of concrete stands on a scheme with its mark, and the table beside it sends the reader to the sheet where the
+/// mark is drawn.
+#[test]
+fn a_scheme_shows_every_element_and_where_it_is_drawn() {
+    let d = desk("schemes");
+    let h = laid(&d);
+    let (r, sheets) = h.sheets(&ALL, "ru");
+    let schemes: Vec<&Sheet> = sheets.iter().filter(|s| s.kind == "scheme").collect();
+    let names: Vec<&str> = schemes.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Схема расположения свай", "Схема расположения фундаментов", "Схема расположения колонн на отм. 0,000", "Схема расположения балок и плит на отм. +3,200", "Схема расположения стен на отм. +3,200"]);
+    let on: BTreeSet<&str> = schemes.iter().flat_map(|s| s.said("guid:").into_iter().chain(s.said("also:"))).collect();
+    for class in ["IfcFooting", "IfcPile", "IfcColumn", "IfcBeam", "IfcSlab", "IfcWall"] {
+        for e in h.all(class) {
+            assert!(on.contains(e["guid"].as_str().unwrap()), "{} is on no scheme", e["name"]);
+        }
+    }
+    let mut seen = 0;
+    for s in &schemes {
+        for row in s.rows("Марка").iter().filter(|r| r.len() > 2) {
+            let (mark, sheet) = (&row[0].1, &row[1].1);
+            // as many marks on the scheme as the table says
+            let n: usize = row.iter().find_map(|c| c.1.parse().ok()).unwrap();
+            assert_eq!(s.words("TEXT").iter().filter(|t| t.words == *mark).count(), n, "{} {mark}", s.name);
+            match sheet.strip_prefix("лист ") {
+                Some(no) => {
+                    let to = &sheets[no.parse::<usize>().unwrap() - 1];
+                    assert!(to.kind == "steel" && to.words("TEXT").iter().any(|t| t.words == *mark || t.words.starts_with(&format!("{mark} ")) || t.words.starts_with(&format!("{mark}."))), "{mark} is not on sheet {no}");
+                }
+                None => assert!(mark.starts_with("См") && row.iter().any(|c| c.1 == "без арматуры"), "{row:?}"),
+            }
+            seen += 1;
+        }
+    }
+    assert!(seen > 6, "{r}");
+}
+
+/// Where an opening is there is no concrete: neither on the drawing nor in the table. Before, the slab was drawn whole.
+#[test]
+fn an_opening_is_cut_out_of_the_concrete() {
+    let d = desk("opening");
+    let h = laid(&d);
+    let (_, sheets) = h.sheets(&["steel"], "ru");
+    let slab = sheets.iter().find(|s| s.name.starts_with("Плита")).unwrap();
+    assert!(slab.things.iter().filter(|t| t.kind == "LWPOLYLINE" && t.layer == "WALL").count() >= 2, "no outline of the opening");
+    // 12.4 by 5.4 m, 0.2 m thick, without 1.5 by 2 m
+    let concrete: Vec<String> = slab.rows("Поз.").into_iter().filter(|r| r.iter().any(|c| c.1.starts_with("Бетон"))).map(|r| r[1].1.clone()).collect();
+    assert_eq!(concrete, ["12,79"]);
+}
+
+#[test]
+fn the_same_model_gives_the_same_drawings_in_every_language() {
+    let d = desk("same");
+    let h = laid(&d);
+    let (_, one) = h.sheets(&ALL, "ru");
+    let (_, two) = h.sheets(&ALL, "ru");
+    assert!(one.len() == two.len() && one.iter().zip(&two).all(|(a, b)| a.text == b.text));
+    for lang in ["en", "zh", "es"] {
+        let (r, sheets) = h.sheets(&ALL, lang);
+        assert_eq!(r["problems"], 0, "{lang}: {r}");
+        assert_eq!(sheets.len(), one.len());
+        let russian: Vec<&str> = sheets.iter().filter(|s| s.kind != "general").flat_map(|s| &s.things).map(|t| t.words.as_str()).filter(|w| w.chars().any(|c| ('а'..='я').contains(&c)) && !w.contains("Разраб")).collect();
+        assert!(russian.is_empty(), "{lang}: {russian:?}");
+    }
+}
+
+/// Sheets that another program has made: they are numbered and nothing on them is drawn anew.
+#[test]
+fn ready_sheets_are_collected_and_numbered() {
+    let d = desk("ready");
+    let h = laid(&d);
+    let (_, sheets) = h.sheets(&["steel"], "ru");
+    let mut paths = Vec::new();
+    for (i, s) in sheets.iter().take(2).enumerate() {
+        // as another program leaves it: without our record
+        let path = d.0.join(format!("S-{:02}.dxf", i + 1));
+        std::fs::write(&path, s.text.replace("SIKKATU_SHEET", "ANOTHER_THING")).unwrap();
+        paths.push(json!(path));
+    }
+    let theirs = House::open(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sikkatu-house-b.ifc"));
+    // what SIKKATU has reckoned it draws itself
+    assert_eq!(theirs.refused(json!({"op": "sheet_set", "what": ["steel"]})), "sikkatu_draws_itself");
+    let bare = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sikkatu-s01.dxf");
+    assert_eq!(theirs.refused(json!({"op": "sheet_set", "what": ["general"], "ready": [bare]})), "sheet_no_frame");
+    let r = theirs.op(json!({"op": "sheet_set", "what": ["general", "steel", "schemes"], "ready": paths, "stamp": {"code": "7-8", "object": "House", "organisation": "Another studio"}}));
+    let told: Vec<(&str, &str)> = r["sheets"].as_array().unwrap().iter().map(|s| (s["kind"].as_str().unwrap(), s["name"].as_str().unwrap())).collect();
+    assert_eq!(told, [("general", "Общие данные"), ("ready", sheets[0].name.as_str()), ("ready", sheets[1].name.as_str())]);
+    for (i, s) in r["sheets"].as_array().unwrap().iter().enumerate().skip(1) {
+        let new = things(s["text"].as_str().unwrap());
+        let words = |t: &[Thing]| -> Vec<String> { let mut w: Vec<String> = t.iter().filter(|t| t.kind == "TEXT").map(|t| t.words.clone()).collect(); w.sort(); w };
+        let (was, now) = (words(&sheets[i - 1].things), words(&new));
+        let gone: Vec<&String> = was.iter().filter(|w| !now.contains(w)).collect();
+        assert!(now.contains(&(i + 1).to_string()), "sheet {i} has no number");
+        assert!(gone.len() <= 1 && gone.iter().all(|w| w.parse::<u32>().is_ok()), "{gone:?}");
+        // the bars are all there, and what somebody has written stays
+        assert_eq!(new.iter().filter(|t| t.layer == "REBAR").count(), sheets[i - 1].things.iter().filter(|t| t.layer == "REBAR").count());
+        assert!(now.contains(&"1-2-КЖ".to_string()) && now.contains(&"Studio".to_string()));
+        assert_eq!(s["other_words"], json!(["1", "9"]));
+    }
+    // the next time they are among the old ones: they are taken again with what was written into them, and once only
+    let mut old = Vec::new();
+    for s in r["sheets"].as_array().unwrap() {
+        let path = d.0.join(s["file"].as_str().unwrap());
+        std::fs::write(&path, s["text"].as_str().unwrap()).unwrap();
+        old.push(json!(path));
+    }
+    let hand = House::open(&PathBuf::from(old[1].as_str().unwrap()));
+    hand.op(json!({"op": "edit", "target": null, "action": "add", "params": {"type": "TEXT", "geom": {"at": [100, 100], "height": 50, "text": "look here"}}}));
+    hand.op(json!({"op": "save_as_dxf", "path": old[1], "overwrite": true}));
+    let again = theirs.op(json!({"op": "sheet_set", "old": old}));
+    let list = again["sheets"].as_array().unwrap();
+    assert_eq!(list.iter().map(|s| s["state"].as_str().unwrap()).collect::<Vec<_>>(), ["same"; 3], "{:?}", list[0]["words_now"]);
+    assert_eq!(things(list[1]["text"].as_str().unwrap()).iter().filter(|t| t.words == "look here").count(), 1);
+    assert_eq!(list[1]["from"], "S-01.dxf");
+    // and none are left when none are named
+    let none = theirs.op(json!({"op": "sheet_set", "old": old, "ready": [], "what": ["general", "plans"], "dry": true}));
+    assert_eq!((none["total"].as_u64(), none["gone"].as_array().map(Vec::len)), (Some(3), Some(2)));
+}

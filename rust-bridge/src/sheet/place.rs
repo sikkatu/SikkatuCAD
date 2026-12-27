@@ -79,6 +79,8 @@ pub(crate) struct Taken {
     pub words: Vec<Box4>,
     /// The lines that lead from words to what they are about.
     leaders: Vec<(P2, P2)>,
+    /// How many lines go through the words that were led away.
+    pub crowd: usize,
 }
 
 impl Taken {
@@ -122,19 +124,56 @@ impl Taken {
     /// stand over the shelf at the end of the line. The path (from `at` to the shelf and along it) and the middle of the
     /// words.
     pub fn led(&mut self, at: P2, w: f64, h: f64, k: f64) -> Option<([P2; 3], P2)> {
+        self.led_over(at, w, h, 0.0, k)
+    }
+
+    /// The same for words over the shelf and others under it, `below` high.
+    pub fn led_over(&mut self, at: P2, w: f64, h: f64, below: f64, k: f64) -> Option<([P2; 3], P2)> {
+        self.led_from(&[at], w, h, below, k)
+    }
+
+    /// The same where the line may begin at one of several places: the first one that has a free place near to it, else the least
+    /// bad one, and of those that are good the one with the shortest line.
+    pub fn led_from(&mut self, from: &[P2], w: f64, h: f64, below: f64, k: f64) -> Option<([P2; 3], P2)> {
+        let pad = 0.5 * k;
+        let under = if below > 0.0 { below + 3.0 * pad } else { 0.0 };
+        let mut best: Option<(f64, [P2; 3], P2)> = None;
+        for (i, at) in from.iter().enumerate() {
+            if let Some((cost, path, mid)) = self.shelf(*at, w, h, under, k) {
+                let cost = cost + i as f64 * 1e-4;
+                if best.as_ref().is_none_or(|b| cost < b.0) {
+                    best = Some((cost, path, mid));
+                }
+            }
+            // a place of the first ring
+            if best.as_ref().is_some_and(|b| b.0 < 0.01) {
+                break;
+            }
+        }
+        let (cost, path, mid) = best.filter(|b| b.0 < OVER_WORDS)?;
+        self.crowd += cost as usize;
+        self.leaders.extend([(path[0], path[1]), (path[1], path[2])]);
+        self.words.push([mid[0] - w / 2.0, path[1][1] - under, mid[0] + w / 2.0, mid[1] + h / 2.0]);
+        Some((path, mid))
+    }
+
+    /// The least bad shelf for words that a line leads to from a place: how bad it is, the path and the middle of the words.
+    fn shelf(&self, at: P2, w: f64, h: f64, under: f64, k: f64) -> Option<(f64, [P2; 3], P2)> {
         let pad = 0.5 * k;
         let mut best: Option<(f64, [P2; 3], P2)> = None;
         let mut nth = 0.0;
-        for far in [8.0, 12.0, 17.0, 23.0, 30.0] {
+        for far in [8.0, 12.0, 17.0, 23.0, 30.0, 40.0] {
             for (x, y) in [(0.6, 0.8), (-0.6, 0.8), (0.6, -0.8), (-0.6, -0.8), (0.8, 0.6), (-0.8, 0.6), (0.8, -0.6), (-0.8, -0.6)] {
                 nth += 1.0;
                 let knee = add(at, [x * far * k, y * far * k]);
                 let end = [knee[0] + if x > 0.0 { w + 2.0 * pad } else { -w - 2.0 * pad }, knee[1]];
                 let mid = [(knee[0] + end[0]) / 2.0, knee[1] + pad + h / 2.0];
-                let b = [mid[0] - w / 2.0 - pad, knee[1], mid[0] + w / 2.0 + pad, mid[1] + h / 2.0 + pad];
+                let b = [mid[0] - w / 2.0 - pad, knee[1] - under, mid[0] + w / 2.0 + pad, mid[1] + h / 2.0 + pad];
                 let over = self.words.iter().filter(|o| crosses(o, at, knee) || crosses(o, knee, end)).count() as f64;
                 let tangled = self.leaders.iter().filter(|(p, q)| cut(*p, *q, at, knee)).count() as f64;
-                let cost = self.cost(&b) + over * OVER_WORDS + tangled * 20.0 + nth * 1e-3;
+                // a line that goes over few others is easier to follow
+                let through = self.lines.iter().filter(|(p, q)| cut(*p, *q, at, knee)).count() as f64;
+                let cost = self.cost(&b) + over * OVER_WORDS + tangled * 20.0 + nth * 1e-3 + through * 4e-3;
                 if best.as_ref().is_none_or(|x| cost < x.0) {
                     best = Some((cost, [at, knee, end], mid));
                 }
@@ -143,10 +182,7 @@ impl Taken {
                 break;
             }
         }
-        let (_, path, mid) = best.filter(|b| b.0 < OVER_WORDS)?;
-        self.leaders.extend([(path[0], path[1]), (path[1], path[2])]);
-        self.words.push([mid[0] - w / 2.0, mid[1] - h / 2.0, mid[0] + w / 2.0, mid[1] + h / 2.0]);
-        Some((path, mid))
+        best
     }
 }
 

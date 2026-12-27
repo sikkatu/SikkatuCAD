@@ -101,6 +101,12 @@ pub(super) enum Form {
     Block,
 }
 
+/// The volume in a closed surface.
+fn volume(tris: &[[P; 3]]) -> f64 {
+    let from = tris[0][0];
+    tris.iter().map(|t| dot(sub(t[0], from), cross(sub(t[1], from), sub(t[2], from)))).sum::<f64>().abs() / 6.0
+}
+
 impl Cast {
     /// How far the body reaches along `u`.
     pub fn span(&self, u: P) -> (f64, f64) {
@@ -342,10 +348,15 @@ impl<'a> Lying<'a> {
             if tris.is_empty() {
                 continue;
             }
-            let from = tris[0][0];
-            let volume = tris.iter().map(|t| dot(sub(t[0], from), cross(sub(t[1], from), sub(t[2], from)))).sum::<f64>().abs() / 6.0;
+            let volume = volume(&tris);
             let solid = Solid { cube: Cube::of(tris.iter().flatten().copied()), closed: crate::solids::watertight(&tris), tris };
             casts.push(Cast { id: *id, kind, solid, volume });
+        }
+        // where an opening is there is no concrete
+        for c in &mut casts {
+            let Some(tris) = super::ifc_lay_rebar::opened(r.m, r.schema, c.id).filter(|t| crate::solids::watertight(t)) else { continue };
+            c.volume = volume(&tris);
+            c.solid = Solid { cube: Cube::of(tris.iter().flatten().copied()), closed: true, tris };
         }
         let cast = casts.iter().enumerate().map(|(i, c)| (c.id, i)).collect();
         Ok(Lying { steel, rods, casts, cast })

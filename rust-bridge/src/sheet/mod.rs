@@ -9,14 +9,22 @@
 //! * [`own`]: the title block of one's own organisation.
 //! * [`pen`]: a drawing in millimetres of the building with letters of the size that they have on paper.
 //! * [`place`]: where words, views and tables go so that nothing lies on anything.
+//! * [`concrete`]: the working drawings of reinforced concrete: which elements stand on which sheet.
+//! * [`ready`]: sheets that another program has made, taken into a set.
+//! * [`scheme`]: where the elements stand, with their marks.
 //! * [`set`]: the sheets of a set, their numbers and the general data.
+//! * [`steel`]: an element with its bars.
 //! * [`table`]: tables, and how they go on over several sheets.
 
 pub(crate) mod check;
+pub(crate) mod concrete;
 pub(crate) mod form;
 pub(crate) mod memory;
 pub(crate) mod own;
 pub(crate) mod pen;
 pub(crate) mod place;
+pub(crate) mod ready;
+pub(crate) mod scheme;
 pub(crate) mod set;
+pub(crate) mod steel;
 pub(crate) mod table;

@@ -110,6 +110,51 @@ class SheetsScreenTest : ScreenTest() {
         assertTrue(again.isFinishing)
     }
 
+    /** One button draws the reinforcement of a model: schemes, elements with their bars, schedules, and says whether a bar is missing. */
+    @Test
+    fun theReinforcementIsDrawnByOneButton() {
+        val screen = sheetsOf(viewerWith(copyOf("rebar.ifc", "rebar.ifc")).get()).get()
+        until("the button is there") { words(screen).any { it == "Working drawings of the reinforcement" } }
+        press(screen, R.string.sh_kzh)
+        fill(screen, 0 to "2345-12", 5 to "Studio", 6 to "Ivanov")
+        val made = drawings(screen)
+        assertTrue("$made", made.size > 6 && made.all { it.name.startsWith("2345-12-КЖ-") })
+        val list = words(screen)
+        for (word in listOf("Layout of the foundation slab", "Column C1", "Beam B1")) assertTrue("$word: $list", list.any { word in it })
+        assertTrue("$list", list.any { "On the drawings are 35 of 39 bars of the model." in it })
+        assertTrue("no plan of a storey", list.none { "Plan at" in it })
+        // the content of the set can be changed afterwards
+        press(screen, R.string.sh_content)
+        until("the content is asked") { dialog != null }
+        assertTrue(views(dialog!!.window!!.decorView).filterIsInstance<TextView>().any { it.text.toString() == "Layout schemes with marks" })
+    }
+
+    /** A house of SIKKATU: its own sheets are added one after the other, numbered, and stay in the set. */
+    @Test
+    fun readySheetsAreNumberedAndStayInTheSet() {
+        val first = sheetsOf(viewerWith(copyOf("sikkatu-house-b.ifc", "house.ifc")).get()).get().also { fill(it, 0 to "2345-12") }
+        val sheet = drawings(first)[1].readText().replace("SIKKATU_SHEET", "ANOTHER_THING")
+        val (ten, two) = listOf("S-10.dxf", "S-2.dxf").map { n -> File(app.cacheDir, n).apply { writeText(sheet) } }
+        fun add(file: File) {
+            while (shadowOf(first).nextStartedActivityForResult != null) Unit
+            press(first, R.string.sh_ready)
+            choose(first, shadowOf(first).nextStartedActivityForResult, file)
+        }
+        assertTrue("whose drawings they are is said", words(first).any { "SIKKATU has designed this house" in it })
+        val before = drawings(first).size
+        add(two)
+        until("the first one is there") { drawings(first).size == before + 1 && !first.privately<Boolean>("working") }
+        idle(first)
+        add(ten)
+        until("both are there") { drawings(first).size == before + 2 && !first.privately<Boolean>("working") }
+        idle(first)
+        assertEquals(1, words(first).count { "Ready, from the file S-2.dxf" in it })
+        assertEquals(1, words(first).count { "Ready, from the file S-10.dxf" in it })
+        assertTrue("${words(first)}", words(first).any { "The sheets are as the model is." in it })
+        press(first, R.string.sh_ready_off)
+        until("they are out again") { drawings(first).size == before && !first.privately<Boolean>("working") }
+    }
+
     /** What the program does not know of the title block of an office it asks for, and remembers the answer. */
     @Test
     fun theTitleBlockOfAnOfficeIsReadFromItsDrawing() {
@@ -180,8 +225,13 @@ class SheetsScreenTest : ScreenTest() {
         assertEquals("""{"code":"12","people":[{"role":"Разраб.","name":"Иванов"}]}""", told.getJSONObject("stamp").toString())
         // what a person has emptied is not filled in again from the model
         assertEquals("", empty.with(JSONObject().put("object", ""), fields).request().getJSONObject("stamp").getString("object"))
-        assertEquals("""["general","plans","bars"]""", told.getJSONArray("what").toString())
-        val less = empty.with(JSONObject().put("plans", false).put("bars", false).put("scale", "50").put("notes", "one\n\n two "), empty.contentFields(say, JSONObject().put("bars", true))).request()
+        assertEquals("""["general","plans","schemes","steel","bars"]""", told.getJSONArray("what").toString())
+        assertEquals("""["general","schemes","steel","bars"]""", empty.reinforcement().request().getJSONArray("what").toString())
+        // the bars of SIKKATU are drawn by SIKKATU
+        val theirs = JSONObject().put("bars", true).put("sikkatu", true)
+        assertEquals("""["general","plans","bars"]""", empty.request(theirs).getJSONArray("what").toString())
+        assertTrue(empty.contentFields(say, theirs).none { it.key == "steel" || it.key == "schemes" })
+        val less = empty.with(JSONObject().put("plans", false).put("schemes", false).put("steel", false).put("bars", false).put("scale", "50").put("notes", "one\n\n two "), empty.contentFields(say, JSONObject().put("bars", true))).request()
         assertEquals(50.0, less.getDouble("scale"), 0.0)
         assertEquals("""["one","two"]""", less.getJSONArray("notes").toString())
         assertEquals("""["general"]""", less.getJSONArray("what").toString())

@@ -72,6 +72,7 @@ mod ifc_bar_follow;
 mod ifc_concrete;
 mod ifc_axes;
 mod ifc_plan;
+mod ifc_drawings;
 mod ifc_sheets;
 mod ifc_sun;
 mod ifc_rebar;

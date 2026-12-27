@@ -92,6 +92,9 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * The same as sheets with frames, title blocks, numbers and general data: `sheet_set {stamp: {code, object, organisation, people}}`;
   after a change of the model `sheet_set {old: [...]}` brings them up to date and keeps what a person has written into them. Never
   invent a name, a date or a code for a title block: ask, or leave it out. `sheets_pdf` makes one PDF of them.
+* The working drawings of the reinforcement of a model with bars: `sheet_set {what: ["general", "schemes", "steel", "bars"]}`. `bars` of the
+  reply says whether every bar of the model is on a drawing. A house of SIKKATU has its bars drawn by SIKKATU: give those sheets as
+  `ready: [...]`, they are numbered and put into the set.
 
 * A run between two fixtures: `add_run` with `from` (or `from_element`) and `to` and no `path` finds its own way round
   columns, beams, stairs and other runs; `find_route` shows up to three ways first. `no_route` names what stands in it.

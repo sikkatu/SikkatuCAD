@@ -7,6 +7,8 @@
     <string name="sh_busy">Черчу листы…</string>
     <string name="sh_make">Сделать листы</string>
     <string name="tip_sh_make">Заполнить штамп и начертить комплект</string>
+    <string name="sh_kzh">Рабочие чертежи арматуры (КЖ)</string>
+    <string name="tip_sh_kzh">Один комплект: схемы расположения, каждый элемент с арматурой, спецификации, ведомости</string>
     <string name="sh_remake">Начертить заново</string>
     <string name="sh_update">Обновить листы</string>
     <string name="tip_sh_update">Начертить листы по модели, какая она сейчас; дописанное руками останется</string>
@@ -27,6 +29,16 @@
     <string name="sh_own_pick">Выбрать файл</string>
     <string name="sh_own_kind">Штамп берётся из чертежа DXF или DWG.</string>
     <string name="sh_own_tags">Узнаны сами: %1$d. Что писать в эти графы, программа не знает:</string>
+    <string name="sh_ready">Добавить готовые листы</string>
+    <string name="tip_sh_ready">Взять в комплект листы SIKKATU или другой программы: они получат номера в штампе, заново ничего не чертится</string>
+    <string name="sh_ready_off">Убрать готовые листы</string>
+    <string name="tip_sh_ready_off">Комплект останется без добавленных листов</string>
+    <string name="sh_ready_from">Готовый, из файла %1$s</string>
+    <string name="sh_ready_other">В его штампе уже написано другое: %1$s</string>
+    <string name="sh_ready_kind">Готовый лист это чертёж DXF или DWG.</string>
+    <string name="sh_sikkatu_house">Этот дом рассчитала SIKKATU, чертежи арматуры делает тоже она. Добавьте сюда её листы: они получат номера и войдут в один комплект.</string>
+    <string name="sh_bars_all">Все стержни модели есть на чертежах: %1$d.</string>
+    <string name="sh_bars_some">На чертежах %1$d стержней модели из %2$d. Остальные не относятся ни к одному бетонному элементу.</string>
     <string name="sh_open">Открыть лист %1$d чертежом</string>
     <string name="tip_sh_open">Посмотреть лист и дописать в нём; модель при этом закроется</string>
     <string name="sh_all_fresh">Листы соответствуют модели.</string>
@@ -42,6 +54,8 @@
     <string name="sh_doubtful">Ваша надпись стоит там, где модель изменилась, проверьте её: %1$s</string>
     <string name="sh_dropped">Сдвинутые руками линии и размеры, которые больше не подходят к модели: %1$d</string>
     <string name="sh_plans">Планы этажей</string>
+    <string name="sh_schemes">Схемы расположения с марками</string>
+    <string name="sh_steel">Чертежи элементов с арматурой</string>
     <string name="sh_bars">Ведомости арматуры</string>
     <string name="sh_auto">выберет программа</string>
     <string name="sh_scale">Масштаб планов</string>

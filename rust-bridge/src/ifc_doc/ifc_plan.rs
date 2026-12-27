@@ -36,13 +36,17 @@ type IP = IntPoint<i64>;
 const FINE: f64 = 10_000.0;
 
 /// The plane of the plan: millimetres, turned by the direction of the walls.
-struct Plane {
+pub(super) struct Plane {
     c: f64,
     s: f64,
 }
 
 impl Plane {
-    fn at(&self, x: f64, y: f64) -> P2 {
+    /// Turned by so many radians.
+    pub fn of(turn: f64) -> Plane {
+        Plane { c: crate::exact::cos(turn), s: crate::exact::sin(turn) }
+    }
+    pub fn at(&self, x: f64, y: f64) -> P2 {
         [(x * self.c + y * self.s) * 1000.0, (-x * self.s + y * self.c) * 1000.0]
     }
     fn dir(&self, x: f64, y: f64) -> P2 {
@@ -181,6 +185,19 @@ fn seen(d: &Draw, lo: f64, hi: f64, plane: &Plane, flats: bool) -> Vec<Vec<Vec<I
     by.into_values().flat_map(|l| joined(&l, FillRule::NonZero)).collect()
 }
 
+/// The outline of a whole body, seen from above.
+pub(super) fn shadow(tris: &[[V3; 3]], plane: &Plane) -> Vec<Shape> {
+    let loops: Vec<Vec<IP>> = tris.iter().filter_map(|t| {
+        let mut c: Vec<IP> = t.iter().map(|q| plane.fine(*q)).collect();
+        let twice = (c[1].x - c[0].x) as i128 * (c[2].y - c[0].y) as i128 - (c[2].x - c[0].x) as i128 * (c[1].y - c[0].y) as i128;
+        if twice < 0 {
+            c.reverse();
+        }
+        (twice != 0).then_some(c)
+    }).collect();
+    shapes(joined(&loops, FillRule::NonZero), 100.0)
+}
+
 /// What a class is on a plan.
 fn what_of(class: &str) -> Option<What> {
     Some(match class {
@@ -199,7 +216,7 @@ fn what_of(class: &str) -> Option<What> {
 }
 
 /// The direction that most of the walls have, radians from the axis x to it, not more than half a right angle.
-fn turn_of(walls: &[super::ifc_walls::Wall]) -> f64 {
+pub(super) fn turn_of(walls: &[super::ifc_walls::Wall]) -> f64 {
     let (mut c, mut s) = (0.0, 0.0);
     for w in walls {
         let d = w.dir();
@@ -304,7 +321,7 @@ fn plan_of(doc: (&Model, &'static Schema, &RenderScene), storey: EntityId, heigh
         return None;
     }
     let turn = turn_of(&walls);
-    let plane = Plane { c: crate::exact::cos(turn), s: crate::exact::sin(turn) };
+    let plane = Plane::of(turn);
     let reader = Reader::new(m, schema, false).ok()?;
     // a level that no face lies in
     let z = floor + height + 0.000_37;
