@@ -8,6 +8,7 @@ mod rebar_frame;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::MutexGuard;
 
 use cadbridge::api_global::call;
 use rebar_frame::{Frame, P};
@@ -25,7 +26,8 @@ fn ok(req: Value) -> Value {
     v["data"].clone()
 }
 
-struct Desk(PathBuf);
+/// The folder of a test, and its turn: both are given back when its models are closed.
+struct Desk(PathBuf, #[allow(dead_code)] MutexGuard<'static, ()>);
 
 impl Drop for Desk {
     fn drop(&mut self) {
@@ -34,10 +36,11 @@ impl Drop for Desk {
 }
 
 fn desk(name: &str) -> Desk {
+    let turn = rebar_frame::turn();
     let d = std::env::temp_dir().join(format!("sikkatu-works-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    Desk(d)
+    Desk(d, turn)
 }
 
 /// A model that is open for a test.
