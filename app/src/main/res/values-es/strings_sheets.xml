@@ -55,6 +55,7 @@
     <string name="sh_dropped">Líneas y cotas movidas a mano que ya no corresponden al modelo: %1$d</string>
     <string name="sh_plans">Plantas de los niveles</string>
     <string name="sh_schemes">Plantas de ubicación con marcas</string>
+    <string name="sh_formwork">Planos de cimbra con sus áreas</string>
     <string name="sh_steel">Planos de los elementos con sus varillas</string>
     <string name="sh_bars">Tablas del acero de refuerzo</string>
     <string name="sh_auto">lo elige el programa</string>

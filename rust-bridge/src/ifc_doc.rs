@@ -73,6 +73,8 @@ mod ifc_concrete;
 mod ifc_axes;
 mod ifc_plan;
 mod ifc_drawings;
+mod ifc_formwork;
+mod ifc_skin;
 mod ifc_sheets;
 mod ifc_sun;
 mod ifc_rebar;
@@ -356,6 +358,7 @@ impl IfcDoc {
                     "sets": ifc_standard::sets_for(&self.model, self.schema, id),
                 }))
             }
+            "formwork" => self.op_formwork(&v),
             "element_sizes" => {
                 let id = self.resolve(&v)?;
                 ifc_resize::op_element_sizes(&self.model, self.schema, id)
@@ -370,7 +373,7 @@ impl IfcDoc {
             }
             "paint" => view::paint(self, &v),
             "color_options" => ViewSource::color_options(self),
-            "takeoff" => ifc_takeoff::op_takeoff(&self.model, self.schema, &v),
+            "takeoff" => ifc_takeoff::op_takeoff(&self.model, self.schema, &v, &|r| self.boards(r)),
             "rebar" => self.op_rebar(&v),
             "rebar_check" => self.op_rebar_check(&v),
             "rebar_schedule" => self.op_rebar_schedule(&v, None),

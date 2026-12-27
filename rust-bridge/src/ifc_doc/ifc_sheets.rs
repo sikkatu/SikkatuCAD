@@ -168,19 +168,23 @@ impl IfcDoc {
         let carrying: Vec<EntityId> = CARRY.iter().flat_map(|c| ids_of(m, schema, c)).collect();
         let sikkatu = self.of_sikkatu();
         // what SIKKATU has reckoned it draws itself
-        let said = v.get("what").and_then(J::as_array).is_some_and(|a| a.iter().any(|x| x == "steel" || x == "schemes"));
+        let said = v.get("what").and_then(J::as_array).is_some_and(|a| a.iter().any(|x| x == "steel" || x == "schemes" || x == "formwork"));
         if sikkatu && said && !ready {
             return Err(Refusal::new("not_supported_for_format", "sikkatu_draws_itself", "the bars of this house were laid by SIKKATU, which draws the sheets of them itself: give those in \"ready\"").param("ready").into());
         }
         let own = !sikkatu;
-        let bars = if (wants("bars") || wants("steel") || wants("schemes")) && !ids_of(m, schema, "IfcReinforcingBar").is_empty() { Some(self.op_rebar_schedule(&json!({"lang": v.get("lang")}), None)?) } else { None };
+        let bars = if (wants("bars") || wants("steel") || wants("schemes") || wants("formwork")) && !ids_of(m, schema, "IfcReinforcingBar").is_empty() { Some(self.op_rebar_schedule(&json!({"lang": v.get("lang")}), None)?) } else { None };
         let lang = v.get("lang").and_then(J::as_str).unwrap_or("ru");
-        let (mut pieces, schemes) = match &bars {
-            Some(b) if own && (wants("steel") || wants("schemes")) => self.pieces(b, wants("schemes"), lang)?,
+        let layouts = wants("schemes") || wants("formwork");
+        let (mut pieces, mut schemes, forms) = match &bars {
+            Some(b) if own && (wants("steel") || layouts) => self.pieces(b, layouts, wants("formwork"), lang)?,
             // where the elements stand can be drawn of a model without bars as well, when it is asked for by name
-            None if own && said && wants("schemes") => self.pieces(&J::Null, true, lang)?,
-            _ => (Vec::new(), Vec::new()),
+            None if own && said && layouts => self.pieces(&J::Null, true, wants("formwork"), lang)?,
+            _ => (Vec::new(), Vec::new(), Vec::new()),
         };
+        if !wants("schemes") {
+            schemes.clear();
+        }
         if !wants("steel") {
             // the marks are those that the drawings would have
             pieces.iter_mut().for_each(|p| p.idle = true);
@@ -192,6 +196,7 @@ impl IfcDoc {
             bars,
             pieces,
             schemes,
+            forms,
             object,
             building,
             zero: self.zero(),

@@ -884,7 +884,7 @@ pub const API_OPS: &[&str] = &[
     "ids_check",
     // how much of what a model has
     "takeoff",
-    "rebar", "rebar_check", "rebar_schedule",
+    "formwork", "rebar", "rebar_check", "rebar_schedule",
     "grid_axes", "sun",
     // two versions of a drawing or a model: added, removed, changed
     "compare",

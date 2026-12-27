@@ -13,6 +13,7 @@ use serde_json::{json, Value as J};
 
 use super::concrete;
 use super::form::{self, Paper};
+use super::forms::{self, Form};
 use super::own::Own;
 use super::pen::{Sheet, Side, TITLE};
 use super::place::{Box4, Corner, Free, P2};
@@ -70,6 +71,8 @@ pub(crate) struct House {
     pub pieces: Vec<super::steel::Piece>,
     /// Where they stand.
     pub schemes: Vec<Scheme>,
+    /// The formwork drawings.
+    pub forms: Vec<Form>,
     pub object: String,
     pub building: String,
     /// The height of the zero of the building over the sea, metres.
@@ -152,7 +155,7 @@ const WARNING: f64 = 22.0;
 /// The mark of a set by what is in it (ГОСТ Р 21.101-2026, table В.1).
 fn mark(v: &J, house: &House) -> &'static str {
     let wants = |what: &str| v.get("what").and_then(J::as_array).is_none_or(|a| a.iter().any(|x| x == what));
-    let (plans, bars) = (wants("plans") && !house.plans.is_empty(), (wants("bars") || wants("steel")) && house.bars.is_some() || !house.schemes.is_empty() || !house.ready.is_empty());
+    let (plans, bars) = (wants("plans") && !house.plans.is_empty(), (wants("bars") || wants("steel")) && house.bars.is_some() || !house.schemes.is_empty() || !house.forms.is_empty() || !house.ready.is_empty());
     match (plans, bars) {
         (false, true) => "КЖ",
         (true, true) => "АС",
@@ -172,7 +175,7 @@ struct Job<'a> {
     plan: Option<(usize, P2, Option<P2>)>,
     /// The sheet of elements with their bars that it is.
     steel: Option<usize>,
-    /// The scheme that it is, and where its origin stands.
+    /// The scheme or the formwork drawing that it is, and where its origin stands.
     scheme: Option<(usize, P2)>,
     warned: Vec<&'a str>,
 }
@@ -203,7 +206,7 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         _ => Vec::new(),
     };
     let ready = std::mem::take(&mut house.ready);
-    if plans.is_empty() && bars.is_empty() && !drawn && house.schemes.is_empty() && ready.is_empty() {
+    if plans.is_empty() && bars.is_empty() && !drawn && house.schemes.is_empty() && house.forms.is_empty() && ready.is_empty() {
         return Err(Refusal::bad("nothing_for_sheets", "the model has no storey with walls and no bars: there is nothing to make sheets of").into());
     }
     let house = &*house;
@@ -241,6 +244,17 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         let (paper, k, put, at, _) = arrange(&|s| _ = scheme::draw(s, v, &house.pieces, lang), &name, false, &tables, "scheme", ask, !warned.is_empty())?;
         jobs.push(Job { kind: "scheme", key: format!("scheme:{}:{}", v.what, v.level.map_or(String::new(), |z| format!("{z:.1}"))), name, paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned });
         layouts.push(tables);
+    }
+    // ---- what the concrete is poured into
+    let mut boards: Vec<Vec<Table>> = Vec::new();
+    for (i, f) in house.forms.iter().enumerate() {
+        let v = &f.scheme;
+        let warned: Vec<&str> = house.unproved.iter().filter(|(g, _)| v.items.iter().any(|x| house.pieces[x.piece].guids.contains(g))).map(|x| x.1.as_str()).collect();
+        let tables = forms::tables(f, &house.pieces, lang);
+        let name = forms::called(f, lang);
+        let (paper, k, put, at, _) = arrange(&|s| _ = forms::draw(s, f, &house.pieces, lang), &name, false, &tables, "scheme", ask, !warned.is_empty())?;
+        jobs.push(Job { kind: "formwork", key: format!("formwork:{}:{}", v.what, v.level.map_or(String::new(), |z| format!("{z:.1}"))), name, paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned });
+        boards.push(tables);
     }
     // ---- the elements with their bars
     let many = papers(ask)?;
@@ -331,6 +345,7 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
             }
             "steel" | "spec" => job.steel.map_or(&[], |n| &works[n]),
             "scheme" => job.scheme.as_ref().map_or(&[], |n| &layouts[n.0]),
+            "formwork" => job.scheme.as_ref().map_or(&[], |n| &boards[n.0]),
             _ => job.plan.as_ref().map_or(&[], |p| &sides[p.0]),
         };
         let mut lie = json!({"corner": [job.paper.size[0] * job.k, 0.0], "shift": [0.0, 0.0], "view": [0.0, 0.0, -1.0, -1.0]});
@@ -348,10 +363,11 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         }
         if let Some((i, at)) = &job.scheme {
             s.shift = [at[0] * job.k, at[1] * job.k];
-            scheme::draw(&mut s, &house.schemes[*i], &house.pieces, lang);
+            let v = if job.kind == "formwork" { &house.forms[*i].scheme } else { &house.schemes[*i] };
+            if job.kind == "formwork" { forms::draw(&mut s, &house.forms[*i], &house.pieces, lang) } else { scheme::draw(&mut s, v, &house.pieces, lang) };
             lie["shift"] = json!(s.shift);
             lie["view"] = json!(s.frame);
-            let mut of: Vec<&str> = house.schemes[*i].items.iter().map(|x| house.pieces[x.piece].mark.as_str()).collect();
+            let mut of: Vec<&str> = v.items.iter().map(|x| house.pieces[x.piece].mark.as_str()).collect();
             of.sort_unstable();
             of.dedup();
             shows = json!({"marks": of});

@@ -54,6 +54,9 @@
     <string name="takeoff_k_footing">Фундаменты</string>
     <string name="takeoff_k_stair">Лестницы и пандусы</string>
     <string name="takeoff_k_rebar">Арматура</string>
+    <string name="takeoff_k_formwork">Опалубка</string>
+    <string name="takeoff_k_raft">Фундаментная плита</string>
+    <string name="takeoff_k_grade">Фундаментные балки</string>
     <string name="takeoff_mesh">Арматурная сетка</string>
     <string name="takeoff_k_railing">Ограждения</string>
     <string name="takeoff_k_pipe">Трубы</string>

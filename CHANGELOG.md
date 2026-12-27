@@ -34,6 +34,10 @@ Everything listed under a version is new since the version below it. The short t
   dimensions, cover and laps; slabs as two plans of the lower and the upper bars; a specification on each sheet, the bent bars and the
   steel by marks. Equal elements are one drawing, beams in one line are one beam. The scale and the paper are the first at which
   nothing is written over lines. The screen tells whether every bar of the model is on a drawing.
+- **Formwork**: how many square metres of boards the concrete takes, without the places where elements join, in the bill of quantities
+  and on drawings of their own: the plan of the foundations and of each floor with the sections of beams and columns, the openings with
+  their sizes, sections with the heights, and a table of the boards and of the concrete to order. Concrete that a beam and a slab have in
+  common is counted once.
 - **Ready sheets** of SIKKATU or of another program go into the set: they get their numbers in the title block, the list of the sheets
   has them, and nothing on them is drawn again.
 - **The sheets notice that the model has changed**: which of them are out of date, and what stood there and stands there now.

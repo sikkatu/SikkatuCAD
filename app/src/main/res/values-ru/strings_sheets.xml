@@ -55,6 +55,7 @@
     <string name="sh_dropped">Сдвинутые руками линии и размеры, которые больше не подходят к модели: %1$d</string>
     <string name="sh_plans">Планы этажей</string>
     <string name="sh_schemes">Схемы расположения с марками</string>
+    <string name="sh_formwork">Опалубочные чертежи с площадью опалубки</string>
     <string name="sh_steel">Чертежи элементов с арматурой</string>
     <string name="sh_bars">Ведомости арматуры</string>
     <string name="sh_auto">выберет программа</string>

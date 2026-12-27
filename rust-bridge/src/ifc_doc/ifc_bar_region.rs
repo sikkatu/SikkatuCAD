@@ -114,6 +114,9 @@ impl Region {
     pub fn of(lines: &[[P2; 2]], least: f64) -> Option<Region> {
         let mut loops: Vec<Vec<P2>> = Vec::new();
         let near = |a: P2, b: P2| (a[0] - b[0]).abs() < ONE && (a[1] - b[1]).abs() < ONE;
+        // a line as short as that is a point: a cut right beside a corner of a triangle
+        let lines: Vec<[P2; 2]> = lines.iter().filter(|l| !near(l[0], l[1])).copied().collect();
+        let lines = &lines[..];
         // the ends by where they are across, to find the next line of a loop
         let mut ends: Vec<(f64, usize, usize)> = lines.iter().enumerate().flat_map(|(i, l)| [(l[0][0], i, 0), (l[1][0], i, 1)]).collect();
         ends.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));

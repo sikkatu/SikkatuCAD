@@ -31,6 +31,8 @@ pub(crate) struct Item {
 pub(crate) struct Scheme {
     /// `piles`, `base`, `posts` or `floor`.
     pub what: &'static str,
+    /// Which storey it belongs to, counted from below; what is in the ground has none.
+    pub storey: Option<usize>,
     /// What the title says of its height, metres.
     pub level: Option<f64>,
     pub items: Vec<Item>,
@@ -60,6 +62,11 @@ const AND: [(&str, &str); 4] = [(", ", " and "), (", ", " и "), ("、", "、"),
 
 /// The name of a scheme by what stands on it.
 pub(crate) fn called(s: &Scheme, lang: &str) -> String {
+    named(s, lang, &HEADS, &FLAT)
+}
+
+/// The same with other words: with the height and without it.
+pub(crate) fn named(s: &Scheme, lang: &str, heads: &[&str; 4], flat: &[&str; 4]) -> String {
     let i = ["en", "ru", "zh", "es"].iter().position(|l| *l == tongue(lang)).unwrap_or(0);
     let mut kinds: Vec<&str> = Vec::new();
     for (key, words) in OF {
@@ -72,13 +79,13 @@ pub(crate) fn called(s: &Scheme, lang: &str) -> String {
         _ => kinds.concat(),
     };
     match s.level {
-        Some(z) => HEADS[i].replace("{k}", &list).replace("{z}", &level_text(z, lang)),
-        None => FLAT[i].replace("{k}", &list),
+        Some(z) => heads[i].replace("{k}", &list).replace("{z}", &level_text(z, lang)),
+        None => flat[i].replace("{k}", &list),
     }
 }
 
 /// The sizes of an element as its name in a specification has them.
-fn sized(p: &Piece) -> String {
+pub(crate) fn sized(p: &Piece) -> String {
     let n = |x: &f64| format!("{x:.0}");
     match (&p.size[..], p.kind) {
         ([a, b, l], "beam" | "member" | "grade") => format!("{}×{}, L={}", n(a), n(b), n(l)),
@@ -125,22 +132,28 @@ pub(crate) fn notes(s: &Scheme, lang: &str) -> Vec<String> {
 const LOW: &[&str] = &["pile", "footing", "raft", "grade"];
 const HIGH: &[&str] = &["slab", "roof"];
 
-fn bounds(x: &[Shape]) -> Box4 {
+pub(crate) fn bounds(x: &[Shape]) -> Box4 {
     let mut b = NOTHING;
     x.iter().flatten().flatten().for_each(|p| grow(&mut b, *p));
     b
 }
 
-fn upright(a: &Axis) -> bool {
+pub(crate) fn upright(a: &Axis) -> bool {
     a.points.len() == 2 && (a.points[0][0] - a.points[1][0]).abs() < 0.02 * (a.points[0][1] - a.points[1][1]).abs()
 }
 
-fn level(a: &Axis) -> bool {
+pub(crate) fn level(a: &Axis) -> bool {
     a.points.len() == 2 && (a.points[0][1] - a.points[1][1]).abs() < 0.02 * (a.points[0][0] - a.points[1][0]).abs()
 }
 
 /// Draws the scheme with its origin at the origin of the sheet; tells how crowded it is.
 pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str) -> usize {
+    plan(s, v, pieces, lang, None)
+}
+
+/// The scheme, or the plan of a formwork drawing: with the places where it is cut (`true`: along x), the sizes of what is
+/// cast under the marks, and the openings crossed out with their sizes.
+pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, cuts: Option<&[(f64, bool)]>) -> usize {
     let k = s.k;
     let mut taken = Taken::default();
     let mut b = NOTHING;
@@ -156,7 +169,9 @@ pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str) -> u
         s.of = x.guids.first().cloned();
         s.said = x.guids.iter().skip(1).map(|g| format!("also:{g}")).collect();
         for shape in &x.shapes {
-            if x.under {
+            if x.under && ["column", "wall"].contains(&x.kind) {
+                s.shape(FLOOR, shape);
+            } else if x.under {
                 for l in shape {
                     (0..l.len()).for_each(|i| s.dashed(FLOOR, l[i], l[(i + 1) % l.len()]));
                 }
@@ -166,8 +181,20 @@ pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str) -> u
             taken.shape(shape);
         }
         s.said.clear();
+        // an opening is a cross of thin lines
+        for l in x.shapes.iter().filter(|_| cuts.is_some()).flat_map(|q| &q[1..]) {
+            for (p, q) in crossed(l) {
+                s.line(FLOOR, p, q);
+                taken.lines.push((p, q));
+            }
+        }
     }
     s.of = None;
+    // ---- where it is cut: the strokes stand between the plan and its dimensions
+    for (n, (at, along)) in cuts.unwrap_or_default().iter().enumerate() {
+        // along x one looks up the sheet, else to its left
+        super::steel::cut(s, &mut taken, &b, *at, !along, &(n + 1).to_string(), if *along { 1.0 } else { -1.0 });
+    }
 
     // ---- the axes, and the dimensions below and at the left: the elements, the axes, the whole
     let (first, step, ring) = (10.0 * k, 8.0 * k, 4.0 * k);
@@ -202,14 +229,30 @@ pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str) -> u
         let axes = if at.len() > 1 { ladder(at.clone(), 1.5) } else if main { Vec::new() } else { ladder(middles, 300.0) };
         let same = |a: &[f64], b: &[f64]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() < 5.0);
         if axes.len() > 1 && !rows.iter().any(|r| same(r, &axes)) {
-            rows.push(axes);
+            rows.push(axes.clone());
+        }
+        if cuts.is_some() {
+            // the forms are set by the edges of all that is cast
+            let of = |kinds: &[&str]| v.items.iter().filter(|x| kinds.contains(&x.kind)).flat_map(|x| x.shapes.iter().map(|q| bounds(std::slice::from_ref(q)))).filter(|b| b[u + 2] - b[u] < 1.5 * (b[w + 2] - b[w]).max(400.0) || kinds == plates).flat_map(|b| [b[u], b[u + 2]]).collect::<Vec<f64>>();
+            let (slabs, beams, posts) = (of(&plates), of(&["beam", "member", "grade", "footing"]), of(&["column", "wall"]));
+            let all = |x: &[&[f64]]| ladder(x.iter().flat_map(|x| x.iter().copied()).chain(at.iter().copied()).chain([b[u], b[u + 2]]).collect(), 1.5);
+            let holes: Vec<f64> = holes_of(v).iter().flat_map(|b| [b[u], b[u + 2]]).collect();
+            let mut choice = vec![all(&[&slabs, &holes, &beams, &posts]), all(&[&slabs, &holes, &beams]), all(&[&slabs, &holes, &posts]), all(&[&slabs, &holes]), all(&[&holes])];
+            // foundations have the row of the scheme where that of all their edges has no room
+            choice.truncate(if v.what == "base" { 1 } else { choice.len() });
+            if let Some(r) = choice.into_iter().filter(|r| r.len() > 2).find(|r| lifts(&pairs(r), k).is_some_and(|l| l < 3)) {
+                rows = vec![r];
+                if axes.len() > 1 && !same(&rows[0], &axes) {
+                    rows.push(axes);
+                }
+            }
         }
         let whole = vec![b[u], b[u + 2]];
         if !rows.iter().any(|r| same(r, &whole)) {
             rows.push(whole);
         }
         let mut from = b[w];
-        let mut line = b[w] - first;
+        let mut line = b[w] - if cuts.is_some_and(|c| c.iter().any(|c| c.1 != is_level)) { 18.0 * k } else { first };
         for r in &rows {
             let all = pairs(r);
             // numbers that stand higher need their room: over a level row, at the left of an upright one
@@ -218,8 +261,11 @@ pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str) -> u
                 line -= 3.2 * k * lifts;
             }
             numbers(s, is_level, &all, from, line);
+            if !is_level && cuts.is_some() {
+                s.takes([line - (4.0 + 3.2 * (lifts - 1.0).max(0.0)) * k, r[0]]);
+            }
             let up = (5.0 + 3.2 * lifts) * k;
-            taken.words.push(if is_level { [r[0], line - 1.5 * k, r[r.len() - 1], line + up] } else { [line - up, r[0], line + 1.5 * k, r[r.len() - 1]] });
+            taken.words.push(if is_level { [r[0] - 3.0 * k, line - 1.5 * k, r[r.len() - 1] + 3.0 * k, line + up] } else { [line - up, r[0] - 3.0 * k, line + 1.5 * k, r[r.len() - 1] + 3.0 * k] });
             from = line;
             line -= step + if is_level { 0.0 } else { 3.2 * k * lifts };
         }
@@ -239,8 +285,8 @@ pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str) -> u
     let cap = 2.5 * k;
     for x in order {
         let p = &pieces[x.piece];
-        let under = if LOW.contains(&x.kind) { level_text(x.low, lang) } else if HIGH.contains(&x.kind) { level_text(x.high, lang) } else { String::new() };
-        let wide = crate::font::text_width(&p.mark, cap).max(crate::font::text_width(&under, cap));
+        let (over, under) = said(x, p, lang, cuts.is_some());
+        let wide = crate::font::text_width(&over, cap).max(crate::font::text_width(&under, cap));
         let below = if under.is_empty() { 0.0 } else { cap };
         s.of = x.guids.first().cloned();
         // an element is pointed at where no other one is; a slab has room for that everywhere
@@ -257,7 +303,7 @@ pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str) -> u
             Some((path, mid)) => {
                 s.line(MARKS, path[0], path[1]);
                 s.line(MARKS, path[1], path[2]);
-                s.text(MARKS, mid, cap, &p.mark, true);
+                s.text(MARKS, mid, cap, &over, true);
                 if !under.is_empty() {
                     s.text(MARKS, [mid[0], path[1][1] - 0.9 * k - cap / 2.0], cap, &under, true);
                 }
@@ -266,7 +312,50 @@ pub(crate) fn draw(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str) -> u
         }
         s.of = None;
     }
+    // ---- the sizes of the openings, each in it or led out of it
+    for b in holes_of(v).iter().filter(|_| cuts.is_some()) {
+        let t = format!("{:.0}×{:.0}", b[2] - b[0], b[3] - b[1]);
+        let mid = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
+        let at = |x: f64, y: f64| [b[0] + (b[2] - b[0]) * x, b[1] + (b[3] - b[1]) * y];
+        match taken.led_from(&[mid, at(0.5, 0.2), at(0.5, 0.8), at(0.2, 0.5), at(0.8, 0.5)], crate::font::text_width(&t, cap), cap, 0.0, k) {
+            Some((path, c)) => {
+                s.line(MARKS, path[0], path[1]);
+                s.line(MARKS, path[1], path[2]);
+                s.text(MARKS, c, cap, &t, true);
+            }
+            None => taken.crowd += UNSAID,
+        }
+    }
     taken.crowd
+}
+
+/// What stands over and under the line of a mark: the mark and a height, on a formwork drawing the sizes as well.
+fn said(x: &Item, p: &Piece, lang: &str, forms: bool) -> (String, String) {
+    let level = if LOW.contains(&x.kind) || forms && ["beam", "member"].contains(&x.kind) { level_text(x.low, lang) } else if HIGH.contains(&x.kind) { level_text(x.high, lang) } else { String::new() };
+    if !forms {
+        return (p.mark.clone(), level);
+    }
+    let n = |i: usize| p.size.get(i).map_or(String::new(), |x| format!("{x:.0}"));
+    match (p.size.len(), x.kind) {
+        (3, "column") => (p.mark.clone(), format!("{}×{}", n(0), n(1))),
+        (3, _) => (format!("{} {}×{}", p.mark, n(0), n(1)), level),
+        (1, _) => (format!("{} t={}", p.mark, n(0)), level),
+        _ => (p.mark.clone(), level),
+    }
+}
+
+/// The openings in what lies on a scheme.
+fn holes_of(v: &Scheme) -> Vec<Box4> {
+    v.items.iter().filter(|x| ["slab", "roof", "raft"].contains(&x.kind)).flat_map(|x| x.shapes.iter().flat_map(|q| q[1..].iter().map(|l| bounds(&[vec![l.clone()]])))).collect()
+}
+
+/// The two lines that cross an opening: between its corners that are the furthest from one another, and the other two.
+fn crossed(l: &[P2]) -> Vec<(P2, P2)> {
+    let n = l.len();
+    if n < 4 {
+        return Vec::new();
+    }
+    (0..2).map(|i| (l[i * n / 4], l[i * n / 4 + n / 2])).collect()
 }
 
 /// An element without its mark is as bad as so many lines through words.

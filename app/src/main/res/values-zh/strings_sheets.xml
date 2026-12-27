@@ -55,6 +55,7 @@
     <string name="sh_dropped">手工移动的线和尺寸已与模型不符：%1$d</string>
     <string name="sh_plans">各层平面图</string>
     <string name="sh_schemes">带代号的平面布置图</string>
+    <string name="sh_formwork">模板图（含模板面积）</string>
     <string name="sh_steel">构件配筋图</string>
     <string name="sh_bars">钢筋明细表</string>
     <string name="sh_auto">由程序选择</string>

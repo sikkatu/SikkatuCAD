@@ -225,13 +225,13 @@ class SheetsScreenTest : ScreenTest() {
         assertEquals("""{"code":"12","people":[{"role":"Разраб.","name":"Иванов"}]}""", told.getJSONObject("stamp").toString())
         // what a person has emptied is not filled in again from the model
         assertEquals("", empty.with(JSONObject().put("object", ""), fields).request().getJSONObject("stamp").getString("object"))
-        assertEquals("""["general","plans","schemes","steel","bars"]""", told.getJSONArray("what").toString())
-        assertEquals("""["general","schemes","steel","bars"]""", empty.reinforcement().request().getJSONArray("what").toString())
+        assertEquals("""["general","plans","schemes","formwork","steel","bars"]""", told.getJSONArray("what").toString())
+        assertEquals("""["general","schemes","formwork","steel","bars"]""", empty.reinforcement().request().getJSONArray("what").toString())
         // the bars of SIKKATU are drawn by SIKKATU
         val theirs = JSONObject().put("bars", true).put("sikkatu", true)
         assertEquals("""["general","plans","bars"]""", empty.request(theirs).getJSONArray("what").toString())
-        assertTrue(empty.contentFields(say, theirs).none { it.key == "steel" || it.key == "schemes" })
-        val less = empty.with(JSONObject().put("plans", false).put("schemes", false).put("steel", false).put("bars", false).put("scale", "50").put("notes", "one\n\n two "), empty.contentFields(say, JSONObject().put("bars", true))).request()
+        assertTrue(empty.contentFields(say, theirs).none { it.key == "steel" || it.key == "schemes" || it.key == "formwork" })
+        val less = empty.with(JSONObject().put("plans", false).put("schemes", false).put("formwork", false).put("steel", false).put("bars", false).put("scale", "50").put("notes", "one\n\n two "), empty.contentFields(say, JSONObject().put("bars", true))).request()
         assertEquals(50.0, less.getDouble("scale"), 0.0)
         assertEquals("""["one","two"]""", less.getJSONArray("notes").toString())
         assertEquals("""["general"]""", less.getJSONArray("what").toString())
