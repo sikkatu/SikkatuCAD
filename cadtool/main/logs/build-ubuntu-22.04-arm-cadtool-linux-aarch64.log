@@ -4,8 +4,8 @@ Hosted Compute Agent
 Version: 20261207.648
 Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
 Build Date: 2026-12-07T12:11:09Z
-Worker ID: {ccdf348f-5fc0-4855-9b5e-1cae5e8281f7}
-Region: westus2
+Worker ID: {876fc608-7b3d-425f-a506-a484690c4eb3}
+Region: centralus
 Cloud: Azure
 ##[endgroup]
 ##[group]Operating System
@@ -58,7 +58,7 @@ Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
 [command]/usr/bin/git version
 git version 2.56.1
 ##[endgroup]
-Temporarily overriding HOME='/home/runner/work/_temp/94688ec5-5f32-4a19-a427-5f8155a88c30' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/8929d9c5-d636-41a0-8e4d-20b014c4e5ea' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
@@ -93,9 +93,9 @@ Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git
 [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
 ##[endgroup]
 ##[group]Fetching the repository
-[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +4da2d065a80d27bed15c895f0588395c372ae4f5:refs/remotes/origin/main
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +7bcef9538e6557f5a77ff1fc54044eb32d656be3:refs/remotes/origin/main
 From https://github.com/sikkatu/SikkatuCAD
- * [new ref]         4da2d065a80d27bed15c895f0588395c372ae4f5 -> origin/main
+ * [new ref]         7bcef9538e6557f5a77ff1fc54044eb32d656be3 -> origin/main
 ##[endgroup]
 ##[group]Determining the checkout info
 ##[endgroup]
@@ -107,7 +107,7 @@ Switched to a new branch 'main'
 branch 'main' set up to track 'origin/main'.
 ##[endgroup]
 [command]/usr/bin/git log -1 --format=%H
-4da2d065a80d27bed15c895f0588395c372ae4f5
+7bcef9538e6557f5a77ff1fc54044eb32d656be3
 ##[group]Run dtolnay/rust-toolchain@master
 with:
   toolchain: 1.99.0
@@ -137,13 +137,13 @@ shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
 env:
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=23]
+##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=12]
 ##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
 ##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
 echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
 shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=12]
+##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=6]
 ##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
 ##[group]Run if ! command -v rustup &>/dev/null; then
 if ! command -v rustup &>/dev/null; then
@@ -154,7 +154,7 @@ shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
 env:
   CARGO_HOME: /home/runner/.cargo
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=12]
+##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=5]
 ##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
 ##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
 ##[start-action display=rustup toolchain install 1.99.0;id=__dtolnay_rust-toolchain.__run_4]
@@ -193,7 +193,7 @@ info: downloading 3 components
 
   1.99.0-aarch64-unknown-linux-gnu installed - rustc 1.99.0 (b940084d7 2026-09-28)
 
-##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=6109]
+##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=5262]
 ##[start-action display=rustup default 1.99.0;id=__dtolnay_rust-toolchain.__run_5]
 ##[group]Run rustup default "$toolchain" --force-non-host
 rustup default "$toolchain" --force-non-host
@@ -207,7 +207,7 @@ info: default toolchain set to 1.99.0-aarch64-unknown-linux-gnu
 
   1.99.0-aarch64-unknown-linux-gnu unchanged - rustc 1.99.0 (b940084d7 2026-09-28)
 
-##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=18]
+##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=23]
 ##[start-action display=Create cachekey;id=__dtolnay_rust-toolchain.rustc-version]
 ##[group]Run DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
 DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
@@ -218,7 +218,7 @@ env:
   CARGO_HOME: /home/runner/.cargo
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=30]
+##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=22]
 ##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
 ##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
 if [ -z "${CARGO_INCREMENTAL+set}" ]; then
@@ -228,7 +228,7 @@ shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
 env:
   CARGO_HOME: /home/runner/.cargo
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=7]
+##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=5]
 ##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
 ##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
 if [ -z "${CARGO_TERM_COLOR+set}" ]; then
@@ -239,7 +239,7 @@ env:
   CARGO_HOME: /home/runner/.cargo
   CARGO_INCREMENTAL: 0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=6]
+##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=4]
 ##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
 ##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
 # implemented in 1.66, stabilized in 1.68, made default in 1.70
@@ -259,7 +259,7 @@ env:
   CARGO_TERM_COLOR: always
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=26]
+##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=19]
 ##[start-action display=Work around spurious network errors in curl 8.0;id=__dtolnay_rust-toolchain.__run_9]
 ##[group]Run # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
 # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
@@ -273,7 +273,7 @@ env:
   CARGO_TERM_COLOR: always
   toolchain: 1.99.0
 ##[endgroup]
-##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=16]
+##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=11]
 ##[start-action display=rustc +1.99.0 --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
 ##[group]Run rustc +"$toolchain" --version --verbose
 rustc +"$toolchain" --version --verbose
@@ -291,7 +291,7 @@ commit-date: 2026-09-28
 host: aarch64-unknown-linux-gnu
 release: 1.99.0
 LLVM version: 23.1.1
-##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=15]
+##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=11]
 ##[group]Run Swatinem/rust-cache@v2
 with:
   workspaces: rust-bridge
@@ -345,13 +345,11 @@ Cache Key:
 
 ... Restoring cache ...
 Cache hit for: v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-f98333af
-Received 29360128 of 515843153 (5.7%), 28.0 MBs/sec
-Received 159383552 of 515843153 (30.9%), 76.0 MBs/sec
-Received 268435456 of 515843153 (52.0%), 85.3 MBs/sec
-Received 402653184 of 515843153 (78.1%), 95.9 MBs/sec
-Received 515843153 of 515843153 (100.0%), 102.0 MBs/sec
+Received 138412032 of 515843153 (26.8%), 131.9 MBs/sec
+Received 377487360 of 515843153 (73.2%), 179.8 MBs/sec
+Received 515843153 of 515843153 (100.0%), 175.7 MBs/sec
 Cache Size: ~492 MB (515843153 B)
-[command]/usr/bin/tar -xf /home/runner/work/_temp/d9f9184e-2488-43e1-b1f6-575f6394d70c/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+[command]/usr/bin/tar -xf /home/runner/work/_temp/dfeecbf5-1161-472f-af27-11f86217deff/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
 Cache restored successfully
 Restored from cache key "v0-rust-cadtool-linux-aarch64-build-Linux-arm64-2a6732e2-f98333af" full match: true.
 ##[group]Run cd rust-bridge
@@ -371,7 +369,7 @@ env:
 ##[endgroup]
     Updating crates.io index
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 1m 19s
+    Finished `release` profile [optimized] target(s) in 53.79s
 ##[group]Run cd rust-bridge
 cd rust-bridge
 cargo build --release --locked --features cli --bin cadtool
@@ -388,9 +386,9 @@ env:
   CACHE_ON_FAILURE: false
 ##[endgroup]
    Compiling cadbridge v0.1.0 (/home/runner/work/SikkatuCAD/SikkatuCAD/rust-bridge)
-    Finished `release` profile [optimized] target(s) in 4m 42s
--rwxr-xr-x 1 runner runner 25845760 Dec 27 18:29 ../cadtool-linux-aarch64
-../cadtool-linux-aarch64: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=f2d35a41af037a555d59288c44644c1bc1f8fde4, for GNU/Linux 3.7.0, stripped
+    Finished `release` profile [optimized] target(s) in 3m 21s
+-rwxr-xr-x 1 runner runner 26071040 Dec 27 18:50 ../cadtool-linux-aarch64
+../cadtool-linux-aarch64: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=c00fcd8c5c47d870e0c283d6abd57c4de0ed464e, for GNU/Linux 3.7.0, stripped
 GLIBC_2.35
 ##[group]Run v=$(sed 's/GLIBC_//' /tmp/glibc.txt)
 v=$(sed 's/GLIBC_//' /tmp/glibc.txt)
@@ -423,14 +421,13 @@ env:
   CARGO_TERM_COLOR: always
   CACHE_ON_FAILURE: false
 ##[endgroup]
-(node:2538) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:2250) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 Cache hit for: samples-9a19be6b0d1cc6c8f47046bf2a44ce56531692e87553f6bf5f22bfd6e842da5b
-(node:2538) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
-Received 13783556 of 17977860 (76.7%), 13.1 MBs/sec
-Received 17977860 of 17977860 (100.0%), 15.7 MBs/sec
+(node:2250) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Received 17977860 of 17977860 (100.0%), 36.3 MBs/sec
 Cache Size: ~17 MB (17977860 B)
-[command]/usr/bin/tar -xf /home/runner/work/_temp/038d67ba-e9af-4be4-9a83-e9a693bbf134/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
+[command]/usr/bin/tar -xf /home/runner/work/_temp/d9ea0971-1543-4e00-9f79-38ad473d6283/cache.tzst -P -C /home/runner/work/SikkatuCAD/SikkatuCAD --use-compress-program unzstd
 Cache restored successfully
 Cache restored from key: samples-9a19be6b0d1cc6c8f47046bf2a44ce56531692e87553f6bf5f22bfd6e842da5b
 ##[group]Run python3 rust-bridge/tests/data/fetch_samples.py rust-bridge/tests/data
@@ -520,10 +517,10 @@ env:
       "id": 18465,
       "name": "Wand-Int-ERDG-1"
     },
-opened ref_ifc/AC20-FZK-Haus.ifc in 91 ms
+opened ref_ifc/AC20-FZK-Haus.ifc in 72 ms
 cadtool: bad_args: unknown op: no_such_op
-opened roundtrip/example_2018.dwg in 5 ms
-view done in 20 ms (494950 bytes)
+opened roundtrip/example_2018.dwg in 4 ms
+view done in 18 ms (494950 bytes)
 wrote /tmp/huge.png (6874 bytes)
 ##[group]Run actions/upload-artifact@v4
 with:
@@ -539,27 +536,27 @@ env:
   CARGO_TERM_COLOR: always
   CACHE_ON_FAILURE: false
 ##[endgroup]
-(node:2574) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:2285) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 With the provided path, there will be 1 file uploaded
 Artifact name is valid!
 Root directory input is valid!
 Beginning upload of artifact content to blob storage
-(node:2574) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(node:2285) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
 Uploaded bytes 8388608
-Uploaded bytes 13097924
+Uploaded bytes 13216711
 Finished uploading artifact content to blob storage!
-SHA256 digest of uploaded artifact zip is af103dc6a123cb5b86a06f7ab0a63ebf8bd1299cb3011257cc45aae63a03fde1
+SHA256 digest of uploaded artifact zip is 55f7ca3d691ef3d9099cbba008239b96d2912a53875c38890abb4db8b8d37e4a
 Finalizing artifact upload
-Artifact cadtool-linux-aarch64.zip successfully finalized. Artifact ID 17993078550
-Artifact cadtool-linux-aarch64 has been successfully uploaded! Final size is 13097924 bytes. Artifact ID is 17993078550
-Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/52151806606/artifacts/17993078550
+Artifact cadtool-linux-aarch64.zip successfully finalized. Artifact ID 17994266449
+Artifact cadtool-linux-aarch64 has been successfully uploaded! Final size is 13216711 bytes. Artifact ID is 17994266449
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/52154619204/artifacts/17994266449
 Post job cleanup.
 Cache up-to-date.
 Post job cleanup.
 [command]/usr/bin/git version
 git version 2.56.1
-Temporarily overriding HOME='/home/runner/work/_temp/5617c19a-b36c-4c8f-92de-c10ef1dfb3e4' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/89d5e99c-e69d-4f79-8e54-69f5922164e1' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
