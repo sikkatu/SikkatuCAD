@@ -1,12 +1,12 @@
 # Build APK on main: success
 
-- commit: `f045413b4f7e7338162caa2158d549f69f779ba6` Merge branch 'rebar-lay'
-- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/52135322147 (attempt 1, event push)
-- written: 2026-12-27T16:30:18Z
+- commit: `f12e25eaa59f18df2a524f150ab0a1b0e70c10da` Merge branch 'sheets'
+- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/52138451310 (attempt 1, event push)
+- written: 2026-12-27T16:54:38Z
 
 | Job | Result | Minutes | Failed steps |
 | --- | --- | --- | --- |
-| build | success | 20 |  |
+| build | success | 19.4 |  |
 | sign | success | 0.2 |  |
 
 Logs: `logs/<job>.log`, the last 3000 lines of each finished job.
