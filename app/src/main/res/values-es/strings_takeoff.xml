@@ -55,6 +55,7 @@
     <string name="takeoff_k_stair">Escaleras y rampas</string>
     <string name="takeoff_k_rebar">Acero de refuerzo</string>
     <string name="takeoff_k_formwork">Cimbra</string>
+    <string name="takeoff_k_fixing">Piezas ahogadas y anclas</string>
     <string name="takeoff_k_raft">Losa de cimentación</string>
     <string name="takeoff_k_grade">Contratrabes</string>
     <string name="takeoff_mesh">Malla de refuerzo</string>

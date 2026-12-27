@@ -74,6 +74,8 @@ mod ifc_axes;
 mod ifc_plan;
 mod ifc_drawings;
 mod ifc_formwork;
+mod ifc_embed;
+mod ifc_nodes;
 mod ifc_joint;
 mod ifc_pour;
 mod ifc_skin;

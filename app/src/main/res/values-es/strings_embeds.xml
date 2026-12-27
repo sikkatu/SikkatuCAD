@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Steel that is cast into concrete: plates with anchors and anchor bolts. -->
+<resources>
+    <string name="embed_tap">Toca el concreto donde va la pieza: una losa por arriba o por abajo, el costado de un muro, una columna o una trabe. El modelo se puede girar.</string>
+    <string name="embed_no_concrete">No hay concreto bajo el dedo</string>
+    <string name="embed_stands">Su centro queda en x %1$s, y %2$s, nivel %3$s</string>
+    <string name="embed_edges">A los bordes de la cara: izquierda %1$s, derecha %2$s, abajo %3$s, arriba %4$s m</string>
+    <string name="embed_edges_flat">A los bordes de la cara: a lo largo %1$s y %2$s, a lo ancho %3$s y %4$s m</string>
+    <string name="embed_moved">Se movió %1$s mm de donde tocaste: estorbaba el borde del concreto o las varillas</string>
+    <string name="embed_plain">Anclas rectas de %1$s mm. Concreto detrás: %2$s mm. Masa %3$s kg</string>
+    <string name="embed_plate">Anclas de %1$s mm con placas en los extremos. Concreto detrás: %2$s mm. Masa %3$s kg</string>
+    <string name="embed_bent">Pernos ahogados %1$s mm, con gancho en el extremo. Concreto detrás: %2$s mm. Masa %3$s kg</string>
+    <string name="embed_aside">Varillas movidas para dejar pasar las anclas: %1$s. Ninguna se corta</string>
+    <string name="embed_in_way">Las anclas chocan con varillas que no se pueden mover. Elige otro lugar</string>
+    <string name="embed_strength">El programa no calcula cuánto soporta la pieza: la carga la revisa el proyectista</string>
+    <string name="embed_elsewhere">Otro lugar</string>
+</resources>

@@ -206,6 +206,8 @@ struct Alike {
     of: Vec<EntityId>,
     bars: Vec<(usize, usize)>,
     kind: Option<&'static str>,
+    /// What is cast into one of them: which kind, and how many.
+    cast: Vec<(usize, usize)>,
 }
 
 impl IfcDoc {
@@ -249,18 +251,38 @@ impl IfcDoc {
         for (i, row) in lists.rows.iter().enumerate() {
             row.hosts.iter().for_each(|(h, n)| of.entry(*h).or_default().push((i, *n)));
         }
+        let l = Lying::read(self, &r)?;
+        // what is cast in, of the elements that are asked about
+        let lang = v.get("lang").and_then(J::as_str).unwrap_or("ru");
+        let (mut embeds, mut kinds_in) = self.embeds_of(&l.casts, lang);
+        if !embeds.is_empty() {
+            let only: Option<HashSet<EntityId>> = v.get("guids").and_then(J::as_array).map(|a| a.iter().filter_map(J::as_str).filter_map(|x| find_guid(&self.model, x).ok()).collect());
+            let storey = v.get("storey").and_then(J::as_str).filter(|s| !s.is_empty());
+            let on = |h: EntityId| storey.is_none_or(|w| self.storey_of(h).is_some_and(|x| guid(&self.model, self.schema, x).as_deref() == Some(w) || self.name_of(x).as_deref() == Some(w)));
+            embeds.retain(|e| only.as_ref().is_none_or(|o| o.contains(&e.0.id) || e.0.host.is_some_and(|h| o.contains(&h))) && on(e.0.host.unwrap_or(e.0.id)));
+            for (i, k) in kinds_in.iter_mut().enumerate() {
+                k.count = embeds.iter().filter(|e| e.2 == i).count();
+            }
+        }
+        let cast = |h: EntityId| -> Vec<(usize, usize)> {
+            let mut n: BTreeMap<usize, usize> = BTreeMap::new();
+            embeds.iter().filter(|e| e.0.host == Some(h)).for_each(|e| *n.entry(e.2).or_insert(0) += 1);
+            n.into_iter().collect()
+        };
+        embeds.iter().filter_map(|e| e.0.host).for_each(|h| { of.entry(h).or_default(); });
         let mut alike: Vec<Alike> = Vec::new();
         for (h, bars) in of {
+            let cast = cast(h);
             let kind = r.kind(h);
             let meshes = lists.others.iter().any(|o| o.host == Some(h));
-            match alike.iter_mut().find(|a| !meshes && a.kind == kind && a.bars == bars) {
+            match alike.iter_mut().find(|a| !meshes && a.kind == kind && a.bars == bars && a.cast == cast) {
                 Some(a) => a.of.push(h),
-                None => alike.push(Alike { of: vec![h], bars, kind }),
+                None => alike.push(Alike { of: vec![h], bars, kind, cast }),
             }
         }
         for h in lists.others.iter().filter_map(|o| o.host).collect::<BTreeSet<_>>() {
             if !alike.iter().any(|a| a.of.contains(&h)) {
-                alike.push(Alike { of: vec![h], bars: Vec::new(), kind: r.kind(h) });
+                alike.push(Alike { of: vec![h], bars: Vec::new(), kind: r.kind(h), cast: cast(h) });
             }
         }
         alike.sort_by_cached_key(|a| (super::ifc_takeoff::KINDS.iter().position(|k| Some(*k) == a.kind), natural(&name(a.of[0])), a.of[0]));
@@ -283,13 +305,17 @@ impl IfcDoc {
                 names.dedup();
                 let class = self.model.get(a.of[0]).map(|e| self.class_name(&e.type_name));
                 let storeys: BTreeSet<String> = a.of.iter().filter_map(|h| self.storey_of(*h)).filter_map(|s| self.name_of(s)).collect();
-                json!({
+                let mut o = json!({
                     "names": names, "class": class, "kind": a.kind, "count": a.of.len(), "storeys": storeys, "guids": a.of.iter().filter_map(g).collect::<Vec<_>>(),
                     "bars": a.of.iter().filter_map(|h| inside.get(h)).flatten().filter_map(g).collect::<Vec<_>>(),
                     "positions": a.bars.iter().map(|(i, n)| json!({"mark": lists.rows[*i].p.mark, "count": n})).collect::<Vec<_>>(),
                     "by": by.iter().map(|(k, kg)| { let mut o = kinds(k); o["mass"] = json!(r3(*kg)); o }).collect::<Vec<_>>(),
                     "mass": r3(by.values().sum()),
-                })
+                });
+                if !a.cast.is_empty() {
+                    o["embeds"] = json!(a.cast.iter().map(|(k, n)| json!({"mark": kinds_in[*k].mark, "count": n})).collect::<Vec<_>>());
+                }
+                o
             })
             .collect();
 
@@ -327,7 +353,6 @@ impl IfcDoc {
             .collect();
 
         // wire, chairs and spacers by where the bars really lie
-        let l = Lying::read(self, &r)?;
         let ids: HashSet<EntityId> = lists.rows.iter().flat_map(|x| x.ids.iter().copied()).collect();
         let knots = self.knots(&l, &ids);
         let wire = Bars { count: knots, diameter: WIRE, length: knots as f64 * KNOT };
@@ -355,6 +380,18 @@ impl IfcDoc {
             "buy": {"bars": buy, "wire": {"knots": knots, "diameter": WIRE, "length": r3(wire.length), "mass": r3(wire.mass()), "per_knot": KNOT}, "chairs": chairs, "spacers": spacers},
             "numbered": lists.rows.iter().all(|x| x.p.given),
         });
+        if !embeds.is_empty() {
+            let mut told = crate::sheet::embeds::told(&crate::sheet::embeds::Embeds { kinds: kinds_in, spots: Vec::new() }, "", lang);
+            for (i, k) in told.as_array_mut().into_iter().flatten().enumerate() {
+                k["guids"] = json!(embeds.iter().filter(|e| e.2 == i).map(|e| e.0.guid.as_str()).collect::<Vec<_>>());
+                k["mass"] = json!(r3(k["mass"].as_f64().unwrap_or(0.0)));
+                k["mass_each"] = json!(r3(k["mass_each"].as_f64().unwrap_or(0.0)));
+            }
+            if let Some(a) = told.as_array_mut() {
+                a.retain(|k| k["count"] != 0);
+            }
+            out["embeds"] = told;
+        }
         if let Some(old) = before {
             let old_r = Reader::new(&old.model, old.schema, false)?;
             let mut scope = v.clone();

@@ -28,15 +28,20 @@ class BarFindings(reply: JSONObject, private val say: Say) {
     }
 
     companion object {
+        /** From here on a part is not beside its concrete at all, millimetres. */
+        private const val AWAY = 1000.0
+
         /** What is wrong, in short. */
         val TITLES = linkedMapOf(
             "joint" to R.string.barc_joint, "opening" to R.string.barc_opening, "outside" to R.string.barc_outside, "long" to R.string.barc_long,
             "bend" to R.string.barc_bend, "lap" to R.string.barc_lap, "reach" to R.string.barc_reach, "cover" to R.string.barc_cover, "gap" to R.string.barc_gap,
             "far" to R.string.barc_far, "step" to R.string.barc_step, "least" to R.string.barc_least, "thin" to R.string.barc_thin, "short" to R.string.barc_short,
-            "position" to R.string.barc_position, "loose" to R.string.barc_loose,
+            "position" to R.string.barc_position, "loose" to R.string.barc_loose, "embed_bar" to R.string.barc_embed_bar, "embed_off" to R.string.barc_embed_off,
+            "embed_deep" to R.string.barc_embed_deep, "embed_edge" to R.string.barc_embed_edge,
         )
         private val BARS = mapOf(
             "lower" to R.string.barw_lower, "upper" to R.string.barw_upper, "level" to R.string.barw_level, "upright" to R.string.barw_upright, "ties" to R.string.barw_ties,
+            "embed" to R.string.barw_embed,
         )
         private val THROUGH = mapOf(
             "opening" to R.string.barw_opening, "pipe" to R.string.barw_pipe, "duct" to R.string.barw_duct, "cable" to R.string.barw_cable, "sleeve" to R.string.barw_sleeve,
@@ -50,7 +55,8 @@ class BarFindings(reply: JSONObject, private val say: Say) {
 
         private fun kind(f: JSONObject, say: Say): String {
             val classes = VersionChanges.objects(f.optJSONArray("hosts")).map { VersionChanges.classWord(it.optString("class"), say).lowercase() }.distinct().take(2)
-            val bars = words(f, say).distinct().joinToString(" + ")
+            // that it is about an embedded part is in the title
+            val bars = words(f, say).distinct().filter { it != say(R.string.barw_embed, emptyArray()) }.joinToString(" + ")
             val of = listOf(bars, classes.joinToString().let { if (it.isEmpty() || bars.isEmpty()) it else "($it)" }).filter { it.isNotEmpty() }.joinToString(" ")
             return say(TITLES[f.optString("code")] ?: R.string.barc_joint, emptyArray()) + if (of.isEmpty()) "" else ": $of"
         }
@@ -86,6 +92,10 @@ class BarFindings(reply: JSONObject, private val say: Say) {
                 "short" -> s(R.string.bart_short, mark, n, has, needs)
                 "position" -> s(R.string.bart_position, mark)
                 "loose" -> s(R.string.bart_loose, first, n)
+                "embed_bar" -> s(R.string.bart_embed_bar, words(f, say).firstOrNull().orEmpty(), n, AppLanguage.formatNumber(Math.ceil(f.optDouble("needs") - f.optDouble("has")), 0))
+                "embed_off" -> if (f.optDouble("has") >= AWAY) s(R.string.bart_embed_lost) else s(R.string.bart_embed_off, has)
+                "embed_deep" -> s(R.string.bart_embed_deep, has, needs)
+                "embed_edge" -> s(R.string.bart_embed_edge, has, needs)
                 else -> f.optString("msg")
             }
             val out = f.optJSONObject("move")?.let { m ->

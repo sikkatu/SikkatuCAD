@@ -70,7 +70,11 @@ pub(crate) fn run(
     p: &J,
     t: &mut Touched,
 ) -> Result<(), ApiErr> {
-    ifc4_only(schema)?;
+    // what is cast into concrete needs none of what came with IFC4
+    let cast = action == "add_preset" && p.get("preset").and_then(J::as_str).and_then(ifc_palette::item).is_some_and(|i| i.kind == Kind::Embed);
+    if !cast {
+        ifc4_only(schema)?;
+    }
     let need = |what: &str| target.ok_or_else(|| bad(format!("{action} needs \"target\" ({what})")));
     match action {
         "add_element" => add_element(m, schema, p, None, t),
@@ -1665,6 +1669,32 @@ fn make_type(
     made(&ids, op)
 }
 
+/// The type of this name with this body, made when the model has none; nothing for a class without types. `kind`: its
+/// `PredefinedType`, `other`: its `ElementType`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn type_of(m: &mut Model, schema: &'static Schema, class: &str, name: &str, kind: Option<&str>, other: Option<&str>, parts: Vec<Part>, t: &mut Touched) -> Result<EntityId, ApiErr> {
+    let tc = type_class_of(schema, class)?;
+    let had = m.ids_of_type(&tc.to_ascii_uppercase()).iter().copied().find(|x| name_of(m, schema, *x).as_deref() == Some(name));
+    if let Some(x) = had {
+        return Ok(x);
+    }
+    let ty = make_type(m, schema, &tc, name, kind, other, &Shape::Parts(parts))?;
+    t.created.extend(guid(m, schema, ty));
+    Ok(ty)
+}
+
+/// An element of a type that stands anywhere and looks anywhere: `class`, name, `PredefinedType` and `ObjectType`; where it is in
+/// the world, its first way and its third one.
+pub(super) fn stand(m: &mut Model, schema: &'static Schema, storey: Option<&str>, (class, name, kind, other): (&str, &str, Option<&str>, Option<&str>), ty: EntityId, (o, x, z): (V3, V3, V3)) -> Result<EntityId, ApiErr> {
+    let s = site(m, schema, &storey.map_or(json!({}), |g| json!({"storey": g})), "storey", false)?;
+    let mut ops = Vec::new();
+    let pl = placement(&mut ops, &s, o, x, z, s.placement)?;
+    let prod = product(&mut ops, schema, &s, class, name, kind, other, pl);
+    ops.push(AuthorOp::AssignType { type_object: ty, objects: vec![authoring_handle(prod)], owner_history: s.owner, options: AssignTypeOptions::new().map_representations(true) });
+    let ids = batch(m, schema, &ops)?;
+    made(&ids, prod)
+}
+
 /// [`scale_of`] for the mounting of a preset (C12.13).
 pub(super) fn scale_of_pub(p: &J, item: &Item) -> Result<V3, ApiErr> {
     scale_of(p, item)
@@ -1760,6 +1790,24 @@ fn add_preset(m: &mut Model, schema: &'static Schema, p: &J, t: &mut Touched) ->
                 None => Shape::Parts(parts),
             };
             add_element(m, schema, p, Some((item, shape, None)), t)
+        }
+        // ZhB-8: cast into the element that `host` names, at the face nearest to `at`
+        Kind::Embed => {
+            let host = p.get("host").and_then(|x| x.as_str()).ok_or_else(|| ApiErr::from(Refusal::bad("param_missing", "this preset is cast into concrete: \"host\" names the element, \"at\" is a place on it").param("host")))?;
+            let host = find_guid(m, host)?;
+            let mut q = item.embed.clone();
+            for (k, v) in p.as_object().into_iter().flatten().filter(|x| !matches!(x.0.as_str(), "preset" | "host" | "storey" | "mount")) {
+                q[k] = v.clone();
+            }
+            // the words of the palette name a size: a plate of another one is called by its own
+            let called = |x: &J| x.get("plate").and_then(J::as_array).filter(|a| a.len() == 3).map(|a| [0, 1].map(|i| format!("{:.0}", a[i].as_f64().unwrap_or(0.0) * 1000.0)).join("\u{d7}"));
+            if let (Some(was), Some(is), Some(name)) = (called(&item.embed), called(&q), q["name"].as_str()) {
+                q["name"] = json!(name.replace(&was, &is));
+            }
+            super::ifc_embed::add_embed(m, schema, host, &q, t)?;
+            // the concrete has something else in it now: what looks at the change looks at it as well
+            t.changed.extend(guid(m, schema, host).filter(|g| !t.changed.contains(g)));
+            Ok(())
         }
         // C15.4: a stair is laid out (equal risers, a layout, the norms) and cuts the slab above
         Kind::Stair => super::ifc_stairs::create(m, schema, p, item, t),

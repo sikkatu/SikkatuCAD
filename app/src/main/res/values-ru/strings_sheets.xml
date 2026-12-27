@@ -39,7 +39,7 @@
     <string name="sh_sikkatu_house">Этот дом рассчитала SIKKATU, чертежи арматуры делает тоже она. Добавьте сюда её листы: они получат номера и войдут в один комплект.</string>
     <string name="sh_bars_all">Все стержни модели есть на чертежах: %1$d.</string>
     <string name="sh_bars_some">На чертежах %1$d стержней модели из %2$d. Остальные не относятся ни к одному бетонному элементу.</string>
-    <string name="sh_open">Открыть лист %1$d чертежом</string>
+    <string name="sh_open">Открыть лист %1$s чертежом</string>
     <string name="tip_sh_open">Посмотреть лист и дописать в нём; модель при этом закроется</string>
     <string name="sh_all_fresh">Листы соответствуют модели.</string>
     <string name="sh_all_stale">Модель изменилась: часть листов устарела.</string>
@@ -56,6 +56,8 @@
     <string name="sh_plans">Планы этажей</string>
     <string name="sh_schemes">Схемы расположения с марками</string>
     <string name="sh_formwork">Опалубочные чертежи с площадью опалубки</string>
+    <string name="sh_nodes">Узлы: где элементы сходятся</string>
+    <string name="sh_embeds">Закладные и чертежи изделий</string>
     <string name="sh_steel">Чертежи элементов с арматурой</string>
     <string name="sh_bars">Ведомости арматуры</string>
     <string name="sh_auto">выберет программа</string>

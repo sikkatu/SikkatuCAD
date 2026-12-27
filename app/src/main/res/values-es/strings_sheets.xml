@@ -39,7 +39,7 @@
     <string name="sh_sikkatu_house">SIKKATU diseñó esta casa y dibuja su armado. Agregue aquí sus hojas: reciben número y quedan en un solo juego.</string>
     <string name="sh_bars_all">Todas las varillas del modelo están en los planos: %1$d.</string>
     <string name="sh_bars_some">En los planos hay %1$d de las %2$d varillas del modelo. Las demás no pertenecen a ningún elemento de concreto.</string>
-    <string name="sh_open">Abrir la hoja %1$d como dibujo</string>
+    <string name="sh_open">Abrir la hoja %1$s como dibujo</string>
     <string name="tip_sh_open">Ver la hoja y escribir en ella; el modelo se cierra mientras tanto</string>
     <string name="sh_all_fresh">Las hojas corresponden al modelo.</string>
     <string name="sh_all_stale">El modelo cambió: algunas hojas ya no están al día.</string>
@@ -56,6 +56,8 @@
     <string name="sh_plans">Plantas de los niveles</string>
     <string name="sh_schemes">Plantas de ubicación con marcas</string>
     <string name="sh_formwork">Planos de cimbra con sus áreas</string>
+    <string name="sh_nodes">Detalles de las uniones</string>
+    <string name="sh_embeds">Piezas ahogadas y sus planos</string>
     <string name="sh_steel">Planos de los elementos con sus varillas</string>
     <string name="sh_bars">Tablas del acero de refuerzo</string>
     <string name="sh_auto">lo elige el programa</string>

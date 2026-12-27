@@ -28,11 +28,16 @@
     <string name="barc_short">Слишком короткие стержни</string>
     <string name="barc_position">Один номер у разных стержней</string>
     <string name="barc_loose">Стержни без хозяина</string>
+    <string name="barc_embed_bar">Закладная упирается в стержни</string>
+    <string name="barc_embed_off">Закладная не заподлицо с бетоном</string>
+    <string name="barc_embed_deep">Анкеры близко к другой стороне бетона</string>
+    <string name="barc_embed_edge">Анкеры близко к краю бетона</string>
     <string name="barw_lower">нижние стержни</string>
     <string name="barw_upper">верхние стержни</string>
     <string name="barw_level">стержни</string>
     <string name="barw_upright">стоячие стержни</string>
     <string name="barw_ties">хомуты</string>
+    <string name="barw_embed">закладную</string>
     <string name="barw_opening">проём</string>
     <string name="barw_pipe">трубу</string>
     <string name="barw_duct">воздуховод</string>
@@ -59,5 +64,10 @@
     <string name="bart_short">Позиция %1$s, стержней: %2$s. Длина %3$s мм, короче %4$s мм стержень не держит</string>
     <string name="bart_position">Номер %1$s стоит на разных стержнях</string>
     <string name="bart_loose">%1$s лежат вне бетона, и модель не говорит, чьи они: %2$s</string>
+    <string name="bart_embed_bar">Анкеры закладной упираются в %1$s, мест: %2$s, до %3$s мм</string>
+    <string name="bart_embed_off">Между пластиной и гранью бетона %1$s мм</string>
+    <string name="bart_embed_lost">За закладной нет бетона</string>
+    <string name="bart_embed_deep">Над концами анкеров бетона %1$s мм, нужно не меньше %2$s мм</string>
+    <string name="bart_embed_edge">От анкера до края бетона %1$s мм, нужно не меньше %2$s мм</string>
     <string name="bart_move">Освободятся, если %1$s сдвинуть на %2$s мм %3$s</string>
 </resources>

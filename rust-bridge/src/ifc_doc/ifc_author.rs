@@ -830,6 +830,9 @@ fn clone(m: &mut Model, schema: &'static Schema, id: EntityId, p: &J, t: &mut To
                 &mut scratch,
             )?;
         }
+        for one in super::ifc_embed::copy_with(m, schema, id, copy, d.map(|x| x * k))? {
+            parts.extend(guid(m, schema, one));
+        }
         if let Some(g) = guid(m, schema, copy) {
             made.push(g);
         }

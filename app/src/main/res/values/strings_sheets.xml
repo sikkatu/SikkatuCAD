@@ -39,7 +39,7 @@
     <string name="sh_sikkatu_house">SIKKATU has designed this house and draws its reinforcement itself. Add its sheets here: they are numbered and go into one set.</string>
     <string name="sh_bars_all">Every bar of the model is on the drawings: %1$d.</string>
     <string name="sh_bars_some">On the drawings are %1$d of %2$d bars of the model. The others belong to no element of concrete.</string>
-    <string name="sh_open">Open sheet %1$d as a drawing</string>
+    <string name="sh_open">Open sheet %1$s as a drawing</string>
     <string name="tip_sh_open">Look at the sheet and write into it; the model closes meanwhile</string>
     <string name="sh_all_fresh">The sheets are as the model is.</string>
     <string name="sh_all_stale">The model has changed: some sheets are out of date.</string>
@@ -56,6 +56,8 @@
     <string name="sh_plans">Plans of the storeys</string>
     <string name="sh_schemes">Layout schemes with marks</string>
     <string name="sh_formwork">Formwork drawings with the areas</string>
+    <string name="sh_nodes">Details where elements meet</string>
+    <string name="sh_embeds">Embedded parts and their drawings</string>
     <string name="sh_steel">Drawings of the elements with their bars</string>
     <string name="sh_bars">Schedules of the reinforcement</string>
     <string name="sh_auto">the program chooses</string>

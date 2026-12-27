@@ -129,6 +129,24 @@ class SheetsScreenTest : ScreenTest() {
         assertTrue(views(dialog!!.window!!.decorView).filterIsInstance<TextView>().any { it.text.toString() == "Layout schemes with marks" })
     }
 
+    /** What is cast in has a list of its own in the set, and every product a drawing after the last sheet. */
+    @Test
+    fun theDrawingsOfProductsComeAfterTheSheets() {
+        val viewer = viewerWith(copyOf("rebar.ifc", "rebar.ifc")).get()
+        val footing = viewer.privately<Viewer3dLoader.Loaded>("loaded").mesh.ids.first { it == "2UC6aS8uP2wX9g7aZC4TDN" }
+        viewer.edit { it.edit(null, "add_preset", JSONObject("""{"preset":"embed_plate_150","host":"$footing","at":[6.75,3.75,0.4]}""")) }
+        val screen = sheetsOf(viewer).get()
+        until("the button is there") { words(screen).any { it == "Working drawings of the reinforcement" } }
+        press(screen, R.string.sh_kzh)
+        fill(screen, 0 to "2345-12", 5 to "Studio", 6 to "Ivanov")
+        val made = drawings(screen).map { it.name }
+        assertEquals("$made", 1, made.count { it == "2345-12-КЖ.И-EP1.dxf" })
+        val rows = words(screen).filter { Regex("^\\S+  ").containsMatchIn(it) }
+        assertTrue("$rows", rows.last().startsWith("EP1  Embedded part EP1") && rows.any { "Embedded parts" in it })
+        val files = listOf("2-КЖ.И-МН10.dxf", "2-КЖ-10.dxf", "2-КЖ.И-МН2.dxf", "2-КЖ-2.dxf", "2-КЖ-1.dxf")
+        assertEquals(listOf(4, 3, 1, 2, 0), files.indices.sortedBy { placeInSet(files[it]) })
+    }
+
     /** A house of SIKKATU: its own sheets are added one after the other, numbered, and stay in the set. */
     @Test
     fun readySheetsAreNumberedAndStayInTheSet() {
@@ -225,13 +243,13 @@ class SheetsScreenTest : ScreenTest() {
         assertEquals("""{"code":"12","people":[{"role":"Разраб.","name":"Иванов"}]}""", told.getJSONObject("stamp").toString())
         // what a person has emptied is not filled in again from the model
         assertEquals("", empty.with(JSONObject().put("object", ""), fields).request().getJSONObject("stamp").getString("object"))
-        assertEquals("""["general","plans","schemes","formwork","steel","bars"]""", told.getJSONArray("what").toString())
-        assertEquals("""["general","schemes","formwork","steel","bars"]""", empty.reinforcement().request().getJSONArray("what").toString())
+        assertEquals("""["general","plans","schemes","formwork","steel","nodes","embeds","bars"]""", told.getJSONArray("what").toString())
+        assertEquals("""["general","schemes","formwork","steel","nodes","embeds","bars"]""", empty.reinforcement().request().getJSONArray("what").toString())
         // the bars of SIKKATU are drawn by SIKKATU
         val theirs = JSONObject().put("bars", true).put("sikkatu", true)
-        assertEquals("""["general","plans","bars"]""", empty.request(theirs).getJSONArray("what").toString())
-        assertTrue(empty.contentFields(say, theirs).none { it.key == "steel" || it.key == "schemes" || it.key == "formwork" })
-        val less = empty.with(JSONObject().put("plans", false).put("schemes", false).put("formwork", false).put("steel", false).put("bars", false).put("scale", "50").put("notes", "one\n\n two "), empty.contentFields(say, JSONObject().put("bars", true))).request()
+        assertEquals("""["general","plans","embeds","bars"]""", empty.request(theirs).getJSONArray("what").toString())
+        assertTrue(empty.contentFields(say, theirs).none { it.key in setOf("steel", "schemes", "formwork", "nodes") })
+        val less = empty.with(JSONObject().put("plans", false).put("schemes", false).put("formwork", false).put("steel", false).put("nodes", false).put("embeds", false).put("bars", false).put("scale", "50").put("notes", "one\n\n two "), empty.contentFields(say, JSONObject().put("bars", true).put("embeds", true))).request()
         assertEquals(50.0, less.getDouble("scale"), 0.0)
         assertEquals("""["one","two"]""", less.getJSONArray("notes").toString())
         assertEquals("""["general"]""", less.getJSONArray("what").toString())

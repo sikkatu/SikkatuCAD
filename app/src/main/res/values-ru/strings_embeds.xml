@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Steel that is cast into concrete: plates with anchors and anchor bolts. -->
+<resources>
+    <string name="embed_tap">Коснитесь бетона там, где будет закладная: плиты сверху или снизу, бока стены, колонны или балки. Модель можно поворачивать.</string>
+    <string name="embed_no_concrete">Под пальцем нет бетона</string>
+    <string name="embed_stands">Середина встанет в точке x %1$s, y %2$s, отметка %3$s</string>
+    <string name="embed_edges">До краёв грани: слева %1$s, справа %2$s, снизу %3$s, сверху %4$s м</string>
+    <string name="embed_edges_flat">До краёв грани: вдоль %1$s и %2$s, поперёк %3$s и %4$s м</string>
+    <string name="embed_moved">Сдвинута на %1$s мм от места касания: мешал край бетона или стержни</string>
+    <string name="embed_plain">Анкеры длиной %1$s мм, прямые. Бетона за ними остаётся %2$s мм. Масса %3$s кг</string>
+    <string name="embed_plate">Анкеры длиной %1$s мм с пластинами на концах. Бетона за ними остаётся %2$s мм. Масса %3$s кг</string>
+    <string name="embed_bent">Болты в бетоне на %1$s мм, на концах отогнуты. Бетона за ними остаётся %2$s мм. Масса %3$s кг</string>
+    <string name="embed_aside">Стержней отодвинуто, чтобы анкеры прошли: %1$s. Ни один не разрезан</string>
+    <string name="embed_in_way">Анкеры упираются в стержни, которые отодвинуть нельзя. Выберите другое место</string>
+    <string name="embed_strength">Сколько выдержит закладная, программа не считает: нагрузку на неё проверяет проектировщик</string>
+    <string name="embed_elsewhere">Другое место</string>
+</resources>

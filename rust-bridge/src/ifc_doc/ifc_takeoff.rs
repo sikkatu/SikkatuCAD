@@ -30,7 +30,7 @@ use crate::refusal::Refusal;
 
 /// The kinds of rows in the order of a table.
 pub(super) const KINDS: &[&str] = &[
-    "wall", "slab", "roof", "covering", "window", "door", "column", "beam", "member", "plate", "pile", "footing", "stair", "rebar", "formwork", "railing", "pipe",
+    "wall", "slab", "roof", "covering", "window", "door", "column", "beam", "member", "plate", "pile", "footing", "stair", "rebar", "formwork", "fixing", "railing", "pipe",
     "duct", "cable", "run", "fitting", "equipment", "furniture", "other", "space",
 ];
 
@@ -83,6 +83,9 @@ const BY_CLASS: &[(&str, &str)] = &[
     ("IfcStairFlight", "stair"),
     ("IfcRamp", "stair"),
     ("IfcRampFlight", "stair"),
+    ("IfcDiscreteAccessory", "fixing"),
+    ("IfcFastener", "fixing"),
+    ("IfcMechanicalFastener", "fixing"),
     ("IfcRailing", "railing"),
     ("IfcPipeSegment", "pipe"),
     ("IfcDuctSegment", "duct"),
@@ -596,6 +599,11 @@ impl Reader<'_> {
                     }
                 }
                 sums.extend(volume.map(|v| ("volume", r3(v))));
+            }
+            // what is cast into concrete or holds parts together: by the piece, and by its mass where it says how it is made
+            "fixing" => {
+                of.insert("class".into(), json!(self.class(id)));
+                sums.extend(super::ifc_mep::prop_real(m, schema, id, super::ifc_embed::EMBED_SET, "Mass").map(|x| ("mass", r3(x))));
             }
             "pipe" | "duct" | "cable" | "run" => {
                 let found = self.run(id);

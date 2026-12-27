@@ -100,6 +100,9 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * What is poured on one day, in which order and how many cubic metres to order: `pours {waste: 5}`. When one pour is too much for a day, set a
   joint in its slab: `edit` `add_joint {at: [x, y]}` with `dry_run` first, and tell the person where it went and why. The place of a joint is
   agreed with the designer; say so.
+* A steel plate or anchor bolts in the concrete: `edit` `add_embed {at: [x, y, z], face: [x, y, z]}` on the slab, the column, the wall, with
+  `dry_run` and `check: ["rebar_check"]` first. `embed` tells where it went, by how much it was moved and how deep the anchors go; `clear:
+  false` means that it runs into bars that cannot step aside, then another place is better. The strength of a part is not reckoned: say so.
 
 * A run between two fixtures: `add_run` with `from` (or `from_element`) and `to` and no `path` finds its own way round
   columns, beams, stairs and other runs; `find_route` shows up to three ways first. `no_route` names what stands in it.

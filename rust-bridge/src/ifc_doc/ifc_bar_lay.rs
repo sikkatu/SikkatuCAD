@@ -75,7 +75,8 @@ const ASIDE: f64 = 0.005;
 #[derive(Default)]
 pub(super) struct Yard {
     cells: HashMap<[i32; 3], Vec<u32>>,
-    pieces: Vec<([P; 2], f64)>,
+    /// Each with its radius, and whether it is an anchor of an embedded part: those give way to the bars along a beam or a column.
+    pieces: Vec<([P; 2], f64, bool)>,
 }
 
 fn cells(p: [P; 2], r: f64) -> impl Iterator<Item = [i32; 3]> {
@@ -95,9 +96,18 @@ fn cut_up(points: &[P]) -> impl Iterator<Item = [P; 2]> + '_ {
 
 impl Yard {
     pub fn put(&mut self, points: &[P], d: f64) {
+        self.lay(points, d, false);
+    }
+
+    /// An anchor of an embedded part: a net and stirrups go round it.
+    pub fn put_anchor(&mut self, points: &[P], d: f64) {
+        self.lay(points, d, true);
+    }
+
+    fn lay(&mut self, points: &[P], d: f64, anchor: bool) {
         for p in cut_up(points) {
             let n = self.pieces.len() as u32;
-            self.pieces.push((p, d / 2.0));
+            self.pieces.push((p, d / 2.0, anchor));
             for c in cells(p, d / 2.0) {
                 self.cells.entry(c).or_default().push(n);
             }
@@ -106,12 +116,21 @@ impl Yard {
 
     /// Whether a bar goes through none of those that lie.
     pub fn free(&self, points: &[P], d: f64) -> bool {
+        self.passes(points, d, false)
+    }
+
+    /// The same of a bar that runs along a beam or a column: an embedded part is set where it passes that one.
+    pub fn runs(&self, points: &[P], d: f64) -> bool {
+        self.passes(points, d, true)
+    }
+
+    fn passes(&self, points: &[P], d: f64, over_anchors: bool) -> bool {
         cut_up(points).all(|p| {
             cells(p, d / 2.0).all(|c| {
                 self.cells.get(&c).into_iter().flatten().all(|i| {
-                    let (q, r) = self.pieces[*i as usize];
+                    let (q, r, anchor) = self.pieces[*i as usize];
                     let (s, t) = nearest(p, q);
-                    d / 2.0 + r - len(sub(s, t)) < TOUCH
+                    anchor && over_anchors || d / 2.0 + r - len(sub(s, t)) < TOUCH
                 })
             })
         })
@@ -296,6 +315,8 @@ pub(super) struct Plate<'a> {
     pub stands: bool,
     /// Where a column or another wall that goes through this one has upright bars of its own.
     pub taken: &'a dyn Fn(P) -> bool,
+    /// How far from a point, along a way, the concrete of the walls goes that this one meets.
+    pub beyond: &'a dyn Fn(P, P) -> f64,
     pub joins: Joins<'a>,
 }
 
@@ -572,8 +593,11 @@ impl Plate<'_> {
             if self.stands && way == 1 && ((x - b[0][0]).abs() < 1e-3 || ((self.grow > 0.0 || self.capped) && (x - b[1][0]).abs() < 1e-3)) {
                 continue;
             }
-            // an edge that only one of the faces has is that of a recess
-            let over: Vec<[f64; 2]> = upper.edges().iter().filter(|f| (f.a[0] - x).abs() < 2e-3 && f.a[1].min(f.b[1]) < e.a[1].max(e.b[1]) - 0.05 && f.a[1].max(f.b[1]) > e.a[1].min(e.b[1]) + 0.05).map(|f| [f.a[1].min(f.b[1]), f.a[1].max(f.b[1])]).collect();
+            // an edge that only one of the faces has is that of a recess; the end of a wall may be cut askew where it meets another one
+            let askew = if self.stands && way == 0 { 1.5 * thick } else { 2e-3 };
+            let same = |f: &Edge| (f.b[1] > f.a[1]) == (e.b[1] > e.a[1]) && (f.a[0] - f.b[0]).abs() <= 0.01 * f.long();
+            let ends: Vec<Edge> = upper.edges().into_iter().filter(|f| (f.a[0] - x).abs() < askew && ((f.a[0] - x).abs() < 2e-3 || same(f))).collect();
+            let over: Vec<[f64; 2]> = ends.iter().filter(|f| f.a[1].min(f.b[1]) < e.a[1].max(e.b[1]) - 0.05 && f.a[1].max(f.b[1]) > e.a[1].min(e.b[1]) + 0.05).map(|f| [f.a[1].min(f.b[1]), f.a[1].max(f.b[1])]).collect();
             let Some(over) = over.into_iter().reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1])]) else { continue };
             // going up the edge has the concrete on its left
             let into = if e.b[1] > e.a[1] { -1.0 } else { 1.0 };
@@ -597,23 +621,59 @@ impl Plate<'_> {
                 continue;
             }
             places.iter_mut().for_each(|y| *y = y.clamp(within[0], within[1]));
-            let face = x + into * (self.side + d / 2.0);
+            // the end of a wall that meets another one is tied into it: its bars go on to the far face of that one
+            let other = ends.iter().map(|f| f.a[0]).min_by(|a, b| (a - x).abs().total_cmp(&(b - x).abs())).unwrap_or(x);
+            let (inner, outer) = if (other - x) * into > 0.0 { (other, x) } else { (x, other) };
+            let past = if self.stands && way == 0 {
+                let out = if into > 0.0 { mul(self.frame.u, -1.0) } else { self.frame.u };
+                let m = (x + other) / 2.0;
+                let far = (self.beyond)(self.point(way, m - into * 0.005, (y0 + y1) / 2.0, (self.lo + self.hi) / 2.0), out);
+                if far > 0.1 { Some(m - into * (far + 0.005)) } else { None }
+            } else {
+                None
+            };
+            let (tied, askew_end) = (past.is_some(), (outer - inner).abs() > 2e-3);
+            // the legs are lapped with the bars of this wall behind the other one
+            let most = (step / 4.0).min(0.055);
+            // bars that go round the end of it: into the other wall as deep as it goes or before the bars at its far face, the legs where
+            // they pass its upright bars; the plain end where there is no such place
+            let mut tries: Vec<(f64, f64, f64, [f64; 2])> = Vec::new();
+            if let Some(far) = past {
+                for deep in [0.0, 0.012, 0.024, 0.036] {
+                    // the first of them in the row of the level bars of the other wall, before its upright ones
+                    let face = far + into * (self.cover[0].max(self.cover[1]) + d / 2.0 + deep);
+                    let long = (((inner - face) * into + (self.joins.lap)(d)) * 100.0 - 1e-6).ceil() / 100.0;
+                    for (a, c) in [(0.0, 0.0), (0.01, 0.01), (0.02, 0.0), (0.0, 0.02), (0.02, 0.02), (0.03, 0.03), (0.04, 0.0), (0.0, 0.04)] {
+                        tries.push((face, long, inner, [h[0] + a, h[1] - c]));
+                    }
+                }
+            }
+            if !askew_end {
+                tries.push((x + into * (self.side + d / 2.0), long, x, h));
+            }
             for y in places {
-                let at = |by: f64| {
+                let at = |t: &(f64, f64, f64, [f64; 2]), by: f64| {
+                    let (face, long, from, h) = *t;
                     let y = Some(y + by).filter(|y| *y > within[0] - 1e-6 && *y < within[1] + 1e-6)?;
                     let probe = if into > 0.0 { x + self.side + 0.01 } else { x - self.side - 0.01 };
                     let run = r.runs(y, self.side + d / 2.0, self.side).into_iter().find(|u| u[0] <= probe && u[1] >= probe)?;
                     let end = if into > 0.0 { (face + long).min(run[1]) } else { (face - long).max(run[0]) };
-                    ((end - face).abs() > 0.1).then(|| vec![self.point(way, end, y, h[0]), self.point(way, face, y, h[0]), self.point(way, face, y, h[1]), self.point(way, end, y, h[1])])
+                    let enough = if from == x && !tied { (end - face).abs() > 0.1 } else { (end - from) * into > 0.1 };
+                    enough.then(|| vec![self.point(way, end, y, h[0]), self.point(way, face, y, h[0]), self.point(way, face, y, h[1]), self.point(way, end, y, h[1])])
                 };
                 // not so near to a bar of the net that the two look like a lap
-                let apart = |by: f64| {
+                let apart = |t: &(f64, f64, f64, [f64; 2]), by: f64| {
+                    let (face, long) = (t.0, t.1);
                     let (a, b) = (face.min(face + into * long), face.max(face + into * long));
                     let near = |at: f64, run: &[f64; 2], other: f64| (at - y - by).abs() < 5.0 * other.max(d) + 0.002 && run[0] < b && run[1] > a;
                     let alone = !rows.iter().any(|w| w.way == way && near(w.at, &w.run, w.d)) && !legs.iter().any(|(at, run)| near(*at, run, d));
-                    at(by).filter(|_| alone)
+                    at(t, by).filter(|_| alone)
                 };
-                if cage.settle(yard, no::ROUND, d, tie, (step / 4.0).min(0.055), apart) {
+                let last = tries.len().saturating_sub(1);
+                let Some(t) = tries.iter().enumerate().find(|(i, t)| *i == last && !askew_end || cage.finds(yard, d, tie, most, |by| apart(t, by))).map(|x| x.1) else { continue };
+                let face = t.0;
+                let apart = |by: f64| apart(t, by);
+                if cage.settle(yard, no::ROUND, d, tie, most, apart) {
                     let p = self.frame.to(cage.bars[cage.bars.len() - 1].points[0]);
                     legs.push((p[1 - way], [p[way].min(face), p[way].max(face)]));
                 }
@@ -772,7 +832,7 @@ impl Post<'_> {
             };
             // at the foot it stands on the bars that lie there: the first height that is free
             let tries = if self.leg > 0.0 { 12 } else { 0 };
-            let found = (0..=tries).map(|k| bar(k as f64 * ASIDE)).find(|b| yard.free(&cage.way(self.d, false, b), self.d));
+            let found = (0..=tries).map(|k| bar(k as f64 * ASIDE)).find(|b| yard.runs(&cage.way(self.d, false, b), self.d));
             let stuck = found.is_none();
             let points = found.unwrap_or_else(|| bar(0.0));
             let way = cage.way(self.d, false, &points);
@@ -971,7 +1031,7 @@ impl Line<'_> {
         let clear = |top: bool, few: &Few, down: f64, aside: f64| {
             let h = self.height(top, few.d) - if top { down } else { -down };
             let e = self.beside.max(0.025) + 0.03;
-            self.across(few, aside).iter().all(|y| yard.free(&[self.frame.from([self.from + e, *y, h]), self.frame.from([self.to - e, *y, h])], few.d))
+            self.across(few, aside).iter().all(|y| yard.runs(&[self.frame.from([self.from + e, *y, h]), self.frame.from([self.to - e, *y, h])], few.d))
         };
         let most = (self.half - self.beside - self.tie - self.inner - self.top.d.max(self.bottom.d)).clamp(0.0, 0.06);
         let mut best: Option<([f64; 2], f64)> = None;
@@ -1030,7 +1090,7 @@ impl Line<'_> {
                 let room = self.hi - self.lo - self.cover[0] - self.cover[1] - 2.0 * self.tie - few.d - self.bottom.d - 0.03;
                 let stop = |x: f64, s: f64| {
                     let probe = |x: f64| { let mut p = vec![f.from([x, y, h]), f.from([x + s * 0.2, y, h])]; if top && room > 0.1 { p.insert(0, f.from([x, y, h - room])) } cage.way(few.d, false, &p) };
-                    let fits = |x: f64| (self.holds)(f.from([x - s * end, y, h])) && yard.free(&probe(x), few.d);
+                    let fits = |x: f64| (self.holds)(f.from([x - s * end, y, h])) && yard.runs(&probe(x), few.d);
                     (0..=300).map(|k| x + s * k as f64 * ASIDE).find(|x| fits(*x)).unwrap_or(x)
                 };
                 let (a, b) = (stop(self.from + end, 1.0), stop(self.to - end, -1.0));
@@ -1061,7 +1121,7 @@ impl Line<'_> {
                         }
                     }
                     let way = cage.way(few.d, false, &points);
-                    if !fits || !yard.free(&way, few.d) {
+                    if !fits || !yard.runs(&way, few.d) {
                         cage.stuck.push((way.clone(), few.d));
                     }
                     yard.put(&way, few.d);

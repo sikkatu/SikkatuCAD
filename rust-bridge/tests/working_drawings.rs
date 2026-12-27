@@ -576,3 +576,109 @@ fn a_column_through_two_floors_is_cast_floor_by_floor() {
     let columns = v["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "column").unwrap()["area"].as_f64().unwrap();
     assert!((all - columns).abs() < 0.03, "{all} {columns}");
 }
+
+/// Steel that is cast in: every part is drawn where it stands and listed once, and every mark has a drawing of its own.
+#[test]
+fn parts_that_are_cast_in_have_their_places_and_their_drawings() {
+    let d = desk("parts");
+    let h = laid(&d);
+    let named = |n: &str| h.all("IfcElement").iter().find(|e| e["name"] == n).unwrap()["guid"].clone();
+    for (n, p) in [
+        ("S1", json!({"at": [4.0, 2.5, 3.0], "face": [0.0, 0.0, -1.0]})),
+        ("S1", json!({"at": [4.5, 1.0, 3.0], "face": [0.0, 0.0, -1.0]})),
+        ("K1", json!({"at": [-0.2, 0.0, 1.5], "face": [-1.0, 0.0, 0.0], "plate": [0.2, 0.2, 0.01], "d": 0.012})),
+        ("F1", json!({"at": [0.5, 0.5, -0.4], "face": [0.0, 0.0, 1.0], "bolt": "plate", "d": 0.016, "count": [2, 1], "spacing": [0.2, 0.2]})),
+    ] {
+        h.op(json!({"op": "edit", "target": named(n), "action": "add_embed", "params": p}));
+    }
+    let (r, sheets) = h.sheets(&["general", "schemes", "formwork", "steel", "bars", "embeds"], "ru");
+    assert_eq!((&r["problems"], &r["bars"]["missing"]), (&json!(0), &json!([])), "{r}");
+    let v = h.op(json!({"op": "rebar_schedule"}));
+    let marks = v["embeds"].as_array().unwrap();
+    assert_eq!(marks.iter().map(|m| (m["mark"].as_str().unwrap(), m["count"].as_u64().unwrap())).collect::<Vec<_>>(), [("МН1", 2), ("МН2", 1), ("АБ1", 2)], "{v}");
+    // ---- the list: every mark once, with its number and its mass, and every part by its place
+    let list = sheets.iter().find(|s| s.kind == "embeds").unwrap();
+    let rows = list.rows_within("Марка", 180.0);
+    for m in marks {
+        let r = rows.iter().find(|r| r.len() > 5 && r[0].1 == m["mark"].as_str().unwrap()).unwrap_or_else(|| panic!("{m} in {rows:?}"));
+        assert_eq!((r[r.len() - 3].1.parse::<u64>().ok(), (number(&r[r.len() - 2].1) - m["mass_each"].as_f64().unwrap()).abs() < 0.006), (m["count"].as_u64(), true), "{r:?} {m}");
+    }
+    // from the edges of the slab, that begins at -0.2 both ways
+    let places: Vec<Vec<String>> = list.rows_within("№", 180.0).into_iter().map(|r| r.into_iter().map(|c| c.1).collect()).collect();
+    for want in [["МН1", "Пм1", "низ", "4200 от края", "2700 от края", "+3,000"], ["МН1", "Пм1", "низ", "4700 от края", "1200 от края", "+3,000"], ["МН2", "Км1", "бок", "0 от края", "200 от края", "+1,500"]] {
+        assert!(places.iter().any(|r| r.len() == 7 && r[1..] == want), "{want:?} in {places:?}");
+    }
+    // ---- every part is drawn on the formwork drawing of its element, with its mark
+    let forms: Vec<&Sheet> = sheets.iter().filter(|s| s.kind == "formwork").collect();
+    let drawn: BTreeSet<&str> = forms.iter().flat_map(|s| s.said("guid:")).collect();
+    for g in marks.iter().flat_map(|m| m["guids"].as_array().unwrap()) {
+        assert!(drawn.contains(g.as_str().unwrap()), "{g} is on no formwork drawing");
+    }
+    assert!(forms.iter().any(|s| s.things.iter().any(|t| t.kind == "TEXT" && t.words.starts_with("МН1"))));
+    // ---- a drawing of its own for each that is made, named in the documents of the set; bolts are bought
+    let products: Vec<&Sheet> = sheets.iter().filter(|s| s.kind == "product").collect();
+    assert_eq!(products.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Изделие закладное МН1", "Изделие закладное МН2"]);
+    let general = &sheets[0];
+    for (s, by) in products.iter().zip(["1-2-КЖ.И-МН1", "1-2-КЖ.И-МН2"]) {
+        for (of, what) in [(*s, "its own title block"), (general, "the documents of the set"), (list, "the list")] {
+            assert!(of.things.iter().any(|t| t.words == by), "{by}: {what}");
+        }
+    }
+    // the masses of the rows are the mass of the part: 1.41 of the plate, 4 x 0.09 of the bars, 4 x 0.10 of the plates at the ends
+    let sum = |s: &Sheet| s.rows_within("Поз.", 160.0).iter().filter(|r| r.len() >= 5 && r[0].1.parse::<u32>().is_ok()).map(|r| r[r.len() - 2].1.parse::<f64>().unwrap() * number(&r[r.len() - 1].1)).sum::<f64>();
+    for (s, m) in products.iter().zip(marks) {
+        assert!((sum(s) - m["mass_each"].as_f64().unwrap()).abs() < 0.05, "{} {m}", sum(s));
+    }
+    // ---- and the steel of them is in the table of the steel
+    let table = sheets.iter().filter(|s| s.kind == "bars").flat_map(|s| s.words("TABLE")).any(|t| t.words == "Изделия закладные");
+    assert!(table);
+}
+
+/// Walls that meet are tied to one another, and the details show it: a corner, a wall that ends at another one, a floor on walls.
+#[test]
+fn details_show_how_walls_and_a_floor_are_tied() {
+    let c: Vec<(&'static str, &'static str, P, P)> = vec![
+        ("IFCFOOTING", "F1", [-0.2, -0.2, -0.4], [5.2, 0.4, 0.0]),
+        ("IFCWALL", "W1", [0.0, 0.0, 0.0], [5.0, 0.2, 2.8]),
+        ("IFCWALL", "W2", [2.4, 0.2, 0.0], [2.6, 3.2, 2.8]),
+        ("IFCWALL", "W3", [4.8, 0.2, 0.0], [5.0, 3.2, 2.8]),
+        ("IFCSLAB", "S1", [0.0, 0.0, 2.8], [5.0, 3.2, 3.0]),
+    ];
+    let d = desk("nodes");
+    let path = d.0.join("house.ifc");
+    std::fs::write(&path, Frame { cast: c, bars: Vec::new(), opening: None, pipe: None, steel: "A500C" }.ifc()).unwrap();
+    let h = House::open(&path);
+    let guid = |n: &str| h.all("IfcElement").iter().find(|e| e["name"] == n).unwrap()["guid"].clone();
+    for n in ["F1", "W1", "S1"] {
+        h.op(json!({"op": "edit", "target": guid(n), "action": "lay_rebar", "params": {"all": true}, "allow_empty": true}));
+    }
+    let v = h.op(json!({"op": "rebar_check", "norm": "sp63"}));
+    assert_eq!(v["counts"], json!({}), "{}", v["findings"]);
+    // ---- the wall that ends at another one, and the one of the corner, have bars that go on into it before its far bars
+    let cube = |g: &str| -> Vec<f64> { h.op(json!({"op": "bbox", "guid": g}))["bbox"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect() };
+    let bars: Vec<(String, Vec<f64>)> = h.all("IfcReinforcingBar").iter().map(|b| b["guid"].as_str().unwrap().to_string()).map(|g| (g.clone(), cube(&g))).collect();
+    let tied = |x: [f64; 2]| bars.iter().filter(|(_, b)| b[0] > x[0] && b[3] < x[1] && b[1] > 0.02 && b[1] < 0.06 && b[4] > 0.5 && b[4] < 1.5 && b[5] - b[2] < 0.02).map(|x| x.0.clone()).collect::<BTreeSet<_>>();
+    let (tee, corner) = (tied([2.4, 2.6]), tied([4.8, 5.0]));
+    // one to every 200 mm of a wall of 2.8 m
+    assert!(tee.len() >= 12 && corner.len() >= 12, "{} {}", tee.len(), corner.len());
+    // ---- a detail of each kind, numbered through; the layouts send to them
+    let (r, sheets) = h.sheets(&["schemes", "nodes"], "ru");
+    assert_eq!(r["problems"], 0, "{r}");
+    let last = sheets.last().unwrap();
+    assert_eq!((sheets.iter().filter(|s| s.kind == "nodes").count(), last.name.as_str(), last.k), (1, "Узлы 1 – 6", 15.0));
+    let titles: Vec<&str> = last.things.iter().filter(|t| t.words.starts_with("Узел")).map(|t| t.words.as_str()).collect();
+    for (what, n) in [("опирание на фундамент", 1), ("сопряжение с перекрытием", 3), ("сопряжение стен, план", 2)] {
+        assert_eq!(titles.iter().filter(|t| t.contains(what)).count(), n, "{titles:?}");
+    }
+    // a call-out has the number of the detail over that of its sheet
+    let walls: Vec<&str> = sheets[1].things.iter().filter(|t| t.layer == "TEXT").map(|t| t.words.as_str()).filter(|w| w.parse::<u32>().is_ok()).collect();
+    for n in ["2", "3", "5", "6"] {
+        assert!(walls.contains(&n), "detail {n}: {walls:?}");
+    }
+    assert!(walls.iter().filter(|w| **w == "4").count() >= 5, "{walls:?}");
+    // they have bars, though those are on no sheet of this set
+    assert!(!sheets.iter().flat_map(|s| &s.things).any(|t| t.words == "без арматуры"));
+    // ---- and a line of a detail stands for a bar of the model
+    let seen: BTreeSet<String> = last.said("bar:").into_iter().map(str::to_string).collect();
+    assert!(seen.iter().all(|g| bars.iter().any(|b| b.0 == *g)) && !seen.is_disjoint(&tee) && !seen.is_disjoint(&corner), "{seen:?}");
+}

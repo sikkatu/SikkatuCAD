@@ -363,6 +363,13 @@ fn spec(pieces: &[&Piece], schedule: &J, lang: &str) -> Table<'static> {
                 Cell::Middle(n.to_string()), Cell::Middle(decimal(b["mass_each"].as_f64().unwrap_or(0.0), 2, lang)), empty(),
             ]);
         }
+        for (kind, n) in &p.embeds {
+            let e = &schedule["embeds"][*kind];
+            rows.push(vec![
+                Cell::Middle(e["mark"].as_str().unwrap_or("").into()), Cell::Left(e["by"].as_str().unwrap_or("").into()), Cell::Left(e["name"].as_str().unwrap_or("").into()),
+                Cell::Middle(n.to_string()), Cell::Middle(decimal(e["mass_each"].as_f64().unwrap_or(0.0), 2, lang)), empty(),
+            ]);
+        }
         let concrete = p.concrete.as_deref().map(|c| if tongue(lang) == "ru" { c.replacen('B', "В", 1) } else { c.into() }).unwrap_or_default();
         rows.push(vec![empty(), empty(), Cell::Left(format!("{} {concrete}", word(lang, "concrete")).trim_end().into()), Cell::Middle(decimal(p.volume, 2, lang)), empty(), Cell::Middle(if tongue(lang) == "ru" { "м³" } else { "m³" }.into())]);
     }
@@ -452,7 +459,8 @@ pub(crate) fn by_marks(pieces: &[Piece], schedule: &J) -> J {
             }
         }
         let mass: f64 = by.iter().map(|x| x.2).sum();
-        json!({"names": [p.mark], "count": p.count, "by": by.iter().map(|x| json!({"steel": x.0, "diameter": x.1, "mass": x.2})).collect::<Vec<_>>(), "mass": mass})
+        let embeds: Vec<J> = p.embeds.iter().map(|(k, n)| json!({"mark": schedule["embeds"][*k]["mark"], "count": n})).collect();
+        json!({"embeds": embeds, "names": [p.mark], "count": p.count, "by": by.iter().map(|x| json!({"steel": x.0, "diameter": x.1, "mass": x.2})).collect::<Vec<_>>(), "mass": mass})
     }).collect();
     let mut out = schedule.clone();
     out["elements"] = json!(elements);

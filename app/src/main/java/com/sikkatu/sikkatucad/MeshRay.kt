@@ -18,8 +18,11 @@ import kotlin.math.min
  */
 object MeshRay {
 
-    /** [t] is the distance along the ray, [point] the hit (centre-relative), [v0], [v1], [v2] the vertices of the triangle. */
-    class Hit(val t: Double, val point: DoubleArray, val v0: Int, val v1: Int, val v2: Int, val translucent: Boolean)
+    /**
+     * [t] is the distance along the ray, [point] the hit (centre-relative), [v0], [v1], [v2] the vertices of the triangle,
+     * [element] the id of what is hit.
+     */
+    class Hit(val t: Double, val point: DoubleArray, val v0: Int, val v1: Int, val v2: Int, val translucent: Boolean, val element: Int)
 
     /**
      * The first hit of the ray `[o + t d]` ([d] of unit length) with the model, or null. [cuts]: the planes (centre-relative)
@@ -36,14 +39,14 @@ object MeshRay {
             if (n == 0 || !touches(e.id) || cuts.any { it.removes(e.lo, e.hi) }) continue
             val limit = if (e.transparent) glass?.t else solid?.t
             if (!boxHit(e.lo, e.hi, o, d, limit ?: Double.POSITIVE_INFINITY)) continue
-            val hit = triangles(m, at, n, o, d, cuts, limit, e.transparent) ?: continue
+            val hit = triangles(m, at, n, o, d, cuts, limit, e.transparent, e.id) ?: continue
             if (e.transparent) glass = hit else solid = hit
         }
         return solid ?: glass
     }
 
     private fun triangles(
-        m: MeshModel, firstIndex: Int, count: Int, o: DoubleArray, d: DoubleArray, cuts: List<CutPlane>, below: Double?, translucent: Boolean,
+        m: MeshModel, firstIndex: Int, count: Int, o: DoubleArray, d: DoubleArray, cuts: List<CutPlane>, below: Double?, translucent: Boolean, element: Int,
     ): Hit? {
         val vb = m.vertexData
         val ib = m.indexData
@@ -82,7 +85,7 @@ object MeshRay {
             val hit = doubleArrayOf(o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2])
             if (cuts.any { it.depth(hit[0], hit[1], hit[2]) < 0.0 }) continue
             bestT = t
-            best = Hit(t, hit, a, b, c, translucent)
+            best = Hit(t, hit, a, b, c, translucent, element)
         }
         return best
     }

@@ -178,7 +178,7 @@ fn best_cut(s: &Scheme, across: usize, not: &[f64]) -> Option<f64> {
 
 impl IfcDoc {
     /// The formwork drawings: what is in the ground, and each storey with what stands under its floor.
-    pub(super) fn forms(&self, r: &Reader, lying: &Lying, schemes: &[Scheme], turn: f64) -> Vec<Form> {
+    pub(super) fn forms(&self, r: &Reader, lying: &Lying, schemes: &[Scheme], turn: f64, embeds: &[(String, f64, crate::sheet::embeds::Cast)]) -> Vec<Form> {
         let casts = self.concrete_of(r, lying);
         let measured: Vec<Boards> = (0..casts.len()).map(|i| boards(i, &casts, &[])).collect();
         let near = neighbours(&casts, 0.01);
@@ -188,7 +188,7 @@ impl IfcDoc {
         let mut out: Vec<Form> = Vec::new();
         for s in schemes.iter().filter(|s| s.what != "piles") {
             let copy = |x: &Item, under: bool| Item { piece: x.piece, guids: x.guids.clone(), kind: x.kind, shapes: x.shapes.clone(), under, low: x.low, high: x.high };
-            let new = |items: Vec<Item>| Scheme { what: s.what, storey: s.storey, level: s.level, items, below: Vec::new(), axes: s.axes.iter().map(|a| crate::plan_sheet::Axis { tag: a.tag.clone(), points: a.points.clone() }).collect() };
+            let new = |items: Vec<Item>| Scheme { what: s.what, storey: s.storey, level: s.level, items, below: Vec::new(), axes: s.axes.iter().map(|a| crate::plan_sheet::Axis { tag: a.tag.clone(), points: a.points.clone() }).collect(), nodes: Vec::new() };
             match out.last_mut().filter(|o| s.what == "floor" && s.storey.is_some() && o.scheme.storey == s.storey) {
                 // the posts of a storey are under its floor
                 Some(o) => {
@@ -196,7 +196,7 @@ impl IfcDoc {
                     items.extend(s.items.iter().map(|x| copy(x, x.under)));
                     o.scheme = new(items);
                 }
-                None => out.push(Form { scheme: new(s.items.iter().map(|x| copy(x, x.under)).collect()), cuts: Vec::new(), rows: Vec::new(), joints: Vec::new(), pours: Vec::new() }),
+                None => out.push(Form { scheme: new(s.items.iter().map(|x| copy(x, x.under)).collect()), cuts: Vec::new(), rows: Vec::new(), joints: Vec::new(), pours: Vec::new(), embeds: Vec::new() }),
             }
         }
         // what is under a foundation slab is not seen
@@ -237,6 +237,9 @@ impl IfcDoc {
                 });
             }
             let band = f.scheme.storey.map_or((f64::NEG_INFINITY, f64::INFINITY), |n| stages.band(n));
+            // ---- what is cast in: of a post what is in this storey
+            let mine = |x: &(String, f64, crate::sheet::embeds::Cast)| f.scheme.items.iter().any(|i| i.guids.contains(&x.0) && (!STANDS.contains(&i.kind) || x.1 >= band.0 - 0.001 && x.1 < band.1 - 0.001 || f.scheme.storey.is_none()));
+            f.embeds = embeds.iter().filter(|x| mine(x)).map(|x| x.2.clone()).collect();
             // ---- what it takes
             for i in &f.scheme.items {
                 let part = |c: usize| -> Option<(f64, f64)> {

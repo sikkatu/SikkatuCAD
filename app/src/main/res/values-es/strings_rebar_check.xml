@@ -28,11 +28,16 @@
     <string name="barc_short">Varillas demasiado cortas</string>
     <string name="barc_position">Un número para varillas distintas</string>
     <string name="barc_loose">Varillas sin elemento</string>
+    <string name="barc_embed_bar">Pieza ahogada choca con varillas</string>
+    <string name="barc_embed_off">Pieza ahogada fuera del paño</string>
+    <string name="barc_embed_deep">Anclas muy cerca de la otra cara</string>
+    <string name="barc_embed_edge">Anclas muy cerca del borde</string>
     <string name="barw_lower">varillas inferiores</string>
     <string name="barw_upper">varillas superiores</string>
     <string name="barw_level">varillas</string>
     <string name="barw_upright">varillas verticales</string>
     <string name="barw_ties">estribos</string>
+    <string name="barw_embed">pieza ahogada</string>
     <string name="barw_opening">un vano</string>
     <string name="barw_pipe">una tubería</string>
     <string name="barw_duct">un ducto</string>
@@ -59,5 +64,10 @@
     <string name="bart_short">Posición %1$s, varillas: %2$s. Miden %3$s mm, con menos de %4$s mm no anclan</string>
     <string name="bart_position">Varillas distintas tienen el número %1$s</string>
     <string name="bart_loose">%1$s no están en ningún concreto y el modelo no dice de qué son: %2$s</string>
+    <string name="bart_embed_bar">Las anclas de una pieza ahogada chocan con %1$s, lugares: %2$s, hasta %3$s mm</string>
+    <string name="bart_embed_off">%1$s mm entre la placa y la cara del concreto</string>
+    <string name="bart_embed_lost">No hay concreto detrás de la pieza ahogada</string>
+    <string name="bart_embed_deep">%1$s mm de concreto sobre las puntas de las anclas, se necesitan al menos %2$s mm</string>
+    <string name="bart_embed_edge">%1$s mm del ancla al borde del concreto, se necesitan al menos %2$s mm</string>
     <string name="bart_move">Se liberan si las %1$s se mueven %2$s mm %3$s</string>
 </resources>

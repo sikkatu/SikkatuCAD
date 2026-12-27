@@ -10,7 +10,9 @@
 //! * [`pen`]: a drawing in millimetres of the building with letters of the size that they have on paper.
 //! * [`place`]: where words, views and tables go so that nothing lies on anything.
 //! * [`concrete`]: the working drawings of reinforced concrete: which elements stand on which sheet.
+//! * [`embeds`]: what is cast into the concrete: where it is marked and listed, and the drawing of a plate.
 //! * [`forms`]: the formwork: plans and sections of the concrete itself.
+//! * [`nodes`]: details of where elements meet.
 //! * [`ready`]: sheets that another program has made, taken into a set.
 //! * [`scheme`]: where the elements stand, with their marks.
 //! * [`set`]: the sheets of a set, their numbers and the general data.
@@ -19,9 +21,11 @@
 
 pub(crate) mod check;
 pub(crate) mod concrete;
+pub(crate) mod embeds;
 pub(crate) mod form;
 pub(crate) mod forms;
 pub(crate) mod memory;
+pub(crate) mod nodes;
 pub(crate) mod own;
 pub(crate) mod pen;
 pub(crate) mod place;

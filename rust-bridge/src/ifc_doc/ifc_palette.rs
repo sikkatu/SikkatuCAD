@@ -33,6 +33,8 @@ pub(super) enum Kind {
     Stair,
     /// A run of segments and bends through points.
     Run,
+    /// Cast into concrete: a plate with anchors, or bolts (`ifc_embed.rs`).
+    Embed,
 }
 
 /// A port of a preset (or of a request), in the element's frame.
@@ -74,6 +76,8 @@ pub(super) struct Item {
     pub steps: u64,
     /// C12.13: where it goes by default: `floor`, `wall`, `ceiling` or `top`.
     pub mount: Option<String>,
+    /// How an embedded part is made: the parameters of `add_embed`.
+    pub embed: J,
 }
 
 impl Item {
@@ -120,6 +124,7 @@ fn parse(raw: J) -> Palette {
                 "outline" => Kind::Outline,
                 "stair" => Kind::Stair,
                 "run" => Kind::Run,
+                "embed" => Kind::Embed,
                 _ => Kind::Point,
             };
             let parts = it["parts"]
@@ -162,6 +167,7 @@ fn parse(raw: J) -> Palette {
                 system: s("system"),
                 slope: f("slope", 0.0),
                 mount: s("mount"),
+                embed: it.get("embed").cloned().unwrap_or(J::Null),
                 width: f("width", 0.0),
                 height: f("height", 0.0),
                 base: f("base", 0.0),
@@ -440,6 +446,7 @@ pub(super) fn problems(it: &Item, raw: &J) -> Vec<String> {
         Kind::Run => need(it.profile.is_some() && it.fitting.is_some() && it.port_kind.is_some(), "a run needs profile, fitting and port_kind".into()),
         Kind::Linear | Kind::Stair => need(it.width > 0.0 && it.height > 0.0, "width and height must be greater than zero".into()),
         Kind::Outline => need(it.thickness > 0.0, "thickness must be greater than zero".into()),
+        Kind::Embed => need(it.embed.is_object(), "embed must be an object: the parameters of add_embed".into()),
     }
     for p in &it.ports {
         need(["PIPE", "DUCT", "CABLE", "CABLECARRIER"].contains(&p.kind.as_str()), format!("port {}: kind {}", p.name, p.kind));
@@ -546,6 +553,13 @@ fn field_label(key: &str, l: usize) -> &'static str {
         ],
         "thickness" => ["Thickness (m)", "Толщина (м)", "厚度（米）", "Espesor (m)"],
         "steps" => ["Steps", "Ступеней", "踏步数", "Escalones"],
+        "plate" => ["Plate: along, up, thickness (m)", "Пластина: вдоль, вверх, толщина (м)", "钢板：长、高、厚（米）", "Placa: largo, alto, espesor (m)"],
+        "anchors" => ["Anchors along, up", "Анкеров вдоль, вверх", "锚筋数：横向、竖向", "Anclas a lo largo, a lo alto"],
+        "d" => ["Diameter of an anchor (m)", "Диаметр анкера (м)", "锚筋直径（米）", "Diámetro del ancla (m)"],
+        "count" => ["Bolts along, across", "Болтов вдоль, поперёк", "螺栓数：横向、纵向", "Pernos a lo largo, a lo ancho"],
+        "spacing" => ["From bolt to bolt along, across (m)", "Между болтами вдоль, поперёк (м)", "螺栓间距：横向、纵向（米）", "Entre pernos a lo largo, a lo ancho (m)"],
+        "out" => ["Out of the concrete (m)", "Над бетоном (м)", "露出混凝土（米）", "Fuera del concreto (m)"],
+        "turn" => ["Turn on the face (degrees)", "Поворот на грани (градусы)", "在表面内旋转（度）", "Giro sobre la cara (grados)"],
         _ => ["", "", "", ""],
     };
     t[l]
@@ -613,6 +627,21 @@ fn fields(it: &Item, l: usize) -> Vec<J> {
             out.push(f("height", "number", num_text(it.height)));
             out.push(f("steps", "int", it.steps.to_string()));
         }
+        Kind::Embed => {
+            let list = |key: &str| it.embed[key].as_array().map(|a| a.iter().filter_map(J::as_f64).map(num_text).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+            let bolt = it.embed["bolt"].is_string();
+            if !bolt {
+                out.push(f("plate", "point3", list("plate")));
+                out.push(f("anchors", "point", list("anchors")));
+            }
+            out.push(f("d", "number", num_text(it.embed["d"].as_f64().unwrap_or(0.01))));
+            if bolt {
+                out.push(f("count", "point", list("count")));
+                out.push(f("spacing", "point", list("spacing")));
+                out.push(f("out", "number", num_text(it.embed["out"].as_f64().unwrap_or(0.1))));
+            }
+            out.push(f("turn", "number", "0".into()));
+        }
     }
     out.push(f("name", "text", it.label[l].clone()));
     out
@@ -625,6 +654,7 @@ fn kind_name(k: Kind) -> &'static str {
         Kind::Outline => "outline",
         Kind::Stair => "stair",
         Kind::Run => "run",
+        Kind::Embed => "embed",
     }
 }
 
@@ -673,6 +703,7 @@ pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
                         o["fitting_class"] = json!(i.fitting);
                         o["slope"] = json!(i.slope);
                     }
+                    Kind::Embed => o["embed"] = i.embed.clone(),
                     _ => {}
                 }
                 if *own {
@@ -801,6 +832,7 @@ mod tests {
                 ),
                 Kind::Linear | Kind::Stair => assert!(it.width > 0.0 && it.height > 0.0, "{}", it.id),
                 Kind::Outline => assert!(it.thickness > 0.0, "{}", it.id),
+                Kind::Embed => assert!(super::super::ifc_embed::understood(&it.embed), "{}", it.id),
             }
             for p in &it.ports {
                 assert!(
@@ -869,12 +901,14 @@ mod tests {
             .collect();
         assert_eq!(keys, ["diameter", "elevation", "slope", "bend_radius", "name"]);
         let zh = op_palette(&json!({"lang": "zh"})).unwrap();
-        assert_eq!(zh["categories"][1]["label"], "空调");
+        let of = |all: &Value, id: &str| all["categories"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap().clone();
+        assert_eq!(of(&zh, "hvac")["label"], "空调");
         // С31: the Spanish of Mexico, the words of the forms too
         let es = op_palette(&json!({"lang": "es"})).unwrap();
         assert_eq!(es["lang"], "es");
-        assert_eq!(es["categories"][1]["label"], "Aire acondicionado");
-        let first = &es["categories"][1]["items"][0];
+        let air = of(&es, "hvac");
+        assert_eq!(air["label"], "Aire acondicionado");
+        let first = &air["items"][0];
         assert!(first["fields"].as_array().unwrap().iter().all(|f| !f["label"].as_str().unwrap().is_empty()), "{first}");
     }
 

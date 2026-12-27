@@ -69,7 +69,7 @@ class SheetsActivity : PictureListActivity() {
 
     /** The drawings of the set in the order of their numbers. */
     private fun drawings(): List<File> = File(home, DRAWINGS).listFiles().orEmpty().filter { it.extension == "dxf" }
-        .sortedWith(compareBy({ it.nameWithoutExtension.takeLastWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }, { it.name }))
+        .sortedBy { placeInSet(it.name) }
 
     /** What the sheets are, and how they stand to the model as it is now. Nothing is written. */
     private fun look(): Unit = work(getString(R.string.sh_busy), {
