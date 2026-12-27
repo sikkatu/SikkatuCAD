@@ -327,9 +327,11 @@ fn plan_of(doc: (&Model, &'static Schema, &RenderScene), storey: EntityId, heigh
     let z = floor + height + 0.000_37;
     let mut plan = Plan { name: name_of(m, schema, storey).unwrap_or_default(), level: floor, turn: turn.to_degrees(), ..Plan::default() };
     let mut solid: std::collections::BTreeMap<What, Vec<Vec<IP>>> = std::collections::BTreeMap::new();
+    let layers: std::collections::BTreeSet<EntityId> = super::ifc_layers::of_walls(m, schema).into_iter().collect();
     for (i, d) in scene.draws.iter().enumerate() {
         let info = &scene.infos[i];
-        let Some(what) = what_of(&info.class) else { continue };
+        let front = layers.contains(&EntityId(info.entity)).then(|| if attr_enum(m, schema, EntityId(info.entity), "PredefinedType").as_deref() == Some("INSULATION") { What::Insulation } else { What::Facing });
+        let Some(what) = front.or_else(|| what_of(&info.class)) else { continue };
         if d.idx.is_empty() || d.bbox.hi[2] < floor - 0.6 || d.bbox.lo[2] > z {
             continue;
         }
@@ -345,7 +347,7 @@ fn plan_of(doc: (&Model, &'static Schema, &RenderScene), storey: EntityId, heigh
             } else if what != What::Thing {
                 let one = joined(&loops, FillRule::NonZero);
                 let one = if one.is_empty() { joined(&loops, FillRule::EvenOdd) } else { one };
-                if matches!(what, What::Wall | What::Column) {
+                if matches!(what, What::Wall | What::Column | What::Facing) {
                     plan.bodies.extend(shapes(one.clone(), 25.0).into_iter().map(|s| (s, of.clone())));
                 }
                 solid.entry(what).or_default().extend(one.into_iter().flatten());

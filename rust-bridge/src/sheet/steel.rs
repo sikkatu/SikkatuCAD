@@ -126,7 +126,15 @@ impl View {
             let one = |l: &Drawn| -> String {
                 let straight = l.points.windows(2).max_by(|a, b| long(a).total_cmp(&long(b)));
                 match straight {
-                    Some(w) if !ends && len(sub(l.points[0], l.points[l.points.len() - 1])) > 0.5 * long(&l.points) => w.iter().map(p).collect(),
+                    // how far it goes, to the end of the bend at its foot, whether that is seen from the side or from the front
+                    Some(w) if !ends && len(sub(l.points[0], l.points[l.points.len() - 1])) > 0.5 * long(&l.points) => {
+                        let (a, l1) = (w[0], len(sub(w[1], w[0])).max(1e-9));
+                        let d = [(w[1][0] - a[0]) / l1, (w[1][1] - a[1]) / l1];
+                        let (lo, hi) = l.points.iter().map(|q| (q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]).fold((0.0f64, l1), |s, t| (s.0.min(t), s.1.max(t)));
+                        let mut e = [lo, hi].map(|t| [a[0] + d[0] * t, a[1] + d[1] * t]);
+                        e.sort_by(|a, b| a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0])));
+                        e.iter().map(p).collect()
+                    }
                     _ if l.points.len() > 4 => { let mut b = NOTHING; l.points.iter().for_each(|p| grow(&mut b, *p)); p(&[b[0], b[1]]) + &p(&[b[2], b[3]]) }
                     _ => l.points.iter().map(p).collect(),
                 }
@@ -525,4 +533,32 @@ pub(crate) fn numbers(s: &mut Sheet, level: bool, all: &[(f64, f64, Option<Strin
 fn chain(s: &mut Sheet, level: bool, stops: &[f64], from: f64, line: f64) {
     let all: Vec<(f64, f64, Option<String>)> = stops.windows(2).map(|w| (w[0], w[1], None)).collect();
     numbers(s, level, &all, from, line);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn column(feet: Vec<Vec<P2>>) -> View {
+        let lines = feet.into_iter().map(|points| Drawn { points, guids: Vec::new(), dot: false }).collect();
+        let bars = Bars { pos: "1".into(), diameter: 16.0, steel: "A500".into(), count: 2, layers: 1, step: None, steps: None, lines, across: None, say: Vec::new() };
+        View {
+            what: What::Front, outline: vec![vec![[0.0, 0.0], [300.0, 0.0], [300.0, 3000.0], [0.0, 3000.0]]], beside: Vec::new(), bars: vec![bars], cuts: Vec::new(), zones: Vec::new(), dashed: false,
+            levels: Vec::new(), cover: Vec::new(), joints: Vec::new(), embeds: Vec::new(),
+        }
+    }
+
+    /// The bars of two columns stand alike, and the feet of one look to the side and those of the other to the front: seen from
+    /// the side the bend takes the end of the straight part away, seen from the front it does not.
+    #[test]
+    fn columns_are_alike_whatever_way_the_feet_of_their_bars_look() {
+        let side = |x: f64, to: f64| vec![[x, 3200.0], [x, -485.0], [x + to * 0.05, -503.0], [x + to * 0.17, -515.0], [x + to * 0.35, -520.0], [x + to, -520.0]];
+        let front = |x: f64| vec![[x, 3200.0], [x, -520.0]];
+        let (a, b) = (column(vec![side(40.0, 200.0), side(260.0, -200.0)]), column(vec![front(40.0), front(260.0)]));
+        assert_eq!(a.alike(false), b.alike(false));
+        // a bar that goes less far down is another column
+        let short = column(vec![vec![[40.0, 3200.0], [40.0, -420.0]], vec![[260.0, 3200.0], [260.0, -420.0]]]);
+        assert_ne!(a.alike(false), short.alike(false));
+        assert_ne!(a.alike(true), b.alike(true));
+    }
 }

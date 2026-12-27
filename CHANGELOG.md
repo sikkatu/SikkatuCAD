@@ -50,7 +50,11 @@ Everything listed under a version is new since the version below it. The short t
 - **Details** in the set of working drawings: how columns and walls stand on their foundation, go through the floors and meet one
   another, with the bars as they lie in the model. The layout schemes send to them.
 - **Ready sheets** of SIKKATU or of another program go into the set: they get their numbers in the title block, the list of the sheets
-  has them, and nothing on them is drawn again.
+  has them, and nothing on them is drawn again. The letter in the name of the file is the section (`A-01`, `S-01`, `R-01`): each section is a
+  set with its own mark, its own general data and its own numbers. A title block of another form is left as it is.
+- **Insulation and facing in front of a wall** that are elements of their own go, turn, are copied and deleted with the wall, and an opening of
+  the wall is one of theirs. A plan shows them and measures the house over them.
+- **Steel columns, beams, rafters and plates are weighed** in the bill of quantities.
 - **Rebar on site**: every element with bars in the order that the house is built. Its bars are tied step by step: what comes first, how
   many of which position, at which step, and on the model the bars of the step are bright, those that lie there already grey. Before
   concreting five to eight things are looked at with the numbers of the model and the tolerances of SP 70.13330; "Right" and "Wrong" are

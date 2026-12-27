@@ -37,14 +37,26 @@ pub(super) const KINDS: &[&str] = &[
 /// What a row can add up, in the order of a table.
 const SUMS: &[&str] = &["length", "area", "area_gross", "area_plan", "perimeter", "volume", "mass"];
 
+/// Whether an element is of steel, and not of concrete with steel in it.
+pub(super) fn steel(m: &Model, schema: &Schema, id: EntityId) -> bool {
+    let all: Vec<EntityId> = super::ifc_resize::materials_of(m, schema, id).into_iter().flat_map(|(_, top)| super::ifc_concrete::leaves(m, schema, top)).filter_map(|way| way.last().copied()).collect();
+    let says = |x: &EntityId| {
+        let word = |a| attr(m, schema, *x, a).and_then(|v| v.as_text()).unwrap_or("").to_lowercase();
+        let words = [word("Category"), word("Name")];
+        !super::ifc_concrete::is_concrete(m, schema, *x) && words.iter().any(|w| ["steel", "сталь", "стальн", "acero", "钢"].iter().any(|s| w.contains(s)))
+    };
+    !all.is_empty() && all.iter().all(says)
+}
+
 /// What a kind is bought by, the numbers that the waste is added to. Whole things are bought by the piece; a room is not
 /// bought at all.
 fn bought_by(kind: &str) -> &'static [&'static str] {
     match kind {
         "wall" | "slab" | "roof" => &["area", "volume"],
         "covering" => &["area"],
-        "column" | "beam" | "member" | "pile" => &["length", "volume"],
-        "plate" | "footing" | "stair" => &["volume"],
+        "column" | "beam" | "member" | "pile" => &["length", "volume", "mass"],
+        "plate" => &["volume", "mass"],
+        "footing" | "stair" => &["volume"],
         "rebar" => &["length", "mass"],
         "duct" => &["length", "area"],
         "pipe" | "cable" | "run" => &["length"],
@@ -554,6 +566,7 @@ impl Reader<'_> {
                 let (volume, body) = self.volume(id);
                 measured = body.is_some();
                 sums.extend(volume.map(|v| ("volume", v)));
+                self.weigh(id, volume, body.as_ref(), &mut sums);
                 if let Some((length, size)) = body.as_ref().map(|b| {
                     // a rafter cut out of a board is swept across its length: its box tells which way it runs
                     let along = self.straight(id).filter(|(l, s)| matches!(s, Size::Round(_)) || matches!(s, Size::Rect(x, y) if *l >= x.max(*y)));
@@ -599,6 +612,9 @@ impl Reader<'_> {
                     }
                 }
                 sums.extend(volume.map(|v| ("volume", r3(v))));
+                if kind == "plate" {
+                    self.weigh(id, volume, own.1.as_ref(), &mut sums);
+                }
             }
             // what is cast into concrete or holds parts together: by the piece, and by its mass where it says how it is made
             "fixing" => {
@@ -651,6 +667,19 @@ impl Reader<'_> {
             _ => {}
         }
         Item { kind, of, sums, guid: guid(m, schema, id), name, storey: storey.and_then(|s| name_of(m, schema, s)), measured, not_cut, pieces, differs }
+    }
+
+    /// Steel is bought by its mass. A thin section has a few cubic decimetres: its volume is not rounded before it is added up.
+    fn weigh(&self, id: EntityId, volume: Option<f64>, body: Option<&Body>, sums: &mut BTreeMap<&'static str, f64>) {
+        let (Some(v), Some(b)) = (volume, body) else { return };
+        if !steel(self.m, self.schema, id) {
+            return;
+        }
+        // that of the body, when nothing was cut out of it
+        let fine = super::ifc_resize::volume_of(&b.tris).abs();
+        let v = if (fine - v).abs() < 0.0011 { fine } else { v };
+        sums.insert("volume", (v * 1e6).round() / 1e6);
+        sums.insert("mass", r3(v * super::ifc_rebar::STEEL));
     }
 
     /// The volume of an element with its openings cut out, and its body.

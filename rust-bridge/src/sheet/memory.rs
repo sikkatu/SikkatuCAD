@@ -49,9 +49,11 @@ impl Lie {
         Lie { views, corner: [n(v, "corner", 0), n(v, "corner", 1)] }
     }
 
-    /// The view that something here belongs to.
+    /// The view that something here belongs to. The words of a dimension may be what the box of the view ends with, and the last
+    /// digit of a number is not the same when it was written and read again: the edge is a thousandth of a millimetre wide.
     fn part(&self, at: P2) -> Option<&(String, Box4, P2)> {
-        self.views.iter().find(|(_, v, _)| at[0] >= v[0] && at[0] <= v[2] && at[1] >= v[1] && at[1] <= v[3])
+        const EDGE: f64 = 0.001;
+        self.views.iter().find(|(_, v, _)| at[0] >= v[0] - EDGE && at[0] <= v[2] + EDGE && at[1] >= v[1] - EDGE && at[1] <= v[3] + EDGE)
     }
 
     /// The origin of the part that something here belongs to.

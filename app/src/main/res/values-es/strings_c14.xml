@@ -32,6 +32,9 @@
     <string name="q_openings">Vanos</string>
     <string name="q_not_cut">Los vanos no se descuentan: este cuerpo no se pudo cortar</string>
     <string name="q_layers">Capas</string>
+    <string name="q_in_front">Capas delante del muro</string>
+    <string name="q_insulation">Aislamiento</string>
+    <string name="q_facing">Revestimiento</string>
     <string name="q_diameter">Medida</string>
     <string name="q_systems">Sistemas</string>
     <string name="q_run">Ruta: %1$d elementos, %2$s m</string>

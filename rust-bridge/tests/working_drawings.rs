@@ -361,6 +361,26 @@ fn a_scheme_shows_every_element_and_where_it_is_drawn() {
     assert!(seen > 6, "{r}");
 }
 
+/// A pile that is driven comes from the works and is not cast on the site: its mark says so. One that the model does not tell of
+/// is cast.
+#[test]
+fn a_driven_pile_has_the_letters_of_one_that_comes_ready() {
+    let d = desk("driven");
+    let path = d.0.join("driven.ifc");
+    let text: Vec<String> = small().ifc().lines().map(|l| if l.contains("=IFCPILE(") && !l.contains("'P6'") { l.replace(",$,$);", ",$,.DRIVEN.,$);") } else { l.to_string() }).collect();
+    std::fs::write(&path, text.join("\n")).unwrap();
+    let h = House::open(&path);
+    let marks = |lang: &str, first: &str| -> Vec<(String, usize)> {
+        let (_, sheets) = h.sheets(&["schemes"], lang);
+        let plan = sheets.iter().find(|s| s.kind == "scheme").unwrap();
+        let said: Vec<String> = plan.words("TEXT").iter().map(|t| t.words.clone()).filter(|t| t.starts_with(first) && t.ends_with(|c: char| c.is_ascii_digit()) && t.chars().count() < 5).collect();
+        let kinds: BTreeSet<&String> = said.iter().collect();
+        kinds.into_iter().map(|k| (k.clone(), said.iter().filter(|t| *t == k).count())).collect()
+    };
+    assert_eq!(marks("ru", "С"), [("Св1".to_string(), 5), ("См1".to_string(), 1)]);
+    assert_eq!(marks("en", "P"), [("P1".to_string(), 5), ("P2".to_string(), 1)]);
+}
+
 /// Where an opening is there is no concrete: neither on the drawing nor in the table. Before, the slab was drawn whole.
 #[test]
 fn an_opening_is_cut_out_of_the_concrete() {
@@ -387,6 +407,27 @@ fn the_same_model_gives_the_same_drawings_in_every_language() {
         assert_eq!(sheets.len(), one.len());
         let russian: Vec<&str> = sheets.iter().filter(|s| s.kind != "general").flat_map(|s| &s.things).map(|t| t.words.as_str()).filter(|w| w.chars().any(|c| ('а'..='я').contains(&c)) && !w.contains("Разраб")).collect();
         assert!(russian.is_empty(), "{lang}: {russian:?}");
+    }
+}
+
+/// A sheet that was drawn a moment ago and read again: nobody has touched it, so nothing in it is the work of a person.
+#[test]
+fn nobody_has_touched_a_new_sheet() {
+    let d = desk("untouched");
+    let fixture = |n: &str| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(n);
+    let all = json!(["general", "plans", "schemes", "formwork", "steel", "nodes", "embeds", "bars"]);
+    for (h, what) in [(laid(&d), all.clone()), (House::open(&fixture("rebar.ifc")), all), (House::open(&fixture("sikkatu-house-b.ifc")), json!(["general", "plans"]))] {
+        for lang in ["en", "ru"] {
+            let files: Vec<PathBuf> = h.op(json!({"op": "sheet_set", "what": what, "lang": lang, "max_reply_bytes": 0}))["sheets"].as_array().unwrap().iter().enumerate().map(|(i, s)| {
+                let f = d.0.join(format!("{lang}-{i}.dxf"));
+                std::fs::write(&f, s["text"].as_str().unwrap()).unwrap();
+                f
+            }).collect();
+            let again = h.op(json!({"op": "sheet_set", "what": what, "lang": lang, "old": files, "dry": true, "max_reply_bytes": 0}));
+            for s in again["sheets"].as_array().unwrap() {
+                assert_eq!((&s["state"], &s["by_hand"]), (&json!("same"), &json!({"added": 0, "changed": 0, "deleted": 0, "dropped": 0, "doubtful": []})), "{}", s["name"]);
+            }
+        }
     }
 }
 
@@ -438,9 +479,103 @@ fn ready_sheets_are_collected_and_numbered() {
     assert_eq!(list.iter().map(|s| s["state"].as_str().unwrap()).collect::<Vec<_>>(), ["same"; 3], "{:?}", list[0]["words_now"]);
     assert_eq!(things(list[1]["text"].as_str().unwrap()).iter().filter(|t| t.words == "look here").count(), 1);
     assert_eq!(list[1]["from"], "S-01.dxf");
+    // ---- the bars on them count: with two sheets some are missing, with all of them none
+    let every: Vec<Value> = sheets.iter().enumerate().map(|(i, s)| { let p = d.0.join(format!("S-{:02}.dxf", i + 1)); std::fs::write(&p, s.text.replace("SIKKATU_SHEET", "ANOTHER_THING")).unwrap(); json!(p) }).collect();
+    let count = |list: &[Value]| { let b = h.op(json!({"op": "sheet_set", "what": ["general"], "ready": list, "dry": true}))["bars"].clone(); (b["drawn"].as_u64().unwrap(), b["total"].as_u64().unwrap()) };
+    let ((some, all), (whole, of)) = (count(&every[..2]), count(&every));
+    assert!(some > 0 && some < all && (whole, of) == (all, all), "{some} {whole} {all}");
     // and none are left when none are named
     let none = theirs.op(json!({"op": "sheet_set", "old": old, "ready": [], "what": ["general", "plans"], "dry": true}));
     assert_eq!((none["total"].as_u64(), none["gone"].as_array().map(Vec::len)), (Some(3), Some(2)));
+}
+
+/// A drawing that another program could have made: an A3 at 1:50 with its frame, a word that sends to a sheet, and a line for a
+/// bar. `corner`: the lines of its title block, on the paper.
+fn foreign(corner: &[[f64; 4]], words: &[(f64, f64, f64, &str)]) -> String {
+    let mut s = String::from("0\nSECTION\n2\nENTITIES\n");
+    let k = 50.0;
+    let mut ring = |b: [f64; 4], layer: &str| {
+        s += &format!("0\nLWPOLYLINE\n8\n{layer}\n90\n4\n70\n1\n");
+        for (x, y) in [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])] {
+            s += &format!("10\n{}\n20\n{}\n", x * k, y * k);
+        }
+    };
+    ring([0.0, 0.0, 420.0, 297.0], "PAPER");
+    ring([20.0, 5.0, 415.0, 292.0], "FRAME");
+    corner.iter().for_each(|b| ring(*b, "BLOCK"));
+    for (x, y, h, t) in words {
+        let refers = if t.starts_with("R-") { format!("1001\nSKT\n1000\nsheet:{t}\n") } else { String::new() };
+        s += &format!("0\nTEXT\n8\nMARKS\n10\n{}\n20\n{}\n40\n{}\n1\n{t}\n{refers}", x * k, y * k, h * k);
+    }
+    s + "0\nENDSEC\n0\nEOF\n"
+}
+
+/// The letter that the name of a file begins with is its section: a set of its own with its mark, its general data and its
+/// numbers. A sheet that sends to another one has the number that this one got.
+#[test]
+fn every_section_is_a_set_of_its_own() {
+    let d = desk("sections");
+    let theirs = House::open(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sikkatu-house-b.ifc"));
+    let put = |name: &str, text: String| { let p = d.0.join(name); std::fs::write(&p, text).unwrap(); json!(p) };
+    let note = |t| foreign(&[], &[(100.0, 200.0, 2.5, t), (100.0, 100.0, 2.5, "R-04")]);
+    let files = vec![put("R-10_joints.dxf", note("R-02")), put("S-01_footings.dxf", note("R-04")), put("R-04_rafters.dxf", note("R-10")), put("A-07_section.dxf", note("A"))];
+    let stamp = json!({"code": "7-8"});
+    let told = |r: &Value| -> Vec<(String, u64, String)> {
+        r["sheets"].as_array().unwrap().iter().map(|s| (s["set"].as_str().unwrap_or("").to_string(), s["no"].as_u64().unwrap(), s["from"].as_str().or(s["kind"].as_str()).unwrap().to_string())).collect()
+    };
+    let r = theirs.op(json!({"op": "sheet_set", "what": ["general", "plans"], "stamp": stamp, "ready": files, "max_reply_bytes": 0}));
+    let want = [
+        ("АР", 1, "general"), ("АР", 2, "plan"), ("АР", 3, "plan"), ("АР", 4, "A-07_section.dxf"),
+        ("КЖ", 1, "general"), ("КЖ", 2, "S-01_footings.dxf"), ("КД", 1, "general"), ("КД", 2, "R-04_rafters.dxf"), ("КД", 3, "R-10_joints.dxf"),
+    ];
+    assert_eq!(told(&r), want.map(|w| (w.0.to_string(), w.1, w.2.to_string())));
+    let sheets = r["sheets"].as_array().unwrap();
+    let words = |i: usize| -> Vec<String> { things(sheets[i]["text"].as_str().unwrap()).into_iter().filter(|t| t.kind == "TEXT").map(|t| t.words).collect() };
+    let has = |i: usize, w: &str| words(i).iter().any(|t| t == w);
+    // the first of the general data names the sets, and each has a list of its own sheets with the names of the files
+    assert!(has(0, "7-8-КД") && has(0, "Конструкции деревянные") && has(0, "Ведомость основных комплектов рабочих чертежей") && !has(6, "7-8-КЖ"));
+    assert!(has(6, "R-04") && has(6, "R-10") && !has(6, "S-01"), "{:?}", words(6));
+    // sent to by the number in the set; from another set with its mark; one that is not here keeps its name
+    assert!(has(7, "3") && has(7, "2") && !has(7, "R-10") && has(8, "R-02") && has(5, "КД-2"), "{:?} {:?} {:?}", words(7), words(8), words(5));
+    // nothing stood in the corner: the title block was drawn, and the file gave the name
+    for (i, name) in [(7, "R-04_rafters"), (8, "R-10_joints")] {
+        assert!(has(i, "7-8-КД") && has(i, name) && has(i, "Стадия"), "{:?}", words(i));
+        assert!(!sheets[i]["problems"].as_array().unwrap().iter().any(|p| p["code"] == "no_title_block" || p["code"] == "other_block"), "{}", sheets[i]["problems"]);
+    }
+    let names: BTreeSet<&str> = sheets.iter().map(|s| s["file"].as_str().unwrap()).collect();
+    assert!(names.len() == sheets.len() && names.contains("7-8-КД-2.dxf"), "{names:?}");
+    // ---- the next time they are known again; one that comes anew takes the place of the one before it
+    let old: Vec<Value> = sheets.iter().map(|s| put(s["file"].as_str().unwrap(), s["text"].as_str().unwrap().to_string())).collect();
+    let again = theirs.op(json!({"op": "sheet_set", "old": old, "max_reply_bytes": 0}));
+    assert_eq!(told(&again), told(&r));
+    assert!(again["sheets"].as_array().unwrap().iter().all(|s| s["state"] == "same"), "{:?}", again["sheets"].as_array().unwrap().iter().map(|s| s["state"].clone()).collect::<Vec<_>>());
+    let mut both = old[7..9].to_vec();
+    both.push(files[2].clone());
+    let r = theirs.op(json!({"op": "sheet_set", "what": ["general"], "ready": both, "stamp": {"code": "7-8", "marks": {"R": "КД1"}}, "max_reply_bytes": 0}));
+    assert_eq!(told(&r).iter().map(|t| t.2.as_str()).collect::<Vec<_>>(), ["general", "R-04_rafters.dxf", "R-10_joints.dxf"]);
+    assert_eq!(r["sets"], json!([{"letter": "R", "mark": "КД1", "designation": "7-8-КД1"}]));
+    assert_eq!(theirs.refused(json!({"op": "sheet_set", "ready": files, "stamp": {"code": "7-8", "marks": {"R": "КЖ"}}})), "same_mark");
+    assert_eq!(theirs.refused(json!({"op": "sheet_set", "ready": files, "stamp": {"designation": "7-8-КЖ"}})), "param_bad_value");
+}
+
+/// A ready sheet with a title block of another form: nothing is written over it, its name is read from it, and it is told.
+#[test]
+fn a_title_block_of_another_form_is_left_alone() {
+    let d = desk("other-form");
+    let theirs = House::open(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sikkatu-house-b.ifc"));
+    let path = d.0.join("R-04_rafters.dxf");
+    let text = foreign(&[[235.0, 5.0, 415.0, 35.0]], &[(237.0, 28.0, 3.5, "House"), (237.0, 16.0, 5.0, "Rafters"), (360.0, 28.0, 5.0, "R04"), (237.0, 6.0, 2.0, "Sizes are in millimetres, levels in metres")]);
+    std::fs::write(&path, &text).unwrap();
+    let r = theirs.op(json!({"op": "sheet_set", "what": ["general"], "ready": [path], "stamp": {"code": "7-8", "object": "Дом", "people": [{"role": "Разраб.", "name": "Иванов"}]}, "max_reply_bytes": 0}));
+    let s = &r["sheets"][1];
+    assert_eq!((&s["name"], &s["no"], &s["paper"], &s["scale"]), (&json!("Rafters"), &json!(2), &json!("A3"), &json!(50.0)));
+    let codes: Vec<&str> = s["problems"].as_array().unwrap().iter().map(|p| p["code"].as_str().unwrap()).collect();
+    assert_eq!(codes, ["other_block"]);
+    let words = |t: &str| -> Vec<String> { things(t).into_iter().filter(|t| t.kind == "TEXT").map(|t| t.words).collect() };
+    assert_eq!(words(s["text"].as_str().unwrap()), words(&text));
+    // and the same is said of it by itself
+    let alone = ok(json!({"op": "sheet_check", "path": path}));
+    assert_eq!(alone["problems"].as_array().unwrap().iter().map(|p| p["code"].as_str().unwrap()).collect::<Vec<_>>(), ["other_block"], "{alone}");
 }
 
 /// How much formwork and concrete the small frame takes, against numbers that were reckoned by hand from its sizes.

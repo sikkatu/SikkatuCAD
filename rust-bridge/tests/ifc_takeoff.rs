@@ -3,6 +3,9 @@
 
 // The bill of quantities. The expected sums are those of IfcOpenShell 0.9.0 (volumes of the bodies with their openings
 // cut out) and, for runs, the lengths that the program which made a model wrote into it.
+#[path = "rebar_frame/mod.rs"]
+mod rebar_frame;
+
 use std::ffi::{CStr, CString};
 use std::path::{Path, PathBuf};
 
@@ -61,6 +64,29 @@ fn is(of: &Value, wanted: &[(&str, f64)]) {
     for (key, right) in wanted {
         let got = of[*key].as_f64().unwrap_or_else(|| panic!("no {key}: {of}"));
         assert!((got - right).abs() < 0.0015, "{key}: {got}, right {right}: {of}");
+    }
+}
+
+/// Thin steel is bought by its mass: three strips of 40 by 2.5 mm, 4 m long, have 0.4 of a cubic decimetre each, which is nothing
+/// when it is rounded before it is added up. Concrete with steel in its name has no mass here.
+#[test]
+fn what_is_of_steel_is_weighed() {
+    let strip = |n: &'static str, y: f64| ("IFCMEMBER", n, [0.0, y, 0.0], [4.0, y + 0.04, 0.0025]);
+    let cast = vec![strip("S1", 0.0), strip("S2", 1.0), strip("S3", 2.0), ("IFCCOLUMN", "K1", [9.0, 0.0, 0.0], [9.1, 0.1, 3.0])];
+    let f = rebar_frame::Frame { cast, bars: Vec::new(), opening: None, pipe: None, steel: "A500C" };
+    let bill = |material: &str| {
+        let path = std::env::temp_dir().join(format!("sikkatu-steel-{}-{}.ifc", std::process::id(), material.len()));
+        std::fs::write(&path, f.ifc().replace("Concrete B25", material)).unwrap();
+        let bill = Model::open(&path).bill(json!({"waste": 10}));
+        let _ = std::fs::remove_file(&path);
+        bill
+    };
+    let steel = bill("Steel S235");
+    is(rows(&steel, "member")[0], &[("count", 3.0), ("length", 12.0), ("volume", 0.0012), ("mass", 9.42), ("mass_with_waste", 10.362)]);
+    is(rows(&steel, "column")[0], &[("volume", 0.03), ("mass", 235.5)]);
+    for other in ["Steel reinforced concrete B25", "Timber"] {
+        let v = bill(other);
+        assert!(v["rows"].as_array().unwrap().iter().all(|r| r["mass"].is_null()), "{other}: {v}");
     }
 }
 

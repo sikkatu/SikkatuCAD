@@ -50,7 +50,7 @@ fn text(m: &Model, schema: &Schema, id: EntityId, name: &str) -> Option<String> 
     attr(m, schema, id, name).and_then(|v| v.unwrap_typed().as_text()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-fn is_concrete(m: &Model, schema: &Schema, material: EntityId) -> bool {
+pub(super) fn is_concrete(m: &Model, schema: &Schema, material: EntityId) -> bool {
     let words = ["concrete", "бетон", "beton", "béton", "hormig", "concreto", "混凝土", "砼", "คอนกรีต"];
     let all = ["Category", "Name", "Description"].map(|a| text(m, schema, material, a).unwrap_or_default());
     let low = all.join(" ").to_lowercase();
@@ -58,7 +58,7 @@ fn is_concrete(m: &Model, schema: &Schema, material: EntityId) -> bool {
 }
 
 /// The ways from what an element is given down to every material in it: a set, one of its members, the material.
-fn leaves(m: &Model, schema: &Schema, top: EntityId) -> Vec<Vec<EntityId>> {
+pub(super) fn leaves(m: &Model, schema: &Schema, top: EntityId) -> Vec<Vec<EntityId>> {
     let mut out = Vec::new();
     let mut todo = vec![vec![top]];
     while let Some(way) = todo.pop() {

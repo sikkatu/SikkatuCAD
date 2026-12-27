@@ -43,7 +43,7 @@
     <string name="takeoff_k_wall">Стены</string>
     <string name="takeoff_k_slab">Плиты и перекрытия</string>
     <string name="takeoff_k_roof">Кровля</string>
-    <string name="takeoff_k_covering">Отделка</string>
+    <string name="takeoff_k_covering">Отделка, облицовка, утеплитель</string>
     <string name="takeoff_k_window">Окна</string>
     <string name="takeoff_k_door">Двери</string>
     <string name="takeoff_k_column">Колонны</string>

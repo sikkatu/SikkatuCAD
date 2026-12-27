@@ -76,7 +76,10 @@ class SheetsActivity : PictureListActivity() {
         names = request("sheet_set") { put("about", true) }
         val old = drawings()
         if (old.isEmpty()) null
-        else SheetList(request("sheet_set") { put("old", paths(old)).put("dry", true) }, say).also { if (!pdf.isFile || old.any { d -> d.lastModified() > pdf.lastModified() }) print(old) }
+        else SheetList(request("sheet_set") { put("old", paths(old)).put("dry", true) }, say).also { l ->
+            // the pages stand as the list does
+            if (!pdf.isFile || old.any { d -> d.lastModified() > pdf.lastModified() }) print(old.sortedBy { d -> l.sheets.indexOfFirst { it.old == d.name }.takeIf { it >= 0 } ?: l.sheets.size })
+        }
     }) { found ->
         list = found
         show()
@@ -178,7 +181,10 @@ class SheetsActivity : PictureListActivity() {
         found.bars?.let { column.addView(caption(it)) }
         if (found.gone.isNotEmpty()) column.addView(caption(getString(R.string.sh_gone, found.gone.joinToString())))
         found.emptyEverywhere?.let { column.addView(caption("✖ $it")) }
-        found.sheets.forEachIndexed { i, s -> column.addView(row(i, s)) }
+        found.sheets.forEachIndexed { i, s ->
+            if (s.set != null && s.set != found.sheets.getOrNull(i - 1)?.set) column.addView(caption(s.set, 15f))
+            column.addView(row(i, s))
+        }
         found.sheets.getOrNull(chosen)?.let { s ->
             val files = drawings()
             // a sheet that is new has no drawing yet
@@ -219,7 +225,7 @@ class SheetsActivity : PictureListActivity() {
         }
     }
 
-    private fun askStamp() = ask(R.string.sh_stamp, wish.stampFields(say, names, last()), getString(R.string.sh_stamp_about)) {
+    private fun askStamp() = ask(R.string.sh_stamp, wish.stampFields(say, names, last(), list?.sections.orEmpty()), getString(R.string.sh_stamp_about)) {
         wish = it
         make()
     }

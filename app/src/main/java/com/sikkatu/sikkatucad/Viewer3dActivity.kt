@@ -1339,6 +1339,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         worker.execute {
             // The windows and doors that a deleted wall leaves without a wall (`orphaned_fillings`).
             var orphans = 0
+            var layersLeft = 0 // insulation and facing whose shape the program cannot change with the opening of their wall
             var newGuid: String? = null // the element an edit made (a copy, a wall ...): it is selected, so the person sees it
             var sikkatuNotice = false // C12.6: the first new element in a model from SIKKATU does not go back into it
             var said: String? = null // C27: what the edit itself says, in place of "done"
@@ -1348,6 +1349,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 // at once: a large model is read for seconds, and the viewer may be closed or the reading fail meanwhile
                 runOnUiThread { edited(true) }
                 orphans = reply.optJSONArray("orphaned_fillings")?.length() ?: 0
+                layersLeft = reply.optInt("layers_left")
                 sikkatuNotice = reply.has("sikkatu_notice")
                 newGuid = reply.optString("new_guid").ifEmpty { null }
                 // if this fails, the looks for the edits of agents bring the model later (see [lookForEdits])
@@ -1366,6 +1368,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                             said != null -> said!!
                             sikkatuNotice -> getString(R.string.ifc_done_sikkatu, label)
                             orphans > 0 -> getString(R.string.ifc_done_orphans, label, orphans)
+                            layersLeft > 0 -> getString(R.string.ifc_done_layers, label, layersLeft)
                             notes > 0 -> getString(R.string.ifc_done_notes, label)
                             else -> getString(R.string.ed_done, label)
                         }

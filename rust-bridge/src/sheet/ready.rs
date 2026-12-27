@@ -5,16 +5,17 @@
 //! title block, and what that leaves empty is written in when it is known; what somebody has written there stays.
 //!
 //! A sheet is known by its frame, that of a paper of the standard at some scale, with the title block of form 3 in its lower
-//! right corner. The words in a graph are found by where they lie, whatever program has put them there.
+//! right corner. The words in a graph are found by where they lie, whatever program has put them there. A sheet that has
+//! nothing in that corner gets the title block; one of another form stays as it is, and the screen says so.
 
 use acadrust::entities::EntityType;
 use acadrust::types::Handle;
 use acadrust::CadDocument;
 use serde_json::{json, Value as J};
 
-use super::check::Stand;
+use super::check::{Block, Stand};
 use super::form::{self, Graphs};
-use super::pen::{Sheet, TITLE};
+use super::pen::{Sheet, FRAME, TITLE};
 use super::place::{Box4, P2};
 use crate::refusal::Refusal;
 use crate::view::ApiErr;
@@ -24,6 +25,7 @@ pub(crate) struct Ready {
     pub file: String,
     pub doc: CadDocument,
     pub stand: Stand,
+    pub block: Block,
     /// What the title block calls it, or the name of the file.
     pub name: String,
 }
@@ -70,10 +72,35 @@ impl Ready {
         };
         // one that was numbered before is known by its first name
         let first = about.as_ref().filter(|a| a["kind"] == "ready").and_then(|a| a["from"].as_str());
-        let mut out = Ready { file: first.unwrap_or(file).into(), name: String::new(), doc, stand };
-        let said = out.says("4").into_iter().map(|w| w.says).collect::<Vec<_>>().join(" ");
+        let block = Block::of(&crate::scene_emit::build_scene_of(&doc, doc.entities_in_block("*Model_Space"), crate::scene_emit::MAX_PRIMS).prims, &stand);
+        let mut out = Ready { file: first.unwrap_or(file).into(), name: String::new(), doc, stand, block };
+        let said = match block {
+            Block::Three => out.says("4").into_iter().map(|w| w.says).collect::<Vec<_>>().join(" "),
+            Block::Other => out.title().unwrap_or_default(),
+            Block::Empty => String::new(),
+        };
         out.name = if said.is_empty() { out.file.rsplit_once('.').map_or(out.file.as_str(), |x| x.0).to_string() } else { said };
         Ok(out)
+    }
+
+    /// What a title block of another form calls the sheet: the longest of its largest words. The block is the smallest box that
+    /// is drawn in the lower right corner of the frame.
+    fn title(&self) -> Option<String> {
+        let (f, c, k) = (self.stand.paper.frame(), self.stand.corner, self.stand.k);
+        let at = [c[0] + f[2] * k, c[1] + f[1] * k];
+        let boxes = self.doc.entities_in_block("*Model_Space").filter_map(|e| match e {
+            EntityType::LwPolyline(l) if l.is_closed && l.vertices.len() == 4 => {
+                let b = e.as_entity().bounding_box();
+                let here = (b.max.x - at[0]).abs() < 0.5 * k && (b.min.y - at[1]).abs() < 0.5 * k;
+                (here && b.max.x - b.min.x < 250.0 * k && b.max.y - b.min.y < 100.0 * k).then_some([b.min.x, b.min.y, b.max.x, b.max.y])
+            }
+            _ => None,
+        });
+        let b = boxes.min_by(|a, b| ((a[2] - a[0]) * (a[3] - a[1])).total_cmp(&((b[2] - b[0]) * (b[3] - b[1]))))?;
+        let scene = crate::scene_emit::build_scene_of(&self.doc, self.doc.entities_in_block("*Model_Space"), crate::scene_emit::MAX_PRIMS);
+        let said: Vec<(f64, String)> = super::check::words(&scene.prims).iter().filter(|w| within(&b, w.middle())).map(|w| (w.cap, w.text.trim().to_string())).collect();
+        let tall = said.iter().map(|w| w.0).fold(0.0, f64::max);
+        said.into_iter().filter(|w| w.0 > 0.95 * tall).map(|w| w.1).max_by_key(|t| t.chars().count())
     }
 
     /// The box of a graph in the drawing.
@@ -91,9 +118,47 @@ impl Ready {
         out
     }
 
+    /// A word that has `sheet:R-07` in its XDATA `SKT` sends the reader to that sheet: it says the number that the sheet has in
+    /// this set, or the name again when the sheet is not here.
+    pub fn sent(mut self, to: &dyn Fn(&str) -> Option<String>) -> Ready {
+        let refers = |e: &EntityType| -> Option<String> {
+            let values = &e.common().extended_data.get_record("SKT")?.values;
+            values.iter().find_map(|v| if let acadrust::xdata::XDataValue::String(s) = v { s.strip_prefix("sheet:") } else { None }).and_then(super::set::letter_of).map(super::set::called_by)
+        };
+        let found: Vec<(Handle, String)> = self.doc.entities().filter_map(|e| Some((e.common().handle, refers(e)?))).collect();
+        for (h, name) in found {
+            let says = to(&name).unwrap_or(name);
+            match self.doc.get_entity_mut(h) {
+                Some(EntityType::Text(t)) => t.value = says,
+                Some(EntityType::MText(t)) => t.value = says,
+                _ => {}
+            }
+        }
+        self
+    }
+
     /// The sheet with these words in its title block: `number` and `count` in place of those that are there, the others only
-    /// where the graph is empty. Tells which graphs have other words than were given.
-    pub fn numbered(self, g: &Graphs, number: Option<String>, count: Option<String>, lang: &str) -> Result<(CadDocument, Vec<String>), String> {
+    /// where the graph is empty: what the model calls itself (`model`) too. Tells which graphs have other words than were given.
+    pub fn numbered(self, g: &Graphs, model: &Graphs, number: Option<String>, count: Option<String>, lang: &str) -> Result<(CadDocument, Vec<String>), String> {
+        match self.block {
+            Block::Three => {}
+            // its words would lie on those of somebody else
+            Block::Other => return Ok((self.doc, Vec::new())),
+            Block::Empty => {
+                let mut g = g.clone();
+                model.iter().for_each(|(k, x)| _ = g.entry(k.clone()).or_insert_with(|| x.clone()));
+                g.insert("4".into(), self.name.clone());
+                g.extend([("7", number), ("8", count)].into_iter().filter_map(|(k, n)| Some((k.to_string(), n?))));
+                let mut s = Sheet::over(self.doc, self.stand.k);
+                for (name, width) in [(TITLE, 18), (FRAME, 50)] {
+                    if !s.doc.layers.contains(name) {
+                        s.layer(name, 7, width);
+                    }
+                }
+                form::block(&mut s, &self.stand.paper, self.stand.corner, "3", &g, lang);
+                return Ok((s.doc, Vec::new()));
+            }
+        }
         let mut fill = Graphs::new();
         let mut other = Vec::new();
         let mut gone: Vec<Handle> = Vec::new();
@@ -111,11 +176,11 @@ impl Ready {
             }
         }
         for graph in ["1", "2", "3", "6", "9"] {
-            let Some(new) = g.get(graph) else { continue };
+            let Some(new) = g.get(graph).or(model.get(graph)) else { continue };
             let there = self.says(graph).into_iter().map(|w| w.says).collect::<Vec<_>>().join(" ");
             if there.is_empty() {
                 fill.insert(graph.into(), new.clone());
-            } else if there != *new {
+            } else if there != *new && g.contains_key(graph) {
                 other.push(graph.to_string());
             }
         }
@@ -154,7 +219,7 @@ impl Ready {
         let c = self.stand.corner;
         json!({
             "v": 1, "key": format!("ready:{}", self.file), "kind": "ready", "name": self.name, "no": no, "total": total, "paper": self.stand.paper.name, "scale": self.stand.k,
-            "paper_at": c, "form": "3", "from": self.file, "lie": {"corner": [c[0] + self.stand.paper.size[0] * self.stand.k, c[1]], "shift": [0.0, 0.0], "view": [0.0, 0.0, -1.0, -1.0]}, "shows": {},
+            "paper_at": c, "form": if self.block == Block::Other { "other" } else { "3" }, "from": self.file, "lie": {"corner": [c[0] + self.stand.paper.size[0] * self.stand.k, c[1]], "shift": [0.0, 0.0], "view": [0.0, 0.0, -1.0, -1.0]}, "shows": {},
         })
     }
 }

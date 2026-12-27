@@ -147,7 +147,7 @@ class SheetsScreenTest : ScreenTest() {
         assertEquals(listOf(4, 3, 1, 2, 0), files.indices.sortedBy { placeInSet(files[it]) })
     }
 
-    /** A house of SIKKATU: its own sheets are added one after the other, numbered, and stay in the set. */
+    /** A house of SIKKATU: its own sheets are added one after the other, numbered in a set of their section, and stay there. */
     @Test
     fun readySheetsAreNumberedAndStayInTheSet() {
         val first = sheetsOf(viewerWith(copyOf("sikkatu-house-b.ifc", "house.ifc")).get()).get().also { fill(it, 0 to "2345-12") }
@@ -161,14 +161,26 @@ class SheetsScreenTest : ScreenTest() {
         assertTrue("whose drawings they are is said", words(first).any { "SIKKATU has designed this house" in it })
         val before = drawings(first).size
         add(two)
-        until("the first one is there") { drawings(first).size == before + 1 && !first.privately<Boolean>("working") }
+        until("the first one is there") { drawings(first).size == before + 2 && !first.privately<Boolean>("working") }
         idle(first)
         add(ten)
-        until("both are there") { drawings(first).size == before + 2 && !first.privately<Boolean>("working") }
+        until("both are there") { drawings(first).size == before + 3 && !first.privately<Boolean>("working") }
         idle(first)
         assertEquals(1, words(first).count { "Ready, from the file S-2.dxf" in it })
         assertEquals(1, words(first).count { "Ready, from the file S-10.dxf" in it })
         assertTrue("${words(first)}", words(first).any { "The sheets are as the model is." in it })
+        // the section has its own mark, its own general data and its own numbers; the pages stand as the list does
+        val rows = words(first).filter { Regex("^(Set |\\d+  )").containsMatchIn(it) }.map { it.substringBefore(" · ").substringBefore('\n') }
+        val at = rows.indexOf("Set 2345-12-КЖ")
+        assertEquals("$rows", listOf("Set 2345-12-АР", "1  General data"), rows.take(2))
+        assertEquals("$rows", listOf("1  General data", "2  ", "3  "), rows.drop(at + 1).mapIndexed { i, t -> if (i == 0) t else t.take(3) })
+        press(first, R.string.sh_stamp)
+        until("the marks are asked") { dialog != null }
+        val asked = views(dialog!!.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+        assertTrue("$asked", listOf("A", "S").all { l -> asked.any { "Mark of the sheets $l-…" in it } } && asked.none { it.startsWith("Mark of the set") })
+        boxes()[2].setText("КЖ1")
+        answer(BUTTON_POSITIVE)
+        until("the mark is another one") { !first.privately<Boolean>("working") && words(first).any { it == "Set 2345-12-КЖ1" } }
         press(first, R.string.sh_ready_off)
         until("they are out again") { drawings(first).size == before && !first.privately<Boolean>("working") }
     }

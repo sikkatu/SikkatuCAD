@@ -263,8 +263,12 @@ fn a_part_goes_where_its_concrete_goes() {
     let other = parts.iter().find(|p| p["guid"] != g).unwrap()["guid"].clone();
     near(h.cube(&other)[1] - c[1], 2.0, "the copy");
     // ---- without the concrete there is no part
-    h.edit(&h.guid("K2"), "delete", json!({}));
+    let column = h.guid("K2");
+    let gone = h.edit(&column, "delete", json!({}));
     assert_eq!(h.all("IfcDiscreteAccessory").iter().filter(|p| p["guid"] == g).count(), 0);
+    // both are named, not the part alone
+    let named = gone["deleted"].as_array().unwrap();
+    assert!(named.contains(&column) && named.contains(&g), "{named:?}");
 }
 
 /// The bars of others go round nothing: the check finds what an anchor runs into, and says by how much the part has to go.

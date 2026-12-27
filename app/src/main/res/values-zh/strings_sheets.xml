@@ -67,6 +67,8 @@
     <string name="sh_documents">每张图纸为独立文件（编号以点分隔）</string>
     <string name="sh_code">项目代号</string>
     <string name="sh_mark">图纸专业代号（留空则由程序选择）</string>
+    <string name="sh_mark_of">%1$s-… 图纸的代号（留空：由程序选择）</string>
+    <string name="sh_set">分册 %1$s</string>
     <string name="sh_object">工程名称</string>
     <string name="sh_building">建筑名称</string>
     <string name="sh_stage">阶段</string>
@@ -91,6 +93,7 @@
     <string name="sh_p_graph">标题栏空缺：%1$s</string>
     <string name="sh_p_long">标题栏内容过长：%1$s</string>
     <string name="sh_p_block">无标题栏</string>
+    <string name="sh_p_other">标题栏格式不同：未写入图号</string>
     <string name="sh_p_frame">无图框</string>
     <string name="sh_sikkatu">已存为 %1$s。此图纸由 SIKKATU 绘制：其下一版本会重新绘制，不含您的更改。更改只保留在此副本中。</string>
     <plurals name="sh_made">

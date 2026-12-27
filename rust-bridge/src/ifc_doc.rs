@@ -42,6 +42,7 @@ pub(crate) mod ifc_shape;
 pub(crate) mod ifc_penetration;
 pub(crate) mod ifc_sleeve;
 pub(crate) mod ifc_elevation;
+mod ifc_layers;
 pub(crate) mod ifc_mount;
 pub(crate) mod ifc_room_parts;
 pub(crate) mod ifc_storey_copy;

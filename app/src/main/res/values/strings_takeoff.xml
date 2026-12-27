@@ -43,7 +43,7 @@
     <string name="takeoff_k_wall">Walls</string>
     <string name="takeoff_k_slab">Slabs</string>
     <string name="takeoff_k_roof">Roof</string>
-    <string name="takeoff_k_covering">Finishes</string>
+    <string name="takeoff_k_covering">Finishes, facing, insulation</string>
     <string name="takeoff_k_window">Windows</string>
     <string name="takeoff_k_door">Doors</string>
     <string name="takeoff_k_column">Columns</string>

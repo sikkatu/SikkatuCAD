@@ -33,6 +33,9 @@
     <string name="q_openings">Openings</string>
     <string name="q_not_cut">The openings are not taken off: this body cannot be cut</string>
     <string name="q_layers">Layers</string>
+    <string name="q_in_front">Layers in front of it</string>
+    <string name="q_insulation">Insulation</string>
+    <string name="q_facing">Facing</string>
     <string name="q_diameter">Size</string>
     <string name="q_systems">Systems</string>
     <string name="q_run">Run: %1$d elements, %2$s m</string>
