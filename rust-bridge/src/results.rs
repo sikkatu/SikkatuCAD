@@ -181,6 +181,18 @@ pub struct Results {
     pub bars: Vec<Bar>,
     pub slabs: Vec<Slab>,
     pub piles: Vec<Pile>,
+    /// What a mistake of those who build leaves of a part. Those that the house does not forgive, the worst first; and where it
+    /// forgives any, the part that is left with the least.
+    pub watch: Vec<Mistake>,
+    pub forgives: Option<Mistake>,
+}
+
+/// A part, a mistake, and how many times all the loads of use the part still carries with it: under one it falls.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mistake {
+    pub guid: String,
+    pub what: String,
+    pub carries: f64,
 }
 
 fn wrong(reason: &str, msg: impl Into<String>) -> ApiErr {
@@ -288,6 +300,16 @@ fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
         piles.push(Pile { on: p.text("on")?, kn, down_mm: p.numbers("down_mm", n)? });
     }
     let summary = if v["summary"].is_null() { Vec::new() } else { top.list("summary")?.iter().map(|s| Ok(Said { text: s.text("text")?, on: s.maybe("on"), bad: s.v["bad"] == true })).collect::<Result<_, ApiErr>>()? };
+    // the block of what was chosen, which older files have not: a part is named as in the project, or by its GlobalId
+    let mistake = |m: &Value| -> Option<Mistake> {
+        let guid = match m["guid"].as_str() {
+            Some(g) => g.to_string(),
+            None => { let id = m["id"].as_str()?; parts.iter().find(|p| p.1.id == id)?.0.clone() }
+        };
+        Some(Mistake { guid, what: m["mistake"].as_str()?.to_string(), carries: m["carries"].as_f64()? })
+    };
+    let watch = v["design"]["watch"].as_array().into_iter().flatten().filter_map(mistake).collect();
+    let forgives = mistake(&v["design"]["forgives"]);
     let words = |k: &str| v[k].as_array().into_iter().flatten().filter_map(|t| t.as_str()).map(str::to_string).collect();
     Ok(Results {
         sha256: v["model"]["sha256"].as_str().unwrap_or("").to_ascii_lowercase(),
@@ -303,6 +325,8 @@ fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
         bars,
         slabs,
         piles,
+        watch,
+        forgives,
     })
 }
 

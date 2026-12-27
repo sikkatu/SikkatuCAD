@@ -133,13 +133,7 @@ struct Says {
 impl<'a> Book<'a> {
     /// A page; `more` is what its dictionary has besides the usual.
     pub fn add_page(&mut self, id: Id, size: [f64; 2], content: &[u8], notes: &[Id], more: &str, called: String) {
-        let content = self.pdf.stream("", content);
-        let list: String = notes.iter().map(|x| format!("{x} 0 R ")).collect();
-        let notes = if notes.is_empty() { String::new() } else { format!("/Annots[{}]", list.trim_end()) };
-        self.pdf.put(id, format!(
-            "<</Type/Page/Parent {} 0 R/MediaBox{}/Resources {} 0 R/Contents {content} 0 R{notes}{more}>>",
-            self.tree, pdf::rect([0.0, 0.0, size[0] * MM, size[1] * MM]), self.resources,
-        ));
+        leaf(&mut self.pdf, [self.tree, self.resources], id, size, content, notes, more);
         self.pages.push((id, called));
     }
 
@@ -518,7 +512,38 @@ pub(crate) fn files(list: &[(&CadDocument, &PickIndex)], v: &Value, path: &str) 
     }
     let of_drawing = book.pages.len();
     let mut left_out = if notes.is_empty() { Vec::new() } else { report::pages(&mut book, &mut letters, &notes, &says.title, &says.date) };
-    let Book { mut pdf, shared, pages, .. } = book;
+    let Book { pdf, shared, pages, .. } = book;
+    let bytes = bind(pdf, &shared, &pages, letters, [catalog, tree, resources], &says.title, &said("author").unwrap_or_default(), &now, path);
+    let mut out = plan.json();
+    if list.len() > 1 {
+        out = json!({"pages": plans.iter().flat_map(|p| p.json()["pages"].as_array().cloned().unwrap_or_default()).collect::<Vec<_>>()});
+    }
+    out["pages_total"] = json!(pages.len());
+    out["notes"] = json!(notes.len());
+    out["notes_pages"] = json!(pages.len() - of_drawing);
+    left_out.extend(shared.laid.iter().filter(|(_, n)| n.is_none()).map(|(f, _)| f.rsplit(['/', '\\']).next().unwrap_or(f).to_string()));
+    left_out.sort();
+    if !left_out.is_empty() {
+        out["pictures_left_out"] = json!(left_out);
+    }
+    Ok((bytes, out))
+}
+
+/// Puts a page into a file; `of`: the tree of the pages and what they share.
+pub(super) fn leaf(pdf: &mut Pdf, of: [Id; 2], id: Id, size: [f64; 2], content: &[u8], notes: &[Id], more: &str) {
+    let content = pdf.stream("", content);
+    let list: String = notes.iter().map(|x| format!("{x} 0 R ")).collect();
+    let notes = if notes.is_empty() { String::new() } else { format!("/Annots[{}]", list.trim_end()) };
+    pdf.put(id, format!(
+        "<</Type/Page/Parent {} 0 R/MediaBox{}/Resources {} 0 R/Contents {content} 0 R{notes}{more}>>",
+        of[0], pdf::rect([0.0, 0.0, size[0] * MM, size[1] * MM]), of[1],
+    ));
+}
+
+/// The file with all of its pages: the fonts, what the pages share, the bookmarks, who made it and when. `ids`: the catalog, the
+/// tree of the pages and what they share.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn bind(mut pdf: Pdf, shared: &Shared, pages: &[(Id, String)], letters: Letters, [catalog, tree, resources]: [Id; 3], title: &str, author: &str, now: &str, path: &str) -> Vec<u8> {
     let fonts = letters.finish(&mut pdf);
     let mut own = format!("<</Font<<{fonts}>>/Properties<<");
     for (i, (_, id)) in shared.layers.iter().enumerate() {
@@ -532,7 +557,7 @@ pub(crate) fn files(list: &[(&CadDocument, &PickIndex)], v: &Value, path: &str) 
     pdf.put(resources, own);
     let kids: String = pages.iter().map(|(id, _)| format!("{id} 0 R ")).collect();
     pdf.put(tree, format!("<</Type/Pages/Count {}/Kids[{}]>>", pages.len(), kids.trim_end()));
-    let (about, info) = pdf::about(&mut pdf, &says.title, &said("author").unwrap_or_default(), &now, if shared.files.is_empty() { 2 } else { 3 });
+    let (about, info) = pdf::about(&mut pdf, title, author, now, if shared.files.is_empty() { 2 } else { 3 });
     let mut root = format!("<</Type/Catalog/Version/1.7/Pages {tree} 0 R{about}/ViewerPreferences<</PrintScaling/None/PickTrayByPDFSize true/DisplayDocTitle true>>");
     if !shared.layers.is_empty() {
         let mut order: Vec<&(String, Id)> = shared.layers.iter().collect();
@@ -541,7 +566,7 @@ pub(crate) fn files(list: &[(&CadDocument, &PickIndex)], v: &Value, path: &str) 
         let _ = write!(root, "/OCProperties<</OCGs[{}]/D<</Name{}/Order[{}]>>>>", list(&mut shared.layers.iter().map(|l| l.1)), text("SikkatuCAD"), list(&mut order.iter().map(|l| l.1)));
     }
     if pages.len() > 1 {
-        let _ = write!(root, "/Outlines {} 0 R/PageMode/UseOutlines", bookmarks(&mut pdf, &pages));
+        let _ = write!(root, "/Outlines {} 0 R/PageMode/UseOutlines", bookmarks(&mut pdf, pages));
     }
     if !shared.files.is_empty() {
         let mut files = shared.files.clone();
@@ -552,19 +577,7 @@ pub(crate) fn files(list: &[(&CadDocument, &PickIndex)], v: &Value, path: &str) 
     }
     root.push_str(">>");
     pdf.put(catalog, root);
-    let mut out = plan.json();
-    if list.len() > 1 {
-        out = json!({"pages": plans.iter().flat_map(|p| p.json()["pages"].as_array().cloned().unwrap_or_default()).collect::<Vec<_>>()});
-    }
-    out["pages_total"] = json!(pages.len());
-    out["notes"] = json!(notes.len());
-    out["notes_pages"] = json!(pages.len() - of_drawing);
-    left_out.extend(shared.laid.iter().filter(|(_, n)| n.is_none()).map(|(f, _)| f.rsplit(['/', '\\']).next().unwrap_or(f).to_string()));
-    left_out.sort();
-    if !left_out.is_empty() {
-        out["pictures_left_out"] = json!(left_out);
-    }
-    Ok((pdf.finish(catalog, info, path), out))
+    pdf.finish(catalog, info, path)
 }
 
 fn bookmarks(pdf: &mut Pdf, pages: &[(Id, String)]) -> Id {

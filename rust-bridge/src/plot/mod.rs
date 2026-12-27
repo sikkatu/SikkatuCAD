@@ -12,6 +12,7 @@
 
 mod pages;
 mod report;
+pub(crate) mod site_report;
 
 use std::collections::HashSet;
 

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bars of an element step by step, and what is looked at before the concrete comes. -->
+<resources>
+    <string name="site_title">现场钢筋</string>
+    <string name="tip_site_title">先放什么、放多少、每步图示、浇筑前检查和报告</string>
+    <string name="tip_site_back">上一步</string>
+    <string name="tip_site_next">下一步</string>
+    <string name="tip_site_take">本步骤全部取料</string>
+    <string name="site_busy">正在准备步骤和检查…</string>
+    <string name="site_none">模型中没有位于混凝土内的钢筋</string>
+    <string name="site_total">构件 %1$s 个。合格 %2$s，不合格 %3$s，待检查 %4$s</string>
+    <string name="site_loose">不属于任何构件的钢筋：%1$s</string>
+    <string name="site_row">钢筋 %1$s 根，%2$s 千克</string>
+    <string name="site_state">合格 %1$s，不合格 %2$s，待检查 %3$s</string>
+    <string name="site_old">此后模型已更改：%1$s</string>
+    <string name="site_since">模型此后已更改</string>
+    <string name="site_all_right">全部合格</string>
+    <string name="site_steps">分步绑扎：%1$s 步</string>
+    <string name="site_checks">浇筑前检查：剩余 %1$s / %2$s</string>
+    <string name="site_show">在模型中显示</string>
+    <string name="site_report">检查报告 PDF</string>
+    <string name="site_steps_pdf">全部步骤（带图）PDF</string>
+    <string name="site_busy_pdf">正在生成带图 PDF…</string>
+    <string name="site_step">%1$s。第 %2$s 步，共 %3$s 步。%4$s</string>
+    <string name="site_back">上一步</string>
+    <string name="site_next">下一步</string>
+    <string name="site_take">取料清单</string>
+    <string name="site_to_checks">去检查</string>
+    <string name="site_right">合格</string>
+    <string name="site_wrong">不合格：说明问题</string>
+    <string name="site_note">照片、语音、文字</string>
+    <string name="site_clear">撤销标记</string>
+    <string name="site_twice">此处检查两遍</string>
+    <string name="site_changed">计算后模型已更改：失误后果按原模型计算</string>
+    <string name="site_unread">模型旁的结果文件无法读取：不清楚哪里出错危险</string>
+</resources>

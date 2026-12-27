@@ -54,7 +54,7 @@ pub(crate) struct Note {
     /// who changed it last (`ModifiedAuthor`)
     modified_by: String,
     pub status: String,
-    guids: Vec<String>,
+    pub guids: Vec<String>,
     camera: Option<Value>,
     /// the place on a drawing
     pub spot: Option<Spot>,
@@ -62,6 +62,7 @@ pub(crate) struct Note {
     pub assigned: String,
     pub due: String,
     pub priority: String,
+    pub labels: Vec<String>,
     pub comments: Vec<Comment>,
     /// pictures besides the one of the view, by the names of their files
     pub photos: Vec<String>,
@@ -300,6 +301,7 @@ fn topic(dir: String, files: Vec<(String, Vec<u8>)>, unit: f64) -> Option<Note> 
         assigned: said("AssignedTo"),
         due: said("DueDate"),
         priority: said("Priority"),
+        labels: parts::labels(&x),
         comments: parts::comments(&x),
         photos: parts::photos(&x),
         documents: parts::documents(&x),
@@ -540,6 +542,9 @@ fn note_json(n: &Note) -> Value {
             out[key] = json!(value);
         }
     }
+    if !n.labels.is_empty() {
+        out["labels"] = json!(n.labels);
+    }
     if !n.comments.is_empty() {
         out["comments"] = json!(n.comments.iter().map(|c| json!({"author": c.author, "date": c.date, "text": c.text})).collect::<Vec<_>>());
     }
@@ -556,6 +561,11 @@ fn note_json(n: &Note) -> Value {
 }
 
 impl Note {
+    /// When it was changed last; empty: never.
+    pub fn modified_day(&self) -> &str {
+        &self.modified
+    }
+
     /// A file of the topic.
     pub fn file(&self, name: &str) -> Option<&[u8]> {
         self.other.iter().find(|(f, _)| f == name).map(|(_, d)| d.as_slice())
@@ -635,6 +645,9 @@ fn change(n: &mut Note, v: &Value, desk: &Desk, author: &str, now: &str) -> Resu
     }
     if let Some(d) = word("due") {
         m = parts::topic_set(&m, "DueDate", &if d.is_empty() { d } else { moment(&d)? });
+    }
+    if v.get("labels").is_some_and(Value::is_array) {
+        m = parts::labelled(&m, &strings(v, "labels"));
     }
     if let Some(text) = word("comment").filter(|s| !s.is_empty()) {
         m = parts::add_comment(&m, &uuid(), &Comment { author: author.into(), date: now.into(), text });
@@ -721,6 +734,35 @@ pub(crate) fn of_drawing(path: &str, unit: f64) -> Result<Vec<(usize, Note)>, Ap
     Ok(notes.into_iter().filter(|n| n.spot.is_some() || (n.camera.is_none() && n.guids.is_empty())).enumerate().map(|(i, n)| (i + 1, n)).collect())
 }
 
+/// The status that a request gives a note.
+fn status_asked(v: &Value) -> Result<Option<&str>, ApiErr> {
+    match v.get("status").and_then(|x| x.as_str()) {
+        Some(s) if !["open", "resolved"].contains(&s) => Err(crate::refusal::Refusal::bad("no_such_value", format!("\"status\" is open or resolved, not {s}")).param("status").into()),
+        s => Ok(s),
+    }
+}
+
+/// An answer to a check of an element: a note with a label that says which.
+pub(crate) struct Answer {
+    /// The number of the note in the list of the model.
+    pub n: usize,
+    pub note: Note,
+    pub what: String,
+    pub stamp: String,
+}
+
+/// The answers beside a model to the checks of its elements, in the order that they were given.
+pub(crate) fn answers(model: &str) -> Result<Vec<Answer>, ApiErr> {
+    if model.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (notes, _) = read(&bcf_path(model)?, 1.0)?;
+    Ok(notes.into_iter().filter(|n| n.spot.is_none()).enumerate().filter_map(|(i, note)| {
+        let (what, stamp) = note.labels.iter().find_map(|l| l.strip_prefix(crate::site::LABEL)?.split_once(':')).map(|(a, b)| (a.to_string(), b.to_string()))?;
+        Some(Answer { n: i + 1, note, what, stamp })
+    }).collect())
+}
+
 /// `notes`, `add_note`, `edit_note`, `resolve_note`, `delete_note` and `note_file` of the model or drawing on the desk.
 pub fn op(desk: &Desk, op: &str, v: &Value) -> Result<Value, ApiErr> {
     let path = bcf_path(desk.beside)?;
@@ -795,9 +837,14 @@ pub fn op(desk: &Desk, op: &str, v: &Value) -> Result<Value, ApiErr> {
             n.dir = n.guid.clone();
             n.kept = Some(markup(&n, &file));
             n.other.insert(0, ("viewpoint.bcfv".into(), viewpoint(&n).into_bytes()));
-            let more: serde_json::Map<String, Value> = v.as_object().into_iter().flatten().filter(|(k, _)| matches!(k.as_str(), "assigned" | "due" | "priority" | "photos" | "voice" | "seconds")).map(|(k, x)| (k.clone(), x.clone())).collect();
+            let more: serde_json::Map<String, Value> = v.as_object().into_iter().flatten().filter(|(k, _)| matches!(k.as_str(), "assigned" | "due" | "priority" | "labels" | "photos" | "voice" | "seconds")).map(|(k, x)| (k.clone(), x.clone())).collect();
             change(&mut n, &Value::Object(more), desk, &by, &now)?;
-            let n = again(n, unit);
+            let mut n = again(n, unit);
+            // what was looked at and is right is closed from the beginning
+            if status_asked(v)? == Some("resolved") {
+                n.status = "resolved".into();
+                n.changed = true;
+            }
             let mut out = note_json(&n);
             notes.push(n);
             write(&path, &notes, &root)?;
@@ -808,15 +855,11 @@ pub fn op(desk: &Desk, op: &str, v: &Value) -> Result<Value, ApiErr> {
             let i = find(&notes)?;
             let mut n = notes[i].clone();
             change(&mut n, v, desk, &by, &now)?;
-            match v.get("status").and_then(|x| x.as_str()) {
-                None => {}
-                Some(s @ ("open" | "resolved")) => {
-                    if s == "resolved" && n.status != s {
-                        closed_add(desk.path, &n.guid);
-                    }
-                    n.status = s.into();
+            if let Some(s) = status_asked(v)? {
+                if s == "resolved" && n.status != s {
+                    closed_add(desk.path, &n.guid);
                 }
-                Some(s) => return Err(crate::refusal::Refusal::bad("no_such_value", format!("\"status\" is open or resolved, not {s}")).param("status").into()),
+                n.status = s.into();
             }
             n.modified = now;
             n.modified_by = by;

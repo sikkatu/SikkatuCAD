@@ -1380,10 +1380,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private fun selectedGuid(): String? = loaded?.mesh?.guidOf(selectedId)
 
-    /** Nothing is hidden and nothing lit up any more: the whole model again, the selected element and the colours kept. */
-    private fun showWholeModel() {
+    /** Nothing is hidden and nothing lit up any more: the whole model again, the selected element and the colours kept; [then] the rest. */
+    private fun showWholeModel(then: () -> Unit = {}) {
         viewerLook.showAll()
-        if (viewFilter.isEmpty) return
+        if (viewFilter.isEmpty) return then()
         val keep = selectedGuid()
         viewFilter = ViewFilter.NONE
         binding.bannerText.visibility = View.GONE
@@ -1395,6 +1395,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 fresh.onSuccess { model ->
                     applyEdited(model, keepView = false)
                     keep?.let { g -> model.mesh.idOf(g)?.let { select(it) } }
+                    then()
                 }.onFailure {
                     setControlsEnabled(true)
                     showBanner(DrawingEditor.message(it))
@@ -1536,6 +1537,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_model_check) { askModelCheck() },
             if (loaded?.mesh?.hasBars == true) EditTool(R.string.barc_tool) { BarChecks(questionsHost).ask() } else null,
             if (loaded?.mesh?.hasBars == true) EditTool(R.string.st_title) { steelSchedule() } else null,
+            if (loaded?.mesh?.hasBars == true) EditTool(R.string.site_title) { onSite().ask(selectedGuid()) } else null,
             EditTool(R.string.pour_title) { PourScreen(questionsHost).ask() },
             // runs against what is built, and the model against what a client asks of it (IDS)
             EditTool(R.string.clash_title) { ClashActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data) },
@@ -2891,6 +2893,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         export(extension, write) { askWhere(it, ending) }
     }.ask()
 
+    private fun onSite() = SiteScreen(questionsHost, (intent.getStringExtra(EXTRA_TITLE) ?: "model").substringBeforeLast('.')) { extension, ending, write ->
+        export(extension, write) { askWhere(it, ending) }
+    }
+
     /** What is asked of the model and answered with a list: the check of the networks, the sun, the way of a run. */
     private val questions: ModelQuestions by lazy { ModelQuestions(questionsHost) }
 
@@ -2934,10 +2940,23 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             override fun ask(title: String, fields: List<FormField>, ok: String, onOk: (JSONObject) -> Unit) = askIfc(title, fields, ok, onOk)
             override fun change(label: String, what: (IfcEditor) -> Result<JSONObject>) = runEdit(label) { what(it) }
 
-            override fun card(title: String, hint: String, steps: List<LivePanel.Step>, apply: String, onApply: () -> Unit) {
+            override fun look(colours: JSONObject?, box: List<DoubleArray>?, then: () -> Unit) {
+                hideEditPanel()
+                // what is hidden or lit up by something else would be in the way of the colours
+                if (colours == null) viewerLook.wear(null) else showWholeModel {
+                    viewerLook.wear(colours)
+                    val c = loaded?.mesh?.centre
+                    if (box != null && c != null) binding.glView.lookAt(FloatArray(3) { (box[0][it] - c[it]).toFloat() }, FloatArray(3) { (box[1][it] - c[it]).toFloat() })
+                    then()
+                }
+            }
+
+            override fun openNote(guid: String) = this@Viewer3dActivity.openNote(guid)
+
+            override fun card(title: String, hint: String, steps: List<LivePanel.Step>, apply: String, onCancel: () -> Unit, onApply: () -> Unit) {
                 binding.bannerText.visibility = View.GONE
                 choosesWay = true
-                livePanel().show(title, hint, emptyList(), steps, apply, getString(R.string.s0134), liveBottom(), liveEnd(), { _, _ -> }, onApply, { endCard() })
+                livePanel().show(title, hint, emptyList(), steps, apply, getString(R.string.s0134), liveBottom(), liveEnd(), { _, _ -> }, onApply, { endCard(); onCancel() })
             }
 
             override fun shape(path: List<DoubleArray>?, width: Double, height: Double) {

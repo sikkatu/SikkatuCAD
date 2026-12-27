@@ -470,34 +470,11 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
     }
     // C19: notes beside the model (BCF 2.1)
     if matches!(op, "notes" | "add_note" | "edit_note" | "resolve_note" | "delete_note" | "note_file" | "notes_copy") {
-        let shoot = |req: &Value| -> Option<Vec<u8>> {
-            let mut r = req.clone();
-            if r["camera"].is_null() {
-                if let Some(o) = r.as_object_mut() {
-                    o.remove("camera");
-                }
-            }
-            match &doc {
-                Doc::Ifc(doc) => crate::view::view(&**doc, &r).ok().map(|o| o.png),
-                Doc::Cad(d) => crate::api::shot(d.doc(), &r),
-            }
-        };
-        let fetch = |name: &str| -> Result<Vec<u8>, ApiErr> {
-            let key = if std::path::Path::new(name).is_absolute() { "path" } else { "file" };
-            let path = resolve_input(&json!({key: name}), allow_path)?;
-            std::fs::read(&path).map_err(|e| err("io", format!("read: {e}")))
-        };
-        // "file" names the drawing itself when nothing else does
-        let target = |v: &Value| match (v.get("path"), v.get("session")) {
-            (None, None) => Err(err("bad_args", "where to: \"path\", or \"file\" together with \"session\"")),
-            _ => resolve_path(v, allow_path),
-        };
-        let unit = match &doc {
-            Doc::Cad(d) => Some(1.0 / crate::linetypes::units_per_mm(d.doc().header.insertion_units)),
-            Doc::Ifc(_) => None,
-        };
         let _one = lock(&sessions::NOTES);
-        return crate::notes::op(&crate::notes::Desk { path: &facts.path, beside: facts.beside(), unit, shoot: &shoot, fetch: &fetch, target: &target }, op, &v);
+        return on_desk(&doc, &facts, allow_path, |desk| crate::notes::op(desk, op, &v));
+    }
+    if matches!(op, "site" | "site_answer" | "site_report") {
+        return op_site(slot, &facts, &doc, op, &v, allow_path);
     }
     let mut out = match &doc {
         Doc::Cad(drawing) => match op {
@@ -565,6 +542,149 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         out["file"] = json!({"name": name, "bytes": bytes, "rev": facts.rev, "unsaved": facts.unsaved});
     }
     Ok(out)
+}
+
+/// The notes beside the file of a session, for `f`. Who calls holds [`sessions::NOTES`].
+fn on_desk<T>(doc: &Doc, facts: &Facts, allow_path: bool, f: impl FnOnce(&crate::notes::Desk) -> T) -> T {
+    let shoot = |req: &Value| -> Option<Vec<u8>> {
+        let mut r = req.clone();
+        if r["camera"].is_null() {
+            if let Some(o) = r.as_object_mut() {
+                o.remove("camera");
+            }
+        }
+        match &doc {
+            Doc::Ifc(doc) => crate::view::view(&**doc, &r).ok().map(|o| o.png),
+            Doc::Cad(d) => crate::api::shot(d.doc(), &r),
+        }
+    };
+    let fetch = |name: &str| -> Result<Vec<u8>, ApiErr> {
+        let key = if std::path::Path::new(name).is_absolute() { "path" } else { "file" };
+        let path = resolve_input(&json!({key: name}), allow_path)?;
+        std::fs::read(&path).map_err(|e| err("io", format!("read: {e}")))
+    };
+    // "file" names the drawing itself when nothing else does
+    let target = |v: &Value| match (v.get("path"), v.get("session")) {
+        (None, None) => Err(err("bad_args", "where to: \"path\", or \"file\" together with \"session\"")),
+        _ => resolve_path(v, allow_path),
+    };
+    let unit = match &doc {
+        Doc::Cad(d) => Some(1.0 / crate::linetypes::units_per_mm(d.doc().header.insertion_units)),
+        Doc::Ifc(_) => None,
+    };
+    f(&crate::notes::Desk { path: &facts.path, beside: facts.beside(), unit, shoot: &shoot, fetch: &fetch, target: &target })
+}
+
+/// `site`, `site_answer`, `site_report`: the bars of the elements step by step, and what is looked at before the concrete comes
+/// (`site.rs`), with the answers beside the model and with what its calculation says of mistakes.
+fn op_site(slot: &Slot, facts: &Facts, doc: &Doc, op: &str, v: &Value, allow_path: bool) -> Result<Value, ApiErr> {
+    use crate::site;
+    let Doc::Ifc(model) = doc else { return Err(err("not_supported_for_format", format!("op {op} is available for IFC models, not for drawings"))) };
+    let made = model.site_in(site::lang_of(v))?;
+    let known = || -> Result<site::Known, ApiErr> {
+        let (strength, mistakes) = match beside_of(&slot.results, facts, v, allow_path) {
+            // the bars are tied without the file as well; what is wrong with one that is there `results` tells
+            Err(e) => ((e.0 != "not_found").then_some("unread"), Vec::new()),
+            Ok((_, _, same @ "other")) => (Some(same), Vec::new()),
+            Ok((r, _, same)) => {
+                let list = r.watch.iter().map(|m| (true, m.clone()));
+                (Some(same), if r.watch.is_empty() { r.forgives.iter().map(|m| (false, m.clone())).collect() } else { list.collect() })
+            }
+        };
+        Ok(site::Known { answers: crate::notes::answers(facts.beside()).or_else(|e| if facts.beside().is_empty() { Ok(Vec::new()) } else { Err(e) })?, strength, mistakes })
+    };
+    match op {
+        "site" => { let _one = lock(&sessions::NOTES); site::reply(&made, v, &known()?) }
+        "site_answer" => {
+            let _one = lock(&sessions::NOTES);
+            let word = |key: &str| v.get(key).and_then(|x| x.as_str());
+            let guid = word("guid").ok_or_else(|| err("bad_args", "site_answer needs \"guid\": an element with bars"))?;
+            let (_, e) = site::of(&made.elems, guid)?;
+            let checks = e.checks(made.lang);
+            let c = word("check").and_then(|w| checks.iter().find(|c| c.what == w)).ok_or_else(|| {
+                let has: Vec<&str> = checks.iter().map(|c| c.what).collect();
+                ApiErr::from(crate::refusal::Refusal::bad("no_such_value", format!("\"check\" is one of {}", has.join(", "))).param("check").details(json!({"checks": has})))
+            })?;
+            let right = match word("answer") {
+                Some("ok") => Some(true),
+                Some("wrong") => Some(false),
+                Some("none") => None,
+                _ => return Err(crate::refusal::Refusal::bad("no_such_value", "\"answer\" is ok, wrong or none").param("answer").into()),
+            };
+            let before = known()?;
+            let old = before.answer(e, c).map(|(a, state)| (a.note.guid.clone(), a.note.text.clone(), state));
+            let done = match (right, &old) {
+                (None, None) => json!({"done": "nothing"}),
+                (None, Some((note, ..))) => on_desk(doc, facts, allow_path, |desk| crate::notes::op(desk, "delete_note", &json!({"guid": note})))?,
+                (Some(right), _) => {
+                    // what somebody has written stays, unless this answer says something else
+                    let said = word("text").map(str::to_string).or_else(|| old.as_ref().and_then(|o| o.1.rsplit_once("\n\n")).map(|t| t.0.to_string()));
+                    let mut q = site::written(e, c, right, said.as_deref().unwrap_or(""), made.lang);
+                    if let (Some((note, _, site::State::Ok | site::State::Wrong)), None) = (&old, word("text")) {
+                        q["guid"] = json!(note);
+                        q.as_object_mut().expect("made here").remove("text");
+                    } else if let Some((note, ..)) = &old {
+                        q["guid"] = json!(note);
+                    } else {
+                        q["guids"] = json!(e.guids);
+                    }
+                    for k in ["photos", "voice", "seconds", "author", "comment", "camera"] {
+                        if let Some(x) = v.get(k) { q[k] = x.clone(); }
+                    }
+                    on_desk(doc, facts, allow_path, |desk| crate::notes::op(desk, if old.is_some() { "edit_note" } else { "add_note" }, &q))?
+                }
+            };
+            let mut out = site::reply(&made, &json!({"guid": guid}), &known()?)?;
+            out["note"] = done["note"].clone();
+            Ok(out)
+        }
+        _ => {
+            let _one = lock(&sessions::NOTES);
+            let known = known()?;
+            let wanted: Vec<&site::Elem> = match v.get("guids").and_then(|g| g.as_array()) {
+                None => made.elems.iter().collect(),
+                Some(list) => {
+                    let mut out: Vec<usize> = Vec::new();
+                    for g in list.iter().filter_map(|g| g.as_str()) {
+                        let i = site::of(&made.elems, g)?.0;
+                        if !out.contains(&i) { out.push(i); }
+                    }
+                    out.into_iter().map(|i| &made.elems[i]).collect()
+                }
+            };
+            let flag = |key: &str, usual: bool| v.get(key).and_then(|x| x.as_bool()).unwrap_or(usual);
+            let (steps, checks) = (flag("steps", false), flag("checks", true));
+            if wanted.is_empty() || !(steps || checks) {
+                return Err(crate::refusal::Refusal::bad("nothing_to_print", "there is nothing to print here").into());
+            }
+            if v.get("path").is_none() && v.get("session").is_none() {
+                return Err(err("bad_args", "where to: \"path\", or \"file\" together with \"session\""));
+            }
+            let target = resolve_path(v, allow_path)?;
+            if crate::edit::same_file(&target, &facts.path) || crate::edit::same_file(&target, facts.beside()) {
+                return Err(err("bad_args", "that is the model itself: name another file"));
+            }
+            if v.get("path").is_none() {
+                if let Some(parent) = std::path::Path::new(&target).parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+            }
+            let word = |key: &str| v.get(key).and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty());
+            let stem = std::path::Path::new(facts.beside()).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let now = crate::edit::now_iso();
+            let asked = crate::plot::site_report::Asked { lang: made.lang, title: word("title").unwrap_or(&stem), author: word("author").unwrap_or(""), now: &now, path: facts.beside(), steps, checks };
+            let look = |e: &site::Elem, i: Option<usize>, size: [u32; 2]| crate::view::view_with(&**model, &site::drawn(e, i, size), site::marked(e, i).as_ref()).ok().map(|o| o.png);
+            let (bytes, mut out) = crate::plot::site_report::make(&asked, &wanted, &known, &look);
+            let tmp = format!("{target}.partial");
+            std::fs::write(&tmp, &bytes).and_then(|()| std::fs::rename(&tmp, &target)).map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                err("io", format!("write {target}: {e}"))
+            })?;
+            out["path"] = json!(target);
+            out["bytes"] = json!(bytes.len());
+            Ok(out)
+        }
+    }
 }
 
 /// The classes of elements that SIKKATU reckons the strength of.
@@ -885,6 +1005,8 @@ pub const API_OPS: &[&str] = &[
     // how much of what a model has
     "takeoff",
     "formwork", "pours", "rebar", "rebar_check", "rebar_schedule",
+    // the bars step by step for those who tie them, and what is looked at before the concrete comes
+    "site", "site_answer", "site_report",
     "grid_axes", "sun",
     // two versions of a drawing or a model: added, removed, changed
     "compare",
@@ -903,7 +1025,7 @@ pub const API_OPS: &[&str] = &[
 /// global ops of `call_inner` (the test `every_op_is_read_or_write` checks it).
 pub const WRITE_OPS: &[&str] = &[
     "edit", "edit_batch", "undo", "redo", "apply_texts", "save", "save_as_dxf", "save_as_dwg", "add", "share",
-    "new_ifc", "new_dxf", "palette_add", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "save_as_pdf", "sheets_pdf", "take_over_walls",
+    "new_ifc", "new_dxf", "palette_add", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "site_answer", "site_report", "save_as_pdf", "sheets_pdf", "take_over_walls",
 ];
 
 /// The ops of the global entry that need no session (besides [`API_OPS`]).

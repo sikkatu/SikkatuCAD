@@ -144,6 +144,8 @@ class LookPaint(
     private val rgb: IntArray,
     private val row: IntArray,
     private val number: DoubleArray?,
+    /** What the request itself hides (0), makes a shadow (1) and shows (2); null: it says nothing of that. */
+    val shown: IntArray? = null,
 ) {
     /** A step of a scale ([from], [to]: null without an end) or a name; [none]: what has no value, [other]: all the rarer names. */
     class Row(val rgb: Int, val label: String, val from: Double?, val to: Double?, val none: Boolean, val other: Boolean)
@@ -185,7 +187,7 @@ class LookPaint(
                 )
             }
             val number = o.optJSONArray("number")?.let { a -> DoubleArray(a.length()) { if (a.isNull(it)) Double.NaN else a.getDouble(it) } }
-            return LookPaint(legend, scale, ints("rgb"), ints("row"), number)
+            return LookPaint(legend, scale, ints("rgb"), ints("row"), number, if (o.has("shown")) ints("shown") else null)
         }
     }
 }

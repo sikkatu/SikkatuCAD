@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bars of an element step by step, and what is looked at before the concrete comes. -->
+<resources>
+    <string name="site_title">Арматура на стройке</string>
+    <string name="tip_site_title">Что класть первым и сколько, картинка каждого шага, проверка перед бетоном и отчёт</string>
+    <string name="tip_site_back">Предыдущий шаг</string>
+    <string name="tip_site_next">Следующий шаг</string>
+    <string name="tip_site_take">Весь список того, что взять для шага</string>
+    <string name="site_busy">Готовлю шаги и проверку…</string>
+    <string name="site_none">В модели нет стержней, лежащих в бетоне</string>
+    <string name="site_total">Элементов %1$s. Верно %2$s, неверно %3$s, осталось проверить %4$s</string>
+    <string name="site_loose">Стержней, которые не лежат ни в одном элементе: %1$s</string>
+    <string name="site_row">стержней %1$s, %2$s кг</string>
+    <string name="site_state">верно %1$s, неверно %2$s, осталось %3$s</string>
+    <string name="site_old">с тех пор изменено в модели: %1$s</string>
+    <string name="site_since">Модель с тех пор изменена</string>
+    <string name="site_all_right">всё верно</string>
+    <string name="site_steps">Собрать по шагам: %1$s</string>
+    <string name="site_checks">Проверить перед бетоном: осталось %1$s из %2$s</string>
+    <string name="site_show">Показать на модели</string>
+    <string name="site_report">Отчёт о проверке, PDF</string>
+    <string name="site_steps_pdf">Все шаги с картинками, PDF</string>
+    <string name="site_busy_pdf">Готовлю PDF с картинками…</string>
+    <string name="site_step">%1$s. Шаг %2$s из %3$s. %4$s</string>
+    <string name="site_back">Назад</string>
+    <string name="site_next">Дальше</string>
+    <string name="site_take">Что взять</string>
+    <string name="site_to_checks">К проверке</string>
+    <string name="site_right">Верно</string>
+    <string name="site_wrong">Неверно: сказать, что не так</string>
+    <string name="site_note">Фото, голос, слова</string>
+    <string name="site_clear">Снять отметку</string>
+    <string name="site_twice">Здесь проверьте дважды</string>
+    <string name="site_changed">Модель изменена после расчёта: цена ошибки посчитана для прежней</string>
+    <string name="site_unread">Файл результатов рядом с моделью не читается: где ошибка опасна, неизвестно</string>
+</resources>
