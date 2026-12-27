@@ -364,13 +364,16 @@ impl IfcDoc {
 
     fn info_of(&self, id: EntityId) -> Info {
         let who = ifc::root_identity(&self.model, self.schema, id);
+        let class = self.model.get(id).map(|e| self.class_name(&e.type_name)).unwrap_or_default();
         Info {
             guid: who.and_then(|w| w.global_id).map(str::to_string).unwrap_or_else(|| format!("#{}", id.0)),
-            class: self.model.get(id).map(|e| self.class_name(&e.type_name)).unwrap_or_default(),
             name: who.and_then(|w| w.name).map(str::to_string),
             storey: self.storey_of(id).and_then(|s| self.name_of(s)),
             layer: None,
             entity: id.0,
+            // a construction joint is no thing either, and somebody has to see where it is
+            unseen: crate::view::is_no_thing(&class) && !super::ifc_joint::is_joint(&self.model, self.schema, id),
+            class,
         }
     }
 

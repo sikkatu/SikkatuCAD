@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is poured at one go, and the construction joints between -->
+<resources>
+    <string name="pour_title">Захватки бетонирования</string>
+    <string name="pour_piles">Сваи</string>
+    <string name="pour_base">Фундаменты</string>
+    <string name="pour_posts">Колонны и стены, %1$s</string>
+    <string name="pour_floor">Плиты и балки над: %1$s</string>
+    <string name="pour_floor_stair">Плиты, балки и лестницы над: %1$s</string>
+    <string name="pour_part">, часть %1$d из %2$d</string>
+    <string name="pour_amount">%1$s м³, заказать %2$s м³</string>
+    <string name="pour_boards">опалубка %1$s м²</string>
+    <string name="pour_steel">арматура %1$s кг</string>
+    <string name="pour_after">после захватки %1$s</string>
+    <string name="pour_total">Всего %1$s м³, заказать %2$s м³ (запас %3$s %%)</string>
+    <string name="pour_none">В модели нет бетона, который заливают на месте</string>
+    <string name="pour_joints">Рабочие швы</string>
+    <string name="pour_no_joints">Швов пока нет. Выберите плиту, балку или стену и нажмите «Рабочий шов»</string>
+    <string name="pour_paint">Раскрасить по захваткам</string>
+    <string name="pour_waste">Запас на потери, %</string>
+    <string name="pour_write">Записать захватки в модель для других программ</string>
+    <string name="pour_stale">Записанные в модели захватки устарели: запишите их заново</string>
+    <string name="pour_written">Захватки в модели</string>
+    <string name="pour_legend">Захватка %1$s</string>
+    <string name="pour_legend_two">Захватки %1$s</string>
+    <string name="joint_add">Рабочий шов</string>
+    <string name="joint_one">Рабочий шов %1$s</string>
+    <string name="joint_row">%1$s: отсечка %2$s м²</string>
+    <string name="joint_bars">Стержней через шов: %1$s, самый длинный выпуск %2$s м</string>
+    <string name="joint_idle">Пока ничего не разделяет: стены соединены в другом месте, нужен ещё один шов</string>
+    <string name="joint_lost">Бетона, через который он шёл, больше нет: удалите его</string>
+    <string name="joint_show">Показать</string>
+    <string name="joint_swap">Сначала бетонировать другую сторону</string>
+    <string name="joint_tap">Коснитесь места, где будет шов</string>
+    <string name="joint_place">Место (x, y), м</string>
+    <string name="joint_way">Как идёт шов</string>
+    <string name="joint_across">Поперёк длинной стороны</string>
+    <string name="joint_along">Вдоль длинной стороны</string>
+    <string name="joint_stands">Шов встанет в точке x %1$s, y %2$s, длина %3$s м, проходит через элементов: %4$s</string>
+    <string name="joint_moved">Сдвинут на %1$s м, потому что там нельзя: %2$s</string>
+    <string name="joint_w_beam">через балку %1$s шов проходит только в средней трети пролёта (СП 70, п. 5.3.12)</string>
+    <string name="joint_w_along">шов пошёл бы вдоль балки %1$s, а он идёт поперёк балок или между ними (СП 70, п. 5.3.12)</string>
+    <string name="joint_w_support">вдоль балок шов идёт только в двух средних четвертях пролёта плиты (СП 70, п. 5.3.12)</string>
+    <string name="joint_w_footing">он прошёл бы через фундамент %1$s, который бетонируют за один раз</string>
+    <string name="joint_w_near">слишком близко %1$s: стержням не хватит места на нахлёст</string>
+    <string name="joint_w_side">в плоской плите шов идёт вдоль меньшей стороны (СП 70, п. 5.3.12)</string>
+    <string name="joint_w_beside">это место на краю или мимо элемента</string>
+    <string name="joint_laps">Стержни у шва соединены внахлёст: на %1$s шт. больше, стали %2$s кг вместо %3$s кг</string>
+    <string name="joint_whole">Здесь нет стержней, разложенных программой: чужие проходят через шов как есть</string>
+    <string name="joint_agree">Место шва согласуйте с проектировщиком</string>
+    <string name="tip_pour_title">Что заливать за один раз, в каком порядке и сколько бетона заказать</string>
+    <string name="tip_joint_add">Шов, где бетонирование прерывается. Стержни в нём соединяются внахлёст</string>
+    <string name="tip_pour_paint">Каждая захватка своим цветом</string>
+</resources>

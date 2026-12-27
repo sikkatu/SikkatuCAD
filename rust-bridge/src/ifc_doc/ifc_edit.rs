@@ -460,6 +460,8 @@ pub(crate) const ACTIONS: &[&str] = &[
     "resize", "set_concrete",
     // ZhB-5 (ifc_lay_rebar.rs)
     "lay_rebar", "freeze_rebar",
+    // ZhB-8 (ifc_joint.rs, ifc_pour.rs)
+    "add_joint", "swap_joint", "write_pours",
     // C14.5, C14.7, C15, C18.8
     "add_covering", "duplicate_storey", "stair_fit", "build",
 ];
@@ -536,6 +538,8 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     if e["action"].as_str() != Some("add_penetrations") {
         super::ifc_penetration::follow(m, schema, &mut t)?;
     }
+    // ZhB-8: a construction joint goes through what is there now
+    super::ifc_joint::follow(m, schema, &mut t)?;
     // ZhB-5: bars that were laid by a rule are laid again when their concrete has changed
     if !matches!(action, "lay_rebar" | "freeze_rebar" | "number_rebar" | "set_attr" | "set_prop" | "set_prop_batch") {
         super::ifc_lay_rebar::follow(m, schema, &mut t)?;
@@ -579,6 +583,10 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
     let target = find_guid(m, e["target"].as_str().unwrap_or_default())?;
     if !is_a(m, schema, target, "IfcRoot") {
         return Err(bad("the target has no GlobalId (it is not an IfcRoot)"));
+    }
+    // a joint is its plane: moved by hand it would say one thing and show another
+    if !matches!(action, "delete" | "set_attr" | "set_prop" | "swap_joint") && super::ifc_joint::is_joint(m, schema, target) {
+        return Err(Refusal::new("not_supported_for_format", "joint_stays", "a construction joint is not moved or changed: delete it and set another one").into());
     }
     let p = params(e);
     let mut t = Touched::default();
@@ -628,6 +636,8 @@ fn apply_action(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched
         "resize" => super::ifc_resize::resize(m, schema, target, &p, &mut t)?,
         "set_concrete" => super::ifc_concrete::set_concrete(m, schema, target, &p, &mut t)?,
         "lay_rebar" => super::ifc_lay_rebar::lay_rebar(m, schema, target, &p, &mut t)?,
+        "add_joint" => super::ifc_joint::add_joint(m, schema, target, &p, &mut t)?,
+        "swap_joint" => super::ifc_joint::swap_joint(m, schema, target, &mut t)?,
         "freeze_rebar" => super::ifc_lay_rebar::freeze_rebar(m, schema, target, &p, &mut t)?,
         _ => return Err(bad(format!("unknown action: {action}"))),
     }

@@ -38,6 +38,10 @@ Everything listed under a version is new since the version below it. The short t
   and on drawings of their own: the plan of the foundations and of each floor with the sections of beams and columns, the openings with
   their sizes, sections with the heights, and a table of the boards and of the concrete to order. Concrete that a beam and a slab have in
   common is counted once.
+- **Pours of concrete and construction joints**: the list tells what is poured at one go, in which order, and how much concrete to order
+  with the spare for losses, with the formwork and the steel of each pour; "Colour by pours" shows them in the model. A joint is set with
+  a touch of a slab, a beam or a wall. It goes only where SP 70.13330 lets it, and moves to the nearest such place by itself; the bars are
+  lapped at it, and the drawings have it with its distances. Other programs get the pours as groups in the IFC file.
 - **Ready sheets** of SIKKATU or of another program go into the set: they get their numbers in the title block, the list of the sheets
   has them, and nothing on them is drawn again.
 - **The sheets notice that the model has changed**: which of them are out of date, and what stood there and stands there now.

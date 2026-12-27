@@ -184,12 +184,12 @@ pub(super) fn duplicate_storey(m: &mut Model, schema: &'static Schema, storey: E
     let mut props = Vec::new();
     let copies: Vec<EntityId> = map.values().copied().chain(map.values().flat_map(|c| ifc::openings_of(m, schema, *c).unwrap_or_default())).collect();
     for c in copies {
-        for (set, prop) in [(AUTO_SET, "From"), (super::ifc_mount::PLACE_SET, "Host"), (super::ifc_mep::MEP_SET, "Host")] {
+        for (set, prop) in [(AUTO_SET, "From"), (super::ifc_mount::PLACE_SET, "Host"), (super::ifc_mep::MEP_SET, "Host"), (super::ifc_joint::JOINT_SET, "Of"), (super::ifc_joint::JOINT_SET, "Cuts")] {
             if let Some(v) = prop_text(m, schema, c, set, prop) {
                 let mapped: Vec<String> = v.split_whitespace().map(|g| guid_map.get(g).cloned().unwrap_or_else(|| g.to_string())).collect();
                 let nv = mapped.join(" ");
                 if nv != v {
-                    props.push((c, set.to_string(), prop.to_string(), json!(nv), Some(if prop == "From" { "IFCTEXT" } else { "IFCLABEL" })));
+                    props.push((c, set.to_string(), prop.to_string(), json!(nv), Some(if prop == "Host" { "IFCLABEL" } else { "IFCTEXT" })));
                 }
             }
         }

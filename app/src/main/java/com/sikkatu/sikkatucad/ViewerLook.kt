@@ -435,6 +435,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
             what == MATERIAL -> R.string.ifc_layer_material
             what == TYPE -> R.string.prop_type
             what.startsWith(Look.BARS) -> BARS[what.removePrefix(Look.BARS)]?.first
+            what == POUR -> R.string.pour_title
             else -> SIZES.firstOrNull { what == "measure:${it.first}" }?.second
         }
         return known?.let { screen.getString(it) } ?: own.ifEmpty { paint?.scale?.title.orEmpty() }.ifEmpty { what.substringAfterLast('.').substringAfterLast(':') }
@@ -489,6 +490,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         r.to != null -> "≤ ${number(r.to)}"
         r.from != null -> "> ${number(r.from)}"
         look.bars -> barWords(r.label)
+        isBy(POUR) && !r.none -> pourWords(r.label)
         r.label == "TRUE" -> screen.getString(R.string.look_yes)
         r.label == "FALSE" -> screen.getString(R.string.look_no)
         else -> r.label
@@ -499,6 +501,13 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         label.endsWith(" mm") -> "Ø" + (label.removeSuffix(" mm").toDoubleOrNull()?.let { number(it) } ?: label)
         label.startsWith("Ifc") -> screen.getString(if (label == "IfcReinforcingMesh") R.string.takeoff_mesh else R.string.takeoff_k_rebar)
         else -> SIDES[label]?.let { screen.getString(it) } ?: label
+    }
+
+    /** A pour by its number, an element that is poured in two goes by both, a joint by its name. */
+    private fun pourWords(label: String): String = when {
+        label == "joint" -> screen.getString(R.string.pour_joints)
+        "+" in label -> screen.getString(R.string.pour_legend_two, label)
+        else -> screen.getString(R.string.pour_legend, label)
     }
 
     private fun note(words: String) = TextView(screen).apply {
@@ -768,6 +777,9 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         if (look.bars) among(guids) else paintBy(by(Look.BARS + "face"), guids)
     }
 
+    /** The model in colours by [what], with the legend. */
+    fun colour(what: String) = paintBy(by(what))
+
     /** The bars in colours, the concrete round them a shadow. */
     private fun fillBars(sc: SideColumn) {
         sc.addView(caption(R.string.bars_title))
@@ -793,6 +805,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         sc.addView(pill(R.string.look_c_storey, R.drawable.ic_i_storey, R.string.tip_look_c_storey, on(now == "storey")) { paintBy(by("storey")) })
         sc.addView(pill(R.string.look_c_material, R.drawable.ic_layers, R.string.tip_look_c_material, on(now == MATERIAL)) { paintBy(by(MATERIAL)) })
         sc.addView(pill(R.string.look_c_type, R.drawable.ic_i_classes, R.string.tip_look_c_type, on(now == TYPE)) { paintBy(by(TYPE)) })
+        if (now == POUR || host.loaded?.mesh?.hasBars == true) sc.addView(pill(R.string.pour_title, R.drawable.ic_i_pour, R.string.tip_pour_paint, on(now == POUR)) { paintBy(if (now == POUR) null else by(POUR)) })
         sc.addView(pill(R.string.look_c_size, R.drawable.ic_ruler, R.string.tip_look_c_size, on(now?.startsWith("measure:") == true)) { chooseSize() })
         val own = now?.startsWith("property:") == true && now != MATERIAL && now != TYPE && now != load?.let { "property:${it.getString("path")}" }
         sc.addView(pill(R.string.look_c_property, R.drawable.ic_search, R.string.tip_look_c_property, on(own)) { chooseProperty() })
@@ -806,6 +819,8 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
     private fun groupName(r: LookGroups.Row, g: LookGroups?): String = when {
         r.key == LookGroups.NOWHERE -> screen.getString(R.string.look_no_storey)
         g?.layers == true || r.elevation != null -> r.name.ifBlank { "—" }
+        // rooms' boundaries are of the same class, and those are not on the screen
+        r.cls == "IfcVirtualElement" -> screen.getString(R.string.pour_joints)
         r.cls != null -> "${screen.getString(R.string.takeoff_k_other)}: ${r.cls.removePrefix("Ifc")}"
         else -> Takeoff.KINDS[r.name]?.let { screen.getString(it) } ?: r.name.ifBlank { "—" }
     }
@@ -906,6 +921,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
     companion object {
         private const val MATERIAL = "property:materials.Name"
         private const val TYPE = "property:type.Name"
+        private const val POUR = "pour"
 
         /** The name of the property in [Look.paint], for the head of the legend; the core does not read it. */
         private const val TITLE = "title"

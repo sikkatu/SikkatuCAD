@@ -45,9 +45,32 @@ pub(super) fn area(shapes: &[Vec<Vec<IP>>]) -> f64 {
 }
 
 /// A plane face: its frame looks out of the concrete with `n`, its outlines lie in it.
+#[derive(Clone)]
 pub(super) struct Flat {
     pub f: Frame,
     pub shapes: Vec<Vec<Vec<IP>>>,
+    /// The body on the other side of it, whose face it is.
+    pub of: Option<usize>,
+}
+
+impl Flat {
+    /// What of it is on the sides of planes that their ways look away from; nothing where nothing is left.
+    pub fn within(&self, planes: &[(P, f64)]) -> Option<Flat> {
+        let mut out: Option<Flat> = None;
+        for (n, h) in planes {
+            match side(out.as_ref().unwrap_or(self), *n, *h) {
+                Side::All => {}
+                Side::None => return None,
+                Side::Part(shapes) => out = Some(Flat { shapes, ..self.clone() }),
+            }
+        }
+        let out = out.unwrap_or_else(|| self.clone());
+        (!out.shapes.is_empty()).then_some(out)
+    }
+
+    pub fn area(&self) -> f64 {
+        area(&self.shapes)
+    }
 }
 
 pub(super) type Skin = Vec<Flat>;
@@ -175,7 +198,7 @@ pub(super) fn own(i: usize, casts: &[(&Cast, &'static str)], near: &[Vec<usize>]
         let over: Vec<Vec<IP>> = lower.iter().flat_map(|j| cut(tris(*j), &f, NEAR).into_iter().chain(cut(tris(*j), &f, -NEAR))).collect();
         // behind the face another body of a lower rank has it only where it is behind it alone
         let shapes = flat.overlay(&over, OverlayRule::Difference, FillRule::NonZero);
-        out.push(Flat { f, shapes });
+        out.push(Flat { f, shapes, of: None });
     }
     // and the faces of the others in it, turned round
     for j in &lower {
@@ -195,7 +218,7 @@ pub(super) fn own(i: usize, casts: &[(&Cast, &'static str)], near: &[Vec<usize>]
             let shapes = free.overlay(&mine, OverlayRule::Intersect, FillRule::EvenOdd);
             if !shapes.is_empty() {
                 // the same outlines seen from behind: the volume asks which way `n` looks, not how they go round
-                out.push(Flat { f: Frame { n: mul(f.n, -1.0), ..f }, shapes });
+                out.push(Flat { f: Frame { n: mul(f.n, -1.0), ..f }, shapes, of: Some(*j) });
             }
         }
     }

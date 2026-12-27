@@ -862,7 +862,7 @@ fn put_rebar(out: &mut Value, was: &Doc, now: &Doc, touched: &Touched) {
     out["checks"]["rebar_check"] = match (was, now) {
         (Doc::Ifc(was), Doc::Ifc(now)) => {
             let old = was.rebar_check_now(&touched.changed);
-            now.rebar_check_now(&touched.changed).map_or(Value::Null, |x| diff_findings(&x, old.as_ref()))
+            now.rebar_check_now(&touched.changed).map_or(Value::Null, |x| diff_bars(&x, old.as_ref()))
         }
         _ => json!({"skipped": "rebar_check is for IFC models"}),
     };
@@ -886,6 +886,43 @@ fn diff_findings(now: &Value, before: Option<&Value>) -> Value {
         "new_errors": new.iter().filter(|f| f["severity"] == "error").count(),
         "new": new,
     })
+}
+
+/// The findings of `rebar_check` that were not there before. Bars that are laid anew are other bars at other places: what was wrong
+/// between the same elements in as many places, and no worse, is what was there.
+fn diff_bars(now: &Value, before: Option<&Value>) -> Value {
+    let kind = |f: &Value| {
+        let mut hosts: Vec<&str> = f["hosts"].as_array().into_iter().flatten().filter_map(|h| h["guid"].as_str()).collect();
+        hosts.sort_unstable();
+        format!("{}:{}:{}", f["code"].as_str().unwrap_or(""), f["of"], hosts.join(","))
+    };
+    // how many places, and how far the worst of them is from what it should be
+    let sums = |v: Option<&Value>| {
+        let mut out: std::collections::HashMap<String, (f64, f64)> = std::collections::HashMap::new();
+        for f in v.and_then(|b| b["findings"].as_array()).into_iter().flatten() {
+            let e = out.entry(kind(f)).or_insert((0.0, 1.0));
+            let part = match (f["has"].as_f64(), f["needs"].as_f64()) {
+                (Some(a), Some(b)) if a > 0.0 && b > 0.0 => (a / b).min(b / a),
+                (Some(_), Some(_)) => 0.0,
+                _ => 1.0,
+            };
+            *e = (e.0 + f["count"].as_f64().unwrap_or(1.0), e.1.min(part));
+        }
+        out
+    };
+    let mut out = diff_findings(now, before);
+    let (was, is) = (sums(before), sums(Some(now)));
+    if let Some(new) = out["new"].as_array_mut() {
+        new.retain(|f| {
+            let k = kind(f);
+            match (was.get(&k), is.get(&k)) {
+                (Some(a), Some(b)) => b.0 > a.0 || b.1 < a.1 - 0.01,
+                _ => true,
+            }
+        });
+        out["new_errors"] = json!(out["new"].as_array().into_iter().flatten().filter(|f| f["severity"] == "error").count());
+    }
+    out
 }
 
 fn diff_mep(now: &Value, before: Option<&Value>) -> Value {
@@ -1757,4 +1794,24 @@ fn save_cad(doc: &mut CadDocument, target: &str, tmp: &str, as_dwg: bool, allow_
         "warnings": warnings,
         "acis_check": verified,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bars_laid_again_bring_no_findings_that_were_there() {
+        let f = |code: &str, bar: &str, count: u32, has: f64| json!({"code": code, "severity": "error", "guids": [bar], "hosts": [{"guid": "S"}, {"guid": "B"}], "of": ["upper", "upper"], "count": count, "has": has, "needs": 14.0});
+        let was = json!({"findings": [f("joint", "a", 46, 6.0), f("joint", "b", 46, 6.0)]});
+        let new = |now: Value| diff_bars(&json!({"findings": now}), Some(&was))["new"].as_array().unwrap().len();
+        // other bars, one group more, as many places in all
+        assert_eq!(new(json!([f("joint", "c", 40, 6.0), f("joint", "d", 40, 6.1), f("joint", "e", 12, 7.0)])), 0);
+        // more places, a worse one, another code
+        assert_eq!(new(json!([f("joint", "c", 93, 6.0)])), 1);
+        assert_eq!(new(json!([f("joint", "c", 92, 2.0)])), 1);
+        assert_eq!(new(json!([f("lap", "c", 1, 6.0)])), 1);
+        // the same bars as before are never new
+        assert_eq!(new(json!([f("joint", "a", 200, 6.0)])), 0);
+    }
 }

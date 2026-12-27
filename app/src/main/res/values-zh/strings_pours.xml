@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is poured at one go, and the construction joints between -->
+<resources>
+    <string name="pour_title">混凝土浇筑分段</string>
+    <string name="pour_piles">桩</string>
+    <string name="pour_base">基础</string>
+    <string name="pour_posts">柱和墙，%1$s</string>
+    <string name="pour_floor">%1$s 上方的板和梁</string>
+    <string name="pour_floor_stair">%1$s 上方的板、梁和楼梯</string>
+    <string name="pour_part">，第 %1$d 段，共 %2$d 段</string>
+    <string name="pour_amount">%1$s m³，订购 %2$s m³</string>
+    <string name="pour_boards">模板 %1$s m²</string>
+    <string name="pour_steel">钢筋 %1$s kg</string>
+    <string name="pour_after">在第 %1$s 段之后</string>
+    <string name="pour_total">合计 %1$s m³，订购 %2$s m³（余量 %3$s%%）</string>
+    <string name="pour_none">模型中没有现浇混凝土</string>
+    <string name="pour_joints">施工缝</string>
+    <string name="pour_no_joints">尚无施工缝。请选择板、梁或墙，然后点“施工缝”</string>
+    <string name="pour_paint">按浇筑分段着色</string>
+    <string name="pour_waste">损耗余量，%</string>
+    <string name="pour_write">把浇筑分段写入模型，供其他程序使用</string>
+    <string name="pour_stale">模型中写入的分段已过时：请重新写入</string>
+    <string name="pour_written">模型中的分段</string>
+    <string name="pour_legend">第 %1$s 段</string>
+    <string name="pour_legend_two">第 %1$s 段</string>
+    <string name="joint_add">施工缝</string>
+    <string name="joint_one">施工缝 %1$s</string>
+    <string name="joint_row">%1$s：端模 %2$s m²</string>
+    <string name="joint_bars">穿过施工缝的钢筋：%1$s 根，最长伸出 %2$s m</string>
+    <string name="joint_idle">尚未分开任何部分：墙体在别处相连，还需再设一道缝</string>
+    <string name="joint_lost">它所穿过的混凝土已不存在：请删除</string>
+    <string name="joint_show">显示</string>
+    <string name="joint_swap">先浇筑另一侧</string>
+    <string name="joint_tap">点一下施工缝的位置</string>
+    <string name="joint_place">位置（x, y），m</string>
+    <string name="joint_way">施工缝方向</string>
+    <string name="joint_across">垂直于长边</string>
+    <string name="joint_along">沿长边</string>
+    <string name="joint_stands">施工缝位于 x %1$s，y %2$s，长 %3$s m，穿过构件：%4$s</string>
+    <string name="joint_moved">已移动 %1$s m，因为原处不允许：%2$s</string>
+    <string name="joint_w_beam">施工缝只能在梁 %1$s 跨中三分之一范围内穿过（SP 70 第 5.3.12 条）</string>
+    <string name="joint_w_along">施工缝会沿着梁 %1$s，它只能横穿梁或位于梁之间（SP 70 第 5.3.12 条）</string>
+    <string name="joint_w_support">沿梁方向的施工缝只能位于板跨中间两个四分之一范围内（SP 70 第 5.3.12 条）</string>
+    <string name="joint_w_footing">它会穿过一次浇筑的基础 %1$s</string>
+    <string name="joint_w_near">距 %1$s 太近：钢筋搭接长度不够</string>
+    <string name="joint_w_side">平板的施工缝应沿短边方向（SP 70 第 5.3.12 条）</string>
+    <string name="joint_w_beside">该位置在边缘或构件之外</string>
+    <string name="joint_laps">钢筋在施工缝处搭接：增加 %1$s 根，用钢 %2$s kg，原为 %3$s kg</string>
+    <string name="joint_whole">此处没有本程序布置的钢筋：其他钢筋原样穿过施工缝</string>
+    <string name="joint_agree">施工缝位置须与设计人员确认</string>
+    <string name="tip_pour_title">一次浇筑哪些部分、顺序以及订购多少混凝土</string>
+    <string name="tip_joint_add">当天停止浇筑的位置，钢筋在此搭接</string>
+    <string name="tip_pour_paint">每段一种颜色</string>
+</resources>

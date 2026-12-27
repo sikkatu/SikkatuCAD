@@ -203,6 +203,7 @@ class VersionChanges(reply: JSONObject, private val say: Say) {
             "IfcPipeFitting" to R.string.takeoff_k_fitting, "IfcDuctFitting" to R.string.takeoff_k_fitting,
             "IfcFurnishingElement" to R.string.takeoff_k_furniture, "IfcFurniture" to R.string.takeoff_k_furniture,
             "IfcOpeningElement" to R.string.q_openings, "IfcSpace" to R.string.ifc_spaces, "IfcBuildingStorey" to R.string.ifc_f_storeys,
+            "IfcVirtualElement" to R.string.pour_joints,
         )
 
         /** What elements of a class are called: "Walls"; a class without a word of its own keeps its name. */

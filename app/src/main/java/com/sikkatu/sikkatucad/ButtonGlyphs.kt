@@ -174,6 +174,8 @@ object ButtonGlyphs {
         R.string.cc_sizes to g(R.drawable.ic_tool_stretch, R.string.tip_cc_sizes),
         R.string.cc_concrete to g(R.drawable.ic_i_takeoff, R.string.tip_cc_concrete),
         R.string.lay_title to g(R.drawable.ic_i_rebar, R.string.tip_lay_title),
+        R.string.pour_title to g(R.drawable.ic_i_pour, R.string.tip_pour_title),
+        R.string.joint_add to g(R.drawable.ic_i_joint, R.string.tip_joint_add),
         R.string.lay_hold to g(R.drawable.ic_check, R.string.tip_lay_hold),
         R.string.lay_release to g(R.drawable.ic_swap, R.string.tip_lay_release),
         R.string.barc_tool to g(R.drawable.ic_i_rebar, R.string.tip_barc_tool),

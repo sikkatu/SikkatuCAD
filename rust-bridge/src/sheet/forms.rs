@@ -36,10 +36,35 @@ pub(crate) struct Cut {
     pub levels: Vec<f64>,
 }
 
+/// A construction joint on the plan, millimetres.
+pub(crate) struct Joint {
+    pub name: String,
+    pub ends: [P2; 2],
+    /// Whether it parts two pours; what it is in may hang together elsewhere.
+    pub parts: bool,
+}
+
+/// What is poured at one go.
+pub(crate) struct Pour {
+    pub no: usize,
+    /// `base`, `posts`, `floor`, or `floor_stair` where stairs are poured with it.
+    pub what: &'static str,
+    /// Which of how many parts, where there are joints.
+    pub part: Option<(usize, usize)>,
+    pub volume: f64,
+    /// The stop ends at its joints, square metres.
+    pub ends: f64,
+    /// Where its name can stand on the plan, where there are more than one: the best places first.
+    pub at: Vec<P2>,
+    pub after: Vec<usize>,
+}
+
 pub(crate) struct Form {
     pub scheme: Scheme,
     pub cuts: Vec<Cut>,
     pub rows: Vec<Row>,
+    pub joints: Vec<Joint>,
+    pub pours: Vec<Pour>,
 }
 
 const WORDS: &[(&str, [&str; 4])] = &[
@@ -52,6 +77,20 @@ const WORDS: &[(&str, [&str; 4])] = &[
     ("all", ["All, m²", "Всего, м²", "合计，m²", "Total, m²"]),
     ("volume", ["Concrete, m³", "Бетон, м³", "混凝土，m³", "Concreto, m³"]),
     ("sum", ["Total", "Итого", "总计", "Total"]),
+    ("pours", ["Pours", "Захватки", "浇筑分段", "Colados"]),
+    ("pour_no", ["No.", "№", "序号", "N.º"]),
+    ("pour_what", ["What is poured at one go", "Что бетонируется за один раз", "一次浇筑的部分", "Qué se cuela de una vez"]),
+    ("pour_ends", ["Stop ends, m²", "Отсечка, м²", "施工缝模板，m²", "Tapones, m²"]),
+    ("pour_after", ["After No.", "После №", "在…之后", "Después del n.º"]),
+    ("pour_base", ["Foundations", "Фундаменты", "基础", "Cimentación"]),
+    ("pour_posts", ["What stands under the floor", "Колонны и стены под перекрытием", "楼板下的竖向构件", "Columnas y muros bajo la losa"]),
+    ("pour_floor", ["The floor: slabs and beams", "Перекрытие: плиты и балки", "楼盖：板和梁", "Entrepiso: losas y trabes"]),
+    ("pour_floor_stair", ["The floor: slabs, beams and stairs", "Перекрытие: плиты, балки и лестницы", "楼盖：板、梁和楼梯", "Entrepiso: losas, trabes y escaleras"]),
+    ("part", [", part {n} of {m}", ", часть {n} из {m}", "，第 {n} 段（共 {m} 段）", ", parte {n} de {m}"]),
+    ("joint", ["Construction joint {n}", "Рабочий шов {n}", "施工缝 {n}", "Junta de colado {n}"]),
+    ("pour", ["Pour {n}", "Захватка {n}", "第 {n} 次浇筑", "Colado {n}"]),
+    ("joint_says", ["Construction joints stand upright, square to the slabs and to the beams (SP 70.13330.2012, 5.3.12). Concrete goes on after them when that of the first part has 1.5 MPa and more. The bars that stand out of the first part are not cut.", "Плоскость рабочего шва перпендикулярна плите и оси балок (СП 70.13330.2012, п. 5.3.12). Бетонирование за швом продолжать при прочности уложенного бетона не менее 1,5 МПа. Выпуски стержней из первой захватки не обрезать.", "施工缝垂直于板面和梁轴线（SP 70.13330.2012 第 5.3.12 条）。先浇混凝土强度不低于 1.5 MPa 后方可继续浇筑。先浇段伸出的钢筋不得切断。", "Las juntas de colado son verticales, perpendiculares a las losas y a las trabes (SP 70.13330.2012, 5.3.12). El colado sigue cuando el concreto de la primera parte tiene 1.5 MPa o más. Las varillas que salen de la primera parte no se cortan."]),
+    ("joint_idle", ["{name} parts nothing yet: the walls hang together elsewhere. It takes one more joint.", "{name} пока ничего не разделяет: стены соединены в другом месте. Нужен ещё один шов.", "{name} 尚未将混凝土分开：墙体在别处相连，还需再设一道缝。", "{name} todavía no separa nada: los muros se unen en otro lugar. Hace falta otra junta."]),
     ("beam_says", ["Beams: width × whole height with the slab; under the mark stands the height of the lower face.", "У балок дана ширина × полная высота вместе с плитой, под маркой отметка низа.", "梁：宽×全高（含板厚），代号下方为梁底标高。", "Trabes: ancho × peralte total con la losa; bajo la marca, el nivel de la cara inferior."]),
     ("slab_says", ["Slabs: t is the thickness; under the mark stands the height of the upper face.", "У плит t – толщина, под маркой отметка верха.", "板：t 为厚度，代号下方为板面标高。", "Losas: t es el espesor; bajo la marca, el nivel de la cara superior."]),
     ("ground_says", ["In the ground: under the mark stands the height of the lower face. The foundations need boards at their sides only.", "У фундаментов под маркой отметка низа. Опалубка нужна им только с боков.", "基础：代号下方为底面标高，仅需侧模。", "Cimentación: bajo la marca, el nivel de la cara inferior. Solo lleva cimbra en los lados."]),
@@ -97,8 +136,40 @@ pub(crate) fn tables(f: &Form, pieces: &[Piece], lang: &str) -> Vec<Table<'stati
     }
     notes.push(word(lang, "measure_says"));
     notes.push(word(lang, if f.rows.iter().any(|r| r.soffit > 0.005) { "strip_says" } else { "sides_says" }));
+    let mut notes: Vec<String> = notes.into_iter().map(str::to_string).collect();
+    if !f.joints.is_empty() {
+        notes.push(word(lang, "joint_says").into());
+    }
+    notes.extend(f.joints.iter().filter(|j| !j.parts).map(|j| word(lang, "joint_idle").replace("{name}", &joint_name(&j.name, lang))));
     let notes = notes.into_iter().enumerate().map(|(i, t)| format!("{} {t}", i + 1)).collect();
-    vec![Table::plain(word(lang, "boards"), &head, 12.0, 6.0, rows), Table::notes(super::concrete::word(lang, "notes"), 120.0, notes)]
+    let mut out = vec![Table::plain(word(lang, "boards"), &head, 12.0, 6.0, rows)];
+    if !f.pours.is_empty() {
+        let head = [("pour_no", 10.0), ("pour_what", 82.0), ("volume", 22.0), ("pour_ends", 20.0), ("pour_after", 20.0)].map(|(k, w)| (word(lang, k).to_string(), w));
+        let rows = f.pours.iter().map(|p| {
+            let what = format!("{}{}", word(lang, &format!("pour_{}", p.what)), p.part.map_or(String::new(), |(n, m)| word(lang, "part").replace("{n}", &n.to_string()).replace("{m}", &m.to_string())));
+            let after = p.after.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+            vec![Cell::Middle(p.no.to_string()), Cell::Left(what), number(p.volume), number(p.ends), Cell::Middle(if after.is_empty() { "–".into() } else { after })]
+        }).collect();
+        out.push(Table::plain(word(lang, "pours"), &head, 12.0, 6.0, rows));
+    }
+    out.push(Table::notes(super::concrete::word(lang, "notes"), 120.0, notes));
+    out
+}
+
+/// The name of a joint on a drawing: the one that it has got from us in the language of the sheet, any other as it is.
+pub(crate) fn joint_name(name: &str, lang: &str) -> String {
+    match name.strip_prefix("Construction joint ").filter(|n| n.parse::<usize>().is_ok()) {
+        Some(n) => word(lang, "joint").replace("{n}", n),
+        None => name.into(),
+    }
+}
+
+/// How the plan of a formwork drawing says what no scheme does.
+pub(crate) struct Extra<'a> {
+    /// Where it is cut; `true`: along x.
+    pub cuts: &'a [(f64, bool)],
+    pub joints: &'a [Joint],
+    pub pours: &'a [Pour],
 }
 
 /// The plan with its origin at the origin of the sheet, its sections under it or at its right.
@@ -107,7 +178,7 @@ pub(crate) fn draw(s: &mut Sheet, f: &Form, pieces: &[Piece], lang: &str) -> usi
     let here = s.shift;
     let whole = std::mem::replace(&mut s.frame, NOTHING);
     let places: Vec<(f64, bool)> = f.cuts.iter().map(|c| (c.at, c.along)).collect();
-    let mut crowd = scheme::plan(s, &f.scheme, pieces, lang, Some(&places));
+    let mut crowd = scheme::plan(s, &f.scheme, pieces, lang, Some(&Extra { cuts: &places, joints: &f.joints, pours: &f.pours }));
     let b = s.frame;
     // a long building has its sections under it, any other beside it, so that the whole goes on a sheet that lies
     let under = b[2] - b[0] > 1.5 * (b[3] - b[1]);

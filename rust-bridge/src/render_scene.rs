@@ -68,6 +68,8 @@ pub struct Info {
     pub layer: Option<String>,
     /// STEP id for IFC elements, 0 for drawings.
     pub entity: u64,
+    /// A room, a void or a boundary: it is on the screen only when it is asked for.
+    pub unseen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -419,6 +421,7 @@ fn push_cad_draw(draws: &mut Vec<Draw>, infos: &mut Vec<Info>, basis: [V3; 3], o
         storey: None,
         layer: Some(meta.l.clone()),
         entity: 0,
+        unseen: false,
     });
 }
 
