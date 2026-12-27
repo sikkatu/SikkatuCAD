@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, a plan of a storey on a sheet. -->
+<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, the height of the cut of a plan. -->
 <resources>
     <string name="pdf_has_lines">Эту страницу сделала программа: в ней есть линии и буквы. Из них получится чертёж, который можно измерять и править. Или положите её картинкой под эскиз.</string>
     <string name="pdf_scan">В этом PDF только картинка, линий в нём нет. Её можно положить под эскиз и обвести план.</string>
@@ -27,9 +27,6 @@
     <string name="tool_walls_make">Сделать эскиз дома</string>
     <string name="tool_walls_room">Комната %1$d</string>
     <string name="tool_walls_made">Эскиз дома — новый чертёж: %1$s. План остался как был</string>
-    <string name="plan_sheet">План этажа (DXF)</string>
-    <string name="tip_plan_sheet">План этажа на листе: стены, оси, размеры в три ряда, марки проёмов, площади и таблица проёмов</string>
     <string name="plan_all">Все этажи</string>
-    <string name="plan_scale">Масштаб 1 :</string>
     <string name="plan_height">Высота среза над полом, м</string>
 </resources>

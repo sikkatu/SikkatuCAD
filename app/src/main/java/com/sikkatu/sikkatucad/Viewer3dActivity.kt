@@ -1546,7 +1546,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_takeoff) { showTakeoff() },
             EditTool(R.string.cmp_title) { CompareActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data, model = true) },
             EditTool(R.string.ifc_wall_sheets) { askWallSheets() },
-            EditTool(R.string.plan_sheet) { listed({ it.storeys() }) { askPlanSheet(it) } },
+            EditTool(R.string.sh_title) { sheets.launch(SheetsActivity.intent(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data)) },
             EditTool(R.string.sun_title) { questions.askSun(guid?.takeIf { selectedClass == "IfcWindow" }) },
             guid?.let { g -> EditTool(R.string.ifc_network) { showNetwork(g) } },
             // C12.2: a tee into the selected segment of a pipe, duct or cable carrier
@@ -1787,6 +1787,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     private val openDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) guardLeave { openOther(uri, stored = false) }
+    }
+
+    /** The sheets of the model; one of them that the person wants to write into opens as a drawing, in place of the model. */
+    private val sheets = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.data?.takeIf { r.resultCode == RESULT_OK }?.let { uri -> guardLeave { openOther(uri, stored = true, name = uri.lastPathSegment) } }
     }
 
     /** Open a file or make a new model, save this one, and the files opened lately (the same list as the main screen keeps). */
@@ -2783,33 +2788,6 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             "lang", getString(R.string.ifc_f_sheet_lang), FormField.Kind.CHOICE,
             langs.firstOrNull { it.second == AppLanguage.current }?.second ?: "en", langs.map { it.second }, langs.map { it.first },
         )
-    }
-
-    /** The plan of a storey, or of each of them, on a sheet (`plan_sheet`), as a drawing that opens in any CAD and here. */
-    private fun askPlanSheet(floors: List<IfcEditor.Storey>) {
-        askIfc(
-            getString(R.string.plan_sheet),
-            listOfNotNull(
-                questions.storeyField(floors).takeIf { floors.size > 1 },
-                num("scale", R.string.plan_scale, "100"),
-                num("height", R.string.plan_height, "1.2"),
-                sheetLang(),
-                txt("title", R.string.ifc_f_sheet_title, ""),
-            ),
-        ) { p ->
-            val ed = ifcEditor ?: return@askIfc
-            worker.execute {
-                val got = ed.read("plan_sheet") {
-                    for (key in listOf("storey", "title")) p.optString(key).trim().takeIf { it.isNotEmpty() }?.let { put(key, it) }
-                    for (key in listOf("scale", "height")) if (p.has(key)) put(key, p.getDouble(key))
-                    put("lang", p.optString("lang"))
-                }
-                runOnUiThread {
-                    if (isDestroyed) return@runOnUiThread
-                    got.onSuccess { t -> export(t.optString("text"), "dxf") { askWhere(it, "_plan.dxf") } }.onFailure { showBanner(DrawingEditor.message(it)) }
-                }
-            }
-        }
     }
 
     private fun saveWallSheets(lang: String, title: String, all: Boolean) {

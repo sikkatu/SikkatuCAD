@@ -21,7 +21,7 @@ use serde_json::{json, Value as J};
 
 use super::ifc_bar_follow::BarsTold;
 use super::ifc_edit::{append_list, bad, collect_garbage, cross, dot, guid, is_a, leave_list, num, refs_of, relations_of, slot_of, unit, write_member, Touched, IV, V3};
-use super::ifc_mep::{attr, attr_enum, attr_ref, attr_refs, name_of_prop, prop_real};
+use super::ifc_mep::{attr, attr_enum, attr_ref, attr_refs, from_sikkatu, name_of_prop, prop_real};
 use super::ifc_penetration::{bodies, ids_of, Body};
 use super::ifc_prism::{put_for, renamed, tidy, users, Own, Prism, Way, WAYS};
 use super::ifc_shape::sub;
@@ -171,10 +171,6 @@ fn alike(r: &Reader, me: &Sized) -> BTreeSet<EntityId> {
     let class = ["IfcSlab", "IfcColumn", "IfcBeam", "IfcFooting", "IfcPile", "IfcMember", "IfcPlate"].into_iter().find(|c| r.schema.entity(c).is_some() && is_a(r.m, r.schema, me.id, c));
     let all = class.map(|c| ids_of(r.m, r.schema, c)).unwrap_or_default();
     all.into_iter().filter(|id| *id != me.id && r.kind(*id) == Some(me.kind)).filter(|id| Sized::of(r, *id).is_ok_and(|s| s.stance == me.stance && paired(me, &s).is_some())).collect()
-}
-
-fn from_sikkatu(m: &Model, schema: &Schema, id: EntityId) -> bool {
-    prop_real(m, schema, id, "SKT_Element", "id").is_some()
 }
 
 /// For each field of `me` the one of `other` with the same size, a section that is turned included; `None` when the sizes

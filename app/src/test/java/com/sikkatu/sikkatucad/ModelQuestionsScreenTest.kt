@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.shadows.ShadowDialog
 
-/** What a person asks of a model in the 3D viewer: the networks, the sun, the plan of a storey, a way for a pipe. */
+/** What a person asks of a model in the 3D viewer: the networks, the sun, a way for a pipe. */
 class ModelQuestionsScreenTest : ScreenTest() {
 
     private val house get() = copyOf("sikkatu-house-b.ifc", "house.ifc")
@@ -99,18 +99,5 @@ class ModelQuestionsScreenTest : ScreenTest() {
         val windows = screen.model.read("find") { put("selector", "IfcWindow") }.getOrThrow().getInt("total")
         assertEquals("$rows", windows, rows.size)
         assertTrue("the darkest first: $rows", rows.last().contains(" h ("))
-    }
-
-    @Test
-    fun thePlanOfTheStoreysIsSavedAsADrawing() {
-        val screen = viewerWith(house).get()
-        press(screen, R.id.actionIfcEdit, R.string.plan_sheet)
-        until("the sheet is asked") { dialog != null && boxes().isNotEmpty() }
-        answer(BUTTON_POSITIVE)
-        val request = askedWhere(screen)
-        val target = File(folder.root, "plan.dxf").apply { writeBytes(ByteArray(0)) }
-        choose(screen, request, target)
-        // the file grows while it is written: it is there when it can be read
-        until("a drawing with walls and dimensions is written") { runCatching { objectsIn(target) }.getOrDefault(0) > 100 }
     }
 }

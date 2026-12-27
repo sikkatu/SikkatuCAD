@@ -12,19 +12,13 @@
 
 use std::collections::BTreeMap;
 
-use acadrust::document::CadDocument;
-use acadrust::entities::{BoundaryEdge, BoundaryPath, EntityType, Hatch, PolylineEdge};
-use acadrust::io::dxf::DxfWriter;
-use acadrust::tables::{DimStyle, LineType, LineTypeElement, TextStyle};
-use acadrust::types::{DxfVersion, Vector2};
-use acadrust::xdata::{ExtendedDataRecord, XDataValue};
 use serde_json::{json, Value};
 
-pub(crate) type P2 = [f64; 2];
-/// An outline and its holes.
-pub(crate) type Shape = Vec<Vec<P2>>;
-/// The GlobalId of the element that something on the sheet shows.
-pub(crate) type Of = Option<String>;
+pub(crate) use crate::sheet::pen::Of;
+use crate::sheet::pen::{wrapped, Sheet, AXES, BODY, COLUMN, DOOR, FLOOR, GLASS, MARKS, ROOMS, STAIR, THING, TITLE, WALL};
+use crate::sheet::place::{add, dot, grow, inside, len, mul, sub, unit, Taken, NOTHING, OVER_WORDS};
+pub(crate) use crate::sheet::place::{area, Shape, P2};
+use crate::sheet::table::{Cell, Table};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum What {
@@ -117,120 +111,13 @@ pub(crate) struct Plan {
     pub axes: Vec<Axis>,
 }
 
-// ------------------------------------------------------------------------------------------------------------- geometry
-
-fn add(a: P2, b: P2) -> P2 {
-    [a[0] + b[0], a[1] + b[1]]
-}
-fn sub(a: P2, b: P2) -> P2 {
-    [a[0] - b[0], a[1] - b[1]]
-}
-fn mul(a: P2, k: f64) -> P2 {
-    [a[0] * k, a[1] * k]
-}
-fn dot(a: P2, b: P2) -> f64 {
-    a[0] * b[0] + a[1] * b[1]
-}
-fn len(a: P2) -> f64 {
-    a[0].hypot(a[1])
-}
-fn unit(a: P2) -> P2 {
-    let l = len(a);
-    if l > 1e-12 { mul(a, 1.0 / l) } else { [1.0, 0.0] }
-}
-
-fn ring_area(c: &[P2]) -> f64 {
-    (0..c.len()).map(|i| (c[i], c[(i + 1) % c.len()])).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f64>().abs() / 2.0
-}
-
-/// The area of an outline without its holes, in square millimetres.
-pub(crate) fn area(s: &Shape) -> f64 {
-    s.first().map_or(0.0, |o| ring_area(o)) - s.iter().skip(1).map(|h| ring_area(h)).sum::<f64>()
-}
-
-fn inside(p: P2, s: &Shape) -> bool {
-    crate::fill::point_in_region(p, s)
-}
-
-/// Left, bottom, right, top.
-type Box4 = [f64; 4];
-const NOTHING: Box4 = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
-
-fn grow(b: &mut Box4, p: P2) {
-    *b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
-}
-
-fn meet(a: &Box4, b: &Box4) -> bool {
-    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
-}
-
-fn crosses(b: &Box4, p: P2, q: P2) -> bool {
-    let d = sub(q, p);
-    let (mut t0, mut t1) = (0.0f64, 1.0f64);
-    for k in 0..2 {
-        if d[k].abs() < 1e-9 {
-            if p[k] <= b[k] || p[k] >= b[k + 2] {
-                return false;
-            }
-            continue;
-        }
-        let (u, v) = ((b[k] - p[k]) / d[k], (b[k + 2] - p[k]) / d[k]);
-        (t0, t1) = (t0.max(u.min(v)), t1.min(u.max(v)));
-    }
-    t0 < t1
-}
-
-/// What stands on the sheet already, for the words that look for a place.
-#[derive(Default)]
-struct Taken {
-    lines: Vec<(P2, P2)>,
-    words: Vec<Box4>,
-}
-
-impl Taken {
-    fn shape(&mut self, s: &Shape) {
-        for c in s {
-            self.lines.extend((0..c.len()).map(|i| (c[i], c[(i + 1) % c.len()])));
-        }
-    }
-
-    /// How bad a place is: other words are worst, lines are bad.
-    fn cost(&self, b: &Box4) -> f64 {
-        let words = self.words.iter().filter(|w| meet(w, b)).count();
-        let lines = self.lines.iter().filter(|(p, q)| crosses(b, *p, *q)).count();
-        words as f64 * 1000.0 + lines as f64
-    }
-
-    /// The first free place of these, else the least bad one.
-    fn best(&mut self, places: impl Iterator<Item = P2>, w: f64, h: f64, pad: f64) -> Option<P2> {
-        let c = self.look(places, w, h, pad)?.1;
-        self.words.push([c[0] - w / 2.0, c[1] - h / 2.0, c[0] + w / 2.0, c[1] + h / 2.0]);
-        Some(c)
-    }
-
-    /// The same without taking the place: how bad it is, and where.
-    fn look(&self, places: impl Iterator<Item = P2>, w: f64, h: f64, pad: f64) -> Option<(f64, P2)> {
-        let mut best: Option<(f64, P2)> = None;
-        for (i, c) in places.enumerate() {
-            let b = [c[0] - w / 2.0 - pad, c[1] - h / 2.0 - pad, c[0] + w / 2.0 + pad, c[1] + h / 2.0 + pad];
-            let cost = self.cost(&b) + i as f64 * 1e-3;
-            if best.is_none_or(|x| cost < x.0) {
-                best = Some((cost, c));
-            }
-            if cost < 1.0 {
-                break;
-            }
-        }
-        best
-    }
-}
-
 // ---------------------------------------------------------------------------------------------------------------- words
 
 fn words(lang: &str) -> &'static [(&'static str, &'static str)] {
     match lang.get(..2).unwrap_or("en").to_ascii_lowercase().as_str() {
         "ru" => &[
             ("plan", "План этажа"),
+            ("at", "План на отм."),
             ("level", "отм."),
             ("door", "Д-"),
             ("window", "ОК-"),
@@ -250,6 +137,7 @@ fn words(lang: &str) -> &'static [(&'static str, &'static str)] {
         ],
         "es" => &[
             ("plan", "Planta"),
+            ("at", "Planta en el nivel"),
             ("level", "N.P.T."),
             ("door", "P-"),
             ("window", "V-"),
@@ -269,6 +157,7 @@ fn words(lang: &str) -> &'static [(&'static str, &'static str)] {
         ],
         "zh" => &[
             ("plan", "平面图"),
+            ("at", "平面图，标高"),
             ("level", "标高"),
             ("door", "M-"),
             ("window", "C-"),
@@ -288,6 +177,7 @@ fn words(lang: &str) -> &'static [(&'static str, &'static str)] {
         ],
         "th" => &[
             ("plan", "แปลนพื้น"),
+            ("at", "แปลนระดับ"),
             ("level", "ระดับ"),
             ("door", "ป-"),
             ("window", "น-"),
@@ -307,6 +197,7 @@ fn words(lang: &str) -> &'static [(&'static str, &'static str)] {
         ],
         _ => &[
             ("plan", "Floor plan"),
+            ("at", "Plan at level"),
             ("level", "level"),
             ("door", "D-"),
             ("window", "W-"),
@@ -339,235 +230,6 @@ fn decimal(x: f64, digits: usize, lang: &str) -> String {
 }
 
 // ------------------------------------------------------------------------------------------------------------ the sheet
-
-// The names of layers and styles are those of the sheets that SIKKATU draws: one house, one way to read its drawings.
-const STYLE: &str = "SKT_DIM";
-const LETTERS: &str = "SKT";
-const DASHDOT: &str = "SKT_DASHDOT";
-const WALL: &str = "WALL";
-/// What is cut is filled, each wall and column by itself: its fill knows the element of the model.
-const BODY: &str = "HATCH-CUT";
-const COLUMN: &str = "COL";
-const DOOR: &str = "DOOR";
-const GLASS: &str = "WINDOW";
-const STAIR: &str = "STAIR";
-const FLOOR: &str = "FLOOR";
-const THING: &str = "FURN";
-const AXES: &str = "AXIS";
-const DIMS: &str = "DIM";
-const MARKS: &str = "TEXT";
-const ROOMS: &str = "ROOM";
-const TABLE: &str = "TABLE";
-const TITLE: &str = "TITLE";
-
-pub(crate) struct Sheet {
-    doc: CadDocument,
-    /// Millimetres of the building to one of the paper.
-    k: f64,
-    /// Where the plan is put.
-    shift: P2,
-    frame: Box4,
-    /// What is drawn from here on shows this element of the model, or none.
-    of: Of,
-}
-
-impl Sheet {
-    /// An empty sheet with the layers and styles of all the others.
-    pub(crate) fn blank(k: f64) -> Result<Sheet, String> {
-        let mut doc = crate::draw_ops::new_document(&json!({"units": "mm"})).map_err(|e| e.1)?;
-        styles(&mut doc, k);
-        Ok(Sheet { doc, k, shift: [0.0, 0.0], frame: NOTHING, of: None })
-    }
-
-    pub(crate) fn layer(&mut self, name: &str, aci: i64, lineweight: i64) {
-        let _ = crate::draw_ops::add_layer(&mut self.doc, &json!({"name": name, "aci": aci, "lineweight": lineweight}));
-    }
-
-    /// How wide and how high it is on the paper.
-    pub(crate) fn size(&self) -> [f64; 2] {
-        [((self.frame[2] - self.frame[0]) / self.k).ceil(), ((self.frame[3] - self.frame[1]) / self.k).ceil()]
-    }
-
-    /// The drawing as the text of a DXF.
-    pub(crate) fn write(mut self) -> Result<String, String> {
-        crate::dim_build::add_blocks(&mut self.doc);
-        crate::assign_missing_handles(&mut self.doc);
-        let bytes = DxfWriter::new(&self.doc).write_to_vec().map_err(|e| format!("dxf write: {e}"))?;
-        String::from_utf8(bytes).map_err(|e| format!("dxf is not UTF-8: {e}"))
-    }
-
-    fn at(&mut self, p: P2) -> P2 {
-        let q = add(p, self.shift);
-        grow(&mut self.frame, q);
-        q
-    }
-
-    fn add(&mut self, ty: &str, layer: &str, geom: Value) -> Option<acadrust::types::Handle> {
-        let (h, _) = crate::draw_ops::add(&mut self.doc, &json!({"type": ty, "layer": layer, "geom": geom})).ok()?;
-        let h = crate::draw_ops::parse_handle(&h).ok()?;
-        let of = self.of.clone();
-        if let Some(e) = self.doc.get_entity_mut(h) {
-            if let EntityType::Text(t) = e {
-                t.style = LETTERS.into();
-            }
-            link(e, &of);
-        }
-        Some(h)
-    }
-
-    pub(crate) fn line(&mut self, layer: &str, a: P2, b: P2) {
-        if len(sub(a, b)) > 1e-6 {
-            let (a, b) = (self.at(a), self.at(b));
-            self.add("LINE", layer, json!({"start": a, "end": b}));
-        }
-    }
-
-    fn dashed(&mut self, layer: &str, a: P2, b: P2) {
-        // short strokes of its own: the scale of linetypes differs from program to program
-        let (l, d) = (len(sub(b, a)), unit(sub(b, a)));
-        let (on, off) = (2.0 * self.k, 1.0 * self.k);
-        let mut t = 0.0;
-        while t < l {
-            self.line(layer, add(a, mul(d, t)), add(a, mul(d, (t + on).min(l))));
-            t += on + off;
-        }
-    }
-
-    pub(crate) fn outline(&mut self, layer: &str, c: &[P2]) {
-        let pts: Vec<P2> = c.iter().map(|p| self.at(*p)).collect();
-        if pts.len() > 2 {
-            self.add("LWPOLYLINE", layer, json!({"pts": pts, "closed": true}));
-        }
-    }
-
-    fn shape(&mut self, layer: &str, s: &Shape) {
-        for c in s {
-            self.outline(layer, c);
-        }
-    }
-
-    fn filled(&mut self, layer: &str, s: &Shape) {
-        let mut h = Hatch::solid();
-        for (i, c) in s.iter().enumerate() {
-            let v: Vec<Vector2> = c.iter().map(|p| self.at(*p)).map(|p| Vector2::new(p[0], p[1])).collect();
-            let mut b = BoundaryPath::new();
-            b.flags.set_polyline(true);
-            b.flags.set_external(i == 0);
-            b.edges.push(BoundaryEdge::Polyline(PolylineEdge::new(v, true)));
-            h.paths.push(b);
-        }
-        h.common.layer = layer.into();
-        let mut e = EntityType::Hatch(Box::new(h));
-        link(&mut e, &self.of);
-        let _ = self.doc.add_entity(e);
-    }
-
-    fn arc(&mut self, layer: &str, c: P2, r: f64, a0: f64, a1: f64) {
-        let c = self.at(c);
-        self.add("ARC", layer, json!({"center": c, "radius": r, "a0": a0, "a1": a1}));
-    }
-
-    fn circle(&mut self, layer: &str, c: P2, r: f64) {
-        self.at(add(c, [r, r]));
-        self.at(sub(c, [r, r]));
-        let c = add(c, self.shift);
-        // the ring of an axis is a full line, whatever its layer has
-        if let Some(h) = self.add("CIRCLE", layer, json!({"center": c, "radius": r})) {
-            if let Some(e) = self.doc.get_entity_mut(h) {
-                e.common_mut().linetype = "Continuous".into();
-            }
-        }
-    }
-
-    /// A row of letters `cap` high (on the building); `mid`: its middle is at the point, else its left end.
-    pub(crate) fn text(&mut self, layer: &str, p: P2, cap: f64, s: &str, mid: bool) {
-        if s.is_empty() {
-            return;
-        }
-        let w = crate::font::text_width(s, cap);
-        let p = if mid { [p[0] - w / 2.0, p[1] - cap / 2.0] } else { p };
-        self.at(add(p, [w, cap]));
-        let at = self.at(p);
-        self.add("TEXT", layer, json!({"at": at, "height": cap, "text": s}));
-    }
-
-    /// A dimension along x (`level`) or y between two places, its line at `line`. `lift`: its number is moved up by so many
-    /// rows, because the next one is too near.
-    fn dim(&mut self, level: bool, a: f64, b: f64, from: f64, line: f64, lift: usize) {
-        let p = |t: f64| if level { [t, from] } else { [from, t] };
-        let (pa, pb) = (self.at(p(a)), self.at(p(b)));
-        self.at(if level { [a, line] } else { [line, a] });
-        let kind = if level { "horizontal" } else { "vertical" };
-        let Some(h) = self.add("DIMENSION", DIMS, json!({"kind": kind, "p1": pa, "p2": pb, "offset": line - from})) else { return };
-        let (k, shift) = (self.k, self.shift);
-        if let Some(EntityType::Dimension(d)) = self.doc.get_entity_mut(h) {
-            let base = d.base_mut();
-            base.style_name = STYLE.into();
-            if lift > 0 {
-                // over the line for the level ones, left of it for the upright ones
-                let up = (2.2 + 3.2 * lift as f64) * k;
-                let mid = (a + b) / 2.0;
-                let q = if level { [mid, line + up] } else { [line - up, mid] };
-                base.text_middle_point = acadrust::types::Vector3::new(q[0] + shift[0], q[1] + shift[1], 0.0);
-                base.text_user_positioned = true;
-            }
-        }
-    }
-}
-
-/// XDATA `SKT`, `guid:<GlobalId>`: which element of the model an object of the sheet shows.
-fn link(e: &mut EntityType, of: &Of) {
-    if let Some(g) = of {
-        let mut rec = ExtendedDataRecord::new("SKT");
-        rec.add_value(XDataValue::String(format!("guid:{g}")));
-        e.common_mut().extended_data.upsert_record(rec);
-    }
-}
-
-fn styles(doc: &mut CadDocument, k: f64) {
-    doc.version = DxfVersion::AC1027;
-    let _ = crate::sketch::ensure_app(doc);
-    let mut letters = TextStyle::new(LETTERS);
-    letters.handle = doc.allocate_handle();
-    letters.font_file = "tahoma.ttf".into();
-    letters.true_type_font = "Tahoma".into();
-    let current = letters.handle;
-    let _ = doc.text_styles.add(letters);
-    doc.header.current_text_style_handle = current;
-    // the line of an axis: long, gap, dot, gap, in the millimetres of the model at the scale of the sheet
-    let mut lt = LineType::new(DASHDOT);
-    lt.handle = doc.allocate_handle();
-    lt.description = "Axis __ . __ . __".into();
-    for n in [12.0, -3.0, 0.0, -3.0] {
-        lt.add_element(if n < 0.0 { LineTypeElement::space(n * k) } else { LineTypeElement::dash(n * k) });
-    }
-    lt.pattern_length = 18.0 * k;
-    let _ = doc.line_types.add(lt);
-    let mut ds = DimStyle::new(STYLE);
-    ds.handle = doc.allocate_handle();
-    ds.dimtxsty_handle = current;
-    ds.dimtxsty = LETTERS.into();
-    ds.dimtxt = 2.5;
-    ds.dimasz = 2.5;
-    // strokes and no arrows, as drawings of buildings have them
-    ds.dimtsz = 1.2;
-    ds.dimexo = 1.25;
-    ds.dimexe = 1.25;
-    ds.dimgap = 0.625;
-    ds.dimscale = k;
-    ds.dimdec = 0;
-    ds.dimzin = 8;
-    // a ladder of numbers to the nearest millimetre
-    ds.dimrnd = 1.0;
-    let _ = doc.dim_styles.add(ds);
-    let of = [(WALL, 7, 50), (BODY, 8, 13), (COLUMN, 7, 50), (DOOR, 3, 25), (GLASS, 4, 18), (STAIR, 8, 18), (FLOOR, 8, 18), (THING, 9, 13), (AXES, 1, 13), (DIMS, 8, 13), (MARKS, 7, 18), (ROOMS, 7, 18), (TABLE, 7, 18), (TITLE, 7, 18)];
-    for (name, aci, lw) in of {
-        let _ = crate::draw_ops::add_layer(doc, &json!({"name": name, "aci": aci, "lineweight": lw}));
-    }
-    if let Some(l) = doc.layers.get_mut(AXES) {
-        l.line_type = DASHDOT.into();
-    }
-}
 
 /// The places along one side: values with those that are nearer than `near` to the one before left out; the ends stay.
 fn ladder(mut v: Vec<f64>, near: f64) -> Vec<f64> {
@@ -612,7 +274,7 @@ fn side(plan: &Plan, level: bool, least: bool) -> Vec<f64> {
 }
 
 /// Marks: one to a size, doors first, from the narrow to the wide.
-fn mark(plans: &mut [Plan], lang: &str) -> Vec<Value> {
+pub(crate) fn mark(plans: &mut [Plan], lang: &str) -> Vec<Value> {
     // what it is, width, height, sill
     let key = |o: &Opening| {
         let r = |x: f64| (x / 5.0).round() as i64 * 5;
@@ -711,7 +373,7 @@ fn door(s: &mut Sheet, o: &Opening, taken: &mut Taken) {
                 for w in ways {
                     let open = add(hinge, mul(w, r));
                     put(s, hinge, open);
-                    let angle = |d: P2| d[1].atan2(d[0]).to_degrees();
+                    let angle = |d: P2| crate::exact::atan2(d[1], d[0]).to_degrees();
                     let (a, b) = (angle(sub(shut, hinge)), angle(w));
                     let sweep = (b - a).rem_euclid(360.0);
                     let (a0, a1) = if sweep <= 180.0 { (a, b) } else { (b, a) };
@@ -746,43 +408,6 @@ fn window(s: &mut Sheet, o: &Opening) {
     }
 }
 
-/// A table that goes on in a new column where it gets longer than `most` rows; its lower right corner.
-fn columns(s: &mut Sheet, at: P2, title: &str, rows: &[Vec<String>], most: usize) -> P2 {
-    let Some((head, body)) = rows.split_first() else { return at };
-    let mut out = [at[0], at[1]];
-    for (i, part) in body.chunks(most.max(8)).enumerate() {
-        let one: Vec<Vec<String>> = std::iter::once(head.clone()).chain(part.iter().cloned()).collect();
-        let x = if i == 0 { at[0] } else { out[0] + 5.0 * s.k };
-        let end = table(s, [x, at[1]], if i == 0 { title } else { "" }, &one);
-        out = [end[0], out[1].min(end[1])];
-    }
-    out
-}
-
-/// A table with its upper left corner at `at`; the widths follow the words. Its lower right corner.
-fn table(s: &mut Sheet, at: P2, title: &str, rows: &[Vec<String>]) -> P2 {
-    let k = s.k;
-    let (cap, high, pad) = (2.5 * k, 7.0 * k, 1.5 * k);
-    s.text(TABLE, [at[0], at[1] + 2.5 * k], 3.5 * k, title, false);
-    let n = rows.first().map_or(0, Vec::len);
-    let wide: Vec<f64> = (0..n).map(|c| rows.iter().map(|r| crate::font::text_width(&r[c], cap)).fold(8.0 * k, f64::max) + 2.0 * pad).collect();
-    let total: f64 = wide.iter().sum();
-    let foot = at[1] - high * rows.len() as f64;
-    for i in 0..=rows.len() {
-        let y = at[1] - high * i as f64;
-        s.line(TABLE, [at[0], y], [at[0] + total, y]);
-    }
-    let mut x = at[0];
-    for c in 0..=n {
-        s.line(TABLE, [x, at[1]], [x, foot]);
-        for (i, r) in rows.iter().enumerate().filter(|_| c < n) {
-            s.text(TABLE, [x + pad, at[1] - high * (i as f64 + 1.0) + (high - cap) / 2.0], cap, &r[c], false);
-        }
-        x += wide.get(c).copied().unwrap_or(0.0);
-    }
-    [at[0] + total, foot]
-}
-
 fn layer_of(w: What) -> &'static str {
     match w {
         What::Wall | What::Other => WALL,
@@ -794,8 +419,9 @@ fn layer_of(w: What) -> &'static str {
     }
 }
 
-/// One plan with everything around it, its lower left corner of the building at `at`.
-fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
+/// One plan with everything around it. `title`: what stands over it, with its level and its scale; without one it is a view of
+/// a sheet that says so in its title block, and the marks of the axes stand below and at the left alone.
+pub(crate) fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: Option<&str>) -> Value {
     let k = s.k;
     let mut taken = Taken::default();
     // the frame of what is cut: the dimensions stand off it
@@ -893,10 +519,13 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
             let u = usize::from(!up);
             let at = (a.points[0][u] + a.points[1][u]) / 2.0;
             place[u].push(at);
-            let (lo, hi) = if up { (all[1] - depth(0).max(first) - 5.0 * k, all[3] + depth(2) + 8.0 * k) } else { (all[0] - depth(1).max(first) - 5.0 * k, all[2] + depth(3) + 8.0 * k) };
+            // the far ends have no marks on a sheet with a frame: the line only looks out there
+            let over = |d: f64| if title.is_some() { d + 8.0 * k } else { 4.0 * k };
+            let (lo, hi) = if up { (all[1] - depth(0).max(first) - 5.0 * k, all[3] + over(depth(2))) } else { (all[0] - depth(1).max(first) - 5.0 * k, all[2] + over(depth(3))) };
             let p = |t: f64| if up { [at, t] } else { [t, at] };
             axis_line(s, p(lo), p(hi));
-            for (end, way) in [(lo, -1.0), (hi, 1.0)] {
+            taken.lines.push((p(lo), p(hi)));
+            for (end, way) in [(lo, -1.0), (hi, 1.0)].into_iter().take(if title.is_some() { 2 } else { 1 }) {
                 let c = p(end + way * ring);
                 s.circle(AXES, c, ring);
                 s.text(AXES, c, cap, tag, true);
@@ -904,6 +533,7 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
         } else {
             for w in a.points.windows(2) {
                 axis_line(s, w[0], w[1]);
+                taken.lines.push((w[0], w[1]));
             }
             let (p, q) = (a.points[0], a.points[1]);
             let c = add(p, mul(unit(sub(p, q)), ring));
@@ -929,10 +559,17 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
             }
             let (mut lifted, mut any) = (false, false);
             for w in steps.windows(2) {
-                let need = crate::font::text_width(&format!("{:.0}", w[1] - w[0]), 2.5 * k) + 0.6 * k;
+                let wide = crate::font::text_width(&format!("{:.0}", w[1] - w[0]), 2.5 * k);
+                let need = wide + 0.6 * k;
                 // of two narrow neighbours only every other one goes up
                 lifted = w[1] - w[0] < need && !lifted;
-                s.dim(is_level, w[0], w[1], from, line, usize::from(lifted));
+                // an axis does not run through the number: it stands beside the line where there is room
+                let mid = (w[0] + w[1]) / 2.0;
+                let clear = wide / 2.0 + 0.6 * k;
+                let near = place[u].iter().copied().find(|a| (a - mid).abs() < clear);
+                let aside = near.map_or(0.0, |a| if a <= mid { a + clear - mid } else { a - clear - mid });
+                let fits = mid + aside - clear > w[0] && mid + aside + clear < w[1] && place[u].iter().all(|a| (a - mid - aside).abs() > clear - 1e-6);
+                s.dim(is_level, w[0], w[1], from, line, usize::from(lifted), if lifted || !fits { 0.0 } else { aside });
                 any |= lifted;
             }
             let up = if any { 8.5 * k } else { 5.0 * k };
@@ -958,18 +595,20 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
     }
 
     // ---- marks; of windows one over the other they stand in one row
-    let mut said: Vec<(&Opening, String)> = Vec::new();
+    let mut said: Vec<(&Opening, String, Vec<String>)> = Vec::new();
     for o in &plan.openings {
-        match said.iter_mut().find(|(p, _)| len(sub(p.a, o.a)).max(len(sub(p.b, o.b))) < 100.0) {
-            Some((_, m)) if m.split(", ").any(|x| x == o.mark) => {}
-            Some((_, m)) => {
-                m.push_str(", ");
-                m.push_str(&o.mark);
+        match said.iter_mut().find(|(p, ..)| len(sub(p.a, o.a)).max(len(sub(p.b, o.b))) < 100.0) {
+            Some((_, m, also)) => {
+                also.extend(o.guid.iter().map(|g| format!("also:{g}")));
+                if !m.split(", ").any(|x| x == o.mark) {
+                    m.push_str(", ");
+                    m.push_str(&o.mark);
+                }
             }
-            None => said.push((o, o.mark.clone())),
+            None => said.push((o, o.mark.clone(), Vec::new())),
         }
     }
-    for (o, mark) in &said {
+    for (o, mark, also) in &said {
         let cap = 2.5 * k;
         let (w, h) = (crate::font::text_width(mark, cap), cap);
         let mid = mul(add(o.a, o.b), 0.5);
@@ -985,14 +624,30 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
                 }
             }
         }
-        if let Some(c) = taken.best(places.into_iter(), w, h, 0.5 * k) {
-            s.text(MARKS, c, cap, mark, true);
+        s.of.clone_from(&o.guid);
+        s.said.clone_from(also);
+        // where everything near is taken, a line leads to a place that is free
+        let crowded = taken.look(places.iter().copied(), w, h, 0.5 * k).is_some_and(|x| x.0 >= OVER_WORDS);
+        match crowded.then(|| taken.led(mid, w, h, k)).flatten() {
+            Some((path, c)) => {
+                led(s, &path);
+                s.text(MARKS, c, cap, mark, true);
+            }
+            None => {
+                if let Some(c) = taken.best(places.into_iter(), w, h, 0.5 * k) {
+                    s.text(MARKS, c, cap, mark, true);
+                }
+            }
         }
     }
+    s.of = None;
+    s.said.clear();
 
     // ---- rooms
     let mut told = Vec::new();
-    for r in &plan.rooms {
+    for (nth, r) in plan.rooms.iter().enumerate() {
+        // a room that the walls make has no GlobalId, and no name either
+        s.said = if r.guid.is_none() { vec![format!("also:{}", own_name(nth))] } else { Vec::new() };
         let name = [r.number.trim(), r.name.trim()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" ");
         let said = format!("{} {}", decimal(r.area, 2, lang), word(lang, "m2"));
         // a small room: smaller letters, then its number alone (the table has the name), as long as it goes in
@@ -1001,7 +656,7 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
         let mut chosen: Option<(f64, Vec<(String, f64)>, Vec<P2>, f64, f64, f64)> = None;
         for (title, cap) in ways {
             let (big, small) = (cap * k, (cap * 0.85).max(1.8) * k);
-            let lines: Vec<(String, f64)> = wrapped(title, big, r).into_iter().map(|l| (l, big)).chain([(said.clone(), small)]).collect();
+            let lines: Vec<(String, f64)> = in_rows(title, big, r).into_iter().map(|l| (l, big)).chain([(said.clone(), small)]).collect();
             let w = lines.iter().map(|(t, c)| crate::font::text_width(t, *c)).fold(0.0, f64::max);
             let h: f64 = lines.iter().map(|(_, c)| c * 1.6).sum();
             let (places, fits) = spots(&r.shape, w, h);
@@ -1014,8 +669,18 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
                 break;
             }
         }
-        let Some((_, lines, places, w, h, small)) = chosen else { continue };
-        let Some(c) = taken.best(places.into_iter(), w, h, 0.5 * k) else { continue };
+        let Some((bad, lines, places, w, h, small)) = chosen else { continue };
+        let c = match (bad >= OVER_WORDS).then(|| places.first().and_then(|at| taken.led(*at, w, h, k))).flatten() {
+            Some((path, c)) => {
+                s.of.clone_from(&r.guid);
+                led(s, &path);
+                c
+            }
+            None => {
+                let Some(c) = taken.best(places.into_iter(), w, h, 0.5 * k) else { continue };
+                c
+            }
+        };
         let mut y = c[1] + h / 2.0;
         s.of.clone_from(&r.guid);
         for (t, cap) in &lines {
@@ -1028,9 +693,13 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
         s.of = None;
         told.push(json!({"name": r.name, "number": r.number, "area": (r.area * 100.0).round() / 100.0}));
     }
+    s.said.clear();
+    let Some(title) = title else {
+        return json!({"rooms": told});
+    };
 
     // ---- the title and the north
-    let level_text = format!("{}{}", if plan.level > 0.0005 { "+" } else { "" }, decimal(plan.level, 3, lang));
+    let level_text = level_text(plan.level, lang);
     let head: Vec<&str> = [title, word(lang, "plan"), plan.name.as_str()].into_iter().filter(|x| !x.trim().is_empty()).collect();
     let top = all[3] + depth(2) + if plan.axes.is_empty() { 12.0 * k } else { 22.0 * k };
     let head = head.join(" · ");
@@ -1039,17 +708,39 @@ fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: &str) -> Value {
     if plan.north != [0.0, 0.0] {
         // over the right end of the plan, or after a title that is longer
         let c = [(all[2] - 6.0 * k).max(all[0] + crate::font::text_width(&head, 5.0 * k) + 16.0 * k), top + 6.0 * k];
-        let d = unit(plan.north);
-        let n = [-d[1], d[0]];
-        let tip = add(c, mul(d, 6.0 * k));
-        s.line(TITLE, sub(c, mul(d, 6.0 * k)), tip);
-        for w in [1.0, -1.0] {
-            s.line(TITLE, tip, add(add(c, mul(d, 2.0 * k)), mul(n, 1.8 * k * w)));
-        }
-        s.text(TITLE, add(tip, mul(d, 3.5 * k)), 3.5 * k, word(lang, "n"), true);
+        north(s, plan, lang, c, k);
     }
     // where the tables may begin
     json!({"right": all[2] + depth(3) + if plan.axes.is_empty() { 12.0 * k } else { 26.0 * k }, "top": all[3], "rooms": told})
+}
+
+/// What a room without a GlobalId is known by on its sheet.
+fn own_name(nth: usize) -> String {
+    format!("room {}", nth + 1)
+}
+
+/// The rooms and the openings that a plan has to show, by their GlobalIds.
+pub(crate) fn shown(plan: &Plan) -> Value {
+    let rooms: Vec<String> = plan.rooms.iter().enumerate().map(|(i, r)| r.guid.clone().unwrap_or_else(|| own_name(i))).collect();
+    json!({"rooms": rooms, "openings": plan.openings.iter().filter_map(|o| o.guid.clone()).collect::<Vec<_>>()})
+}
+
+/// The arrow to the north round `c`; `k` of the caller's lengths are a millimetre of the paper.
+pub(crate) fn north(s: &mut Sheet, plan: &Plan, lang: &str, c: P2, k: f64) {
+    let d = unit(plan.north);
+    let n = [-d[1], d[0]];
+    let tip = add(c, mul(d, 6.0 * k));
+    s.line(TITLE, sub(c, mul(d, 6.0 * k)), tip);
+    for w in [1.0, -1.0] {
+        s.line(TITLE, tip, add(add(c, mul(d, 2.0 * k)), mul(n, 1.8 * k * w)));
+    }
+    s.text(TITLE, add(tip, mul(d, 3.5 * k)), 3.5 * k, word(lang, "n"), true);
+}
+
+/// The line from words that have a place of their own to what they are about.
+fn led(s: &mut Sheet, path: &[P2; 3]) {
+    s.line(MARKS, path[0], path[1]);
+    s.line(MARKS, path[1], path[2]);
 }
 
 fn axis_line(s: &mut Sheet, a: P2, b: P2) {
@@ -1058,21 +749,10 @@ fn axis_line(s: &mut Sheet, a: P2, b: P2) {
 }
 
 /// A name in rows that go into the room.
-fn wrapped(name: &str, cap: f64, r: &Room) -> Vec<String> {
+fn in_rows(name: &str, cap: f64, r: &Room) -> Vec<String> {
     let mut b = NOTHING;
     r.shape.iter().flatten().for_each(|p| grow(&mut b, *p));
-    let most = ((b[2] - b[0]) * 0.8).max(cap * 6.0);
-    let mut out: Vec<String> = Vec::new();
-    for w in name.split_whitespace() {
-        match out.last_mut() {
-            Some(l) if crate::font::text_width(&format!("{l} {w}"), cap) <= most => {
-                l.push(' ');
-                l.push_str(w);
-            }
-            _ => out.push(w.to_string()),
-        }
-    }
-    out
+    wrapped(name, cap, ((b[2] - b[0]) * 0.8).max(cap * 6.0))
 }
 
 /// Places for a word of this size in a room, the roomiest first; whether it goes into the room at all.
@@ -1099,6 +779,50 @@ fn spots(shape: &Shape, w: f64, h: f64) -> (Vec<P2>, bool) {
     (out.into_iter().map(|x| x.1).collect(), fits)
 }
 
+/// The table of the rooms and that of the openings of a plan.
+pub(crate) fn tables(plan: &Plan, marks: &[Value], lang: &str) -> Vec<Table<'static>> {
+    let mut out = Vec::new();
+    // the widths follow the words
+    let mut put = |title: &str, rows: Vec<Vec<String>>, left: usize| {
+        let wide = |c: usize| rows.iter().map(|r| crate::font::text_width(&r[c], 2.5)).fold(8.0, f64::max) + 3.0;
+        let columns: Vec<(String, f64)> = rows[0].iter().enumerate().map(|(c, t)| (t.clone(), wide(c))).collect();
+        let cells = rows[1..].iter().map(|r| r.iter().enumerate().map(|(c, t)| if c == left { Cell::Left(t.clone()) } else { Cell::Middle(t.clone()) }).collect()).collect();
+        out.push(Table::plain(title, &columns, 7.0, 7.0, cells));
+    };
+    let rooms: Vec<&Room> = plan.rooms.iter().filter(|r| !r.name.trim().is_empty() || !r.number.trim().is_empty()).collect();
+    if !rooms.is_empty() {
+        let mut rows = vec![["no", "name", "area"].map(|w| word(lang, w).to_string()).to_vec()];
+        rows.extend(rooms.iter().enumerate().map(|(i, r)| {
+            let no = if r.number.trim().is_empty() { (i + 1).to_string() } else { r.number.trim().to_string() };
+            vec![no, r.name.trim().to_string(), decimal(r.area, 2, lang)]
+        }));
+        rows.push(vec![String::new(), word(lang, "sum").into(), decimal(rooms.iter().map(|r| (r.area * 100.0).round() / 100.0).sum(), 2, lang)]);
+        put(word(lang, "rooms"), rows, 1);
+    }
+    let mut here: BTreeMap<&str, usize> = BTreeMap::new();
+    plan.openings.iter().for_each(|o| *here.entry(o.mark.as_str()).or_insert(0) += 1);
+    let mut rows = vec![["mark", "size", "sill", "qty"].map(|w| word(lang, w).to_string()).to_vec()];
+    for m in marks {
+        let name = m["mark"].as_str().unwrap_or("");
+        if let Some(n) = here.get(name) {
+            rows.push(vec![name.into(), format!("{} × {}", m["width"], m["height"]), if m["kind"] == "window" { m["sill"].to_string() } else { "—".into() }, n.to_string()]);
+        }
+    }
+    if rows.len() > 1 {
+        put(word(lang, "openings"), rows, usize::MAX);
+    }
+    out
+}
+
+/// What the plan of a level is called.
+pub(crate) fn called(level: f64, lang: &str) -> String {
+    format!("{} {}", word(lang, "at"), level_text(level, lang))
+}
+
+fn level_text(level: f64, lang: &str) -> String {
+    format!("{}{}", if level > 0.0005 { "+" } else { "" }, decimal(level, 3, lang))
+}
+
 /// The drawing of the plans, one above the other: its text and what is on it. `scale`: 100 for 1:100.
 pub(crate) fn dxf(plans: &mut [Plan], scale: f64, lang: &str, title: &str) -> Result<(String, Value), String> {
     let marks = mark(plans, lang);
@@ -1107,42 +831,23 @@ pub(crate) fn dxf(plans: &mut [Plan], scale: f64, lang: &str, title: &str) -> Re
     let mut top: Option<f64> = None;
     for plan in plans.iter() {
         // a plan stands over the one before; it is moved as a whole, so it is drawn once to learn how low it reaches
-        let mut low = NOTHING;
-        for shape in plan.cut.iter().map(|x| &x.1).chain(plan.seen.iter().map(|x| &x.1)) {
-            shape.iter().flatten().for_each(|p| grow(&mut low, *p));
-        }
-        for w in &plan.walls {
-            grow(&mut low, w.a);
-            grow(&mut low, w.b);
-        }
+        let low = foot(plan);
         s.shift = [-low[0], top.map_or(0.0, |t| t + 55.0 * scale) - low[1]];
         s.frame = NOTHING;
-        let mut got = draw(&mut s, plan, lang, title);
+        let mut got = draw(&mut s, plan, lang, Some(title));
         let (x, y) = (got["right"].as_f64().unwrap_or(0.0), got["top"].as_f64().unwrap_or(0.0));
-        let mut at = [x, y];
+        let mut at = add(s.shift, [x, y]);
         // as many rows as the plan is high
-        let most = ((y - low[1]) / (7.0 * scale)) as usize;
-        let rooms: Vec<&Room> = plan.rooms.iter().filter(|r| !r.name.trim().is_empty() || !r.number.trim().is_empty()).collect();
-        if !rooms.is_empty() {
-            let mut rows = vec![["no", "name", "area"].map(|w| word(lang, w).to_string()).to_vec()];
-            rows.extend(rooms.iter().enumerate().map(|(i, r)| {
-                let no = if r.number.trim().is_empty() { (i + 1).to_string() } else { r.number.trim().to_string() };
-                vec![no, r.name.trim().to_string(), decimal(r.area, 2, lang)]
-            }));
-            rows.push(vec![String::new(), word(lang, "sum").into(), decimal(rooms.iter().map(|r| (r.area * 100.0).round() / 100.0).sum(), 2, lang)]);
-            at = [x, columns(&mut s, at, word(lang, "rooms"), &rows, most)[1] - 14.0 * scale];
-        }
-        let mut here: BTreeMap<&str, usize> = BTreeMap::new();
-        plan.openings.iter().for_each(|o| *here.entry(o.mark.as_str()).or_insert(0) += 1);
-        let mut rows = vec![["mark", "size", "sill", "qty"].map(|w| word(lang, w).to_string()).to_vec()];
-        for m in &marks {
-            let name = m["mark"].as_str().unwrap_or("");
-            if let Some(n) = here.get(name) {
-                rows.push(vec![name.into(), format!("{} × {}", m["width"], m["height"]), if m["kind"] == "window" { m["sill"].to_string() } else { "—".into() }, n.to_string()]);
+        let most = (((y - low[1]) / (7.0 * scale)) as usize).max(8);
+        for t in tables(plan, &marks, lang) {
+            let mut low = at[1];
+            for part in 0..t.rows.len().div_ceil(most) {
+                let rows = part * most..((part + 1) * most).min(t.rows.len());
+                let left = [at[0] + (t.wide() + 5.0) * scale * part as f64, at[1]];
+                let end = s.on_paper(left, |s| t.draw(s, [0.0, 0.0], rows, if part == 0 { &t.title } else { "" }));
+                low = low.min(at[1] + end[1] * scale);
             }
-        }
-        if rows.len() > 1 {
-            columns(&mut s, at, word(lang, "openings"), &rows, most);
+            at = [at[0], low - 14.0 * scale];
         }
         top = Some(s.frame[3]);
         got["name"] = json!(plan.name);
@@ -1158,4 +863,15 @@ pub(crate) fn dxf(plans: &mut [Plan], scale: f64, lang: &str, title: &str) -> Re
         storeys.push(got);
     }
     Ok((s.write()?, json!({"storeys": storeys, "marks": marks})))
+}
+
+/// The lower left corner of what a plan shows of the building, without what stands round it.
+pub(crate) fn foot(plan: &Plan) -> P2 {
+    let mut b = NOTHING;
+    plan.cut.iter().map(|x| &x.1).chain(plan.seen.iter().map(|x| &x.1)).flatten().flatten().for_each(|p| grow(&mut b, *p));
+    plan.walls.iter().for_each(|w| {
+        grow(&mut b, w.a);
+        grow(&mut b, w.b);
+    });
+    [b[0], b[1]]
 }

@@ -204,11 +204,11 @@ fn xy(p: Vector3) -> V2 {
 }
 
 fn turn(a: f64) -> V2 {
-    [a.cos(), a.sin()]
+    [crate::exact::cos(a), crate::exact::sin(a)]
 }
 
 fn angle(v: V2) -> f64 {
-    v[1].atan2(v[0])
+    crate::exact::atan2(v[1], v[0])
 }
 
 /// What the drawing of a dimension is put together of.
@@ -462,7 +462,7 @@ fn linear(dim: &Dimension, st: &Style) -> Option<Vec<Part>> {
             xy(d.first_point),
             xy(d.second_point),
             xy(d.definition_point),
-            Some([d.rotation.cos(), d.rotation.sin()]),
+            Some([crate::exact::cos(d.rotation), crate::exact::sin(d.rotation)]),
         ),
         _ => return None,
     };

@@ -147,6 +147,9 @@ Many refusals carry more than `code` and `msg`; the codes and HTTP statuses abov
 | `not_a_pdf`, `pdf_locked`, `no_such_page`, `page_not_whole`, `pdf_page_is_picture`, `pdf_page_too_large`, `bad_scale` | `bad_args` | `pdf_pages`, `new_dxf {pdf}`: the file is no PDF, has a password, has no such page, the page has only a picture on it or too many lines, the scale is no number above 0 | `page`, `scale` | — | — |
 | `no_walls_found`, `too_many_lines` | `bad_args` | `find_walls`: no two parallel lines at the distance of a wall on these layers; more lines than it takes | `layers`, `hidden_layers` | — | — |
 | `no_walls_for_plan` | `bad_args` | `plan_sheet`: no storey has walls | `storey` | — | — |
+| `nothing_for_sheets`, `sheet_too_small` | `bad_args` | `sheet_set`: the model has neither a storey with walls nor bars; the plan or a table does not go on the paper that was asked for | `paper`, `scale` | — | — |
+| `sheet_no_memory` | `bad_args` | `sheet_set {old}`: another program has saved this sheet without the record of what it was made from | `old` | — | — |
+| `stamp_no_attributes`, `stamp_size`, `too_many_people` | `bad_args` | `sheet_set`, `stamp_about`: the drawing has no attributes; it is not a title block alone in millimetres; more people than the form has rows | `stamp_file`, `people` | — | — |
 | `loads_cases_apart`, `results_cases_apart` | `bad_args` | the factors take two cases of which one stands in the place of the other | `loads`, `results` | `cases` | — |
 | `request_id_reused` | `bad_args` | the `request_id` was used in this session for another request (C18.4) | `request_id` | — | — |
 
@@ -175,6 +178,7 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `sessions` | | `{sessions: [{session, format, file, auto, screen, rev, unsaved}]}` | yes | yes |
 | `new_dxf` | `units` (`mm` by default; `cm`, `m`, `in`, `ft`, `unitless` ...), `template?` (`house_sketch`), or `pdf` (a page of a PDF, see *A page of a PDF*) | `{session, format: "dxf", rev: 0, unsaved: true}`: a drawing from nothing, save it with `save_as_dxf` or `save_as_dwg`. `template: "house_sketch"` (stage C25) makes the house sketch for Sikkatu: millimetres, the layers of *House sketch* below with their colours, the application `SKT` and a snap and grid of 100 mm; another template is `bad_args` | no | yes |
 | `pdf_pages` | `file` (or `path`) | `{count, pages: [{page, size_mm, lines, fills, texts, pictures, patterns, scales: [{scale, said}]}]}`: what stands on the pages of a PDF and the scales that they name, the likeliest first; needs no session | yes | yes |
+| `sheets_pdf` | `drawings` (a list), `path` (or `file`), `title?`, `author?`, `date?` | the sheets of a set as one PDF, each on its own paper and in black: the reply of `save_as_pdf`; needs no session. Writes a file | yes | yes |
 | `new_ifc` | `name?`, `units?` (`m` by default, or `mm`), `storeys?` (`[{name, elevation}]`, metres; one storey at 0 by default) | `{session, format: "ifc", schema: "IFC4", storeys: [GlobalIds], rev: 0, unsaved: true}`: an IFC4 model from nothing (project, units, the Body and Axis contexts, site, building, storeys); save it with `save` and a `path` or a `file` | yes | no |
 | `palette` | `lang?` (`en`, `ru`, `zh`, `es`; `es` is the Spanish of Mexico, stage C31) | the ready elements by section, with their forms: see *Elements of any class* below; needs no file | yes | yes |
 | `classes` | `schema?` (`IFC4` by default, `IFC4X3`, `IFC2X3`), `root?` (`IfcElement`), `q?` (part of the name) | `{schema, root, total, classes: [{class, group, predefined_types, type_class}]}`: the classes `add_element` can make; needs no file | yes | yes |
@@ -258,6 +262,9 @@ batch with `atomic: false` each failed entry of `results` has the same `error` o
 | `wall_elevations` | `walls?`, `storey?`, `all?`, `lang?` | C16: each wall seen from its right, with its openings, sleeves and runs, in millimetres: `{walls, total, units: "mm"}` | yes | no |
 | `wall_sheets` | the same, and `lang?` (`en`, `es`, `ru`, `th`, `zh`) | C16: the elevations of the walls with openings as one DXF sheet for the factory: `{text, marks, ...}` (see *Walls*); no wall with an opening: `nothing_to_draw` | yes | no |
 | `plan_sheet` | `storey?` (GlobalId or name), `height?` (of the cut over the floor, 1.2 m), `scale?` (100), `lang?` (`en`, `es`, `ru`, `th`, `zh`), `title?` | the plan of a storey, or of each one with walls, as a DXF sheet (AC1027, millimetres): cut walls, doors with their way, windows, stairs, axes, three rows of dimensions, marks of the openings, names and areas of the rooms, and the table of the openings. Its layers are those of the sheets of SIKKATU: `WALL`, `HATCH-CUT`, `COL`, `DOOR`, `WINDOW`, `STAIR`, `FLOOR`, `FURN`, `AXIS`, `DIM`, `TEXT`, `ROOM`, `TABLE`, `TITLE`; dimensions have the style `SKT_DIM`, texts `SKT`. The fill of each cut wall and column, doors, windows, what is seen below the cut and the words of a room carry XDATA `SKT` with `guid:<GlobalId>`: `{format: "dxf", text, sheets, scale, height, storeys: [{name, level, turned, axes, openings, paper_mm, rooms}], marks: [{mark, kind, width, height, sill, count}]}` | yes | no |
+| `sheet_set` | see *Sheets of a set* | the plans of the storeys and the schedules of the reinforcement as numbered sheets with frames and title blocks, the general data first; or, with `old`, those of the time before brought up to date | yes | no |
+| `sheet_check` | | what is wrong with a sheet that is open: `{sheet, paper, scale, no, total, name, own, problems: [{code, at?, text?, other?, graph?, guid?, sheet?, h?}]}`, see *Sheets of a set* | no | yes |
+| `stamp_about` | | what the attributes of a title block are taken for: `{size, tags: [{tag, prompt, graph, person}]}`; `graph` is the number of the graph in ГОСТ Р 21.101 or null, `person` says that it is the name, the day or the signature of one of the people | no | yes |
 | `stair_measure` | `target` (a stair), `norms?` (`th`, `ru`) | C15.3: what the stair measures and what the norms miss (`risers`, `treads`, `riser_heights`, `riser_spread` ...) | yes | no |
 | `section_bands` | | C14.2: the layers of the walls as bands of a cut, for a section of the screen: `{bands: [{guid, normal, edges, rgb}], total}` | yes | no |
 | `get` | `guid` (IFC) or `handle` (drawing) | IFC: all attributes, properties and quantities of one element, and for a product `placement: {origin: [x, y, z], angle}` (where it stands, world metres; the turn of its x axis, degrees counter-clockwise; `rotate` turns about this origin when it gets no `about`). Drawing: `{h, g, ty, layer, color, linetype, lineweight, geom, geom_editable, bbox}`, for an INSERT also `block`, the name of its block; `geom` has the keys that `set_geom` takes | yes | yes |
@@ -879,6 +886,48 @@ layers of the drawing can be switched on and off; the scale of the page and of e
 that measure in PDF files; a printer is asked not to fit it to its paper. It meets PDF/A-2b, with recordings inside PDF/A-3b.
 A viewport is cut at its edge, also at one that is a polygon or a circle, and its dashes follow `$PSLTSCALE`. The drawing and
 what is unsaved in it stay as they are.
+
+A sheet with a frame of a known paper (one of `sheet_set`, or of SIKKATU) is a page of its own: `save_as_pdf` prints it on that
+paper at its scale, whatever `paper` and `scale` say, and without the foot of the page. `plot {about: true}` says so:
+`framed: {paper, scale}`.
+
+### Sheets of a set
+
+`sheet_set` on a model makes drawings, one for each sheet: DXF AC1027, the building at 1:1 in millimetres, the frame and the
+title block (form 3 of ГОСТ Р 21.101-2026) at the scale of the sheet, no paper layouts. The first sheet is the general data:
+the list of the sheets, the documents referred to and attached, the general notes. Nothing is made up: what neither the model
+nor the request says is empty and is a finding.
+
+| Parameter | |
+|---|---|
+| `what` | any of `general`, `plans`, `bars`; without it all that the model has |
+| `storeys` | GlobalIds or names, otherwise each storey with walls |
+| `lang` | `ru` (the default), `en`, `zh`, `es` |
+| `paper`, `scale` | `A3` ... `A0`; `50` is 1:50. Without them the first of these on which the plan, its dimensions and its tables have room: A3 at 1:50, 1:75, 1:100, A2 at 1:75, 1:100, A3 at 1:200, A1 at 1:100, A2 and A1 at 1:200, then A0 |
+| `height`, `zero` | the cut over the floor (1.2 m); the height of level 0.000 over the sea in metres, otherwise that of the model |
+| `notes`, `references`, `attached` | general notes of one's own; documents, each `{designation, name, note}` |
+| `documents` | `true`: each sheet is a document of its own, `CODE.1`, `CODE.2` ... |
+| `stamp` | `{designation}` or `{code, mark?}`, `object`, `building`, `stage`, `organisation`, `customer`, `people: [{role, name, date}]` (six rows), `changes: [{no, parts, sheet, document, date}]`, `agreed: [{role, name, date}]`, `inventory: {no, replaces}`, `fields` (attributes of a title block of one's own by their tags). An empty text for `object`, `building` or `stage` keeps the words of the model away |
+| `stamp_file` | a DXF or DWG that is a title block with attributes, in millimetres at 1:1; `false`: the form of the standard again. Without it `old` sheets keep what they have |
+| `old` | the sheets of the time before, `[{"path": ...}]` or names of the API directory: what was asked for then is asked for again, unless the request says something else |
+| `dry` | `true`: only what would come, no texts of drawings |
+| `about` | `true`: only the names that the model has for the title block: `{object, building, bars, zero}` |
+
+The reply: `{format: "dxf", total, problems, gone?, sheets: [{no, kind, name, file, paper, scale, storey?, text, problems, old?,
+state?, differs?, words_before?, words_now?, by_hand?}]}`. `text` is the drawing, `file` a name for it. With `old`: `state` is
+`same`, `changed` or `new`, `words_before` and `words_now` what is written otherwise (twenty at most), `gone` are the sheets that
+the model has nothing for any more, and `by_hand` is what a person has done to the sheet: `{added, changed, deleted, dropped,
+doubtful: [{text, at}]}`. What was added stays, what was moved or deleted stays so as long as the model has the thing;
+`doubtful` are words that a person has changed where the model has changed too, `dropped` lines and dimensions of that kind.
+
+A sheet remembers what it was made from in an XRECORD `SIKKATU_SHEET` of its root dictionary (DXF and DWG). An element whose
+size, opening or concrete was changed after the calculation puts a warning over the title block of each sheet that shows it.
+
+`problems` of a sheet and of `sheet_check`: `word_on_word`, `word_outside`, `empty_view`, `room_no_name`, `room_no_area`,
+`opening_no_mark`, `opening_no_size`, `no_such_sheet` (a text sends the reader to a sheet that is not there), `empty_graph`,
+`graph_too_long`, `no_title_block`, `no_frame`.
+
+Saving a sheet of SIKKATU answers `sikkatu_sheet: true`: its next release draws the sheet anew, the change stays in this file.
 
 ### Notes on a drawing
 

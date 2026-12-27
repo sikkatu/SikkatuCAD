@@ -203,11 +203,11 @@ fn turn_of(walls: &[super::ifc_walls::Wall]) -> f64 {
     let (mut c, mut s) = (0.0, 0.0);
     for w in walls {
         let d = w.dir();
-        let a = 4.0 * d[1].atan2(d[0]);
-        c += w.len() * a.cos();
-        s += w.len() * a.sin();
+        let a = 4.0 * crate::exact::atan2(d[1], d[0]);
+        c += w.len() * crate::exact::cos(a);
+        s += w.len() * crate::exact::sin(a);
     }
-    let a = s.atan2(c) / 4.0;
+    let a = crate::exact::atan2(s, c) / 4.0;
     // half a degree is the hand of whoever drew it and not a turned house
     if a.abs() < 0.002 { 0.0 } else { a }
 }
@@ -304,7 +304,7 @@ fn plan_of(doc: (&Model, &'static Schema, &RenderScene), storey: EntityId, heigh
         return None;
     }
     let turn = turn_of(&walls);
-    let plane = Plane { c: turn.cos(), s: turn.sin() };
+    let plane = Plane { c: crate::exact::cos(turn), s: crate::exact::sin(turn) };
     let reader = Reader::new(m, schema, false).ok()?;
     // a level that no face lies in
     let z = floor + height + 0.000_37;
@@ -370,8 +370,17 @@ fn plan_of(doc: (&Model, &'static Schema, &RenderScene), storey: EntityId, heigh
         .map(|a| Axis { tag: a.tag.clone(), points: a.points.iter().map(|p| plane.at(p[0], p[1])).collect() })
         .collect();
     let north = super::ifc_sun::north_of(m, schema).unwrap_or(0.0).to_radians();
-    plan.north = plane.dir(north.sin(), north.cos());
+    plan.north = plane.dir(crate::exact::sin(north), crate::exact::cos(north));
     Some(plan)
+}
+
+/// The plans of all storeys that have one, from the lowest up, each with the GlobalId of its storey.
+pub(super) fn plans(m: &Model, schema: &'static Schema, scene: &RenderScene, height: f64) -> Vec<(String, Plan)> {
+    let axes = super::ifc_axes::axes_of(m, schema);
+    let of = ids_of(m, schema, "IfcBuildingStorey").into_iter().filter_map(|s| Some((guid(m, schema, s)?, plan_of((m, schema, scene), s, height, &axes)?)));
+    let mut out: Vec<(String, Plan)> = of.collect();
+    out.sort_by(|a, b| a.1.level.total_cmp(&b.1.level).then(a.0.cmp(&b.0)));
+    out
 }
 
 /// `plan_sheet`.

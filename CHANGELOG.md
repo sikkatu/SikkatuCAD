@@ -25,8 +25,18 @@ Everything listed under a version is new since the version below it. The short t
 
 ### Models
 
-- **Plan of a storey on a sheet** (DXF) from any model: cut walls, axes, three rows of dimensions, marks of doors and windows,
-  names and areas of rooms, and the table of the openings. One storey or all of them.
+- **"Sheets with a frame"**: the drawings of a model as a set. The plan of each storey with cut walls, axes, three rows of
+  dimensions, marks of doors and windows, names and areas of rooms and the table of the openings; the schedules of the
+  reinforcement; and in front of them the general data with the list of the sheets. Each has a frame, a title block by ГОСТ Р
+  21.101-2026 and a number, on the smallest paper and at the largest scale that have room for it. One PDF, or a DXF for each.
+- **The sheets notice that the model has changed**: which of them are out of date, and what stood there and stands there now.
+  "Update the sheets" draws them anew, and what you wrote, moved or deleted on them stays.
+- **Each sheet is checked**: words on words or outside the frame, rooms without a name, openings without a mark, references to
+  sheets that are not there, empty graphs of the title block. Nothing is made up: what you leave empty is empty on paper.
+- **Your own title block** from a DXF or DWG: its attributes are known by their names, in four languages, and stay attributes.
+- **A sheet warns when the strength is not checked**: an element whose size, opening or concrete was changed after the calculation
+  is named over the title block of each sheet that shows it.
+- A sheet of SIKKATU says at saving that its next release draws it anew, without your change.
 - **Reinforcement in the bill of quantities**: bars and meshes by class and diameter with their length and mass, and kilograms for
   a cubic metre of concrete. Bars that are parts of a slab or a wall were missing before.
 - **A copy of a slab, of a wall or of a whole storey has its bars**, cages and layers too. Before, bars written as parts of their
