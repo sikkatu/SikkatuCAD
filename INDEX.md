@@ -42,6 +42,7 @@
 | [build-apk/sheets](build-apk/sheets/SUMMARY.md) | Build APK | success | `cb114e8` | 2026-12-27T16:32:57Z |
 | [build-apk/shown-right](build-apk/shown-right/SUMMARY.md) | Build APK | success | `eea660f` | 2026-12-22T21:30:30Z |
 | [build-apk/sikkatu-4-8](build-apk/sikkatu-4-8/SUMMARY.md) | Build APK | success | `c320b94` | 2026-12-24T12:26:51Z |
+| [build-apk/site](build-apk/site/SUMMARY.md) | Build APK | success | `7fbdf40` | 2026-12-27T19:43:10Z |
 | [build-apk/sketch-3.13](build-apk/sketch-3.13/SUMMARY.md) | Build APK | success | `c973f8c` | 2026-12-21T09:31:08Z |
 | [build-apk/sketch-and-answers](build-apk/sketch-and-answers/SUMMARY.md) | Build APK | success | `af95139` | 2026-12-22T19:52:06Z |
 | [build-apk/t28](build-apk/t28/SUMMARY.md) | Build APK | success | `fc84dd6` | 2026-12-14T05:22:00Z |
