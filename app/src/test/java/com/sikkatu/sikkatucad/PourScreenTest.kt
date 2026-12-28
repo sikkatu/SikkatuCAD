@@ -87,7 +87,10 @@ class PourScreenTest : ScreenTest() {
         until("the other side is first; ${screen.banner}") { screen.ask("pours") {}.getJSONArray("joints").getJSONObject(0).getString("first") == "high" }
         ready(screen)
 
-        // in colours, with a legend by the numbers of the pours
+        // in colours, with a legend by the numbers of the pours, whatever was lit up before
+        screen.privately<kotlin.Lazy<ModelQuestions.Host>>("questionsHost\$delegate").value.lightUp(listOf(slab), "lit")
+        until("the slab is lit") { screen.banner == "lit" }
+        ready(screen)
         pours(screen)
         answer(DialogInterface.BUTTON_POSITIVE)
         until("the legend is there") { views(screen).filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Pours 1 + 2" } }
@@ -125,7 +128,8 @@ class PourScreenTest : ScreenTest() {
                 {"no":1,"what":"floor","part":{"n":1,"of":2},"storey":"Этаж 1","level":0,"concrete":5.033,"order":5.3,"classes":[{"class":"B25","concrete":5.033}],
                  "formwork":{"soffit":33.065,"side":11.862,"stop_ends":0.648},"bars":422,"steel":620.8,"after":[],"elements":[{"guid":"a"}]},
                 {"no":2,"what":"posts","storey":null,"level":3.1,"concrete":5.034,"order":5.3,"classes":[{"class":null,"concrete":5.034}],"formwork":{},"steel":0,"after":[1],"elements":[]}],
-                "joints":[{"guid":"j","name":"Construction joint 2","area":0.648,"bars":66,"stand_out":5.059,"cuts":["a"],"problem":"parts_nothing"},{"guid":"k","name":"Ось 3","area":1,"bars":0,"cuts":[]}]}""",
+                "joints":[{"guid":"j","name":"Construction joint 2","area":0.648,"bars":66,"stand_out":5.059,"cuts":["a"],"problem":"parts_nothing"},{"guid":"k","name":"Ось 3","area":1,"bars":0,"cuts":[]}],
+                "no_material":[{"kind":"stair","count":1,"guids":["s"]}]}""",
             ),
             say,
         )
@@ -135,6 +139,7 @@ class PourScreenTest : ScreenTest() {
                 "Всего 10.07 м³, заказать 10.6 м³ (запас 5 %)",
                 "1. Плиты и балки над: Этаж 1, часть 1 из 2\n5.03 м³, заказать 5.3 м³, B25\nопалубка 45.6 м², арматура 621 кг",
                 "2. Колонны и стены, 3.100\n5.03 м³, заказать 5.3 м³\nпосле захватки 1",
+                "\u26A0 Лестницы и пандусы: 1. Материал не указан, поэтому в счёт не вошли",
                 "Рабочие швы",
                 "Рабочий шов 2: отсечка 0.65 м²\nСтержней через шов: 66, самый длинный выпуск 5.06 м\n\u26A0 Пока ничего не разделяет: стены соединены в другом месте, нужен ещё один шов",
                 "Ось 3: отсечка 1.00 м²",

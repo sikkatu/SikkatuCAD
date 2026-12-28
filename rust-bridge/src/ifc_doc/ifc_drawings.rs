@@ -324,12 +324,7 @@ impl IfcDoc {
 
     /// A pile that comes ready and is driven, and not one that is cast in its hole.
     fn driven(&self, id: EntityId) -> bool {
-        let says = |a: &str| super::ifc_mep::attr_enum(&self.model, self.schema, id, a).unwrap_or_default();
-        is_a(&self.model, self.schema, id, "IfcPile") && match says("ConstructionType").as_str() {
-            "PRECAST_CONCRETE" | "PREFAB_STEEL" => true,
-            "CAST_IN_PLACE" | "COMPOSITE" => false,
-            _ => says("PredefinedType") == "DRIVEN",
-        }
+        is_a(&self.model, self.schema, id, "IfcPile") && super::ifc_concrete::precast(&self.model, self.schema, id)
     }
 
     /// The mark that the model gives an element: a few letters and a number in its `Tag`.
@@ -1042,6 +1037,18 @@ fn on_the_ground(casts: &[Cast], c: &Cast) -> bool {
 pub(super) fn concrete_among<'a>(r: &Reader, casts: &'a [Cast], hosts: &BTreeSet<EntityId>) -> Vec<(&'a Cast, &'static str)> {
     let known: BTreeSet<&str> = casts.iter().filter(|c| hosts.contains(&c.id)).map(|c| c.kind).collect();
     casts.iter().filter(|c| hosts.contains(&c.id) || of_concrete(r, c, &known)).map(|c| (c, unit_of(casts, c, Vec::new()).kind)).collect()
+}
+
+/// What stands and lies as concrete does and of which the model does not say what it is made of: it is not counted, and that is
+/// told, kind by kind.
+pub(super) fn of_nothing(r: &Reader, casts: &[Cast], counted: &[(&Cast, &'static str)]) -> serde_json::Value {
+    let mut by: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for c in casts.iter().filter(|c| ["column", "beam", "slab", "stair"].contains(&c.kind) && !counted.iter().any(|x| x.0.id == c.id)) {
+        if super::ifc_resize::materials_of(r.m, r.schema, c.id).is_empty() {
+            by.entry(c.kind).or_default().extend(guid(r.m, r.schema, c.id));
+        }
+    }
+    serde_json::json!(by.into_iter().map(|(k, g)| serde_json::json!({"kind": k, "count": g.len(), "guids": g})).collect::<Vec<_>>())
 }
 
 /// Whether a body is cast: its material is said to be concrete, or its kind has bars elsewhere in the model (`known`).

@@ -26,6 +26,10 @@ class Pours(private val reply: JSONObject, private val say: Say) {
             val guids = VersionChanges.objects(p.optJSONArray("elements")).map { it.optString("guid") }
             out += Line(listOf("${p.optInt("no")}. ${name(p)}", amount(p), work(p)).filter { it.isNotEmpty() }.joinToString("\n"), guids = guids)
         }
+        // what looks like concrete and has no material: it is not in the numbers above
+        for (o in VersionChanges.objects(reply.optJSONArray("no_material"))) {
+            out += Line("\u26A0 " + s(R.string.pour_no_material, Takeoff.kind(o.optString("kind"), say), o.optInt("count")), guids = VersionChanges.strings(o.optJSONArray("guids")))
+        }
         out += Line(say.word(R.string.pour_joints), heading = true)
         val joints = VersionChanges.objects(reply.optJSONArray("joints"))
         if (joints.isEmpty()) out += Line(say.word(R.string.pour_no_joints))
@@ -207,11 +211,10 @@ class PourScreen(private val host: ModelQuestions.Host) {
     }
 
     private fun attempt(guid: String, params: JSONObject, again: () -> Unit) {
-        host.say(screen.getString(R.string.cc_trying))
         host.read("edit", {
             put("target", guid).put("action", "add_joint").put("params", params).put("dry_run", true)
             put("validate", false).put("check", JSONArray().put("rebar_check")).put("max_reply_bytes", 0)
-        }) { reply -> show(JointOutcome(reply, say), again) { host.change(screen.getString(R.string.joint_add)) { it.edit(guid, "add_joint", params) } } }
+        }, busy = screen.getString(R.string.cc_trying)) { reply -> show(JointOutcome(reply, say), again) { host.change(screen.getString(R.string.joint_add)) { it.edit(guid, "add_joint", params) } } }
     }
 
     private fun show(o: JointOutcome, again: () -> Unit, apply: () -> Unit) {

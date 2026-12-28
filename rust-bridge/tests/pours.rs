@@ -153,6 +153,37 @@ fn the_pours_are_what_a_hand_count_gives() {
     assert_eq!(h.told().len(), 5);
 }
 
+/// A pile that is driven comes from the works: it is no concrete to order, and there is no first pour of piles. An element that
+/// has no material is not counted, and that is told.
+#[test]
+fn what_is_not_poured_here_is_not_in_the_order() {
+    let _turn = turn();
+    let h = House::small("driven");
+    let (beam, base) = (h.guid("B5"), h.op(json!({"op": "formwork"})));
+    let made = |change: &dyn Fn(&str) -> String| {
+        let path = std::env::temp_dir().join(format!("sikkatu-pours-other-{}.ifc", std::process::id()));
+        let text: Vec<String> = std::fs::read_to_string(&h.1).unwrap().lines().map(change).collect();
+        std::fs::write(&path, text.join("\n")).unwrap();
+        let v = ask(&json!({"op": "open", "path": path}));
+        House(v["data"]["session"].as_u64().unwrap_or_else(|| panic!("{v}")), path)
+    };
+    for ends in [",$,.DRIVEN.,$);", ",$,.FRICTION.,.PRECAST_CONCRETE.);"] {
+        let of = made(&|l| if l.contains("=IFCPILE(") { l.replace(",$,$);", ends) } else { l.to_string() });
+        same(&of.told(), &[("base", FEET), ("posts", POSTS), ("floor", FLOOR), ("posts", WALL)]);
+        let f = of.op(json!({"op": "formwork"}));
+        assert_eq!((&f["area"], &f["count"]), (&base["area"], &json!(base["count"].as_u64().unwrap() - 6)));
+        assert_eq!((&f["no_material"], &of.pours()["no_material"]), (&json!([]), &json!([])));
+    }
+    let cast = made(&|l| if l.contains("=IFCPILE(") { l.replace(",$,$);", ",$,.DRIVEN.,.CAST_IN_PLACE.);") } else { l.to_string() });
+    assert_eq!(cast.told()[0], ("piles".to_string(), h.told()[0].1));
+    drop(cast);
+    // ---- a beam that has lost its material
+    let id = std::fs::read_to_string(&h.1).unwrap().lines().find(|l| l.contains(beam.as_str().unwrap())).and_then(|l| l.split('=').next().map(str::to_string)).unwrap();
+    let lost = made(&|l| if l.contains("=IFCRELASSOCIATESMATERIAL(") { l.replace(&format!("{id},"), "").replace(&format!(",{id})"), ")") } else { l.to_string() });
+    assert_eq!(lost.pours()["no_material"], json!([{"kind": "beam", "count": 1, "guids": [beam]}]));
+    assert_eq!(lost.op(json!({"op": "formwork"}))["no_material"], lost.pours()["no_material"]);
+}
+
 #[test]
 fn a_joint_stands_only_where_the_code_has_it() {
     let _turn = turn();

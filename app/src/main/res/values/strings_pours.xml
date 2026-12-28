@@ -16,6 +16,7 @@
     <string name="pour_none">The model has no concrete that is poured on the site</string>
     <string name="pour_joints">Construction joints</string>
     <string name="pour_no_joints">No joints yet. Choose a slab, a beam or a wall and touch Construction joint</string>
+    <string name="pour_no_material">%1$s: %2$d. No material is given, so they are not counted here</string>
     <string name="pour_paint">Colour by pours</string>
     <string name="pour_waste">Spare for losses, %</string>
     <string name="pour_write">Write the pours into the model for other programs</string>

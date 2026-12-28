@@ -124,8 +124,7 @@ class BarChecks(private val host: ModelQuestions.Host) {
     private fun prefs() = screen.applicationContext.getSharedPreferences("view_options", Context.MODE_PRIVATE)
 
     fun ask() {
-        host.say(screen.getString(R.string.barc_busy))
-        host.read("rebar_check", { put("norm", if (byNorm) "sp63" else "none").put("limit", MOST).put("max_reply_bytes", 0) }) { show(BarFindings(it, say)) }
+        host.read("rebar_check", { put("norm", if (byNorm) "sp63" else "none").put("limit", MOST).put("max_reply_bytes", 0) }, busy = screen.getString(R.string.barc_busy)) { show(BarFindings(it, say)) }
     }
 
     private fun show(found: BarFindings) {

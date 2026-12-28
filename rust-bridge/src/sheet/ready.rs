@@ -83,7 +83,8 @@ impl Ready {
         Ok(out)
     }
 
-    /// What a title block of another form calls the sheet: the longest of its largest words. The block is the smallest box that
+    /// What a title block of another form calls the sheet: the longest of its largest words, the
+    /// name of its file aside (`R-03`). The block is the smallest box that
     /// is drawn in the lower right corner of the frame.
     fn title(&self) -> Option<String> {
         let (f, c, k) = (self.stand.paper.frame(), self.stand.corner, self.stand.k);
@@ -98,7 +99,7 @@ impl Ready {
         });
         let b = boxes.min_by(|a, b| ((a[2] - a[0]) * (a[3] - a[1])).total_cmp(&((b[2] - b[0]) * (b[3] - b[1]))))?;
         let scene = crate::scene_emit::build_scene_of(&self.doc, self.doc.entities_in_block("*Model_Space"), crate::scene_emit::MAX_PRIMS);
-        let said: Vec<(f64, String)> = super::check::words(&scene.prims).iter().filter(|w| within(&b, w.middle())).map(|w| (w.cap, w.text.trim().to_string())).collect();
+        let said: Vec<(f64, String)> = super::check::words(&scene.prims).iter().filter(|w| within(&b, w.middle())).map(|w| (w.cap, w.text.trim().to_string())).filter(|w| super::set::letter_of(&w.1).is_none_or(|l| super::set::called_by(l) != w.1)).collect();
         let tall = said.iter().map(|w| w.0).fold(0.0, f64::max);
         said.into_iter().filter(|w| w.0 > 0.95 * tall).map(|w| w.1).max_by_key(|t| t.chars().count())
     }

@@ -37,7 +37,10 @@ pub(super) fn is_flat(r: &Reader, id: EntityId) -> bool {
 fn size(p: &J, name: &str) -> Result<Option<f64>, ApiErr> {
     match num(p, name)? {
         Some(x) if (LEAST..=MOST).contains(&x) => Ok(Some(x)),
-        Some(_) => Err(Refusal::bad("opening_out_of_range", format!("a size is in metres and between {LEAST} and {MOST}")).param(name).into()),
+        Some(_) => {
+            let (least, most) = (LEAST * 1000.0, MOST * 1000.0);
+            Err(Refusal::bad("opening_out_of_range", format!("a size goes from {least} to {most} mm ({LEAST} to {MOST} m)")).param(name).into())
+        }
         None => Ok(None),
     }
 }

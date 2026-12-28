@@ -21,8 +21,11 @@ class ModelQuestions(private val host: Host) {
     interface Host {
         val screen: Activity
 
-        /** [then] gets the reply of a read operation on the screen; why there is none is told by the screen itself. */
-        fun read(op: String, build: JSONObject.() -> Unit, then: (JSONObject) -> Unit)
+        /**
+         * [then] gets the reply of a read operation on the screen; why there is none is told by the screen itself. [busy] is
+         * said while it runs, and goes with the reply.
+         */
+        fun read(op: String, build: JSONObject.() -> Unit, busy: String? = null, then: (JSONObject) -> Unit)
         fun lightUp(guids: List<String>, message: String)
         fun say(text: String)
         fun ask(title: String, fields: List<FormField>, ok: String, onOk: (JSONObject) -> Unit)
@@ -115,8 +118,7 @@ class ModelQuestions(private val host: Host) {
     /** Up to three ways for the run [params] (`from` or `from_element`) to the element [to]; the person takes one. */
     fun askWay(label: String, params: JSONObject, to: String) {
         val ask = JSONObject(params.toString()).put("to_element", to)
-        host.say(say(R.string.way_busy))
-        host.read("find_route", { ask.keys().forEach { put(it, ask.get(it)) } }) { reply ->
+        host.read("find_route", { ask.keys().forEach { put(it, ask.get(it)) } }, busy = say(R.string.way_busy)) { reply ->
             val ways = RunWay.listOf(reply)
             if (ways.isNotEmpty()) showWay(label, ask, ways, 0)
         }

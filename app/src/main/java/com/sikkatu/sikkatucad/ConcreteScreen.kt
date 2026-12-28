@@ -165,11 +165,10 @@ class ConcreteScreen(private val host: ModelQuestions.Host) {
 
     private fun attempt(guid: String, action: String, params: JSONObject, kind: String, round: Boolean, again: () -> Unit) {
         val label = screen.getString(LABELS[action]!!)
-        host.say(screen.getString(R.string.cc_trying))
         host.read("edit", {
             put("target", guid).put("action", action).put("params", params).put("dry_run", true)
             put("validate", false).put("check", JSONArray().put("model_check").put("rebar_check")).put("max_reply_bytes", 0)
-        }) { reply -> show(label, EditOutcome(reply, kind, round, say), again) { host.change(label) { it.edit(guid, action, params) } } }
+        }, busy = screen.getString(R.string.cc_trying)) { reply -> show(label, EditOutcome(reply, kind, round, say), again) { host.change(label) { it.edit(guid, action, params) } } }
     }
 
     private fun show(title: String, o: EditOutcome, again: () -> Unit, apply: () -> Unit) {

@@ -408,8 +408,9 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
     for (i, set) in ask.sets.iter().enumerate() {
         let (mut own, rest): (Vec<Job>, Vec<Job>) = std::mem::take(&mut jobs).into_iter().partition(|j| j.set == i);
         jobs = rest;
-        // another program may have made them for its sheets
-        let there = own.iter().position(|j| j.kind == "ready" && TONGUES.iter().any(|l| j.name.to_lowercase().starts_with(&word(l, "general").to_lowercase())));
+        // another program may have made them for its sheets; sheets drawn here have their own, and those are one sheet more
+        let alone = !ask.wants("general") || own.iter().all(|j| j.kind == "ready");
+        let there = own.iter().position(|j| alone && j.kind == "ready" && TONGUES.iter().any(|l| j.name.to_lowercase().starts_with(&word(l, "general").to_lowercase())));
         if let Some(n) = there {
             let first = own.remove(n);
             own.insert(0, first);

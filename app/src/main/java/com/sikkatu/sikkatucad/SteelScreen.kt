@@ -19,8 +19,7 @@ class SteelScreen(private val host: ModelQuestions.Host, private val model: Stri
     private val spare get() = prefs().getFloat(SPARE, 5f).toDouble()
 
     fun ask() {
-        host.say(screen.getString(R.string.st_busy))
-        host.read("rebar_schedule", { put("stock", stock).put("spare", spare).put("max_reply_bytes", 0) }) { show(SteelSchedule(it, say)) }
+        host.read("rebar_schedule", { put("stock", stock).put("spare", spare).put("max_reply_bytes", 0) }, busy = screen.getString(R.string.st_busy)) { show(SteelSchedule(it, say)) }
     }
 
     private fun show(s: SteelSchedule) {

@@ -581,7 +581,9 @@ impl IfcDoc {
             return Ok(json!({"written": null, "count": 0, "concrete": 0.0, "order": 0.0, "waste": waste, "pours": [], "joints": []}));
         }
         let lying = Lying::read(self, &r)?;
-        let plan = Plan::of(&r, self.concrete_of(&r, &lying), self.storeys(&r));
+        let casts = self.concrete_of(&r, &lying);
+        let unsaid = super::ifc_drawings::of_nothing(&r, &lying.casts, &casts);
+        let plan = Plan::of(&r, casts, self.storeys(&r));
         let steel = self.steel_of(&plan, &lying);
         let faces: Vec<_> = (0..plan.casts.len()).map(|i| boarded(i, &plan.casts)).collect();
         let ends: Vec<f64> = (0..plan.joints.len()).map(|j| if plan.of[j].is_some() { plan.stop_end(j) } else { 0.0 }).collect();
@@ -654,6 +656,6 @@ impl IfcDoc {
         // the groups that were written for other programs, and whether they still say the same
         let written = groups(m, schema);
         let same = written.len() == plan.pours.len() && written.iter().zip(grouped(&plan)).all(|(a, b)| a.1 == b.0 && a.2 == b.1);
-        Ok(json!({"written": if written.is_empty() { J::Null } else { json!({"count": written.len(), "same": same}) }, "count": pours.len(), "concrete": r3(all), "order": r3(order), "waste": waste, "pours": pours, "joints": joints}))
+        Ok(json!({"written": if written.is_empty() { J::Null } else { json!({"count": written.len(), "same": same}) }, "count": pours.len(), "concrete": r3(all), "order": r3(order), "waste": waste, "pours": pours, "joints": joints, "no_material": unsaid}))
     }
 }

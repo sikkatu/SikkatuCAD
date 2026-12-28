@@ -1206,8 +1206,11 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         // ---- drawing
 
-        /** mode 0: the picture; mode 2: the id pass (no blending, translucent elements drawn like the rest). */
-        private fun drawScene(mode: Int) {
+        /**
+         * mode 0: the picture; mode 2: the id pass (no blending, translucent elements drawn like the rest), of the elements
+         * that are only a shadow with [faint], else of all others.
+         */
+        private fun drawScene(mode: Int, faint: Boolean = false) {
             val m = model ?: return
             GLES20.glUseProgram(program)
             GLES20.glUniformMatrix4fv(uView, 1, false, view, 0)
@@ -1220,7 +1223,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             }
             GLES20.glUniform1i(uCutCount, planes.size)
             GLES20.glUniform4fv(uCuts, MAX_CUTS, cutValues, 0)
-            GLES20.glUniform1i(uPass, 0)
+            GLES20.glUniform1i(uPass, if (faint) 1 else 0)
             GLES20.glUniform1i(uLookOn, if (look != null && lookTex != 0) 1 else 0)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lookTex)
@@ -1273,7 +1276,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
             if (mode == 0 && look?.shadows == true) drawShadows()
-            if (!layer.isEmpty) drawCalculated(mode)
+            if (!layer.isEmpty && !faint) drawCalculated(mode)
             val g = ghost
             if (mode == 0 && g != null && m.element(g.id) != null) drawGhost(g)
             if (mode == 0) drawPreview()
@@ -1389,8 +1392,13 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         // ---- picking
 
-        /** The image id of the element nearest to the pixel (within [PICK_RADIUS] pixels), 0 = none. */
-        private fun idAt(x: Float, y: Float): Int {
+        /**
+         * The image id of the element nearest to the pixel (within [PICK_RADIUS] pixels), 0 = none. A finger goes through a
+         * shadow to what stands behind it, and takes the shadow when there is nothing.
+         */
+        private fun idAt(x: Float, y: Float): Int = idAt(x, y, false).let { if (it == 0 && look?.shadows == true) idAt(x, y, true) else it }
+
+        private fun idAt(x: Float, y: Float, faint: Boolean): Int {
             if (model == null || uploadedIndexCount + uploadedLineCount == 0) return 0
             val cx = x.toInt().coerceIn(0, width - 1)
             val cy = (height - 1 - y.toInt()).coerceIn(0, height - 1) // GL: origin bottom left
@@ -1403,7 +1411,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glDisable(GLES20.GL_DITHER)
             GLES20.glClearColor(0f, 0f, 0f, 0f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-            drawScene(2)
+            drawScene(2, faint)
             val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
             GLES20.glReadPixels(x0, y0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
             GLES20.glDisable(GLES20.GL_SCISSOR_TEST)

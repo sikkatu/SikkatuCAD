@@ -11,7 +11,7 @@
 //!
 //! Every face is taken as it is: a plane, what of it other bodies cover is cut away, the rest is measured.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
@@ -69,6 +69,8 @@ pub(super) fn boarded(i: usize, casts: &[(&Cast, &'static str)]) -> Vec<(Flat, b
     if kind == "pile" {
         return out;
     }
+    // an element may be of several bodies, and where these touch there are no boards either
+    let several = bodies_in(&c.solid.tris) > 1;
     let around = c.solid.cube.grown(2.0 * TOUCH);
     let near: Vec<usize> = (0..casts.len()).filter(|j| *j != i && casts[*j].0.solid.cube.meets(&around)).collect();
     for (f, flat) in faces(&c.solid.tris) {
@@ -78,7 +80,7 @@ pub(super) fn boarded(i: usize, casts: &[(&Cast, &'static str)]) -> Vec<(Flat, b
         if n[2] > LEANS || (on_ground || foot) && n[2] < -LEANS {
             continue;
         }
-        let mut over: Vec<Vec<IP>> = Vec::new();
+        let mut over: Vec<Vec<IP>> = if several { cut(&c.solid.tris, &f, TOUCH) } else { Vec::new() };
         for j in &near {
             let (o, k) = casts[*j];
             over.extend(cut(&o.solid.tris, &f, TOUCH));
@@ -92,6 +94,27 @@ pub(super) fn boarded(i: usize, casts: &[(&Cast, &'static str)]) -> Vec<(Flat, b
         }
     }
     out
+}
+
+/// How many bodies there are among triangles: those of one share their corners.
+fn bodies_in(tris: &[[P; 3]]) -> usize {
+    let mut at: HashMap<[u64; 3], usize> = HashMap::new();
+    let mut of: Vec<usize> = (0..tris.len()).collect();
+    fn top(of: &mut [usize], mut i: usize) -> usize {
+        while of[i] != i {
+            of[i] = of[of[i]];
+            i = of[i];
+        }
+        i
+    }
+    for (i, t) in tris.iter().enumerate() {
+        for p in t {
+            let first = *at.entry(p.map(|x| (x + 0.0).to_bits())).or_insert(i);
+            let (a, b) = (top(&mut of, first), top(&mut of, i));
+            of[a.max(b)] = a.min(b);
+        }
+    }
+    (0..tris.len()).filter(|i| of[*i] == *i).count()
 }
 
 /// How much of such faces is on one side of some planes: under it, and at its sides.
@@ -309,14 +332,15 @@ impl IfcDoc {
     }
 
     /// The boards of every body of concrete.
-    pub(super) fn boards(&self, r: &Reader) -> Result<Vec<Boards>, ApiErr> {
+    pub(super) fn boards(&self, r: &Reader) -> Result<(Vec<Boards>, J), ApiErr> {
         if !has_concrete(r) {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), json!([])));
         }
         let lying = Lying::read(self, r)?;
         let casts = self.concrete_of(r, &lying);
         let near = neighbours(&casts, 0.01);
-        Ok((0..casts.len()).filter(|i| !super::ifc_concrete::precast(r.m, r.schema, casts[*i].0.id)).map(|i| Boards { concrete: volume(&own(i, &casts, &near), None), ..boards(i, &casts, &[]) }).collect())
+        let unsaid = super::ifc_drawings::of_nothing(r, &lying.casts, &casts);
+        Ok(((0..casts.len()).filter(|i| !super::ifc_concrete::precast(r.m, r.schema, casts[*i].0.id)).map(|i| Boards { concrete: volume(&own(i, &casts, &near), None), ..boards(i, &casts, &[]) }).collect(), unsaid))
     }
 
     pub(crate) fn op_formwork(&self, v: &J) -> Result<J, ApiErr> {
@@ -330,7 +354,7 @@ impl IfcDoc {
                 return Err(Refusal::bad("param_bad_value", format!("\"storey\": the model has no storey {w}")).param("storey").into());
             }
         }
-        let all = self.boards(&r)?;
+        let (all, unsaid) = self.boards(&r)?;
         let mut by: BTreeMap<(usize, &str), (usize, f64, f64, f64)> = BTreeMap::new();
         let mut list = Vec::new();
         for b in &all {
@@ -345,7 +369,7 @@ impl IfcDoc {
         }
         let kinds: Vec<J> = by.iter().map(|((_, k), (n, a, b, c))| json!({"kind": k, "count": n, "area": r3(a + b), "soffit": r3(*a), "side": r3(*b), "concrete": r3(*c)})).collect();
         let sum = |of: fn(&(usize, f64, f64, f64)) -> f64| r3(by.values().map(of).sum::<f64>());
-        Ok(json!({"area": sum(|x| x.1 + x.2), "soffit": sum(|x| x.1), "side": sum(|x| x.2), "concrete": sum(|x| x.3), "count": list.len(), "kinds": kinds, "elements": list}))
+        Ok(json!({"area": sum(|x| x.1 + x.2), "soffit": sum(|x| x.1), "side": sum(|x| x.2), "concrete": sum(|x| x.3), "count": list.len(), "kinds": kinds, "elements": list, "no_material": unsaid}))
     }
 }
 
@@ -380,6 +404,10 @@ mod tests {
         // the slab: its bottom without the beam and the opening, its edges round it and in the opening, none where its parts meet
         near(of[4..].iter().map(|b| b.soffit).sum(), 6.0 * 4.0 - 1.0 - 5.3 * 0.3);
         near(of[4..].iter().map(|b| b.side).sum(), (2.0 * (6.0 + 4.0) + 4.0) * 0.2);
+        // an element of two bodies: a beam and a ledge at its side, as deep as it. Where they touch there are no boards
+        let (long, ledge) = (brick([0.0, 0.0, -0.5], [3.6, 0.25, -0.1]), brick([0.8, 0.25, -0.5], [1.1, 0.475, -0.1]));
+        let two = Cast { id: long.id, kind: long.kind, solid: crate::solids::Solid { cube: long.solid.cube.with(&ledge.solid.cube), closed: true, tris: [long.solid.tris.clone(), ledge.solid.tris].concat() }, volume: 0.0 };
+        near(boards(0, &[(&two, "grade")], &[]).side, (2.0 * (3.6 + 0.25) + 2.0 * 0.225) * 0.4);
         // of a post only what is lower than 1 m
         near(boards(1, &casts, &between(0.0, 1.0)).side, 1.2);
     }

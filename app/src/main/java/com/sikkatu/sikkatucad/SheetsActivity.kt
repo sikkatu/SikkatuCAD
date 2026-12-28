@@ -83,6 +83,7 @@ class SheetsActivity : PictureListActivity() {
     }) { found ->
         list = found
         show()
+        turnPages()
         // of a model with bars two sets can be made: the person chooses which
         if (found == null && (names.optBoolean("sikkatu") || !names.optBoolean("bars"))) askStamp()
     }
@@ -211,9 +212,23 @@ class SheetsActivity : PictureListActivity() {
         show()
     }
 
+    /** The pages on the screen are those of the file as it is now: it is read again when it has been written since. */
+    private fun turnPages() {
+        val now = pdf.takeIf { it.isFile }?.let { it.lastModified() to it.length() } ?: return
+        if (now == seen) return
+        seen = now
+        pages.open(pdf) {
+            seen = null
+            note(getString(R.string.pl_no_file))
+        }
+    }
+
+    /** When the file of the pages on the screen was written, and how long it is. */
+    private var seen: Pair<Long, Long>? = null
+
     override fun onResume() {
         super.onResume()
-        if (pdf.isFile) pages.open(pdf) { note(getString(R.string.pl_no_file)) }
+        turnPages()
     }
 
     // ---------------------------------------------------------------- what is asked

@@ -129,6 +129,9 @@ Everything listed under a version is new since the version below it. The short t
 - **A number beside Arabic or Hebrew words came out backwards** in a PDF, on a print, in the 3D view of a drawing and in the
   pictures that an agent asks for: "94.4 م²" stood there as 4.49. The screen of a drawing was right. A PDF that 1.5.0 made of a
   drawing with Arabic or Hebrew words should be made again.
+- The check of a model took two braces that cross one another for the same one twice and advised to delete one of them.
+- Colours that were chosen in "View" did not come while something was lit up, by a check or a note. An element that the colours leave pale
+  can be touched now, when nothing coloured stands behind it.
 
 ### The app
 

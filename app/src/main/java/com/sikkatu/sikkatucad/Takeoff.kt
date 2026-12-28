@@ -256,7 +256,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
             .joinToString(", ")
     }
 
-    private fun kindName(kind: String): String = KINDS[kind]?.let { say.word(it) } ?: kind
+    private fun kindName(kind: String): String = kind(kind, say)
 
     private fun has(of: JSONObject, key: String): Boolean = of.has(key) && !of.isNull(key) && of.optDouble(key).isFinite()
 
@@ -266,6 +266,8 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
         private fun objects(all: JSONArray?): List<JSONObject> = List(all?.length() ?: 0) { all!!.getJSONObject(it) }
 
         /** The names of the kinds of elements. */
+        fun kind(kind: String, say: Say): String = KINDS[kind]?.let { say.word(it) } ?: kind
+
         val KINDS: Map<String, Int> = mapOf(
             "wall" to R.string.takeoff_k_wall,
             "slab" to R.string.takeoff_k_slab,

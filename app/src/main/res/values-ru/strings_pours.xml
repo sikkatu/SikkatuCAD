@@ -16,6 +16,7 @@
     <string name="pour_none">В модели нет бетона, который заливают на месте</string>
     <string name="pour_joints">Рабочие швы</string>
     <string name="pour_no_joints">Швов пока нет. Выберите плиту, балку или стену и нажмите «Рабочий шов»</string>
+    <string name="pour_no_material">%1$s: %2$d. Материал не указан, поэтому в счёт не вошли</string>
     <string name="pour_paint">Раскрасить по захваткам</string>
     <string name="pour_waste">Запас на потери, %</string>
     <string name="pour_write">Записать захватки в модель для других программ</string>
