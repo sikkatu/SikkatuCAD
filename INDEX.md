@@ -39,6 +39,7 @@
 | [build-apk/release-1.5.0](build-apk/release-1.5.0/SUMMARY.md) | Build APK | success | `06bb456` | 2026-12-24T18:03:29Z |
 | [build-apk/results-faces](build-apk/results-faces/SUMMARY.md) | Build APK | success | `e822f71` | 2026-12-24T11:00:59Z |
 | [build-apk/results](build-apk/results/SUMMARY.md) | Build APK | success | `dce3cbb` | 2026-12-24T10:21:16Z |
+| [build-apk/sheets-by-section](build-apk/sheets-by-section/SUMMARY.md) | Build APK | success | `7750c02` | 2026-12-28T00:16:53Z |
 | [build-apk/sheets](build-apk/sheets/SUMMARY.md) | Build APK | success | `cb114e8` | 2026-12-27T16:32:57Z |
 | [build-apk/shown-right](build-apk/shown-right/SUMMARY.md) | Build APK | success | `eea660f` | 2026-12-22T21:30:30Z |
 | [build-apk/sikkatu-4-8](build-apk/sikkatu-4-8/SUMMARY.md) | Build APK | success | `c320b94` | 2026-12-24T12:26:51Z |
