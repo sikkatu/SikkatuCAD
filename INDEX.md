@@ -47,6 +47,7 @@
 | [build-apk/site](build-apk/site/SUMMARY.md) | Build APK | success | `7fbdf40` | 2026-12-27T19:43:10Z |
 | [build-apk/sketch-3.13](build-apk/sketch-3.13/SUMMARY.md) | Build APK | success | `c973f8c` | 2026-12-21T09:31:08Z |
 | [build-apk/sketch-and-answers](build-apk/sketch-and-answers/SUMMARY.md) | Build APK | success | `af95139` | 2026-12-22T19:52:06Z |
+| [build-apk/stairs-thai](build-apk/stairs-thai/SUMMARY.md) | Build APK | success | `9dcbe97` | 2026-12-28T22:52:33Z |
 | [build-apk/strength-mark](build-apk/strength-mark/SUMMARY.md) | Build APK | success | `e7a478e` | 2026-12-28T19:31:16Z |
 | [build-apk/t28](build-apk/t28/SUMMARY.md) | Build APK | success | `fc84dd6` | 2026-12-14T05:22:00Z |
 | [build-apk/tidy-sizes](build-apk/tidy-sizes/SUMMARY.md) | Build APK | success | `d94f97e` | 2026-12-22T21:58:32Z |
