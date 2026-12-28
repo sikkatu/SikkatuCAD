@@ -8,6 +8,7 @@
 | [build-apk/clashes-and-ids](build-apk/clashes-and-ids/SUMMARY.md) | Build APK | success | `3b66cbd` | 2026-12-23T20:02:38Z |
 | [build-apk/clear-words](build-apk/clear-words/SUMMARY.md) | Build APK | success | `ab5aa7d` | 2026-12-22T16:19:18Z |
 | [build-apk/compare-versions](build-apk/compare-versions/SUMMARY.md) | Build APK | success | `91f7edc` | 2026-12-23T12:27:23Z |
+| [build-apk/concrete-fixes](build-apk/concrete-fixes/SUMMARY.md) | Build APK | success | `5edb5bb` | 2026-12-28T14:48:55Z |
 | [build-apk/concrete-sizes](build-apk/concrete-sizes/SUMMARY.md) | Build APK | success | `0f89c16` | 2026-12-26T21:17:12Z |
 | [build-apk/details](build-apk/details/SUMMARY.md) | Build APK | success | `28106f9` | 2026-12-27T19:11:57Z |
 | [build-apk/formwork](build-apk/formwork/SUMMARY.md) | Build APK | success | `c59c6ea` | 2026-12-27T18:08:16Z |
