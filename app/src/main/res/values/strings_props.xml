@@ -2,6 +2,7 @@
 <!-- The property panel of the 3D viewer: values changed where they are shown; the tee into a segment (C12.2). -->
 <resources>
     <string name="prop_tap_hint">Tap a value with a pencil to change it</string>
+    <string name="pick_next">%1$d of %2$d under your finger. Touch the same place again for the next one.</string>
     <string name="prop_add">Add property</string>
     <string name="tip_prop_add">A new property of the element: its set, name, type and value</string>
     <string name="prop_add_to">Add a property to %1$s</string>

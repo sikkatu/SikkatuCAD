@@ -223,6 +223,35 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
     }
 
+    /** What is under a finger at ([x], [y]), the nearest first, pale things too; [corner]: the ray of the corner of the view, so of its camera. */
+    class Under(val x: Float, val y: Float, val corner: DoubleArray, val ids: List<Int>) {
+        /** Whether [o] is the same finger again: the camera has not moved, and the place is the same to [within] pixels. */
+        fun again(o: Under, within: Float) = corner.contentEquals(o.corner) && Math.hypot((x - o.x).toDouble(), (y - o.y).toDouble()) <= within
+    }
+
+    /** Where the last tap that picks was. */
+    private var tapped = floatArrayOf(0f, 0f)
+
+    /** Everything under the last tap and close beside it, for a second one at the same place. */
+    fun under(done: (Under) -> Unit) {
+        val (x, y) = tapped
+        val w = width
+        val h = height
+        val r = BESIDE_DP * resources.displayMetrics.density
+        val handler = rays()
+        queueEvent {
+            val camera = renderer.camera
+            val corner = camera.ray(0f, 0f, w, h) ?: return@queueEvent
+            val fan = (listOf(0f to 0f) + (0 until 8).map { (r * cos(it * Math.PI / 4)).toFloat() to (r * sin(it * Math.PI / 4)).toFloat() })
+                .mapNotNull { (dx, dy) -> camera.ray(x + dx, y + dy, w, h) }
+            handler.post {
+                val look = castLook
+                val ids = castModel?.let { m -> MeshRay.along(m, fan, castCuts) { look == null || look.shows(it) } }.orEmpty()
+                main.post { done(Under(x, y, corner, ids)) }
+            }
+        }
+    }
+
     private fun castRay(m: MeshModel, o: DoubleArray, d: DoubleArray, among: ((Int) -> Boolean)? = null): MeshRay.Hit? {
         val look = castLook
         return MeshRay.cast(m, o, d, castCuts) { if (among == null) look == null || look.touches(it) else among(it) && (look == null || look.shows(it)) }
@@ -539,6 +568,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             } else {
                 val x = e.x
                 val y = e.y
+                tapped = floatArrayOf(x, y)
                 val rest = { pinAt(x, y) { p -> if (p != null) pinTap?.invoke(p.guid) else pick(x, y) } }
                 if (markerTap == null) rest() else markerAt(x, y) { i -> if (i >= 0) markerTap?.invoke(i) else rest() }
             }
@@ -1527,6 +1557,9 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private const val MAX_CUTS = 2
 
         private const val PICK_RADIUS = 6
+
+        /** So far beside the finger a second tap still finds what is thin. */
+        private const val BESIDE_DP = 10f
 
         /** A finger is not exact: a point within this many pixels of a corner of the element under it is drawn to the corner. */
         private const val SNAP_PX = 22.0

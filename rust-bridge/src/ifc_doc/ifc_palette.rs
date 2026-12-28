@@ -55,7 +55,7 @@ pub(super) struct Item {
     pub id: String,
     pub icon: String,
     pub category: String,
-    pub label: [String; 4],
+    pub label: [String; 5],
     pub label_en: String,
     pub kind: Kind,
     pub class: String,
@@ -98,12 +98,12 @@ pub(super) struct Palette {
     pub items: Vec<Item>,
 }
 
-/// A text of the palette in the four languages of the app (en, ru, zh, es); a missing one is the English.
-fn label4(v: &J) -> [String; 4] {
+/// A text of the palette in the languages of the app (en, ru, zh, es, th); a missing one is the English.
+fn labels(v: &J) -> [String; 5] {
     let get = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
     let en = get("en");
     let or_en = |s: String| if s.is_empty() { en.clone() } else { s };
-    [en.clone(), or_en(get("ru")), or_en(get("zh")), or_en(get("es"))]
+    [en.clone(), or_en(get("ru")), or_en(get("zh")), or_en(get("es")), or_en(get("th"))]
 }
 
 fn v3(v: Option<&J>) -> V3 {
@@ -147,7 +147,7 @@ fn parse(raw: J) -> Palette {
                     diameter: p["d"].as_f64(),
                 })
                 .collect();
-            let label = label4(&it["label"]);
+            let label = labels(&it["label"]);
             items.push(Item {
                 id: s("id").unwrap_or_default(),
                 icon: s("icon").unwrap_or_default(),
@@ -288,7 +288,7 @@ pub(super) fn sleeve_material(id: &str, lang: &str) -> (String, String) {
     (ifc.clone(), if shown.is_empty() { ifc } else { shown })
 }
 
-/// A text of the palette in a language: `{"en", "ru", "zh", "es"}` or a plain string.
+/// A text of the palette in a language: `{"en", "ru", "zh", "es", "th"}` or a plain string.
 fn said(v: &J, lang: &str) -> String {
     match v {
         J::String(s) => s.clone(),
@@ -510,57 +510,61 @@ pub(crate) fn op_palette_add(path: &str) -> Result<J, ApiErr> {
 
 // ------------------------------------------------------------------------------------------------ the op `palette`
 
-/// Which of the four languages: 0 English, 1 Russian, 2 Chinese, 3 Spanish (of Mexico, С31).
+/// Which of the languages: 0 English, 1 Russian, 2 Chinese, 3 Spanish (of Mexico, С31), 4 Thai.
 fn lang_index(lang: &str) -> usize {
     match lang.get(..2).unwrap_or("").to_ascii_lowercase().as_str() {
         "ru" => 1,
         "zh" => 2,
         "es" => 3,
+        "th" => 4,
         _ => 0,
     }
 }
 
-/// The words of the form fields, in the three languages.
+/// The words of the form fields, in the languages of the app.
 fn field_label(key: &str, l: usize) -> &'static str {
-    let t: [&str; 4] = match key {
-        "name" => ["Name", "Имя", "名称", "Nombre"],
-        "size" => ["Size x, y, z (m)", "Размеры x, y, z (м)", "尺寸 x, y, z（米）", "Medida x, y, z (m)"],
-        "elevation" => ["Height above the floor (m)", "Высота над полом (м)", "离地高度（米）", "Altura sobre el piso (m)"],
-        "rotation" => ["Turn (degrees)", "Поворот (градусы)", "旋转（度）", "Giro (grados)"],
-        "diameter" => ["Diameter (m)", "Диаметр (м)", "直径（米）", "Diámetro (m)"],
-        "width" => ["Width (m)", "Ширина (м)", "宽度（米）", "Ancho (m)"],
-        "height" => ["Height (m)", "Высота (м)", "高度（米）", "Alto (m)"],
-        "slope" => ["Slope (m per m)", "Уклон (м на м)", "坡度（米/米）", "Pendiente (m por m)"],
+    let t: [&str; 5] = match key {
+        "name" => ["Name", "Имя", "名称", "Nombre", "รายการ"],
+        "size" => ["Size x, y, z (m)", "Размеры x, y, z (м)", "尺寸 x, y, z（米）", "Medida x, y, z (m)", "ขนาด x, y, z (ม.)"],
+        "elevation" => ["Height above the floor (m)", "Высота над полом (м)", "离地高度（米）", "Altura sobre el piso (m)", "ความสูงเหนือพื้น (ม.)"],
+        "rotation" => ["Turn (degrees)", "Поворот (градусы)", "旋转（度）", "Giro (grados)", "หมุน (องศา)"],
+        "diameter" => ["Diameter (m)", "Диаметр (м)", "直径（米）", "Diámetro (m)", "เส้นผ่านศูนย์กลาง (ม.)"],
+        "width" => ["Width (m)", "Ширина (м)", "宽度（米）", "Ancho (m)", "ความกว้าง (ม.)"],
+        "height" => ["Height (m)", "Высота (м)", "高度（米）", "Alto (m)", "ความสูง (ม.)"],
+        "slope" => ["Slope (m per m)", "Уклон (м на м)", "坡度（米/米）", "Pendiente (m por m)", "ความลาด (ม. ต่อ ม.)"],
         "bend_radius" => [
             "Bend radius (m, 0: automatic)",
             "Радиус отвода (м, 0 — сам)",
             "弯头半径（米，0为自动）",
             "Radio del codo (m, 0: automático)",
+            "รัศมีข้องอ (ม., 0: อัตโนมัติ)",
         ],
-        "start" => ["Start x, y (m)", "Начало x, y (м)", "起点 x, y（米）", "Inicio x, y (m)"],
-        "end" => ["End x, y (m)", "Конец x, y (м)", "终点 x, y（米）", "Fin x, y (m)"],
+        "start" => ["Start x, y (m)", "Начало x, y (м)", "起点 x, y（米）", "Inicio x, y (m)", "จุดเริ่ม x, y (ม.)"],
+        "end" => ["End x, y (m)", "Конец x, y (м)", "终点 x, y（米）", "Fin x, y (m)", "จุดปลาย x, y (ม.)"],
         "base" => [
             "Bottom against the floor (m)",
             "Низ относительно пола (м)",
             "底部相对地面（米）",
             "Fondo respecto al piso (m)",
+            "ท้องเทียบกับพื้น (ม.)",
         ],
         "points" => [
             "Corners x, y (m), one per line",
             "Углы x, y (м), по одному в строке",
             "角点 x, y（米），每行一个",
             "Esquinas x, y (m), una por línea",
+            "มุม x, y (ม.) บรรทัดละจุด",
         ],
-        "thickness" => ["Thickness (m)", "Толщина (м)", "厚度（米）", "Espesor (m)"],
-        "steps" => ["Steps", "Ступеней", "踏步数", "Escalones"],
-        "plate" => ["Plate: along, up, thickness (m)", "Пластина: вдоль, вверх, толщина (м)", "钢板：长、高、厚（米）", "Placa: largo, alto, espesor (m)"],
-        "anchors" => ["Anchors along, up", "Анкеров вдоль, вверх", "锚筋数：横向、竖向", "Anclas a lo largo, a lo alto"],
-        "d" => ["Diameter of an anchor (m)", "Диаметр анкера (м)", "锚筋直径（米）", "Diámetro del ancla (m)"],
-        "count" => ["Bolts along, across", "Болтов вдоль, поперёк", "螺栓数：横向、纵向", "Pernos a lo largo, a lo ancho"],
-        "spacing" => ["From bolt to bolt along, across (m)", "Между болтами вдоль, поперёк (м)", "螺栓间距：横向、纵向（米）", "Entre pernos a lo largo, a lo ancho (m)"],
-        "out" => ["Out of the concrete (m)", "Над бетоном (м)", "露出混凝土（米）", "Fuera del concreto (m)"],
-        "turn" => ["Turn on the face (degrees)", "Поворот на грани (градусы)", "在表面内旋转（度）", "Giro sobre la cara (grados)"],
-        _ => ["", "", "", ""],
+        "thickness" => ["Thickness (m)", "Толщина (м)", "厚度（米）", "Espesor (m)", "ความหนา (ม.)"],
+        "steps" => ["Steps", "Ступеней", "踏步数", "Escalones", "จำนวนขั้น"],
+        "plate" => ["Plate: along, up, thickness (m)", "Пластина: вдоль, вверх, толщина (м)", "钢板：长、高、厚（米）", "Placa: largo, alto, espesor (m)", "แผ่น: ยาว สูง หนา (ม.)"],
+        "anchors" => ["Anchors along, up", "Анкеров вдоль, вверх", "锚筋数：横向、竖向", "Anclas a lo largo, a lo alto", "เหล็กยึดตามยาว ตามสูง"],
+        "d" => ["Diameter of an anchor (m)", "Диаметр анкера (м)", "锚筋直径（米）", "Diámetro del ancla (m)", "ขนาดเหล็กยึด (ม.)"],
+        "count" => ["Bolts along, across", "Болтов вдоль, поперёк", "螺栓数：横向、纵向", "Pernos a lo largo, a lo ancho", "สลักเกลียวตามยาว ตามขวาง"],
+        "spacing" => ["From bolt to bolt along, across (m)", "Между болтами вдоль, поперёк (м)", "螺栓间距：横向、纵向（米）", "Entre pernos a lo largo, a lo ancho (m)", "ระยะสลักเกลียวตามยาว ตามขวาง (ม.)"],
+        "out" => ["Out of the concrete (m)", "Над бетоном (м)", "露出混凝土（米）", "Fuera del concreto (m)", "ยื่นจากคอนกรีต (ม.)"],
+        "turn" => ["Turn on the face (degrees)", "Поворот на грани (градусы)", "在表面内旋转（度）", "Giro sobre la cara (grados)", "หมุนบนผิว (องศา)"],
+        _ => [""; 5],
     };
     t[l]
 }
@@ -658,7 +662,7 @@ fn kind_name(k: Kind) -> &'static str {
     }
 }
 
-const LANGS: [&str; 4] = ["en", "ru", "zh", "es"];
+const LANGS: [&str; 5] = ["en", "ru", "zh", "es", "th"];
 
 /// `palette {lang?}`.
 pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
@@ -712,7 +716,7 @@ pub(crate) fn op_palette(v: &J) -> Result<J, ApiErr> {
                 o
             })
             .collect();
-        cats.push(json!({"id": id, "label": label4(&cat["label"])[l], "items": items}));
+        cats.push(json!({"id": id, "label": labels(&cat["label"])[l], "items": items}));
     }
     Ok(json!({
         "version": pal.raw["version"],
@@ -918,7 +922,7 @@ mod tests {
         fn walk(v: &J, n: &mut usize) {
             match v {
                 J::Object(o) if o.get("en").is_some_and(|x| x.is_string()) && o.contains_key("ru") => {
-                    for k in ["en", "ru", "zh", "es"] {
+                    for k in ["en", "ru", "zh", "es", "th"] {
                         assert!(o.get(k).and_then(|x| x.as_str()).is_some_and(|s| !s.is_empty()), "no {k} in {v}");
                     }
                     *n += 1;

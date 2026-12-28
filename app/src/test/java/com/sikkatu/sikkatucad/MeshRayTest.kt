@@ -55,6 +55,17 @@ class MeshRayTest {
     }
 
     @Test
+    fun aFingerMeansWhatIsBehindAndCloseBesideToo() {
+        val at = { id: Int, x: Float, z: Float -> SkmbBuilder.El(id, CUBE_POS, CUBE_IDX, flags = 1, matrix = SkmbBuilder.translation(x, 0f, z)) }
+        val m = model(at(1, 0f, 0f), at(2, 0f, 2f), at(3, 1.1f, 2f), at(4, 5f, 0f), at(5, 0f, 4f))
+        val rays = listOf(0.95, 1.2, 0.7).map { doubleArrayOf(it, 0.5, 9.0, 0.0, 0.0, -1.0) }
+        // from the eye on, then what only the ray beside meets, each once; what is hidden is not there
+        assertEquals(listOf(2, 1, 3), MeshRay.along(m, rays) { it != 5 })
+        assertEquals(listOf(5, 2, 1, 3), MeshRay.along(m, rays))
+        assertEquals(emptyList<Int>(), MeshRay.along(m, listOf(doubleArrayOf(3.0, 0.5, 9.0, 0.0, 0.0, -1.0))))
+    }
+
+    @Test
     fun whatTheSectionCutsAwayCannotBeHit() {
         val m = model(
             SkmbBuilder.El(1, CUBE_POS, CUBE_IDX, flags = 1),

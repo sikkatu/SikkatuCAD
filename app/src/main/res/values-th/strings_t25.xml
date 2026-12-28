@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_lineweights">ความหนาเส้น</string>
+    <string name="tip_lineweights">เขียนเส้นตามความหนาในไฟล์</string>
+    <string name="ifc_extract_texts">ดึงข้อความของโมเดล</string>
+    <string name="tip_ifc_extract">อ่านชื่อ คำอธิบาย และคุณสมบัติที่เป็นข้อความของชิ้นส่วนในโมเดล</string>
+    <string name="ifc_save_lang">บันทึก IFC (%1$s)</string>
+    <string name="tip_save_translated_ifc">บันทึกสำเนาของโมเดลพร้อมข้อความที่แปลแล้ว</string>
+    <string name="ifc_texts_applied">คำแปล %1$s: เปลี่ยน %2$d ข้อความ</string>
+    <string name="ifc_texts_failed_some">เปลี่ยนไม่ได้ %1$d ข้อความ</string>
+    <string name="tip_bar_texts">ดึงและแปลชื่อกับคุณสมบัติที่เป็นข้อความของโมเดล</string>
+    <string name="link_open_failed">เปิดลิงก์ไม่ได้: %1$s</string>
+</resources>

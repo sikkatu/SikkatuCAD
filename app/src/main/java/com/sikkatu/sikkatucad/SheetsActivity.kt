@@ -58,7 +58,7 @@ class SheetsActivity : PictureListActivity() {
     override fun pictures(): List<View> = listOf(pages)
 
     /** The language of the sheets that a person has not chosen yet: that of the last ones, else that of the app. */
-    private fun first(): String = last().optString("lang").ifEmpty { AppLanguage.current.takeIf { it in setOf("ru", "en", "zh", "es") } ?: "en" }
+    private fun first(): String = last().optString("lang").ifEmpty { AppLanguage.current.takeIf { it in setOf("ru", "en", "zh", "es", "th") } ?: "en" }
 
     private fun last(): JSONObject = runCatching { JSONObject(prefs.getString(LAST, null) ?: "{}") }.getOrDefault(JSONObject())
 

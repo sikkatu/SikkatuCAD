@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stage C10: the palette of ready elements, routes, systems and the check of the networks. -->
+<resources>
+    <string name="ifc_palette">ชิ้นส่วนสำเร็จ</string>
+    <string name="tip_ifc_palette">ชิ้นส่วนสำเร็จแยกตามหมวด: อุปกรณ์ ท่อและท่อลม สุขภัณฑ์ เฟอร์นิเจอร์</string>
+    <string name="ifc_palette_title">เพิ่มชิ้นส่วน</string>
+    <string name="ifc_palette_loading">กำลังโหลดชิ้นส่วน</string>
+    <string name="ifc_all_classes">คลาส IFC ใดก็ได้</string>
+    <string name="tip_ifc_all_classes">เลือกคลาสใดก็ได้ของ IFC แล้ววางเป็นกล่อง</string>
+    <string name="ifc_systems">ระบบ</string>
+    <string name="tip_ifc_systems">ระบบในโมเดล: เน้นสีระบบ สร้างระบบ ใส่ชิ้นที่เลือกเข้าในระบบ</string>
+    <string name="ifc_network">แสดงโครงข่าย</string>
+    <string name="tip_ifc_network">เน้นสีทุกอย่างที่ต่อกับชิ้นที่เลือก</string>
+    <string name="ifc_mep_check">ตรวจโครงข่าย</string>
+    <string name="tip_ifc_mep_check">ปลายเปิด ช่องว่างและขนาด ความลาดของท่อระบาย น้ำร้อนและน้ำเย็น ข้องอที่ไม่มีที่พอ สุขภัณฑ์ที่ไม่มีน้ำหรือท่อระบาย</string>
+    <string name="ifc_new_model">โมเดล 3 มิติใหม่ (IFC)</string>
+    <string name="tip_ifc_new_model">โมเดล IFC4 เปล่าพร้อมชั้นต่าง ๆ สำหรับผนัง อุปกรณ์ และท่อ</string>
+    <string name="ifc_new_name_default">บ้าน</string>
+    <string name="ifc_storey_n">ชั้น %1$d</string>
+    <string name="ifc_f_storeys">จำนวนชั้น</string>
+    <string name="ifc_f_storey_height">ความสูงชั้น (ม.)</string>
+    <string name="ifc_storey_pick">ชั้น: %1$s</string>
+    <string name="ifc_place">วาง</string>
+    <string name="ifc_route_done">เสร็จ</string>
+    <string name="tip_ifc_route_done">วางแนวท่อ: ช่วงท่อ ข้องอ จุดต่อ การเชื่อมต่อ</string>
+    <string name="ifc_route_undo">ลบจุด</string>
+    <string name="tip_ifc_route_undo">ถอยจุดที่แตะล่าสุด</string>
+    <string name="ifc_route_from">เริ่มจากชิ้นที่เลือก</string>
+    <string name="ifc_points_needed">แตะอย่างน้อยสองจุด (หนึ่งจุดถ้าแนวเริ่มจากชิ้นส่วน)</string>
+    <string name="ifc_classes_search">ค้นหาคลาส</string>
+    <string name="ifc_f_predefined">ชนิดที่กำหนดไว้</string>
+    <string name="ifc_f_object_type">คืออะไร (สำหรับ USERDEFINED)</string>
+    <string name="ifc_f_size">ขนาด x, y, z (ม.)</string>
+    <string name="ifc_f_above_floor">ความสูงเหนือพื้น (ม.)</string>
+    <string name="ifc_new_system">ระบบใหม่</string>
+    <string name="ifc_f_system_type">ประเภทของระบบ</string>
+    <string name="ifc_f_long_name">ชื่อเต็ม</string>
+    <string name="ifc_systems_none">โมเดลยังไม่มีระบบ</string>
+    <string name="ifc_system_row">%1$s · %2$s · %3$d ชิ้น</string>
+    <string name="ifc_add_to_system">ใส่ชิ้นที่เลือกเข้าใน %1$s หรือไม่</string>
+    <string name="ifc_network_shown">โครงข่าย: %1$d ชิ้น ปลายเปิด %2$d จุด</string>
+    <string name="ifc_check_clean">โครงข่าย: ไม่มีช่องว่าง ทุกปลายต่อครบ</string>
+    <string name="ifc_empty_model">โมเดลยังว่างอยู่ เพิ่มชิ้นแรก: แก้ไข แล้วเลือก ชิ้นส่วนสำเร็จ หรือ เพิ่มผนัง</string>
+</resources>

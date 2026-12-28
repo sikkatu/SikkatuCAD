@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which build of the app this is: the last line of the settings. -->
+<resources>
+    <string name="build_next">%1$s จะเป็น %2$s</string>
+    <string name="build_unknown">%1$s ไม่ทราบบิลด์</string>
+    <string name="build_debug">บิลด์ทดสอบ</string>
+    <string name="build_tip">บิลด์ที่ใช้อยู่ แตะเพื่อคัดลอก แล้วส่งไปพร้อมกับปัญหาที่พบ</string>
+    <string name="build_copied">คัดลอกแล้ว: %1$s</string>
+</resources>

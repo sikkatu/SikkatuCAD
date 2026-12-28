@@ -105,7 +105,7 @@ class ConcreteScreenTest : ScreenTest() {
     )
 
     @Test
-    fun theOutcomeIsToldInFourLanguages() {
+    fun theOutcomeIsToldInEveryLanguage() {
         val ru = EditOutcome(reply, "column", false, Words("values-ru").say)
         val lines = ru.lines.map { it.text }
         assertTrue("$lines", "Сторона вдоль X: 400 → 500 мм" in lines && "Бетон: fc' 240 ksc, B25 → fc' 280 ksc, B30" in lines && "W1: новая грань войдёт внутрь на 50 мм" in lines)
@@ -115,7 +115,7 @@ class ConcreteScreenTest : ScreenTest() {
         val walls = (1..9).joinToString { """{"guid":"g$it","name":"wal-$it","kind":"wall","by":0.05,"now":"overlap"}""" }
         val many = EditOutcome(JSONObject("""{"neighbours":{"count":9,"followed":0,"list":[$walls]}}"""), "column", false, Words("values-ru").say).lines.first { it.guids.size == 9 }
         assertEquals("wal-1, wal-2, wal-3 и ещё 6: новая грань войдёт внутрь на 50 мм", many.text)
-        for (folder in listOf("values", "values-zh", "values-es")) {
+        for (folder in listOf("values", "values-zh", "values-es", "values-th")) {
             val all = EditOutcome(reply, "column", false, Words(folder).say).lines
             assertEquals(folder, lines.size, all.size)
             assertFalse(folder, all.any { "null" in it.text || Regex("%[0-9]").containsMatchIn(it.text) })

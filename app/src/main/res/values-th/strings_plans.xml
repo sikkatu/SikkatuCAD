@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page of a PDF as a drawing, the walls of a plan of somebody else, the height of the cut of a plan. -->
+<resources>
+    <string name="pdf_has_lines">หน้านี้สร้างจากโปรแกรม: มีเส้นและตัวอักษร ทำเป็นแบบเพื่อวัดและแก้ไขได้ หรือวางเป็นภาพใต้ร่าง</string>
+    <string name="pdf_scan">PDF นี้มีแต่ภาพ ไม่มีเส้น วางไว้ใต้ร่างแล้วเขียนผังทับได้</string>
+    <string name="pdf_drawing">เป็นแบบ</string>
+    <string name="pdf_underlay">ใต้ร่าง</string>
+    <string name="pdf_page">หน้า</string>
+    <string name="pdf_page_is">หน้า %1$d: %2$s × %3$s มม. เส้น %4$d ข้อความ %5$d, %6$s</string>
+    <string name="pdf_scale">มาตราส่วน 1 : (เว้นว่าง: ตามที่หน้าระบุ หรือตามความยาวที่คุณทราบ)</string>
+    <string name="pdf_scale_unknown">ไม่มีมาตราส่วน</string>
+    <string name="pdf_make">ทำเป็นแบบ</string>
+    <string name="pdf_made">หน้านี้เป็นแบบแล้ว 1:%1$s กรุณาตรวจขนาดหนึ่งค่าบนแบบ</string>
+    <string name="pdf_no_scale">แบบเป็น 1:100 ยังไม่ได้ตรวจขนาด</string>
+    <string name="tool_walls">หาผนังและห้อง</string>
+    <string name="tip_tool_walls">ผนัง ประตู หน้าต่าง และห้องของผังที่คนอื่นเขียน: พื้นที่ และร่างบ้านจากผังนั้น</string>
+    <string name="tool_walls_hint">น้ำเงิน: ห้อง เขียว: ประตู เหลือง: หน้าต่าง เส้นประ: ไม่แน่ใจ แตะเพื่อไม่ใช้ ไม่พบผนังหรือ แตะเส้นของผนัง</string>
+    <string name="tool_walls_busy">กำลังหาผนัง…</string>
+    <string name="tool_walls_layers">เลเยอร์ของผนัง</string>
+    <string name="tool_walls_layers_n">ผนังอยู่บน: %1$s</string>
+    <string name="tip_tool_walls_layers">ผนังเขียนอยู่บนเลเยอร์ใด</string>
+    <string name="tool_walls_none">ไม่ใช้ทั้งหมด</string>
+    <string name="tip_tool_walls_none">ไม่ใช้อะไรเลย: แล้วแตะสิ่งที่ต้องการ</string>
+    <string name="tool_walls_all">ใช้ทั้งหมดอีกครั้ง</string>
+    <string name="tip_tool_walls_all">ใช้ทุกอย่างที่พบ</string>
+    <string name="tool_walls_found">ผนัง %1$d ห้อง %2$d (%3$s ตร.ม.) ประตู %4$d หน้าต่าง %5$d</string>
+    <string name="tool_walls_make">ทำร่างบ้าน</string>
+    <string name="tool_walls_room">ห้อง %1$d</string>
+    <string name="tool_walls_made">ร่างบ้านเป็นแบบใหม่: %1$s ผังเดิมไม่เปลี่ยน</string>
+    <string name="plan_all">ทุกชั้น</string>
+    <string name="plan_height">ความสูงของรูปตัดเหนือพื้น ม.</string>
+</resources>

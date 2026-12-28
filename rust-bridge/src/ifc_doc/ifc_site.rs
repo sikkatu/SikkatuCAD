@@ -251,9 +251,23 @@ impl<'a> Maker<'a> {
     fn put(&self, u: &Unit<'a>, e: &mut Elem) {
         let slope = if u.kind == "stair" { slope(u) } else { None };
         let Some(f) = slope.as_ref().map(|s| s.0).or_else(|| self.frames(u).into_iter().next()) else { return };
-        let all: Vec<Lies> = u.rods.iter().map(|b| Lies { rod: b, pts: b.points.iter().map(|p| f.to(*p).map(mm)).collect() }).collect();
+        // of a straight flight with its landings the plate is laid flat first: its bars lie at one face or the other all along
+        let flights = self.flights(u);
+        let flat = |b: &'a Rod| -> Vec<[f64; 3]> {
+            let across = |s: &super::ifc_bar_stair::Shape| { let z = b.points.iter().map(|p| dot(*p, s.frame.n)).sum::<f64>() / b.points.len() as f64; (z, (s.wide[0] - z).max(z - s.wide[1]).max(0.0)) };
+            let Some(s) = flights.iter().min_by(|a, b| across(a).1.total_cmp(&across(b).1)) else { return b.points.iter().map(|p| f.to(*p).map(mm)).collect() };
+            let z = |p: &P| dot(*p, s.frame.n);
+            let on = |p: P| { let q = s.frame.to(p); [q[0], q[1]] };
+            b.points.windows(2).flat_map(|w| {
+                let l = s.unrolled(&[on(w[0]), on(w[1])]);
+                let n = (l.len() - 1).max(1) as f64;
+                l.into_iter().enumerate().map(|(i, p)| [mm(p[0]), mm(z(&w[0]) + (z(&w[1]) - z(&w[0])) * i as f64 / n), mm(p[1])]).collect::<Vec<_>>()
+            }).collect()
+        };
+        let all: Vec<Lies> = u.rods.iter().map(|b| Lies { rod: b, pts: flat(b) }).collect();
         let (lo, hi) = u.casts.iter().map(|c| c.span(UP)).fold((f64::INFINITY, f64::NEG_INFINITY), |s, x| (s.0.min(x.0), s.1.max(x.1)));
-        e.plate = slope.as_ref().map(|s| mm(s.1));
+        let plate = flights.first().map(|s| s.sizes()[0]).or(slope.as_ref().map(|s| s.1));
+        e.plate = plate.map(mm);
         let mut steps = Vec::new();
         e.out = self.out(u, lo, hi);
         // what lies is tied in its form; a wall and a column get theirs when they are tied, a beam and a cage are let down into it
@@ -269,8 +283,8 @@ impl<'a> Maker<'a> {
             steps.push(forms(last));
         }
         match u.form {
-            Form::Block => self.lying_steps(&all, hi, Some(slope.map_or(mm(hi - lo) / 2.0, |s| mm(s.1) / 2.0)), e, &mut steps),
-            Form::Plate(n, _) if n[2].abs() >= LYING => self.lying_steps(&all, hi, None, e, &mut steps),
+            Form::Block => self.lying_steps(&all, hi, Some(plate.map_or(mm(hi - lo) / 2.0, |s| mm(s) / 2.0)), !flights.is_empty(), e, &mut steps),
+            Form::Plate(n, _) if n[2].abs() >= LYING => self.lying_steps(&all, hi, None, false, e, &mut steps),
             Form::Plate(..) => {
                 e.below = self.below(u, lo);
                 self.wall_steps(&f, &all, e, &mut steps);
@@ -291,9 +305,9 @@ impl<'a> Maker<'a> {
         e.steps = steps;
     }
 
-    /// What lies: a slab, a stair, a foundation. The lower net from below up, what goes round the edges, the chairs, the upper
+    /// What lies: a slab, a stair, a foundation; no bar of a `flight` goes round its edges. The lower net from below up, what goes round the edges, the chairs, the upper
     /// net, and last what stands out of it.
-    fn lying_steps(&self, all: &[Lies<'a>], top: f64, block: Option<f64>, e: &mut Elem, steps: &mut Vec<Step>) {
+    fn lying_steps(&self, all: &[Lies<'a>], top: f64, block: Option<f64>, flight: bool, e: &mut Elem, steps: &mut Vec<Step>) {
         let (mut nets, mut edges, mut ties, mut rings, mut upright, mut starters) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for b in all {
             let stands = b.rod.points.iter().any(|p| p[2] > top + OUT);
@@ -305,7 +319,7 @@ impl<'a> Maker<'a> {
                 if up < 5.0 * mm(b.rod.d()) { rings.push(b) } else { ties.push(b) }
             } else if low + high < 0.3 * up {
                 upright.push(b);
-            } else if low.min(high) > 0.3 * low.max(high) {
+            } else if low.min(high) > 0.3 * low.max(high) && !flight {
                 edges.push(b);
             } else {
                 nets.push((high > low, b));

@@ -43,21 +43,21 @@ pub(crate) struct Node {
     pub lines: Vec<Line>,
 }
 
-const WORDS: &[(&str, [&str; 4])] = &[
-    ("nodes", ["Details", "Узлы", "节点详图", "Detalles"]),
-    ("node", ["Detail {n}", "Узел {n}", "节点 {n}", "Detalle {n}"]),
-    ("base", ["on the foundation", "опирание на фундамент", "与基础连接", "sobre la cimentación"]),
-    ("floor", ["at the floor", "сопряжение с перекрытием", "与楼盖连接", "en el entrepiso"]),
-    ("walls", ["walls, plan", "сопряжение стен, план", "墙体连接平面", "muros, planta"]),
-    ("places", ["{n} places", "мест: {n}", "{n} 处", "{n} lugares"]),
-    ("starter", ["{n} out", "выпуск {n}", "伸出 {n}", "sale {n}"]),
-    ("tie", ["stirrup", "хомут", "箍筋", "estribo"]),
-    ("says", ["Bars are drawn as they lie in the model; their positions and numbers are on the sheets of the elements.", "Стержни показаны так, как они лежат в модели. Их позиции и количество – на листах элементов.", "钢筋按模型中的实际位置绘制，编号和数量见构件图。", "Las varillas se dibujan como están en el modelo; sus posiciones y cantidades están en las hojas de los elementos."]),
-    ("starters", ["Bars that stand out are not cut and not bent aside. How far they stand out is measured from the top of the concrete.", "Выпуски не обрезать и не отгибать. Длина выпуска дана от верха бетона.", "伸出钢筋不得切断或弯折；伸出长度自混凝土顶面算起。", "Las varillas que salen no se cortan ni se doblan. Lo que salen se mide desde la cara superior del concreto."]),
+const WORDS: &[(&str, [&str; 5])] = &[
+    ("nodes", ["Details", "Узлы", "节点详图", "Detalles", "รายละเอียด"]),
+    ("node", ["Detail {n}", "Узел {n}", "节点 {n}", "Detalle {n}", "รายละเอียด {n}"]),
+    ("base", ["on the foundation", "опирание на фундамент", "与基础连接", "sobre la cimentación", "จุดต่อกับฐานราก"]),
+    ("floor", ["at the floor", "сопряжение с перекрытием", "与楼盖连接", "en el entrepiso", "จุดต่อกับพื้น"]),
+    ("walls", ["walls, plan", "сопряжение стен, план", "墙体连接平面", "muros, planta", "จุดต่อผนัง แปลน"]),
+    ("places", ["{n} places", "мест: {n}", "{n} 处", "{n} lugares", "{n} ตำแหน่ง"]),
+    ("starter", ["{n} out", "выпуск {n}", "伸出 {n}", "sale {n}", "ยื่น {n}"]),
+    ("tie", ["stirrup", "хомут", "箍筋", "estribo", "เหล็กปลอก"]),
+    ("says", ["Bars are drawn as they lie in the model; their positions and numbers are on the sheets of the elements.", "Стержни показаны так, как они лежат в модели. Их позиции и количество – на листах элементов.", "钢筋按模型中的实际位置绘制，编号和数量见构件图。", "Las varillas se dibujan como están en el modelo; sus posiciones y cantidades están en las hojas de los elementos.", "เหล็กเขียนตามตำแหน่งในโมเดล เบอร์และจำนวนอยู่ในแผ่นของชิ้นส่วน"]),
+    ("starters", ["Bars that stand out are not cut and not bent aside. How far they stand out is measured from the top of the concrete.", "Выпуски не обрезать и не отгибать. Длина выпуска дана от верха бетона.", "伸出钢筋不得切断或弯折；伸出长度自混凝土顶面算起。", "Las varillas que salen no se cortan ni se doblan. Lo que salen se mide desde la cara superior del concreto.", "ห้ามตัดหรือดัดเหล็กที่ยื่นออก ระยะยื่นวัดจากผิวบนของคอนกรีต"]),
 ];
 
 pub(crate) fn word(lang: &str, key: &str) -> &'static str {
-    let i = ["en", "ru", "zh", "es"].iter().position(|l| *l == tongue(lang)).unwrap_or(0);
+    let i = crate::sheet::form::TONGUES.iter().position(|l| *l == tongue(lang)).unwrap_or(0);
     WORDS.iter().find(|w| w.0 == key).map_or("", |w| w.1[i])
 }
 

@@ -2,7 +2,7 @@
 <!-- Bars that are laid by a rule: its numbers, what they come to, bars held in their place -->
 <resources>
     <string name="lay_title">Colocar varillas</string>
-    <string name="tip_lay_title">Varillas de losa, muro, columna, viga o zapata por diámetro y separación</string>
+    <string name="tip_lay_title">Varillas de losa, muro, columna, viga, zapata o escalera por diámetro y separación</string>
     <string name="lay_bottom">Abajo</string>
     <string name="lay_top">Arriba</string>
     <string name="lay_upright">Verticales</string>
@@ -26,6 +26,12 @@
     <string name="lay_nets_one">Una al centro</string>
     <string name="lay_nets_two">Dos, una en cada cara</string>
     <string name="lay_edges">Varillas en U en los bordes</string>
+    <string name="lay_columns">Extra sobre las columnas</string>
+    <string name="lay_reach">Extra sobre las columnas: más allá de la cara, mm (vacío: según el claro, %1$s)</string>
+    <string name="lay_cross">A través del tramo</string>
+    <string name="lay_ends">Varillas de arriba desde cada extremo, %% de la longitud (50: en toda)</string>
+    <string name="lay_over_stair">Concreto sobre las varillas bajo los peldaños, mm</string>
+    <string name="lay_left">Partes sin varillas: %1$s. No son tramos rectos</string>
     <string name="lay_under">Recubrimiento abajo, mm</string>
     <string name="lay_over">Recubrimiento arriba, mm</string>
     <string name="lay_side">Recubrimiento en los bordes, mm</string>

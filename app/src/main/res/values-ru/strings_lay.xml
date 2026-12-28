@@ -2,7 +2,7 @@
 <!-- Bars that are laid by a rule: its numbers, what they come to, bars held in their place -->
 <resources>
     <string name="lay_title">Уложить арматуру</string>
-    <string name="tip_lay_title">Стержни плиты, стены, колонны, балки или фундамента по диаметру и шагу</string>
+    <string name="tip_lay_title">Стержни плиты, стены, колонны, балки, фундамента или лестницы по диаметру и шагу</string>
     <string name="lay_bottom">Низ</string>
     <string name="lay_top">Верх</string>
     <string name="lay_upright">Вертикальные</string>
@@ -26,6 +26,12 @@
     <string name="lay_nets_one">Одна посередине</string>
     <string name="lay_nets_two">Две, у каждой грани</string>
     <string name="lay_edges">П-стержни по краям</string>
+    <string name="lay_columns">Добавочные над колоннами</string>
+    <string name="lay_reach">Добавочные над колоннами: за грань колонны, мм (пусто: по пролёту, %1$s)</string>
+    <string name="lay_cross">Поперёк марша</string>
+    <string name="lay_ends">Верхние стержни от каждого конца, %% длины (50: по всей длине)</string>
+    <string name="lay_over_stair">Бетон над стержнями под ступенями, мм</string>
+    <string name="lay_left">Частей без стержней: %1$s. Это не прямые марши</string>
     <string name="lay_under">Защитный слой снизу, мм</string>
     <string name="lay_over">Защитный слой сверху, мм</string>
     <string name="lay_side">Защитный слой у краёв, мм</string>

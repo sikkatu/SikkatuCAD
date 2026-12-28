@@ -211,7 +211,7 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
 
         /** From the top of the canvas to a strip under the row of buttons that lies over the sheet, dp. */
         private const val UNDER_THE_ROW = 54
-        /** "" = system default, "ru", "en", "zh", "es" */
+        /** "" = system default, "ru", "en", "zh", "es", "th" */
         fun savedLanguage(context: Context): String = AppLanguageContext.saved(context)
         private fun prefs(context: Context): SharedPreferences =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -223,8 +223,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun showLanguageDialog() {
         // 1.3.5 (А5): the names of the languages each in its own words; the rest in the language of the interface and,
         // second, in English, so a person who switched to a language by mistake finds the way back
-        val labels = arrayOf("English", "Русский", "中文", "Español (México)", AppLanguage.withEnglish(getString(R.string.lang_system), "System default"))
-        val codes = arrayOf("en", "ru", "zh", "es", "")
+        val labels = arrayOf("English", "Русский", "中文", "Español (México)", "ไทย", AppLanguage.withEnglish(getString(R.string.lang_system), "System default"))
+        val codes = arrayOf("en", "ru", "zh", "es", "th", "")
         val current = savedLanguage(this)
         val checked = codes.indexOf(current).coerceAtLeast(0)
         AlertDialog.Builder(this)
@@ -1954,8 +1954,8 @@ class MainActivity : AppCompatActivity(), DxfCanvasView.Listener, DrawPanel.Call
     private fun showSettingsPanel() {
         showSidePanel(binding.actionSettings, getString(R.string.action_settings))
         binding.sideContent.removeAllViews()
-        val langLabels = arrayOf("English", "Русский", "中文", "Español (México)", getString(R.string.lang_system))
-        val langCodes = arrayOf("en", "ru", "zh", "es", "")
+        val langLabels = arrayOf("English", "Русский", "中文", "Español (México)", "ไทย", getString(R.string.lang_system))
+        val langCodes = arrayOf("en", "ru", "zh", "es", "th", "")
         val current = savedLanguage(this)
         val currentIndex = langCodes.indexOf(current).coerceAtLeast(0)
         langLabels.forEachIndexed { index, label ->

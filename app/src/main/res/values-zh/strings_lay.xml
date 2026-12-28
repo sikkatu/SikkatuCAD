@@ -2,7 +2,7 @@
 <!-- Bars that are laid by a rule: its numbers, what they come to, bars held in their place -->
 <resources>
     <string name="lay_title">布置钢筋</string>
-    <string name="tip_lay_title">按直径和间距为楼板、墙、柱、梁或基础配筋</string>
+    <string name="tip_lay_title">按直径和间距为楼板、墙、柱、梁、基础或楼梯配筋</string>
     <string name="lay_bottom">下部</string>
     <string name="lay_top">上部</string>
     <string name="lay_upright">竖向</string>
@@ -26,6 +26,12 @@
     <string name="lay_nets_one">中间一层</string>
     <string name="lay_nets_two">两层，每面一层</string>
     <string name="lay_edges">边缘 U 形筋</string>
+    <string name="lay_columns">柱上附加</string>
+    <string name="lay_reach">柱上附加：伸出柱边，毫米（留空：按跨度，%1$s）</string>
+    <string name="lay_cross">横向</string>
+    <string name="lay_ends">上部钢筋自两端伸入，占长度的 %%（50：通长）</string>
+    <string name="lay_over_stair">踏步下钢筋上方保护层，毫米</string>
+    <string name="lay_left">未配筋的部分：%1$s，它们不是直梯段</string>
     <string name="lay_under">下部保护层，毫米</string>
     <string name="lay_over">上部保护层，毫米</string>
     <string name="lay_side">边缘保护层，毫米</string>

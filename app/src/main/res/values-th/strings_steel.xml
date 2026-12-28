@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The schedule of the reinforcement: positions, cutting, what to buy. -->
+<resources>
+    <string name="st_title">ตารางเหล็กเสริม</string>
+    <string name="tip_st_title">เบอร์เหล็กพร้อมรูปร่าง เหล็กของแต่ละชิ้น วิธีตัดเหล็ก และสิ่งที่ต้องซื้อ</string>
+    <string name="st_busy">กำลังนับเหล็กเสริม…</string>
+    <string name="st_all">เบอร์: %1$s จำนวน: %2$s เส้น %3$s กก.</string>
+    <string name="st_position">%1$s มม. × %2$s = %3$s กก.</string>
+    <string name="st_length">%1$s มม.</string>
+    <string name="st_kg">%1$s กก.</string>
+    <string name="st_elements">เหล็กตามชิ้นส่วน ชนิดละหนึ่ง</string>
+    <string name="st_cut">การตัดจากเหล็กเส้นยาว %1$s ม.</string>
+    <string name="st_cut_row">%1$s เส้น เศษ %2$s%%</string>
+    <string name="st_cut_hint">ใช้เหล็กทุกเส้นให้เต็มเท่าที่ชิ้นงานยอมให้ รอยตัดหนึ่งครั้งเสีย 5 มม.</string>
+    <string name="st_waste">เศษ %1$s%% ไม่มีแผนใดใช้น้อยกว่า %2$s เส้น</string>
+    <string name="st_too_long">เบอร์ %1$s ยาวกว่าเหล็กเส้น: %2$s เส้น เส้นละ %3$s มม. ต้องออกแบบระยะทาบ</string>
+    <string name="st_buy">ต้องซื้อ เผื่อเพิ่ม %1$s%%</string>
+    <string name="st_buy_row">%1$s เส้น %2$s ม. %3$s กก.</string>
+    <string name="st_buy_hint">ลวดสำหรับทุกจุดผูก ตีนกาและลูกปูนทุกหนึ่งเมตร ใต้เหล็กเล็กทุก 50 เท่าของขนาดเหล็ก</string>
+    <string name="st_wire">ลวดผูกเหล็ก 1.2 มม.: %1$s กก. จุดผูก: %2$s</string>
+    <string name="st_chairs">ตีนการองเหล็กบน: %1$s</string>
+    <string name="st_spacers">ลูกปูนสำหรับระยะหุ้ม: %1$s</string>
+    <string name="st_save">บันทึก</string>
+    <string name="st_more">เพิ่มเติม</string>
+    <string name="st_format_dxf">แผ่นพร้อมภาพร่าง (.dxf)\nเหล็กดัด น้ำหนักเหล็ก เหล็กของชิ้นส่วน การตัด</string>
+    <string name="st_format_bvbs">สำหรับเครื่องดัดเหล็ก (.abs)\nBVBS</string>
+    <string name="st_left_out">ไม่อยู่ในไฟล์ ให้ดัดตามภาพร่าง: %1$s</string>
+    <string name="st_stock">ความยาวเหล็กเส้นและส่วนเผื่อ</string>
+    <string name="st_f_stock">เหล็กเส้นที่ขาย ม. (หลายค่า: 10; 12)</string>
+    <string name="st_f_spare">ซื้อเผื่อเพิ่ม, %</string>
+    <string name="st_number">เก็บหมายเลขของเบอร์เหล็ก\nหมายเลขคงเดิมไม่ว่าจะเปลี่ยนอะไรภายหลัง</string>
+    <string name="st_number_short">หมายเลขเบอร์เหล็ก</string>
+    <string name="st_since">สิ่งที่เปลี่ยนหลังการบันทึกล่าสุด</string>
+    <string name="st_since_none">เหล็กเสริมเหมือนเดิม</string>
+    <string name="st_ch_added">ใหม่</string>
+    <string name="st_ch_removed">หายไป</string>
+    <string name="st_ch_shape">รูปร่างอื่น</string>
+    <string name="st_ch_count">จำนวนอื่น</string>
+    <string name="st_details">เหล็กเส้นและรูปร่าง</string>
+    <string name="st_steel">เหล็กตามชิ้นส่วน</string>
+    <string name="st_spec">เหล็กของชิ้นส่วน</string>
+    <string name="st_h_pos">เบอร์</string>
+    <string name="st_h_bar">เหล็กเส้น</string>
+    <string name="st_h_form">รูปร่าง</string>
+    <string name="st_h_sides">ด้าน</string>
+    <string name="st_h_angles">การดัด</string>
+    <string name="st_h_each">ต่อเส้น</string>
+    <string name="st_h_all">รวม</string>
+    <string name="st_h_element">ชิ้นส่วน</string>
+    <string name="st_h_one">ต่อชิ้น</string>
+    <string name="st_h_standard">มาตรฐาน</string>
+    <string name="st_h_name">ชื่อ</string>
+    <string name="st_h_times">จำนวนเส้น</string>
+    <string name="st_h_how">ตัดอะไรจากหนึ่งเส้น</string>
+    <string name="st_h_rest">เหลือ</string>
+    <string name="st_h_cut">การตัด</string>
+    <string name="st_h_buy">ต้องซื้อ</string>
+    <string name="st_b_wire">ลวดผูกเหล็ก 1.2 มม.</string>
+    <string name="st_b_chairs">ตีนการองเหล็กบน</string>
+    <string name="st_b_spacers">ลูกปูนสำหรับระยะหุ้ม</string>
+</resources>

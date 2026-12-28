@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Steel that is cast into concrete: plates with anchors and anchor bolts. -->
+<resources>
+    <string name="embed_tap">แตะคอนกรีตตรงที่จะฝังแผ่นเหล็ก: แผ่นพื้นจากด้านบนหรือล่าง ด้านข้างของผนัง เสา หรือคาน โมเดลหมุนได้ตามปกติ</string>
+    <string name="embed_no_concrete">ไม่มีคอนกรีตใต้นิ้ว</string>
+    <string name="embed_stands">จุดกึ่งกลางอยู่ที่ x %1$s, y %2$s ระดับ %3$s</string>
+    <string name="embed_edges">ถึงขอบของผิว: ซ้าย %1$s ขวา %2$s ล่าง %3$s บน %4$s ม.</string>
+    <string name="embed_edges_flat">ถึงขอบของผิว: ตามยาว %1$s และ %2$s ตามขวาง %3$s และ %4$s ม.</string>
+    <string name="embed_moved">เลื่อนจากจุดที่แตะ %1$s มม.: มีขอบคอนกรีตหรือเหล็กเสริมขวางอยู่</string>
+    <string name="embed_plain">เหล็กยึดยาว %1$s มม. ตรง คอนกรีตด้านหลัง: %2$s มม. น้ำหนัก %3$s กก.</string>
+    <string name="embed_plate">เหล็กยึดยาว %1$s มม. มีแผ่นที่ปลาย คอนกรีตด้านหลัง: %2$s มม. น้ำหนัก %3$s กก.</string>
+    <string name="embed_bent">สลักเกลียวลึก %1$s มม. งอที่ปลาย คอนกรีตด้านหลัง: %2$s มม. น้ำหนัก %3$s กก.</string>
+    <string name="embed_aside">เหล็กเสริมที่ขยับหลบเหล็กยึด: %1$s ไม่มีเส้นใดถูกตัด</string>
+    <string name="embed_in_way">เหล็กยึดชนเหล็กเสริมที่ขยับหลบไม่ได้ เลือกตำแหน่งอื่น</string>
+    <string name="embed_strength">ไม่ได้คำนวณว่าแผ่นเหล็กฝังรับแรงได้เท่าใด: ผู้ออกแบบต้องตรวจน้ำหนักบรรทุก</string>
+    <string name="embed_elsewhere">ตำแหน่งอื่น</string>
+</resources>

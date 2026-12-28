@@ -21,32 +21,32 @@ const GAP: f64 = 15.0;
 /// A bar that is sold is drawn so long.
 const STOCK: f64 = 120.0;
 
-const WORDS: &[(&str, [&str; 4])] = &[
-    ("details", ["Bent bars", "Ведомость деталей", "钢筋大样表", "Varillas dobladas"]),
-    ("steel", ["Steel by elements, kg", "Ведомость расхода стали, кг", "构件用钢量表，千克", "Acero por elemento, kg"]),
-    ("spec", ["Bars of the elements", "Спецификация", "构件钢筋表", "Varillas de los elementos"]),
-    ("cut", ["How to cut the bars", "Раскрой стержней", "下料表", "Corte de las varillas"]),
-    ("pos", ["Pos.", "Поз.", "编号", "Pos."]),
-    ("sketch", ["Sketch", "Эскиз", "简图", "Croquis"]),
-    ("element", ["Element", "Марка элемента", "构件", "Elemento"]),
-    ("class", ["Steel of class", "Арматура класса", "钢筋级别", "Acero de clase"]),
-    ("cast", ["Embedded parts", "Изделия закладные", "预埋件", "Piezas ahogadas"]),
-    ("flat", ["Plate of", "Прокат марки", "钢板", "Placa de"]),
-    ("sum", ["Together", "Итого", "小计", "Subtotal"]),
-    ("all", ["All", "Всего", "合计", "Total"]),
-    ("standard", ["Standard", "Обозначение", "标准", "Norma"]),
-    ("name", ["Name", "Наименование", "名称", "Nombre"]),
-    ("count", ["Count", "Кол.", "数量", "Cant."]),
-    ("each", ["One, kg", "Масса ед., кг", "单重，千克", "Unidad, kg"]),
-    ("note", ["Note", "Примечание", "备注", "Nota"]),
-    ("size", ["Bar", "Стержень", "钢筋", "Varilla"]),
-    ("times", ["Bars", "Прутков", "根数", "Barras"]),
-    ("how", ["What to cut out of one", "Что отрезать от одного", "每根切割", "Qué cortar de cada una"]),
-    ("rest", ["Rest, mm", "Остаток, мм", "余料，毫米", "Resto, mm"]),
+const WORDS: &[(&str, [&str; 5])] = &[
+    ("details", ["Bent bars", "Ведомость деталей", "钢筋大样表", "Varillas dobladas", "ตารางเหล็กดัด"]),
+    ("steel", ["Steel by elements, kg", "Ведомость расхода стали, кг", "构件用钢量表，千克", "Acero por elemento, kg", "น้ำหนักเหล็กตามชิ้นส่วน กก."]),
+    ("spec", ["Bars of the elements", "Спецификация", "构件钢筋表", "Varillas de los elementos", "รายการเหล็กของชิ้นส่วน"]),
+    ("cut", ["How to cut the bars", "Раскрой стержней", "下料表", "Corte de las varillas", "การตัดเหล็กเส้น"]),
+    ("pos", ["Pos.", "Поз.", "编号", "Pos.", "เบอร์"]),
+    ("sketch", ["Sketch", "Эскиз", "简图", "Croquis", "ภาพร่าง"]),
+    ("element", ["Element", "Марка элемента", "构件", "Elemento", "ชิ้นส่วน"]),
+    ("class", ["Steel of class", "Арматура класса", "钢筋级别", "Acero de clase", "เหล็กเสริมชั้นคุณภาพ"]),
+    ("cast", ["Embedded parts", "Изделия закладные", "预埋件", "Piezas ahogadas", "แผ่นเหล็กฝัง"]),
+    ("flat", ["Plate of", "Прокат марки", "钢板", "Placa de", "เหล็กแผ่นชั้น"]),
+    ("sum", ["Together", "Итого", "小计", "Subtotal", "รวม"]),
+    ("all", ["All", "Всего", "合计", "Total", "ทั้งหมด"]),
+    ("standard", ["Standard", "Обозначение", "标准", "Norma", "มาตรฐาน"]),
+    ("name", ["Name", "Наименование", "名称", "Nombre", "รายการ"]),
+    ("count", ["Count", "Кол.", "数量", "Cant.", "จำนวน"]),
+    ("each", ["One, kg", "Масса ед., кг", "单重，千克", "Unidad, kg", "ต่อชิ้น กก."]),
+    ("note", ["Note", "Примечание", "备注", "Nota", "หมายเหตุ"]),
+    ("size", ["Bar", "Стержень", "钢筋", "Varilla", "เหล็กเส้น"]),
+    ("times", ["Bars", "Прутков", "根数", "Barras", "จำนวนเส้น"]),
+    ("how", ["What to cut out of one", "Что отрезать от одного", "每根切割", "Qué cortar de cada una", "ตัดจากหนึ่งเส้น"]),
+    ("rest", ["Rest, mm", "Остаток, мм", "余料，毫米", "Resto, mm", "เหลือ มม."]),
 ];
 
 fn word(lang: &str, key: &str) -> &'static str {
-    let i = match lang { "ru" => 1, "zh" => 2, "es" => 3, _ => 0 };
+    let i = match lang { "ru" => 1, "zh" => 2, "es" => 3, "th" => 4, _ => 0 };
     WORDS.iter().find(|w| w.0 == key).map_or("", |w| w.1[i])
 }
 

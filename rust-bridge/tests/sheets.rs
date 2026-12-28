@@ -208,7 +208,7 @@ fn no_word_lies_on_another_or_outside_the_frame() {
     let d = desk("words");
     // rooms without names are the model's own, and are told; everything else is in order
     for (name, unnamed) in [("data/ref_ifc/AC20-FZK-Haus.ifc", 0), ("fixtures/sikkatu-house-b.ifc", 0), ("fixtures/rebar.ifc", 0)] {
-        for lang in ["ru", "en", "zh", "es"] {
+        for lang in ["ru", "en", "zh", "es", "th"] {
             let mut s = stamp();
             s["customer"] = json!("The city, department of building");
             s["object"] = json!("A house for one family with a garage and a workshop, Garden street 7, the city of Tver");

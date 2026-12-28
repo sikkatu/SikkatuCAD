@@ -50,6 +50,8 @@ class CoreMessagesTest {
         val wall = raw("bad_args", "the target of an opening must be a wall (IfcWall), not IFCSLAB")
         assertEquals("El destino de un vano debe ser un muro (IfcWall), no IFCSLAB", CoreMessages.text(wall, "es"))
         assertEquals("No se aceptó la solicitud: something new", CoreMessages.text(raw("bad_args", "something new"), "es"))
+        assertEquals("ช่องเปิดต้องอยู่บนผนัง (IfcWall) ไม่ใช่ IFCSLAB", CoreMessages.text(wall, "th"))
+        assertEquals("ไม่รับคำขอ: something new", CoreMessages.text(raw("bad_args", "something new"), "th"))
     }
 
     @Test
@@ -81,6 +83,7 @@ class CoreMessagesTest {
         assertEquals("Файл повреждён или скачан не до конца.", CoreMessages.whyNotOpened(damaged, "ru"))
         assertEquals("文件已损坏或未下载完整。", CoreMessages.whyNotOpened(damaged, "zh"))
         assertEquals("El archivo está dañado o no se descargó completo.", CoreMessages.whyNotOpened(damaged, "es"))
+        assertEquals("ไฟล์เสียหายหรือดาวน์โหลดไม่ครบ", CoreMessages.whyNotOpened(damaged, "th"))
         val old = "a DWG of version AC1.50 is not supported: save it as a newer DWG or as DXF"
         assertEquals(
             "DWG версии AC1.50 не поддерживается: сохраните его в более новом DWG или в DXF.",
@@ -95,13 +98,13 @@ class CoreMessagesTest {
     @Test
     fun everyRuleIsCompleteAndReadsItsOwnEnglishBack() {
         for ((i, r) in CoreMessages.RULES.withIndex()) {
-            assertTrue("empty words in ${r.rust}", r.ru.isNotBlank() && r.zh.isNotBlank() && r.es.isNotBlank())
-            assertTrue("dots in ${r.rust}", listOf(r.ru, r.zh, r.es).none { it.contains("…") || it.contains("...") })
+            assertTrue("empty words in ${r.rust}", r.ru.isNotBlank() && r.zh.isNotBlank() && r.es.isNotBlank() && r.th.any { it in '\u0E01'..'\u0E5B' || it == '}' })
+            assertTrue("dots in ${r.rust}", listOf(r.ru, r.zh, r.es, r.th).none { it.contains("…") || it.contains("...") })
             val example = r.rust.replace(hole, "X")
             val hit = r.regex.matchEntire(example)
             assertNotNull("the rule does not match its own text: ${r.rust}", hit)
             assertEquals("placeholders of ${r.rust}", r.groups, hit!!.groupValues.size - 1)
-            for (t in listOf(r.ru, r.zh, r.es)) {
+            for (t in listOf(r.ru, r.zh, r.es, r.th)) {
                 val used = Regex("""\{(\d+)\}""").findAll(t).map { it.groupValues[1].toInt() }.toSet()
                 assertEquals("placeholders used by the words of ${r.rust}", (1..r.groups).toSet(), used)
             }
@@ -119,7 +122,7 @@ class CoreMessagesTest {
     fun everyCodeIsSaidInEveryLanguage() {
         assertTrue(CoreMessages.LEADS.size >= 10)
         for ((code, words) in CoreMessages.LEADS) {
-            assertTrue(code, words.ru.isNotBlank() && words.zh.isNotBlank() && words.es.isNotBlank())
+            assertTrue(code, words.ru.isNotBlank() && words.zh.isNotBlank() && words.es.isNotBlank() && words.th.isNotBlank())
         }
         for (code in listOf("bad_args", "not_supported_for_format", "edit_failed", "not_found", "io", "internal")) {
             assertTrue("no words for $code", CoreMessages.LEADS.containsKey(code))

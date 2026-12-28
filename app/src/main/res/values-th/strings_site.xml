@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bars of an element step by step, and what is looked at before the concrete comes. -->
+<resources>
+    <string name="site_title">เหล็กเสริมหน้างาน</string>
+    <string name="tip_site_title">วางอะไรก่อนและกี่เส้น ภาพของแต่ละขั้นตอน การตรวจก่อนเทคอนกรีต และรายงาน</string>
+    <string name="tip_site_back">ขั้นตอนก่อนหน้า</string>
+    <string name="tip_site_next">ขั้นตอนถัดไป</string>
+    <string name="tip_site_take">รายการทั้งหมดที่ใช้ในขั้นตอนนี้</string>
+    <string name="site_busy">กำลังเตรียมขั้นตอนและการตรวจ…</string>
+    <string name="site_none">โมเดลไม่มีเหล็กเสริมที่อยู่ในคอนกรีต</string>
+    <string name="site_total">ชิ้นส่วน %1$s ถูกต้อง %2$s ผิด %3$s เหลือให้ดู %4$s</string>
+    <string name="site_loose">เหล็กที่ไม่อยู่ในชิ้นส่วนใด: %1$s</string>
+    <string name="site_row">%1$s เส้น %2$s กก.</string>
+    <string name="site_state">ถูกต้อง %1$s ผิด %2$s เหลือ %3$s</string>
+    <string name="site_old">เปลี่ยนในโมเดลหลังจากนั้น: %1$s</string>
+    <string name="site_since">โมเดลเปลี่ยนหลังจากนั้น</string>
+    <string name="site_all_right">ถูกต้องทั้งหมด</string>
+    <string name="site_steps">ประกอบทีละขั้นตอน: %1$s</string>
+    <string name="site_checks">ดูก่อนเทคอนกรีต: เหลือ %1$s จาก %2$s</string>
+    <string name="site_show">แสดงในโมเดล</string>
+    <string name="site_report">รายงานการตรวจ PDF</string>
+    <string name="site_steps_pdf">ทุกขั้นตอนพร้อมภาพ PDF</string>
+    <string name="site_busy_pdf">กำลังเตรียม PDF พร้อมภาพ…</string>
+    <string name="site_step">%1$s ขั้นตอนที่ %2$s จาก %3$s %4$s</string>
+    <string name="site_back">กลับ</string>
+    <string name="site_next">ถัดไป</string>
+    <string name="site_take">สิ่งที่ต้องใช้</string>
+    <string name="site_to_checks">ไปที่การตรวจ</string>
+    <string name="site_right">ถูกต้อง</string>
+    <string name="site_wrong">ผิด: บอกว่าผิดอย่างไร</string>
+    <string name="site_note">ภาพถ่าย เสียง ข้อความ</string>
+    <string name="site_clear">ยกเลิกคำตอบ</string>
+    <string name="site_twice">ตรวจสองครั้งที่นี่</string>
+    <string name="site_changed">โมเดลเปลี่ยนหลังการคำนวณ: ผลของความผิดพลาดคำนวณจากโมเดลเดิม</string>
+    <string name="site_unread">อ่านไฟล์ผลคำนวณข้างโมเดลไม่ได้: ไม่ทราบว่าความผิดพลาดตรงไหนอันตราย</string>
+</resources>

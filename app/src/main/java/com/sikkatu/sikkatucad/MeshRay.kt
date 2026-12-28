@@ -45,6 +45,30 @@ object MeshRay {
         return solid ?: glass
     }
 
+    /**
+     * What a finger can mean, by id: the elements on the first of [rays] (`[ox, oy, oz, dx, dy, dz]`) from the eye on, then those that
+     * only the other rays meet, which go past beside it. Bars are left out: they have a way of their own to be gone through.
+     */
+    fun along(m: MeshModel, rays: List<DoubleArray>, cuts: List<CutPlane> = emptyList(), touches: (Int) -> Boolean = { true }): List<Int> {
+        val out = LinkedHashSet<Int>()
+        for (r in rays) {
+            val o = doubleArrayOf(r[0], r[1], r[2])
+            val d = doubleArrayOf(r[3], r[4], r[5])
+            val met = ArrayList<Pair<Double, Int>>()
+            var first = 0
+            for (e in m.elements) {
+                val n = e.triangleCount * 3
+                val at = first
+                first += n
+                if (n == 0 || e.sides > 0 || e.id in out || !touches(e.id) || cuts.any { it.removes(e.lo, e.hi) }) continue
+                if (!boxHit(e.lo, e.hi, o, d, Double.POSITIVE_INFINITY)) continue
+                triangles(m, at, n, o, d, cuts, null, e.transparent, e.id)?.let { met += it.t to e.id }
+            }
+            met.sortedBy { it.first }.mapTo(out) { it.second }
+        }
+        return out.toList()
+    }
+
     private fun triangles(
         m: MeshModel, firstIndex: Int, count: Int, o: DoubleArray, d: DoubleArray, cuts: List<CutPlane>, below: Double?, translucent: Boolean, element: Int,
     ): Hit? {

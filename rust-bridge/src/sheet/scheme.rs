@@ -44,23 +44,23 @@ pub(crate) struct Scheme {
 }
 
 /// The words of the titles: whose layout it is, in the case that the language asks for.
-const OF: &[(&str, [&str; 4])] = &[
-    ("pile", ["piles", "свай", "桩", "pilotes"]),
-    ("footing", ["footings", "фундаментов", "基础", "zapatas"]),
-    ("raft", ["the foundation slab", "фундаментной плиты", "筏板", "losa de cimentación"]),
-    ("grade", ["grade beams", "фундаментных балок", "基础梁", "contratrabes"]),
-    ("column", ["columns", "колонн", "柱", "columnas"]),
-    ("wall", ["walls", "стен", "墙", "muros"]),
-    ("beam", ["beams", "балок", "梁", "trabes"]),
-    ("member", ["beams", "балок", "梁", "trabes"]),
-    ("slab", ["slabs", "плит", "板", "losas"]),
-    ("roof", ["roof slabs", "плит покрытия", "屋面板", "losas de azotea"]),
-    ("stair", ["stairs", "лестниц", "楼梯", "escaleras"]),
+const OF: &[(&str, [&str; 5])] = &[
+    ("pile", ["piles", "свай", "桩", "pilotes", "เสาเข็ม"]),
+    ("footing", ["footings", "фундаментов", "基础", "zapatas", "ฐานราก"]),
+    ("raft", ["the foundation slab", "фундаментной плиты", "筏板", "losa de cimentación", "แผ่นฐานราก"]),
+    ("grade", ["grade beams", "фундаментных балок", "基础梁", "contratrabes", "คานคอดิน"]),
+    ("column", ["columns", "колонн", "柱", "columnas", "เสา"]),
+    ("wall", ["walls", "стен", "墙", "muros", "ผนัง"]),
+    ("beam", ["beams", "балок", "梁", "trabes", "คาน"]),
+    ("member", ["beams", "балок", "梁", "trabes", "คาน"]),
+    ("slab", ["slabs", "плит", "板", "losas", "แผ่นพื้น"]),
+    ("roof", ["roof slabs", "плит покрытия", "屋面板", "losas de azotea", "แผ่นหลังคา"]),
+    ("stair", ["stairs", "лестниц", "楼梯", "escaleras", "บันได"]),
 ];
 
-const HEADS: [&str; 4] = ["Layout of {k} at {z}", "Схема расположения {k} на отм. {z}", "{k}平面布置图 {z}", "Planta de {k}, nivel {z}"];
-const FLAT: [&str; 4] = ["Layout of {k}", "Схема расположения {k}", "{k}平面布置图", "Planta de {k}"];
-const AND: [(&str, &str); 4] = [(", ", " and "), (", ", " и "), ("、", "、"), (", ", " y ")];
+const HEADS: [&str; 5] = ["Layout of {k} at {z}", "Схема расположения {k} на отм. {z}", "{k}平面布置图 {z}", "Planta de {k}, nivel {z}", "ผังตำแหน่ง{k} ระดับ {z}"];
+const FLAT: [&str; 5] = ["Layout of {k}", "Схема расположения {k}", "{k}平面布置图", "Planta de {k}", "ผังตำแหน่ง{k}"];
+const AND: [(&str, &str); 5] = [(", ", " and "), (", ", " и "), ("、", "、"), (", ", " y "), (", ", " และ")];
 
 /// The name of a scheme by what stands on it.
 pub(crate) fn called(s: &Scheme, lang: &str) -> String {
@@ -68,8 +68,8 @@ pub(crate) fn called(s: &Scheme, lang: &str) -> String {
 }
 
 /// The same with other words: with the height and without it.
-pub(crate) fn named(s: &Scheme, lang: &str, heads: &[&str; 4], flat: &[&str; 4]) -> String {
-    let i = ["en", "ru", "zh", "es"].iter().position(|l| *l == tongue(lang)).unwrap_or(0);
+pub(crate) fn named(s: &Scheme, lang: &str, heads: &[&str; 5], flat: &[&str; 5]) -> String {
+    let i = crate::sheet::form::TONGUES.iter().position(|l| *l == tongue(lang)).unwrap_or(0);
     let mut kinds: Vec<&str> = Vec::new();
     for (key, words) in OF {
         if s.items.iter().any(|x| x.kind == *key) && !kinds.contains(&words[i]) {

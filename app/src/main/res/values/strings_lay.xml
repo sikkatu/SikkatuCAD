@@ -2,7 +2,7 @@
 <!-- Bars that are laid by a rule: its numbers, what they come to, bars held in their place -->
 <resources>
     <string name="lay_title">Lay the bars</string>
-    <string name="tip_lay_title">Bars of a slab, a wall, a column, a beam or a footing by diameter and step</string>
+    <string name="tip_lay_title">Bars of a slab, a wall, a column, a beam, a footing or a stair by diameter and step</string>
     <string name="lay_bottom">Bottom</string>
     <string name="lay_top">Top</string>
     <string name="lay_upright">Upright</string>
@@ -26,6 +26,12 @@
     <string name="lay_nets_one">One in the middle</string>
     <string name="lay_nets_two">Two, one at each face</string>
     <string name="lay_edges">U-bars round the edges</string>
+    <string name="lay_columns">Extra over the columns</string>
+    <string name="lay_reach">Extra over the columns: past the face of the column, mm (empty: by the span, %1$s)</string>
+    <string name="lay_cross">Across the flight</string>
+    <string name="lay_ends">Top bars from each end, %% of the length (50: all the way)</string>
+    <string name="lay_over_stair">Concrete over the bars under the steps, mm</string>
+    <string name="lay_left">Parts left without bars: %1$s. They are not straight flights</string>
     <string name="lay_under">Concrete under the bars, mm</string>
     <string name="lay_over">Concrete over the bars, mm</string>
     <string name="lay_side">Concrete at the edges, mm</string>

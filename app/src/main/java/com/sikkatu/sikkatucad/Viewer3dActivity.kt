@@ -677,8 +677,37 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             }
             id == 0 -> clearSelection()
             id == selectedId && moreBars() -> Unit
+            deeper(id) -> Unit
             else -> select(id)
         }
+    }
+
+    /** What was under the finger, and which of it is selected; see [deeper]. */
+    private var pile: Pair<GlSceneView.Under, Int>? = null
+
+    /**
+     * A second touch at the same place selects what stands behind the first or close beside it, a third the next, and so round:
+     * a column between two walls, a beam in a slab. False: [id] is another thing than is selected, nothing more to ask.
+     */
+    private fun deeper(id: Int): Boolean {
+        val before = pile?.takeIf { (p, at) -> selectedId != 0 && p.ids[at] == selectedId }
+        if (id != selectedId && before == null) return false
+        binding.glView.under { u ->
+            if (isDestroyed) return@under
+            val same = before != null && u.again(before.first, dp(24).toFloat())
+            // an edge can be touched that no ray meets
+            val (p, at) = if (same) before!! else (if (id in u.ids) u else GlSceneView.Under(u.x, u.y, u.corner, listOf(id) + u.ids)).let { it to it.ids.indexOf(id) }
+            if (p.ids.size < 2 || !same && id != selectedId) {
+                pile = null
+                if (id != selectedId) select(id)
+                return@under
+            }
+            val next = (at + 1) % p.ids.size
+            pile = p to next
+            select(p.ids[next])
+            showBanner(getString(R.string.pick_next, next + 1, p.ids.size))
+        }
+        return true
     }
 
     /** What the core knows of the selected bar (`rebar`): who has its position, what lies in the same concrete. */
@@ -3654,8 +3683,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val sc = binding.sideContent
         sc.removeAllViews()
         sc.newGroup()
-        val codes = arrayOf("en", "ru", "zh", "es", "")
-        val names = arrayOf("English", "Русский", "中文", "Español (México)", "System")
+        val codes = arrayOf("en", "ru", "zh", "es", "th", "")
+        val names = arrayOf("English", "Русский", "中文", "Español (México)", "ไทย", "System")
         val current = AppLanguageContext.saved(this)
         val currentIndex = codes.indexOf(current).coerceAtLeast(0)
         names.forEachIndexed { index, label ->

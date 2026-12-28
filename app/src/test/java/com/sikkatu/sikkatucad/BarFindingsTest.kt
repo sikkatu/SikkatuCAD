@@ -42,8 +42,8 @@ class BarFindingsTest {
     }
 
     @Test
-    fun everyCodeHasWordsInFourLanguages() {
-        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) for (code in BarFindings.TITLES.keys) {
+    fun everyCodeHasWordsInEveryLanguage() {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) for (code in BarFindings.TITLES.keys) {
             val f = BarFindings.finding(JSONObject("""{"code":"$code","of":["${if (code == "opening") "pipe" else "ties"}","lower"],"has":1.5,"needs":2,"unit":"${if (code == "least") "%" else "mm"}","count":2,"mark":"7","share":50,"hosts":[]}"""), Words(folder).say)
             assertTrue("$folder $code: ${f.text}", f.text.isNotEmpty() && "%" !in f.text.replace(Regex("""\d ?%"""), "") && "null" !in f.text)
         }

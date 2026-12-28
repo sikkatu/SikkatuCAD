@@ -67,8 +67,8 @@ class SteelScheduleTest {
     }
 
     @Test
-    fun theWordsAreThereInFourLanguages() {
-        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
+    fun theWordsAreThereInEveryLanguage() {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
             val s = SteelSchedule(reply, Words(folder).say)
             val all = s.lines().joinToString("\n") { it.text } + s.changes().joinToString("\n") { it.text } + s.sheets("x").joinToString { it.name }
             assertFalse(folder, "null" in all || Regex("%[0-9]").containsMatchIn(all))

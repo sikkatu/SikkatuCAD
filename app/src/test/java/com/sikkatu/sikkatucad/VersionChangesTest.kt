@@ -97,7 +97,7 @@ class VersionChangesTest {
 
     @Test
     fun everyLanguageHasTheWords() {
-        for ((folder, tag) in listOf("values-ru" to "ru", "values-zh" to "zh", "values-es" to "es-MX")) {
+        for ((folder, tag) in listOf("values-ru" to "ru", "values-zh" to "zh", "values-es" to "es-MX", "values-th" to "th")) {
             for (reply in listOf(model, drawing)) read(reply, folder, Locale.forLanguageTag(tag)).changes.forEach { lines(it) }
         }
         assertEquals("Сдвинуто на 206,2 мм (Y +200, Z −50)", read(model, "values-ru", Locale.forLanguageTag("ru")).changes[0].said.words[0])

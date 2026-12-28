@@ -24,6 +24,8 @@ pub(super) enum Kind {
     Beam { wide: f64, high: f64, ground: bool },
     /// The sides and the height.
     Footing { sides: [f64; 2], high: f64 },
+    /// The plate under the steps, how wide the flight is and how long on the plan.
+    Stair { thick: f64, wide: f64, long: f64 },
 }
 
 impl Kind {
@@ -34,6 +36,7 @@ impl Kind {
             Kind::Column { .. } => "column",
             Kind::Beam { .. } => "beam",
             Kind::Footing { .. } => "footing",
+            Kind::Stair { .. } => "stair",
         }
     }
 
@@ -45,6 +48,8 @@ impl Kind {
             Kind::Slab { .. } => 2,
             Kind::Wall { .. } => 3,
             Kind::Beam { .. } => 4,
+            // its ends go into the floors
+            Kind::Stair { .. } => 5,
         }
     }
 }
@@ -129,6 +134,11 @@ pub(super) fn least(kind: &Kind, n: &Norm) -> J {
             }
             steels(r, true)
         }
+        Kind::Stair { thick, .. } => {
+            // no net of it is bent up at the ends: the upper one lies there alone, over a quarter of the length
+            let one = net(thick, 25.0);
+            steels(json!({"kind": "stair", "bottom": one.clone(), "top": one, "cross": {"d_mm": 8.0, "step_mm": 200.0}, "ends_pct": 25.0, "under_mm": 25.0, "over_mm": 25.0, "side_mm": 25.0}), false)
+        }
         Kind::Footing { high, .. } => {
             let cover = n.n("cover", "ground");
             let step = 200.0;
@@ -144,7 +154,7 @@ pub(super) fn least(kind: &Kind, n: &Norm) -> J {
 pub(super) fn merged(rule: &J, over: &J) -> Result<J, ApiErr> {
     fn into(rule: &mut Map<String, J>, over: &Map<String, J>, path: &str) -> Result<(), ApiErr> {
         for (k, v) in over {
-            let known = rule.contains_key(k) || matches!(k.as_str(), "supports" | "spans" | "side_d_mm" | "without");
+            let known = rule.contains_key(k) || matches!(k.as_str(), "supports" | "spans" | "side_d_mm" | "without" | "columns");
             if !known {
                 let mut names: Vec<&String> = rule.keys().collect();
                 names.sort();
@@ -188,11 +198,13 @@ pub(super) fn amounts(rule: &J) -> Vec<(&'static str, f64, &'static str)> {
     let few = |k: &str| Some(area(get(&format!("{k}.d_mm"))?) * get(&format!("{k}.n"))? / 100.0);
     let ties = |step: &str| Some(2.0 * area(get("ties.d_mm")?) * 1000.0 / get(&format!("ties.{step}"))? / 100.0);
     let list: Vec<(&'static str, Option<f64>, &'static str)> = match rule["kind"].as_str().unwrap_or_default() {
-        "slab" => vec![("bottom", net("bottom"), "cm2/m"), ("top", net("top"), "cm2/m")],
+        // over a column lies the net and what is laid between its bars
+        "slab" => vec![("bottom", net("bottom"), "cm2/m"), ("top", net("top"), "cm2/m"), ("columns", net("columns").map(|x| x + rule["columns"]["with"].as_str().and_then(net).unwrap_or(0.0)), "cm2/m")],
         "wall" => vec![("upright", net("upright"), "cm2/m"), ("level", net("level"), "cm2/m")],
         "column" => vec![("bars", few("bars"), "cm2"), ("ties", ties("step_mm"), "cm2/m")],
         "beam" => vec![("top", few("top"), "cm2"), ("bottom", few("bottom"), "cm2"), ("supports", few("supports"), "cm2"), ("spans", few("spans"), "cm2"), ("near", ties("near_mm"), "cm2/m"), ("between", ties("between_mm"), "cm2/m")],
         "footing" => vec![("bars", net("bars"), "cm2/m")],
+        "stair" => vec![("bottom", net("bottom"), "cm2/m"), ("top", net("top"), "cm2/m"), ("cross", net("cross"), "cm2/m")],
         _ => Vec::new(),
     };
     list.into_iter().filter_map(|(what, x, unit)| x.map(|x| (what, (x * 100.0).round() / 100.0, unit))).collect()

@@ -525,6 +525,7 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     let action = e["action"].as_str().unwrap_or("");
     let walls_before = matches!(action, "delete" | "retype").then(|| super::ifc_walls::before(m, schema));
     let layers_before = super::ifc_layers::before(m, schema, action);
+    let held = super::ifc_strength::bar_of(m, schema, action, e["target"].as_str());
     let mut t = apply_action(m, schema, e)?;
     #[cfg(test)]
     crate::edit::broken::here();
@@ -552,7 +553,7 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
         super::ifc_lay_rebar::follow(m, schema, &mut t)?;
     }
     // what nobody has reckoned as it is now says so itself, wherever the file goes
-    super::ifc_strength::follow(m, schema, action, e["target"].as_str(), &t)?;
+    super::ifc_strength::follow(m, schema, action, e["target"].as_str(), held.as_deref(), &t)?;
     Ok(t)
 }
 

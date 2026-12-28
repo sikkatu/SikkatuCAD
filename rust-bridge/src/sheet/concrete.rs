@@ -18,46 +18,46 @@ const NAME: f64 = 9.0;
 /// Between the views of an element.
 const APART: f64 = 6.0;
 
-const WORDS: &[(&str, [&str; 4])] = &[
-    ("pile", ["Piles", "Сваи", "桩", "Pilotes"]),
-    ("footing", ["Footings", "Фундаменты", "基础", "Zapatas"]),
-    ("raft", ["Foundation slab", "Фундаментная плита", "筏板", "Losa de cimentación"]),
-    ("grade", ["Grade beams", "Фундаментные балки", "基础梁", "Contratrabes"]),
-    ("column", ["Columns", "Колонны", "柱", "Columnas"]),
-    ("wall", ["Walls", "Стены", "墙", "Muros"]),
-    ("beam", ["Beams", "Балки", "梁", "Trabes"]),
-    ("member", ["Beams", "Балки", "梁", "Trabes"]),
-    ("slab", ["Slabs", "Плиты", "板", "Losas"]),
-    ("roof", ["Roof slabs", "Плиты покрытия", "屋面板", "Losas de azotea"]),
-    ("stair", ["Stairs", "Лестницы", "楼梯", "Escaleras"]),
-    ("lower", ["Lower bars", "Нижняя арматура", "下部钢筋", "Varillas inferiores"]),
-    ("upper", ["Upper bars", "Верхняя арматура", "上部钢筋", "Varillas superiores"]),
-    ("near", ["Bars at the near face", "Арматура у ближней грани", "近侧钢筋", "Varillas en la cara cercana"]),
-    ("far", ["Bars at the far face", "Арматура у дальней грани", "远侧钢筋", "Varillas en la cara lejana"]),
-    ("pieces", ["pcs", "шт.", "件", "pzas"]),
-    ("spec", ["Specification", "Спецификация", "明细表", "Especificación"]),
-    ("pos", ["Pos.", "Поз.", "编号", "Pos."]),
-    ("standard", ["Standard", "Обозначение", "标准", "Norma"]),
-    ("name", ["Name", "Наименование", "名称", "Nombre"]),
-    ("count", ["Count", "Кол.", "数量", "Cant."]),
-    ("each", ["One, kg", "Масса ед., кг", "单重，千克", "Unidad, kg"]),
-    ("note", ["Note", "Примечание", "备注", "Nota"]),
-    ("concrete", ["Concrete", "Бетон", "混凝土", "Concreto"]),
-    ("notes", ["Notes", "Примечания", "说明", "Notas"]),
-    ("cover", ["Concrete over the bars: {c}.", "Защитный слой бетона, от грани до стержня: {c}.", "混凝土保护层（至钢筋表面）：{c}。", "Recubrimiento, de la cara a la varilla: {c}."]),
-    ("ties", ["stirrups {n} mm", "хомуты {n} мм", "箍筋 {n} 毫米", "estribos {n} mm"]),
-    ("bars", ["bars {n} mm", "стержни {n} мм", "钢筋 {n} 毫米", "varillas {n} mm"]),
-    ("below", ["from below {n} mm", "снизу {n} мм", "底部 {n} 毫米", "abajo {n} mm"]),
-    ("above", ["from above {n} mm", "сверху {n} мм", "顶部 {n} 毫米", "arriba {n} mm"]),
-    ("laps", ["Bars are joined by laps, without welding: {c}.", "Стержни соединяются внахлёстку, без сварки: {c}.", "钢筋采用搭接连接，不焊接：{c}。", "Las varillas se unen con traslapes, sin soldadura: {c}."]),
-    ("mark", ["Mark", "Марка", "代号", "Marca"]),
-    ("layout_spec", ["Elements of the layout", "Спецификация к схеме расположения", "构件表", "Elementos de la planta"]),
-    ("sheet_no", ["sheet {n}", "лист {n}", "第 {n} 张", "hoja {n}"]),
-    ("no_bars", ["without bars", "без арматуры", "无钢筋", "sin varillas"]),
-    ("low_says", ["Under the marks of what is in the ground stands the height of its lower face.", "Под марками фундаментов и свай дана отметка низа.", "基础和桩的代号下方为底面标高。", "Bajo las marcas de la cimentación está el nivel de su cara inferior."]),
-    ("high_says", ["Under the marks of the slabs stands the height of their upper face.", "Под марками плит дана отметка верха.", "板的代号下方为板面标高。", "Bajo las marcas de las losas está el nivel de su cara superior."]),
-    ("no_axes", ["The model has no axes: the dimensions are between the middles of the elements.", "В модели нет координационных осей: размеры даны между серединами элементов.", "模型中无轴线：尺寸为构件中心间距。", "El modelo no tiene ejes: las dimensiones van entre los centros de los elementos."]),
-    ("sizes", ["Stirrups are measured between their inner faces, other bars over the outer ones.", "Размеры хомутов даны по внутренним граням, других стержней по наружным.", "箍筋尺寸为内皮尺寸，其他钢筋为外皮尺寸。", "Los estribos se miden por dentro, las demás varillas por fuera."]),
+const WORDS: &[(&str, [&str; 5])] = &[
+    ("pile", ["Piles", "Сваи", "桩", "Pilotes", "เสาเข็ม"]),
+    ("footing", ["Footings", "Фундаменты", "基础", "Zapatas", "ฐานราก"]),
+    ("raft", ["Foundation slab", "Фундаментная плита", "筏板", "Losa de cimentación", "แผ่นฐานราก"]),
+    ("grade", ["Grade beams", "Фундаментные балки", "基础梁", "Contratrabes", "คานคอดิน"]),
+    ("column", ["Columns", "Колонны", "柱", "Columnas", "เสา"]),
+    ("wall", ["Walls", "Стены", "墙", "Muros", "ผนัง"]),
+    ("beam", ["Beams", "Балки", "梁", "Trabes", "คาน"]),
+    ("member", ["Beams", "Балки", "梁", "Trabes", "คาน"]),
+    ("slab", ["Slabs", "Плиты", "板", "Losas", "แผ่นพื้น"]),
+    ("roof", ["Roof slabs", "Плиты покрытия", "屋面板", "Losas de azotea", "แผ่นหลังคา"]),
+    ("stair", ["Stairs", "Лестницы", "楼梯", "Escaleras", "บันได"]),
+    ("lower", ["Lower bars", "Нижняя арматура", "下部钢筋", "Varillas inferiores", "เหล็กล่าง"]),
+    ("upper", ["Upper bars", "Верхняя арматура", "上部钢筋", "Varillas superiores", "เหล็กบน"]),
+    ("near", ["Bars at the near face", "Арматура у ближней грани", "近侧钢筋", "Varillas en la cara cercana", "เหล็กผิวใกล้"]),
+    ("far", ["Bars at the far face", "Арматура у дальней грани", "远侧钢筋", "Varillas en la cara lejana", "เหล็กผิวไกล"]),
+    ("pieces", ["pcs", "шт.", "件", "pzas", "ชิ้น"]),
+    ("spec", ["Specification", "Спецификация", "明细表", "Especificación", "รายการวัสดุ"]),
+    ("pos", ["Pos.", "Поз.", "编号", "Pos.", "เบอร์"]),
+    ("standard", ["Standard", "Обозначение", "标准", "Norma", "มาตรฐาน"]),
+    ("name", ["Name", "Наименование", "名称", "Nombre", "รายการ"]),
+    ("count", ["Count", "Кол.", "数量", "Cant.", "จำนวน"]),
+    ("each", ["One, kg", "Масса ед., кг", "单重，千克", "Unidad, kg", "ต่อชิ้น กก."]),
+    ("note", ["Note", "Примечание", "备注", "Nota", "หมายเหตุ"]),
+    ("concrete", ["Concrete", "Бетон", "混凝土", "Concreto", "คอนกรีต"]),
+    ("notes", ["Notes", "Примечания", "说明", "Notas", "หมายเหตุ"]),
+    ("cover", ["Concrete over the bars: {c}.", "Защитный слой бетона, от грани до стержня: {c}.", "混凝土保护层（至钢筋表面）：{c}。", "Recubrimiento, de la cara a la varilla: {c}.", "ระยะหุ้มจากผิวถึงเหล็ก: {c}"]),
+    ("ties", ["stirrups {n} mm", "хомуты {n} мм", "箍筋 {n} 毫米", "estribos {n} mm", "เหล็กปลอก {n} มม."]),
+    ("bars", ["bars {n} mm", "стержни {n} мм", "钢筋 {n} 毫米", "varillas {n} mm", "เหล็กเส้น {n} มม."]),
+    ("below", ["from below {n} mm", "снизу {n} мм", "底部 {n} 毫米", "abajo {n} mm", "ด้านล่าง {n} มม."]),
+    ("above", ["from above {n} mm", "сверху {n} мм", "顶部 {n} 毫米", "arriba {n} mm", "ด้านบน {n} มม."]),
+    ("laps", ["Bars are joined by laps, without welding: {c}.", "Стержни соединяются внахлёстку, без сварки: {c}.", "钢筋采用搭接连接，不焊接：{c}。", "Las varillas se unen con traslapes, sin soldadura: {c}.", "ต่อเหล็กด้วยการทาบ ไม่เชื่อม: {c}"]),
+    ("mark", ["Mark", "Марка", "代号", "Marca", "เครื่องหมาย"]),
+    ("layout_spec", ["Elements of the layout", "Спецификация к схеме расположения", "构件表", "Elementos de la planta", "รายการชิ้นส่วนในผัง"]),
+    ("sheet_no", ["sheet {n}", "лист {n}", "第 {n} 张", "hoja {n}", "แผ่น {n}"]),
+    ("no_bars", ["without bars", "без арматуры", "无钢筋", "sin varillas", "ไม่มีเหล็กเสริม"]),
+    ("low_says", ["Under the marks of what is in the ground stands the height of its lower face.", "Под марками фундаментов и свай дана отметка низа.", "基础和桩的代号下方为底面标高。", "Bajo las marcas de la cimentación está el nivel de su cara inferior.", "ใต้เครื่องหมายฐานรากและเสาเข็มคือระดับผิวล่าง"]),
+    ("high_says", ["Under the marks of the slabs stands the height of their upper face.", "Под марками плит дана отметка верха.", "板的代号下方为板面标高。", "Bajo las marcas de las losas está el nivel de su cara superior.", "ใต้เครื่องหมายแผ่นพื้นคือระดับผิวบน"]),
+    ("no_axes", ["The model has no axes: the dimensions are between the middles of the elements.", "В модели нет координационных осей: размеры даны между серединами элементов.", "模型中无轴线：尺寸为构件中心间距。", "El modelo no tiene ejes: las dimensiones van entre los centros de los elementos.", "โมเดลไม่มีแนวแกน: ระยะวัดระหว่างกึ่งกลางชิ้นส่วน"]),
+    ("sizes", ["Stirrups are measured between their inner faces, other bars over the outer ones.", "Размеры хомутов даны по внутренним граням, других стержней по наружным.", "箍筋尺寸为内皮尺寸，其他钢筋为外皮尺寸。", "Los estribos se miden por dentro, las demás varillas por fuera.", "ขนาดเหล็กปลอกวัดจากผิวใน เหล็กอื่นวัดจากผิวนอก"]),
 ];
 
 /// The kinds for a sheet with one mark on it.
@@ -73,7 +73,7 @@ pub(crate) fn word(lang: &str, key: &str) -> &'static str {
         let many = word(lang, kind);
         return ONES.iter().find(|w| w.0 == many).map_or(many, |w| w.1);
     }
-    let i = ["en", "ru", "zh", "es"].iter().position(|l| *l == tongue(lang)).unwrap_or(0);
+    let i = crate::sheet::form::TONGUES.iter().position(|l| *l == tongue(lang)).unwrap_or(0);
     WORDS.iter().find(|w| w.0 == key).map_or("", |w| w.1[i])
 }
 
@@ -431,6 +431,10 @@ pub(crate) fn draw(s: &mut Sheet, pieces: &[Piece], parts: &[Part], page: &Page,
         s.of = None;
         let title = match view.what {
             What::Section(n) => format!("{0}–{0}", first + n),
+            What::Along(n, thick) => {
+                let count = if piece.count > 1 { format!(" ({} {})", piece.count, word(lang, "pieces")) } else { String::new() };
+                format!("{}{}{count}, h={thick}", piece.mark, if n > 0 { format!("–{n}") } else { String::new() })
+            }
             w => {
                 let count = if piece.count > 1 { format!(" ({} {})", piece.count, word(lang, "pieces")) } else { String::new() };
                 format!("{}{count}{}", piece.mark, layer(&w).map(|l| format!(". {}", word(lang, l))).unwrap_or_default())

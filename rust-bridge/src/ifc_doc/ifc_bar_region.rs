@@ -256,7 +256,6 @@ impl Region {
         out
     }
 
-    #[cfg(test)]
     pub fn holds(&self, p: P2) -> bool {
         self.loops.iter().filter(|l| in_loop(l, p)).count() % 2 == 1
     }

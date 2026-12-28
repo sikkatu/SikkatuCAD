@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sikkatu
 
 //! The frame of a sheet and its title block. What they look like stands in one file (`assets/sheets`): the forms of
-//! ГОСТ Р 21.101-2026 line by line, the papers, the widths of the lines and the words in four languages. SIKKATU reads the
+//! ГОСТ Р 21.101-2026 line by line, the papers, the widths of the lines and the words in the languages of the app. SIKKATU reads the
 //! same file, so that the sheets of both programs are one set.
 //!
 //! A title block says only what it was given. A name, a signature or a date that nobody has given stays an empty cell.
@@ -31,14 +31,15 @@ fn four(v: &J) -> [f64; 4] {
     [0, 1, 2, 3].map(|i| v[i].as_f64().unwrap_or(0.0))
 }
 
-pub(crate) const TONGUES: [&str; 4] = ["en", "ru", "zh", "es"];
+pub(crate) const TONGUES: [&str; 5] = ["en", "ru", "zh", "es", "th"];
 
-/// The key of a language in the file: Russian, English, Chinese or Spanish.
+/// The key of a language in the file: Russian, English, Chinese, Spanish or Thai.
 pub(crate) fn tongue(lang: &str) -> &'static str {
     match lang.get(..2).unwrap_or("").to_ascii_lowercase().as_str() {
         "ru" => "ru",
         "zh" => "zh",
         "es" => "es",
+        "th" => "th",
         _ => "en",
     }
 }
@@ -106,13 +107,13 @@ fn rows<'a>(v: &'a J, key: &'static str) -> Result<&'a [J], ApiErr> {
 fn row_of(role: &str, free: &mut Vec<usize>, all: usize) -> Option<usize> {
     let low: String = role.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
     let is = |words: &[&str]| words.iter().any(|w| low.starts_with(w));
-    let want = if is(&["разраб", "drawn", "elabor", "设计", "制图"]) {
+    let want = if is(&["разраб", "drawn", "elabor", "设计", "制图", "เขียน"]) {
         1
-    } else if is(&["пров", "check", "revis", "校对", "审核"]) {
+    } else if is(&["пров", "check", "revis", "校对", "审核", "ตรวจ"]) {
         2
-    } else if is(&["нконтр", "нормоконтр", "stdcheck", "standards", "normas", "标准"]) {
+    } else if is(&["нконтр", "нормоконтр", "stdcheck", "standards", "normas", "标准", "มาตรฐาน"]) {
         all - 1
-    } else if is(&["гип", "гап", "главн", "chief", "утв", "approv", "aprob", "批准", "审定"]) {
+    } else if is(&["гип", "гап", "главн", "chief", "утв", "approv", "aprob", "批准", "审定", "อนุมัติ"]) {
         all
     } else {
         3
@@ -288,8 +289,8 @@ pub(crate) fn wanted(form: &str, paper: &Paper) -> Vec<(String, Box4)> {
 mod tests {
     use super::*;
 
-    /// Every line and cell of every form lies in its form, no cell lies on another, and the words go into their cells in all
-    /// four languages.
+    /// Every line and cell of every form lies in its form, no cell lies on another, and the words go into their cells in
+    /// every language of the app.
     #[test]
     fn the_file_of_the_forms_holds_together() {
         let f = file();
@@ -305,7 +306,7 @@ mod tests {
                     assert!(same || !super::super::place::meet(&a.1, &b.1), "{name}: {a:?} on {b:?}");
                 }
             }
-            for l in ["ru", "en", "zh", "es"] {
+            for l in super::TONGUES {
                 for t in list(&form["words"]).iter().chain(list(&f["side"]["words"])) {
                     let b = four(&t["box"]);
                     let (long, high) = ((b[2] - b[0]).max(b[3] - b[1]), (b[2] - b[0]).min(b[3] - b[1]));
@@ -328,6 +329,9 @@ mod tests {
         let v = json!({"people": [{"role": "ГИП", "name": "A"}, {"role": "Н. контр.", "name": "B"}, {"role": "Разраб.", "name": "C"}, {"role": "Пров.", "name": "D"}, {"role": "Проверил", "name": "E"}]});
         let g = graphs(&v, "3").unwrap();
         assert_eq!(["11.1", "11.2", "11.3", "11.5", "11.6"].map(|k| g[k].as_str()), ["C", "D", "E", "B", "A"]);
+        let v = json!({"people": [{"role": "อนุมัติ", "name": "A"}, {"role": "มาตรฐาน", "name": "B"}, {"role": "เขียนแบบ", "name": "C"}, {"role": "ตรวจ", "name": "D"}]});
+        let g = graphs(&v, "3").unwrap();
+        assert_eq!(["11.1", "11.2", "11.5", "11.6"].map(|k| g[k].as_str()), ["C", "D", "B", "A"]);
         assert!(!g.contains_key("11.4") && !g.contains_key("1"));
         let many: Vec<J> = (0..7).map(|i| json!({"role": format!("Role {i}"), "name": "x"})).collect();
         assert!(graphs(&json!({"people": many}), "3").is_err());

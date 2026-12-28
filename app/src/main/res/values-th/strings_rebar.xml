@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reinforcement: the card of a bar. -->
+<resources>
+    <string name="q_bar_diameter">เส้นผ่านศูนย์กลาง</string>
+    <string name="q_bars_of">%1$d เส้น %2$s รวม %3$s ม.</string>
+    <string name="q_bar_length">ความยาวต่อเส้น</string>
+    <string name="q_length_all">ความยาวรวม</string>
+    <string name="q_mass">น้ำหนัก</string>
+    <string name="q_host">อยู่ใน</string>
+    <string name="q_differs">เขียนด้วยขนาดที่ไม่ตรงกับที่โมเดลระบุ</string>
+    <string name="bars_title">เหล็กเสริม</string>
+    <string name="bars_tip">เหล็กเสริมเป็นสี คอนกรีตรอบ ๆ จาง</string>
+    <string name="bars_diameter">ตามขนาด</string>
+    <string name="bars_position">ตามเบอร์เหล็ก</string>
+    <string name="bars_face">ล่าง บน เหล็กปลอก</string>
+    <string name="bars_lower">ล่าง</string>
+    <string name="bars_upper">บน</string>
+    <string name="bars_level">แนวนอน</string>
+    <string name="bars_upright">แนวตั้ง</string>
+    <string name="bars_ties">เหล็กปลอกและเหล็กยึด</string>
+    <string name="bars_c_changed">เลื่อนหรือเปลี่ยน: %1$d</string>
+    <string name="bars_position_of">เบอร์ %1$s</string>
+    <string name="bars_alike">%1$s เส้นเหมือนกัน %2$s %4$s, %3$s %5$s</string>
+    <string name="bars_again">แตะเหล็กเส้นอีกครั้ง: ทั้งเบอร์ แล้วทุกเส้นที่นี่</string>
+    <string name="bars_shown_position">เบอร์ %1$s: %2$d เส้น %3$s กก.</string>
+    <string name="bars_shown_host">%1$s: %2$d เส้น</string>
+    <string name="bars_f_straight">ตรง</string>
+    <string name="bars_f_angle">รูปตัว L</string>
+    <string name="bars_f_u">รูปตัว U</string>
+    <string name="bars_f_z">รูปตัว Z</string>
+    <string name="bars_f_crank">คอม้า</string>
+    <string name="bars_f_hook">มีตะขอ</string>
+    <string name="bars_f_stirrup">เหล็กปลอก</string>
+    <string name="bars_f_ring">วงแหวน</string>
+    <string name="bars_f_bent">งอ</string>
+</resources>

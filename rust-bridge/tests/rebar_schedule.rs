@@ -195,7 +195,7 @@ fn the_sheet_is_a_drawing_and_is_the_same_every_time() {
     for t in ["Ведомость деталей", "Ведомость расхода стали, кг", "Спецификация", "Раскрой стержней", "ГОСТ 34028-2016", "Ø16 A500C, L=6340", "K1, K2, K3 (3)"] {
         assert!(texts.contains(t), "{t}");
     }
-    for (lang, t) in [("en", "Bent bars"), ("zh", "钢筋大样表"), ("es", "Varillas dobladas")] {
+    for (lang, t) in [("en", "Bent bars"), ("zh", "钢筋大样表"), ("es", "Varillas dobladas"), ("th", "ตารางเหล็กดัด")] {
         assert!(one(lang)["text"].as_str().unwrap().contains(t));
     }
 }

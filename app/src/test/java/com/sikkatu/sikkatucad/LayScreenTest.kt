@@ -111,11 +111,36 @@ class LayScreenTest : ScreenTest() {
         assertEquals("""{"a":{"b":2,"c":3},"d":4}""", plain(LayScreen.merged(JSONObject("""{"a":{"b":1,"c":3}}"""), JSONObject("""{"a":{"b":2},"d":4}"""))))
     }
 
+    /** Bars over the columns are asked for where a slab hangs on them; how far they go is left to the span until somebody says. */
+    @Test
+    fun aSlabOnColumnsAndAStairHaveTheirOwnNumbers() {
+        val say = Words("values-ru").say
+        val text = """{"kind":"slab","bottom":{"d_mm":12,"step_mm":200},"top":{"d_mm":10,"step_mm":150},"columns":null,"steel":"A500C"}"""
+        assertFalse(LayRule(JSONObject(text), say, JSONObject("""{"count":0,"reach":0}""")).fields().any { it.key.startsWith("columns") })
+        val flat = LayRule(JSONObject(text), say, JSONObject("""{"count":9,"reach":1.4}"""))
+        val f = flat.fields().filter { it.key.startsWith("columns") }
+        assertEquals(listOf("Добавочные над колоннами: диаметр", "Добавочные над колоннами: шаг, мм", "Добавочные над колоннами: за грань колонны, мм (пусто: по пролёту, 1400)"), f.map { it.label })
+        assertEquals(listOf("", "150", ""), f.map { it.initial })
+        assertEquals("""{"top":{"d_mm":10,"step_mm":150}}""", plain(flat.with(JSONObject("""{"top.d_mm":"10","top.step_mm":150,"columns.d_mm":"","columns.step_mm":150}"""))))
+        assertEquals("""{"columns":{"d_mm":16,"step_mm":150}}""", plain(flat.with(JSONObject("""{"top.d_mm":"","columns.d_mm":"16","columns.step_mm":150,"columns.reach_mm":""}"""))).replace(""""top":null,""", "").replace(""","top":null""", ""))
+        // it was said how far, and now it is left to the span again
+        val had = LayRule(JSONObject("""{"kind":"slab","bottom":{"d_mm":12,"step_mm":200},"top":{"d_mm":10,"step_mm":150},"columns":{"d_mm":16,"step_mm":200,"reach_mm":1000}}"""), say)
+        assertEquals("Добавочные над колоннами: Ø16 через 200", had.words().last())
+        assertTrue(had.with(JSONObject("""{"top.d_mm":"10","columns.d_mm":"16","columns.step_mm":200,"columns.reach_mm":""}""")).getJSONObject("columns").isNull("reach_mm"))
+        assertTrue(had.with(JSONObject("""{"top.d_mm":"10","columns.d_mm":""}""")).isNull("columns"))
+
+        val stair = LayRule(JSONObject("""{"kind":"stair","bottom":{"d_mm":12,"step_mm":150},"top":{"d_mm":10,"step_mm":150},"cross":{"d_mm":8,"step_mm":200},"ends_pct":25,"under_mm":25,"over_mm":25,"side_mm":25,"steel":"A500C","stock_m":11.7}"""), say)
+        assertEquals(listOf("Низ: Ø12 через 150", "Верх: Ø10 через 150", "Поперёк марша: Ø8 через 200"), stair.words())
+        assertEquals(listOf("bottom.d_mm", "bottom.step_mm", "top.d_mm", "top.step_mm", "ends_pct", "cross.d_mm", "cross.step_mm", "under_mm", "over_mm", "side_mm", "steel", "stock_m"), stair.fields().map { it.key })
+        assertTrue("IfcStairFlight" in LayScreen.LAID)
+        assertTrue(LayOutcome(JSONObject("""{"rebar":{"laid":5,"kg":{"before":0,"after":10}},"checks":{}}"""), "stair", say, 1).lines.any { it.text.startsWith("Частей без стержней: 1") })
+    }
+
     /** Whole numbers without their point, so that a rule is compared as it is read. */
     private fun plain(o: JSONObject) = o.toString().replace(Regex("""\.0(?=[,}])"""), "")
 
     @Test
-    fun theOutcomeIsToldInFourLanguages() {
+    fun theOutcomeIsToldInEveryLanguage() {
         val reply = JSONObject(
             """{"rebar":{"elements":4,"laid":448,"kept":400,"changed":10,"created":38,"deleted":3,"frozen":2,"stuck":1,"kg":{"before":517.3,"after":420.1},
             "amounts":[{"what":"bottom","was":5.65,"now":3.77,"unit":"cm2/m","weaker":true},{"what":"top","was":3.93,"now":5.65,"unit":"cm2/m"},{"what":"bars","now":4.52,"unit":"cm2"}]},
@@ -127,7 +152,7 @@ class LayScreenTest : ScreenTest() {
         assertTrue("$lines", "Стержней: 448. Сталь: 517.3 → 420.1 кг" in lines && "\u26A0 Низ: стали меньше, было 5.65, станет 3.77 см² на метр" in lines && "Верх: 3.93 → 5.65 см² на метр" in lines && "Продольные: 4.52 см²" in lines)
         assertTrue("$lines", lines.any { it.startsWith("Закреплённые стержни остались на месте: 2") } && lines.any { it.startsWith("\u26A0 Не нашлось") } && lines.last().startsWith("Прочность не считалась"))
         assertTrue(ru.hurts)
-        for (folder in listOf("values", "values-zh", "values-es")) {
+        for (folder in listOf("values", "values-zh", "values-es", "values-th")) {
             val all = LayOutcome(reply, "slab", Words(folder).say).lines
             assertEquals(folder, lines.size, all.size)
             assertFalse(folder, all.any { "null" in it.text || Regex("%[0-9]").containsMatchIn(it.text) })

@@ -19,7 +19,7 @@ pub(super) const STRENGTH_SET: &str = "SKT_Strength";
 const CHECKED: &str = "Checked";
 
 /// The classes whose strength somebody has to reckon.
-pub(super) const CARRY: &[&str] = &["IfcSlab", "IfcColumn", "IfcBeam", "IfcFooting", "IfcPile", "IfcWall", "IfcMember", "IfcStairFlight"];
+pub(super) const CARRY: &[&str] = &["IfcSlab", "IfcColumn", "IfcBeam", "IfcFooting", "IfcPile", "IfcWall", "IfcMember", "IfcStair", "IfcStairFlight"];
 
 /// The edits after which an element is another one than was reckoned.
 pub(crate) const UNRECKONED: &[&str] = &[
@@ -35,13 +35,23 @@ fn carrying(m: &Model, schema: &Schema) -> Vec<EntityId> {
     CARRY.iter().flat_map(|c| ids_of(m, schema, c)).collect()
 }
 
-/// After `action`: the element that it was for, those that it changed with it and those that it made are not checked.
-pub(super) fn follow(m: &mut Model, schema: &'static Schema, action: &str, target: Option<&str>, t: &Touched) -> Result<(), ApiErr> {
-    if !UNRECKONED.contains(&action) {
+/// The element whose bar `action` takes out or puts elsewhere: with other bars in it, it is another one too.
+pub(super) fn bar_of(m: &Model, schema: &'static Schema, action: &str, target: Option<&str>) -> Option<String> {
+    if !matches!(action, "delete" | "move" | "move_normal" | "rotate" | "slide" | "clone") {
+        return None;
+    }
+    let bar = super::ifc_edit::find_guid(m, target?).ok().filter(|id| super::ifc_edit::is_a(m, schema, *id, "IfcReinforcingElement"))?;
+    guid(m, schema, super::ifc_takeoff::Reader::new(m, schema, false).ok()?.host(bar)?)
+}
+
+/// After `action`: the element that it was for, those that it changed with it and those that it made are not checked, nor is the
+/// one whose bar it was (`held`).
+pub(super) fn follow(m: &mut Model, schema: &'static Schema, action: &str, target: Option<&str>, held: Option<&str>, t: &Touched) -> Result<(), ApiErr> {
+    if held.is_none() && !UNRECKONED.contains(&action) {
         return Ok(());
     }
     let also = t.info.get("elements").and_then(J::as_array).into_iter().flatten().filter_map(J::as_str);
-    let of: HashSet<&str> = target.into_iter().chain(also).chain(t.created.iter().map(String::as_str)).collect();
+    let of: HashSet<&str> = target.into_iter().chain(held).chain(also).chain(t.created.iter().map(String::as_str)).collect();
     let mark: Vec<_> = carrying(m, schema)
         .into_iter()
         .filter(|id| guid(m, schema, *id).is_some_and(|g| of.contains(g.as_str())) && said(m, schema, *id) != Some(false))

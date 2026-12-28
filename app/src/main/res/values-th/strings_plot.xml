@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The drawing on paper: PDF, printer. -->
+<resources>
+    <string name="pl_title">กระดาษ</string>
+    <string name="pl_open">PDF และพิมพ์</string>
+    <string name="pl_hint">เลื่อนกรอบด้วยนิ้วเดียว เลื่อนแบบด้วยสองนิ้ว</string>
+    <string name="pl_scale">มาตราส่วน 1:</string>
+    <string name="pl_make">สร้าง PDF</string>
+    <string name="pl_busy">กำลังสร้าง PDF…</string>
+    <string name="pl_paper">ขนาดกระดาษ</string>
+    <string name="pl_paper_own">ขนาดกำหนดเอง</string>
+    <string name="pl_turn">หมุนกระดาษ</string>
+    <string name="pl_wide">แนวนอน</string>
+    <string name="pl_upright">แนวตั้ง</string>
+    <string name="pl_all">แสดงทุกอย่าง</string>
+    <string name="pl_tiles">หลายหน้า</string>
+    <string name="pl_pages_n">หน้า: %1$d</string>
+    <string name="pl_tiles_own">แบ่งเป็นส่วนตามขนาดจริง</string>
+    <string name="pl_colors">สี</string>
+    <string name="pl_colors_own">สีเต็ม</string>
+    <string name="pl_colors_black">ขาวดำ</string>
+    <string name="pl_colors_grey">สีเทา</string>
+    <string name="pl_notes">ข้อสังเกตบนกระดาษ</string>
+    <string name="pl_notes_none">ไม่มีข้อสังเกต</string>
+    <string name="pl_notes_open">พร้อมข้อสังเกตที่เปิดอยู่</string>
+    <string name="pl_notes_all">พร้อมข้อสังเกตทั้งหมด</string>
+    <string name="pl_unit">หน่วยของแบบ</string>
+    <string name="pl_unit_is">หน่วย: %1$s</string>
+    <string name="pl_what">จะพิมพ์อะไร</string>
+    <string name="pl_model">แบบตามมาตราส่วน</string>
+    <string name="pl_all_sheets">ทุกแผ่น: %1$d</string>
+    <string name="pl_save">บันทึก PDF</string>
+    <string name="pl_print">พิมพ์</string>
+    <string name="pl_share">แชร์ PDF</string>
+    <string name="pl_before">หน้าก่อน</string>
+    <string name="pl_after">หน้าถัดไป</string>
+    <string name="pl_no_file">แสดง PDF นี้ไม่ได้</string>
+    <string name="pl_no_printer">อุปกรณ์นี้พิมพ์ไม่ได้</string>
+    <string name="tip_pl_open">แบบบนกระดาษตามมาตราส่วนที่แน่นอน: PDF เครื่องพิมพ์ แชร์</string>
+    <string name="tip_pl_paper">เลือกขนาดกระดาษ</string>
+    <string name="tip_pl_turn">แนวตั้งหรือแนวนอน</string>
+    <string name="tip_pl_all">มาตราส่วนใหญ่สุดที่แบบทั้งหมดอยู่ในหน้า</string>
+    <string name="tip_pl_tiles">แบ่งเป็นหลายหน้าแล้วนำมาต่อกัน</string>
+    <string name="tip_pl_colors">สีของเส้นบนกระดาษ</string>
+    <string name="tip_pl_notes">ข้อสังเกตมีหมายเลขบนแบบ และหน้าที่มีข้อความกับภาพ</string>
+    <string name="tip_pl_unit">หนึ่งหน่วยของแบบนี้ยาวเท่าใด</string>
+    <string name="tip_pl_save">บันทึก PDF ลงโฟลเดอร์</string>
+    <string name="tip_pl_print">ส่งไปเครื่องพิมพ์ ไม้บรรทัดบนหน้าต้องวัดได้ 100 มม.</string>
+    <string name="tip_pl_share">ส่ง PDF ไปแอปอื่น</string>
+</resources>

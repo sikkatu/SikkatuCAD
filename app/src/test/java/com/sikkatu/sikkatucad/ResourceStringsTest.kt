@@ -64,7 +64,7 @@ class ResourceStringsTest {
 
     @Test
     fun noStringHasARawLineBreak() {
-        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
             val bad = rawStrings(folder).filter { it.value.contains('\n') }.keys
             assertTrue("raw line breaks (write \\n) in $folder: $bad", bad.isEmpty())
         }
@@ -73,7 +73,7 @@ class ResourceStringsTest {
     @Test
     fun theReadmeIsHeadingsBulletsAndParagraphsInEveryLanguage() {
         val shapes = HashMap<String, List<Int>>()
-        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
             val text = compiled(rawStrings(folder).getValue("ui_readme_full"))
             val blocks = MiniMarkdown.parse(text)
             val headings = blocks.filterIsInstance<Block.Heading>()
@@ -86,10 +86,11 @@ class ResourceStringsTest {
             assertFalse("$folder: a stray asterisk", text.replace("**", "").contains('*'))
             shapes[folder] = headings.map { it.level }
         }
-        // the four READMEs are the same document: the same headings of the same levels in the same order
+        // the five READMEs are the same document: the same headings of the same levels in the same order
         assertEquals(shapes["values"], shapes["values-ru"])
         assertEquals(shapes["values"], shapes["values-zh"])
         assertEquals(shapes["values"], shapes["values-es"])
+        assertEquals(shapes["values"], shapes["values-th"])
     }
 
     private fun sourceDir(): File =
@@ -111,12 +112,12 @@ class ResourceStringsTest {
     fun everyTooltipIsTranslatedAndNoButtonLabelEndsInDots() {
         val tips = rawStrings("values").keys.filter { it.startsWith("tip_") }
         assertTrue(tips.size > 60)
-        for (folder in listOf("values-ru", "values-zh", "values-es")) {
+        for (folder in listOf("values-ru", "values-zh", "values-es", "values-th")) {
             val other = rawStrings(folder)
             assertTrue("untranslated tips in $folder: ${tips - other.keys}", (tips - other.keys).isEmpty())
         }
         // a button says what it does, without trailing dots; "…" is for texts that tell of a running job
-        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
             val labels = rawStrings(folder).filterKeys { (it.startsWith("ed_") || it.startsWith("ifc_")) && it != "ed_ltype" }
             val dotted = labels.filter { it.value.contains("…") || it.value.contains("...") }.keys
             assertTrue("button labels with dots in $folder: $dotted", dotted.isEmpty())
@@ -141,7 +142,7 @@ class ResourceStringsTest {
             }
         }
         listOf("dr_numbers", "dr_undo_point", "dr_cancel", "tip_draw_add", "tip_draw_undo", "tip_draw_cancel", "tip_draw_numbers").forEach { names += it }
-        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
             val have = rawStrings(folder)
             for (n in names) assertTrue("$folder has no $n", have.containsKey(n) && compiled(have.getValue(n)).isNotBlank())
         }
@@ -162,7 +163,7 @@ class ResourceStringsTest {
             val icon = Regex("\"$kind\"[A-Z\", 0-9]* -> R\\.drawable\\.(ic_[a-z0-9_]+)").find(glyphs)
             assertTrue("ButtonGlyphs.forObjectType has no icon for $kind", icon != null)
             assertTrue("the icon ${icon!!.groupValues[1]} of $kind is missing", File(resDir(), "drawable/${icon.groupValues[1]}.xml").isFile)
-            for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
+            for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
                 assertTrue("$folder has no ed_type_$kind", rawStrings(folder).containsKey("ed_type_$kind"))
             }
         }
@@ -196,12 +197,28 @@ class ResourceStringsTest {
         }
     }
 
+    /** Every string that has a word in English has one in Thai letters, but the names and the units that Thai writes the same way. */
+    @Test
+    fun thaiHasEveryStringWithItsPlaceholdersAndNothingLeftInEnglish() {
+        val en = rawStrings("values")
+        val th = rawStrings("values-th")
+        assertEquals("keys of values-th", en.keys, th.keys)
+        val holes = Regex("""%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[sdfx%]""")
+        val same = setOf("app_name", "prop_guid", "ui_guid", "api_intent_title", "color_rgb_line", "loads_t_kn", "unit_um", "unit_nm")
+        for ((k, v) in en) {
+            val t = th.getValue(k)
+            assertEquals("placeholders of $k", holes.findAll(v).map { it.value }.sorted().toList(), holes.findAll(t).map { it.value }.sorted().toList())
+            val word = Regex("[A-Za-z]{3,}").containsMatchIn(holes.replace(v, ""))
+            if (word && k !in same && !k.startsWith("loads_u_") && !k.startsWith("results_u_")) assertTrue("$k is not in Thai: $t", t.any { it in '\u0E01'..'\u0E5B' })
+        }
+    }
+
     /** "52 objects": the forms that each language has for a number; a form that is missing is a crash or a wrong word. */
     @Test
     fun everyCountHasTheFormsOfItsLanguage() {
         val forms = mapOf(
             "values" to setOf("one", "other"), "values-ru" to setOf("one", "few", "many", "other"),
-            "values-zh" to setOf("other"), "values-es" to setOf("one", "many", "other"),
+            "values-zh" to setOf("other"), "values-es" to setOf("one", "many", "other"), "values-th" to setOf("other"),
         )
         val names = HashMap<String, Set<String>>()
         for ((folder, expected) in forms) {
@@ -244,7 +261,7 @@ class ResourceStringsTest {
     /** On a phone only the beginning of a long label is seen: the two "Save" buttons differ there. */
     @Test
     fun theFormatStandsAtTheBeginningOfASaveButton() {
-        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
             val strings = rawStrings(folder)
             for ((key, format) in listOf("ed_save_dxf" to "DXF", "ed_save_dwg" to "DWG", "ui_save_dxf_lang" to "DXF", "ui_save_dwg_lang" to "DWG")) {
                 val label = compiled(strings.getValue(key))
@@ -256,7 +273,7 @@ class ResourceStringsTest {
     /** The tab that the README names is on the screen under that name. */
     @Test
     fun theReadmeNamesTheTabsAsTheScreenDoes() {
-        for (folder in listOf("values", "values-ru", "values-zh", "values-es")) {
+        for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
             val strings = rawStrings(folder)
             val path = strings.getValue("action_file") + " → " + strings.getValue("s0255")
             assertTrue("“$path” in the README of $folder", compiled(strings.getValue("ui_readme_full")).contains(path))
