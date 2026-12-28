@@ -14,7 +14,7 @@ use serde_json::Value as J;
 
 use super::ifc_bar_lie::{Cast, Form, Lying, Rod};
 use super::ifc_bar_region::{frame_of, slice, Frame, Region};
-use super::ifc_edit::guid;
+use super::ifc_edit::{guid, is_a};
 use super::ifc_plan::{shadow, Plane};
 use super::ifc_takeoff::Reader;
 use super::*;
@@ -122,7 +122,10 @@ impl IfcDoc {
         let m = Maker { doc: self, lying: &lying, marks, joints: super::ifc_joint::joints(&self.model, self.schema), embeds: &embeds };
         let mut out: Vec<Alike> = Vec::new();
         for u in m.units(layouts.then_some(&r)) {
-            let Some((piece, same)) = m.piece(&r, &u, schedule) else { continue };
+            let Some((piece, mut same)) = m.piece(&r, &u, schedule) else { continue };
+            if u.casts.iter().any(|c| self.driven(c.id)) {
+                same += "|driven";
+            }
             let at = ORDER.iter().position(|o| o.0 == u.kind).unwrap_or(ORDER.len());
             match out.iter_mut().find(|o| o.at == at && o.piece.idle == piece.idle && o.same == same) {
                 Some(o) => {
@@ -149,8 +152,13 @@ impl IfcDoc {
         let mut pieces: Vec<Piece> = Vec::new();
         let mut places: Vec<Vec<Vec<&Cast>>> = Vec::new();
         for Alike { at, piece: mut p, units, .. } in out {
+            let russian = crate::sheet::form::tongue(lang) == "ru";
+            let letters = match ORDER.get(at) {
+                // not cast on the site: the works make it
+                Some(_) if russian && units.iter().flatten().any(|c| self.driven(c.id)) => "Св",
+                o => o.map_or("M", |o| if russian { o.1 } else { o.2 }),
+            };
             places.push(units);
-            let letters = ORDER.get(at).map_or("M", |o| if crate::sheet::form::tongue(lang) == "ru" { o.1 } else { o.2 });
             let said: BTreeSet<String> = p.guids.iter().filter_map(|g| self.said_mark(g)).collect();
             p.mark = match (said.len(), said.into_iter().next()) {
                 (1, Some(t)) if !pieces.iter().any(|o| o.mark == t) => t,
@@ -312,6 +320,16 @@ impl IfcDoc {
             out.push(Scheme { what: "floor", storey: Some(n), level: level.map(|z| (z * 1000.0).round() / 1000.0), items: lies, below, axes: axes.clone(), nodes: Vec::new() });
         }
         (out, turn)
+    }
+
+    /// A pile that comes ready and is driven, and not one that is cast in its hole.
+    fn driven(&self, id: EntityId) -> bool {
+        let says = |a: &str| super::ifc_mep::attr_enum(&self.model, self.schema, id, a).unwrap_or_default();
+        is_a(&self.model, self.schema, id, "IfcPile") && match says("ConstructionType").as_str() {
+            "PRECAST_CONCRETE" | "PREFAB_STEEL" => true,
+            "CAST_IN_PLACE" | "COMPOSITE" => false,
+            _ => says("PredefinedType") == "DRIVEN",
+        }
     }
 
     /// The mark that the model gives an element: a few letters and a number in its `Tag`.

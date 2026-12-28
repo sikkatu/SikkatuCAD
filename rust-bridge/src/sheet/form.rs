@@ -31,6 +31,8 @@ fn four(v: &J) -> [f64; 4] {
     [0, 1, 2, 3].map(|i| v[i].as_f64().unwrap_or(0.0))
 }
 
+pub(crate) const TONGUES: [&str; 4] = ["en", "ru", "zh", "es"];
+
 /// The key of a language in the file: Russian, English, Chinese or Spanish.
 pub(crate) fn tongue(lang: &str) -> &'static str {
     match lang.get(..2).unwrap_or("").to_ascii_lowercase().as_str() {
@@ -181,6 +183,16 @@ pub(crate) fn draw(s: &mut Sheet, paper: &Paper, corner: P2, form: &str, g: &Gra
         }
         tight
     })
+}
+
+/// The title block alone, on a sheet that has its frame.
+pub(crate) fn block(s: &mut Sheet, paper: &Paper, corner: P2, form: &str, g: &Graphs, lang: &str) {
+    let of = &file()["forms"][form];
+    let at = paper.block(size(form));
+    s.on_paper(corner, |s| {
+        strokes(s, of, [at[0], at[1]]);
+        cells(s, of, [at[0], at[1]], g, tongue(lang), Side::Middle, &mut Vec::new());
+    });
 }
 
 /// The edge of the paper and the frame.

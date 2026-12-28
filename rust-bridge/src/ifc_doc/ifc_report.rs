@@ -255,6 +255,12 @@ pub(super) fn report(m: &Model, schema: &Schema, id: EntityId, table: Option<&Wa
             let sum: f64 = l.iter().map(|x| x.thickness).sum();
             out["layers_thickness"] = json!(r3(sum));
         }
+        if table.is_none() {
+            let front = super::ifc_layers::told(m, schema, id);
+            if !front.is_empty() {
+                out["in_front"] = J::Array(front);
+            }
+        }
     } else if is_a(m, schema, id, "IfcSpace") {
         out["kind"] = json!("space");
         out["long_name"] = json!(attr(m, schema, id, "LongName").and_then(|v| v.as_text()));

@@ -72,7 +72,9 @@ pub(super) struct Snap {
 
 /// Taken before a host moves (`move`, `rotate`, `move_normal`); `None` when nothing is on it.
 pub(super) fn snapshot(m: &Model, schema: &Schema, host: EntityId) -> Option<Snap> {
-    let items = hosted(m, schema, host);
+    let mut items = hosted(m, schema, host);
+    // the layers in front of a wall go with it as well
+    items.extend(super::ifc_layers::on(m, schema, host).into_iter().filter(|l| !items.contains(l)).collect::<Vec<_>>());
     if items.is_empty() {
         return None;
     }

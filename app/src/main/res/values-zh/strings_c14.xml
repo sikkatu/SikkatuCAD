@@ -33,6 +33,9 @@
     <string name="q_openings">洞口数</string>
     <string name="q_not_cut">未扣除洞口：此实体无法切割</string>
     <string name="q_layers">构造层</string>
+    <string name="q_in_front">墙前各层</string>
+    <string name="q_insulation">保温层</string>
+    <string name="q_facing">饰面层</string>
     <string name="q_diameter">尺寸</string>
     <string name="q_systems">系统</string>
     <string name="q_run">管线：%1$d 个构件，%2$s 米</string>

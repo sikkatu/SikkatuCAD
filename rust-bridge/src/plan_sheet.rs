@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Value};
 
 pub(crate) use crate::sheet::pen::Of;
-use crate::sheet::pen::{wrapped, Sheet, AXES, BODY, COLUMN, DOOR, FLOOR, GLASS, MARKS, ROOMS, STAIR, THING, TITLE, WALL};
+use crate::sheet::pen::{wrapped, Sheet, AXES, BODY, COLUMN, DOOR, FLOOR, GLASS, LAYER, MARKS, ROOMS, STAIR, THING, TITLE, WALL};
 use crate::sheet::place::{add, dot, grow, inside, len, mul, sub, unit, Taken, NOTHING, OVER_WORDS};
 pub(crate) use crate::sheet::place::{area, Shape, P2};
 use crate::sheet::table::{Cell, Table};
@@ -24,6 +24,9 @@ use crate::sheet::table::{Cell, Table};
 pub(crate) enum What {
     Wall,
     Column,
+    /// The layers in front of a wall that are elements of their own.
+    Insulation,
+    Facing,
     Glass,
     Fill,
     Stair,
@@ -411,6 +414,7 @@ fn window(s: &mut Sheet, o: &Opening) {
 fn layer_of(w: What) -> &'static str {
     match w {
         What::Wall | What::Other => WALL,
+        What::Insulation | What::Facing => LAYER,
         What::Column => COLUMN,
         What::Glass | What::Fill => GLASS,
         What::Stair | What::Rail => STAIR,
@@ -447,6 +451,9 @@ pub(crate) fn draw(s: &mut Sheet, plan: &Plan, lang: &str, title: Option<&str>) 
         grow(&mut all, add(o.b, far));
     }
 
+    if plan.cut.iter().any(|(w, _)| matches!(w, What::Insulation | What::Facing)) {
+        s.layer(LAYER, 7, 25);
+    }
     for (what, shape, of) in &plan.seen {
         s.of.clone_from(of);
         s.shape(layer_of(*what), shape);

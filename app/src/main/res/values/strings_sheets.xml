@@ -67,6 +67,8 @@
     <string name="sh_documents">Every sheet is a document of its own (numbers after a point)</string>
     <string name="sh_code">Code of the project</string>
     <string name="sh_mark">Mark of the set (empty: the program chooses)</string>
+    <string name="sh_mark_of">Mark of the sheets %1$s-… (empty: the program chooses)</string>
+    <string name="sh_set">Set %1$s</string>
     <string name="sh_object">Object of construction</string>
     <string name="sh_building">Building</string>
     <string name="sh_stage">Stage</string>
@@ -91,6 +93,7 @@
     <string name="sh_p_graph">Empty in the title block: %1$s</string>
     <string name="sh_p_long">Too long for the title block: %1$s</string>
     <string name="sh_p_block">No title block</string>
+    <string name="sh_p_other">Its title block has another form: the number of the sheet is not written in it</string>
     <string name="sh_p_frame">No frame</string>
     <string name="sh_sikkatu">Saved as %1$s. This sheet was drawn by SIKKATU: its next release draws it again without your change. Your change stays in this copy only.</string>
     <plurals name="sh_made">

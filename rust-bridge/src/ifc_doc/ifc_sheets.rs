@@ -12,7 +12,7 @@ use ifc::EntityId;
 use serde_json::{json, Value as J};
 
 use super::ifc_edit::guid;
-use super::ifc_mep::{attr, from_sikkatu, name_of};
+use super::ifc_mep::{attr, attr_enum, from_sikkatu, name_of};
 use super::ifc_penetration::ids_of;
 use super::*;
 use crate::refusal::Refusal;
@@ -23,6 +23,13 @@ use crate::sheet::{check, form, memory, pen};
 
 /// The classes whose strength somebody has to reckon.
 const CARRY: &[&str] = &["IfcSlab", "IfcColumn", "IfcBeam", "IfcFooting", "IfcPile", "IfcWall", "IfcMember", "IfcStairFlight"];
+
+/// Whether most of the rafters and purlins are of steel.
+fn steel_roof(m: &Model, schema: &Schema) -> bool {
+    let of = |id: &EntityId| attr_enum(m, schema, *id, "PredefinedType").is_some_and(|t| t == "RAFTER" || t == "PURLIN");
+    let all: Vec<EntityId> = ids_of(m, schema, "IfcMember").into_iter().filter(of).collect();
+    all.iter().filter(|id| super::ifc_takeoff::steel(m, schema, **id)).count() * 2 > all.len()
+}
 
 /// The bars that the lines of a finished drawing stand for.
 fn bars_on(doc: &CadDocument) -> Vec<String> {
@@ -43,7 +50,16 @@ impl IfcDoc {
         let ready: Vec<(String, CadDocument)> = ready.unwrap_or_else(|| old.iter().filter(|o| theirs(&o.1)).cloned().collect());
         let mut house = self.house(v, changed, !ready.is_empty())?;
         house.file = file.into();
-        house.ready = ready.into_iter().map(|(name, d)| Ready::read(&name, d)).collect::<Result<_, _>>()?;
+        for (name, d) in ready {
+            let one = Ready::read(&name, d)?;
+            // a sheet that comes again takes the place of the one before it
+            match house.ready.iter_mut().find(|r| r.file == one.file) {
+                Some(r) => *r = one,
+                None => house.ready.push(one),
+            }
+        }
+        // those of a section stand by the numbers in their names, whenever they came
+        house.ready.sort_by_key(|r| set::letter_of(&r.file).unwrap_or((char::MAX, 0)));
         let ask = Ask::of(v, &house, own)?;
         let made = set::make(&mut house, &ask)?;
         let mut before: Vec<(&str, &CadDocument, String)> = Vec::new();
@@ -62,6 +78,9 @@ impl IfcDoc {
             let mut told = json!({
                 "no": one.about["no"], "kind": one.about["kind"], "name": one.about["name"], "file": set::file_name(&one.about), "paper": one.about["paper"], "scale": one.about["scale"],
             });
+            if let Some(s) = one.about["set"].as_str() {
+                told["set"] = json!(s);
+            }
             if let Some(g) = key.strip_prefix("plan:") {
                 told["storey"] = json!(g);
             }
@@ -69,7 +88,7 @@ impl IfcDoc {
                 told["from"] = one.about["from"].clone();
                 told["other_words"] = one.about["other"].clone();
             }
-            if one.about["kind"] == "steel" {
+            if one.about["kind"] == "steel" || one.about["kind"] == "ready" {
                 drawn.extend(bars_on(&one.doc));
             }
             let mut doc = match before.iter().position(|b| b.2 == key) {
@@ -115,11 +134,17 @@ impl IfcDoc {
             sheets.push(told);
         }
         let mut out = json!({"format": "dxf", "total": sheets.len(), "problems": problems, "sheets": sheets});
-        if !house.pieces.is_empty() && !drawn.is_empty() {
+        if ask.sets.len() > 1 || !ask.sets[0].letter.is_empty() {
+            out["sets"] = ask.sets.iter().map(|s| json!({"letter": s.letter, "mark": s.mark, "designation": s.code})).collect();
+        }
+        if !drawn.is_empty() {
             // of every bar of the model: whether a finished drawing shows it
             let all: Vec<String> = ids_of(&self.model, self.schema, "IfcReinforcingBar").into_iter().filter_map(|id| guid(&self.model, self.schema, id)).collect();
             let missing: Vec<&String> = all.iter().filter(|g| !drawn.contains(*g)).collect();
-            out["bars"] = json!({"total": all.len(), "drawn": all.len() - missing.len(), "missing": missing.iter().take(50).collect::<Vec<_>>()});
+            // the sheets of another program may show bars that are not in the model yet
+            if !all.is_empty() {
+                out["bars"] = json!({"total": all.len(), "drawn": all.len() - missing.len(), "missing": missing.iter().take(50).collect::<Vec<_>>()});
+            }
         }
         if !before.is_empty() {
             out["gone"] = json!(before.iter().map(|b| b.0).collect::<Vec<_>>());
@@ -236,6 +261,7 @@ impl IfcDoc {
             slabs: !ids_of(m, schema, "IfcSlab").is_empty(),
             unproved,
             ready: Vec::new(),
+            steel_roof: steel_roof(m, schema),
             project: ids_of(m, schema, "IfcProject").into_iter().next().and_then(|p| guid(m, schema, p)).unwrap_or_default(),
             file: String::new(),
         })

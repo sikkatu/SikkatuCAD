@@ -43,7 +43,7 @@
     <string name="takeoff_k_wall">Muros</string>
     <string name="takeoff_k_slab">Losas</string>
     <string name="takeoff_k_roof">Techo</string>
-    <string name="takeoff_k_covering">Acabados</string>
+    <string name="takeoff_k_covering">Acabados, revestimiento, aislamiento</string>
     <string name="takeoff_k_window">Ventanas</string>
     <string name="takeoff_k_door">Puertas</string>
     <string name="takeoff_k_column">Columnas</string>

@@ -4,6 +4,9 @@
 //! A set of sheets: the general data first, then the plans of the storeys from the lowest up, then the schedules of the
 //! reinforcement, numbered through (ГОСТ Р 21.101-2026, 4.2.3 to 4.2.5 and 4.3).
 //!
+//! The letter that the file of a ready sheet begins with (`A-01`, `S-01`, `R-01`) names its section. Each section is a set of its
+//! own: its mark, its general data, its numbers from 1.
+//!
 //! One file is one sheet: the building at 1:1 in millimetres, the frame and the letters at the scale of the sheet. A sheet
 //! is an A3, or larger where the building does not go on it; the scale is the largest at which it does. Nothing on a sheet
 //! is made up: what the model and the person have not said is an empty graph and a finding.
@@ -13,7 +16,7 @@ use serde_json::{json, Value as J};
 
 use super::concrete;
 use super::embeds::{self, Embeds};
-use super::form::{self, Paper};
+use super::form::{self, Paper, TONGUES};
 use super::forms::{self, Form};
 use super::nodes;
 use super::own::Own;
@@ -31,6 +34,7 @@ const WORDS: &[(&str, [&str; 4])] = &[
     ("begins", ["(beginning)", "(начало)", "（一）", "(inicio)"]),
     ("goes", ["(continued)", "(продолжение)", "（续）", "(continuación)"]),
     ("ends", ["(end)", "(окончание)", "（完）", "(fin)"]),
+    ("sets", ["Sets of working drawings", "Ведомость основных комплектов рабочих чертежей", "施工图分册目录", "Relación de juegos de planos"]),
     ("sheets", ["Sheets of the set", "Ведомость рабочих чертежей основного комплекта", "图纸目录", "Relación de planos"]),
     ("documents", ["Documents of the set", "Ведомость документов основного комплекта рабочих чертежей", "图纸文件目录", "Relación de documentos"]),
     ("others", ["Documents referred to and attached", "Ведомость ссылочных и прилагаемых документов", "引用及附属文件目录", "Documentos de referencia y anexos"]),
@@ -52,8 +56,40 @@ const WORDS: &[(&str, [&str; 4])] = &[
 ];
 
 fn word(lang: &str, key: &str) -> &'static str {
-    let i = ["en", "ru", "zh", "es"].iter().position(|l| *l == form::tongue(lang)).unwrap_or(0);
+    let i = TONGUES.iter().position(|l| *l == form::tongue(lang)).unwrap_or(0);
     WORDS.iter().find(|w| w.0 == key).map_or("", |w| w.1[i])
+}
+
+/// The sections by the letter of their sheets: the mark of ГОСТ Р 21.101-2026, table В.1, and what it stands for. A roof is of
+/// wood unless the model has it of steel.
+const SETS: &[(&str, &str, [&str; 4])] = &[
+    ("A", "АР", ["Architecture", "Архитектурные решения", "建筑", "Arquitectura"]),
+    ("S", "КЖ", ["Reinforced concrete", "Конструкции железобетонные", "钢筋混凝土结构", "Estructura de concreto reforzado"]),
+    ("R", "КД", ["Wooden structures", "Конструкции деревянные", "木结构", "Estructura de madera"]),
+    ("R", "КМ", ["Steel structures", "Конструкции металлические", "钢结构", "Estructura metálica"]),
+];
+
+/// A set of drawings with a mark of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Section {
+    /// The letter of its sheets; empty when no sheet has one.
+    pub letter: String,
+    pub mark: String,
+    /// The designation: the code of the project and the mark.
+    pub code: String,
+}
+
+/// The letter and the number that the name of a file begins with: `R-04_rafters.dxf`.
+pub(crate) fn letter_of(file: &str) -> Option<(char, u32)> {
+    let mut c = file.chars();
+    let letter = c.next().filter(char::is_ascii_alphabetic)?.to_ascii_uppercase();
+    let digits: String = c.as_str().strip_prefix('-')?.chars().take_while(char::is_ascii_digit).collect();
+    Some((letter, digits.parse().ok()?))
+}
+
+/// How a sheet sends the reader to another one: `R-04`.
+pub(crate) fn called_by((letter, no): (char, u32)) -> String {
+    format!("{letter}-{no:02}")
 }
 
 /// The standards that the program names itself, as their title pages have them.
@@ -94,6 +130,8 @@ pub(crate) struct House {
     pub unproved: Vec<(String, String)>,
     /// Sheets that another program has made.
     pub ready: Vec<Ready>,
+    /// The rafters of the model are of steel.
+    pub steel_roof: bool,
     pub project: String,
     pub file: String,
 }
@@ -111,6 +149,9 @@ pub(crate) struct Ask<'a> {
     v: &'a J,
     lang: String,
     documents: bool,
+    /// The sets in their order, one at least.
+    pub sets: Vec<Section>,
+    /// The designation of the set that the concrete is in.
     code: String,
     own: Option<&'a Own>,
 }
@@ -124,12 +165,25 @@ impl<'a> Ask<'a> {
         let lang = v.get("lang").and_then(J::as_str).unwrap_or("ru").to_string();
         let said = |key: &str| v["stamp"].get(key).and_then(J::as_str).unwrap_or("").trim().to_string();
         // the designation of a set: the code of the project and the mark of the set
-        let mut code = said("designation");
-        if code.is_empty() && !said("code").is_empty() {
-            let mark = Some(said("mark")).filter(|m| !m.is_empty()).unwrap_or_else(|| mark(v, house).into());
-            code = format!("{}-{mark}", said("code"));
+        let mut sets = sections(v, house);
+        let whole = said("designation");
+        if sets.len() > 1 && !whole.is_empty() {
+            return Err(bad("param_bad_value", "stamp", "the sheets are of several sections, and each has a designation of its own: give \"code\", and \"marks\" when they are not those of the standard"));
         }
-        Ok(Ask { v, lang, documents: v.get("documents").and_then(J::as_bool).unwrap_or(false), code, own })
+        if let Some(mark) = sets.iter().enumerate().find(|(i, s)| sets[..*i].iter().any(|o| o.mark == s.mark)).map(|x| &x.1.mark) {
+            return Err(bad("same_mark", "marks", format!("two sets have the mark {mark}: their sheets would have the same names")));
+        }
+        for s in &mut sets {
+            s.code = if !whole.is_empty() { whole.clone() } else if said("code").is_empty() { String::new() } else { format!("{}-{}", said("code"), s.mark) };
+        }
+        let code = sets.iter().find(|s| s.letter == "S").or(sets.first()).map(|s| s.code.clone()).unwrap_or_default();
+        Ok(Ask { v, lang, documents: v.get("documents").and_then(J::as_bool).unwrap_or(false), sets, code, own })
+    }
+
+    /// Which of the sets a sheet belongs to.
+    fn set_of(&self, kind: &str, file: &str) -> usize {
+        let letter = letter_of(file).map_or(if kind == "plan" { 'A' } else { 'S' }, |l| l.0).to_string();
+        self.sets.iter().position(|s| s.letter == letter).unwrap_or(0)
     }
 
     fn wants(&self, what: &str) -> bool {
@@ -161,6 +215,34 @@ impl<'a> Ask<'a> {
 /// How high the warning is that the strength is not checked.
 const WARNING: f64 = 22.0;
 
+/// The sets of what there is. Without a sheet that has a letter all is one set, whose mark tells what is in it.
+fn sections(v: &J, house: &House) -> Vec<Section> {
+    let wants = |what: &str| v.get("what").and_then(J::as_array).is_none_or(|a| a.iter().any(|x| x == what));
+    let said = |x: &J| x.as_str().map(str::trim).filter(|m| !m.is_empty()).map(str::to_string);
+    let mut letters: Vec<String> = house.ready.iter().filter_map(|r| Some(letter_of(&r.file)?.0.to_string())).collect();
+    if letters.is_empty() {
+        let mark = said(&v["stamp"]["mark"]).unwrap_or_else(|| mark(v, house).into());
+        return vec![Section { letter: String::new(), mark, code: String::new() }];
+    }
+    if wants("plans") && !house.plans.is_empty() {
+        letters.push("A".into());
+    }
+    let concrete = wants("bars") && house.bars.is_some() || house.pieces.iter().any(|p| !p.idle) || !house.schemes.is_empty() || !house.forms.is_empty() || !house.embeds.kinds.is_empty() || !house.nodes.is_empty();
+    if concrete || house.ready.iter().any(|r| letter_of(&r.file).is_none()) {
+        letters.push("S".into());
+    }
+    let place = |l: &String| SETS.iter().position(|s| s.0 == l).unwrap_or(SETS.len());
+    letters.sort_by(|a, b| place(a).cmp(&place(b)).then(a.cmp(b)));
+    letters.dedup();
+    let one = letters.len() == 1;
+    let of = |letter: String| {
+        let usual = if letter == "R" && house.steel_roof { "КМ" } else { SETS.iter().find(|s| s.0 == letter).map_or(letter.as_str(), |s| s.1) };
+        let mark = said(&v["stamp"]["marks"][&letter]).or_else(|| said(&v["stamp"]["mark"]).filter(|_| one)).unwrap_or_else(|| usual.into());
+        Section { letter, mark, code: String::new() }
+    };
+    letters.into_iter().map(of).collect()
+}
+
 /// The mark of a set by what is in it (ГОСТ Р 21.101-2026, table В.1).
 fn mark(v: &J, house: &House) -> &'static str {
     let wants = |what: &str| v.get("what").and_then(J::as_array).is_none_or(|a| a.iter().any(|x| x == what));
@@ -174,6 +256,9 @@ fn mark(v: &J, house: &House) -> &'static str {
 
 /// A sheet that is planned: what stands where, before it is drawn.
 struct Job<'a> {
+    /// Which of the sets it is in, and its number there.
+    set: usize,
+    no: usize,
     kind: &'static str,
     key: String,
     name: String,
@@ -225,6 +310,7 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
     let house = &*house;
 
     // ---- the plans
+    let ours = ask.set_of("", "");
     let mut jobs: Vec<Job> = Vec::new();
     let mut sides: Vec<Vec<Table>> = Vec::new();
     for (i, plan) in plans.iter().enumerate() {
@@ -232,14 +318,15 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         let warned: Vec<&str> = house.unproved.iter().filter(|(g, _)| shown.contains(&g.as_str())).map(|x| x.1.as_str()).collect();
         let tables = crate::plan_sheet::tables(plan, &marks, lang);
         let (paper, k, put, at, north) = arrange(&|s| _ = crate::plan_sheet::draw(s, plan, lang, None), &plan.name, plan.north != [0.0, 0.0], &tables, "plan", ask, !warned.is_empty())?;
-        jobs.push(Job { kind: "plan", key: format!("plan:{}", ids[i]), name: crate::plan_sheet::called(plan.level, lang), paper, k, tables: put, plan: Some((i, at, north)), steel: None, scheme: None, warned });
+        jobs.push(Job { set: ask.set_of("plan", ""), no: 0, kind: "plan", key: format!("plan:{}", ids[i]), name: crate::plan_sheet::called(plan.level, lang), paper, k, tables: put, plan: Some((i, at, north)), steel: None, scheme: None, warned });
         sides.push(tables);
     }
     // ---- the sheets that are there already
     for (i, r) in ready.iter().enumerate() {
-        jobs.push(Job { kind: "ready", key: format!("ready:{i}"), name: r.name.clone(), paper: r.stand.paper.clone(), k: r.stand.k, tables: Vec::new(), plan: None, steel: None, scheme: None, warned: Vec::new() });
+        jobs.push(Job { set: ask.set_of("ready", &r.file), no: 0, kind: "ready", key: i.to_string(), name: r.name.clone(), paper: r.stand.paper.clone(), k: r.stand.k, tables: Vec::new(), plan: None, steel: None, scheme: None, warned: Vec::new() });
     }
-    let mut ready = ready.into_iter();
+    let files: Vec<Option<String>> = ready.iter().map(|r| letter_of(&r.file).map(called_by)).collect();
+    let mut ready: Vec<Option<Ready>> = ready.into_iter().map(Some).collect();
     // ---- where the elements stand
     let mut layouts: Vec<Vec<Table>> = Vec::new();
     for (i, v) in house.schemes.iter().enumerate() {
@@ -255,7 +342,7 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         }
         let name = scheme::called(v, lang);
         let (paper, k, put, at, _) = arrange(&|s| _ = scheme::draw(s, v, &house.pieces, lang, &|_| Some(88)), &name, false, &tables, "scheme", ask, !warned.is_empty())?;
-        jobs.push(Job { kind: "scheme", key: format!("scheme:{}:{}", v.what, v.level.map_or(String::new(), |z| format!("{z:.1}"))), name, paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned });
+        jobs.push(Job { set: ours, no: 0, kind: "scheme", key: format!("scheme:{}:{}", v.what, v.level.map_or(String::new(), |z| format!("{z:.1}"))), name, paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned });
         layouts.push(tables);
     }
     // ---- what the concrete is poured into
@@ -266,7 +353,7 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         let tables = forms::tables(f, &house.pieces, lang);
         let name = forms::called(f, lang);
         let (paper, k, put, at, _) = arrange(&|s| _ = forms::draw(s, f, &house.pieces, lang), &name, false, &tables, "scheme", ask, !warned.is_empty())?;
-        jobs.push(Job { kind: "formwork", key: format!("formwork:{}:{}", v.what, v.level.map_or(String::new(), |z| format!("{z:.1}"))), name, paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned });
+        jobs.push(Job { set: ours, no: 0, kind: "formwork", key: format!("formwork:{}:{}", v.what, v.level.map_or(String::new(), |z| format!("{z:.1}"))), name, paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned });
         boards.push(tables);
     }
     let many = papers(ask)?;
@@ -274,7 +361,7 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
     let cast: Vec<Table> = if house.embeds.kinds.is_empty() { Vec::new() } else { embeds::tables(&house.embeds, &ask.code, lang) };
     if !cast.is_empty() {
         for (n, (paper, put)) in spread(&cast, ask, &many, false)?.into_iter().enumerate() {
-            jobs.push(Job { kind: "embeds", key: format!("embeds:{}", n + 1), name: format!("{}{}", embeds::word(lang, "title"), if n == 0 { String::new() } else { format!(" {}", word(lang, "goes")) }), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: None, scheme: None, warned: Vec::new() });
+            jobs.push(Job { set: ours, no: 0, kind: "embeds", key: format!("embeds:{}", n + 1), name: format!("{}{}", embeds::word(lang, "title"), if n == 0 { String::new() } else { format!(" {}", word(lang, "goes")) }), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: None, scheme: None, warned: Vec::new() });
         }
     }
     // ---- the elements with their bars
@@ -290,11 +377,11 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
     for (n, p) in pages.iter().enumerate() {
         works.push(concrete::tables(&house.pieces, &parts, &p.parts, schedule, lang));
         let put = p.tables.iter().map(|(t, x)| (*t, Put { page: 0, table: x.table, at: x.at, rows: x.rows.clone(), part: x.part })).collect();
-        jobs.push(Job { kind: "steel", key: format!("steel:{}", key_of(&house.pieces, &parts, p)), name: p.name.clone(), paper: p.paper.clone(), k: p.k, tables: put, plan: None, steel: Some(n), scheme: None, warned: warned(p) });
+        jobs.push(Job { set: ours, no: 0, kind: "steel", key: format!("steel:{}", key_of(&house.pieces, &parts, p)), name: p.name.clone(), paper: p.paper.clone(), k: p.k, tables: put, plan: None, steel: Some(n), scheme: None, warned: warned(p) });
         // tables that have no room beside the views stand on sheets of their own
         if p.tables.is_empty() {
             for (m, (paper, put)) in spread(&works[n], ask, &many, careful)?.into_iter().enumerate() {
-                jobs.push(Job { kind: "spec", key: format!("spec:{n}:{m}"), name: format!("{}. {}", p.name, concrete::word(lang, "spec")), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: Some(n), scheme: None, warned: warned(p) });
+                jobs.push(Job { set: ours, no: 0, kind: "spec", key: format!("spec:{n}:{m}"), name: format!("{}. {}", p.name, concrete::word(lang, "spec")), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: Some(n), scheme: None, warned: warned(p) });
             }
         }
     }
@@ -304,7 +391,7 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         nodes::pages(&house.nodes, lang, &many, asked_scale(ask, "node_scale")?, [said.wide(), said.whole() + OVER], &|p| ask.free(p, careful).0).map_err(internal)?.ok_or_else(|| ApiErr::from(Refusal::bad("sheet_too_small", "a detail does not go on this sheet at this scale").param("node_scale")))?
     };
     for (n, p) in details.iter().enumerate() {
-        jobs.push(Job { kind: "nodes", key: format!("nodes:{}", n + 1), name: nodes::called(p, lang), paper: p.paper.clone(), k: p.k, tables: Vec::new(), plan: None, steel: Some(n), scheme: None, warned: house.unproved.iter().map(|x| x.1.as_str()).collect() });
+        jobs.push(Job { set: ours, no: 0, kind: "nodes", key: format!("nodes:{}", n + 1), name: nodes::called(p, lang), paper: p.paper.clone(), k: p.k, tables: Vec::new(), plan: None, steel: Some(n), scheme: None, warned: house.unproved.iter().map(|x| x.1.as_str()).collect() });
     }
     // ---- the schedules
     let everyone: Vec<&str> = house.unproved.iter().map(|x| x.1.as_str()).collect();
@@ -312,28 +399,46 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         for (n, (paper, put)) in spread(&bars, ask, &many, !everyone.is_empty())?.into_iter().enumerate() {
             let mut names: Vec<&str> = put.iter().map(|p| bars[p.table].title.as_str()).collect();
             names.dedup();
-            jobs.push(Job { kind: "bars", key: format!("bars:{}", n + 1), name: names.join(". "), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: None, scheme: None, warned: everyone.clone() });
+            jobs.push(Job { set: ours, no: 0, kind: "bars", key: format!("bars:{}", n + 1), name: names.join(". "), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: None, scheme: None, warned: everyone.clone() });
         }
     }
     // ---- the general data, first of all; how many sheets they take depends on how many there are
-    let mut data: Vec<Table> = Vec::new();
-    let mut first = Vec::new();
-    if ask.wants("general") {
-        let mut own = 1;
-        for _ in 0..6 {
-            let names: Vec<String> = general_names(own, lang).into_iter().chain(jobs.iter().map(|j| j.name.clone())).collect();
-            data = general(house, ask, &names);
-            first = spread(&data, ask, &many, !everyone.is_empty())?;
-            if first.len() == own {
-                break;
-            }
-            own = first.len();
+    let mut data: Vec<Vec<Table>> = Vec::new();
+    let mut all: Vec<Job> = Vec::new();
+    for (i, set) in ask.sets.iter().enumerate() {
+        let (mut own, rest): (Vec<Job>, Vec<Job>) = std::mem::take(&mut jobs).into_iter().partition(|j| j.set == i);
+        jobs = rest;
+        // another program may have made them for its sheets
+        let there = own.iter().position(|j| j.kind == "ready" && TONGUES.iter().any(|l| j.name.to_lowercase().starts_with(&word(l, "general").to_lowercase())));
+        if let Some(n) = there {
+            let first = own.remove(n);
+            own.insert(0, first);
         }
+        let mut tables: Vec<Table> = Vec::new();
+        let mut first = Vec::new();
+        if ask.wants("general") && there.is_none() {
+            let mut n = 1;
+            for _ in 0..6 {
+                // on the sheets of another program the others are called by the letter and the number of their files
+                let called = |j: &Job| j.key.parse::<usize>().ok().filter(|_| j.kind == "ready").and_then(|i| files[i].clone()).unwrap_or_default();
+                let names: Vec<[String; 2]> = general_names(n, lang).into_iter().map(|t| [t, String::new()]).chain(own.iter().map(|j| [j.name.clone(), called(j)])).collect();
+                tables = general(house, ask, i, &names);
+                first = spread(&tables, ask, &many, !everyone.is_empty())?;
+                if first.len() == n {
+                    break;
+                }
+                n = first.len();
+            }
+        }
+        let names = general_names(first.len(), lang);
+        // the first of the sets has the key that the only one has
+        let key = |n: usize| if i == 0 { format!("general:{}", n + 1) } else { format!("general:{}:{}", set.letter, n + 1) };
+        let front = first.into_iter().enumerate().map(|(n, (paper, put))| Job { set: i, no: 0, kind: "general", key: key(n), name: names[n].clone(), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: None, scheme: None, warned: everyone.clone() });
+        all.extend(front.chain(own).enumerate().map(|(n, j)| Job { no: n + 1, ..j }));
+        data.push(tables);
     }
-    let names = general_names(first.len(), lang);
-    let front = first.into_iter().enumerate().map(|(n, (paper, put))| Job { kind: "general", key: format!("general:{}", n + 1), name: names[n].clone(), paper, k: 1.0, tables: put.into_iter().map(|p| (p.table, p)).collect(), plan: None, steel: None, scheme: None, warned: everyone.clone() });
-    let mut jobs: Vec<Job> = front.collect::<Vec<_>>().into_iter().chain(jobs).collect();
-    let total = jobs.len();
+    let mut jobs = all;
+    let totals: Vec<usize> = (0..ask.sets.len()).map(|i| jobs.iter().filter(|j| j.set == i).count()).collect();
     // ---- a plate with its anchors is a product: a document of its own behind the set, on the smallest sheet
     let mut made: Vec<(usize, Vec<Table>)> = Vec::new();
     for (i, e) in house.embeds.kinds.iter().enumerate() {
@@ -352,17 +457,17 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         let Some((k, put, at)) = found else {
             return Err(Refusal::bad("sheet_too_small", format!("the drawing of {} does not go on an A4", e.mark)).details(json!({"mark": e.mark})).into());
         };
-        jobs.push(Job { kind: "product", key: format!("product:{}", e.mark), name: embeds::word(lang, "one").replace("{m}", &e.mark), paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned: Vec::new() });
+        jobs.push(Job { set: ours, no: 0, kind: "product", key: format!("product:{}", e.mark), name: embeds::word(lang, "one").replace("{m}", &e.mark), paper, k, tables: put, plan: None, steel: None, scheme: Some((i, at)), warned: Vec::new() });
         made.push((i, tables));
     }
     // now the schemes can say on which sheet an element is
     let on = |piece: usize| {
         let page = pages.iter().position(|p| p.parts.iter().any(|i| parts[*i].piece == piece))?;
-        jobs.iter().position(|j| j.kind == "steel" && j.steel == Some(page)).map(|n| n + 1)
+        jobs.iter().position(|j| j.kind == "steel" && j.steel == Some(page)).map(|n| jobs[n].no)
     };
     let detail = |no: usize| {
         let page = details.iter().position(|p| p.at.iter().any(|x| x.0 + 1 == no))?;
-        jobs.iter().position(|j| j.kind == "nodes" && j.steel == Some(page)).map(|n| n + 1)
+        jobs.iter().find(|j| j.kind == "nodes" && j.steel == Some(page)).map(|j| j.no)
     };
     for (t, v) in layouts.iter_mut().zip(&house.schemes) {
         t[0] = scheme::spec(v, &house.pieces, &on, lang);
@@ -370,28 +475,36 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
 
     // ---- drawn
     let base = form::graphs(&ask.v["stamp"], "3")?;
+    // the model speaks where the person has said nothing; what was left empty on purpose stays empty
+    let model: form::Graphs = [("2", "object", house.object.as_str()), ("3", "building", house.building.as_str()), ("6", "stage", "Р")].into_iter()
+        .filter(|(_, key, from)| ask.v["stamp"].get(*key).is_none_or(J::is_null) && !from.is_empty()).map(|(g, _, from)| (g.to_string(), from.to_string())).collect();
     let mut out = Vec::new();
-    for (n, job) in jobs.iter().enumerate() {
+    let several = ask.sets.len() > 1;
+    let places: Vec<(&str, usize, usize)> = jobs.iter().filter(|j| j.kind == "ready").filter_map(|j| Some((files.get(j.key.parse::<usize>().ok()?)?.as_deref()?, j.set, j.no))).collect();
+    for job in &jobs {
+        let (n, total, set) = (job.no, totals[job.set], &ask.sets[job.set]);
+        let designation = (!set.code.is_empty()).then(|| if ask.documents { format!("{}.{n}", set.code) } else { set.code.clone() });
         if job.kind == "ready" {
-            let Some(r) = ready.next() else { continue };
-            let mut about = r.about(n + 1, total);
+            let Some(r) = job.key.parse().ok().and_then(|i: usize| ready.get_mut(i)?.take()) else { continue };
+            let mut about = r.about(n, total);
             let mut g = base.clone();
-            if !ask.code.is_empty() {
-                g.insert("1".into(), if ask.documents { format!("{}.{}", ask.code, n + 1) } else { ask.code.clone() });
-            }
+            g.extend(designation.clone().map(|d| ("1".to_string(), d)));
             for (k, x) in [("documents", json!(ask.documents)), ("designation", json!(g.get("1"))), ("model", json!({"file": house.file, "project": house.project})), ("ask", asked(ask.v))] {
                 about[k] = x;
             }
-            let number = (!ask.documents && total > 1).then(|| (n + 1).to_string());
-            let count = (ask.documents || n == 0).then(|| if ask.documents { "1".to_string() } else { total.to_string() });
-            let (doc, other) = r.numbered(&g, number, count, lang).map_err(internal)?;
+            if several {
+                about["set"] = json!(set.mark);
+            }
+            let number = (!ask.documents && total > 1).then(|| n.to_string());
+            let count = (ask.documents || n == 1).then(|| if ask.documents { "1".to_string() } else { total.to_string() });
+            let (doc, other) = r.sent(&|to| places.iter().find(|p| p.0 == to).map(|p| if p.1 == job.set { p.2.to_string() } else { format!("{}-{}", ask.sets[p.1].mark, p.2) })).numbered(&g, &model, number, count, lang).map_err(internal)?;
             about["other"] = json!(other);
             out.push(Made { doc, about, tight: Vec::new() });
             continue;
         }
         let mut s = Sheet::blank(job.k).map_err(internal)?;
         let tables: &[Table] = match job.kind {
-            "general" => &data,
+            "general" => &data[job.set],
             "bars" => {
                 crate::bar_sheet::dress(&mut s);
                 &bars
@@ -464,23 +577,16 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
         g.insert("4".into(), job.name.clone());
         g.insert("5".into(), job.name.clone());
         g.insert("26".into(), job.paper.name.clone());
-        if !ask.code.is_empty() {
-            g.insert("1".into(), if ask.documents { format!("{}.{}", ask.code, n + 1) } else { ask.code.clone() });
-        }
-        // the model speaks where the person has said nothing; what was left empty on purpose stays empty
-        for (graph, key, from) in [("2", "object", house.object.as_str()), ("3", "building", house.building.as_str()), ("6", "stage", "Р")] {
-            if ask.v["stamp"].get(key).is_none_or(J::is_null) && !from.is_empty() {
-                g.insert(graph.into(), from.into());
-            }
-        }
+        g.extend(designation.map(|d| ("1".to_string(), d)));
+        g.extend(model.clone());
         // a document of one sheet has no number, and only the first sheet says how many there are
         if !ask.documents && total > 1 {
-            g.insert("7".into(), (n + 1).to_string());
+            g.insert("7".into(), n.to_string());
         }
-        if ask.documents || n == 0 {
+        if ask.documents || n == 1 {
             g.insert("8".into(), if ask.documents { "1".into() } else { total.to_string() });
         }
-        if n > 0 {
+        if n > 1 {
             g.retain(|k, _| !k.starts_with('a'));
         }
         // a product has the form of products: its own designation, its mass and its scale
@@ -506,11 +612,14 @@ pub(crate) fn make(house: &mut House, ask: &Ask) -> Result<Vec<Made>, ApiErr> {
             let (_, b) = ask.free(&job.paper, true);
             s.on_paper([0.0, 0.0], |s| warn(s, &b, &job.warned, lang));
         }
-        let about = json!({
-            "v": 1, "key": job.key, "kind": job.kind, "name": job.name, "no": if product.is_some() { 1 } else { n + 1 }, "total": if product.is_some() { 1 } else { total }, "documents": ask.documents || product.is_some(), "designation": g.get("1"),
+        let mut about = json!({
+            "v": 1, "key": job.key, "kind": job.kind, "name": job.name, "no": if product.is_some() { 1 } else { n }, "total": if product.is_some() { 1 } else { total }, "documents": ask.documents || product.is_some(), "designation": g.get("1"),
             "paper": job.paper.name, "scale": job.k, "paper_at": [0.0, 0.0], "form": if ask.own.is_some() { "own" } else { stamp }, "lie": lie, "shows": shows,
             "model": {"file": house.file, "project": house.project}, "ask": asked(ask.v),
         });
+        if several {
+            about["set"] = json!(set.mark);
+        }
         out.push(Made { doc: s.doc, about, tight });
     }
     Ok(out)
@@ -672,7 +781,9 @@ fn on(page: &Free, view: P2, tables: &[Table], north: bool) -> Option<(Vec<(usiz
 }
 
 /// The tables and the notes of the general data, in the order of the standard.
-fn general(house: &House, ask: &Ask, names: &[String]) -> Vec<Table<'static>> {
+fn general(house: &House, ask: &Ask, set: usize, names: &[[String; 2]]) -> Vec<Table<'static>> {
+    // what is said of the concrete stands where the concrete is
+    let (concrete, set) = (set == ask.set_of("", ""), &ask.sets[set]);
     let lang = ask.lang.as_str();
     let tongue = form::tongue(lang);
     let heads = |no: &str| -> (Vec<(String, f64)>, f64, f64) {
@@ -685,12 +796,19 @@ fn general(house: &House, ask: &Ask, names: &[String]) -> Vec<Table<'static>> {
     // ---- the sheets; a set of documents has them by their designations
     if ask.documents {
         let (columns, head, row) = heads("2");
-        let rows = names.iter().enumerate().map(|(i, n)| vec![Cell::Left(format!("{}.{}", ask.code, i + 1)), Cell::Left(n.clone()), empty()]).collect();
-        out.push(Table::plain(format!("{} {}", word(lang, "documents"), ask.code).trim_end(), &columns, head, row, rows));
+        let rows = names.iter().enumerate().map(|(i, n)| vec![Cell::Left(format!("{}.{}", set.code, i + 1)), Cell::Left(n[0].clone()), Cell::Left(n[1].clone())]).collect();
+        out.push(Table::plain(format!("{} {}", word(lang, "documents"), set.code).trim_end(), &columns, head, row, rows));
     } else {
         let (columns, head, row) = heads("1");
-        let rows = names.iter().enumerate().map(|(i, n)| vec![Cell::Middle((i + 1).to_string()), Cell::Left(n.clone()), empty()]).collect();
+        let rows = names.iter().enumerate().map(|(i, n)| vec![Cell::Middle((i + 1).to_string()), Cell::Left(n[0].clone()), Cell::Left(n[1].clone())]).collect();
         out.push(Table::plain(word(lang, "sheets"), &columns, head, row, rows));
+    }
+    // ---- the other sets, on the first of them all (4.3 of the standard: with the set that leads)
+    if ask.sets.len() > 1 && *set == ask.sets[0] {
+        let (columns, head, row) = heads("2");
+        let i = TONGUES.iter().position(|l| *l == tongue).unwrap_or(0);
+        let rows = ask.sets.iter().map(|s| vec![Cell::Left(if s.code.is_empty() { s.mark.clone() } else { s.code.clone() }), Cell::Left(SETS.iter().find(|x| x.0 == s.letter && (x.1 == s.mark || x.0 != "R")).map_or("", |x| x.2[i]).into()), empty()]).collect();
+        out.push(Table::plain(word(lang, "sets"), &columns, head, row, rows));
     }
     // ---- other documents
     let given = |key: &str| -> Vec<[String; 3]> {
@@ -702,13 +820,15 @@ fn general(house: &House, ask: &Ask, names: &[String]) -> Vec<Table<'static>> {
             referred.push([s.to_string(), STANDARDS.iter().find(|x| x.0 == s).map_or("", |x| x.1).to_string(), String::new()]);
         }
     };
-    if let (Some(v), true) = (&house.bars, ask.wants("bars")) {
+    if let (Some(v), true) = (&house.bars, concrete && ask.wants("bars")) {
         v["steel"].as_array().into_iter().flatten().filter_map(|k| k["standard"].as_str()).for_each(&mut refer);
     }
-    house.embeds.standards().into_iter().for_each(refer);
+    if concrete {
+        house.embeds.standards().into_iter().for_each(refer);
+    }
     referred.extend(given("references"));
     // the drawings of the products are documents of their own (ГОСТ 21.501-2018, 7.1.16)
-    let mut attached: Vec<[String; 3]> = house.embeds.kinds.iter().filter(|k| k.drawn()).map(|k| { let [by, name] = k.named(&ask.code, lang); [by, name, String::new()] }).collect();
+    let mut attached: Vec<[String; 3]> = house.embeds.kinds.iter().filter(|k| concrete && k.drawn()).map(|k| { let [by, name] = k.named(&ask.code, lang); [by, name, String::new()] }).collect();
     attached.extend(given("attached"));
     let mut rows: Vec<Vec<Cell>> = Vec::new();
     for (key, list) in [("referred", referred), ("attached", attached)] {
@@ -729,10 +849,10 @@ fn general(house: &House, ask: &Ask, names: &[String]) -> Vec<Table<'static>> {
         notes.push(word(lang, "zero").replace("{z}", &if tongue == "ru" { z.replace('.', ",") } else { z }));
     }
     notes.push(word(lang, "units").into());
-    if house.sikkatu && house.columns_in_ground {
+    if concrete && house.sikkatu && house.columns_in_ground {
         notes.push(word(lang, "bitumen").into());
     }
-    if house.sikkatu && house.slabs {
+    if concrete && house.sikkatu && house.slabs {
         notes.push(word(lang, "chairs").into());
     }
     notes.extend(ask.v.get("notes").and_then(J::as_array).into_iter().flatten().filter_map(J::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string));
@@ -762,6 +882,6 @@ fn warn(s: &mut Sheet, b: &Box4, names: &[&str], lang: &str) {
 pub(crate) fn file_name(about: &J) -> String {
     let code = about["designation"].as_str().unwrap_or("");
     let n = about["no"].as_u64().unwrap_or(1);
-    let base = if code.is_empty() { format!("sheet-{n}") } else if about["documents"] == true { code.to_string() } else { format!("{code}-{n}") };
+    let base = if code.is_empty() { format!("{}-{n}", about["set"].as_str().unwrap_or("sheet")) } else if about["documents"] == true { code.to_string() } else { format!("{code}-{n}") };
     base.chars().map(|c| if c.is_alphanumeric() || "._- ".contains(c) { c } else { '_' }).collect::<String>() + ".dxf"
 }

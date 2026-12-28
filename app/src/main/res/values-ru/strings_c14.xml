@@ -33,6 +33,9 @@
     <string name="q_openings">Проёмов</string>
     <string name="q_not_cut">Проёмы не вычтены: это тело не удалось разрезать</string>
     <string name="q_layers">Слои</string>
+    <string name="q_in_front">Слои перед стеной</string>
+    <string name="q_insulation">Утеплитель</string>
+    <string name="q_facing">Облицовка</string>
     <string name="q_diameter">Размер</string>
     <string name="q_systems">Системы</string>
     <string name="q_run">Трасса: элементов %1$d, %2$s м</string>

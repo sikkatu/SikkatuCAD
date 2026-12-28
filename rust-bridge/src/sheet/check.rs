@@ -29,7 +29,7 @@ pub(super) struct Word<'a> {
     pub h: &'a str,
     layer: &'a str,
     corners: [P2; 4],
-    cap: f64,
+    pub cap: f64,
 }
 
 impl Word<'_> {
@@ -119,6 +119,80 @@ impl Stand {
     fn put(&self, b: &Box4) -> Box4 {
         [self.corner[0] + b[0] * self.k, self.corner[1] + b[1] * self.k, self.corner[0] + b[2] * self.k, self.corner[1] + b[3] * self.k]
     }
+}
+
+/// What stands in the lower right corner of a sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Block {
+    /// The title block of form 3.
+    Three,
+    /// Nothing: there is room for one.
+    Empty,
+    /// The title block of an office, or something else.
+    Other,
+}
+
+impl Block {
+    /// By the lines of the form: its upper edge and its left one, whatever program has drawn them.
+    pub fn of(prims: &[Prim], stand: &Stand) -> Block {
+        let (f, size) = (stand.paper.frame(), super::form::size("3"));
+        let b = stand.put(&[f[2] - size[0], f[1], f[2], f[1] + size[1]]);
+        let (k, mut top, mut left, mut inside) = (stand.k, Vec::new(), Vec::new(), false);
+        let within = [b[0] + k, b[1] + k, b[2] - k, b[3] - k];
+        let mut line = |p: P2, q: P2| {
+            for (u, at, row) in [(0, b[3], &mut top), (1, b[0], &mut left)] {
+                if (p[1 - u] - at).abs() < 0.5 * k && (q[1 - u] - at).abs() < 0.5 * k {
+                    row.push([p[u].min(q[u]), p[u].max(q[u])]);
+                }
+            }
+            inside |= crosses(p, q, &within);
+        };
+        for p in prims {
+            match p {
+                Prim::Line { p, .. } => line([p[0], p[1]], [p[3], p[4]]),
+                Prim::Poly { p, closed, .. } => {
+                    let c: Vec<P2> = p.chunks_exact(3).map(|c| [c[0], c[1]]).collect();
+                    c.windows(2).for_each(|w| line(w[0], w[1]));
+                    if let (true, Some(a), Some(z)) = (*closed, c.first(), c.last()) {
+                        line(*z, *a);
+                    }
+                }
+                _ => {}
+            }
+        }
+        inside |= words(prims).iter().any(|w| holds(&within, &w.middle(), 0.0));
+        let covers = |mut row: Vec<[f64; 2]>, lo: f64, hi: f64| -> bool {
+            row.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            let mut to = lo;
+            let gaps: f64 = row.iter().map(|r| { let gap = (r[0].min(hi) - to).max(0.0); to = to.max(r[1]); gap }).sum();
+            gaps + (hi - to).max(0.0) < 0.1 * (hi - lo)
+        };
+        if covers(top, b[0], b[2]) && covers(left, b[1], b[3]) {
+            Block::Three
+        } else if inside {
+            Block::Other
+        } else {
+            Block::Empty
+        }
+    }
+}
+
+/// Whether a line comes into a box.
+fn crosses(p: P2, q: P2, b: &Box4) -> bool {
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    for u in 0..2 {
+        let d = q[u] - p[u];
+        if d.abs() < 1e-9 {
+            if p[u] < b[u] || p[u] > b[u + 2] {
+                return false;
+            }
+            continue;
+        }
+        let (a, z) = ((b[u] - p[u]) / d, (b[u + 2] - p[u]) / d);
+        lo = lo.max(a.min(z));
+        hi = hi.min(a.max(z));
+    }
+    lo < hi
 }
 
 fn holds(b: &Box4, p: &P2, slack: f64) -> bool {
@@ -247,11 +321,18 @@ pub(crate) fn check(doc: &CadDocument) -> J {
     }
 
     // ---- the title block
-    let kind = about.and_then(|a| a["form"].as_str()).unwrap_or("3");
+    let kind = match about.and_then(|a| a["form"].as_str()) {
+        Some(k) => k,
+        // a sheet of another program, looked at by itself
+        None if about.is_none() && Block::of(&scene.prims, &stand) == Block::Other => "other",
+        None => "3",
+    };
     let one = total == Some(1) || about.is_some_and(|a| a["documents"] == true);
     let needed = |g: &str| !(g == "7" && one);
     let at = [(paper[2] - 100.0 * k), paper[1] + 30.0 * k];
-    if kind == "own" {
+    if kind == "other" {
+        out.push(json!({"code": "other_block", "at": round(at)}));
+    } else if kind == "own" {
         let block = doc.entities_in_block("*Model_Space").filter_map(|e| if let EntityType::Insert(i) = e { Some(i) } else { None }).find(|i| i.block_name.starts_with("STAMP_"));
         match block {
             None => out.push(json!({"code": "no_title_block", "at": round(at)})),

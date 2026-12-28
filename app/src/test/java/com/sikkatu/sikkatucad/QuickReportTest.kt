@@ -35,6 +35,17 @@ class QuickReportTest {
         assertTrue(l.contains("  Concrete block — 200 mm"))
     }
 
+    /** Insulation and facing that another program has written as elements of their own. */
+    @Test
+    fun whatStandsInFrontOfAWallIsTold() {
+        val ru = lines(
+            """{"kind":"wall","length":6.0,"thickness":0.1,"in_front":[{"guid":"1","kind":"INSULATION","material":"Каменная вата","thickness":0.1},
+               {"guid":"2","kind":"CLADDING","material":null,"thickness":0.12},{"guid":"3","kind":null,"material":null,"thickness":0.02}]}""",
+            "values-ru", Locale("ru"),
+        )
+        assertEquals(listOf("Слои перед стеной:", "  Утеплитель: Каменная вата — 100 мм", "  Облицовка — 120 мм", "  Отделка, облицовка, утеплитель — 20 мм"), ru.takeLast(4))
+    }
+
     @Test
     fun theUnitsAreInTheLanguageOfTheApp() {
         val ru = lines(wall, "values-ru", Locale("ru"))

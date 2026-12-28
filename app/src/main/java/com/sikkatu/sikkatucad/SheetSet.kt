@@ -16,10 +16,16 @@ class SheetWish(private val said: JSONObject) {
 
     val lang: String get() = text("lang").ifEmpty { "ru" }
 
-    /** The fields of the title block; [names] is what the model calls itself, [last] what was written the time before in another model. */
-    fun stampFields(say: Say, names: JSONObject, last: JSONObject): List<FormField> {
+    /**
+     * The fields of the title block; [names] is what the model calls itself, [last] what was written the time before in another
+     * model, [sections] the letters of the sheets when they are several sets: each has a mark of its own.
+     */
+    fun stampFields(say: Say, names: JSONObject, last: JSONObject, sections: List<String> = emptyList()): List<FormField> {
         fun known(key: String) = if (said.has(key)) text(key) else last.optString(key).ifEmpty { names.optString(key) }
-        return STAMP.map { (key, word) -> FormField(key, say.word(word), FormField.Kind.TEXT, known(key).ifEmpty { if (key == "stage") WORKING else "" }) }
+        return STAMP.flatMap { (key, word) ->
+            if (key == "mark" && sections.size > 1) sections.map { FormField(MARK_OF + it, say(R.string.sh_mark_of, arrayOf(it)), FormField.Kind.TEXT, text(MARK_OF + it)) }
+            else listOf(FormField(key, say.word(word), FormField.Kind.TEXT, known(key).ifEmpty { if (key == "stage") WORKING else "" }))
+        }
     }
 
     fun contentFields(say: Say, names: JSONObject): List<FormField> = listOfNotNull(
@@ -62,6 +68,9 @@ class SheetWish(private val said: JSONObject) {
     fun request(names: JSONObject = JSONObject()): JSONObject {
         val stamp = JSONObject()
         for (key in listOf("code", "mark", "organisation", "customer")) text(key).takeIf { it.isNotEmpty() }?.let { stamp.put(key, it) }
+        val marks = JSONObject()
+        for (key in said.keys()) if (key.startsWith(MARK_OF)) text(key).takeIf { it.isNotEmpty() }?.let { marks.put(key.removePrefix(MARK_OF), it) }
+        if (marks.length() > 0) stamp.put("marks", marks)
         // for these the core has words of its own: that a person has left one empty is said too
         for (key in listOf("object", "building", "stage")) if (said.has(key)) stamp.put(key, text(key))
         val roles = ROLES.getValue(if (lang in ROLES) lang else "en")
@@ -82,6 +91,9 @@ class SheetWish(private val said: JSONObject) {
     companion object {
         /** The letter of working drawings in a title block of ГОСТ Р 21.101. */
         private const val WORKING = "Р"
+
+        /** The answer that is the mark of the sheets with a letter. */
+        private const val MARK_OF = "mark_"
 
         /** What a set of the reinforcement is made of. */
         private val REINFORCEMENT = listOf("schemes", "formwork", "steel", "nodes", "embeds", "bars")
@@ -124,14 +136,18 @@ fun placeInSet(file: String): String {
 /** The reply of `sheet_set` in the words of the screen. */
 class SheetList(reply: JSONObject, private val say: Say) {
 
-    /** [no]: its number, of the drawing of a product its mark. */
-    class Sheet(val no: String, val title: String, val file: String, val old: String?, val stale: Boolean, val state: String?, val byHand: String?, val problems: List<String>, val ready: Boolean)
+    /** [no]: its number, of the drawing of a product its mark; [set]: the set it is in, when there are several. */
+    class Sheet(val set: String?, val no: String, val title: String, val file: String, val old: String?, val stale: Boolean, val state: String?, val byHand: String?, val problems: List<String>, val ready: Boolean)
 
     private val all = VersionChanges.objects(reply.optJSONArray("sheets"))
 
     /** The graphs of the title block that are empty on every sheet: they are told once. */
     private val missing: List<String> = all.map { emptyGraphs(it) }.reduceOrNull { a, b -> a.filter { it in b } }.orEmpty()
     val emptyEverywhere: String? = missing.takeIf { it.isNotEmpty() }?.let { g -> s(R.string.sh_p_graph, g.map { graph(it) }.distinct().joinToString()) }
+
+    /** The letters of the sheets when they are several sets, and what each of these is called. */
+    private val sets: List<JSONObject> = VersionChanges.objects(reply.optJSONArray("sets")).takeIf { it.size > 1 }.orEmpty()
+    val sections: List<String> = sets.map { it.optString("letter") }
 
     val sheets: List<Sheet> = all.map { sheet(it) }
     val stale: Boolean get() = sheets.any { it.stale }
@@ -166,7 +182,9 @@ class SheetList(reply: JSONObject, private val say: Say) {
         val look = VersionChanges.objects(hand?.optJSONArray("doubtful")).map { s(R.string.sh_doubtful, it.optString("text")) }
         val lost = hand?.optInt("dropped") ?: 0
         val problems = VersionChanges.objects(o.optJSONArray("problems")).filterNot { it.optString("code") == "empty_graph" && it.optString("graph") in missing }.mapNotNull { problem(it) }.distinct()
+        val set = sets.firstOrNull { it.optString("mark") == o.optString("set") }?.let { s(R.string.sh_set, it.optString("designation").ifEmpty { it.optString("mark") }) }
         return Sheet(
+            set,
             if (o.optString("kind") == "product") o.optString("file").substringBeforeLast('.').substringAfterLast('-') else o.optInt("no").toString(), title, o.optString("file"), VersionChanges.text(o, "old"), state == "changed" || state == "new", told,
             if (parts.isEmpty()) from else s(R.string.sh_by_hand, parts.joinToString()), listOfNotNull(other) + look + (if (lost > 0) listOf(s(R.string.sh_dropped, lost)) else emptyList()) + problems, from != null,
         )
@@ -195,6 +213,7 @@ class SheetList(reply: JSONObject, private val say: Say) {
             "graph_too_long" -> s(R.string.sh_p_long, graph())
             "no_title_block" -> s(R.string.sh_p_block)
             "no_frame" -> s(R.string.sh_p_frame)
+            "other_block" -> s(R.string.sh_p_other)
             else -> null
         }
     }

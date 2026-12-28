@@ -134,6 +134,7 @@ pub(super) fn duplicate_storey(m: &mut Model, schema: &'static Schema, storey: E
             }
         }
     }
+    super::ifc_layers::copied(m, schema, &map)?;
     // ports of copies, by the order of the original's
     let mut port_map: HashMap<EntityId, EntityId> = HashMap::new();
     for (o, c) in &map {

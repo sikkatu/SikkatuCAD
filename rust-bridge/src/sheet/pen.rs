@@ -25,6 +25,8 @@ pub(crate) const WALL: &str = "WALL";
 /// What is cut is filled, each wall and column by itself: its fill knows the element of the model.
 pub(crate) const BODY: &str = "HATCH-CUT";
 pub(crate) const COLUMN: &str = "COL";
+/// The layers in front of a wall; only a drawing that has some has it.
+pub(crate) const LAYER: &str = "WALL-LAYER";
 pub(crate) const DOOR: &str = "DOOR";
 pub(crate) const GLASS: &str = "WINDOW";
 pub(crate) const STAIR: &str = "STAIR";

@@ -67,6 +67,8 @@
     <string name="sh_documents">Каждый лист отдельным документом (номер через точку)</string>
     <string name="sh_code">Шифр проекта</string>
     <string name="sh_mark">Марка комплекта (пусто: выберет программа)</string>
+    <string name="sh_mark_of">Марка листов %1$s-… (пусто: выберет программа)</string>
+    <string name="sh_set">Комплект %1$s</string>
     <string name="sh_object">Объект строительства</string>
     <string name="sh_building">Здание</string>
     <string name="sh_stage">Стадия</string>
@@ -91,6 +93,7 @@
     <string name="sh_p_graph">Пусто в штампе: %1$s</string>
     <string name="sh_p_long">Не помещается в штамп: %1$s</string>
     <string name="sh_p_block">Нет штампа</string>
+    <string name="sh_p_other">Штамп другой формы: номер листа в него не вписан</string>
     <string name="sh_p_frame">Нет рамки</string>
     <string name="sh_sikkatu">Сохранено как %1$s. Этот лист начертил SIKKATU: его следующий выпуск начертит лист заново, без вашей правки. Правка останется только в этой копии.</string>
     <plurals name="sh_made">

@@ -43,7 +43,7 @@
     <string name="takeoff_k_wall">墙</string>
     <string name="takeoff_k_slab">楼板</string>
     <string name="takeoff_k_roof">屋面</string>
-    <string name="takeoff_k_covering">饰面</string>
+    <string name="takeoff_k_covering">饰面、面层、保温层</string>
     <string name="takeoff_k_window">窗</string>
     <string name="takeoff_k_door">门</string>
     <string name="takeoff_k_column">柱</string>

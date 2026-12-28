@@ -524,6 +524,7 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     // C14: what a deleting edit must know afterwards about the walls it may remove
     let action = e["action"].as_str().unwrap_or("");
     let walls_before = matches!(action, "delete" | "retype").then(|| super::ifc_walls::before(m, schema));
+    let layers_before = super::ifc_layers::before(m, schema, action);
     let mut t = apply_action(m, schema, e)?;
     #[cfg(test)]
     crate::edit::broken::here();
@@ -540,6 +541,8 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     if e["action"].as_str() != Some("add_penetrations") {
         super::ifc_penetration::follow(m, schema, &mut t)?;
     }
+    // the openings of a wall go through the layers in front of it
+    super::ifc_layers::follow(m, schema, layers_before, &mut t)?;
     // ZhB-8: a construction joint goes through what is there now
     super::ifc_joint::follow(m, schema, &mut t)?;
     // ZhB-8: what is cast in stays flush with its face
@@ -1779,7 +1782,9 @@ pub(super) fn delete(m: &mut Model, schema: &'static Schema, id: ifc::EntityId, 
             count += cascade_remove(m, schema, op, &mut removed_guids)?;
         }
     }
-    t.deleted = removed_guids;
+    // what goes with an element is deleted after it, by another call
+    t.deleted.extend(removed_guids);
+    count += t.info.get("removed_entities").and_then(J::as_u64).unwrap_or(0) as usize;
     if let Some(op) = sleeve_of.filter(|op| m.contains(*op)) {
         let flag = (op, super::ifc_penetration::OPENING_SET.to_string(), "Sleeve".to_string(), json!(false), Some("IFCBOOLEAN"));
         super::ifc_mep::write_props(m, schema, vec![flag], t)?;

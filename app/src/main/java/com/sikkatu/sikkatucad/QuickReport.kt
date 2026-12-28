@@ -40,6 +40,16 @@ object QuickReport {
                         out += "  ${l.optString("material")} — ${n(l.optDouble("thickness") * 1000.0, 0)} $mm"
                     }
                 }
+                // insulation and facing that are elements of their own, from the wall outwards
+                q.optJSONArray("in_front")?.let { a ->
+                    out += "${say.word(R.string.q_in_front)}:"
+                    for (i in 0 until a.length()) {
+                        val l = a.getJSONObject(i)
+                        val kind = when (l.optString("kind")) { "INSULATION" -> say.word(R.string.q_insulation); "CLADDING" -> say.word(R.string.q_facing); else -> null }
+                        val what = listOfNotNull(kind, VersionChanges.text(l, "material")).ifEmpty { listOf(VersionChanges.classWord("IfcCovering", say)) }.joinToString(": ")
+                        out += "  $what — ${n(l.optDouble("thickness") * 1000.0, 0)} $mm"
+                    }
+                }
             }
             "space" -> {
                 put(R.string.q_area, "area", m2)

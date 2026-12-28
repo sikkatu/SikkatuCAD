@@ -78,6 +78,7 @@
     <string name="ed_done">Listo: %1$s</string>
     <string name="ifc_done_notes">Listo: %1$s. Nota: una puerta o ventana conserva su forma y los muros unidos se quedan donde estaban.</string>
     <string name="ifc_done_orphans">Listo: %1$s. %2$d puertas o ventanas del muro quedaron sin muro: bórralas también si no las necesitas.</string>
+    <string name="ifc_done_layers">Listo: %1$s. %2$d capas delante del muro conservaron sus vanos anteriores: su forma no se puede cambiar aquí.</string>
     <string name="ed_save_dxf">Guardar DXF</string>
     <string name="ed_save_dwg">Guardar DWG</string>
     <string name="ed_save_failed">No se guardó: %1$s</string>

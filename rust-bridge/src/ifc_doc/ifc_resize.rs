@@ -340,7 +340,7 @@ pub(super) fn told_flat(r: &Reader, id: EntityId) -> Told {
     Told { thick, ..of }
 }
 
-fn volume_of(tris: &[[V3; 3]]) -> f64 {
+pub(super) fn volume_of(tris: &[[V3; 3]]) -> f64 {
     let o = tris.first().map_or([0.0; 3], |t| t[0]);
     tris.iter().map(|t| dot(sub(t[0], o), cross(sub(t[1], o), sub(t[2], o))) / 6.0).sum()
 }
