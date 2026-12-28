@@ -116,7 +116,16 @@ object PropertyText {
         val handle: String,
         val noValue: String,
         val rowsSuffix: String,
+        /** What the core writes of an element that was changed after the calculation ([STRENGTH], [CHECKED]). */
+        val strength: String = STRENGTH,
+        val checked: String = CHECKED,
+        val yes: String = "true",
+        val no: String = "false",
     )
+
+    /** The set and its one property that say whether somebody has reckoned an element since it was changed. */
+    const val STRENGTH = "SKT_Strength"
+    const val CHECKED = "Checked"
 
     /** Attributes worth showing; the rest are references and bookkeeping. */
     private val SHOWN_ATTRIBUTES = setOf("Description", "ObjectType", "Tag", "PredefinedType", "LongName", "Category", "NominalValue")
@@ -204,7 +213,7 @@ object PropertyText {
         for (i in 0 until arr.length()) {
             val s = arr.optJSONObject(i) ?: continue
             val name = text(s, "name")
-            val title = name ?: "?"
+            val title = if (name == STRENGTH) l.strength else name ?: "?"
             // `get` gives "occurrence", or {"type_id": n} for a set of the element's type
             val raw = if (s.isNull("source")) null else s.opt("source")
             val fromType = raw != null && raw != "occurrence"
@@ -215,7 +224,7 @@ object PropertyText {
             }
             // a property can be added to a set of the element's own, and to a standard set (from its definition, a new
             // set of the element when the type holds it); other quantities come with their kind, not typed in
-            val addable = name != null && (standardSet(name) || (!quantities && !fromType))
+            val addable = name != null && name != STRENGTH && (standardSet(name) || (!quantities && !fromType))
             rows.add(Row.Section(shown, if (addable) name else null))
             val set = SetOf(name, fromType, quantities)
             val items = ArrayList<Row>()
@@ -245,7 +254,7 @@ object PropertyText {
                 } else {
                     null
                 }
-                out.add(Row.Item(name, v ?: l.noValue, edit))
+                if (set.name == STRENGTH && own == CHECKED) out.add(Row.Item(l.checked, if (v == "true") l.yes else l.no, edit)) else out.add(Row.Item(name, v ?: l.noValue, edit))
             }
             "enumerated", "list" -> out.add(Row.Item(name, measures(p.optJSONArray("values")).ifEmpty { l.noValue }))
             "bounded" -> {

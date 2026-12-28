@@ -443,6 +443,29 @@ fn a_sheet_says_that_the_strength_is_not_checked() {
     }
     let t = Doc::open(&files[0]).texts().join(" ");
     assert!(t.contains(slab["name"].as_str().unwrap()) && t.contains("Не строить по этому листу"), "{t}");
+
+    // the model is saved, sent to somebody and opened there, without the passport of the edits: the sheets are the same
+    let saved = d.0.join("sent.ifc");
+    m.call(json!({"op": "save", "path": saved}));
+    let sent = Doc::open(&saved);
+    let old: Vec<Value> = files.iter().map(|f| json!({"path": f})).collect();
+    let r = sent.call(json!({"op": "sheet_set", "old": old, "dry": true}));
+    assert!(r["sheets"].as_array().unwrap().iter().all(|s| s["state"] == "same"), "{r}");
+    let report = |m: &Doc| m.call(json!({"op": "quick_report", "guid": slab["guid"]}))["strength"].clone();
+    assert_eq!(report(&sent), "not_checked");
+    // the mark is no change of the house, and nothing but the slab has it
+    let c = sent.call(json!({"op": "compare", "with": {"path": file("fixtures/rebar.ifc")}, "max_reply_bytes": 0})).to_string();
+    assert!(c.contains("hickness") && !c.contains("SKT_Strength"), "{c}");
+    assert_eq!(std::fs::read_to_string(&saved).unwrap().matches("'SKT_Strength'").count(), 1);
+
+    // whoever has checked the slab says so, until it is changed again; what is undone was never changed
+    let edit = |action: &str, params: Value| sent.call(json!({"op": "edit", "target": slab["guid"], "action": action, "params": params}));
+    edit("set_prop", json!({"pset": "SKT_Strength", "name": "Checked", "value": true}));
+    assert!(report(&sent).is_null() && !warned(&d.make(&sent, json!({"stamp": stamp()})).1).contains(&true));
+    edit("resize", json!({"thickness": 0.3}));
+    assert_eq!(report(&sent), "not_checked");
+    sent.call(json!({"op": "undo"}));
+    assert!(report(&sent).is_null());
 }
 
 /// The marks of SIKKATU are words (`slb-1`): a house of its own is known by them.

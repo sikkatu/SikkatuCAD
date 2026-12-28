@@ -367,6 +367,10 @@ impl<'a> Side<'a> {
                 }
             }
             for set in props.get(&id).into_iter().flatten() {
+                // that an element was changed is told by what has changed of it
+                if text(&set.set.name) == super::ifc_strength::STRENGTH_SET {
+                    continue;
+                }
                 for p in &set.set.properties {
                     let v = valued(&p.value);
                     if !v.is_null() {

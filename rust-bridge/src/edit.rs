@@ -23,6 +23,7 @@ use serde_json::{json, Value};
 use crate::dim_new::{follow, Follow};
 use crate::drawing::Drawing;
 use crate::ifc_doc::ifc_edit::{edit_failed, Findings, Touched};
+use crate::ifc_doc::ifc_strength::UNRECKONED;
 use crate::ifc_doc::ApiErr;
 use crate::sessions::{self, Doc, Session, Slot};
 
@@ -711,8 +712,7 @@ fn sikkatu_fate(chain: &Chain, doc: &Doc) -> Option<Value> {
 /// Edits named in one reply of a save.
 const MANY_EDITS: usize = 200;
 
-/// The edits after which nobody has reckoned the strength of an element again.
-const UNRECKONED: &[&str] = &["resize", "set_concrete", "add_opening", "move", "rotate", "add_slab", "add_column", "add_beam", "clone", "slide", "resize_opening", "lay_rebar", "freeze_rebar"];
+
 
 impl EditState {
     /// The hash of the file that the first of all edits started from, when the passport tells it.
@@ -720,17 +720,12 @@ impl EditState {
         self.prior.as_ref()?.source["sha256"].as_str().map(str::to_ascii_lowercase)
     }
 
-    /// Whether an element was given another size, place, opening or concrete since the house was reckoned.
-    /// Every element of which that is true: the target of such an edit and what came with it.
+    /// What was given another size, place, opening or concrete since the house was reckoned, as the journal and the passport of
+    /// the edits have it: the target of such an edit and what came with it. The elements of a model say it themselves too.
     pub fn all_unreckoned(&self) -> std::collections::HashSet<String> {
         let earlier = self.prior.iter().flat_map(|p| p.journal.iter().map(JRec::from_json));
         let of = earlier.chain(self.journal.iter().cloned()).filter(|r| UNRECKONED.contains(&r.action.as_str()));
         of.flat_map(|r| std::iter::once(r.target).chain(r.elements)).collect()
-    }
-
-    pub fn unreckoned(&self, guid: &str) -> bool {
-        let earlier = self.prior.iter().flat_map(|p| p.journal.iter().map(JRec::from_json));
-        earlier.chain(self.journal.iter().cloned()).any(|r| UNRECKONED.contains(&r.action.as_str()) && (r.target == guid || r.elements.iter().any(|e| e == guid)))
     }
 }
 

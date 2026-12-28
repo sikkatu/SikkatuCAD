@@ -992,6 +992,9 @@ file it was, `other_words` the graphs that have other words than the request.
 
 A sheet remembers what it was made from in an XRECORD `SIKKATU_SHEET` of its root dictionary (DXF and DWG). An element whose
 size, opening or concrete was changed after the calculation puts a warning over the title block of each sheet that shows it.
+An edit of that kind writes the mark into the element, the property `Checked` = no in the set `SKT_Strength`, so it goes with
+the saved file, and `quick_report` has `strength: "not_checked"`. The program never writes yes. Whoever has checked the element does:
+`set_prop {pset: "SKT_Strength", name: "Checked", value: true}`; the next edit takes it back. `compare` does not count the mark as a change.
 
 `problems` of a sheet and of `sheet_check`: `word_on_word`, `word_outside`, `empty_view`, `room_no_name`, `room_no_area`,
 `opening_no_mark`, `opening_no_size`, `no_such_sheet` (a text sends the reader to a sheet that is not there), `empty_graph`,

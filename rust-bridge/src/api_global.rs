@@ -531,8 +531,10 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
     }
     // an element with another size or concrete than the house was reckoned with
     if op == "quick_report" && out["class"].as_str().is_some_and(|c| CARRY.contains(&c)) {
-        if let Some(true) = out["guid"].as_str().map(|g| slot.look(|s| s.edit.unreckoned(g))) {
-            out["strength"] = json!("not_checked");
+        if let (Doc::Ifc(doc), Some(g)) = (&doc, out["guid"].as_str()) {
+            if doc.unreckoned(&slot.look(|s| s.edit.all_unreckoned())).contains(g) {
+                out["strength"] = json!("not_checked");
+            }
         }
     }
     if op == "summary" {
@@ -758,7 +760,7 @@ fn op_sheet_set(slot: &Slot, facts: &Facts, doc: &crate::ifc_doc::IfcDoc, v: &Va
         Some(f) => Some(Own::read(drawing_of(&if allow_path && f.as_str().is_some_and(|s| std::path::Path::new(s).is_absolute()) { named(f) } else { f.clone() }, allow_path)?.1.doc().clone())?),
         None => old.iter().find_map(|(_, d)| Own::of_sheet(d.doc(), memory::recall(d.doc())?.about["scale"].as_f64()?)),
     };
-    let changed = slot.look(|s| s.edit.all_unreckoned());
+    let changed = doc.unreckoned(&slot.look(|s| s.edit.all_unreckoned()));
     let file = std::path::Path::new(facts.beside()).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let old: Vec<(String, acadrust::CadDocument)> = old.into_iter().map(|(n, d)| (n, d.doc().clone())).collect();
     let ready = ready.map(|r| r.into_iter().map(|(n, d)| (n, d.doc().clone())).collect());

@@ -14,15 +14,13 @@ use serde_json::{json, Value as J};
 use super::ifc_edit::guid;
 use super::ifc_mep::{attr, attr_enum, from_sikkatu, name_of};
 use super::ifc_penetration::ids_of;
+use super::ifc_strength::CARRY;
 use super::*;
 use crate::refusal::Refusal;
 use crate::sheet::own::Own;
 use crate::sheet::ready::Ready;
 use crate::sheet::set::{self, Ask, House};
 use crate::sheet::{check, form, memory, pen};
-
-/// The classes whose strength somebody has to reckon.
-const CARRY: &[&str] = &["IfcSlab", "IfcColumn", "IfcBeam", "IfcFooting", "IfcPile", "IfcWall", "IfcMember", "IfcStairFlight"];
 
 /// Whether most of the rafters and purlins are of steel.
 fn steel_roof(m: &Model, schema: &Schema) -> bool {

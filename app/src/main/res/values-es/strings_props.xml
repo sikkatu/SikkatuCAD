@@ -5,6 +5,8 @@
     <string name="tip_prop_add">Una propiedad nueva del elemento: su conjunto, nombre, tipo y valor</string>
     <string name="prop_add_to">Agregar una propiedad a %1$s</string>
     <string name="prop_delete">Quitar propiedad</string>
+    <string name="prop_strength">Resistencia</string>
+    <string name="prop_strength_checked">Verificada tras el último cambio</string>
     <string name="prop_from_type">El valor viene del tipo del elemento: el nuevo se escribe en este elemento y sustituye al del tipo.</string>
     <string name="prop_not_editable">Un valor de %1$s no se puede escribir</string>
     <string name="prop_attribute_of">Atributo · %1$s</string>
