@@ -16,6 +16,7 @@ class AppLanguageTest {
         assertEquals("ru", AppLanguage.localeFor("ru", system).language)
         assertEquals("zh", AppLanguage.localeFor("zh", system).language)
         assertEquals("en", AppLanguage.localeFor("en", system).language)
+        assertEquals("th", AppLanguage.localeFor("th", system).language)
     }
 
     @Test
@@ -33,6 +34,13 @@ class AppLanguageTest {
         val ms = 1_765_800_000_000L // 2025-12-15 12:00 UTC
         assertEquals("15/12/2025 12:00", AppLanguage.formatHistoryTime(ms, AppLanguage.MEXICO, utc))
         assertEquals("12-15 12:00", AppLanguage.formatHistoryTime(ms, Locale.ENGLISH, utc))
+    }
+
+    @Test
+    fun thaiWritesItsNumbersWithADecimalPointAndTheDayFirst() {
+        val th = AppLanguage.localeFor("th", system)
+        assertEquals("1,234.5", AppLanguage.formatNumber(1234.5, 1, th))
+        assertEquals("15/12/2025 12:00", AppLanguage.formatHistoryTime(1_765_800_000_000L, th, java.util.TimeZone.getTimeZone("UTC")))
     }
 
     @Test

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_axis_floor">ตามพื้น</string>
+    <string name="tip_live_axis_floor">นิ้วพาชิ้นส่วนไปตามพื้น</string>
+    <string name="live_axis_z">ขึ้นและลง</string>
+    <string name="tip_live_axis_z">นิ้วพาชิ้นส่วนขึ้นลงตามแกน Z</string>
+    <string name="live_z_from_side">หมุนมุมมองไปด้านข้าง: มองจากด้านบนตรง ๆ แยกขึ้นลงไม่ได้</string>
+</resources>

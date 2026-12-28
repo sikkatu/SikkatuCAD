@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sk_room_named">ห้อง “%1$s”</string>
+    <string name="sk_room_no_name">ห้องไม่มีชื่อ</string>
+    <string name="sk_room_size">ขนาด %1$s × %2$s ม.</string>
+    <string name="sk_room_rename">ชื่อ</string>
+    <string name="sk_room_move">ย้ายห้อง</string>
+    <string name="sk_room_copy">คัดลอกห้อง</string>
+    <string name="sk_room_turn">หมุนห้อง</string>
+    <string name="sk_room_mirror">สะท้อนห้อง</string>
+    <string name="sk_room_delete">ลบห้อง</string>
+    <string name="sk_room_outline">เฉพาะเส้นขอบ</string>
+    <string name="sk_turn_left">หมุนซ้ายหนึ่งในสี่รอบ</string>
+    <string name="sk_turn_right">หมุนขวาหนึ่งในสี่รอบ</string>
+    <string name="sk_turn_half">ครึ่งรอบ</string>
+    <string name="sk_turn_other">มุมอื่น</string>
+    <string name="sk_mirror_across">ซ้ายเป็นขวา</string>
+    <string name="sk_mirror_down">บนเป็นล่าง</string>
+    <string name="sk_copy_storey">คัดลอกชั้น</string>
+    <string name="sk_copy_storey_title">สำเนาของชั้น %1$d</string>
+    <string name="sk_copy_to">ไปที่</string>
+    <string name="sk_copy_openings">พร้อมประตูและหน้าต่าง</string>
+    <string name="sk_copied">คัดลอกชั้น %1$d ไปชั้น %2$d แล้ว</string>
+    <string name="sk_copied_doors_left">ไม่ได้คัดลอกประตูที่ออกถนน</string>
+    <string name="sk_copy_replace_ask">ชั้น %1$d มีผังอยู่แล้ว จะวางสำเนาแทนหรือไม่ เลิกทำจะนำผังเดิมกลับมา</string>
+    <string name="sk_copy_replace">แทนที่</string>
+    <string name="sk_copy_empty">ชั้น %1$d ไม่มีห้องให้คัดลอก</string>
+    <string name="tip_sk_room_rename">เลือกว่าเป็นห้องอะไร หรือตั้งชื่อเอง</string>
+    <string name="tip_sk_room_move">ห้องย้ายไปพร้อมชื่อ ประตู และหน้าต่าง ทีละ 100 มม.</string>
+    <string name="tip_sk_room_copy">ห้องเดิมอีกหนึ่งห้อง พร้อมชื่อ ประตู และหน้าต่าง</string>
+    <string name="tip_sk_room_turn">ห้องหมุนรอบจุดกึ่งกลางพร้อมทุกอย่างในห้อง</string>
+    <string name="tip_sk_room_mirror">ห้องเหมือนในกระจก ชื่อยังอ่านได้</string>
+    <string name="tip_sk_room_delete">ห้องไปพร้อมชื่อ ประตู และหน้าต่าง ประตูที่ใช้ร่วมกับห้องข้างเคียงยังอยู่</string>
+    <string name="tip_sk_room_outline">เส้นขอบเป็นวัตถุของแบบ: จุด เลเยอร์ สี</string>
+    <string name="tip_sk_copy_storey">ห้องของชั้นนี้อีกครั้งบนชั้นอื่น</string>
+</resources>

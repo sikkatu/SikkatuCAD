@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The check of the networks by kind, the way of a run, the hours of sun. -->
+<resources>
+    <string name="mep_k_gap">ช่องว่างระหว่างปลายที่ต่อกัน</string>
+    <string name="mep_k_port_kind_mismatch">ปลายที่ต่อกันแต่ไม่ใช่คู่กัน</string>
+    <string name="mep_k_system_mismatch">สองระบบต่อเข้าด้วยกัน</string>
+    <string name="mep_k_port_size_unknown">จุดต่อไม่มีขนาด</string>
+    <string name="mep_k_open_port">ปลายเปิด</string>
+    <string name="mep_k_on_pipe">ปลายที่แตะท่อโดยไม่มีสามทาง</string>
+    <string name="mep_k_size_mismatch">ขนาดที่จุดต่อไม่ตรงกัน</string>
+    <string name="mep_k_no_system">ไม่อยู่ในระบบใด</string>
+    <string name="mep_k_runs_uphill">ท่อระบายที่ลาดขึ้น</string>
+    <string name="mep_k_slope_too_small">ท่อระบายที่ลาดน้อยเกินไป</string>
+    <string name="mep_k_pair_too_near">น้ำร้อนกับน้ำเย็นใกล้กันเกินไป</string>
+    <string name="mep_k_crossing_too_near">ท่อตัดกันใกล้เกินไป</string>
+    <string name="mep_k_hot_below_cold">น้ำร้อนอยู่ใต้น้ำเย็น</string>
+    <string name="mep_k_bend_too_tight">ข้องอรัศมีเล็กเกินไป</string>
+    <string name="mep_k_piece_too_short">ช่วงระหว่างสองข้องอสั้นเกินไป</string>
+    <string name="mep_k_branches_too_near">ข้อแยกสารทำความเย็นใกล้กันเกินไป</string>
+    <string name="mep_k_branch_tilted">ข้อแยกสารทำความเย็นเอียง</string>
+    <string name="mep_k_fixture_incomplete">สุขภัณฑ์ไม่มีน้ำหรือท่อระบาย</string>
+    <string name="mep_all">แสดงทั้งหมด</string>
+    <string name="mep_tees">ใส่สามทาง: %1$d</string>
+    <string name="mep_tees_title">สามทาง</string>
+    <string name="way_find">หาเส้นทาง</string>
+    <string name="tip_way_find">แอปเดินท่อไปถึงอุปกรณ์ที่แตะ โดยอ้อมเสา คาน และบันได</string>
+    <string name="way_touch">แตะอุปกรณ์หรือท่อที่แนวท่อสิ้นสุด</string>
+    <string name="way_busy">กำลังหาเส้นทาง…</string>
+    <string name="way_short">สั้น</string>
+    <string name="way_few_bends">ข้องอน้อยที่สุด</string>
+    <string name="way_along_walls">ตามผนัง</string>
+    <string name="way_is">%1$s: %2$s ม. ข้องอ %3$d</string>
+    <string name="way_hint">เลือกเส้นทาง: แสดงในโมเดล</string>
+    <string name="way_through">ผ่าน: %1$s</string>
+    <string name="way_free">ไม่ผ่านอะไร</string>
+    <string name="way_lay">วางแนวท่อนี้</string>
+    <string name="sun_title">ชั่วโมงแดด</string>
+    <string name="tip_sun">แดดส่องเข้าหน้าต่างแต่ละบานนานเท่าใดในหนึ่งวัน รวมเงาของตัวบ้านเอง</string>
+    <string name="sun_date">วันที่ ปี-เดือน-วัน</string>
+    <string name="sun_lat">ละติจูด, ° (เว้นว่าง: ตามในโมเดล)</string>
+    <string name="sun_lon">ลองจิจูด, ° (เว้นว่าง: ตามในโมเดล)</string>
+    <string name="sun_day">แดดวันที่ %1$s: จาก %2$s ถึง %3$s</string>
+    <string name="sun_row">%1$s: %2$s ชม. (%3$s)</string>
+    <string name="sun_row_none">%1$s: ไม่มีแดด</string>
+    <string name="sun_no_windows">ไม่มีหน้าต่างบนชั้นนี้</string>
+    <string name="sun_window">หน้าต่าง</string>
+</resources>

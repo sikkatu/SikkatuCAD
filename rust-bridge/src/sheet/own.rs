@@ -22,19 +22,19 @@ const MODEL: &str = "*Model_Space";
 
 /// Tags without their signs and spaces, by graph. The tag of a person says the role.
 const TAGS: &[(&str, &[&str])] = &[
-    ("1", &["обозначение", "шифр", "шифрпроекта", "designation", "drawingno", "drawingnumber", "dwgno", "код", "code", "代号", "图号", "designacion", "clave"]),
-    ("2", &["объект", "наименованиеобъекта", "проект", "наименованиепроекта", "object", "project", "projectname", "工程名称", "proyecto", "obra"]),
-    ("3", &["здание", "наименованиездания", "building", "buildingname", "建筑名称", "edificio"]),
-    ("4", &["наименование", "наименованиелиста", "названиелиста", "наименованиечертежа", "sheettitle", "sheetname", "title", "drawingtitle", "图名", "plano", "titulo"]),
+    ("1", &["обозначение", "шифр", "шифрпроекта", "designation", "drawingno", "drawingnumber", "dwgno", "код", "code", "代号", "图号", "designacion", "clave", "รหัสแบบ", "เลขที่แบบ"]),
+    ("2", &["объект", "наименованиеобъекта", "проект", "наименованиепроекта", "object", "project", "projectname", "工程名称", "proyecto", "obra", "โครงการ", "ชื่อโครงการ"]),
+    ("3", &["здание", "наименованиездания", "building", "buildingname", "建筑名称", "edificio", "อาคาร", "ชื่ออาคาร"]),
+    ("4", &["наименование", "наименованиелиста", "названиелиста", "наименованиечертежа", "sheettitle", "sheetname", "title", "drawingtitle", "图名", "plano", "titulo", "ชื่อแบบ", "ชื่อแผ่น"]),
     ("5", &["изделие", "наименованиеизделия", "product", "productname", "pieza"]),
-    ("6", &["стадия", "stage", "phase", "阶段", "etapa"]),
-    ("7", &["лист", "номерлиста", "sheet", "sheetno", "sheetnumber", "张号", "hoja", "hojano"]),
-    ("8", &["листов", "всеголистов", "sheets", "sheetstotal", "totalsheets", "共几张", "hojas"]),
-    ("9", &["организация", "компания", "фирма", "organisation", "organization", "company", "单位", "empresa"]),
-    ("24", &["масса", "mass", "weight", "质量", "masa"]),
-    ("25", &["масштаб", "scale", "比例", "escala"]),
-    ("26", &["формат", "format", "papersize", "图幅", "formato"]),
-    ("27", &["заказчик", "customer", "client", "建设单位", "cliente"]),
+    ("6", &["стадия", "stage", "phase", "阶段", "etapa", "ระยะ"]),
+    ("7", &["лист", "номерлиста", "sheet", "sheetno", "sheetnumber", "张号", "hoja", "hojano", "แผ่นที่"]),
+    ("8", &["листов", "всеголистов", "sheets", "sheetstotal", "totalsheets", "共几张", "hojas", "จำนวนแผ่น"]),
+    ("9", &["организация", "компания", "фирма", "organisation", "organization", "company", "单位", "empresa", "บริษัท", "องค์กร"]),
+    ("24", &["масса", "mass", "weight", "质量", "masa", "น้ำหนัก"]),
+    ("25", &["масштаб", "scale", "比例", "escala", "มาตราส่วน"]),
+    ("26", &["формат", "format", "papersize", "图幅", "formato", "ขนาดกระดาษ"]),
+    ("27", &["заказчик", "customer", "client", "建设单位", "cliente", "ลูกค้า", "เจ้าของโครงการ"]),
 ];
 
 fn plain(tag: &str) -> String {
@@ -44,7 +44,7 @@ fn plain(tag: &str) -> String {
 /// The graph of a tag: `None` for one that says nothing the program knows.
 fn graph_of(tag: &str) -> Option<String> {
     let t = plain(tag);
-    if let Some((g, _)) = TAGS.iter().find(|(_, names)| names.contains(&t.as_str())) {
+    if let Some((g, _)) = TAGS.iter().find(|(_, names)| names.iter().any(|n| plain(n) == t)) {
         return Some((*g).to_string());
     }
     let digits: String = ["графа", "graph", "gr", "g", ""].iter().find_map(|p| t.strip_prefix(p)).unwrap_or(&t).into();
@@ -77,10 +77,10 @@ fn person_of(tag: &str, g: &Graphs) -> Option<String> {
 /// What the people of a title block do, by the beginnings of the words: who draws, who checks, who checks against the
 /// standards, who answers for the project.
 const ROLES: &[&[&str]] = &[
-    &["разраб", "исполн", "чертил", "drawn", "drafted", "designed", "elabor", "dibuj", "设计", "制图"],
-    &["провер", "checked", "reviewed", "revis", "校对", "审核"],
-    &["нконтр", "нормоконтр", "stdcheck", "standards", "normas", "标准化"],
-    &["гип", "главныйинженер", "chiefeng", "chiefengineer", "aprob", "审定"],
+    &["разраб", "исполн", "чертил", "drawn", "drafted", "designed", "elabor", "dibuj", "设计", "制图", "เขียน"],
+    &["провер", "checked", "reviewed", "revis", "校对", "审核", "ตรวจ"],
+    &["нконтр", "нормоконтр", "stdcheck", "standards", "normas", "标准化", "มาตรฐาน"],
+    &["гип", "главныйинженер", "chiefeng", "chiefengineer", "aprob", "审定", "อนุมัติ"],
 ];
 
 /// A title block that was read from a file.
@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn a_tag_is_known_by_its_number_or_by_its_name() {
-        for (tag, graph) in [("ОБОЗНАЧЕНИЕ", "1"), ("Sheet_No", "7"), ("ЛИСТОВ", "8"), ("ГРАФА_4", "4"), ("9", "9"), ("Наименование объекта", "2")] {
+        for (tag, graph) in [("ОБОЗНАЧЕНИЕ", "1"), ("Sheet_No", "7"), ("ЛИСТОВ", "8"), ("ГРАФА_4", "4"), ("9", "9"), ("Наименование объекта", "2"), ("แผ่นที่", "7")] {
             assert_eq!(graph_of(tag).as_deref(), Some(graph), "{tag}");
         }
         assert_eq!((graph_of("ПРИМЕЧАНИЕ"), graph_of("11"), graph_of("")), (None, None, None));

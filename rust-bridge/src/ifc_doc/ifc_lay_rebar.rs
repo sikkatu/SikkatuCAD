@@ -21,8 +21,9 @@ use ifc::{EntityId, Model, Schema};
 use serde_json::{json, Value as J};
 
 use super::ifc_bar_follow::bars_in;
-use super::ifc_bar_lay::{bent, circle, kind_of, rectangle, Cage, Few, Joins, Laid, Line, Net, Pad, Plate, Post, Section, Under, Yard};
+use super::ifc_bar_lay::{bent, circle, kind_of, rectangle, Cage, Few, Head, Joins, Laid, Line, Net, Pad, Plate, Post, Section, Under, Yard};
 use super::ifc_bar_region::{frame_of, slice, Frame, Region, P2};
+use super::ifc_bar_stair::{Flight, NoFlight, Shape};
 use super::ifc_bar_rule::{amounts, compared, least, merged, metres, number, Kind};
 use super::ifc_edit::{lin, append_list, apply_pt, compose, guid, invert, leave_list, new_global_id, owner_history_of, push, relations_of, slot_of, Touched, IV};
 use super::ifc_mep::{attr, attr_ref, attr_refs, name_of, write_props};
@@ -54,7 +55,7 @@ const HOLE: f64 = 0.3;
 const SUPPORT: f64 = 1.5;
 
 /// The kinds of elements that are cast.
-const CAST: &[&str] = &["wall", "slab", "roof", "column", "beam", "member", "pile", "footing"];
+const CAST: &[&str] = &["wall", "slab", "roof", "column", "beam", "member", "pile", "footing", "stair"];
 
 fn refuse(reason: &'static str, msg: impl Into<String>) -> ApiErr {
     Refusal::new("not_supported_for_format", reason, msg.into()).into()
@@ -158,7 +159,8 @@ impl Around {
         // the line of a middle goes along edges of triangles: beside it there are none
         let (dx, dy) = (0.00137, 0.00071);
         let mut out = Vec::new();
-        for c in self.casts.iter().filter(|c| !but.contains(&c.id)) {
+        // nothing stands on a stair, and none carries anything
+        for c in self.casts.iter().filter(|c| !but.contains(&c.id) && c.kind != "stair") {
             let corners = [[c.lo[0], c.lo[1], c.lo[2]], [c.hi[0], c.lo[1], c.lo[2]], [c.lo[0], c.hi[1], c.lo[2]], [c.hi[0], c.hi[1], c.lo[2]], [c.lo[0], c.lo[1], c.hi[2]], [c.hi[0], c.lo[1], c.hi[2]], [c.lo[0], c.hi[1], c.hi[2]], [c.hi[0], c.hi[1], c.hi[2]]].map(|p| f.to(p));
             if (0..2).any(|k| corners.iter().all(|p| p[k] > 0.01) || corners.iter().all(|p| p[k] < -0.01)) {
                 continue;
@@ -190,6 +192,8 @@ enum What {
     /// The beams of the line and where each of them goes.
     Line { frame: Frame, half: f64, lo: f64, hi: f64, parts: Vec<(EntityId, [f64; 2])> },
     Pad { frame: Frame, half: P2, lo: f64, hi: f64 },
+    /// The flights of a stair that are bodies of their own in it, and how many other bodies it has.
+    Flights { shapes: Vec<Shape>, others: usize },
 }
 
 struct Spot {
@@ -216,6 +220,7 @@ impl Spot {
             (Kind::Wall { thick: a }, Kind::Wall { thick: b }) => near(*a, *b),
             (Kind::Column { sides: a, round: r, .. }, Kind::Column { sides: b, round: s, .. }) => r == s && near(a[0].min(a[1]), b[0].min(b[1])) && near(a[0].max(a[1]), b[0].max(b[1])),
             (Kind::Beam { wide: a, high: h, ground: g }, Kind::Beam { wide: b, high: i, ground: j }) => near(*a, *b) && near(*h, *i) && g == j,
+            (Kind::Stair { thick: a, wide: w, long: l }, Kind::Stair { thick: b, wide: x, long: m }) => near(*a, *b) && near(*w, *x) && near(*l, *m),
             (Kind::Footing { sides: a, high: h }, Kind::Footing { sides: b, high: i }) => near(a[0], b[0]) && near(a[1], b[1]) && near(*h, *i),
             _ => false,
         }
@@ -316,7 +321,7 @@ fn level(c: &Near) -> Result<(Frame, f64, [f64; 2], [f64; 2]), ApiErr> {
 fn describe(r: &Reader, near: &Around, id: EntityId) -> Result<Spot, ApiErr> {
     let kind = r.kind(id).unwrap_or("other");
     let c = near.at(id);
-    let words = |k: &str| refuse("kind_not_laid", format!("bars are laid in slabs, walls, columns, beams and footings, and this is: {k}"));
+    let words = |k: &str| refuse("kind_not_laid", format!("bars are laid in slabs, walls, columns, beams, footings and stairs, and this is: {k}"));
     let Some(c) = c.filter(|_| kind != "pile") else {
         return Err(if CAST.contains(&kind) && kind != "pile" { open_body() } else { words(kind) });
     };
@@ -369,8 +374,90 @@ fn describe(r: &Reader, near: &Around, id: EntityId) -> Result<Spot, ApiErr> {
             }
         }
         "beam" | "member" => beam(r, near, c, false),
+        "stair" => {
+            let (shapes, others) = flights(&c.tris)?;
+            let least = |f: &dyn Fn(&Shape) -> f64| shapes.iter().map(f).fold(f64::INFINITY, f64::min);
+            let kind = Kind::Stair { thick: mm(least(&|s| s.sizes()[0])), wide: mm(least(&|s| s.wide[1] - s.wide[0])), long: mm(shapes.iter().map(|s| s.sizes()[1]).fold(0.0, f64::max)) };
+            Ok(Spot { id, kind, what: What::Flights { shapes, others } })
+        }
         k => Err(words(k)),
     }
+}
+
+/// The bodies that a mesh is made of: triangles that have corners in common.
+fn apart(tris: &[[P; 3]]) -> Vec<Vec<[P; 3]>> {
+    let key = |p: P| p.map(|x| (x * 1e4).round() as i64);
+    let mut of: HashMap<[i64; 3], usize> = HashMap::new();
+    let mut up: Vec<usize> = Vec::new();
+    fn root(up: &mut [usize], mut i: usize) -> usize {
+        while up[i] != i {
+            up[i] = up[up[i]];
+            i = up[i];
+        }
+        i
+    }
+    let mut corners: Vec<usize> = Vec::with_capacity(tris.len());
+    for t in tris {
+        let ids = t.map(|p| *of.entry(key(p)).or_insert_with(|| { up.push(up.len()); up.len() - 1 }));
+        let a = root(&mut up, ids[0]);
+        for i in &ids[1..] {
+            let b = root(&mut up, *i);
+            up[b.max(a)] = a.min(b);
+        }
+        corners.push(ids[0]);
+    }
+    let mut out: Vec<(usize, Vec<[P; 3]>)> = Vec::new();
+    for (t, c) in tris.iter().zip(corners) {
+        let r = root(&mut up, c);
+        match out.iter_mut().find(|o| o.0 == r) {
+            Some(o) => o.1.push(*t),
+            None => out.push((r, vec![*t])),
+        }
+    }
+    out.into_iter().map(|o| o.1).collect()
+}
+
+/// The straight flights of a stair: bodies whose section is the same all the way across, with an underside that slopes.
+pub(super) fn flights(whole: &[[P; 3]]) -> Result<(Vec<Shape>, usize), ApiErr> {
+    let mut out = Vec::new();
+    let mut why = refuse("stair_not_straight", "bars are laid in straight flights whose section is the same all the way across: this stair winds, turns in one body or has an underside in steps");
+    let bodies = apart(whole);
+    let all = bodies.len();
+    for tris in bodies {
+        // the sides stand upright; the largest pair of them is square to the way across
+        let mut ways: Vec<(P, f64)> = Vec::new();
+        for t in &tris {
+            let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+            let Some(u) = unit([n[0], n[1], 0.0]).filter(|_| n[2].abs() < 0.01 * len(n)) else { continue };
+            match ways.iter_mut().find(|w| dot(w.0, u).abs() > 0.9999) {
+                Some(w) => w.1 += len(n),
+                None => ways.push((u, len(n))),
+            }
+        }
+        ways.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (n, _) in ways.into_iter().take(3) {
+            let n = if n[1] < -1e-6 || n[1].abs() <= 1e-6 && n[0] < 0.0 { mul(n, -1.0) } else { n };
+            let frame = Frame { o: [0.0; 3], u: cross(UP, n), v: UP, n };
+            let wide = span(&tris, n);
+            if wide[1] - wide[0] < 0.4 {
+                continue;
+            }
+            let Ok(outline) = section(&tris, &frame, wide[0], wide[1]) else { continue };
+            match Shape::read(frame, outline, wide) {
+                Ok(s) => {
+                    out.push(s);
+                    break;
+                }
+                Err(NoFlight::Thin) => why = refuse("stair_thin", "the plate under the steps is too thin for bars and the concrete over them"),
+                Err(NoFlight::Level) => {}
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err(why);
+    }
+    let left = all - out.len();
+    Ok((out, left))
 }
 
 /// The slabs that are poured with this one: of its thickness, at its height, each touching another.
@@ -754,11 +841,27 @@ fn cage_of(r: &Reader, near: &Around, job: &Job, with: &BTreeSet<EntityId>, yard
                 // the face and one further from it
                 ([one("bottom")?, one("top")?], [0, 1], [cover("under_mm")?.max(heads(near, me)), cover("over_mm")?], cover("side_mm")?, rule["edges"].as_bool().unwrap_or(true))
             };
+            let cut: Vec<Vec<[P; 3]>> = parts.iter().filter_map(|p| near.at(*p)).map(|c| net_of(r.m, r.schema, c)).collect::<Result<_, _>>()?;
+            let raft = matches!(spot.kind, Kind::Slab { ground: true, .. });
+            let pulled = usize::from(!raft);
+            let more = if wall || rule["columns"].is_null() { None } else { Some(Net { d: d("columns.d_mm")?, step: step("columns.step_mm")? }) };
+            let heads = match more {
+                Some(_) => {
+                    let reach = if rule["columns"]["reach_mm"].is_null() { None } else { Some(mm("columns.reach_mm", 100.0, 10_000.0)?) };
+                    let plans: Vec<Region> = cut.iter().filter_map(|c| Region::of(&slice(c, frame, (lo + hi) / 2.0), HOLE)).collect();
+                    Region::joined(&plans).map_or_else(Vec::new, |r| heads_at(near, frame, *lo, *hi, raft, &r, reach))
+                }
+                None => Vec::new(),
+            };
+            let mut cover = cover;
+            if let (Some(more), Some(n), false) = (more, nets[pulled], heads.is_empty()) {
+                // the thickest bar has the cover that is asked for, the others more
+                cover[pulled] += (more.d - n[outer[pulled]].d).max(0.0);
+            }
             let all: f64 = cover[0] + cover[1] + nets.iter().flatten().flatten().map(|n| n.d).sum::<f64>();
             if hi - lo < all + 0.01 {
                 return Err(Refusal::bad("bars_too_thick", format!("the bars and the concrete over them need {} mm, and there are {}", (all * 1000.0).round(), ((hi - lo) * 1000.0).round())).into());
             }
-            let cut: Vec<Vec<[P; 3]>> = parts.iter().filter_map(|p| near.at(*p)).map(|c| net_of(r.m, r.schema, c)).collect::<Result<_, _>>()?;
             let at = |k: usize| {
                 let off = cover[k] + nets[k].map_or(0.006, |n| n[0].d.min(n[1].d) / 2.0) + 1.3e-4;
                 let regions: Vec<Region> = cut.iter().map(|c| Region::of(&slice(c, frame, if k == 0 { lo + off } else { hi - off }), HOLE).ok_or_else(open_body)).collect::<Result<_, _>>()?;
@@ -804,7 +907,33 @@ fn cage_of(r: &Reader, near: &Around, job: &Job, with: &BTreeSet<EntityId>, yard
                 // to a tenth of a millimetre
                 (a * 1e4).round() / 1e4
             };
-            Plate { taken: &taken, beyond: &beyond, frame: *frame, lo: *lo, hi: *hi, region, nets, outer, cover, side, edges, grow, beams: if wall { Vec::new() } else { beams_under(near, with, frame, *lo, *hi) }, far, capped, stands: wall, joins }.lay(yard, &mut cage);
+            Plate { taken: &taken, beyond: &beyond, frame: *frame, lo: *lo, hi: *hi, region, nets, outer, cover, side, edges, grow, heads, more, pulled, beams: if wall { Vec::new() } else { beams_under(near, with, frame, *lo, *hi) }, far, capped, stands: wall, joins }.lay(yard, &mut cage);
+        }
+        What::Flights { shapes, .. } => {
+            let need = |key: &str| net(key)?.ok_or_else(|| ApiErr::from(Refusal::bad("rule_value", "a stair needs \"bottom\" and \"cross\" bars").param(key)));
+            let (lower, across, upper) = (need("bottom")?, need("cross")?, net("top")?);
+            let (under, over, side) = (cover("under_mm")?, cover("over_mm")?, cover("side_mm")?);
+            let ends = number(rule, "ends_pct", 5.0, 100.0)? / 100.0;
+            let mine = Cube { lo: me.lo, hi: me.hi }.grown(0.03);
+            let round: Vec<Solid> = near.casts.iter().filter(|c| c.id != spot.id && mine.meets(&Cube { lo: c.lo, hi: c.hi })).inspect(|c| near.meet(c)).map(|c| Solid { cube: Cube { lo: c.lo, hi: c.hi }, closed: true, tris: c.tris.clone() }).collect();
+            let beyond = |p: P, way: P| {
+                let mut last = 0.0;
+                for i in 1..=250 {
+                    let far = f64::from(i) * 0.01;
+                    let q = add(p, mul(way, far));
+                    // the seam between two bodies is in neither
+                    if round.iter().any(|s| inside(q, s)) { last = far } else if far - last > 0.025 { break }
+                }
+                last
+            };
+            for s in shapes {
+                let thick = s.sizes()[0];
+                let all = under + over + 2.0 * across.d + lower.d + upper.map_or(0.0, |n| n.d);
+                if thick < all + 0.01 {
+                    return Err(Refusal::bad("bars_too_thick", format!("the bars and the concrete over them need {} mm, and there are {}", (all * 1000.0).round(), (thick * 1000.0).round())).into());
+                }
+                Flight { shape: s, lower, upper, cross: across, under, over, side, ends, anchor: &anchor, lap: &lap, stock: steel.stock, beyond: &beyond }.lay(yard, &mut cage);
+            }
         }
         What::Pad { frame, half, lo, hi } => {
             let (n, c) = (net("bars")?.ok_or_else(|| ApiErr::from(Refusal::bad("rule_value", "a footing needs \"bars\"").param("bars")))?, cover("cover_mm")?);
@@ -910,7 +1039,7 @@ fn cage_of(r: &Reader, near: &Around, job: &Job, with: &BTreeSet<EntityId>, yard
             // the concrete that the ends of the bars may be in
             let (p, q) = (frame.from([from - 0.1, 0.0, *lo]), frame.from([to + 0.1, 0.0, *hi]));
             let box_of = Cube::of([p, q]).grown(half + 0.05);
-            let round: Vec<Solid> = near.casts.iter().map(|c| (Cube { lo: c.lo, hi: c.hi }, c)).filter(|(b, c)| b.meets(&box_of) && !matches!(c.kind, "slab" | "roof")).map(|(cube, c)| Solid { cube, closed: true, tris: c.tris.clone() }).collect();
+            let round: Vec<Solid> = near.casts.iter().map(|c| (Cube { lo: c.lo, hi: c.hi }, c)).filter(|(b, c)| b.meets(&box_of) && !matches!(c.kind, "slab" | "roof" | "stair")).map(|(cube, c)| Solid { cube, closed: true, tris: c.tris.clone() }).collect();
             let holds = |p: P| round.iter().any(|s| inside(p, s));
             Line {
                 frame: *frame, half: *half, lo: *lo, hi: *hi, from, to, supports, holds: &holds, top, bottom, over, span,
@@ -958,6 +1087,49 @@ fn beams_under(near: &Around, with: &BTreeSet<EntityId>, f: &Frame, lo: f64, hi:
         same
     });
     out
+}
+
+/// The columns that a slab hangs on, or that stand on a raft, where no beam takes the load to them; and how far the bars over them
+/// go past their faces: `reach`, or three tenths of the clear span to the next column (ACI 318-19, 8.7.4.1.3; the Russian code leaves it
+/// to the calculation).
+fn heads_at(near: &Around, f: &Frame, lo: f64, hi: f64, raft: bool, region: &Region, reach: Option<f64>) -> Vec<Head> {
+    let flat = |c: &Near| [f.u, f.v, f.n].map(|w| span(&c.tris, w).map(|x| x - dot(f.o, w)));
+    let there = |b: &[[f64; 2]; 3], least: f64| {
+        let [low, high] = b[2];
+        if raft { high > hi + least && low < hi + 0.02 && low > lo - 1.0 } else { low < lo - least && high > lo - 0.02 && high < hi + 6.0 }
+    };
+    let beams: Vec<_> = near.casts.iter().filter(|c| matches!(c.kind, "beam" | "member")).map(flat).filter(|b| there(b, 0.05)).collect();
+    let mut posts: Vec<(P2, P2)> = Vec::new();
+    for c in near.casts.iter().filter(|c| c.kind == "column") {
+        let b = flat(c);
+        let at = [0, 1].map(|k| (b[k][0] + b[k][1]) / 2.0);
+        if !there(&b, 0.3) || !region.holds(at) || beams.iter().any(|m| (0..2).all(|k| at[k] > m[k][0] - 0.02 && at[k] < m[k][1] + 0.02)) {
+            continue;
+        }
+        near.meet(c);
+        posts.push((at, [0, 1].map(|k| (b[k][1] - b[k][0]) / 2.0)));
+    }
+    let up = |x: f64| (x * 20.0 - 1e-6).ceil() / 20.0;
+    let clear = |i: usize, way: usize| -> Option<f64> {
+        let (at, half) = posts[i];
+        // the nearest of those in this row, on either side; the longer of the two spans
+        let side = |s: f64| {
+            posts.iter().enumerate().filter(|(j, _)| *j != i).filter_map(|(_, (p, h))| {
+                let (along, across) = ((p[way] - at[way]) * s, (p[1 - way] - at[1 - way]).abs());
+                (along > 0.5 && across < 0.35 * along).then(|| along - half[way] - h[way])
+            }).min_by(f64::total_cmp)
+        };
+        [side(1.0), side(-1.0)].into_iter().flatten().max_by(f64::total_cmp)
+    };
+    (0..posts.len())
+        .map(|i| {
+            let (at, half) = posts[i];
+            let own = [0, 1].map(|way| clear(i, way));
+            // a column that stands alone in its row: as far as the other way, or six times the slab is thick
+            let of = |way: usize| reach.unwrap_or_else(|| up(own[way].or(own[1 - way]).map_or(6.0 * (hi - lo), |l| 0.3 * l).max(3.0 * (hi - lo))));
+            Head { at, half, reach: [of(0), of(1)] }
+        })
+        .collect()
 }
 
 fn no_room(few: Few, has: f64, needs: f64) -> ApiErr {
@@ -1103,6 +1275,18 @@ fn full_rule(spot: &Spot, had: Option<&J>, asked: &J) -> Result<J, ApiErr> {
         None => base,
     };
     let mut out = merged(&base, asked)?;
+    match &out["columns"] {
+        J::Bool(false) => out["columns"] = J::Null,
+        // the numbers that nobody named are those of the net that they lie beside
+        J::Bool(true) | J::Object(_) if spot.kind.word() == "slab" => {
+            let net = if matches!(spot.kind, Kind::Slab { ground: true, .. }) { "bottom" } else { "top" };
+            let of = |k: &str, or: f64| out[net][k].as_f64().unwrap_or(or);
+            let own = json!({"d_mm": of("d_mm", 12.0), "step_mm": of("step_mm", 200.0), "reach_mm": null, "with": net});
+            out["columns"] = merged(&own, if out["columns"].is_object() { &out["columns"] } else { &J::Null })?;
+            out["columns"]["with"] = json!(net);
+        }
+        _ => {}
+    }
     out["kind"] = json!(spot.kind.word());
     Ok(out)
 }
@@ -1186,6 +1370,10 @@ fn lies_so(r: &Reader, jobs: &[Job]) -> Option<Told> {
     let mut shapes = Shapes::new(m, schema);
     for j in jobs {
         let text = j.rule.to_string();
+        // a column that is new under it is none of its neighbours yet
+        if !j.rule["columns"].is_null() {
+            return None;
+        }
         if !j.spot.hosts().into_iter().all(|h| prop_text(m, schema, h, STEEL_SET, RULE).as_deref() == Some(&text) && shapes.same(h)) {
             return None;
         }
@@ -1222,6 +1410,7 @@ fn turn_of(kind: &str) -> u8 {
         "slab" | "roof" => 2,
         "wall" => 3,
         "beam" | "member" => 4,
+        "stair" => 5,
         _ => 0,
     }
 }
@@ -1240,7 +1429,7 @@ fn newly_beside(r: &Reader, near: &Around, asked: &BTreeSet<EntityId>) -> BTreeS
     if new.is_empty() {
         return BTreeSet::new();
     }
-    let knows = |of: &str, new: &str| matches!((of, new), ("slab" | "roof", "beam" | "member") | ("column", "column" | "footing" | "slab" | "roof") | ("wall", "wall" | "slab" | "roof") | ("beam" | "member", "column" | "wall"));
+    let knows = |of: &str, new: &str| matches!((of, new), ("slab" | "roof", "beam" | "member") | ("column", "column" | "footing" | "slab" | "roof") | ("wall", "wall" | "slab" | "roof") | ("beam" | "member", "column" | "wall") | ("stair", "slab" | "roof" | "beam" | "member" | "footing" | "wall"));
     ruled(r.m, r.schema).into_iter().filter(|h| !asked.contains(h)).filter(|h| near.at(*h).is_some_and(|c| new.iter().any(|(k, b)| knows(c.kind, k) && b.meets(&Cube { lo: c.lo, hi: c.hi })))).collect()
 }
 
@@ -2304,7 +2493,12 @@ pub(super) fn op_rebar_rule(doc: &IfcDoc, id: EntityId) -> Result<J, ApiErr> {
         Kind::Column { sides, round, high } => if round { json!({"diameter": sides[0] / 1000.0, "height": high / 1000.0}) } else { json!({"width": sides[0] / 1000.0, "depth": sides[1] / 1000.0, "height": high / 1000.0}) },
         Kind::Beam { wide, high, .. } => json!({"width": wide / 1000.0, "depth": high / 1000.0}),
         Kind::Footing { sides, high } => json!({"width": sides[0] / 1000.0, "depth": sides[1] / 1000.0, "height": high / 1000.0}),
+        Kind::Stair { thick, wide, long } => json!({"thickness": thick / 1000.0, "width": wide / 1000.0, "length": long / 1000.0}),
     };
+    if let What::Flights { others: others @ 1.., .. } = &spot.what {
+        // landings and posts that are bodies of the same stair: no bars are laid in them
+        out["left_out"] = json!(others);
+    }
     out["laid"] = json!(had.is_some());
     out["amounts"] = json!(amounts(&rule).into_iter().map(|(what, x, unit)| json!({"what": what, "now": x, "unit": unit})).collect::<Vec<_>>());
     out["rule"] = rule;
@@ -2312,6 +2506,15 @@ pub(super) fn op_rebar_rule(doc: &IfcDoc, id: EntityId) -> Result<J, ApiErr> {
         out["least_by"] = norm.map_or(J::Null, |n| n.clause("least"));
     }
     out["line"] = json!(spot.hosts().len());
+    if let (Kind::Slab { ground, strip: false, .. }, What::Thin { frame, lo, hi, parts }) = (&spot.kind, &spot.what) {
+        // whether it hangs on columns: more bars over them are offered then, and how far they would go
+        let plans: Vec<Region> = parts.iter().filter_map(|p| near.at(*p)).filter_map(|c| Region::of(&slice(&c.tris, frame, (lo + hi) / 2.0), HOLE)).collect();
+        let heads = Region::joined(&plans).map_or_else(Vec::new, |r| heads_at(&near, frame, *lo, *hi, *ground, &r, None));
+        if !heads.is_empty() {
+            let far = heads.iter().flat_map(|h| h.reach).fold(0.0, f64::max);
+            out["columns"] = json!({"count": heads.len(), "reach": (far * 1000.0).round() / 1000.0});
+        }
+    }
     let alike = such(&r, &near, &spot);
     out["alike"] = json!(alike.iter().map(|s| s.hosts().len()).sum::<usize>());
     if had.is_none() {

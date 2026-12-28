@@ -2,6 +2,7 @@
 <!-- The property panel of the 3D viewer: values changed where they are shown; the tee into a segment (C12.2). -->
 <resources>
     <string name="prop_tap_hint">Коснитесь значения с карандашом, чтобы изменить</string>
+    <string name="pick_next">%1$d из %2$d под пальцем. Коснитесь там же ещё раз, чтобы выбрать следующий.</string>
     <string name="prop_add">Добавить свойство</string>
     <string name="tip_prop_add">Новое свойство элемента: набор, имя, тип и значение</string>
     <string name="prop_add_to">Добавить свойство в %1$s</string>

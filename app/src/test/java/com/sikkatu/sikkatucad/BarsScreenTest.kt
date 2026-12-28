@@ -140,7 +140,7 @@ class BarsScreenTest : ScreenTest() {
     }
 
     @Test
-    fun aBentBarIsToldByItsSidesInFourLanguages() {
+    fun aBentBarIsToldByItsSidesInEveryLanguage() {
         val about = JSONObject(
             """{"position":{"mark":"7","diameter":0.0085,"steel":"A240","form":"stirrup","sides":[60,284,384,284,384,60],"length":1.5,"count":12,"total":18.0,"mass":8.0,
             "sketch":[[0,0],[1,0],[1,1],[0,1],[0,0]]},"host":{"name":"К1","storey":"Этаж 1"}}""",
@@ -149,6 +149,6 @@ class BarsScreenTest : ScreenTest() {
         assertEquals("Позиция 7 · хомут", lines[0])
         assertTrue(lines[1], lines[1].startsWith("Ø8.5 A240 · 1.500 м") || lines[1].startsWith("Ø8,5 A240 · 1,500 м"))
         assertEquals("Лежит в: К1, Этаж 1", lines[3])
-        for (l in listOf("values", "values-zh", "values-es")) assertEquals(5, BarCard.lines(about, null, Words(l).say).size)
+        for (l in listOf("values", "values-zh", "values-es", "values-th")) assertEquals(5, BarCard.lines(about, null, Words(l).say).size)
     }
 }

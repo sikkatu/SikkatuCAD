@@ -28,7 +28,7 @@ RES = ROOT / "app" / "src" / "main" / "res"
 CORE = ROOT / "app" / "src" / "main" / "java" / "com" / "sikkatu" / "sikkatucad" / "CoreMessages.kt"
 PALETTE = ROOT / "rust-bridge" / "assets" / "palette.json"
 # the order of the languages of a Rule in CoreMessages.kt after the English of the core
-RULE_LANGS = ["ru", "zh", "es"]
+RULE_LANGS = ["ru", "zh", "es", "th"]
 
 
 def strings(folder):

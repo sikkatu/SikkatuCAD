@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox_title">กล่องรับไฟล์</string>
+    <string name="inbox_none">ไม่มีโฟลเดอร์</string>
+    <string name="inbox_mark_new">ใหม่</string>
+    <string name="inbox_mark_updated">ปรับปรุงแล้ว</string>
+    <string name="inbox_mark_asked">ขอให้แสดง</string>
+    <string name="inbox_folder_line">%1$d ไฟล์ %2$s</string>
+    <string name="inbox_file_line">%1$s, %2$s</string>
+    <string name="inbox_missing">ไม่มีไฟล์นั้นแล้ว</string>
+    <string name="save_next">บันทึก</string>
+    <string name="save_next_done">บันทึกไว้ข้างไฟล์ต้นฉบับ: %1$s</string>
+    <string name="save_next_beside">บันทึกไว้ข้างไฟล์ต้นฉบับ: %1$s การแก้ไขก่อนหน้าใน %2$s ยังอยู่</string>
+    <string name="tip_save_next">บันทึกการแก้ไขข้างไฟล์ต้นฉบับ พร้อมพาสปอร์ต</string>
+    <string name="tip_inbox">ไฟล์ที่โปรแกรมอื่นวางไว้ให้แอป แยกตามโฟลเดอร์</string>
+    <string name="tip_inbox_new">มีไฟล์ใหม่ในกล่องรับไฟล์: เปิดดู</string>
+</resources>

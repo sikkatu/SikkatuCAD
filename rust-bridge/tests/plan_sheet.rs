@@ -132,7 +132,7 @@ fn the_wall_is_open_where_a_door_is() {
 #[test]
 fn words_do_not_lie_on_each_other() {
     let m = model("data/ref_ifc/AC20-FZK-Haus.ifc");
-    for (lang, scale) in [("ru", 100), ("en", 50), ("es", 100), ("zh", 100)] {
+    for (lang, scale) in [("ru", 100), ("en", 50), ("es", 100), ("zh", 100), ("th", 100)] {
         let (_, s) = sheet(&m, lang, json!({"op": "plan_sheet", "lang": lang, "scale": scale}));
         let all: Vec<(&Value, [f64; 4])> = s["prims"].as_array().unwrap().iter().filter(|p| p["k"] == "TEXT").map(|p| (p, frame(p))).collect();
         assert!(all.len() > 60, "{lang}: {}", all.len());

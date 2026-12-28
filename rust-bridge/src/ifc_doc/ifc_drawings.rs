@@ -31,7 +31,7 @@ const UP: P = [0.0, 0.0, 1.0];
 /// Places nearer than this are one place, in millimetres: hands draw no better.
 pub(super) const ONE: f64 = 3.0;
 /// Two steps that differ by less are one step.
-const STEP: f64 = 6.0;
+pub(super) const STEP: f64 = 6.0;
 /// The bars of the two faces of a wall stand in front of one another when they are no further apart.
 const TWIN: f64 = 40.0;
 /// Two bars further apart are not a row.
@@ -446,6 +446,10 @@ impl<'a> Maker<'a> {
                 [a, b, mul(a, -1.0), mul(b, -1.0)].into_iter().map(|d| self.front(u, d)).collect()
             }
             Form::Plate(n, _) if n[2].abs() < LYING => { let d = cross(UP, n); vec![self.front(u, d), self.front(u, mul(d, -1.0))] }
+            Form::Block if u.kind == "stair" && !self.flights(u).is_empty() => {
+                let d = self.flights(u)[0].frame.u;
+                vec![self.front(u, d), self.front(u, mul(d, -1.0))]
+            }
             Form::Plate(..) | Form::Block => {
                 let a = frame_of(&u.casts[0].solid.tris, UP).map_or([1.0, 0.0, 0.0], |f| f.u);
                 // as the building stands on its plans, as near as it can be
@@ -625,6 +629,7 @@ impl<'a> Maker<'a> {
                 out.extend(self.section(u, &g, 0));
                 Some(out)
             }
+            Form::Block if u.kind == "stair" && !self.flights(u).is_empty() => self.stair_views(u, f, &self.flights(u)),
             Form::Block => {
                 let mut v = self.blank(u, f, What::Plan)?;
                 v.bars = self.rows(&flat);
@@ -650,7 +655,7 @@ impl<'a> Maker<'a> {
     }
 
     /// A view with the outline of the element in the plane of the frame and what stands beside it.
-    fn blank(&self, u: &Unit, f: &Frame, what: What) -> Option<View> {
+    pub(super) fn blank(&self, u: &Unit, f: &Frame, what: What) -> Option<View> {
         let mut cut = Vec::new();
         for c in &u.casts {
             let (lo, hi) = c.span(f.n);
@@ -708,7 +713,7 @@ impl<'a> Maker<'a> {
             joints.extend(clipped(crate::sheet::place::sub(at, way), crate::sheet::place::add(at, way), &b).map(|(p, q)| (j.name.clone(), [p, q])));
         }
         beside.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]).then(a.0[1].total_cmp(&b.0[1])).then(a.1[0].total_cmp(&b.1[0])).then(a.1[1].total_cmp(&b.1[1])));
-        Some(View { what, outline, beside, bars: Vec::new(), cuts: Vec::new(), zones: Vec::new(), dashed: under, levels: Vec::new(), cover: Vec::new(), joints, embeds: self.cast_on(u, f, &what, &b) })
+        Some(View { what, outline, beside, bars: Vec::new(), cuts: Vec::new(), zones: Vec::new(), dashed: under, levels: Vec::new(), steps: Default::default(), cover: Vec::new(), joints, embeds: self.cast_on(u, f, &what, &b) })
     }
 
     /// What is cast into an element, as it is seen in a frame. On the plans of a slab each part is on that of its own face.
@@ -738,7 +743,7 @@ impl<'a> Maker<'a> {
         guid(&self.doc.model, self.doc.schema, r.id).unwrap_or_default()
     }
 
-    fn bars(&self, pos: usize, count: usize) -> Bars {
+    pub(super) fn bars(&self, pos: usize, count: usize) -> Bars {
         let p = &self.lying.steel.positions[pos];
         Bars { pos: self.marks[pos].clone(), diameter: mm(p.diameter), steel: super::ifc_bar_list::grade(p.steel.as_deref().unwrap_or("")), count, layers: 1, step: None, steps: None, lines: Vec::new(), across: None, say: Vec::new() }
     }
@@ -827,7 +832,7 @@ impl<'a> Maker<'a> {
     }
 
     /// A section in the plane of the frame: bars that go through are dots, those that lie in it are lines.
-    fn section(&self, u: &Unit, f: &Frame, nth: usize) -> Option<View> {
+    pub(super) fn section(&self, u: &Unit, f: &Frame, nth: usize) -> Option<View> {
         let mut v = self.blank(u, f, What::Section(nth))?;
         let flat = self.flat(&u.rods, f);
         let mut by: BTreeMap<usize, (Bars, bool)> = BTreeMap::new();
@@ -1057,7 +1062,7 @@ fn of_concrete(r: &Reader, c: &Cast, known: &BTreeSet<&str>) -> bool {
 }
 
 /// The lowest and the highest place of a view from the front, with their heights in the building in metres.
-fn heights(v: &View, base: f64) -> Vec<(f64, f64)> {
+pub(super) fn heights(v: &View, base: f64) -> Vec<(f64, f64)> {
     let (lo, hi) = v.outline.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |s, p| (s.0.min(p[1]), s.1.max(p[1])));
     [lo, hi].map(|y| (y, base + y / 1000.0)).to_vec()
 }
@@ -1084,7 +1089,7 @@ fn sloped(c: &Cast) -> Option<(P, f64)> {
 /// Places in a row, one after the other: every place is in one run. Steps that differ by a fifth at most are one run with its
 /// least and its largest step, for some bars step aside; where they differ more, four and more at one step are a run of
 /// their own.
-fn runs(at: &[f64]) -> Vec<Zone> {
+pub(super) fn runs(at: &[f64]) -> Vec<Zone> {
     let gap = |i: usize| at[i + 1] - at[i];
     // so many places from `i` on lie at one step
     let even = |i: usize| {
@@ -1181,16 +1186,16 @@ fn turned(mut l: Vec<P2>) -> Vec<P2> {
     l
 }
 
-fn alike(a: &[P2], b: &[P2]) -> bool {
+pub(super) fn alike(a: &[P2], b: &[P2]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(p, q)| (p[0] - q[0]).abs() < ONE && (p[1] - q[1]).abs() < ONE)
 }
 
-fn long(l: &[P2]) -> f64 {
+pub(super) fn long(l: &[P2]) -> f64 {
     l.windows(2).map(|w| crate::sheet::place::len(crate::sheet::place::sub(w[1], w[0]))).sum()
 }
 
 /// The middle of the longest straight part.
-fn middle(l: &[P2]) -> P2 {
+pub(super) fn middle(l: &[P2]) -> P2 {
     let w = l.windows(2).max_by(|a, b| long(a).total_cmp(&long(b)));
     w.map_or(l[0], |w| [(w[0][0] + w[1][0]) / 2.0, (w[0][1] + w[1][1]) / 2.0])
 }
@@ -1201,7 +1206,7 @@ fn side(l: &[P2]) -> P2 {
     w.map_or(l[0], |w| [w[0][0] + (w[1][0] - w[0][0]) * 0.7, w[0][1] + (w[1][1] - w[0][1]) * 0.7])
 }
 
-fn centre(p: &[[f64; 3]]) -> [f64; 3] {
+pub(super) fn centre(p: &[[f64; 3]]) -> [f64; 3] {
     [0, 1, 2].map(|k| { let (a, b) = p.iter().map(|q| q[k]).fold((f64::INFINITY, f64::NEG_INFINITY), |s, x| (s.0.min(x), s.1.max(x))); (a + b) / 2.0 })
 }
 

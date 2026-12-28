@@ -312,7 +312,7 @@ fn a_joint_is_on_the_formwork_drawing_with_its_pours() {
     let _turn = turn();
     let h = House::small("sheet");
     h.joint("S1", json!({"at": [3.0, 2.5]}));
-    for (lang, joint, first, table) in [("ru", "Рабочий шов 1", "Захватка 4", "Захватки"), ("en", "Construction joint 1", "Pour 4", "Pours"), ("zh", "施工缝 1", "第 4 次浇筑", "浇筑分段"), ("es", "Junta de colado 1", "Colado 4", "Colados")] {
+    for (lang, joint, first, table) in [("ru", "Рабочий шов 1", "Захватка 4", "Захватки"), ("en", "Construction joint 1", "Pour 4", "Pours"), ("zh", "施工缝 1", "第 4 次浇筑", "浇筑分段"), ("es", "Junta de colado 1", "Colado 4", "Colados"), ("th", "รอยต่อก่อสร้าง 1", "การเทครั้งที่ 4", "การเทคอนกรีต")] {
         let r = h.op(json!({"op": "sheet_set", "what": ["formwork"], "lang": lang, "stamp": {"code": "1-2", "object": "House", "building": "House", "organisation": "Studio", "people": []}}));
         let texts: Vec<Vec<&str>> = r["sheets"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap().lines().map(str::trim).collect()).collect();
         let with: Vec<bool> = texts.iter().map(|t| t.contains(&joint)).collect();

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_title">การแก้ไขที่ยังไม่บันทึก</string>
+    <string name="copy_text">แอปถูกปิดก่อนบันทึกการแก้ไขของ “%1$s” (%2$s) จะนำกลับมาหรือไม่</string>
+    <string name="copy_take">นำกลับมา</string>
+    <string name="copy_leave">ทิ้งไป</string>
+    <string name="copy_taken">การแก้ไขที่ยังไม่บันทึกกลับมาแล้ว บันทึกไฟล์เพื่อเก็บไว้</string>
+    <string name="files_reading">กำลังอ่านโฟลเดอร์…</string>
+    <string name="files_unreadable">อ่านโฟลเดอร์ไม่ได้ เปิดอีกครั้ง</string>
+    <string name="files_stop">หยุดค้นหา</string>
+    <string name="tip_search_stop">จบการค้นหา แสดงสิ่งที่พบแล้ว</string>
+</resources>

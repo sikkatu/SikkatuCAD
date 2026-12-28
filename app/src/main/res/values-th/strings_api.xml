@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="api_menu_row">API สำหรับเอเจนต์</string>
+    <string name="api_title">API สำหรับเอเจนต์</string>
+    <string name="api_intro">ให้โปรแกรมบนโทรศัพท์นี้ (เอเจนต์ AI ใน Termux หรือ PRoot, สคริปต์, adb) ใช้งานฟังก์ชัน CAD ได้: อ่าน IFC หรือแบบ ค้นหาชิ้นส่วน สร้างภาพมุมมอง ทุกอย่างปิดอยู่จนกว่าคุณจะเปิด ไม่มีข้อมูลใดออกจากโทรศัพท์ และทุกคำสั่งต้องใช้โทเคนด้านล่าง</string>
+    <string name="api_http_title">เซิร์ฟเวอร์ HTTP</string>
+    <string name="api_http_switch">HTTP ที่ 127.0.0.1:%1$d</string>
+    <string name="api_http_hint">รับเฉพาะจากโทรศัพท์นี้ (เข้าถึงจากเครือข่ายไม่ได้) ทำงานต่อแม้ปิดหน้าจอโดยมีการแจ้งเตือนแสดงอยู่ ปิดเมื่อไม่ต้องใช้</string>
+    <string name="api_port_change">เปลี่ยนพอร์ต</string>
+    <string name="api_port_range">ตัวเลขตั้งแต่ %1$d ถึง %2$d</string>
+    <string name="api_port_bad">พอร์ตนี้ใช้ไม่ได้</string>
+    <string name="api_intent_title">Intent</string>
+    <string name="api_intent_switch">รับคำสั่งแบบ Intent</string>
+    <string name="api_intent_hint">สำหรับ adb และ Termux (am broadcast) ใส่โทเคนใน extra ของคำสั่ง</string>
+    <string name="api_token_title">โทเคน</string>
+    <string name="api_copy">คัดลอก</string>
+    <string name="api_copied">คัดลอกแล้ว</string>
+    <string name="api_regenerate">โทเคนใหม่</string>
+    <string name="api_regenerate_confirm">โทเคนเดิมจะใช้ไม่ได้ทันที โปรแกรมที่ใช้อยู่ต้องได้รับโทเคนใหม่</string>
+    <string name="api_example_title">ตัวอย่าง</string>
+    <string name="api_dir_line">ไฟล์สำหรับ API: %1$s</string>
+    <string name="api_start_failed">เซิร์ฟเวอร์ HTTP เริ่มทำงานไม่ได้: %1$s</string>
+    <string name="api_channel">เซิร์ฟเวอร์ API</string>
+    <string name="api_notification_title">API ของ SikkatuCAD เปิดอยู่</string>
+    <string name="api_notification_text">HTTP ที่ 127.0.0.1:%1$d</string>
+    <string name="api_stop">หยุด</string>
+</resources>

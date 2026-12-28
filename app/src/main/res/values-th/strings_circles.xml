@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A circle or an arc that a drawing holds as straight pieces. -->
+<resources>
+    <string name="lc_diameter">เส้นผ่านศูนย์กลาง</string>
+    <string name="lc_center">%1$s; %2$s</string>
+    <string name="lc_deviation">ความคลาดเคลื่อนของเส้น</string>
+    <string name="lc_make">ทำเป็นวงกลม</string>
+    <string name="tip_lc_make">วงกลมเดียวแทนเส้นเหล่านี้ บนเลเยอร์เดิมและสีเดิม</string>
+    <string name="lc_make_arc">ทำเป็นส่วนโค้ง</string>
+    <string name="tip_lc_make_arc">ส่วนโค้งเดียวแทนเส้นเหล่านี้ บนเลเยอร์เดิมและสีเดิม</string>
+    <string name="lc_angle">มุม</string>
+    <string name="lc_make_all">วงกลมและส่วนโค้งแบบนี้ทั้งหมด (%1$d)</string>
+    <string name="tip_lc_make_all">วงกลมและส่วนโค้งทุกอันในแบบที่ทำจากเส้นจะกลายเป็นของจริง รวมถึงในบล็อก เลิกทำครั้งเดียวกลับเหมือนเดิม</string>
+    <string name="lc_make_block">ทำวงกลมและส่วนโค้ง (%1$d)</string>
+    <string name="tip_lc_make_block">วงกลมและส่วนโค้งของบล็อกนี้ที่ทำจากเส้นจะกลายเป็นของจริง ในทุกที่ที่มีบล็อก</string>
+    <string name="lc_one">เส้นนี้เท่านั้น</string>
+    <string name="tip_lc_one">เลือกเส้นเดียวที่อยู่ใต้นิ้ว</string>
+    <plurals name="lc_type">
+        <item quantity="other">วงกลมจาก %1$d เส้น</item>
+    </plurals>
+    <plurals name="lc_type_arc">
+        <item quantity="other">ส่วนโค้งจาก %1$d เส้น</item>
+    </plurals>
+</resources>

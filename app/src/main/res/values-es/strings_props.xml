@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="prop_tap_hint">Toca un valor con lápiz para cambiarlo</string>
+    <string name="pick_next">%1$d de %2$d bajo el dedo. Toque otra vez el mismo lugar para el siguiente.</string>
     <string name="prop_add">Agregar propiedad</string>
     <string name="tip_prop_add">Una propiedad nueva del elemento: su conjunto, nombre, tipo y valor</string>
     <string name="prop_add_to">Agregar una propiedad a %1$s</string>

@@ -14,13 +14,13 @@ import java.util.Locale
  */
 object AppLanguage {
 
-    /** Language code of the screen that was set up last: "en", "ru", "zh", "es" or whatever the system language is. */
+    /** Language code of the screen that was set up last: "en", "ru", "zh", "es", "th" or whatever the system language is. */
     @Volatile
     var current: String = Locale.getDefault().language
         private set
 
     /**
-     * The locale for a saved choice: "en", "ru", "zh" or "es"; anything else (the empty string) is the system language.
+     * The locale for a saved choice: "en", "ru", "zh", "es" or "th"; anything else (the empty string) is the system language.
      * С31: Spanish is the Spanish of Mexico (`es-MX`), chosen or from the system in any region: its words are in
      * `values-es` (no region, so every Spanish device gets them) and its region writes numbers with a decimal point
      * (CLDR: 1,234.5), which `Locale("es")` alone would write with a comma.
@@ -30,6 +30,7 @@ object AppLanguage {
         "zh" -> Locale("zh")
         "en" -> Locale("en")
         "es" -> MEXICO
+        "th" -> Locale("th")
         else -> if (system.language == "es") MEXICO else system
     }
 
@@ -59,12 +60,12 @@ object AppLanguage {
     }
 
     /**
-     * A moment of the file history as the language of the app writes it. Spanish (es-MX, С31) and Russian have the day
+     * A moment of the file history as the language of the app writes it. Spanish (es-MX, С31), Russian and Thai have the day
      * first and the full year (CLDR); English and Chinese keep the short month-day of earlier releases.
      */
     fun formatHistoryTime(ms: Long, locale: Locale = currentLocale, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
         val pattern = when (locale.language) {
-            "es" -> "dd/MM/yyyy HH:mm"
+            "es", "th" -> "dd/MM/yyyy HH:mm"
             "ru" -> "dd.MM.yyyy HH:mm"
             else -> "MM-dd HH:mm"
         }

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="an_title">ตอบกลับ Sikkatu</string>
+    <string name="an_how">ให้คะแนนแบบทางเลือกด้วยดาว เลือกแบบที่จะสร้าง และเขียนสิ่งที่ควรเปลี่ยน</string>
+    <string name="an_asked">Sikkatu ถามว่าคุณชอบผังไหน</string>
+    <string name="an_state_draft">เก็บคำตอบไว้แล้ว ส่งได้เมื่อพร้อม</string>
+    <string name="an_state_sent">ส่งคำตอบแล้ว</string>
+    <string name="an_answer">ตอบ</string>
+    <string name="an_choose">เลือก</string>
+    <string name="an_chosen">เลือกแล้ว</string>
+    <string name="an_remark">ข้อสังเกต</string>
+    <string name="an_show">แสดง</string>
+    <string name="an_star">%1$s: %2$d จาก 5</string>
+    <string name="an_notes">ข้อสังเกตตามตำแหน่งบนผัง</string>
+    <string name="an_note_add">ข้อสังเกตที่ตำแหน่งหนึ่ง</string>
+    <string name="an_note_where">แตะตำแหน่งบนผัง</string>
+    <string name="an_note_change">เปลี่ยน</string>
+    <string name="an_text">สิ่งที่ต้องเปลี่ยน</string>
+    <string name="an_send">ส่งคำตอบ</string>
+    <string name="an_share">แชร์</string>
+    <string name="an_nothing">คำตอบว่างเปล่า: ให้คะแนนหรือเลือกแบบก่อน</string>
+    <string name="an_w_variant">แบบ %1$s</string>
+    <string name="an_w_storey">ชั้น %1$d</string>
+    <string name="an_w_near">ใกล้ “%1$s”</string>
+    <string name="an_w_head">คำตอบสำหรับผังของ %1$s</string>
+    <string name="an_w_choice">สร้างตามแบบ %1$s</string>
+    <string name="an_w_score">แบบ %1$s: %2$d จาก 5</string>
+    <string name="an_w_remark">แบบ %1$s: %2$s</string>
+    <string name="tip_an_answer">ให้คะแนนผัง เลือกหนึ่งแบบ เขียนข้อสังเกต</string>
+    <string name="tip_an_choose">นี่คือผังที่จะสร้าง แตะอีกครั้งเพื่อยกเลิกการเลือก</string>
+    <string name="tip_an_remark">แบบนี้ควรเปลี่ยนอะไร</string>
+    <string name="tip_an_show">แสดงแบบนี้เต็มจอ</string>
+    <string name="tip_an_note_add">แตะตำแหน่งบนผังแล้วเขียนว่ามีอะไรไม่ถูกต้อง</string>
+    <string name="tip_an_send">วางคำตอบไว้ข้างแผ่นแบบ ในที่ที่ Sikkatu อ่าน</string>
+    <string name="tip_an_share">ส่งคำตอบด้วยแอปอื่น เป็นข้อความและเป็นไฟล์</string>
+</resources>

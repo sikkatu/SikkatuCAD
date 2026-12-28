@@ -565,6 +565,7 @@ fn room_word(lang: &str) -> &'static str {
         "zh" => "房间",
         // С31: the Spanish of Mexico
         "es" => "Espacio",
+        "th" => "ห้อง",
         _ => "Room",
     }
 }
@@ -663,6 +664,8 @@ fn update(m: &mut Model, schema: &'static Schema, storey: EntityId, adopt: bool,
             "ru".into()
         } else if longs.iter().any(|l| l.starts_with("房间")) {
             "zh".into()
+        } else if longs.iter().any(|l| l.starts_with("ห้อง")) {
+            "th".into()
         } else {
             "en".into()
         }

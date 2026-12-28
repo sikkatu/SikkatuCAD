@@ -112,10 +112,11 @@ class SheetWish(private val said: JSONObject) {
             "en" to listOf("Drawn by", "Checked by", "Std. check", "Chief eng."),
             "zh" to listOf("设计", "校对", "标准化", "审定"),
             "es" to listOf("Elaboró", "Revisó", "Normas", "Aprobó"),
+            "th" to listOf("เขียนแบบ", "ตรวจ", "มาตรฐาน", "อนุมัติ"),
         )
         private val SCALES = listOf("20", "25", "50", "75", "100", "200")
         private val PAPERS = listOf("A3", "A2", "A1", "A0")
-        private val LANGS = listOf("ru" to "Русский", "en" to "English", "zh" to "中文", "es" to "Español")
+        private val LANGS = listOf("ru" to "Русский", "en" to "English", "zh" to "中文", "es" to "Español", "th" to "ไทย")
     }
 }
 

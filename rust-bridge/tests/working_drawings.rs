@@ -401,7 +401,7 @@ fn the_same_model_gives_the_same_drawings_in_every_language() {
     let (_, one) = h.sheets(&ALL, "ru");
     let (_, two) = h.sheets(&ALL, "ru");
     assert!(one.len() == two.len() && one.iter().zip(&two).all(|(a, b)| a.text == b.text));
-    for lang in ["en", "zh", "es"] {
+    for lang in ["en", "zh", "es", "th"] {
         let (r, sheets) = h.sheets(&ALL, lang);
         assert_eq!(r["problems"], 0, "{lang}: {r}");
         assert_eq!(sheets.len(), one.len());
@@ -417,7 +417,7 @@ fn nobody_has_touched_a_new_sheet() {
     let fixture = |n: &str| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(n);
     let all = json!(["general", "plans", "schemes", "formwork", "steel", "nodes", "embeds", "bars"]);
     for (h, what) in [(laid(&d), all.clone()), (House::open(&fixture("rebar.ifc")), all), (House::open(&fixture("sikkatu-house-b.ifc")), json!(["general", "plans"]))] {
-        for lang in ["en", "ru"] {
+        for lang in ["en", "ru", "th"] {
             let files: Vec<PathBuf> = h.op(json!({"op": "sheet_set", "what": what, "lang": lang, "max_reply_bytes": 0}))["sheets"].as_array().unwrap().iter().enumerate().map(|(i, s)| {
                 let f = d.0.join(format!("{lang}-{i}.dxf"));
                 std::fs::write(&f, s["text"].as_str().unwrap()).unwrap();

@@ -516,30 +516,32 @@ pub fn kind_of_name(name: &str) -> Option<&'static str> {
     if low.is_empty() {
         return None;
     }
-    for (kind, words) in NAMES {
-        if words.iter().any(|w| low == *w || low.starts_with(&format!("{w} "))) {
-            return Some(kind);
-        }
+    // words of Thai have no spaces between them: a name goes on right after its first word, and the longest one that fits is meant
+    let thai = |w: &str| w.starts_with(|c| ('\u{e01}'..='\u{e5b}').contains(&c));
+    let fits = |w: &str| low == w || low.starts_with(&format!("{w} ")) || thai(w) && low.starts_with(w);
+    let found = NAMES.iter().flat_map(|(kind, words)| words.iter().filter(|w| fits(w)).map(move |w| (*kind, w.len())));
+    if let Some((kind, _)) = found.rev().max_by_key(|f| f.1) {
+        return Some(kind);
     }
     KINDS.iter().find(|k| low == **k).copied()
 }
 
-/// The names of the kinds as the app writes them (en, ru, zh, es-MX), lower case.
+/// The names of the kinds as the app writes them (en, ru, zh, es-MX, th), lower case.
 const NAMES: [(&str, &[&str]); 14] = [
-    ("living", &["living room", "гостиная", "客厅", "sala", "estancia"]),
-    ("kitchen", &["kitchen", "кухня", "厨房", "cocina"]),
-    ("dining", &["dining room", "dining", "столовая", "餐厅", "comedor"]),
-    ("bedroom", &["bedroom", "спальня", "卧室", "recámara", "recamara"]),
-    ("bathroom", &["bathroom", "санузел", "ванная", "卫生间", "浴室", "baño completo", "baño"]),
-    ("toilet", &["toilet", "туалет", "厕所", "medio baño"]),
-    ("hall", &["hall", "холл", "прихожая", "门厅", "vestíbulo", "recibidor"]),
-    ("corridor", &["corridor", "коридор", "走廊", "pasillo"]),
-    ("stair", &["staircase", "stairs", "stair", "лестница", "лестничная клетка", "楼梯", "escalera"]),
-    ("office", &["office", "study", "кабинет", "书房", "estudio", "oficina"]),
-    ("storage", &["storage", "кладовая", "储藏室", "bodega", "despensa"]),
-    ("utility", &["utility room", "подсобная", "杂物间", "cuarto de servicio", "cuarto de lavado"]),
-    ("terrace", &["terrace", "терраса", "露台", "terraza"]),
-    ("carport", &["carport", "навес", "车棚", "cochera"]),
+    ("living", &["living room", "гостиная", "客厅", "sala", "estancia", "ห้องนั่งเล่น", "ห้องรับแขก"]),
+    ("kitchen", &["kitchen", "кухня", "厨房", "cocina", "ห้องครัว", "ครัว"]),
+    ("dining", &["dining room", "dining", "столовая", "餐厅", "comedor", "ห้องรับประทานอาหาร", "ห้องอาหาร", "ห้องทานข้าว"]),
+    ("bedroom", &["bedroom", "спальня", "卧室", "recámara", "recamara", "ห้องนอน"]),
+    ("bathroom", &["bathroom", "санузел", "ванная", "卫生间", "浴室", "baño completo", "baño", "ห้องน้ำ", "ห้องอาบน้ำ"]),
+    ("toilet", &["toilet", "туалет", "厕所", "medio baño", "ห้องส้วม", "ห้องสุขา"]),
+    ("hall", &["hall", "холл", "прихожая", "门厅", "vestíbulo", "recibidor", "โถงทางเข้า", "โถง"]),
+    ("corridor", &["corridor", "коридор", "走廊", "pasillo", "ทางเดิน", "โถงทางเดิน"]),
+    ("stair", &["staircase", "stairs", "stair", "лестница", "лестничная клетка", "楼梯", "escalera", "บันได", "โถงบันได", "ห้องบันได"]),
+    ("office", &["office", "study", "кабинет", "书房", "estudio", "oficina", "ห้องทำงาน", "ห้องหนังสือ"]),
+    ("storage", &["storage", "кладовая", "储藏室", "bodega", "despensa", "ห้องเก็บของ"]),
+    ("utility", &["utility room", "подсобная", "杂物间", "cuarto de servicio", "cuarto de lavado", "ห้องซักรีด", "ห้องซักล้าง", "ห้องแม่บ้าน"]),
+    ("terrace", &["terrace", "терраса", "露台", "terraza", "ระเบียง", "เฉลียง"]),
+    ("carport", &["carport", "навес", "车棚", "cochera", "โรงจอดรถ", "ที่จอดรถ", "โรงรถ"]),
 ];
 
 #[derive(Clone, Debug)]
@@ -1121,7 +1123,7 @@ mod tests {
 
     #[test]
     fn names_say_their_kind_in_every_language_of_the_app() {
-        for (name, kind) in [("Гостиная", "living"), ("Recámara 2", "bedroom"), ("Medio baño", "toilet"), ("Kitchen", "kitchen"), ("卧室", "bedroom"), ("Cochera", "carport")] {
+        for (name, kind) in [("Гостиная", "living"), ("Recámara 2", "bedroom"), ("Medio baño", "toilet"), ("Kitchen", "kitchen"), ("卧室", "bedroom"), ("Cochera", "carport"), ("ห้องนอนใหญ่", "bedroom"), ("ห้องน้ำในห้องนอน", "bathroom"), ("โถงบันได", "stair"), ("โถงทางเดิน", "corridor"), ("โรงจอดรถ", "carport")] {
             assert_eq!(kind_of_name(name), Some(kind), "{name}");
         }
         assert_eq!(kind_of_name("Зимний сад"), None);

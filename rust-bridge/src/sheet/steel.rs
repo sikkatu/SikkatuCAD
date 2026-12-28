@@ -49,6 +49,8 @@ pub(crate) enum What {
     /// The two faces of a wall whose bars differ.
     Near,
     Far,
+    /// A flight of a stair from its side, cut in its middle: its number where there are more of them, and how thick its plate is.
+    Along(usize, i64),
     Section(usize),
 }
 
@@ -101,6 +103,8 @@ pub(crate) struct View {
     pub dashed: bool,
     /// Places upwards with their heights in the building, metres.
     pub levels: Vec<(f64, f64)>,
+    /// The steps of a flight along it and upwards, for the dimensions.
+    pub steps: [Vec<(f64, f64, Option<String>)>; 2],
     /// The concrete over the bars: over stirrups (`true`) or over the others.
     pub cover: Vec<(bool, f64)>,
     /// The construction joints that go through it: the name and the ends.
@@ -219,6 +223,7 @@ fn words(lang: &str) -> Words {
         "ru" => Words { step: "шаг", pieces: "шт." },
         "zh" => Words { step: "间距", pieces: "根" },
         "es" => Words { step: "@", pieces: "pzas" },
+        "th" => Words { step: "ระยะ", pieces: "เส้น" },
         _ => Words { step: "step", pieces: "pcs" },
     }
 }
@@ -306,7 +311,12 @@ pub(crate) fn draw(s: &mut Sheet, v: &View, lang: &str, first: usize) -> usize {
         }
         let joints = v.joints.iter().filter(|(_, l)| (l[0][i] - l[1][i]).abs() < 5.0).map(|(_, l)| l[0][i]);
         let stops = ladder(v.outline.iter().flatten().map(|p| p[i]).chain(joints).collect(), 0.8 * k);
-        if stops.len() > 2 && stops.len() <= 14 {
+        if !v.steps[i].is_empty() {
+            numbers(s, level, &v.steps[i], from, line);
+            band(&mut taken, level, b[i], b[i + 2], line, k);
+            from = line;
+            line -= 8.0 * k;
+        } else if stops.len() > 2 && stops.len() <= 14 {
             chain(s, level, &stops, from, line);
             band(&mut taken, level, b[i], b[i + 2], line, k);
             from = line;
@@ -342,7 +352,7 @@ pub(crate) fn draw(s: &mut Sheet, v: &View, lang: &str, first: usize) -> usize {
         taken.words.push([b[2], y - 0.5 * k, x + w + 3.0 * k, y + 7.4 * k]);
     }
     // ---- how far a row begins from the nearest edge
-    if !matches!(v.what, What::Section(_)) && v.zones.is_empty() {
+    if !matches!(v.what, What::Section(_) | What::Along(..)) && v.zones.is_empty() {
         for bars in &v.bars {
             let Some((p, q)) = bound(bars, &v.outline) else { continue };
             s.line(FLOOR, p, q);
@@ -544,7 +554,7 @@ mod tests {
         let bars = Bars { pos: "1".into(), diameter: 16.0, steel: "A500".into(), count: 2, layers: 1, step: None, steps: None, lines, across: None, say: Vec::new() };
         View {
             what: What::Front, outline: vec![vec![[0.0, 0.0], [300.0, 0.0], [300.0, 3000.0], [0.0, 3000.0]]], beside: Vec::new(), bars: vec![bars], cuts: Vec::new(), zones: Vec::new(), dashed: false,
-            levels: Vec::new(), cover: Vec::new(), joints: Vec::new(), embeds: Vec::new(),
+            levels: Vec::new(), steps: Default::default(), cover: Vec::new(), joints: Vec::new(), embeds: Vec::new(),
         }
     }
 

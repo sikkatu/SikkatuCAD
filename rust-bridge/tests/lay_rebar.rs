@@ -550,3 +550,201 @@ fn walls_and_round_columns_have_cages_of_their_own() {
     // rings go all the way round
     assert!(of("R.b10").iter().all(|b| b.hi[0] - b.lo[0] > 0.44 && b.hi[0] < 8.4755 && b.hi[1] - b.lo[1] > 0.44 && b.lo[1] > 0.0245), "{:?}", of("R.b10").first());
 }
+
+/// A floor on nine columns, 5 and 4 metres from one another, without beams.
+fn on_columns() -> Frame {
+    const NAMES: [&str; 9] = ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"];
+    let mut list: Vec<(&'static str, &'static str, P, P)> = NAMES.iter().enumerate().map(|(i, n)| {
+        let (x, y) = ((i % 3) as f64 * 5.0, (i / 3) as f64 * 4.0);
+        ("IFCCOLUMN", *n, [x, y, 0.0], [x + 0.4, y + 0.4, 3.0])
+    }).collect();
+    list.push(("IFCSLAB", "S", [0.0, 0.0, 3.0], [10.4, 8.4, 3.2]));
+    cast(&list)
+}
+
+/// Where a floor hangs on columns more bars lie over them, between those of the net and in its layers.
+#[test]
+fn more_bars_lie_over_the_columns_of_a_flat_slab() {
+    let d = desk();
+    let h = d.open(&on_columns().ifc());
+    let (slab, post) = (h.named("S"), h.named("C5"));
+    let q = h.op(json!({"op": "rebar_rule", "guid": slab}));
+    // three tenths of 4.6 m between the columns the long way
+    assert_eq!((&q["columns"], &q["rule"]["columns"]), (&json!({"count": 9, "reach": 1.4}), &Value::Null));
+    h.lay(&post, json!({"all": true}));
+    let plain = h.lay(&slab, json!({}));
+    let r = h.lay(&slab, json!({"rule": {"columns": {"d_mm": 16}}}));
+    assert_eq!(r["rule"]["columns"], json!({"d_mm": 16, "step_mm": 200.0, "reach_mm": null, "with": "top"}));
+    // 10 mm at 200 and 16 mm at 200
+    assert_eq!(r["amounts"].as_array().unwrap().iter().find(|a| a["what"] == "columns").unwrap()["now"], 13.98);
+    h.clean();
+    let over = |x: f64, y: f64| -> [Vec<Bar>; 2] {
+        let all: Vec<Bar> = h.bars().into_values().filter(|b| b.number() > 60_000 && [(0, x), (1, y)].iter().all(|(k, at)| ((b.lo[*k] + b.hi[*k]) / 2.0 - at).abs() < 1.8)).collect();
+        [0, 1].map(|k| all.iter().filter(|b| b.hi[k] - b.lo[k] > 1.0).cloned().collect())
+    };
+    // over the column in the middle: 1.40 m past its faces the long way and 1.10 m the short way (three tenths of 3.6 m), a bar in
+    // every gap of the net, all of them in its two layers: the cover of 25 mm is that of the thick bars
+    let [long, short] = over(5.2, 4.2);
+    assert!((13..=14).contains(&long.len()) && (15..=17).contains(&short.len()), "{} {}", long.len(), short.len());
+    assert!(long.iter().all(|b| within(b.lo[0], 3.6) && within(b.hi[0], 6.8) && b.lo[1] > 2.89 && b.hi[1] < 5.51), "{long:?}");
+    assert!(short.iter().all(|b| within(b.lo[1], 2.9) && within(b.hi[1], 5.5) && within(b.hi[2], 3.175)), "{short:?}");
+    let top: Vec<Bar> = h.bars().into_values().filter(|b| (10_001..20_000).contains(&b.number())).collect();
+    assert!(long.iter().all(|b| top.iter().filter(|t| t.hi[1] - t.lo[1] < 0.02).all(|t| (t.lo[1] - b.lo[1]).abs() > 0.05)));
+    assert!(top.iter().all(|t| within(t.hi[2], 3.169) || within(t.hi[2], 3.159)), "the net lies on the same inner layer");
+
+    // so far as somebody says, in every second gap, and none again
+    let wide = h.lay(&slab, json!({"rule": {"columns": {"reach_mm": 1000, "step_mm": 400}}}));
+    let [long, _] = over(5.2, 4.2);
+    assert!(long.iter().all(|b| within(b.lo[0], 4.0) && within(b.hi[0], 6.4)) && (5..=7).contains(&long.len()), "{long:?}");
+    h.clean();
+    assert!(wide["deleted"].as_u64().unwrap() > 0);
+    // a column that goes takes its bars with it, and the others go as far as before
+    h.edit(&post, "delete", json!({}));
+    assert!(h.bars().values().all(|b| b.number() <= 60_000 || b.hi[0] < 4.0 || b.lo[0] > 6.4 || b.hi[1] < 3.0 || b.lo[1] > 5.4));
+    let back = h.lay(&slab, json!({"rule": {"columns": null}}));
+    assert_eq!(back["laid"], plain["laid"]);
+}
+
+/// Columns that stand on a raft pull its lower net.
+#[test]
+fn a_raft_has_them_below() {
+    let d = desk();
+    let mut f = on_columns();
+    f.cast.last_mut().unwrap().1 = "R";
+    f.cast.last_mut().unwrap().0 = "IFCFOOTING";
+    f.cast.last_mut().unwrap().2 = [0.0, 0.0, -0.5];
+    f.cast.last_mut().unwrap().3 = [10.4, 8.4, 0.0];
+    let h = d.open(&f.ifc());
+    let raft = h.named("R");
+    let r = h.lay(&raft, json!({"rule": {"columns": true}}));
+    assert_eq!(r["rule"]["columns"]["with"], "bottom");
+    let more: Vec<Bar> = h.bars().into_values().filter(|b| b.number() > 60_000).collect();
+    assert!(more.len() > 150 && more.iter().all(|b| b.hi[2] < -0.42 && b.lo[2] > -0.4601), "{:?}", more.first());
+    h.clean();
+}
+
+/// A house of another program with one stair between two floors: a landing of 1 m, eight steps of 300 by 150 and a landing of 1 m in
+/// one body, 1.2 m wide, on a plate of 150 mm.
+fn with_stair(thick: f64) -> String {
+    let f = cast(&[("IFCSLAB", "F1", [-3.0, 0.0, -0.2], [0.0, 1.2, 0.0]), ("IFCSLAB", "F2", [4.4, 0.0, 1.0], [7.4, 1.2, 1.2]), ("IFCSTAIRFLIGHT", "LM", [0.0, 0.0, 0.0], [4.4, 1.2, 0.3])]);
+    let (g, r) = (0.3, 0.15);
+    let mut l: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 0.0]];
+    for k in 0..8 {
+        let (x, z) = (1.0 + f64::from(k) * g, f64::from(k) * r);
+        l.extend([[x, z + r], [x + g, z + r]]);
+    }
+    l.last_mut().unwrap()[0] = 4.4;
+    // the underside, `thick` under the inner corners and under the landings
+    let down = thick * f64::hypot(g, r) / g;
+    l.extend([[4.4, 1.2 - thick], [1.0 + (1.2 - thick + down) * g / r, 1.2 - thick], [1.0 + (down - thick) * g / r, -thick], [0.0, -thick]]);
+    let mut more = String::new();
+    for (i, p) in l.iter().enumerate() {
+        more += &format!("#{}=IFCCARTESIANPOINT(({:.9},{:.9}));\n", 90_001 + i, p[0], p[1]);
+    }
+    let points: Vec<String> = (0..l.len()).chain([0]).map(|i| format!("#{}", 90_001 + i)).collect();
+    more += &format!("#90100=IFCPOLYLINE(({}));\n#90101=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#90100);\n", points.join(","));
+    more += "#90102=IFCCARTESIANPOINT((0.,1.2,0.));\n#90103=IFCDIRECTION((0.,-1.,0.));\n#90104=IFCDIRECTION((1.,0.,0.));\n#90105=IFCAXIS2PLACEMENT3D(#90102,#90103,#90104);\n#90106=IFCDIRECTION((0.,0.,1.));\n";
+    more += "#90107=IFCEXTRUDEDAREASOLID(#90101,#90105,#90106,1.2);\n#90108=IFCSHAPEREPRESENTATION(#3,'Body','SweptSolid',(#90107));\n#90109=IFCPRODUCTDEFINITIONSHAPE($,$,(#90108));\n";
+    let text = f.ifc();
+    let mut out: Vec<String> = text.lines().map(str::to_string).collect();
+    let at = out.iter().position(|x| x.contains("IFCSTAIRFLIGHT(")).unwrap();
+    let head = out[at].split("(").next().unwrap().to_string();
+    let id = out[at].split('\'').nth(1).unwrap().to_string();
+    out[at] = format!("{head}('{id}',$,'LM',$,$,#7,#90109,$,8,7,0.15,0.3,.STRAIGHT.);");
+    out.join("\n").replace("ENDSEC;\nEND-ISO", &format!("{more}ENDSEC;\nEND-ISO"))
+}
+
+#[test]
+fn a_flight_with_its_landings_has_bars_that_cross_in_the_corner() {
+    let d = desk();
+    let h = d.open(&with_stair(0.15));
+    let stair = h.named("LM");
+    let q = h.op(json!({"op": "rebar_rule", "guid": stair}));
+    assert_eq!((&q["kind"], &q["sizes"]), (&json!("stair"), &json!({"thickness": 0.15, "width": 1.2, "length": 4.4})), "{q}");
+    assert_eq!(q["rule"], json!({"kind": "stair", "bottom": {"d_mm": 10.0, "step_mm": 150.0}, "top": {"d_mm": 10.0, "step_mm": 150.0}, "cross": {"d_mm": 8.0, "step_mm": 200.0}, "ends_pct": 25.0, "under_mm": 25.0, "over_mm": 25.0, "side_mm": 25.0, "steel": "A500C", "stock_m": 11.7}));
+    for f in ["F1", "F2"] {
+        h.lay(&h.named(f), json!({}));
+    }
+    let floors = h.bars().len();
+    h.lay(&stair, json!({"rule": {"bottom": {"d_mm": 12}}}));
+    h.clean();
+    let all: Vec<Bar> = h.bars().into_values().filter(|b| b.name.starts_with("LM.")).collect();
+    assert!(all.len() > 60 && h.bars().len() == floors + all.len());
+    let main: Vec<&Bar> = all.iter().filter(|b| b.number() <= 1000).collect();
+    // 1.2 m at 150 mm: nine rows, and each has two bars, for under the upper landing none is bent with the corner
+    assert_eq!(main.len(), 18, "{main:?}");
+    let (down, up): (Vec<&Bar>, Vec<&Bar>) = main.into_iter().partition(|b| b.lo[0] < 0.0);
+    assert_eq!((down.len(), up.len()), (9, 9));
+    // the one from below is tied into the lower floor and goes across the landing to its upper face, 25 mm under it
+    assert!(down.iter().all(|b| b.lo[0] < -0.3 && b.hi[2] > 1.16 && b.hi[2] < 1.1757), "{down:?}");
+    // that of the landing is tied into the upper floor and goes back across the plate
+    assert!(up.iter().all(|b| b.hi[0] > 4.7 && b.lo[0] < 3.2 && b.hi[2] > 1.08), "{up:?}");
+    // the upper ones are at both ends only, a quarter of the length, and are tied in as well
+    let upper: Vec<&Bar> = all.iter().filter(|b| (1001..2000).contains(&b.number())).collect();
+    assert!(!upper.is_empty() && upper.iter().all(|b| b.hi[0] < 1.105 || b.lo[0] > 3.295), "{upper:?}");
+    assert!(all.iter().filter(|b| b.number() > 2000).all(|b| within(b.lo[1], 0.025) && within(b.hi[1], 1.175)));
+
+    // whoever ties it gets the net under the steps and the landings first, then the one over it
+    let site = h.op(json!({"op": "site", "guid": stair, "lang": "en"}));
+    let steps: Vec<(&str, &str)> = site["steps"].as_array().unwrap().iter().map(|s| (s["what"].as_str().unwrap(), s["way"].as_str().unwrap_or(""))).collect();
+    assert_eq!(steps, [("forms", ""), ("lower", "long"), ("lower", "short"), ("chairs", ""), ("upper", "short"), ("upper", "long")], "{site}");
+
+    // all of the length, and none
+    h.lay(&stair, json!({"rule": {"ends_pct": 100}}));
+    h.clean();
+    h.lay(&stair, json!({"rule": {"top": null}}));
+    assert!(h.bars().values().all(|b| !b.name.starts_with("LM.") || !(1001..2000).contains(&b.number())));
+    h.edit(&stair, "lay_rebar", json!({"remove": true}));
+    assert_eq!(h.bars().len(), floors);
+}
+
+#[test]
+fn a_stair_that_no_bar_fits_is_refused_with_its_reason() {
+    let d = desk();
+    let h = d.open(&with_stair(0.07));
+    assert_eq!(h.refused(&h.named("LM"), json!({})), "bars_too_thick");
+    let h = d.open(&cast(&[("IFCSTAIRFLIGHT", "LM", [0.0, 0.0, 0.0], [4.4, 1.2, 0.3])]).ifc());
+    assert_eq!(h.refused(&h.named("LM"), json!({})), "stair_not_straight");
+}
+
+/// A slab with a bar less is not the one that was reckoned.
+#[test]
+fn a_bar_that_is_taken_out_or_moved_marks_its_concrete() {
+    let d = desk();
+    let h = d.open(&on_columns().ifc());
+    let (slab, post) = (h.named("S"), h.named("C5"));
+    h.lay(&slab, json!({}));
+    let said = |v: bool| h.edit(&slab, "set_prop", json!({"pset": "SKT_Strength", "name": "Checked", "value": v}));
+    let strength = |g: &str| h.op(json!({"op": "quick_report", "guid": g}))["strength"].clone();
+    for (action, params) in [("delete", json!({})), ("move", json!({"dy": 0.05}))] {
+        said(true);
+        assert!(strength(&slab).is_null());
+        let bar = h.bars().into_iter().find(|b| b.1.number() < 1000).unwrap().0;
+        h.edit(&bar, action, params);
+        assert_eq!((strength(&slab), strength(&post)), (json!("not_checked"), Value::Null), "{action}");
+    }
+}
+
+/// Whatever is laid is on the sheets: every bar of the stair, and those over the columns of a slab.
+#[test]
+fn the_sheets_show_the_bars_of_a_stair_and_those_over_columns() {
+    let d = desk();
+    let h = d.open(&with_stair(0.15));
+    h.lay(&h.named("LM"), json!({}));
+    let made = h.op(json!({"op": "sheet_set", "what": ["steel"], "lang": "ru"}));
+    let sheet = |v: &Value, from: &str| v["sheets"].as_array().unwrap().iter().find(|s| s["name"].as_str().unwrap().starts_with(from)).unwrap_or_else(|| panic!("{from}")).clone();
+    let text = sheet(&made, "Лестница")["text"].as_str().unwrap().to_string();
+    let all: Vec<String> = h.bars().into_keys().collect();
+    assert!(all.len() > 60 && all.iter().all(|g| text.contains(&format!("bar:{g}"))));
+    // the steps are dimensioned, and what the plate is made with is told
+    for says in ["7×300=2100", "9×150=1350", "ЛМм1, h=150", "стержни 25"] {
+        assert!(text.contains(says), "{says}");
+    }
+
+    let h = d.open(&on_columns().ifc());
+    h.lay(&h.named("S"), json!({"rule": {"columns": {"d_mm": 16}}}));
+    let made = h.op(json!({"op": "sheet_set", "what": ["steel"], "lang": "ru"}));
+    let text = sheet(&made, "Плита Пм1. Верхняя")["text"].as_str().unwrap().to_string();
+    let over: Vec<String> = h.bars().into_iter().filter(|(_, b)| b.number() > 60_000).map(|b| b.0).collect();
+    assert!(over.len() > 150 && over.iter().all(|g| text.contains(&format!("bar:{g}"))));
+}

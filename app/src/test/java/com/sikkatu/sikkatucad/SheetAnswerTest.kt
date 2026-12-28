@@ -149,7 +149,7 @@ class SheetAnswerTest {
             ),
             AnswerWords.of(s, given, Words("values-ru").say).lines(),
         )
-        for (language in listOf("values", "values-zh", "values-es")) assertEquals(language, 6, AnswerWords.of(s, given, Words(language).say).lines().size)
+        for (language in listOf("values", "values-zh", "values-es", "values-th")) assertEquals(language, 6, AnswerWords.of(s, given, Words(language).say).lines().size)
     }
 
     @Test

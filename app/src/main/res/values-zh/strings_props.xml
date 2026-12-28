@@ -2,6 +2,7 @@
 <!-- The property panel of the 3D viewer: values changed where they are shown; the tee into a segment (C12.2). -->
 <resources>
     <string name="prop_tap_hint">点击带铅笔的数值即可修改</string>
+    <string name="pick_next">手指下共 %2$d 个构件，当前第 %1$d 个。再次点按同一位置可选下一个。</string>
     <string name="prop_add">添加属性</string>
     <string name="tip_prop_add">为构件新建属性：属性集、名称、类型和值</string>
     <string name="prop_add_to">向 %1$s 添加属性</string>

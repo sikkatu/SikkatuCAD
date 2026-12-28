@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pick_by_layer">ตามเลเยอร์</string>
+    <string name="pick_by_block">ตามบล็อก</string>
+    <string name="color_custom">สีกำหนดเอง</string>
+    <string name="color_aci_line">หมายเลข %1$d, %2$s</string>
+    <string name="color_rgb_line">RGB %1$s</string>
+    <string name="tip_color_by_layer">ใช้สีของเลเยอร์</string>
+    <string name="tip_color_by_block">ใช้สีของบล็อก</string>
+    <string name="tip_color_custom">ผสมสีใดก็ได้จากแดง เขียว และน้ำเงิน</string>
+    <string name="lt_solid">เส้นต่อเนื่อง</string>
+    <string name="lt_in_drawing">ในแบบ</string>
+    <string name="lt_standard">มาตรฐาน</string>
+    <string name="ed_layer_color">สีของเลเยอร์</string>
+    <string name="ed_layer_ltype">ชนิดเส้นของเลเยอร์</string>
+    <string name="tip_layer_color">เปลี่ยนสีของเลเยอร์</string>
+    <string name="tip_layer_ltype">เปลี่ยนชนิดเส้นของเลเยอร์</string>
+    <string name="ed_move_numbers">ตัวเลข</string>
+    <string name="tip_move_numbers">พิมพ์ระยะเลื่อนเป็นตัวเลข</string>
+    <string name="tip_cancel_action">ยกเลิกและไม่เปลี่ยนอะไร</string>
+    <string name="scale_unit_mm">มม.</string>
+    <string name="scale_unit_cm">ซม.</string>
+    <string name="scale_unit_m">ม.</string>
+    <string name="scale_unit_km">กม.</string>
+    <string name="scale_unit_units">หน่วย</string>
+    <string name="ui_scale_corner">มาตราส่วน</string>
+    <string name="tip_scale_corner">แสดงหรือซ่อนมุมมาตราส่วน: ช่องกริดหนึ่งช่องยาวกี่ มม. ซม. หรือ ม.</string>
+    <string name="ifc_open_file">เปิดไฟล์</string>
+    <string name="tip_ifc_open_file">เลือกไฟล์ IFC, DXF หรือ DWG บนอุปกรณ์แล้วเปิด</string>
+    <string name="tip_bar_files">เปิดไฟล์หรือไฟล์ล่าสุด</string>
+    <string name="viewer_edits_lost">ระบบนำแอปออกจากหน่วยความจำ: การแก้ไขที่ยังไม่บันทึกหายไป</string>
+</resources>

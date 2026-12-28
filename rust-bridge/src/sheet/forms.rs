@@ -68,45 +68,45 @@ pub(crate) struct Form {
     pub embeds: Vec<super::embeds::Cast>,
 }
 
-const WORDS: &[(&str, [&str; 4])] = &[
-    ("boards", ["Formwork area", "Площадь опалубки", "模板面积", "Área de cimbra"]),
-    ("mark", ["Mark", "Марка", "代号", "Marca"]),
-    ("name", ["Name", "Наименование", "名称", "Nombre"]),
-    ("count", ["Count", "Кол.", "数量", "Cant."]),
-    ("soffit", ["Bottom, m²", "Днища, м²", "底模，m²", "Fondo, m²"]),
-    ("side", ["Sides, m²", "Борта, м²", "侧模，m²", "Lados, m²"]),
-    ("all", ["All, m²", "Всего, м²", "合计，m²", "Total, m²"]),
-    ("volume", ["Concrete, m³", "Бетон, м³", "混凝土，m³", "Concreto, m³"]),
-    ("sum", ["Total", "Итого", "总计", "Total"]),
-    ("pours", ["Pours", "Захватки", "浇筑分段", "Colados"]),
-    ("pour_no", ["No.", "№", "序号", "N.º"]),
-    ("pour_what", ["What is poured at one go", "Что бетонируется за один раз", "一次浇筑的部分", "Qué se cuela de una vez"]),
-    ("pour_ends", ["Stop ends, m²", "Отсечка, м²", "施工缝模板，m²", "Tapones, m²"]),
-    ("pour_after", ["After No.", "После №", "在…之后", "Después del n.º"]),
-    ("pour_base", ["Foundations", "Фундаменты", "基础", "Cimentación"]),
-    ("pour_posts", ["What stands under the floor", "Колонны и стены под перекрытием", "楼板下的竖向构件", "Columnas y muros bajo la losa"]),
-    ("pour_floor", ["The floor: slabs and beams", "Перекрытие: плиты и балки", "楼盖：板和梁", "Entrepiso: losas y trabes"]),
-    ("pour_floor_stair", ["The floor: slabs, beams and stairs", "Перекрытие: плиты, балки и лестницы", "楼盖：板、梁和楼梯", "Entrepiso: losas, trabes y escaleras"]),
-    ("part", [", part {n} of {m}", ", часть {n} из {m}", "，第 {n} 段（共 {m} 段）", ", parte {n} de {m}"]),
-    ("joint", ["Construction joint {n}", "Рабочий шов {n}", "施工缝 {n}", "Junta de colado {n}"]),
-    ("pour", ["Pour {n}", "Захватка {n}", "第 {n} 次浇筑", "Colado {n}"]),
-    ("joint_says", ["Construction joints stand upright, square to the slabs and to the beams (SP 70.13330.2012, 5.3.12). Concrete goes on after them when that of the first part has 1.5 MPa and more. The bars that stand out of the first part are not cut.", "Плоскость рабочего шва перпендикулярна плите и оси балок (СП 70.13330.2012, п. 5.3.12). Бетонирование за швом продолжать при прочности уложенного бетона не менее 1,5 МПа. Выпуски стержней из первой захватки не обрезать.", "施工缝垂直于板面和梁轴线（SP 70.13330.2012 第 5.3.12 条）。先浇混凝土强度不低于 1.5 MPa 后方可继续浇筑。先浇段伸出的钢筋不得切断。", "Las juntas de colado son verticales, perpendiculares a las losas y a las trabes (SP 70.13330.2012, 5.3.12). El colado sigue cuando el concreto de la primera parte tiene 1.5 MPa o más. Las varillas que salen de la primera parte no se cortan."]),
-    ("joint_idle", ["{name} parts nothing yet: the walls hang together elsewhere. It takes one more joint.", "{name} пока ничего не разделяет: стены соединены в другом месте. Нужен ещё один шов.", "{name} 尚未将混凝土分开：墙体在别处相连，还需再设一道缝。", "{name} todavía no separa nada: los muros se unen en otro lugar. Hace falta otra junta."]),
-    ("beam_says", ["Beams: width × whole height with the slab; under the mark stands the height of the lower face.", "У балок дана ширина × полная высота вместе с плитой, под маркой отметка низа.", "梁：宽×全高（含板厚），代号下方为梁底标高。", "Trabes: ancho × peralte total con la losa; bajo la marca, el nivel de la cara inferior."]),
-    ("slab_says", ["Slabs: t is the thickness; under the mark stands the height of the upper face.", "У плит t – толщина, под маркой отметка верха.", "板：t 为厚度，代号下方为板面标高。", "Losas: t es el espesor; bajo la marca, el nivel de la cara superior."]),
-    ("ground_says", ["In the ground: under the mark stands the height of the lower face. The foundations need boards at their sides only.", "У фундаментов под маркой отметка низа. Опалубка нужна им только с боков.", "基础：代号下方为底面标高，仅需侧模。", "Cimentación: bajo la marca, el nivel de la cara inferior. Solo lleva cimbra en los lados."]),
-    ("measure_says", ["The area is measured where the concrete touches the boards: without the places where elements join, without the openings. Concrete that two elements have in common is counted once.", "Площадь посчитана по касанию бетона и щитов: без мест, где элементы примыкают друг к другу, и без проёмов. Бетон, общий для двух элементов, посчитан один раз.", "模板面积按混凝土接触面计算，扣除构件相交处和洞口。构件重叠处的混凝土只计一次。", "El área se mide donde el concreto toca la cimbra: sin las uniones entre elementos y sin los huecos. El concreto común a dos elementos se cuenta una vez."]),
-    ("sides_says", ["The sides are stripped at 0.5 MPa and more (SP 70.13330.2012, table 5.11).", "Борта снимать при прочности бетона не менее 0,5 МПа (СП 70.13330.2012, табл. 5.11).", "侧模在混凝土强度不低于 0.5 MPa 时拆除（SP 70.13330.2012 表 5.11）。", "Los lados se retiran con 0.5 MPa o más (SP 70.13330.2012, tabla 5.11)."]),
-    ("strip_says", ["The sides are stripped at 0.5 MPa and more, the bottoms at 70 % of the strength of the design, over spans of more than 6 m at 80 % (SP 70.13330.2012, table 5.11). Under a floor that carries the next one: as the engineer of the works says.", "Борта снимать при прочности бетона не менее 0,5 МПа, днища – при 70 % проектной прочности, при пролёте более 6 м – при 80 % (СП 70.13330.2012, табл. 5.11). Под перекрытием, на которое опирается следующее, – по проекту производства работ.", "侧模在混凝土强度不低于 0.5 MPa 时拆除；底模在达到设计强度 70 % 时拆除，跨度大于 6 m 时为 80 %（SP 70.13330.2012 表 5.11）。支承上层楼板的楼板按施工方案拆模。", "Los lados se retiran con 0.5 MPa o más; los fondos, con el 70 % de la resistencia de proyecto, y con claros de más de 6 m, con el 80 % (SP 70.13330.2012, tabla 5.11). Bajo un entrepiso que carga el siguiente: según el proyecto de obra."]),
+const WORDS: &[(&str, [&str; 5])] = &[
+    ("boards", ["Formwork area", "Площадь опалубки", "模板面积", "Área de cimbra", "พื้นที่แบบหล่อ"]),
+    ("mark", ["Mark", "Марка", "代号", "Marca", "เครื่องหมาย"]),
+    ("name", ["Name", "Наименование", "名称", "Nombre", "รายการ"]),
+    ("count", ["Count", "Кол.", "数量", "Cant.", "จำนวน"]),
+    ("soffit", ["Bottom, m²", "Днища, м²", "底模，m²", "Fondo, m²", "ท้อง ตร.ม."]),
+    ("side", ["Sides, m²", "Борта, м²", "侧模，m²", "Lados, m²", "ข้าง ตร.ม."]),
+    ("all", ["All, m²", "Всего, м²", "合计，m²", "Total, m²", "รวม ตร.ม."]),
+    ("volume", ["Concrete, m³", "Бетон, м³", "混凝土，m³", "Concreto, m³", "คอนกรีต ลบ.ม."]),
+    ("sum", ["Total", "Итого", "总计", "Total", "รวม"]),
+    ("pours", ["Pours", "Захватки", "浇筑分段", "Colados", "การเทคอนกรีต"]),
+    ("pour_no", ["No.", "№", "序号", "N.º", "ลำดับ"]),
+    ("pour_what", ["What is poured at one go", "Что бетонируется за один раз", "一次浇筑的部分", "Qué se cuela de una vez", "ส่วนที่เทในครั้งเดียว"]),
+    ("pour_ends", ["Stop ends, m²", "Отсечка, м²", "施工缝模板，m²", "Tapones, m²", "แบบกั้น ตร.ม."]),
+    ("pour_after", ["After No.", "После №", "在…之后", "Después del n.º", "หลังครั้งที่"]),
+    ("pour_base", ["Foundations", "Фундаменты", "基础", "Cimentación", "ฐานราก"]),
+    ("pour_posts", ["What stands under the floor", "Колонны и стены под перекрытием", "楼板下的竖向构件", "Columnas y muros bajo la losa", "เสาและผนังใต้พื้น"]),
+    ("pour_floor", ["The floor: slabs and beams", "Перекрытие: плиты и балки", "楼盖：板和梁", "Entrepiso: losas y trabes", "พื้น: แผ่นพื้นและคาน"]),
+    ("pour_floor_stair", ["The floor: slabs, beams and stairs", "Перекрытие: плиты, балки и лестницы", "楼盖：板、梁和楼梯", "Entrepiso: losas, trabes y escaleras", "พื้น: แผ่นพื้น คาน และบันได"]),
+    ("part", [", part {n} of {m}", ", часть {n} из {m}", "，第 {n} 段（共 {m} 段）", ", parte {n} de {m}", " ส่วนที่ {n} จาก {m}"]),
+    ("joint", ["Construction joint {n}", "Рабочий шов {n}", "施工缝 {n}", "Junta de colado {n}", "รอยต่อก่อสร้าง {n}"]),
+    ("pour", ["Pour {n}", "Захватка {n}", "第 {n} 次浇筑", "Colado {n}", "การเทครั้งที่ {n}"]),
+    ("joint_says", ["Construction joints stand upright, square to the slabs and to the beams (SP 70.13330.2012, 5.3.12). Concrete goes on after them when that of the first part has 1.5 MPa and more. The bars that stand out of the first part are not cut.", "Плоскость рабочего шва перпендикулярна плите и оси балок (СП 70.13330.2012, п. 5.3.12). Бетонирование за швом продолжать при прочности уложенного бетона не менее 1,5 МПа. Выпуски стержней из первой захватки не обрезать.", "施工缝垂直于板面和梁轴线（SP 70.13330.2012 第 5.3.12 条）。先浇混凝土强度不低于 1.5 MPa 后方可继续浇筑。先浇段伸出的钢筋不得切断。", "Las juntas de colado son verticales, perpendiculares a las losas y a las trabes (SP 70.13330.2012, 5.3.12). El colado sigue cuando el concreto de la primera parte tiene 1.5 MPa o más. Las varillas que salen de la primera parte no se cortan.", "รอยต่อก่อสร้างตั้งฉากกับแผ่นพื้นและแกนคาน (SP 70.13330.2012 ข้อ 5.3.12) เทต่อเมื่อคอนกรีตส่วนแรกมีกำลังอย่างน้อย 1.5 MPa ห้ามตัดเหล็กที่ยื่นจากส่วนแรก"]),
+    ("joint_idle", ["{name} parts nothing yet: the walls hang together elsewhere. It takes one more joint.", "{name} пока ничего не разделяет: стены соединены в другом месте. Нужен ещё один шов.", "{name} 尚未将混凝土分开：墙体在别处相连，还需再设一道缝。", "{name} todavía no separa nada: los muros se unen en otro lugar. Hace falta otra junta.", "{name} ยังไม่แบ่งอะไร: ผนังต่อกันที่อื่นอยู่ ต้องมีรอยต่ออีกหนึ่งแห่ง"]),
+    ("beam_says", ["Beams: width × whole height with the slab; under the mark stands the height of the lower face.", "У балок дана ширина × полная высота вместе с плитой, под маркой отметка низа.", "梁：宽×全高（含板厚），代号下方为梁底标高。", "Trabes: ancho × peralte total con la losa; bajo la marca, el nivel de la cara inferior.", "คาน: กว้าง × ลึกทั้งหมดรวมแผ่นพื้น ใต้เครื่องหมายคือระดับผิวล่าง"]),
+    ("slab_says", ["Slabs: t is the thickness; under the mark stands the height of the upper face.", "У плит t – толщина, под маркой отметка верха.", "板：t 为厚度，代号下方为板面标高。", "Losas: t es el espesor; bajo la marca, el nivel de la cara superior.", "แผ่นพื้น: t คือความหนา ใต้เครื่องหมายคือระดับผิวบน"]),
+    ("ground_says", ["In the ground: under the mark stands the height of the lower face. The foundations need boards at their sides only.", "У фундаментов под маркой отметка низа. Опалубка нужна им только с боков.", "基础：代号下方为底面标高，仅需侧模。", "Cimentación: bajo la marca, el nivel de la cara inferior. Solo lleva cimbra en los lados.", "ฐานราก: ใต้เครื่องหมายคือระดับผิวล่าง ใช้แบบหล่อเฉพาะด้านข้าง"]),
+    ("measure_says", ["The area is measured where the concrete touches the boards: without the places where elements join, without the openings. Concrete that two elements have in common is counted once.", "Площадь посчитана по касанию бетона и щитов: без мест, где элементы примыкают друг к другу, и без проёмов. Бетон, общий для двух элементов, посчитан один раз.", "模板面积按混凝土接触面计算，扣除构件相交处和洞口。构件重叠处的混凝土只计一次。", "El área se mide donde el concreto toca la cimbra: sin las uniones entre elementos y sin los huecos. El concreto común a dos elementos se cuenta una vez.", "พื้นที่วัดตรงที่คอนกรีตสัมผัสแบบหล่อ: ไม่รวมจุดที่ชิ้นส่วนต่อกันและช่องเปิด คอนกรีตที่ใช้ร่วมกันสองชิ้นนับครั้งเดียว"]),
+    ("sides_says", ["The sides are stripped at 0.5 MPa and more (SP 70.13330.2012, table 5.11).", "Борта снимать при прочности бетона не менее 0,5 МПа (СП 70.13330.2012, табл. 5.11).", "侧模在混凝土强度不低于 0.5 MPa 时拆除（SP 70.13330.2012 表 5.11）。", "Los lados se retiran con 0.5 MPa o más (SP 70.13330.2012, tabla 5.11).", "ถอดแบบข้างเมื่อคอนกรีตมีกำลังอย่างน้อย 0.5 MPa (SP 70.13330.2012 ตาราง 5.11)"]),
+    ("strip_says", ["The sides are stripped at 0.5 MPa and more, the bottoms at 70 % of the strength of the design, over spans of more than 6 m at 80 % (SP 70.13330.2012, table 5.11). Under a floor that carries the next one: as the engineer of the works says.", "Борта снимать при прочности бетона не менее 0,5 МПа, днища – при 70 % проектной прочности, при пролёте более 6 м – при 80 % (СП 70.13330.2012, табл. 5.11). Под перекрытием, на которое опирается следующее, – по проекту производства работ.", "侧模在混凝土强度不低于 0.5 MPa 时拆除；底模在达到设计强度 70 % 时拆除，跨度大于 6 m 时为 80 %（SP 70.13330.2012 表 5.11）。支承上层楼板的楼板按施工方案拆模。", "Los lados se retiran con 0.5 MPa o más; los fondos, con el 70 % de la resistencia de proyecto, y con claros de más de 6 m, con el 80 % (SP 70.13330.2012, tabla 5.11). Bajo un entrepiso que carga el siguiente: según el proyecto de obra.", "ถอดแบบข้างเมื่อคอนกรีตมีกำลังอย่างน้อย 0.5 MPa แบบท้องที่ 70 % ของกำลังออกแบบ ช่วงเกิน 6 ม. ที่ 80 % (SP 70.13330.2012 ตาราง 5.11) ใต้พื้นที่รับพื้นชั้นถัดไป: ตามที่วิศวกรสนามกำหนด"]),
 ];
 
 pub(crate) fn word(lang: &str, key: &str) -> &'static str {
-    let i = ["en", "ru", "zh", "es"].iter().position(|l| *l == tongue(lang)).unwrap_or(0);
+    let i = crate::sheet::form::TONGUES.iter().position(|l| *l == tongue(lang)).unwrap_or(0);
     WORDS.iter().find(|w| w.0 == key).map_or("", |w| w.1[i])
 }
 
-const HEADS: [&str; 4] = ["Formwork of {k} at {z}", "Опалубка {k} на отм. {z}", "{k}模板图 {z}", "Cimbra de {k}, nivel {z}"];
-const FLAT: [&str; 4] = ["Formwork of {k}", "Опалубка {k}", "{k}模板图", "Cimbra de {k}"];
+const HEADS: [&str; 5] = ["Formwork of {k} at {z}", "Опалубка {k} на отм. {z}", "{k}模板图 {z}", "Cimbra de {k}, nivel {z}", "แบบหล่อ{k} ระดับ {z}"];
+const FLAT: [&str; 5] = ["Formwork of {k}", "Опалубка {k}", "{k}模板图", "Cimbra de {k}", "แบบหล่อ{k}"];
 
 pub(crate) fn called(f: &Form, lang: &str) -> String {
     scheme::named(&f.scheme, lang, &HEADS, &FLAT)

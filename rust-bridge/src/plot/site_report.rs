@@ -347,7 +347,7 @@ fn act<'l>(p: &mut Paper, letters: &'l mut Letters, a: &Asked, list: &[&Elem]) -
     };
     let mut steel: BTreeMap<(String, i64), f64> = BTreeMap::new();
     list.iter().flat_map(|e| e.steel()).for_each(|(k, kg)| *steel.entry(k).or_insert(0.0) += kg);
-    let kg = match lang { "ru" => "кг", "zh" => "千克", _ => "kg" };
+    let kg = match lang { "ru" => "кг", "zh" => "千克", "th" => "กก.", _ => "kg" };
     let materials: Vec<String> = steel.iter().map(|((class, d), m)| format!("⌀{} {class}: {} {kg}", decimal(*d as f64 / 10.0, 1, lang).trim_end_matches('0').trim_end_matches(['.', ',']), decimal(*m, 1, lang))).collect();
     let line = |k: &str, v: Vec<String>| vec![(vec![w(k).to_string()], GREY), (v, BLACK)];
     // a line to write on is as high as two rows

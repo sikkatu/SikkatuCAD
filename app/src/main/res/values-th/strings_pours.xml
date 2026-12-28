@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is poured at one go, and the construction joints between -->
+<resources>
+    <string name="pour_title">การเทคอนกรีต</string>
+    <string name="pour_piles">เสาเข็ม</string>
+    <string name="pour_base">ฐานราก</string>
+    <string name="pour_posts">เสาและผนัง %1$s</string>
+    <string name="pour_floor">แผ่นพื้นและคานเหนือ %1$s</string>
+    <string name="pour_floor_stair">แผ่นพื้น คาน และบันไดเหนือ %1$s</string>
+    <string name="pour_part">, ส่วนที่ %1$d จาก %2$d</string>
+    <string name="pour_amount">%1$s ลบ.ม. สั่ง %2$s ลบ.ม.</string>
+    <string name="pour_boards">แบบหล่อ %1$s ตร.ม.</string>
+    <string name="pour_steel">เหล็กเสริม %1$s กก.</string>
+    <string name="pour_after">หลังเทครั้งที่ %1$s</string>
+    <string name="pour_total">รวม %1$s ลบ.ม. สั่ง %2$s ลบ.ม. (เผื่อ %3$s %%)</string>
+    <string name="pour_none">โมเดลไม่มีคอนกรีตที่เทในที่</string>
+    <string name="pour_joints">รอยต่อก่อสร้าง</string>
+    <string name="pour_no_joints">ยังไม่มีรอยต่อ เลือกแผ่นพื้น คาน หรือผนัง แล้วแตะ รอยต่อก่อสร้าง</string>
+    <string name="pour_no_material">%1$s: %2$d ไม่ได้ระบุวัสดุ จึงไม่ได้นับที่นี่</string>
+    <string name="pour_paint">ลงสีตามครั้งที่เท</string>
+    <string name="pour_waste">เผื่อการสูญเสีย, %</string>
+    <string name="pour_write">เขียนการเทลงในโมเดลสำหรับโปรแกรมอื่น</string>
+    <string name="pour_stale">การเทที่เขียนในโมเดลไม่ตรงแล้ว: เขียนใหม่</string>
+    <string name="pour_written">การเทในโมเดล</string>
+    <string name="pour_legend">การเทครั้งที่ %1$s</string>
+    <string name="pour_legend_two">การเทครั้งที่ %1$s</string>
+    <string name="joint_add">รอยต่อก่อสร้าง</string>
+    <string name="joint_one">รอยต่อก่อสร้าง %1$s</string>
+    <string name="joint_row">%1$s: แบบกั้น %2$s ตร.ม.</string>
+    <string name="joint_bars">เหล็กเสริมที่ผ่าน: %1$s เส้น ยื่นยาวสุด %2$s ม.</string>
+    <string name="joint_idle">ยังไม่แบ่งอะไร: ผนังต่อกันที่อื่นอยู่ ต้องมีรอยต่ออีกหนึ่งแห่ง</string>
+    <string name="joint_lost">คอนกรีตที่รอยต่อผ่านไม่มีแล้ว: ลบรอยต่อ</string>
+    <string name="joint_show">แสดงตำแหน่ง</string>
+    <string name="joint_swap">เทอีกฝั่งก่อน</string>
+    <string name="joint_tap">แตะตำแหน่งของรอยต่อ</string>
+    <string name="joint_place">ตำแหน่ง (x, y) ม.</string>
+    <string name="joint_way">ทิศทางของรอยต่อ</string>
+    <string name="joint_across">ขวางด้านยาว</string>
+    <string name="joint_along">ตามด้านยาว</string>
+    <string name="joint_stands">รอยต่ออยู่ที่ x %1$s, y %2$s ยาว %3$s ม. ผ่านชิ้น: %4$s</string>
+    <string name="joint_moved">เลื่อนไป %1$s ม. เพราะตำแหน่งเดิมไม่อนุญาต: %2$s</string>
+    <string name="joint_w_beam">รอยต่อผ่านคาน %1$s ได้เฉพาะช่วงกลางหนึ่งในสามของช่วงคาน (SP 70, 5.3.12)</string>
+    <string name="joint_w_along">รอยต่อจะไปตามคาน %1$s ต้องขวางคานหรืออยู่ระหว่างคาน (SP 70, 5.3.12)</string>
+    <string name="joint_w_support">รอยต่อที่ขนานคานอยู่ได้เฉพาะสองในสี่ส่วนกลางของช่วงแผ่นพื้น (SP 70, 5.3.12)</string>
+    <string name="joint_w_footing">จะผ่านฐานราก %1$s ซึ่งต้องเทครั้งเดียว</string>
+    <string name="joint_w_near">%1$s อยู่ใกล้เกินไป: ไม่มีที่สำหรับระยะทาบเหล็ก</string>
+    <string name="joint_w_side">รอยต่อของแผ่นพื้นไร้คานไปตามด้านสั้น (SP 70, 5.3.12)</string>
+    <string name="joint_w_beside">ตำแหน่งนี้อยู่ที่ขอบหรือข้างชิ้นส่วน</string>
+    <string name="joint_laps">ทาบเหล็กที่รอยต่อ: เพิ่ม %1$s ท่อน น้ำหนักเหล็ก %2$s กก. แทน %3$s กก.</string>
+    <string name="joint_whole">โปรแกรมไม่ได้จัดวางเหล็กที่นี่: เหล็กจากที่อื่นผ่านรอยต่อตามเดิม</string>
+    <string name="joint_agree">ตกลงตำแหน่งรอยต่อกับผู้ออกแบบ</string>
+    <string name="tip_pour_title">เทอะไรในครั้งเดียว เรียงลำดับอย่างไร และสั่งคอนกรีตเท่าใด</string>
+    <string name="tip_joint_add">รอยต่อที่หยุดเทในวันนั้น เหล็กเสริมทาบกันที่นั่น</string>
+    <string name="tip_pour_paint">การเทแต่ละครั้งใช้สีของตัวเอง</string>
+</resources>

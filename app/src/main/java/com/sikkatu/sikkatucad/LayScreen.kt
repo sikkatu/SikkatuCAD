@@ -8,9 +8,10 @@ import org.json.JSONObject
 
 /**
  * The rule that the bars of an element are laid by (`rebar_rule`), as the person reads and changes it. The numbers are those of
- * the core, in millimetres; plain Kotlin apart from the string ids, so a JVM test runs it.
+ * the core, in millimetres; plain Kotlin apart from the string ids, so a JVM test runs it. [heads]: the columns that a slab hangs
+ * on without beams, and how far past them bars go by the span (`columns` of the reply).
  */
-class LayRule(private val rule: JSONObject, private val say: Say) {
+class LayRule(private val rule: JSONObject, private val say: Say, private val heads: JSONObject? = null) {
     private enum class How { DIAMETER, COUNT, MM, METRES, FLAG, NETS, STEEL }
 
     /** Where a number stands in the rule, and what it is called: a word of its own, or that of its part. */
@@ -26,9 +27,12 @@ class LayRule(private val rule: JSONObject, private val say: Say) {
     private fun few(path: String, part: Int) = listOf(Number("$path.n", How.COUNT, R.string.lay_n, part), Number("$path.d_mm", How.DIAMETER, R.string.lay_d, part))
     private fun mm(path: String, word: Int) = Number(path, How.MM, word)
 
+    private val onColumns = (heads?.optInt("count") ?: 0) > 0 || at("columns") != null
+
     /** First what is changed most, the covers and the steel last. */
     private val numbers: List<Number> = when (kind) {
         "slab" -> net("bottom", R.string.lay_bottom) + net("top", R.string.lay_top) +
+            (if (onColumns) net("columns", R.string.lay_columns) + mm("columns.reach_mm", R.string.lay_reach) else emptyList()) +
             listOf(Number("edges", How.FLAG, R.string.lay_edges), mm("under_mm", R.string.lay_under), mm("over_mm", R.string.lay_over), mm("side_mm", R.string.lay_side))
         "wall" -> net("upright", R.string.lay_upright) + net("level", R.string.lay_level) +
             listOf(Number("nets", How.NETS, R.string.lay_nets), Number("edges", How.FLAG, R.string.lay_edges), mm("cover_mm", R.string.lay_cover))
@@ -38,17 +42,19 @@ class LayRule(private val rule: JSONObject, private val say: Say) {
             Number("ties.d_mm", How.DIAMETER, R.string.lay_d, R.string.lay_ties) +
             listOf(mm("ties.near_mm", R.string.lay_ties_near), mm("ties.between_mm", R.string.lay_ties_between), mm("over_mm", R.string.lay_over), mm("under_mm", R.string.lay_under), mm("beside_mm", R.string.lay_beside))
         "footing" -> net("bars", R.string.lay_net) + listOf(mm("up_mm", R.string.lay_up), Number("rings", How.COUNT, R.string.lay_rings), mm("cover_mm", R.string.lay_cover))
+        "stair" -> net("bottom", R.string.lay_bottom) + net("top", R.string.lay_top) + mm("ends_pct", R.string.lay_ends) + net("cross", R.string.lay_cross) +
+            listOf(mm("under_mm", R.string.lay_under), mm("over_mm", R.string.lay_over_stair), mm("side_mm", R.string.lay_side))
         else -> emptyList()
     } + Number("steel", How.STEEL, R.string.lay_steel) + Number("stock_m", How.METRES, R.string.lay_stock)
 
     /** The parts of a rule that there may be none of. */
-    private val optional: Set<String> = when (kind) { "slab" -> setOf("top"); "beam" -> setOf("supports", "spans"); else -> emptySet() }
+    private val optional: Set<String> = when (kind) { "slab" -> setOf("top", "columns"); "stair" -> setOf("top"); "beam" -> setOf("supports", "spans"); else -> emptySet() }
     private fun Number.partOf(): String? = path.substringBefore('.', "").takeIf { it in optional }
 
     private fun shown(x: Double) = EditForm.fmt(Math.rint(x * 1000) / 1000)
 
     fun fields(): List<FormField> = numbers.map { n ->
-        val label = n.part?.let { s(n.word, say.word(it)) } ?: say.word(n.word)
+        val label = n.part?.let { s(n.word, say.word(it)) } ?: if (n.path == REACH) s(n.word, heads?.takeIf { it.has("reach") }?.let { shown(it.optDouble("reach") * 1000) } ?: "\u2013") else say.word(n.word)
         val now = number(n.path)
         when (n.how) {
             How.FLAG -> FormField(n.path, label, FormField.Kind.FLAG, (at(n.path) == true).toString())
@@ -61,7 +67,7 @@ class LayRule(private val rule: JSONObject, private val say: Say) {
             }
             How.COUNT -> FormField(n.path, label, FormField.Kind.INT, now?.let { shown(it) } ?: if (n.partOf() != null) "1" else "")
             // the step of a net that is not there is that of the other one
-            How.MM, How.METRES -> FormField(n.path, label, FormField.Kind.NUMBER, (now ?: if (n.path == "top.step_mm") number("bottom.step_mm") else null)?.let { shown(it) }.orEmpty())
+            How.MM, How.METRES -> FormField(n.path, label, FormField.Kind.NUMBER, (now ?: when (n.path) { "top.step_mm" -> number("bottom.step_mm"); "columns.step_mm" -> number("top.step_mm") ?: number("bottom.step_mm"); else -> null })?.let { shown(it) }.orEmpty())
         }
     }
 
@@ -80,7 +86,7 @@ class LayRule(private val rule: JSONObject, private val say: Say) {
             when (n.how) {
                 How.FLAG -> put(n.path, form.optBoolean(n.path))
                 How.STEEL -> form.optString(n.path).trim().takeIf { it.isNotEmpty() }?.let { put(n.path, it) }
-                else -> form.optString(n.path).toDoubleOrNull()?.let { put(n.path, it) }
+                else -> form.optString(n.path).toDoubleOrNull()?.let { put(n.path, it) } ?: if (n.path == REACH && number(REACH) != null) put(REACH, JSONObject.NULL) else Unit
             }
         }
         for (part in gone) if (at(part) != null) out.put(part, JSONObject.NULL)
@@ -95,7 +101,8 @@ class LayRule(private val rule: JSONObject, private val say: Say) {
         fun few(path: String, part: Int) = size("$path.d_mm")?.let { s(R.string.lay_row, say.word(part), mm("$path.n") + " " + it) }
         val ties = size("ties.d_mm")
         return when (kind) {
-            "slab" -> listOfNotNull(net("bottom", R.string.lay_bottom), net("top", R.string.lay_top))
+            "slab" -> listOfNotNull(net("bottom", R.string.lay_bottom), net("top", R.string.lay_top), net("columns", R.string.lay_columns))
+            "stair" -> listOfNotNull(net("bottom", R.string.lay_bottom), net("top", R.string.lay_top), net("cross", R.string.lay_cross))
             "wall" -> listOfNotNull(net("upright", R.string.lay_upright), net("level", R.string.lay_level))
             "column" -> listOfNotNull(few("bars", R.string.lay_bars), ties?.let { s(R.string.lay_row, say.word(R.string.lay_ties), s(R.string.lay_at, it, mm("ties.step_mm"))) })
             "beam" -> listOfNotNull(few("top", R.string.lay_top), few("bottom", R.string.lay_bottom), few("supports", R.string.lay_supports), few("spans", R.string.lay_spans), ties?.let { s(R.string.lay_row, say.word(R.string.lay_ties), s(R.string.lay_at, it, mm("ties.near_mm") + " / " + mm("ties.between_mm"))) })
@@ -105,13 +112,15 @@ class LayRule(private val rule: JSONObject, private val say: Say) {
     }
 
     companion object {
+        private const val REACH = "columns.reach_mm"
+
         /** The diameters that are sold, in millimetres. */
         private val SIZES = listOf("6", "8", "10", "12", "14", "16", "18", "20", "22", "25", "28", "32", "36", "40")
     }
 }
 
 /** What a laying that was tried comes to: how many bars and how much steel, what became weaker, what no longer fits. */
-class LayOutcome(reply: JSONObject, kind: String, private val say: Say) {
+class LayOutcome(reply: JSONObject, kind: String, private val say: Say, left: Int = 0) {
     val hurts: Boolean
     val lines: List<EditOutcome.Line>
 
@@ -139,6 +148,7 @@ class LayOutcome(reply: JSONObject, kind: String, private val say: Say) {
                 else -> s(R.string.lay_amount, what, n("now"), unit)
             })
         }
+        if (left > 0) line(s(R.string.lay_left, AppLanguage.formatNumber(left.toDouble(), 0)))
         if (b.optInt("frozen") > 0) line(s(R.string.lay_frozen, whole(b, "frozen")))
         if (b.optInt("stuck") > 0) {
             line(s(R.string.lay_stuck, whole(b, "stuck")))
@@ -167,6 +177,7 @@ class LayOutcome(reply: JSONObject, kind: String, private val say: Say) {
         private val PARTS = mapOf(
             "bottom" to R.string.lay_bottom, "top" to R.string.lay_top, "upright" to R.string.lay_upright, "level" to R.string.lay_level, "bars" to R.string.lay_bars,
             "ties" to R.string.lay_ties, "supports" to R.string.lay_supports, "spans" to R.string.lay_spans, "near" to R.string.lay_ties_at, "between" to R.string.lay_ties_mid,
+            "columns" to R.string.lay_columns, "cross" to R.string.lay_cross,
         )
     }
 }
@@ -199,7 +210,7 @@ class LayScreen(private val host: ModelQuestions.Host) {
     }
 
     private fun form(guid: String, q: JSONObject, rule: JSONObject, had: JSONObject) {
-        val words = LayRule(rule, say)
+        val words = LayRule(rule, say, q.optJSONObject("columns"))
         val fields = ArrayList(words.fields())
         val alike = q.optInt("alike")
         val others = q.optJSONObject("bars")?.optInt("others") ?: 0
@@ -224,7 +235,7 @@ class LayScreen(private val host: ModelQuestions.Host) {
         }, busy = screen.getString(R.string.cc_trying)) { reply ->
             val b = LayOutcome.of(reply) ?: JSONObject()
             if (b.optInt("created") + b.optInt("changed") + b.optInt("deleted") == 0) return@read host.say(screen.getString(R.string.lay_same))
-            show(title(q), LayOutcome(reply, q.optString("kind"), say), again) { host.change(screen.getString(R.string.lay_title)) { it.edit(guid, "lay_rebar", params) } }
+            show(title(q), LayOutcome(reply, q.optString("kind"), say, q.optInt("left_out")), again) { host.change(screen.getString(R.string.lay_title)) { it.edit(guid, "lay_rebar", params) } }
         }
     }
 
@@ -245,7 +256,7 @@ class LayScreen(private val host: ModelQuestions.Host) {
         private const val REPLACE = "replace"
 
         /** What bars are laid in. */
-        val LAID = setOf("IfcSlab", "IfcRoof", "IfcWall", "IfcWallStandardCase", "IfcColumn", "IfcBeam", "IfcMember", "IfcFooting")
+        val LAID = setOf("IfcSlab", "IfcRoof", "IfcWall", "IfcWallStandardCase", "IfcColumn", "IfcBeam", "IfcMember", "IfcFooting", "IfcStair", "IfcStairFlight")
 
         /** [rule] with the numbers of [over] in it. */
         fun merged(rule: JSONObject, over: JSONObject): JSONObject {

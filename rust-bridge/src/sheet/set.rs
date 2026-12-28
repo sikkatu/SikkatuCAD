@@ -29,30 +29,31 @@ use crate::plan_sheet::Plan;
 use crate::refusal::Refusal;
 use crate::view::ApiErr;
 
-const WORDS: &[(&str, [&str; 4])] = &[
-    ("general", ["General data", "Общие данные", "总说明", "Datos generales"]),
-    ("begins", ["(beginning)", "(начало)", "（一）", "(inicio)"]),
-    ("goes", ["(continued)", "(продолжение)", "（续）", "(continuación)"]),
-    ("ends", ["(end)", "(окончание)", "（完）", "(fin)"]),
-    ("sets", ["Sets of working drawings", "Ведомость основных комплектов рабочих чертежей", "施工图分册目录", "Relación de juegos de planos"]),
-    ("sheets", ["Sheets of the set", "Ведомость рабочих чертежей основного комплекта", "图纸目录", "Relación de planos"]),
-    ("documents", ["Documents of the set", "Ведомость документов основного комплекта рабочих чертежей", "图纸文件目录", "Relación de documentos"]),
-    ("others", ["Documents referred to and attached", "Ведомость ссылочных и прилагаемых документов", "引用及附属文件目录", "Documentos de referencia y anexos"]),
-    ("referred", ["Documents referred to", "Ссылочные документы", "引用文件", "Documentos de referencia"]),
-    ("attached", ["Attached documents", "Прилагаемые документы", "附属文件", "Documentos anexos"]),
-    ("notes", ["General notes", "Общие указания", "一般说明", "Notas generales"]),
-    ("zero", ["Level 0.000 is {z} m above the sea.", "За отметку 0,000 принята абсолютная отметка {z}.", "±0.000 相当于绝对标高 {z}。", "El nivel 0.000 corresponde a la cota absoluta {z} m."]),
-    ("units", ["Dimensions are in millimetres, levels in metres.", "Размеры даны в миллиметрах, отметки в метрах.", "尺寸以毫米计，标高以米计。", "Dimensiones en milímetros, niveles en metros."]),
-    ("bitumen", ["The parts of the columns in the ground are coated with bitumen.", "Части колонн, которые будут в земле, обмазать битумом.", "埋入土中的柱段应涂沥青。", "Las partes de las columnas dentro del terreno se recubren con asfalto."]),
-    ("chairs", ["The upper bars of the slabs lie on chairs. Nobody walks on them.", "Верхнюю арматуру плит укладывать на подставки. По ней не ходить.", "板的上部钢筋应放在马凳上，禁止踩踏。", "Las varillas superiores de las losas se apoyan en silletas. No se camina sobre ellas."]),
-    ("unproved", ["THE STRENGTH IS NOT CHECKED", "ПРОЧНОСТЬ НЕ ПРОВЕРЕНА", "强度未经验算", "RESISTENCIA SIN VERIFICAR"]),
+const WORDS: &[(&str, [&str; 5])] = &[
+    ("general", ["General data", "Общие данные", "总说明", "Datos generales", "ข้อมูลทั่วไป"]),
+    ("begins", ["(beginning)", "(начало)", "（一）", "(inicio)", "(เริ่ม)"]),
+    ("goes", ["(continued)", "(продолжение)", "（续）", "(continuación)", "(ต่อ)"]),
+    ("ends", ["(end)", "(окончание)", "（完）", "(fin)", "(จบ)"]),
+    ("sets", ["Sets of working drawings", "Ведомость основных комплектов рабочих чертежей", "施工图分册目录", "Relación de juegos de planos", "รายการชุดแบบก่อสร้าง"]),
+    ("sheets", ["Sheets of the set", "Ведомость рабочих чертежей основного комплекта", "图纸目录", "Relación de planos", "รายการแผ่นแบบของชุด"]),
+    ("documents", ["Documents of the set", "Ведомость документов основного комплекта рабочих чертежей", "图纸文件目录", "Relación de documentos", "รายการเอกสารของชุด"]),
+    ("others", ["Documents referred to and attached", "Ведомость ссылочных и прилагаемых документов", "引用及附属文件目录", "Documentos de referencia y anexos", "เอกสารอ้างอิงและเอกสารแนบ"]),
+    ("referred", ["Documents referred to", "Ссылочные документы", "引用文件", "Documentos de referencia", "เอกสารอ้างอิง"]),
+    ("attached", ["Attached documents", "Прилагаемые документы", "附属文件", "Documentos anexos", "เอกสารแนบ"]),
+    ("notes", ["General notes", "Общие указания", "一般说明", "Notas generales", "หมายเหตุทั่วไป"]),
+    ("zero", ["Level 0.000 is {z} m above the sea.", "За отметку 0,000 принята абсолютная отметка {z}.", "±0.000 相当于绝对标高 {z}。", "El nivel 0.000 corresponde a la cota absoluta {z} m.", "ระดับ 0.000 เท่ากับ {z} ม. เหนือระดับน้ำทะเล"]),
+    ("units", ["Dimensions are in millimetres, levels in metres.", "Размеры даны в миллиметрах, отметки в метрах.", "尺寸以毫米计，标高以米计。", "Dimensiones en milímetros, niveles en metros.", "ระยะเป็นมิลลิเมตร ระดับเป็นเมตร"]),
+    ("bitumen", ["The parts of the columns in the ground are coated with bitumen.", "Части колонн, которые будут в земле, обмазать битумом.", "埋入土中的柱段应涂沥青。", "Las partes de las columnas dentro del terreno se recubren con asfalto.", "ทาบิทูเมนส่วนของเสาที่อยู่ในดิน"]),
+    ("chairs", ["The upper bars of the slabs lie on chairs. Nobody walks on them.", "Верхнюю арматуру плит укладывать на подставки. По ней не ходить.", "板的上部钢筋应放在马凳上，禁止踩踏。", "Las varillas superiores de las losas se apoyan en silletas. No se camina sobre ellas.", "วางเหล็กบนของแผ่นพื้นบนตีนกา ห้ามเดินเหยียบ"]),
+    ("unproved", ["THE STRENGTH IS NOT CHECKED", "ПРОЧНОСТЬ НЕ ПРОВЕРЕНА", "强度未经验算", "RESISTENCIA SIN VERIFICAR", "ยังไม่ได้ตรวจกำลัง"]),
     ("since", [
         "The sizes, the concrete or the bars were changed in SikkatuCAD: {names}. Nobody has calculated the strength since. Do not build from this sheet until it is calculated.",
         "Размеры, бетон или арматура изменены в SikkatuCAD: {names}. После этого прочность никто не считал. Не строить по этому листу, пока её не посчитают.",
         "尺寸、混凝土或钢筋已在 SikkatuCAD 中修改：{names}。此后未验算强度。验算之前不得按本图施工。",
         "Las medidas, el concreto o las varillas se cambiaron en SikkatuCAD: {names}. Desde entonces nadie ha calculado la resistencia. No construir con esta hoja hasta que se calcule.",
+        "ขนาด คอนกรีต หรือเหล็กเสริมถูกเปลี่ยนใน SikkatuCAD: {names} หลังจากนั้นยังไม่มีใครคำนวณกำลัง ห้ามก่อสร้างตามแผ่นนี้จนกว่าจะคำนวณ",
     ]),
-    ("more", ["and {n} more", "и ещё {n}", "等另外 {n} 个", "y {n} más"]),
+    ("more", ["and {n} more", "и ещё {n}", "等另外 {n} 个", "y {n} más", "และอีก {n}"]),
 ];
 
 fn word(lang: &str, key: &str) -> &'static str {
@@ -62,11 +63,11 @@ fn word(lang: &str, key: &str) -> &'static str {
 
 /// The sections by the letter of their sheets: the mark of ГОСТ Р 21.101-2026, table В.1, and what it stands for. A roof is of
 /// wood unless the model has it of steel.
-const SETS: &[(&str, &str, [&str; 4])] = &[
-    ("A", "АР", ["Architecture", "Архитектурные решения", "建筑", "Arquitectura"]),
-    ("S", "КЖ", ["Reinforced concrete", "Конструкции железобетонные", "钢筋混凝土结构", "Estructura de concreto reforzado"]),
-    ("R", "КД", ["Wooden structures", "Конструкции деревянные", "木结构", "Estructura de madera"]),
-    ("R", "КМ", ["Steel structures", "Конструкции металлические", "钢结构", "Estructura metálica"]),
+const SETS: &[(&str, &str, [&str; 5])] = &[
+    ("A", "АР", ["Architecture", "Архитектурные решения", "建筑", "Arquitectura", "สถาปัตยกรรม"]),
+    ("S", "КЖ", ["Reinforced concrete", "Конструкции железобетонные", "钢筋混凝土结构", "Estructura de concreto reforzado", "โครงสร้างคอนกรีตเสริมเหล็ก"]),
+    ("R", "КД", ["Wooden structures", "Конструкции деревянные", "木结构", "Estructura de madera", "โครงสร้างไม้"]),
+    ("R", "КМ", ["Steel structures", "Конструкции металлические", "钢结构", "Estructura metálica", "โครงสร้างเหล็ก"]),
 ];
 
 /// A set of drawings with a mark of its own.

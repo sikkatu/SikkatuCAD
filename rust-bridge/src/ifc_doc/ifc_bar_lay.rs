@@ -21,6 +21,9 @@ pub(super) mod no {
     pub const UPPER: u32 = 10_001;
     pub const BESIDE: u32 = 40_001;
     pub const ROUND: u32 = 50_001;
+    pub const HEADS: u32 = 60_001;
+    pub const STAIR_UPPER: u32 = 1_001;
+    pub const STAIR_CROSS: u32 = 2_001;
     pub const TIES: u32 = 1_001;
     pub const PINS: u32 = 2_001;
     pub const LINE_LOWER: u32 = 1_001;
@@ -176,14 +179,14 @@ impl<'a> Cage<'a> {
     }
 
     /// Whether one of the places of [`settle`] has room.
-    fn finds(&self, yard: &Yard, d: f64, tie: bool, most: f64, at: impl Fn(f64) -> Option<Vec<P>>) -> bool {
+    pub fn finds(&self, yard: &Yard, d: f64, tie: bool, most: f64, at: impl Fn(f64) -> Option<Vec<P>>) -> bool {
         let steps = (most / ASIDE + 1e-6).floor() as i32;
         (-steps..=steps).any(|k| at(k as f64 * ASIDE).is_some_and(|p| yard.free(&self.way(d, tie, &p), d)))
     }
 
     /// A bar in the first of the places that has room, the nearest to where it was to lie. Where none has, it lies where it was
     /// to, and that is told.
-    fn settle(&mut self, yard: &mut Yard, kind: u32, d: f64, tie: bool, most: f64, at: impl Fn(f64) -> Option<Vec<P>>) -> bool {
+    pub fn settle(&mut self, yard: &mut Yard, kind: u32, d: f64, tie: bool, most: f64, at: impl Fn(f64) -> Option<Vec<P>>) -> bool {
         let steps = (most / ASIDE + 1e-6).floor() as i32;
         let ways: Vec<Vec<P>> = std::iter::once(0.0).chain((1..=steps).flat_map(|k| [k as f64 * ASIDE, -k as f64 * ASIDE])).filter_map(at).collect();
         let Some(first) = ways.first().cloned() else { return false };
@@ -287,6 +290,14 @@ pub(super) struct Under {
     pub deep: bool,
 }
 
+/// A column that carries a slab, or stands on a raft: its middle and half of its sides in the plan of the slab, and how far past
+/// its faces the bars go that lie there beside those of the net, along each way.
+pub(super) struct Head {
+    pub at: P2,
+    pub half: P2,
+    pub reach: P2,
+}
+
 /// The nets of what is thin one way.
 pub(super) struct Plate<'a> {
     pub frame: Frame,
@@ -305,6 +316,11 @@ pub(super) struct Plate<'a> {
     pub edges: bool,
     /// How far the bars along the second way go past the upper edge: into the wall that stands on this one.
     pub grow: f64,
+    /// Where a slab hangs on columns, and the bars that lie there between those of the net.
+    pub heads: Vec<Head>,
+    pub more: Option<Net>,
+    /// The net that is pulled there: the upper one of a floor, the lower one of a raft.
+    pub pulled: usize,
     /// The beams under it that have bars: they lie there in the place of those of the net that go the same way.
     pub beams: Vec<Under>,
     /// No two bars of a net may be further apart than this.
@@ -396,6 +412,11 @@ impl Plate<'_> {
                 self.beside(yard, cage, &mut rows, &regions[net][way], net, way, n[way], bend);
             }
         }
+        if let Some(more) = self.more {
+            for way in [self.outer[self.pulled], 1 - self.outer[self.pulled]] {
+                self.at_columns(yard, cage, &rows, &regions[self.pulled][way], way, more, bend);
+            }
+        }
         if let Some(round) = round {
             for way in 0..2 {
                 self.round_edges(yard, cage, &rows, &regions[0][way], &regions[1][way], way, round);
@@ -446,6 +467,66 @@ impl Plate<'_> {
             }
             let run = whole([run[0].max(other[0]), run[1].min(other[1])]);
             self.straight(yard, cage, rows, kind, net, way, n.d, h, middle, run, false, (n.step / 4.0).min(0.05), Some((r, off)), [false; 2]);
+        }
+    }
+
+    /// The bars over the columns: in the middle between those of the net, in the same two layers. Zones of columns that are near one
+    /// another run together, and a bar goes through both.
+    #[allow(clippy::too_many_arguments)]
+    fn at_columns(&self, yard: &mut Yard, cage: &mut Cage, rows: &[Row], r: &Region, way: usize, more: Net, bend: f64) {
+        let net = self.pulled;
+        let main = self.nets[net].map(|n| n[way]);
+        // all lie on the inner layer: a thicker bar of the outer one comes nearer to the face, and the cover is that of the thickest
+        let h = match self.nets[net] {
+            Some(n) if way == self.outer[net] => {
+                let from = self.cover[net] + n[way].d - more.d / 2.0;
+                if net == 0 { self.lo + from } else { self.hi - from }
+            }
+            Some(_) => self.height(net, way, more.d),
+            // no net to lie beside: two layers of their own
+            None => {
+                let from = self.cover[net] + more.d * if way == self.outer[net] { 0.5 } else { 1.5 };
+                if net == 0 { self.lo + from } else { self.hi - from }
+            }
+        };
+        let off = self.off(cage, net, way, more.d, bend);
+        let mut lines: Vec<(f64, [f64; 2])> = Vec::new();
+        for c in &self.heads {
+            let along = [c.at[way] - c.half[way] - c.reach[way], c.at[way] + c.half[way] + c.reach[way]];
+            let (middle, wide) = (c.at[1 - way], c.half[1 - way] + c.reach[1 - way]);
+            let mut ats: Vec<f64> = rows.iter().filter(|x| x.net == net && x.way == way && (x.at - middle).abs() < wide + 0.5 && x.run[0] < c.at[way] + c.half[way] && x.run[1] > c.at[way] - c.half[way]).map(|x| x.at).collect();
+            ats.sort_by(f64::total_cmp);
+            ats.dedup_by(|a, b| (*a - *b).abs() < 0.03);
+            let step = main.map_or(more.step, |m| m.step);
+            let gaps: Vec<[f64; 2]> = ats.windows(2).filter(|w| w[1] - w[0] < 1.7 * step).map(|w| [w[0], w[1]]).collect();
+            let places: Vec<f64> = if main.is_none() || gaps.is_empty() {
+                let half = (wide / more.step + 1e-6).floor() * more.step;
+                spread(middle - half, middle + half, more.step)
+            } else if more.step > 1.5 * step {
+                // in every second gap, or third one, counted from the column
+                let each = (more.step / step).round() as i64;
+                let first = (0..gaps.len()).min_by(|a, b| { let far = |i: usize| ((gaps[i][0] + gaps[i][1]) / 2.0 - middle).abs(); far(*a).total_cmp(&far(*b)) }).unwrap_or(0) as i64;
+                gaps.iter().enumerate().filter(|(i, _)| (*i as i64 - first) % each == 0).map(|(_, g)| (g[0] + g[1]) / 2.0).collect()
+            } else {
+                let n = (step / more.step).round().max(1.0) as usize;
+                gaps.iter().flat_map(|g| (1..=n).map(|k| g[0] + (g[1] - g[0]) * k as f64 / (n + 1) as f64)).collect()
+            };
+            lines.extend(places.into_iter().filter(|x| (x - middle).abs() <= wide + 1e-6).map(|x| (x, along)));
+        }
+        lines.sort_by(|a, b| (a.0 * 1000.0).round().total_cmp(&(b.0 * 1000.0).round()).then(a.1[0].total_cmp(&b.1[0])));
+        lines.dedup_by(|b, a| {
+            let one = (a.0 - b.0).abs() < 2e-3 && b.1[0] < a.1[1] + 0.3;
+            if one {
+                a.1[1] = a.1[1].max(b.1[1]);
+            }
+            one
+        });
+        for (k, (at, [a, b])) in lines.into_iter().enumerate() {
+            let runs = r.runs(at, off, self.side).into_iter().map(|u| [u[0].max(a), u[1].min(b)]).filter(|u| u[1] - u[0] > 0.5).collect();
+            for run in self.beside_beams(net, way, at, more.d, runs) {
+                let mut mine = Vec::new();
+                self.straight(yard, cage, &mut mine, no::HEADS, net, way, more.d, h, at, whole(run), k % 2 == 1, 0.04, Some((r, off)), [false; 2]);
+            }
         }
     }
 

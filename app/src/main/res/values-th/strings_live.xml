@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The 3D viewer: the live card of a move, copy or turn (with the ghost), the tools of Edit as a strip on the right. -->
+<resources>
+    <string name="ed_dock">แถบด้านขวา</string>
+    <string name="tip_ed_dock">เครื่องมือแก้ไขอยู่ด้านขวาเป็นแถบไอคอนแคบ ๆ กดค้างที่ไอคอนเพื่อดูคำอธิบาย ปุ่มแก้ไขแสดงและซ่อนแถบ</string>
+    <string name="ed_undock">แผงพร้อมชื่อ</string>
+    <string name="tip_ed_undock">เครื่องมือแก้ไขกลับเข้าแผงด้านข้างพร้อมชื่อ</string>
+    <string name="live_move_hint">ลากด้วยนิ้วเดียว (ตามพื้น หรือขึ้นลง) หรือแตะตำแหน่ง พิมพ์ X, Y, Z ได้ ยังไม่มีอะไรเปลี่ยนจนกว่าจะกด นำไปใช้</string>
+    <string name="live_x">X ม.</string>
+    <string name="live_y">Y ม.</string>
+    <string name="live_z">Z ม.</string>
+    <string name="live_shift">เลื่อน %1$s, %2$s, %3$s ม.</string>
+    <string name="live_copy_hint">ลากหรือแตะตำแหน่งของสำเนาแรก พิมพ์ระยะเลื่อนและจำนวนสำเนาได้ ยังไม่มีอะไรเปลี่ยนจนกว่าจะกด นำไปใช้</string>
+    <string name="live_count">สำเนา</string>
+    <string name="live_copy_info">%1$d สำเนา ห่างกัน %2$s ม.</string>
+    <string name="live_turn_hint">พิมพ์มุม (ทวนเข็มนาฬิกา) หรือใช้ปุ่มขั้น แตะบนโมเดลเพื่อวางแกนหมุน ยังไม่มีอะไรเปลี่ยนจนกว่าจะกด นำไปใช้</string>
+    <string name="live_deg">มุม, °</string>
+    <string name="live_axis_x">แกน X ม.</string>
+    <string name="live_axis_y">แกน Y ม.</string>
+    <string name="live_turn_info">หมุน %1$s°: ชิ้นจะอยู่ที่ %2$s°</string>
+    <string name="ifc_save_here">บันทึก</string>
+    <string name="tip_ifc_save_here">เขียนการแก้ไขลงในโมเดลนี้ (เป็นของแอปเอง อยู่ในโฟลเดอร์ Drawings) และจะเขียนเมื่อปิดหน้าต่างหรือไปอยู่เบื้องหลังด้วย</string>
+    <string name="ifc_saved_here">บันทึกลงใน %1$s แล้ว</string>
+    <string name="live_place_hint">กล่องคือตำแหน่งที่ชิ้นจะตั้งอยู่: ลากด้วยนิ้วเดียวหรือแตะตำแหน่ง พิมพ์ X, Y, Z และมุมหมุนได้ ยังไม่เพิ่มจนกว่าจะกด วาง</string>
+    <string name="live_place_info">ขนาด %1$s × %2$s × %3$s ม.</string>
+    <string name="live_route_hint">การแตะคือมุมของแนวท่อ นิ้วเดียวเลื่อนมุมถัดไป เงาของท่อช่วงถัดไปจะตาม พิมพ์ X, Y แล้วเพิ่มได้ ยังไม่เพิ่มจนกว่าจะกด เสร็จ</string>
+    <string name="live_route_add">เพิ่มจุด</string>
+    <string name="live_route_info">จุด: %1$d ช่วงถัดไป %2$s ม. รวม %3$s ม.</string>
+    <string name="live_2d_hint">ลากวัตถุด้วยนิ้วเดียว หรือแตะจากจุดไหนไปจุดไหน พิมพ์ระยะเลื่อนได้ ยังไม่มีอะไรเปลี่ยนจนกว่าจะกด นำไปใช้</string>
+    <string name="live_2d_info">ระยะ %1$s (หน่วยของแบบ)</string>
+</resources>

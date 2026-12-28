@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ed_type_HATCH">ลายแรเงา</string>
+    <string name="ed_type_SPLINE">สไปลน์</string>
+    <string name="ed_type_SOLID">รูปทึบ</string>
+    <string name="ed_type_3DFACE">ผิว 3 มิติ</string>
+    <string name="ed_type_3DSOLID">ทรงตัน 3 มิติ</string>
+    <string name="ed_type_ATTRIB">แอตทริบิวต์</string>
+    <string name="ed_type_TABLE">ตาราง</string>
+    <string name="ed_type_IMAGE">ภาพ</string>
+    <string name="ed_type_WIPEOUT">หน้ากากบัง</string>
+    <string name="ed_type_TOLERANCE">กรอบค่าคลาดเคลื่อน</string>
+    <string name="ed_type_XLINE">เส้นไม่สิ้นสุด</string>
+    <string name="ed_type_VIEWPORT">วิวพอร์ต</string>
+    <string name="ed_type_MLINE">เส้นขนานหลายเส้น</string>
+    <string name="ed_type_MESH">เมช 3 มิติ</string>
+    <string name="ed_type_REGION">รีเจียน</string>
+    <string name="ed_type_HELIX">เกลียว</string>
+    <string name="ed_type_SHAPE">รูปร่าง</string>
+    <string name="ed_type_LIGHT">แสง</string>
+    <string name="ed_type_SURFACE">พื้นผิว 3 มิติ</string>
+    <string name="ed_type_UNDERLAY">ภาพรองพื้น</string>
+    <string name="ed_type_SECTIONSYMBOL">เครื่องหมายรูปตัด</string>
+    <string name="ed_type_VIEWBORDER">ขอบของรูป</string>
+    <string name="ed_type_OLE2FRAME">วัตถุ OLE ที่วาง</string>
+    <string name="ed_type_UNKNOWN">วัตถุของโปรแกรมอื่น</string>
+    <string name="ed_type_XREF">การอ้างอิงภายนอก (ไฟล์อื่น)</string>
+</resources>

@@ -95,6 +95,40 @@ class ViewerLookTest : ScreenTest() {
 
     // ---- the axes of the building
 
+    /** A column between two walls or behind one: a second touch at the same place goes on to what stands behind. */
+    @Test
+    fun aSecondTouchSelectsWhatStandsBehind() {
+        val screen = viewerWith(house).get()
+        val view = screen.findViewById<GlSceneView>(R.id.glView)
+        val tapped = GlSceneView::class.java.getDeclaredField("tapped").apply { isAccessible = true }
+        fun tap(x: Float, y: Float) = tapped.set(view, floatArrayOf(x, y))
+        fun under(): List<Int> {
+            var got: GlSceneView.Under? = null
+            view.under { got = it }
+            until("the rays are cast") { got != null }
+            return got!!.ids
+        }
+        val selected = { screen.privately<Int>("selectedId") }
+        val (x, y) = view.width / 2f to view.height / 2f
+        tap(x, y)
+        val all = under()
+        assertTrue("$all", all.size > 2)
+
+        val first = all[0]
+        view.listener!!.onPicked(first)
+        assertEquals(first, selected())
+        for (n in listOf(1, 2)) {
+            tap(x + n, y)
+            view.listener!!.onPicked(first)
+            until("number ${n + 1} is selected") { selected() == all[n] }
+            assertEquals(screen.getString(R.string.pick_next, n + 1, all.size), screen.banner)
+        }
+        // at another place the finger means what it touches
+        tap(x + 200, y)
+        view.listener!!.onPicked(first)
+        until("the first one is selected again") { selected() == first }
+    }
+
     @Test
     fun theAxesAreShownWhenTheyAreAskedForAndKeptWithTheLook() {
         val screen = viewerWith(copyOf("rebar.ifc", "axes.ifc")).get()

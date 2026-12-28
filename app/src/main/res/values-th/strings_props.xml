@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The property panel of the 3D viewer: values changed where they are shown; the tee into a segment (C12.2). -->
+<resources>
+    <string name="prop_tap_hint">แตะค่าที่มีรูปดินสอเพื่อเปลี่ยน</string>
+    <string name="pick_next">%1$d จาก %2$d ชิ้นใต้นิ้ว แตะที่เดิมอีกครั้งเพื่อเลือกชิ้นถัดไป</string>
+    <string name="prop_add">เพิ่มคุณสมบัติ</string>
+    <string name="tip_prop_add">คุณสมบัติใหม่ของชิ้นส่วน: ชุด ชื่อ ชนิด และค่า</string>
+    <string name="prop_add_to">เพิ่มคุณสมบัติให้ %1$s</string>
+    <string name="prop_delete">ลบคุณสมบัติ</string>
+    <string name="prop_strength">กำลัง</string>
+    <string name="prop_strength_checked">ตรวจแล้วหลังการแก้ไขล่าสุด</string>
+    <string name="prop_from_type">ค่านี้มาจากชนิดของชิ้นส่วน: ค่าใหม่จะเขียนที่ชิ้นนี้และใช้แทนค่าของชนิด</string>
+    <string name="prop_not_editable">พิมพ์ค่าแบบ %1$s ไม่ได้</string>
+    <string name="prop_attribute_of">แอตทริบิวต์ · %1$s</string>
+    <string name="prop_change_of">เปลี่ยน %1$s</string>
+    <string name="prop_name_needed">ต้องระบุชุดและชื่อของคุณสมบัติ</string>
+    <string name="prop_value_not_of">“%1$s” ไม่ใช่ค่าของ %2$s</string>
+    <string name="ifc_f_value_type">ชนิดของค่า</string>
+    <string name="ifc_split_run">ใส่สามทางที่นี่</string>
+    <string name="tip_ifc_split_run">ตัดท่อ ท่อลม หรือรางสายไฟที่เลือก แล้วใส่สามทางตรงที่แตะ</string>
+    <string name="ifc_tee_tap">แตะช่วงท่อตรงที่จะใส่สามทาง</string>
+    <string name="ifc_f_along_run">จากจุดเริ่มของช่วงท่อ ม.</string>
+</resources>

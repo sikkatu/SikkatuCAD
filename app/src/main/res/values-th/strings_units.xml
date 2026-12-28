@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unit_dm">ดม.</string>
+    <string name="unit_um">µm</string>
+    <string name="unit_nm">nm</string>
+    <string name="unit_in">นิ้ว</string>
+    <string name="unit_ft">ฟุต</string>
+    <string name="unit_yd">หลา</string>
+    <string name="unit_mi">ไมล์</string>
+    <string name="unit_squared">%1$s²</string>
+    <string name="unit_cubed">%1$s³</string>
+</resources>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The comparison of two versions of a drawing or of a model. -->
+<resources>
+    <string name="cmp_title">เปรียบเทียบรุ่น</string>
+    <string name="tip_cmp">สิ่งที่เพิ่ม ลบ และเปลี่ยนจากอีกรุ่นของไฟล์นี้</string>
+    <string name="cmp_choose">จะเปรียบเทียบ “%1$s” กับรุ่นใด</string>
+    <string name="cmp_pick">เลือกไฟล์</string>
+    <string name="cmp_saved">ไฟล์นี้ตามที่บันทึกไว้\nแสดงสิ่งที่คุณเปลี่ยนและยังไม่ได้บันทึก</string>
+    <string name="cmp_beside">ในโฟลเดอร์เดียวกัน</string>
+    <string name="cmp_lately">เปิดล่าสุด</string>
+    <string name="cmp_wrong_kind">แบบเปรียบเทียบกับแบบ โมเดลเปรียบเทียบกับโมเดล</string>
+    <string name="cmp_busy">กำลังเปรียบเทียบ…</string>
+    <string name="cmp_same">ไม่มีความแตกต่าง</string>
+    <string name="cmp_added">เพิ่ม: %1$d</string>
+    <string name="cmp_removed">ลบ: %1$d</string>
+    <string name="cmp_changed">เปลี่ยน: %1$d</string>
+    <string name="cmp_both">รวมกัน</string>
+    <string name="cmp_was">ก่อน</string>
+    <string name="cmp_now">หลัง</string>
+    <string name="cmp_swap">สลับ</string>
+    <string name="tip_cmp_swap">รุ่นใดในสองรุ่นที่เก่ากว่า</string>
+    <string name="cmp_other">รุ่นอื่น</string>
+    <string name="cmp_with">พร้อมกัน: %1$s</string>
+    <string name="cmp_more">และอีก %1$d</string>
+    <string name="cmp_moved">เลื่อนไป %1$s</string>
+    <string name="cmp_turned">หมุน %1$s°</string>
+    <string name="cmp_shape">รูปร่างอื่น</string>
+    <string name="cmp_redrawn">เขียนใหม่: ลบ %1$d เพิ่ม %2$d</string>
+    <string name="cmp_view">แสดงตำแหน่งอื่นของโมเดล</string>
+    <string name="cmp_place">ตำแหน่งหนึ่งในแบบ</string>
+    <string name="cmp_drawing">ตัวแบบ</string>
+    <string name="cmp_sheet">แผ่น “%1$s”</string>
+    <string name="cmp_units">หน่วย</string>
+    <string name="cmp_linetype_scale">มาตราส่วนชนิดเส้น</string>
+    <string name="cmp_off">ซ่อน</string>
+    <string name="cmp_frozen">แช่แข็ง</string>
+    <string name="cmp_yes">ใช่</string>
+    <string name="cmp_no">ไม่</string>
+    <string name="cmp_t_edit">การแก้ไข</string>
+    <string name="cmp_t_kind">ประเภท</string>
+    <string name="cmp_t_added">เพิ่ม</string>
+    <string name="cmp_t_removed">ลบ</string>
+    <string name="cmp_t_changed">เปลี่ยน</string>
+    <string name="cmp_t_what">สิ่งที่ต่างกัน</string>
+    <plurals name="cmp_edits">
+        <item quantity="other">การแก้ไข %1$d ครั้ง</item>
+    </plurals>
+</resources>

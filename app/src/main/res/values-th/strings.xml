@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Default strings: English. Russian in values-ru, Chinese in values-zh. -->
+<resources>
+    <string name="app_name">SikkatuCAD</string>
+    <string name="status_idle">เปิดแบบหรือโมเดล</string>
+    <string name="no_file">ยังไม่ได้เลือกไฟล์</string>
+    <string name="open_file">เปิด</string>
+    <string name="empty_hint">โปรแกรมแก้ไข CAD และ BIM</string>
+    <string name="empty_subtitle">เปิด เขียน และแก้ไข DXF, DWG และ IFC วัดระยะ แปลข้อความในแบบ ส่งออก</string>
+    <string name="action_file">ไฟล์</string>
+    <string name="action_layers">มุมมอง</string>
+    <string name="action_measure">เครื่องมือ</string>
+    <string name="action_texts">ข้อความ</string>
+    <string name="action_settings">การตั้งค่า</string>
+    <string name="language_picker">ภาษาของโปรแกรม</string>
+    <string name="reopen_last">กลับไปแบบล่าสุด</string>
+    <string name="panel_layers">มุมมองและเลเยอร์</string>
+    <string name="panel_default">แผง</string>
+    <string name="close_panel">ปิดแผง</string>
+    <!-- Phase 4B: 3D viewer -->
+    <string name="viewer_back">กลับ</string>
+    <string name="open_3d">3D</string>
+    <string name="viewer_loading">กำลังสร้างโมเดล 3 มิติ…</string>
+    <string name="viewer_fit">พอดีจอ</string>
+    <string name="viewer_fit_all">ทั้งหมด</string>
+    <string name="viewer_outliers">รูปทรงบางส่วนอยู่ไกลจากส่วนอื่นและอยู่นอกกรอบ “ทั้งหมด” จะแสดงทุกอย่าง</string>
+    <string name="viewer_agent_view">มุมมองของเอเจนต์</string>
+    <string name="viewer_agent_busy">กำลังสร้างภาพมุมมองของเอเจนต์…</string>
+    <string name="viewer_fps_test">ทดสอบ FPS</string>
+    <string name="viewer_fps_running">กำลังวัด: โมเดลหมุน 5 วินาที…</string>
+    <string name="viewer_stats">%1$d ชิ้น · %2$s สามเหลี่ยม</string>
+    <string name="viewer_no_source">มุมมอง 3 มิติไม่มีไฟล์ให้แสดง กรุณาเปิดไฟล์อีกครั้ง</string>
+    <string name="viewer_load_failed">สร้างโมเดล 3 มิติไม่ได้: %1$s</string>
+    <string name="viewer_gl_failed">OpenGL ES 3.0 ทำงานไม่ได้: %1$s</string>
+    <string name="section_height">ความสูงของรูปตัด: %1$s</string>
+    <string name="section_off">รูปตัด: ปิด</string>
+    <string name="no_geometry">ไฟล์นี้ไม่มีรูปทรง 3 มิติ</string>
+    <string name="model_broken">โมเดลเสียหาย: สร้างไม่ได้ %1$d จาก %2$d ชิ้น</string>
+    <string name="suspect_units">ตรวจสอบหน่วย: ขนาดของโมเดลนี้ไม่เหมือนอาคารทั่วไป</string>
+    <string name="agent_view_title">สิ่งที่เอเจนต์เห็น</string>
+    <string name="agent_view_info">%1$s พิกเซล · สร้างภาพใน %2$d มิลลิวินาที</string>
+    <string name="agent_view_failed">มุมมองของเอเจนต์ไม่สำเร็จ: %1$s</string>
+    <string name="measure_failed">วัดไม่สำเร็จ</string>
+    <string name="measure_failed_why">วัดไม่สำเร็จ: %1$s</string>
+    <string name="agent_view_screen">เหมือนบนจอ</string>
+    <string name="agent_view_iso">ไอโซเมตริก</string>
+    <string name="agent_view_kind_screen">กล้องของคุณ</string>
+    <string name="agent_view_kind_iso">ไอโซเมตริก ตะวันออกเฉียงเหนือ</string>
+    <string name="fps_result">เฉลี่ย %1$.1f เฟรมต่อวินาที\n95%% ของเฟรมใช้เวลาต่ำกว่า %2$.1f มิลลิวินาที\nเฟรมช้าสุด %3$.1f มิลลิวินาที\n%4$d เฟรม</string>
+    <string name="prop_identity">ข้อมูลประจำตัว</string>
+    <string name="prop_attributes">แอตทริบิวต์</string>
+    <string name="prop_class">คลาส</string>
+    <string name="prop_guid">GlobalId</string>
+    <string name="prop_name">ชื่อ</string>
+    <string name="prop_storey">ชั้น</string>
+    <string name="prop_container">อยู่ใน</string>
+    <string name="prop_type">ชนิด</string>
+    <string name="prop_handle">แฮนเดิล</string>
+    <string name="prop_no_value">-</string>
+    <string name="prop_rows">แถว</string>
+    <string name="prop_load_failed">อ่านคุณสมบัติไม่ได้: %1$s</string>
+    <string name="viewer_show_all">ทั้งโมเดล</string>
+</resources>

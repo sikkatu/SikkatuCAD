@@ -23,6 +23,6 @@ item with the picture `ic_p_<icon>.xml`. The unit test `the_palette_speaks_ifc4`
 against IFC4, and `tests/palette_icons.rs` checks that every item has its picture.
 
 `sheets/gost-r-21.101-2026.json` is the layout of the sheets: papers, frame, thicknesses of lines, the title blocks of forms 3 to
-6 with the number of each graph, the tables of forms 1 and 2, and their words in four languages. Everything is in millimetres of
+6 with the number of each graph, the tables of forms 1 and 2, and their words in the five languages of the app. Everything is in millimetres of
 the paper, from the lower left corner of the form. It is written so that SIKKATU can read the same file. The
 sizes are facts of the standard; no text or picture of it is copied. `src/sheet/form.rs` reads it.

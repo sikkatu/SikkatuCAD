@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drawing_opened">เปิดแล้ว: %1$s</string>
+    <string name="drawing_opened_part">เปิดแล้ว: %1$s ยังไม่แสดง: %2$s</string>
+    <string name="drawing_empty">แบบว่างเปล่า: เขียนลงไปได้</string>
+    <string name="save_left_out">วัตถุบางอย่างเก็บในไฟล์นี้ไม่ได้ ที่ขาดไป: %1$s กรุณาเก็บไฟล์ต้นฉบับไว้</string>
+    <string name="save_stopped">ไม่ได้บันทึก</string>
+    <string name="pdf_not_opened">นี่คือ PDF ไม่ใช่แบบ ให้บันทึกแบบเป็น DXF หรือ DWG ในโปรแกรมต้นทาง</string>
+    <string name="files_remove">เอาออก</string>
+    <string name="files_own">อยู่ในแอป: นี่คือต้นฉบับ ไม่มีสำเนาอื่น</string>
+    <string name="files_delete">ลบไฟล์</string>
+    <string name="tip_files_delete">ลบไฟล์นี้ที่สร้างในแอป</string>
+    <string name="files_delete_ask">ลบ “%1$s” หรือไม่ ไฟล์นี้สร้างในแอปและไม่มีสำเนาอื่น</string>
+    <string name="files_deleted">ลบแล้ว: %1$s</string>
+    <string name="export_mine">แบบของฉันเป็น ZIP</string>
+    <string name="tip_export_mine">บันทึกแบบและโมเดลทั้งหมดที่สร้างในแอปเป็นไฟล์บีบอัดเดียว: ไฟล์เหล่านี้จะถูกลบไปพร้อมกับแอป</string>
+    <string name="export_mine_ready">ไฟล์ในไฟล์บีบอัด: %1$d เลือกที่เก็บ</string>
+    <string name="dwg_read_failed">อ่านไฟล์ DWG นี้ไม่ได้ (%1$s) ไฟล์อาจเสียหาย</string>
+    <string name="drawing_not_shown">ยังแสดงวัตถุในแบบนี้ไม่ได้เลย: %1$s</string>
+    <string name="texts_found">ข้อความ: %1$d</string>
+    <string name="point_xy">จุด X %1$s, Y %2$s</string>
+</resources>
