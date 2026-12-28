@@ -218,11 +218,10 @@ class LayScreen(private val host: ModelQuestions.Host) {
     }
 
     private fun attempt(guid: String, q: JSONObject, params: JSONObject, again: () -> Unit) {
-        host.say(screen.getString(R.string.cc_trying))
         host.read("edit", {
             put("target", guid).put("action", "lay_rebar").put("params", params).put("dry_run", true).put("allow_empty", true)
             put("validate", false).put("check", JSONArray().put("rebar_check")).put("max_reply_bytes", 0)
-        }) { reply ->
+        }, busy = screen.getString(R.string.cc_trying)) { reply ->
             val b = LayOutcome.of(reply) ?: JSONObject()
             if (b.optInt("created") + b.optInt("changed") + b.optInt("deleted") == 0) return@read host.say(screen.getString(R.string.lay_same))
             show(title(q), LayOutcome(reply, q.optString("kind"), say), again) { host.change(screen.getString(R.string.lay_title)) { it.edit(guid, "lay_rebar", params) } }

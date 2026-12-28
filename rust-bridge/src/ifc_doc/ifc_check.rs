@@ -413,7 +413,7 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J, doc: Option<&Ifc
                     if (0..3).any(|k| a.hi[k] < b.lo[k] || b.hi[k] < a.lo[k]) {
                         continue;
                     }
-                    if same_body(a, b) {
+                    if same_body(m, a, b) {
                         continue; // that is a duplicate, said below
                     }
                     if let Some(d) = box_overlap(a, b) {
@@ -433,7 +433,7 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J, doc: Option<&Ifc
         }
     }
     if want("duplicate_element") {
-        // any element: same class, same box and the same number of triangles
+        // any element: same class, and every corner of the one has a corner of the other
         let mut all: Vec<EntityId> = ids_of(m, schema, "IfcElement");
         all.retain(|i| on_storey(*i) && class_of(m, schema, *i) != "IfcOpeningElement");
         let bs = bodies(m, &all, false);
@@ -448,7 +448,7 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J, doc: Option<&Ifc
             for x in 0..list.len() {
                 for y in x + 1..list.len() {
                     let (a, b) = (&bs[list[x]], &bs[list[y]]);
-                    if seen.contains(&b.id) || !same_body(a, b) {
+                    if seen.contains(&b.id) || !same_body(m, a, b) {
                         continue;
                     }
                     seen.insert(b.id);
@@ -616,7 +616,22 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J, doc: Option<&Ifc
     }))
 }
 
-fn same_body(a: &Body, b: &Body) -> bool {
+/// The same box is not the same body: two braces that cross one another have one.
+fn same_body(m: &Model, a: &Body, b: &Body) -> bool {
+    if !same_box(a, b) {
+        return false;
+    }
+    let both = bodies(m, &[a.id, b.id], true);
+    let of = |id: EntityId| both.iter().filter(move |x| x.id == id).flat_map(|x| x.tris.iter().flatten().copied());
+    let cell = |p: V3| p.map(|x| (x / SAME_BODY).round() as i64);
+    let there: HashSet<[i64; 3]> = of(b.id).map(cell).collect();
+    of(a.id).all(|p| {
+        let c = cell(p);
+        (0..27).any(|i: i64| there.contains(&[c[0] + i % 3 - 1, c[1] + i / 3 % 3 - 1, c[2] + i / 9 - 1]))
+    })
+}
+
+fn same_box(a: &Body, b: &Body) -> bool {
     if a.triangles != b.triangles {
         return false;
     }

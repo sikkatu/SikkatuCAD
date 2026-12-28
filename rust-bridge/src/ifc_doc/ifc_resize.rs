@@ -350,7 +350,8 @@ fn asked(p: &J) -> Result<Vec<(&'static str, f64)>, ApiErr> {
     for name in ["thickness", "width", "depth"] {
         if let Some(x) = num(p, name)? {
             if !(LEAST..=MOST).contains(&x) {
-                return Err(Refusal::bad("size_out_of_range", format!("a size is in metres and between {LEAST} and {MOST}")).param(name).into());
+                let (least, most) = (LEAST * 1000.0, MOST * 1000.0);
+                return Err(Refusal::bad("size_out_of_range", format!("a size goes from {least} to {most} mm ({LEAST} to {MOST} m)")).param(name).into());
             }
             out.push((name, x));
         }

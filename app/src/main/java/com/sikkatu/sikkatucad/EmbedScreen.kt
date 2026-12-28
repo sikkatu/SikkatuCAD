@@ -59,11 +59,10 @@ class EmbedScreen(private val host: ModelQuestions.Host) {
      */
     fun attempt(label: String, params: JSONObject, guid: String, point: DoubleArray, normal: DoubleArray, goes: () -> Unit, again: () -> Unit) {
         val p = JSONObject(params.toString()).put("host", guid).put("at", JSONArray(point.map { Math.rint(it * 10000) / 10000 })).put("face", JSONArray(normal.toList()))
-        host.say(screen.getString(R.string.cc_trying))
         host.read("edit", {
             put("action", "add_preset").put("params", p).put("dry_run", true)
             put("validate", false).put("check", JSONArray().put("rebar_check")).put("max_reply_bytes", 0)
-        }) { reply ->
+        }, busy = screen.getString(R.string.cc_trying)) { reply ->
             goes()
             show(label, EmbedOutcome(reply, say), again) { host.change(label) { it.edit(null, "add_preset", p) } }
         }

@@ -32,6 +32,7 @@ const vec3 CAP = vec3(0.1686, 0.1843, 0.2196);   // #2B2F38
 
 const vec3 VEIL = vec3(0.4863, 0.5333, 0.6078);  // #7C889B, as in view.rs
 const float PALE = 0.28;
+const float EDGE = 0.8;        // of the edges of a shadow that is selected
 
 // The colour of the cut under this pixel: the back face seen through the cut is moved along the ray of the eye onto
 // the cut plane, and the band of the wall's layers it falls in gives the colour (the CPU renderer does the same). With
@@ -72,7 +73,7 @@ void main() {
     }
     if (uMode == 1) {
         if (uPass == 1) {
-            outColor = vec4(VEIL, PALE);
+            outColor = id == uSelected ? vec4(uSelColor.rgb, EDGE) : vec4(VEIL, PALE);
             return;
         }
         vec3 c = vColor.rgb;
@@ -108,6 +109,8 @@ void main() {
         return;
     }
     if (uPass == 1) {
+        // what lies in it is seen as well as before
+        if (id == uSelected) rgb = mix(rgb, uSelColor.rgb, uSelColor.a);
         outColor = vec4(rgb, PALE);
         return;
     }

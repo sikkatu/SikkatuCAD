@@ -248,7 +248,10 @@ fn what_cannot_be_set_is_refused_with_its_reason() {
     let slab = h.named("IfcSlab", "Bodenplatte");
     assert_eq!(reason(h.refused(&slab, "resize", json!({"thickness": 0.2}))), "size_is_the_same");
     assert_eq!(reason(h.refused(&slab, "resize", json!({"width": 0.3}))), "size_not_of_this");
-    assert_eq!(reason(h.refused(&slab, "resize", json!({"thickness": 200}))), "size_out_of_range");
+    let e = h.refused(&slab, "resize", json!({"thickness": 200}));
+    // in the unit that the screen asks in, and in that of the request
+    assert!(e["msg"].as_str().is_some_and(|m| m.contains("10 to 20000 mm") && m.contains("0.01 to 20 m")), "{e}");
+    assert_eq!(reason(e), "size_out_of_range");
     assert_eq!(reason(h.refused(&slab, "resize", json!({"thickness": 0.3, "keep": "left"}))), "keep_unknown");
     // a roof and a floor have one set of layers there: the question is asked
     let floor = h.named("IfcSlab", "Slab-033");

@@ -165,8 +165,18 @@ pub(super) fn classed(r: &Reader, id: EntityId) -> bool {
     r.kind(id).is_some_and(|k| CAST.contains(&k)) && given(r.m, r.schema, id).is_ok_and(|g| class_of(r.m, r.schema, id, g.as_ref().map(Given::material)).is_some())
 }
 
-/// Whether it comes to the site finished: nothing is poured there.
+/// Whether it comes to the site finished: nothing is poured there. A pile that is driven does, unless the model says that it is
+/// cast in its hole.
 pub(super) fn precast(m: &Model, schema: &Schema, id: EntityId) -> bool {
+    if is_a(m, schema, id, "IfcPile") {
+        let says = |a: &str| super::ifc_mep::attr_enum(m, schema, id, a).unwrap_or_default();
+        match says("ConstructionType").as_str() {
+            "PRECAST_CONCRETE" | "PREFAB_STEEL" => return true,
+            "CAST_IN_PLACE" | "COMPOSITE" => return false,
+            _ if says("PredefinedType") == "DRIVEN" => return true,
+            _ => {}
+        }
+    }
     ["CastingMethod", "ConstructionMethod"].iter().filter_map(|n| prop_text(m, schema, id, SET, n)).any(|t| t.to_lowercase().replace([' ', '-', '_'], "").contains("precast"))
 }
 

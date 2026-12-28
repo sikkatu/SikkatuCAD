@@ -623,6 +623,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             binding.sectionSeek.progress = binding.sectionSeek.max
         }
 
+        override fun unlight(then: () -> Unit) = showAgain(viewFilter.copy(highlight = emptyList()), keepView = true, then)
+
         override fun work(job: () -> Unit) = worker.execute(job)
         override fun tell(message: String) = showBanner(message)
         override fun select(id: Int) = this@Viewer3dActivity.select(id)
@@ -710,6 +712,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         selectedId = id
         barAbout = null
         barStep = 0
+        viewerLook.wake(guid)
         selectedLocked = false
         selectedClass = null
         selectedType = null
@@ -1387,16 +1390,21 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun showWholeModel(then: () -> Unit = {}) {
         viewerLook.showAll()
         if (viewFilter.isEmpty) return then()
+        showAgain(ViewFilter.NONE, keepView = false, then)
+    }
+
+    /** The model by another [filter], the selected element and the colours kept. */
+    private fun showAgain(filter: ViewFilter, keepView: Boolean, then: () -> Unit) {
         val keep = selectedGuid()
-        viewFilter = ViewFilter.NONE
+        viewFilter = filter
         binding.bannerText.visibility = View.GONE
         setControlsEnabled(false)
         worker.execute {
-            val fresh = Viewer3dLoader.load(session, ViewFilter.NONE, viewerLook.request)
+            val fresh = Viewer3dLoader.load(session, filter, viewerLook.request)
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 fresh.onSuccess { model ->
-                    applyEdited(model, keepView = false)
+                    applyEdited(model, keepView)
                     keep?.let { g -> model.mesh.idOf(g)?.let { select(it) } }
                     then()
                 }.onFailure {
@@ -2908,11 +2916,17 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             override val screen get() = this@Viewer3dActivity
             override fun storeys(then: (List<IfcEditor.Storey>) -> Unit) = listed({ it.storeys() }, then)
 
-            override fun read(op: String, build: JSONObject.() -> Unit, then: (JSONObject) -> Unit) {
+            override fun read(op: String, build: JSONObject.() -> Unit, busy: String?, then: (JSONObject) -> Unit) {
                 val ed = ifcEditor ?: return
+                busy?.let(::showBanner)
                 worker.execute {
                     val got = ed.read(op, build)
-                    runOnUiThread { if (!isDestroyed) got.onSuccess(then).onFailure { showBanner(DrawingEditor.message(it)) } }
+                    runOnUiThread {
+                        if (isDestroyed) return@runOnUiThread
+                        // what was said meanwhile stays
+                        if (busy != null && binding.bannerText.text.toString() == busy) binding.bannerText.visibility = View.GONE
+                        got.onSuccess(then).onFailure { showBanner(DrawingEditor.message(it)) }
+                    }
                 }
             }
 

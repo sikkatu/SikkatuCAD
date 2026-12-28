@@ -558,13 +558,37 @@ fn every_section_is_a_set_of_its_own() {
     assert_eq!(theirs.refused(json!({"op": "sheet_set", "ready": files, "stamp": {"designation": "7-8-КЖ"}})), "param_bad_value");
 }
 
+/// General data that another program has made stand first in a set of its sheets, and nothing is drawn beside them. In a set
+/// with sheets of the program they are one sheet more: its own general data have the list of all.
+#[test]
+fn general_data_of_another_program_do_not_push_ours_out() {
+    let d = desk("general");
+    let theirs = House::open(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sikkatu-house-b.ifc"));
+    let put = |name: &str, called: &str| {
+        let p = d.0.join(name);
+        std::fs::write(&p, foreign(&[[235.0, 5.0, 415.0, 35.0]], &[(237.0, 28.0, 3.5, "House"), (237.0, 16.0, 4.0, called), (237.0, 6.0, 2.0, "Sizes are in millimetres, levels in metres")])).unwrap();
+        json!(p)
+    };
+    let told = |r: &Value| -> Vec<(String, String)> { r["sheets"].as_array().unwrap().iter().map(|s| (s["kind"].as_str().unwrap().to_string(), s["name"].as_str().unwrap().to_string())).collect() };
+    let files = [put("1-rafters.dxf", "Rafters"), put("2-general.dxf", "Общие данные")];
+    let r = theirs.op(json!({"op": "sheet_set", "what": ["general"], "ready": files, "stamp": {"code": "7-8"}, "max_reply_bytes": 0}));
+    assert_eq!(told(&r), [("ready", "Общие данные"), ("ready", "Rafters")].map(|t| (t.0.to_string(), t.1.to_string())));
+    let r = theirs.op(json!({"op": "sheet_set", "what": ["general", "plans"], "ready": files, "stamp": {"code": "7-8"}, "max_reply_bytes": 0}));
+    let list = told(&r);
+    assert_eq!((list[0].0.as_str(), list[1].0.as_str(), list.last().unwrap().1.as_str()), ("general", "plan", "Общие данные"), "{list:?}");
+    assert_eq!(list.iter().filter(|t| t.0 == "ready").count(), 2, "{list:?}");
+    // the list of the sheets names it with the number that it has
+    let words: Vec<String> = things(r["sheets"][0]["text"].as_str().unwrap()).into_iter().filter(|t| t.kind == "TEXT").map(|t| t.words).collect();
+    assert!(words.iter().filter(|w| *w == "Общие данные").count() >= 3, "{words:?}");
+}
+
 /// A ready sheet with a title block of another form: nothing is written over it, its name is read from it, and it is told.
 #[test]
 fn a_title_block_of_another_form_is_left_alone() {
     let d = desk("other-form");
     let theirs = House::open(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sikkatu-house-b.ifc"));
     let path = d.0.join("R-04_rafters.dxf");
-    let text = foreign(&[[235.0, 5.0, 415.0, 35.0]], &[(237.0, 28.0, 3.5, "House"), (237.0, 16.0, 5.0, "Rafters"), (360.0, 28.0, 5.0, "R04"), (237.0, 6.0, 2.0, "Sizes are in millimetres, levels in metres")]);
+    let text = foreign(&[[235.0, 5.0, 415.0, 35.0]], &[(237.0, 28.0, 3.5, "House"), (237.0, 16.0, 4.0, "Rafters"), (360.0, 28.0, 5.0, "R-04"), (237.0, 6.0, 2.0, "Sizes are in millimetres, levels in metres")]);
     std::fs::write(&path, &text).unwrap();
     let r = theirs.op(json!({"op": "sheet_set", "what": ["general"], "ready": [path], "stamp": {"code": "7-8", "object": "Дом", "people": [{"role": "Разраб.", "name": "Иванов"}]}, "max_reply_bytes": 0}));
     let s = &r["sheets"][1];
@@ -572,7 +596,8 @@ fn a_title_block_of_another_form_is_left_alone() {
     let codes: Vec<&str> = s["problems"].as_array().unwrap().iter().map(|p| p["code"].as_str().unwrap()).collect();
     assert_eq!(codes, ["other_block"]);
     let words = |t: &str| -> Vec<String> { things(t).into_iter().filter(|t| t.kind == "TEXT").map(|t| t.words).collect() };
-    assert_eq!(words(s["text"].as_str().unwrap()), words(&text));
+    // all of it stays, but for the word that says which sheet this is by its `sheet:R-04`
+    assert_eq!(words(s["text"].as_str().unwrap()), words(&text).into_iter().map(|w| if w == "R-04" { "2".to_string() } else { w }).collect::<Vec<_>>());
     // and the same is said of it by itself
     let alone = ok(json!({"op": "sheet_check", "path": path}));
     assert_eq!(alone["problems"].as_array().unwrap().iter().map(|p| p["code"].as_str().unwrap()).collect::<Vec<_>>(), ["other_block"], "{alone}");

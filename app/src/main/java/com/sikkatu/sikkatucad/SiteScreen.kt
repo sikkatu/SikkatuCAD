@@ -143,8 +143,7 @@ class SiteScreen(private val host: ModelQuestions.Host, private val model: Strin
 
     /** [selected]: the element that is selected on the screen; its bars are asked for at once. */
     fun ask(selected: String? = null) {
-        host.say(screen.getString(R.string.site_busy))
-        host.read("site", { put("lang", AppLanguage.current).put("max_reply_bytes", 0) }) { r ->
+        host.read("site", { put("lang", AppLanguage.current).put("max_reply_bytes", 0) }, busy = screen.getString(R.string.site_busy)) { r ->
             val list = SiteList(r, say)
             val own = list.of(selected)?.let { SiteList.first(it) }
             when {
@@ -243,12 +242,11 @@ class SiteScreen(private val host: ModelQuestions.Host, private val model: Strin
 
     /** The report of an element, or of all of them, on its way to the file that the person chooses. */
     private fun report(guid: String?, steps: Boolean) {
-        host.say(screen.getString(R.string.site_busy_pdf))
         val made = File(screen.cacheDir, "site_report.pdf")
         host.read("site_report", {
             guid?.let { put("guids", JSONArray().put(it)) }
             put("steps", steps).put("checks", !steps).put("title", model).put("lang", AppLanguage.current).put("path", made.path)
-        }) { save("pdf", if (steps) "_steps.pdf" else "_checks.pdf") { out -> made.inputStream().use { it.copyTo(out) } } }
+        }, busy = screen.getString(R.string.site_busy_pdf)) { save("pdf", if (steps) "_steps.pdf" else "_checks.pdf") { out -> made.inputStream().use { it.copyTo(out) } } }
     }
 
     private companion object {

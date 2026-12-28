@@ -16,6 +16,7 @@
     <string name="pour_none">模型中没有现浇混凝土</string>
     <string name="pour_joints">施工缝</string>
     <string name="pour_no_joints">尚无施工缝。请选择板、梁或墙，然后点“施工缝”</string>
+    <string name="pour_no_material">%1$s：%2$d。未指定材料，因此未计入</string>
     <string name="pour_paint">按浇筑分段着色</string>
     <string name="pour_waste">损耗余量，%</string>
     <string name="pour_write">把浇筑分段写入模型，供其他程序使用</string>

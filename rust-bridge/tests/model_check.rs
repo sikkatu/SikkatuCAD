@@ -156,6 +156,34 @@ fn furniture_that_overlaps_and_the_same_element_twice() {
     silent(s, "duplicate_element");
 }
 
+/// Two straps of a bracing cross one another: they have one box and one kind of body, and are not the same strap twice.
+#[test]
+fn braces_that_cross_are_no_duplicates() {
+    let _g = setup();
+    let model = |second: &str| -> u64 {
+        let text = format!(
+            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n\
+             #1=IFCCARTESIANPOINT((0.,0.,3.));\n#2=IFCAXIS2PLACEMENT3D(#1,$,$);\n#3=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#2,$);\n\
+             #4=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);\n#5=IFCUNITASSIGNMENT((#4));\n#6=IFCPROJECT('0000000000000000000001',$,'P',$,$,$,$,(#3),#5);\n\
+             #7=IFCLOCALPLACEMENT($,#2);\n#8=IFCBUILDINGSTOREY('0000000000000000000002',$,'Level 1',$,$,#7,$,$,.ELEMENT.,0.);\n\
+             #9=IFCRELAGGREGATES('0000000000000000000003',$,$,$,#6,(#8));\n#10=IFCDIRECTION((0.,0.,1.));\n#11=IFCDIRECTION((0.8,0.6,0.));\n#12=IFCDIRECTION({second});\n\
+             #13=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,4.,0.04);\n#14=IFCLOCALPLACEMENT(#7,#2);\n#15=IFCAXIS2PLACEMENT3D(#1,#10,#11);\n#16=IFCAXIS2PLACEMENT3D(#1,#10,#12);\n\
+             #17=IFCEXTRUDEDAREASOLID(#13,#15,#10,0.003);\n#18=IFCEXTRUDEDAREASOLID(#13,#16,#10,0.003);\n\
+             #19=IFCSHAPEREPRESENTATION(#3,'Body','SweptSolid',(#17));\n#20=IFCSHAPEREPRESENTATION(#3,'Body','SweptSolid',(#18));\n\
+             #24=IFCPRODUCTDEFINITIONSHAPE($,$,(#19));\n#25=IFCPRODUCTDEFINITIONSHAPE($,$,(#20));\n\
+             #21=IFCMEMBER('1000000000000000000001',$,'RX1',$,$,#14,#24,$,.BRACE.);\n#22=IFCMEMBER('1000000000000000000002',$,'RX1',$,$,#14,#25,$,.BRACE.);\n\
+             #23=IFCRELCONTAINEDINSPATIALSTRUCTURE('1000000000000000000003',$,$,$,(#21,#22),#8);\nENDSEC;\nEND-ISO-10303-21;\n"
+        );
+        let path = std::env::temp_dir().join(format!("sikkatu-braces-{}.ifc", std::process::id()));
+        std::fs::write(&path, text).unwrap();
+        let s = ok(json!({"op": "open", "path": path}))["session"].as_u64().unwrap();
+        let _ = std::fs::remove_file(&path);
+        s
+    };
+    silent(model("(0.8,-0.6,0.)"), "duplicate_element");
+    fires(model("(0.8,0.6,0.)"), "duplicate_element");
+}
+
 #[test]
 fn a_storey_with_nothing_on_it() {
     let _g = setup();

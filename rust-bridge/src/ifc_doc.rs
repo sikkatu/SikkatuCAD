@@ -384,7 +384,7 @@ impl IfcDoc {
             }
             "paint" => view::paint(self, &v),
             "color_options" => ViewSource::color_options(self),
-            "takeoff" => ifc_takeoff::op_takeoff(&self.model, self.schema, &v, &|r| self.boards(r)),
+            "takeoff" => ifc_takeoff::op_takeoff(&self.model, self.schema, &v, &|r| self.boards(r).map(|b| b.0)),
             "rebar" => self.op_rebar(&v),
             "rebar_check" => self.op_rebar_check(&v),
             "rebar_schedule" => self.op_rebar_schedule(&v, None),

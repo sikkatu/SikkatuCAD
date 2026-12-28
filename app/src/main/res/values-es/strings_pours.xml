@@ -16,6 +16,7 @@
     <string name="pour_none">El modelo no tiene concreto colado en obra</string>
     <string name="pour_joints">Juntas de colado</string>
     <string name="pour_no_joints">Aún no hay juntas. Elige una losa, trabe o muro y toca «Junta de colado»</string>
+    <string name="pour_no_material">%1$s: %2$d. No tienen material, por eso no se cuentan aquí</string>
     <string name="pour_paint">Colorear por colados</string>
     <string name="pour_waste">Reserva por pérdidas, %</string>
     <string name="pour_write">Escribir los colados en el modelo para otros programas</string>

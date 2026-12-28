@@ -47,6 +47,7 @@ class ConcreteScreenTest : ScreenTest() {
         boxes().first().setText(EditForm.fmt(old * 1000 + 50))
         answer(DialogInterface.BUTTON_POSITIVE)
         until("the outcome is there: ${rows()}; ${screen.banner}") { rows().any { "Thickness: " in it } }
+        assertFalse("it is not counting any more", screen.findViewById<android.view.View>(R.id.bannerText).isShown)
         assertTrue("${rows()}", rows().any { it.startsWith("Bars: ") } && rows().any { it.startsWith("Volume of concrete") } && rows().any { it.startsWith("Strength not checked") })
         assertFalse("nothing is done yet", screen.hasUnsavedEdits())
         answer(DialogInterface.BUTTON_POSITIVE)

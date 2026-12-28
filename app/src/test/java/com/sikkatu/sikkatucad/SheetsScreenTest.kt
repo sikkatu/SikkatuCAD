@@ -110,6 +110,44 @@ class SheetsScreenTest : ScreenTest() {
         assertTrue(again.isFinishing)
     }
 
+    /** The pages beside the list are those of the sheets as they are now, without leaving the screen and coming back. */
+    @Test
+    fun thePagesAreReadAgainWhenTheSheetsAreDrawn() {
+        val reader = PdfSource.open
+        // how many pages were read, and of which file
+        val seen = java.util.Collections.synchronizedList(ArrayList<Pair<Int, Int>>())
+        PdfSource.open = { f ->
+            val bytes = f.readBytes()
+            val pages = Regex("/Type ?/Page[^s]").findAll(bytes.toString(Charsets.ISO_8859_1)).count()
+            seen += pages to bytes.contentHashCode()
+            object : PdfSource {
+                override val count = pages
+                override fun size(page: Int) = 842f to 595f
+                override fun draw(page: Int, into: android.graphics.Bitmap, at: android.graphics.Matrix) = Unit
+                override fun close() = Unit
+            }
+        }
+        try {
+            val screen = sheetsOf(viewerWith(copyOf("sikkatu-house-b.ifc", "house.ifc")).get()).get()
+            fill(screen, 0 to "2345-12", 6 to "Ivanov")
+            val pages = screen.privately<PdfPages>("pages")
+            until("the pages are there: $seen") { pages.count == drawings(screen).size }
+            assertEquals("the file is read once", 1, seen.size)
+            views(screen).filterIsInstance<TextView>().first { it.text.toString().startsWith("2  ") }.performClick()
+            assertEquals(1, pages.page)
+
+            // another name in the title block: other sheets, and the page that was looked at
+            press(screen, R.string.sh_stamp)
+            fill(screen, 6 to "Petrov")
+            until("they are read again: $seen") { seen.size == 2 }
+            pass(100)
+            assertTrue("$seen", seen[0] != seen[1])
+            assertEquals(1, pages.page)
+        } finally {
+            PdfSource.open = reader
+        }
+    }
+
     /** One button draws the reinforcement of a model: schemes, elements with their bars, schedules, and says whether a bar is missing. */
     @Test
     fun theReinforcementIsDrawnByOneButton() {

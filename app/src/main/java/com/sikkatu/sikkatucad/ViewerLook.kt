@@ -40,6 +40,10 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         val selected: Int
         /** Elements are lit up (by a check, a note, a program): their colours go before the ones chosen here. */
         val lit: Boolean
+
+        /** Nothing is lit up any more, and the model is loaded without it; [then] the rest. */
+        fun unlight(then: () -> Unit)
+
         /** The height of the level cut in the frame of the mesh; null: there is none. */
         val level: Double?
         fun noLevel()
@@ -154,7 +158,8 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         val l = host.loaded ?: return
         val t = makeTable(l)
         b.glView.setLook(t)
-        if (host.selected != 0 && !t.touches(host.selected)) host.unselect()
+        // a shadow can stay chosen, but not where every colour is a thing of its own, as in the steps on site
+        if (host.selected != 0 && !(if (t.paint?.meant == false) t.touches(host.selected) else t.shows(host.selected))) host.unselect()
         show()
     }
 
@@ -230,6 +235,8 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
 
     /** [among]: only these keep their colours. */
     private fun paintBy(by: JSONObject?, among: Set<String>? = null) {
+        // what was lit up before would be in the way of the colours that are asked for now
+        if (by != null && host.lit) return host.unlight { paintBy(by, among) }
         val l = host.loaded ?: return
         val turn = ++asked
         if (by == null) {
@@ -774,7 +781,12 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
 
     /** The same, and when the bars have no colours yet they get them. */
     fun onlyBars(guids: Set<String>) {
-        if (look.bars) among(guids) else paintBy(by(Look.BARS + "face"), guids)
+        if (look.bars && !host.lit) among(guids) else paintBy(look.paint?.takeIf { look.bars }?.let(::JSONObject) ?: by(Look.BARS + "face"), guids)
+    }
+
+    /** [guid] is chosen: when it is none of those that keep their colours, all of them have them again. */
+    fun wake(guid: String) {
+        if (look.among?.contains(guid) == false) among(null)
     }
 
     /** The model in the colours that a request asks for; null: in its usual ones. */

@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.TextView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,8 +47,11 @@ class BarsScreenTest : ScreenTest() {
         assertEquals("a finger goes through the concrete", LookTable.PALE, screen.sign("Slab"))
         val legend = words(screen.findViewById(R.id.lookLegend))
         assertTrue("$legend", legend.containsAll(listOf("By diameter", "Ø8", "Ø12", "Ø20")))
+        // the concrete can be chosen all the same, and stays chosen under other colours
+        screen.touch("Slab")
         press(screen, R.string.bars_face)
         until("the sides are there") { "Bottom" in words(screen.findViewById(R.id.lookLegend)) }
+        assertEquals("the slab is still chosen", screen.privately<Viewer3dLoader.Loaded>("loaded").mesh.idOf(screen.guid("Slab")), screen.privately<Int>("selectedId"))
         // the same button again: the usual colours. The legend has the same words over it.
         views(screen.findViewById<View>(R.id.sideContent)).filterIsInstance<TextView>().first { it.text.toString() == screen.getString(R.string.bars_face) }.performClick()
         until("as before") { screen.sign("Slab") == LookTable.OWN }
@@ -96,6 +100,9 @@ class BarsScreenTest : ScreenTest() {
         until("the bars are lit; ${screen.banner}") { screen.banner == place }
         until("the concrete is a shadow") { screen.sign("Slab") == LookTable.PALE }
         assertEquals("these bars alone have their colours", LookTable.PALE, screen.sign("S0"))
+        assertFalse("nothing is judged any more", screen.banner == screen.getString(R.string.barc_busy))
+        screen.touch("S0")
+        assertEquals("a bar that was a shadow is chosen: all have their colours", LookTable.PAINTED, screen.sign("S0"))
     }
 
     @Test
