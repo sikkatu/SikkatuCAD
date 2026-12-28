@@ -6,6 +6,8 @@
     <string name="tip_prop_add">Новое свойство элемента: набор, имя, тип и значение</string>
     <string name="prop_add_to">Добавить свойство в %1$s</string>
     <string name="prop_delete">Удалить свойство</string>
+    <string name="prop_strength">Прочность</string>
+    <string name="prop_strength_checked">Проверена после последней правки</string>
     <string name="prop_from_type">Значение задано в типе элемента: новое запишется этому элементу и перекроет значение типа.</string>
     <string name="prop_not_editable">Значение типа %1$s нельзя ввести вручную</string>
     <string name="prop_attribute_of">Атрибут · %1$s</string>

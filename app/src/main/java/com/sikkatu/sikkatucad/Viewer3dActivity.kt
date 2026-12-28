@@ -125,6 +125,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             handle = getString(R.string.prop_handle),
             noValue = getString(R.string.prop_no_value),
             rowsSuffix = getString(R.string.prop_rows),
+            strength = getString(R.string.prop_strength),
+            checked = getString(R.string.prop_strength_checked),
+            yes = getString(R.string.look_yes),
+            no = getString(R.string.look_no),
         )
     }
 
@@ -967,7 +971,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         val title = when (e) {
             is PropertyText.Edit.Attr -> e.attribute
-            is PropertyText.Edit.Prop -> e.name
+            is PropertyText.Edit.Prop -> nameOf(e)
         }
         val kind = when (input) {
             PropertyText.Input.TEXT -> FormField.Kind.TEXT
@@ -1015,13 +1019,16 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                         is PropertyText.Edit.Prop -> {
                             val p = JSONObject().put("pset", e.set).put("name", e.name).put("value", v)
                             e.measure?.let { p.put("type", it) }
-                            runEdit(getString(R.string.prop_change_of, e.name)) { it.edit(guid, "set_prop", p) }
+                            runEdit(getString(R.string.prop_change_of, nameOf(e))) { it.edit(guid, "set_prop", p) }
                         }
                     }
                 }
                 .onFailure { showBanner(getString(R.string.ed_bad_number, it.message ?: "")) }
         }
     }
+
+    /** What the card calls a property. */
+    private fun nameOf(e: PropertyText.Edit.Prop) = if (e.set == PropertyText.STRENGTH && e.name == PropertyText.CHECKED) labels.checked else e.name
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
 

@@ -551,6 +551,8 @@ fn apply_one(m: &mut Model, schema: &'static Schema, e: &J) -> Result<Touched, A
     if !matches!(action, "lay_rebar" | "freeze_rebar" | "number_rebar" | "set_attr" | "set_prop" | "set_prop_batch") {
         super::ifc_lay_rebar::follow(m, schema, &mut t)?;
     }
+    // what nobody has reckoned as it is now says so itself, wherever the file goes
+    super::ifc_strength::follow(m, schema, action, e["target"].as_str(), &t)?;
     Ok(t)
 }
 

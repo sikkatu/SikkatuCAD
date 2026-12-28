@@ -67,7 +67,8 @@ Everything listed under a version is new since the version below it. The short t
   sheets that are not there, empty graphs of the title block. Nothing is made up: what you leave empty is empty on paper.
 - **Your own title block** from a DXF or DWG: its attributes are known by their names, in four languages, and stay attributes.
 - **A sheet warns when the strength is not checked**: an element whose size, opening or concrete was changed after the calculation
-  is named over the title block of each sheet that shows it.
+  is named over the title block of each sheet that shows it. The mark is kept in the element, so the sheets of the saved model warn as well.
+  Whoever has checked the element says so on its card.
 - A sheet of SIKKATU says at saving that its next release draws it anew, without your change.
 - **Reinforcement in the bill of quantities**: bars and meshes by class and diameter with their length and mass, and kilograms for
   a cubic metre of concrete. Bars that are parts of a slab or a wall were missing before.

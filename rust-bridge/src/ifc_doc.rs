@@ -82,6 +82,7 @@ mod ifc_pour;
 mod ifc_site;
 mod ifc_skin;
 mod ifc_sheets;
+pub(crate) mod ifc_strength;
 mod ifc_sun;
 mod ifc_rebar;
 mod ifc_look;

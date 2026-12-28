@@ -6,6 +6,8 @@
     <string name="tip_prop_add">A new property of the element: its set, name, type and value</string>
     <string name="prop_add_to">Add a property to %1$s</string>
     <string name="prop_delete">Remove property</string>
+    <string name="prop_strength">Strength</string>
+    <string name="prop_strength_checked">Checked after the last change</string>
     <string name="prop_from_type">The value comes from the type of the element: the new one is written to this element and overrides the type\'s.</string>
     <string name="prop_not_editable">A value of %1$s cannot be typed in</string>
     <string name="prop_attribute_of">Attribute · %1$s</string>

@@ -54,6 +54,14 @@ class ConcreteScreenTest : ScreenTest() {
         until("the slab is thicker; ${screen.banner}") { screen.hasUnsavedEdits() }
         ready(screen)
         assertEquals(old + 0.05, screen.ask("element_sizes") { put("guid", slab) }.getJSONArray("sizes").getJSONObject(0).getDouble("value"), 1e-6)
+
+        // its card says that nobody has reckoned it since, and whoever has can say so there
+        fun card() = views(screen.findViewById<android.view.View>(R.id.propRows)).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        screen.touch(slab)
+        until("the card tells of the strength: ${card()}") { card().any { it == "Checked after the last change" } }
+        assertTrue("${card()}", card().let { it[it.indexOf("Checked after the last change") + 1] == "no" })
+        thread { screen.model.edit(slab, "set_prop", JSONObject("""{"pset":"SKT_Strength","name":"Checked","value":true}""")).getOrThrow() }.join()
+        assertTrue(screen.ask("quick_report") { put("guid", slab) }.isNull("strength"))
     }
 
     @Test
