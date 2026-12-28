@@ -1,12 +1,12 @@
 # Build APK on main: success
 
-- commit: `a48ed480cdcc50976da245488cb8702e506eb6a0` Merge branch concrete-fixes
-- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/52320176150 (attempt 1, event push)
-- written: 2026-12-28T15:12:28Z
+- commit: `b71ca8673bee4d8ed21b50384ab8a8bb7cd8e681` Merge branch strength-mark
+- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/52370339728 (attempt 1, event push)
+- written: 2026-12-28T19:59:49Z
 
 | Job | Result | Minutes | Failed steps |
 | --- | --- | --- | --- |
-| build | success | 15.9 |  |
-| sign | success | 0.3 |  |
+| build | success | 21.9 |  |
+| sign | success | 0.2 |  |
 
 Logs: `logs/<job>.log`, the last 3000 lines of each finished job.
