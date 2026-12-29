@@ -265,10 +265,10 @@ class FileLibraryStore(context: Context) {
             throw broken
         }
         val before = copiesOf(archives, archiveBase, "").firstOrNull { old ->
-            old != fresh && unpacked.isNotEmpty() && unpacked.all { sameBytes(File(old, it), File(fresh, it)) }
+            old != fresh && unpacked.all.isNotEmpty() && unpacked.all.all { sameBytes(File(old, it), File(fresh, it)) }
         }
-        if (unpacked.isEmpty() || before != null) fresh.deleteRecursively()
-        return unpacked.map { path ->
+        if (unpacked.shown.isEmpty() || before != null) fresh.deleteRecursively()
+        return unpacked.shown.map { path ->
             val file = File(before ?: fresh, path)
             val managedUri = Uri.fromFile(file)
             addRecentFile(
@@ -283,36 +283,81 @@ class FileLibraryStore(context: Context) {
         }
     }
 
-    /** The drawings and models of the archive [sourceUri] go into [target], by type. Returns their paths in it. */
-    private fun unpack(resolver: ContentResolver, sourceUri: Uri, target: File): List<String> {
-        val unpacked = mutableListOf<String>()
+    /** What came out of an archive, by the paths in its folder: the files that the lists show, and all of them. */
+    private class Unpacked(val shown: List<String>, val all: List<String>)
+
+    /**
+     * The drawings and models of the archive [sourceUri] go into [target], by type. A house that SIKKATU has written stays
+     * together: the loads, the results, the manifest and the ready sheets lie beside its model, where the core looks for them.
+     * The sheets are reached from the model, so the lists do not show them one by one.
+     */
+    private fun unpack(resolver: ContentResolver, sourceUri: Uri, target: File): Unpacked {
+        val shown = mutableListOf<String>()
+        val rest = mutableListOf<String>()
         val notes = mutableListOf<File>()
+        val coming = File(target, "coming").apply { mkdirs() }
+        // the order in an archive is any: first all of it, then what belongs together
+        val entries = LinkedHashMap<String, File>()
         resolver.openInputStream(sourceUri).use { input ->
             requireNotNull(input) { appContext.getString(R.string.s0035) }
             ZipInputStream(input.buffered()).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    val entryName = entry.name.substringAfterLast('/').substringAfterLast('\\')
-                    val safeEntryName = sanitizeFileName(entryName)
-                    if (!entry.isDirectory && isSupportedCadFile(safeEntryName)) {
-                        val targetDir = File(target, managedTypeFor(safeEntryName)).apply { mkdirs() }
-                        val targetFile = uniqueFile(targetDir, safeEntryName)
-                        targetFile.outputStream().use { output -> zip.copyTo(output) }
-                        unpacked += targetFile.relativeTo(target).path
-                    } else if (!entry.isDirectory && safeEntryName.endsWith(".bcf", ignoreCase = true)) {
-                        notes += uniqueFile(target, safeEntryName).also { it.outputStream().use { output -> zip.copyTo(output) } }
+                    val path = entry.name.replace('\\', '/').trimStart('/')
+                    val name = path.substringAfterLast('/')
+                    if (!entry.isDirectory && (isSupportedCadFile(name) || isBeside(name) || name.endsWith(".bcf", ignoreCase = true))) {
+                        val file = File(coming, entries.size.toString())
+                        file.outputStream().use { output -> zip.copyTo(output) }
+                        entries[path] = file
                     }
                     zip.closeEntry()
                 }
             }
         }
+        fun put(from: File, dir: File, name: String): File {
+            dir.mkdirs()
+            val to = uniqueFile(dir, sanitizeFileName(name))
+            if (!from.renameTo(to)) from.copyTo(to)
+            return to
+        }
+        for (model in entries.keys.filter { it.endsWith(".ifc", ignoreCase = true) }) {
+            val folder = model.substringBeforeLast('/', "")
+            val inside = if (folder.isEmpty()) "" else "$folder/"
+            val stem = model.substringAfterLast('/').substringBeforeLast('.')
+            val house = entries.keys.filter { p ->
+                val name = p.removePrefix(inside)
+                p != model && p.startsWith(inside) && when {
+                    name.startsWith("drawings/", ignoreCase = true) -> SHEET.matches(name.substringAfter('/'))
+                    '/' in name -> false
+                    else -> SHEET.matches(name) || name == "manifest.json" || isBeside(name) && name.startsWith("$stem.")
+                }
+            }
+            // a model alone goes the way of all files
+            if (house.isEmpty()) continue
+            val dir = uniqueDirectory(target, sanitizeFileName(folder.substringAfterLast('/').ifEmpty { managedTypeFor(model) }))
+            shown += put(entries.getValue(model), dir, model.substringAfterLast('/')).relativeTo(target).path
+            for (p in house) {
+                val name = p.removePrefix(inside)
+                rest += put(entries.getValue(p), if ('/' in name) File(dir, "drawings") else dir, name.substringAfterLast('/')).relativeTo(target).path
+            }
+            entries.keys.removeAll(house.toSet() + model)
+        }
+        for ((path, file) in entries) {
+            val name = sanitizeFileName(path.substringAfterLast('/'))
+            if (isSupportedCadFile(name)) shown += put(file, File(target, managedTypeFor(name)), name).relativeTo(target).path
+            else if (name.endsWith(".bcf", ignoreCase = true)) notes += put(file, target, name)
+        }
+        coming.deleteRecursively()
         // the notes go where the core looks for them: beside the drawing of their name
         for (n in notes) {
-            unpacked.map { notesOf(File(target, it)) }.distinct().filter { it.name.equals(n.name, ignoreCase = true) }.forEach { n.copyTo(it, overwrite = true) }
+            shown.map { notesOf(File(target, it)) }.distinct().filter { it.name.equals(n.name, ignoreCase = true) }.forEach { n.copyTo(it, overwrite = true) }
             n.delete()
         }
-        return unpacked
+        return Unpacked(shown, shown + rest)
     }
+
+    /** What SIKKATU writes beside a model. */
+    private fun isBeside(name: String): Boolean = name == "manifest.json" || name.endsWith(".loads.json", ignoreCase = true) || name.endsWith(".results.json", ignoreCase = true)
 
     fun isArchiveName(name: String): Boolean = isZipArchive(name)
 
@@ -396,6 +441,9 @@ class FileLibraryStore(context: Context) {
             else -> "OTHER"
         }
 }
+
+    /** A sheet of a set by the name of its file: a letter and a number, `A-01_plan.dxf`. */
+    private val SHEET = Regex("[A-Za-z]-[0-9]{2}([^0-9].*)?\\.dxf", RegexOption.IGNORE_CASE)
 
     /** What the first saves of a drawing add to its name. */
     private val EDITED = Regex("\\.edited(-[0-9]+)?$")

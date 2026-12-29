@@ -131,6 +131,8 @@ pub(crate) struct Plan<'a> {
     colors: Option<Colors>,
     /// What a sheet with a frame of its own is called.
     called: Option<String>,
+    /// It is a sheet with a frame of its own, and its page is that paper.
+    framed: bool,
 }
 
 fn numbers<const N: usize>(v: &Value, key: &str) -> Result<Option<[f64; N]>, ApiErr> {
@@ -322,11 +324,11 @@ impl<'a> Plan<'a> {
             Some(c) => return Err(Refusal::bad("no_such_value", format!("\"colors\" is own, color, black or grey, not {c}")).param("colors").into()),
         };
         let mut plan = Plan {
-            pages: Vec::new(), sheets: Vec::new(), unit, unit_unknown: !known && asked.is_none(), imperial, scale: None, middle: None, tiles: [1, 1], hidden: unprinted(doc, v), colors, called: None,
+            pages: Vec::new(), sheets: Vec::new(), unit, unit_unknown: !known && asked.is_none(), imperial, scale: None, middle: None, tiles: [1, 1], hidden: unprinted(doc, v), colors, called: None, framed: false,
         };
         match v.get("sheets") {
             None | Some(Value::Null) => match framed(doc, v) {
-                Some((stand, called)) => plan.framed(&stand, called, v.get("colors").is_none_or(Value::is_null)),
+                Some((stand, called)) => plan.on_its_paper(&stand, called, v.get("colors").is_none_or(Value::is_null)),
                 None => plan.model(index, v)?,
             },
             Some(which) => plan.sheets(doc, which, v)?,
@@ -335,11 +337,12 @@ impl<'a> Plan<'a> {
     }
 
     /// A drawing that is one sheet with a frame: its own paper, its own scale, nothing round it.
-    fn framed(&mut self, stand: &Stand, called: Option<String>, own: bool) {
+    fn on_its_paper(&mut self, stand: &Stand, called: Option<String>, own: bool) {
         let size = stand.paper.size;
         let k = 1.0 / stand.k;
         self.unit = 1.0;
         self.scale = Some(stand.k);
+        self.framed = true;
         self.middle = Some([stand.corner[0] + size[0] * stand.k / 2.0, stand.corner[1] + size[1] * stand.k / 2.0]);
         self.called = called;
         // drawings of buildings are black, whatever colours their layers have on the screen (5.1.4 of ГОСТ Р 21.101-2026)

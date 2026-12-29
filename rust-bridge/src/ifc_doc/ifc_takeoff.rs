@@ -75,6 +75,8 @@ const COLUMNS: &[&str] = &[
     "steel", "bar_length", "diameter_across", "step", "step_across", "mass", "differ", "mass_with_waste",
     // of formwork: what it is of
     "of",
+    // of windows and doors: the mark that the drawings have
+    "mark",
 ];
 
 /// The kinds by the class of the element, the first that fits.
@@ -311,7 +313,7 @@ fn put(to: &mut J, sums: &BTreeMap<&'static str, f64>) {
 }
 
 /// Text with every number in it as long as the longest, so that room 2 comes before room 10.
-pub(super) fn natural(text: &str) -> String {
+pub(crate) fn natural(text: &str) -> String {
     let mut out = String::new();
     let mut digits = String::new();
     for c in text.chars().chain(['\0']) {
@@ -336,7 +338,7 @@ fn sort_key(of: &Map<String, J>) -> String {
         Some(x) => x.to_string(),
         None => String::new(),
     };
-    ["name", "guid", "of", "steel", "class", "type", "material", "thickness", "diameter", "bar_length", "diameter_across", "step", "step_across", "width", "height", "external", "system"].map(field).join("\u{1}")
+    ["name", "guid", "of", "steel", "mark", "class", "type", "material", "thickness", "diameter", "bar_length", "diameter_across", "step", "step_across", "width", "height", "external", "system"].map(field).join("\u{1}")
 }
 
 impl<'a> Reader<'a> {
@@ -513,6 +515,10 @@ impl Reader<'_> {
             let own = attr(m, schema, id, "ObjectType").and_then(|v| v.as_text()).map(str::to_string).filter(|n| !n.trim().is_empty());
             if let Some(t) = self.type_of(id).and_then(named).or(own).map(|t| untagged(&t)) {
                 of.insert("type".into(), json!(t));
+            }
+            // they are ordered by the marks that the drawings have
+            if let Some(t) = matches!(kind, "window" | "door").then(|| super::ifc_drawings::said_mark(m, schema, id)).flatten() {
+                of.insert("mark".into(), json!(t));
             }
             if let Some(x) = self.material(id).filter(|_| kind != "rebar") {
                 of.insert("material".into(), json!(x));

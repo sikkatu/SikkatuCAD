@@ -100,7 +100,9 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * Which rooms there are and how one goes through them: `rooms {storey?}`. How long the sun shines into a window: `sun {date, lat, lon}`.
 * The working drawings of the reinforcement of a model with bars: `sheet_set {what: ["general", "schemes", "formwork", "steel", "bars"]}`. `bars` of the
   reply says whether every bar of the model is on a drawing. A house of SIKKATU has its bars drawn by SIKKATU: give those sheets as
-  `ready: [...]`, they are numbered and put into the set.
+  `ready: [...]`, they are numbered and put into the set. Do its sheets lie with the model (`sheet_set {about: true}` has them in `beside`), give
+  `ready: "beside"`: the storeys whose plan is there are not drawn again. Read `outdated` of each sheet and say which ones are older than the
+  model, and of what. `sheet_links {drawings, guid}` tells on which sheets an element is.
 * How much formwork and how much concrete to order: `formwork {storey?}`. Its `concrete` counts a place that a beam and a slab share
   once; the volumes of `takeoff` are those of the elements as they are drawn, and their sum is more than is poured.
 * What is poured on one day, in which order and how many cubic metres to order: `pours {waste: 5}`. When one pour is too much for a day, set a

@@ -5,7 +5,7 @@
 //! `sheet/set.rs` puts it on paper, `sheet/check.rs` reads the finished drawings again, and `sheet/memory.rs` carries over
 //! what a person has done to the sheets of the time before.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use acadrust::CadDocument;
 use ifc::EntityId;
@@ -18,7 +18,7 @@ use super::ifc_strength::CARRY;
 use super::*;
 use crate::refusal::Refusal;
 use crate::sheet::own::Own;
-use crate::sheet::ready::Ready;
+use crate::sheet::ready::{Outdated, Ready};
 use crate::sheet::set::{self, Ask, House};
 use crate::sheet::{check, form, memory, pen};
 
@@ -43,13 +43,15 @@ impl IfcDoc {
     /// (when none are named, those that are among the old ones),
     /// `own` the title block of the organisation,
     /// `changed` the elements that were changed since the strength was reckoned, `file` what the model is called.
-    pub(crate) fn sheet_set(&self, v: &J, old: &[(String, CadDocument)], ready: Option<Vec<(String, CadDocument)>>, own: Option<&Own>, changed: &HashSet<String>, file: &str) -> Result<J, ApiErr> {
+    pub(crate) fn sheet_set(&self, v: &J, old: &[(String, CadDocument)], ready: Option<Vec<(String, CadDocument, Option<String>)>>, own: Option<&Own>, changed: &HashSet<String>, file: &str) -> Result<J, ApiErr> {
         let theirs = |d: &CadDocument| memory::recall(d).is_some_and(|m| m.about["kind"] == "ready");
-        let ready: Vec<(String, CadDocument)> = ready.unwrap_or_else(|| old.iter().filter(|o| theirs(&o.1)).cloned().collect());
+        let ready = ready.unwrap_or_else(|| old.iter().filter(|o| theirs(&o.1)).map(|(n, d)| (n.clone(), d.clone(), None)).collect());
         let mut house = self.house(v, changed, !ready.is_empty())?;
         house.file = file.into();
-        for (name, d) in ready {
-            let one = Ready::read(&name, d)?;
+        for (name, d, sha) in ready {
+            let mut one = Ready::read(&name, d)?;
+            // of one that has been in a set the file that it was then
+            one.sha = one.sha.or(sha);
             // a sheet that comes again takes the place of the one before it
             match house.ready.iter_mut().find(|r| r.file == one.file) {
                 Some(r) => *r = one,
@@ -58,6 +60,8 @@ impl IfcDoc {
         }
         // those of a section stand by the numbers in their names, whenever they came
         house.ready.sort_by_key(|r| set::letter_of(&r.file).unwrap_or((char::MAX, 0)));
+        self.read_against(&mut house, v.get("own_plans").and_then(J::as_bool).unwrap_or(false));
+        let planned = house.planned.clone();
         let ask = Ask::of(v, &house, own)?;
         let made = set::make(&mut house, &ask)?;
         let mut before: Vec<(&str, &CadDocument, String)> = Vec::new();
@@ -70,6 +74,7 @@ impl IfcDoc {
         let dry = v.get("dry").and_then(J::as_bool).unwrap_or(false);
         let mut sheets = Vec::new();
         let mut problems = 0;
+        let (mut outdated, mut strange) = (0, 0);
         let mut drawn: HashSet<String> = HashSet::new();
         for one in made {
             let key = one.about["key"].as_str().unwrap_or("").to_string();
@@ -85,6 +90,16 @@ impl IfcDoc {
             if one.about["kind"] == "ready" {
                 told["from"] = one.about["from"].clone();
                 told["other_words"] = one.about["other"].clone();
+                if one.about["sha"].is_string() {
+                    told["sha"] = one.about["sha"].clone();
+                }
+                if one.outdated.iter().any(|o| o.how == Outdated::STRANGE) {
+                    told["other_house"] = json!(true);
+                    strange += 1;
+                } else if !one.outdated.is_empty() {
+                    told["outdated"] = one.outdated.iter().map(|o| self.differing(o, &one.doc)).collect();
+                    outdated += 1;
+                }
             }
             if one.about["kind"] == "steel" || one.about["kind"] == "ready" {
                 drawn.extend(bars_on(&one.doc));
@@ -135,6 +150,14 @@ impl IfcDoc {
         if ask.sets.len() > 1 || !ask.sets[0].letter.is_empty() {
             out["sets"] = ask.sets.iter().map(|s| json!({"letter": s.letter, "mark": s.mark, "designation": s.code})).collect();
         }
+        if !planned.is_empty() {
+            out["ready_plans"] = planned.iter().map(|(g, n, f)| json!({"storey": g, "name": n, "from": f})).collect();
+        }
+        for (key, n) in [("outdated", outdated), ("other_house", strange)] {
+            if n > 0 {
+                out[key] = json!(n);
+            }
+        }
         if !drawn.is_empty() {
             // of every bar of the model: whether a finished drawing shows it
             let all: Vec<String> = ids_of(&self.model, self.schema, "IfcReinforcingBar").into_iter().filter_map(|id| guid(&self.model, self.schema, id)).collect();
@@ -148,6 +171,39 @@ impl IfcDoc {
             out["gone"] = json!(before.iter().map(|b| b.0).collect::<Vec<_>>());
         }
         Ok(out)
+    }
+
+    /// The ready sheets against the model: which of them is the plan of which storey, so that nobody draws it a second time, and
+    /// what they show otherwise than the model has it now.
+    fn read_against(&self, house: &mut House, own_plans: bool) {
+        let mut changed: BTreeSet<String> = BTreeSet::new();
+        let mut plans = Vec::new();
+        for (g, plan) in std::mem::take(&mut house.plans) {
+            let mut there = None;
+            for r in house.ready.iter_mut().filter(|r| r.is_plan_of(&plan)) {
+                let of = r.differs(&plan);
+                changed.extend(of.iter().filter(|o| o.how == "moved").map(|o| o.guid.clone()));
+                r.outdated.extend(of);
+                there = there.or(Some(r.file.clone()));
+            }
+            match there {
+                Some(file) if !own_plans => house.planned.push((g, plan.name, file)),
+                _ => plans.push((g, plan)),
+            }
+        }
+        house.plans = plans;
+        let known = |g: &str| super::ifc_edit::find_guid(&self.model, g).is_ok();
+        house.ready.iter_mut().for_each(|r| r.outdated_by(&known, &changed));
+    }
+
+    /// An element that a ready sheet shows otherwise, by the name it has in the model; one that is gone, by its mark on the sheet.
+    fn differing(&self, o: &Outdated, doc: &CadDocument) -> J {
+        let (m, schema) = (&self.model, self.schema);
+        let name = match super::ifc_edit::find_guid(m, &o.guid) {
+            Ok(id) => super::ifc_drawings::said_mark(m, schema, id).or_else(|| name_of(m, schema, id)),
+            Err(_) => crate::sheet::ready::mark_on(doc, &o.guid),
+        };
+        json!({"guid": o.guid, "how": o.how, "name": name})
     }
 
     /// What the title blocks of this model can say without being told: the names in it.
@@ -259,6 +315,7 @@ impl IfcDoc {
             slabs: !ids_of(m, schema, "IfcSlab").is_empty(),
             unproved,
             ready: Vec::new(),
+            planned: Vec::new(),
             steel_roof: steel_roof(m, schema),
             project: ids_of(m, schema, "IfcProject").into_iter().next().and_then(|p| guid(m, schema, p)).unwrap_or_default(),
             file: String::new(),

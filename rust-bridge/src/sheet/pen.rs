@@ -79,6 +79,13 @@ impl Sheet {
         Sheet { doc, k, zoom: 1.0, shift: [0.0, 0.0], frame: NOTHING, of: None, said: Vec::new() }
     }
 
+    /// Draws words that send the reader to a sheet of the same set, by its number there.
+    pub fn leading(&mut self, no: usize, draw: impl FnOnce(&mut Sheet)) {
+        self.said.push(format!("no:{no}"));
+        draw(self);
+        self.said.pop();
+    }
+
     /// Draws in millimetres of the paper from this corner on, whatever the scale.
     pub(crate) fn on_paper<R>(&mut self, corner: P2, draw: impl FnOnce(&mut Sheet) -> R) -> R {
         let was = (std::mem::replace(&mut self.zoom, self.k), std::mem::replace(&mut self.shift, corner));

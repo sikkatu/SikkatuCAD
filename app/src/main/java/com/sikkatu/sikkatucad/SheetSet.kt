@@ -28,8 +28,10 @@ class SheetWish(private val said: JSONObject) {
         }
     }
 
-    fun contentFields(say: Say, names: JSONObject): List<FormField> = listOfNotNull(
+    /** [ready]: there are sheets of another program in the set. */
+    fun contentFields(say: Say, names: JSONObject, ready: Boolean = false): List<FormField> = listOfNotNull(
         FormField("plans", say.word(R.string.sh_plans), FormField.Kind.FLAG, said.optBoolean("plans", true).toString()),
+        FormField("own_plans", say.word(R.string.sh_own_plans), FormField.Kind.FLAG, said.optBoolean("own_plans").toString()).takeIf { ready || said.optBoolean("own_plans") },
         // what SIKKATU has reckoned it draws itself
         FormField("schemes", say.word(R.string.sh_schemes), FormField.Kind.FLAG, said.optBoolean("schemes", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
         FormField("formwork", say.word(R.string.sh_formwork), FormField.Kind.FLAG, said.optBoolean("formwork", true).toString()).takeIf { names.optBoolean("bars") && !names.optBoolean("sikkatu") },
@@ -85,6 +87,8 @@ class SheetWish(private val said: JSONObject) {
         text("paper").takeIf { it.isNotEmpty() }?.let { out.put("paper", it) }
         said.optString("notes").lines().map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { out.put("notes", JSONArray(it)) }
         if (said.optBoolean("documents")) out.put("documents", true)
+        // said as well when it was taken back: the sheets remember what was asked for the time before
+        if (said.has("own_plans")) out.put("own_plans", said.optBoolean("own_plans"))
         return out
     }
 
@@ -138,7 +142,9 @@ fun placeInSet(file: String): String {
 class SheetList(reply: JSONObject, private val say: Say) {
 
     /** [no]: its number, of the drawing of a product its mark; [set]: the set it is in, when there are several. */
-    class Sheet(val set: String?, val no: String, val title: String, val file: String, val old: String?, val stale: Boolean, val state: String?, val byHand: String?, val problems: List<String>, val ready: Boolean)
+    class Sheet(val set: String?, val no: String, val title: String, val file: String, val old: String?, val stale: Boolean, val state: String?, val byHand: String?, val problems: List<String>, val ready: Boolean,
+        /** Of a ready sheet: the file that it was taken from, and the hash of that file. */
+        val from: String? = null, val sha: String? = null)
 
     private val all = VersionChanges.objects(reply.optJSONArray("sheets"))
 
@@ -163,6 +169,12 @@ class SheetList(reply: JSONObject, private val say: Say) {
     /** Sheets of the time before that the model has nothing for any more. */
     val gone: List<String> = VersionChanges.strings(reply.optJSONArray("gone"))
 
+    /** The storeys whose plan another program has drawn: the files. */
+    val readyPlans: List<String> = VersionChanges.objects(reply.optJSONArray("ready_plans")).map { it.optString("from").substringBeforeLast('.') }
+
+    /** Of the sheets that lie beside the model, by file and hash, those that are not in the set as they are now. */
+    fun missing(beside: List<JSONObject>): List<String> = beside.filter { b -> sheets.none { it.from == b.optString("file") && it.sha == b.optString("sha") } }.map { it.optString("file") }
+
     private fun s(id: Int, vararg a: Any): String = say(id, arrayOf(*a))
 
     private fun sheet(o: JSONObject): Sheet {
@@ -177,6 +189,7 @@ class SheetList(reply: JSONObject, private val say: Say) {
             else -> null
         }
         val from = VersionChanges.text(o, "from")?.let { s(R.string.sh_ready_from, it) }
+        val older = if (o.optBoolean("other_house")) s(R.string.sh_other_house) else outdated(VersionChanges.objects(o.optJSONArray("outdated")))
         val other = VersionChanges.strings(o.optJSONArray("other_words")).takeIf { it.isNotEmpty() }?.let { g -> s(R.string.sh_ready_other, g.map { graph(it) }.distinct().joinToString()) }
         val hand = o.optJSONObject("by_hand")
         val parts = listOf("added" to R.string.sh_hand_added, "changed" to R.string.sh_hand_changed, "deleted" to R.string.sh_hand_deleted).mapNotNull { (k, w) -> hand?.optInt(k)?.takeIf { it > 0 }?.let { s(w, it) } }
@@ -187,8 +200,20 @@ class SheetList(reply: JSONObject, private val say: Say) {
         return Sheet(
             set,
             if (o.optString("kind") == "product") o.optString("file").substringBeforeLast('.').substringAfterLast('-') else o.optInt("no").toString(), title, o.optString("file"), VersionChanges.text(o, "old"), state == "changed" || state == "new", told,
-            if (parts.isEmpty()) from else s(R.string.sh_by_hand, parts.joinToString()), listOfNotNull(other) + look + (if (lost > 0) listOf(s(R.string.sh_dropped, lost)) else emptyList()) + problems, from != null,
+            if (parts.isEmpty()) from else s(R.string.sh_by_hand, parts.joinToString()), listOfNotNull(older, other) + look + (if (lost > 0) listOf(s(R.string.sh_dropped, lost)) else emptyList()) + problems, from != null,
+            VersionChanges.text(o, "from"), VersionChanges.text(o, "sha"),
         )
+    }
+
+    /** What a ready sheet shows otherwise than the model has it now. */
+    private fun outdated(list: List<JSONObject>): String? {
+        if (list.isEmpty()) return null
+        val parts = listOf("moved" to R.string.sh_out_moved, "gone" to R.string.sh_out_gone, "new" to R.string.sh_out_new).mapNotNull { (how, word) ->
+            val names = list.filter { it.optString("how") == how }.map { VersionChanges.text(it, "name") ?: "?" }.sortedBy { inOrder(it) }
+            // several windows have one mark
+            names.groupingBy { it }.eachCount().map { (n, k) -> if (k > 1) "$n ×$k" else n }.takeIf { it.isNotEmpty() }?.let { s(word, few(it)) }
+        }
+        return s(R.string.sh_outdated, parts.joinToString(" "))
     }
 
     private fun emptyGraphs(o: JSONObject): List<String> = VersionChanges.objects(o.optJSONArray("problems")).filter { it.optString("code") == "empty_graph" }.map { it.optString("graph") }

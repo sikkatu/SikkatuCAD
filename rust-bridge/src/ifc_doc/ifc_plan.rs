@@ -275,6 +275,7 @@ fn openings(m: &Model, schema: &Schema, reader: &Reader, walls: &[super::ifc_wal
                 head: (z1 - floor) * 1000.0,
                 leaf,
                 cut: z0 < floor + height && z1 > floor + height,
+                given: fill.and_then(|f| super::ifc_drawings::said_mark(m, schema, f)),
                 mark: String::new(),
                 guid: guid(m, schema, fill.unwrap_or(o)),
             });

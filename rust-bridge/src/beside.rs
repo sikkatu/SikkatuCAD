@@ -18,6 +18,8 @@ use crate::refusal::Refusal;
 /// Tonnes are forces to whoever builds: `kN / 9.81`.
 pub const G: f64 = 9.81;
 const MOST_BYTES: u64 = 64 << 20;
+/// The most sheets that are looked for beside a model.
+const MOST_SHEETS: usize = 400;
 
 // ------------------------------------------------------------------ load cases
 
@@ -212,6 +214,25 @@ fn stems_of(model: &str) -> Vec<&str> {
     let Some(stem) = Path::new(model).file_stem().and_then(|s| s.to_str()) else { return Vec::new() };
     let source = stem.rsplit_once(".edited").filter(|(_, n)| n.is_empty() || n.strip_prefix('-').is_some_and(|n| n.parse::<u32>().is_ok())).map(|x| x.0);
     [Some(stem), source].into_iter().flatten().collect()
+}
+
+/// The sheets that lie with a model, in their order: drawings whose names begin with a letter and a number (`A-01_plan.dxf`), in
+/// the folder `drawings` beside it, or right beside it when there is none.
+pub fn sheets_of(model: &str) -> Vec<PathBuf> {
+    let Some(folder) = Path::new(model).parent() else { return Vec::new() };
+    let of = |dir: PathBuf| -> Vec<PathBuf> {
+        let named = |f: &PathBuf| {
+            let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            // the sheets of a set of ours have the mark of the set before the number
+            name.to_lowercase().ends_with(".dxf") && crate::sheet::set::letter_of(&name).is_some_and(|l| name.to_ascii_uppercase().starts_with(&crate::sheet::set::called_by(l)))
+        };
+        let mut out: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file()).filter(named).collect();
+        out.sort();
+        out.truncate(MOST_SHEETS);
+        out
+    };
+    let inside = of(folder.join("drawings"));
+    if inside.is_empty() { of(folder.to_path_buf()) } else { inside }
 }
 
 /// What SIKKATU says of the files that it has written, beside the model that is one of them.

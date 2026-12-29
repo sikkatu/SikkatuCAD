@@ -15,9 +15,27 @@ Everything listed under a version is new since the version below it. The short t
   schedule cuts and the check judges with the numbers of this house. Lengths that you have typed yourself stay.
 - A model that came without its stirrups, or without its bars, says so and why.
 - Parapets and floors on the ground are called by their names.
+- **The sheets of the house that SIKKATU has drawn** (plans, roof, sides, sections, windows and doors, the plot) are found beside the model and make the set.
+  A storey whose plan is among them is not drawn a second time, and the general data have the words of their title blocks.
+- **A sheet says when it is older than the model**: which walls and windows stand otherwise, what is gone and what is new. A sheet of another
+  house is told apart. When newer sheets lie beside the model, one touch takes them.
+- **A ZIP of a house stays together**: the model with its loads, its results and its sheets. The loads and the results of a model that is opened from
+  the files of the app are found too.
+- Windows and doors have the marks of the model (`Tag`) on our plans and in the bill of quantities, so they are the same on every drawing.
+
+### Sheets
+
+- **The numbers of the sheets are links**, on the screen and in the PDF: the list of the sheets, the marks of cuts and details, "on sheet 7" in words.
+- **From a sheet to the model and back**: touch a wall or a window on a sheet to learn what it is and to see it in 3D; an element of the model
+  has "On the drawings", which opens its sheet with a line round it.
+- For programs: `sheet_links`, `sheet_at`, `sheets_pdf {map}`, `sheet_set {ready: "beside", own_plans}`.
 
 ### Fixed
 
+- A sentence that names a ready sheet ("on sheet A-30") has the number that this sheet got in the set.
+- The number of a sheet beside the mark of a cut stood apart from it after ready sheets were numbered.
+- Areas that end in half of the last digit are rounded up: 7.935 m² is 7.94 and no longer 7.93.
+- The notes on the bars stood in the general data of the architect's set as well.
 - The marks of a model stay as they are in the file. Beams and columns whose bars lay a few millimetres differently got a mark of our
   own beside the one on their drawings. Where one mark really has different bars, the second kind is `C1a`, and the program says so.
 - Level stirrups in the middle of a pile cap were taken for bars round its edges on some of the caps of a house.

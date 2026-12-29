@@ -12,6 +12,7 @@
 //! * [`concrete`]: the working drawings of reinforced concrete: which elements stand on which sheet.
 //! * [`embeds`]: what is cast into the concrete: where it is marked and listed, and the drawing of a plate.
 //! * [`forms`]: the formwork: plans and sections of the concrete itself.
+//! * [`links`]: what leads from one sheet to another and to the model.
 //! * [`nodes`]: details of where elements meet.
 //! * [`ready`]: sheets that another program has made, taken into a set.
 //! * [`scheme`]: where the elements stand, with their marks.
@@ -24,6 +25,7 @@ pub(crate) mod concrete;
 pub(crate) mod embeds;
 pub(crate) mod form;
 pub(crate) mod forms;
+pub(crate) mod links;
 pub(crate) mod memory;
 pub(crate) mod nodes;
 pub(crate) mod own;

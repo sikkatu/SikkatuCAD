@@ -292,6 +292,8 @@ pub(crate) fn new_for_screen(request: &str) -> Result<Value, ApiErr> {
         Some(op @ ("new_dxf" | "new_ifc")) => new_document(op, &v, true, true),
         Some("pdf_pages") => crate::pdf_read::op_pages(pdf_bytes(&v, true)?),
         Some("sheets_pdf") => sheets_pdf(&v, true),
+        Some("sheet_links") => sheet_links(&v, true),
+        Some("sheet_at") => sheet_at(&v, true),
         Some("open_backup") => crate::backup::open(&v),
         Some(op @ ("notes" | "add_note" | "edit_note" | "resolve_note" | "delete_note" | "note_file" | "notes_copy")) if v.get("beside").is_some() => notes_of_file(op, &v),
         _ => Err(err("no_session", "unknown session 0")),
@@ -419,6 +421,8 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         // (`cb_call`), the global entry answers the same without one.
         "measure_points" => return crate::snap::measure_points(&v),
         "sheets_pdf" => return sheets_pdf(&v, allow_path),
+        "sheet_links" => return sheet_links(&v, allow_path),
+        "sheet_at" => return sheet_at(&v, allow_path),
         "palette" => return crate::ifc_doc::ifc_palette::op_palette(&v),
         "run_directions" => return crate::ifc_doc::ifc_mep::op_run_directions(&v),
         "classes" => return crate::ifc_doc::ifc_palette::op_classes(&v),
@@ -469,7 +473,7 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
     let request = filled.as_deref().unwrap_or(request);
     let tell = |mut out: Value| {
         if stock_said && !out["stock"].is_null() { out["stock_from"] = json!("results"); }
-        if op != "model_check" { if let Some(w) = crate::beside::bars_left_out(&facts.path) { out["without"] = w; } }
+        if op != "model_check" { if let Some(w) = crate::beside::bars_left_out(facts.home()) { out["without"] = w; } }
         out
     };
     // the schedule of the reinforcement against that of an older version
@@ -608,7 +612,7 @@ fn op_site(slot: &Slot, facts: &Facts, doc: &Doc, op: &str, v: &Value, allow_pat
                 (Some(same), if r.watch.is_empty() { r.forgives.iter().map(|m| (false, m.clone())).collect() } else { list.collect() }, r.mistakes.values().flatten().cloned().collect())
             }
         };
-        Ok(site::Known { answers: crate::notes::answers(facts.beside()).or_else(|e| if facts.beside().is_empty() { Ok(Vec::new()) } else { Err(e) })?, strength, mistakes, left, without: crate::beside::bars_left_out(&facts.path) })
+        Ok(site::Known { answers: crate::notes::answers(facts.beside()).or_else(|e| if facts.beside().is_empty() { Ok(Vec::new()) } else { Err(e) })?, strength, mistakes, left, without: crate::beside::bars_left_out(facts.home()) })
     };
     match op {
         "site" => { let _one = lock(&sessions::NOTES); site::reply(&made, v, &known()?) }
@@ -738,65 +742,149 @@ fn save_as_pdf(slot: &Slot, v: &Value, allow_path: bool) -> Result<Value, ApiErr
 
 /// A drawing beside a request, a name of the API directory or `{"path"}`.
 fn drawing_of(named: &Value, allow_path: bool) -> Result<(String, Drawing), ApiErr> {
-    let named = if named.is_string() { json!({"file": named}) } else { named.clone() };
+    drawing_at(named, allow_path).map(|d| (d.0, d.1))
+}
+
+/// The same with its path. The transport that takes paths takes them bare.
+fn drawing_at(named: &Value, allow_path: bool) -> Result<(String, Drawing, String), ApiErr> {
+    let bare = allow_path && named.as_str().is_some_and(|s| std::path::Path::new(s).is_absolute());
+    let named = if bare { json!({"path": named}) } else if named.is_string() { json!({"file": named}) } else { named.clone() };
     let path = resolve_input(&named, allow_path)?;
     let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     match read_session(&path).map(|s| s.doc).map_err(open_error)? {
-        Doc::Cad(d) => Ok((name, d)),
+        Doc::Cad(d) => Ok((name, d, path)),
         Doc::Ifc(_) => Err(err("not_supported_for_format", format!("{name} is a model, not a drawing"))),
     }
+}
+
+/// The drawings of a list of the request.
+fn drawings_of(v: &Value, key: &'static str, allow_path: bool) -> Result<Vec<(String, Drawing, String)>, ApiErr> {
+    match v.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(a)) => a.iter().map(|x| drawing_at(x, allow_path)).collect(),
+        Some(_) => Err(crate::refusal::Refusal::bad("param_bad_value", format!("\"{key}\" is a list of drawings")).param(key).into()),
+    }
+}
+
+/// The same when the request is about nothing without them.
+fn some_drawings(v: &Value, allow_path: bool) -> Result<Vec<(String, Drawing, String)>, ApiErr> {
+    let all = drawings_of(v, "drawings", allow_path)?;
+    if all.is_empty() {
+        return Err(crate::refusal::Refusal::bad("param_missing", "\"drawings\": the sheets, in their order").param("drawings").into());
+    }
+    Ok(all)
 }
 
 /// `sheet_set`: the sheets of a model. With `old` they are those of the time before, brought up to date: what was asked for
 /// then is asked again, unless the request says something else.
 fn op_sheet_set(slot: &Slot, facts: &Facts, doc: &crate::ifc_doc::IfcDoc, v: &Value, allow_path: bool) -> Result<Value, ApiErr> {
     use crate::sheet::{memory, own::Own};
+    let beside = || crate::beside::sheets_of(facts.home());
     if v.get("about").and_then(|x| x.as_bool()) == Some(true) {
-        return Ok(doc.sheet_names());
-    }
-    let named = |v: &Value| if v.is_string() { json!({"path": v}) } else { v.clone() };
-    let drawings = |key: &'static str| -> Result<Vec<(String, Drawing)>, ApiErr> {
-        match v.get(key) {
-            None | Some(Value::Null) => Ok(Vec::new()),
-            // the transport that takes paths takes them bare
-            Some(Value::Array(a)) => a.iter().map(|x| drawing_of(&if allow_path && x.as_str().is_some_and(|s| std::path::Path::new(s).is_absolute()) { named(x) } else { x.clone() }, allow_path)).collect(),
-            Some(_) => Err(crate::refusal::Refusal::bad("param_bad_value", format!("\"{key}\" is a list of drawings")).param(key).into()),
+        let mut out = doc.sheet_names();
+        let of = |p: &std::path::PathBuf| Some(json!({"file": p.file_name()?.to_string_lossy(), "sha": crate::sha256::hex_of_file(&p.to_string_lossy()).ok()?}));
+        let there = beside();
+        out["beside"] = there.iter().filter_map(of).collect();
+        // their title blocks know the house better than the model does
+        if let Some((name, d, _)) = there.first().and_then(|p| drawing_at(&json!({"path": p}), true).ok()) {
+            if let Ok(r) = crate::sheet::ready::Ready::read(&name, d.doc().clone()) {
+                for (key, graph) in [("object", "2"), ("building", "3"), ("stage", "6"), ("organisation", "9")] {
+                    if let Some(t) = r.words_of(graph) {
+                        out[key] = json!(t);
+                    }
+                }
+            }
         }
+        return Ok(out);
+    }
+    let old = drawings_of(v, "old", allow_path)?;
+    // those that lie with the model, those that are named, or both
+    let there = || -> Result<Vec<_>, ApiErr> {
+        let there = beside();
+        if there.is_empty() {
+            return Err(crate::refusal::Refusal::new("not_found", "no_sheets_beside", "no drawings lie beside this model whose names begin with a letter and a number, like A-01_plan.dxf").param("ready").into());
+        }
+        there.iter().map(|p| drawing_at(&json!({"path": p}), true)).collect()
     };
-    let old = drawings("old")?;
-    let ready = v.get("ready").filter(|x| !x.is_null()).map(|_| drawings("ready")).transpose()?;
-    let mut ask = old.iter().find_map(|(_, d)| memory::recall(d.doc())).map_or(json!({}), |m| m.about["ask"].clone());
+    let ready = match v.get("ready") {
+        None | Some(Value::Null) => None,
+        Some(x) if x == "beside" => Some(there()?),
+        Some(Value::Array(a)) if a.iter().any(|x| x == "beside") => {
+            let mut all = Vec::new();
+            for x in a {
+                if x == "beside" { all.extend(there()?) } else { all.push(drawing_at(x, allow_path)?) }
+            }
+            Some(all)
+        }
+        Some(_) => Some(drawings_of(v, "ready", allow_path)?),
+    };
+    let mut ask = old.iter().find_map(|o| memory::recall(o.1.doc())).map_or(json!({}), |m| m.about["ask"].clone());
     if let (Some(a), Some(o)) = (ask.as_object_mut(), v.as_object()) {
         a.extend(o.iter().map(|(k, x)| (k.clone(), x.clone())));
     }
     let own = match v.get("stamp_file").filter(|x| !x.is_null()) {
         // the forms of the standard again
         Some(Value::Bool(false)) => None,
-        Some(f) => Some(Own::read(drawing_of(&if allow_path && f.as_str().is_some_and(|s| std::path::Path::new(s).is_absolute()) { named(f) } else { f.clone() }, allow_path)?.1.doc().clone())?),
-        None => old.iter().find_map(|(_, d)| Own::of_sheet(d.doc(), memory::recall(d.doc())?.about["scale"].as_f64()?)),
+        Some(f) => Some(Own::read(drawing_of(f, allow_path)?.1.doc().clone())?),
+        None => old.iter().find_map(|(_, d, _)| Own::of_sheet(d.doc(), memory::recall(d.doc())?.about["scale"].as_f64()?)),
     };
     let changed = doc.unreckoned(&slot.look(|s| s.edit.all_unreckoned()));
     let file = std::path::Path::new(facts.beside()).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let old: Vec<(String, acadrust::CadDocument)> = old.into_iter().map(|(n, d)| (n, d.doc().clone())).collect();
-    let ready = ready.map(|r| r.into_iter().map(|(n, d)| (n, d.doc().clone())).collect());
+    let old: Vec<(String, acadrust::CadDocument)> = old.into_iter().map(|(n, d, _)| (n, d.doc().clone())).collect();
+    let ready = ready.map(|r| r.into_iter().map(|(n, d, path)| (n, d.doc().clone(), crate::sha256::hex_of_file(&path).ok())).collect());
     doc.sheet_set(&ask, &old, ready, own.as_ref(), &changed, &file)
 }
 
-/// `sheets_pdf {drawings: [...], path|file}`: the sheets of a set as one PDF, each at its own size.
+/// `sheets_pdf {drawings: [...], path|file, map?}`: the sheets of a set as one PDF, each at its own size. Where a sheet sends the
+/// reader to another one a touch leads there; `map: true` tells those places, and where each element of the model is drawn.
 fn sheets_pdf(v: &Value, allow_path: bool) -> Result<Value, ApiErr> {
-    let list = v.get("drawings").and_then(|x| x.as_array()).filter(|a| !a.is_empty()).ok_or_else(|| crate::refusal::Refusal::bad("param_missing", "\"drawings\": those that go into the file, in their order").param("drawings"))?;
-    let read = list.iter().map(|x| {
-        let named = if allow_path && x.as_str().is_some_and(|s| std::path::Path::new(s).is_absolute()) { json!({"path": x}) } else { x.clone() };
-        drawing_of(&named, allow_path).map(|d| d.1)
-    });
-    let docs: Vec<Drawing> = read.collect::<Result<_, ApiErr>>()?;
+    use crate::sheet::links;
+    let docs = some_drawings(v, allow_path)?;
     let target = resolve_path(v, allow_path)?;
-    let seen: Vec<_> = docs.iter().map(|d| d.seen()).collect();
-    let pages: Vec<_> = docs.iter().zip(&seen).map(|(d, s)| (d.doc(), &s.index)).collect();
-    let (bytes, mut out) = crate::plot::files(&pages, v, &target)?;
+    let seen: Vec<_> = docs.iter().map(|d| d.1.seen()).collect();
+    let pages: Vec<_> = docs.iter().zip(&seen).map(|(d, s)| (d.1.doc(), &s.index)).collect();
+    let sheets: Vec<links::Page> = docs.iter().map(|d| links::Page::of(&d.0, d.1.doc())).collect();
+    let all: Vec<Vec<links::Link>> = sheets.iter().map(|p| p.links(&sheets)).collect();
+    let (bytes, mut out) = crate::plot::files(&pages, &all, v, &target)?;
     write_whole(&target, &bytes)?;
     out["path"] = json!(target);
     out["bytes"] = json!(bytes.len());
+    out["links"] = json!(all.iter().map(Vec::len).sum::<usize>());
+    if v.get("map").and_then(|x| x.as_bool()) == Some(true) {
+        out["map"] = links::map(&sheets, &all);
+    }
+    Ok(out)
+}
+
+/// `sheet_links {drawings: [...], guid?}`: which place of which sheet leads to which other one; with `guid` the sheets that show
+/// this element of the model, and where on them.
+fn sheet_links(v: &Value, allow_path: bool) -> Result<Value, ApiErr> {
+    use crate::sheet::links;
+    let docs = some_drawings(v, allow_path)?;
+    let sheets: Vec<links::Page> = docs.iter().map(|d| links::Page::of(&d.0, d.1.doc())).collect();
+    match v.get("guid") {
+        None | Some(Value::Null) => Ok(links::map(&sheets, &sheets.iter().map(|p| p.links(&sheets)).collect::<Vec<_>>())),
+        Some(Value::String(g)) => Ok(links::showing(&sheets, g)),
+        Some(_) => Err(crate::refusal::Refusal::bad("param_bad_value", "\"guid\" is the GlobalId of an element").param("guid").into()),
+    }
+}
+
+/// `sheet_at {path|file, at: [x, y], reach?}`: the elements of the model that a place of a sheet shows, in millimetres of its
+/// paper from the lower left corner.
+fn sheet_at(v: &Value, allow_path: bool) -> Result<Value, ApiErr> {
+    let bad = |key: &'static str, what: &str| -> ApiErr { crate::refusal::Refusal::bad("param_bad_value", what).param(key).into() };
+    let at = v.get("at").and_then(|a| a.as_array()).filter(|a| a.len() == 2).and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?])).ok_or_else(|| bad("at", "\"at\": [x, y], millimetres of the paper from its lower left corner"))?;
+    let reach = match v.get("reach") {
+        None | Some(Value::Null) => 2.0,
+        Some(x) => x.as_f64().filter(|x| (0.0..=50.0).contains(x)).ok_or_else(|| bad("reach", "\"reach\": millimetres of the paper, 0 to 50"))?,
+    };
+    let (name, d) = drawing_of(v, allow_path)?;
+    let page = crate::sheet::links::Page::of(&name, d.doc());
+    let (guids, text) = page.at(at, reach).unwrap_or_default();
+    let mut out = json!({"file": name, "guids": guids});
+    if !text.is_empty() {
+        out["text"] = json!(text);
+    }
     Ok(out)
 }
 
@@ -853,7 +941,7 @@ fn beside_of<T: Beside>(held: &Mutex<Option<Held<T>>>, facts: &Facts, v: &Value,
             crate::beside::give(&mut held, &crate::beside::bytes_of::<T>(std::path::Path::new(&path))?, &name(&path))?;
         }
     }
-    let file = crate::beside::of(&mut held, &facts.path)?;
+    let file = crate::beside::of(&mut held, facts.home())?;
     let same = match (facts.source_sha256.as_deref(), facts.rev) {
         // the house that they were reckoned for, edited and saved by another session
         (Some(sha), _) if sha != file.sha256() => if facts.first_sha256.as_deref() == Some(file.sha256()) { "changed" } else { "other" },
@@ -1069,7 +1157,7 @@ pub const WRITE_OPS: &[&str] = &[
 /// The ops of the global entry that need no session (besides [`API_OPS`]).
 pub const GLOBAL_OPS: &[&str] = &[
     "show", "show_pending", "show_take", "ui_state", "measure_points", "palette", "classes", "guide", "new_ifc",
-    "health", "sessions", "new_dxf", "open", "close", "close_all", "palette_add", "run_directions", "pdf_pages", "sheets_pdf",
+    "health", "sessions", "new_dxf", "open", "close", "close_all", "palette_add", "run_directions", "pdf_pages", "sheets_pdf", "sheet_links", "sheet_at",
 ];
 
 /// `read` or `write` (C18.7).
@@ -1154,6 +1242,8 @@ fn call_inner(request: &str, allow_path: bool, read_only: bool) -> Result<Value,
         "new_ifc" | "new_dxf" => new_document(op, &v, false, allow_path),
         "pdf_pages" => crate::pdf_read::op_pages(pdf_bytes(&v, allow_path)?),
         "sheets_pdf" => sheets_pdf(&v, allow_path),
+        "sheet_links" => sheet_links(&v, allow_path),
+        "sheet_at" => sheet_at(&v, allow_path),
         "health" => Ok(json!({
             "api": API_LEVEL,
             "version": env!("CARGO_PKG_VERSION"),

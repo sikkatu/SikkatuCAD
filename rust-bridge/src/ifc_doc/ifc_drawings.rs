@@ -369,12 +369,16 @@ impl IfcDoc {
 
     /// The mark that the model gives an element: a few letters and a number in its `Tag`.
     fn said_mark(&self, g: &str) -> Option<String> {
-        let id = super::ifc_edit::find_guid(&self.model, g).ok()?;
-        let t = super::ifc_mep::attr(&self.model, self.schema, id, "Tag")?.as_text()?.trim().to_string();
-        let letters = t.chars().take_while(|c| c.is_alphabetic()).count();
-        let digits = t.chars().skip(letters).filter(char::is_ascii_digit).count();
-        ((1..=4).contains(&letters) && (1..=3).contains(&digits) && t.chars().count() <= letters + digits + 2).then_some(t)
+        said_mark(&self.model, self.schema, super::ifc_edit::find_guid(&self.model, g).ok()?)
     }
+}
+
+/// The mark in the `Tag` of an element. Other programs write a long number of their own there, and that is no mark.
+pub(super) fn said_mark(m: &Model, schema: &Schema, id: EntityId) -> Option<String> {
+    let t = super::ifc_mep::attr(m, schema, id, "Tag")?.as_text()?.trim().to_string();
+    let letters = t.chars().take_while(|c| c.is_alphabetic()).count();
+    let digits = t.chars().skip(letters).filter(char::is_ascii_digit).count();
+    ((1..=4).contains(&letters) && (1..=3).contains(&digits) && t.chars().count() <= letters + digits + 2).then_some(t)
 }
 
 impl<'a> Maker<'a> {

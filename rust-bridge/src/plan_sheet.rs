@@ -67,6 +67,8 @@ pub(crate) struct Opening {
     pub leaf: Option<Leaf>,
     /// The cut goes through it.
     pub cut: bool,
+    /// The mark that the model gives it.
+    pub given: Option<String>,
     pub mark: String,
     /// The GlobalId of the door or the window, else of the opening.
     pub guid: Of,
@@ -227,7 +229,8 @@ fn word(lang: &str, key: &str) -> &'static str {
 
 /// A number with a decimal comma where the language has one.
 fn decimal(x: f64, digits: usize, lang: &str) -> String {
-    let s = format!("{x:.digits$}");
+    // half of the last digit goes up, as everybody reckons it: 7.935 is 7.94, though the nearest number of the machine is less
+    let s = format!("{:.digits$}", x + x.signum() * x.abs().max(1.0) * 1e-9);
     let s = if s.trim_start_matches('-').chars().all(|c| c == '0' || c == '.') { s.trim_start_matches('-').to_string() } else { s };
     if lang.starts_with("ru") { s.replace('.', ",") } else { s }
 }
@@ -278,31 +281,43 @@ fn side(plan: &Plan, level: bool, least: bool) -> Vec<f64> {
 
 /// Marks: one to a size, doors first, from the narrow to the wide.
 pub(crate) fn mark(plans: &mut [Plan], lang: &str) -> Vec<Value> {
-    // what it is, width, height, sill
-    let key = |o: &Opening| {
-        let r = |x: f64| (x / 5.0).round() as i64 * 5;
-        let kind = if !o.filled { 2 } else { i32::from(!o.door) };
-        (kind, r(len(sub(o.b, o.a))), r(o.head - o.sill), if o.door { 0 } else { r(o.sill) })
-    };
-    let mut count: BTreeMap<_, usize> = BTreeMap::new();
+    let mut count: BTreeMap<Kind, usize> = BTreeMap::new();
     for o in plans.iter().flat_map(|p| &p.openings) {
-        *count.entry(key(o)).or_insert(0) += 1;
+        *count.entry(kind_of(o)).or_insert(0) += 1;
     }
+    // the marks that the model gives stay, each with the sizes that have it; the others get the numbers that are free
+    let mut kinds: Vec<(Kind, usize)> = count.into_iter().collect();
+    kinds.sort_by_key(|((kind, w, h, sill, given), _)| (*kind, given.is_none(), given.as_deref().map(crate::ifc_doc::ifc_takeoff::natural), *w, *h, *sill));
+    let taken: Vec<String> = kinds.iter().filter_map(|k| k.0.4.clone()).collect();
     let mut number = [0; 3];
     let mut name = BTreeMap::new();
     let mut out = Vec::new();
-    for (k, n) in &count {
+    for (k, n) in &kinds {
         let i = k.0 as usize;
-        number[i] += 1;
-        let m = format!("{}{}", word(lang, ["door", "window", "opening"][i]), number[i]);
         let kind = ["door", "window", "opening"][i];
+        let m = k.4.clone().unwrap_or_else(|| loop {
+            number[i] += 1;
+            let m = format!("{}{}", word(lang, kind), number[i]);
+            if !taken.contains(&m) {
+                break m;
+            }
+        });
         out.push(json!({"mark": m, "kind": kind, "width": k.1, "height": k.2, "sill": k.3, "count": n}));
-        name.insert(*k, m);
+        name.insert(k.clone(), m);
     }
     for o in plans.iter_mut().flat_map(|p| &mut p.openings) {
-        o.mark = name[&key(o)].clone();
+        o.mark = name[&kind_of(o)].clone();
     }
     out
+}
+
+/// What it is (door, window, opening), its width, height and sill to five millimetres, and the mark that the model gives it.
+type Kind = (i32, i64, i64, i64, Option<String>);
+
+fn kind_of(o: &Opening) -> Kind {
+    let r = |x: f64| (x / 5.0).round() as i64 * 5;
+    let kind = if !o.filled { 2 } else { i32::from(!o.door) };
+    (kind, r(len(sub(o.b, o.a))), r(o.head - o.sill), if o.door { 0 } else { r(o.sill) }, o.given.clone())
 }
 
 fn door(s: &mut Sheet, o: &Opening, taken: &mut Taken) {
@@ -803,15 +818,20 @@ pub(crate) fn tables(plan: &Plan, marks: &[Value], lang: &str) -> Vec<Table<'sta
             let no = if r.number.trim().is_empty() { (i + 1).to_string() } else { r.number.trim().to_string() };
             vec![no, r.name.trim().to_string(), decimal(r.area, 2, lang)]
         }));
-        rows.push(vec![String::new(), word(lang, "sum").into(), decimal(rooms.iter().map(|r| (r.area * 100.0).round() / 100.0).sum(), 2, lang)]);
+        rows.push(vec![String::new(), word(lang, "sum").into(), decimal(rooms.iter().map(|r| (r.area * 100.0 + 1e-6).round() / 100.0).sum(), 2, lang)]);
         put(word(lang, "rooms"), rows, 1);
     }
-    let mut here: BTreeMap<&str, usize> = BTreeMap::new();
-    plan.openings.iter().for_each(|o| *here.entry(o.mark.as_str()).or_insert(0) += 1);
+    // one mark may have two sizes in the model
+    let mut here: BTreeMap<(&str, i64, i64, i64), usize> = BTreeMap::new();
+    for o in &plan.openings {
+        let (_, w, h, sill, _) = kind_of(o);
+        *here.entry((o.mark.as_str(), w, h, sill)).or_insert(0) += 1;
+    }
     let mut rows = vec![["mark", "size", "sill", "qty"].map(|w| word(lang, w).to_string()).to_vec()];
     for m in marks {
         let name = m["mark"].as_str().unwrap_or("");
-        if let Some(n) = here.get(name) {
+        let n = |key: &str| m[key].as_i64().unwrap_or(0);
+        if let Some(n) = here.get(&(name, n("width"), n("height"), n("sill"))) {
             rows.push(vec![name.into(), format!("{} × {}", m["width"], m["height"]), if m["kind"] == "window" { m["sill"].to_string() } else { "—".into() }, n.to_string()]);
         }
     }
@@ -881,4 +901,17 @@ pub(crate) fn foot(plan: &Plan) -> P2 {
         grow(&mut b, w.b);
     });
     [b[0], b[1]]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn half_of_the_last_digit_goes_up() {
+        // the nearest numbers of the machine are 7.93499... and 12.07499...
+        assert_eq!((decimal(7.935, 2, "ru"), decimal(12.075, 2, "en")), ("7,94".into(), "12.08".into()));
+        assert_eq!((decimal(7.9349, 2, "ru"), decimal(-0.0005, 3, "en"), decimal(-0.0001, 3, "ru")), ("7,93".into(), "-0.001".into(), "0,000".into()));
+        assert_eq!(decimal(3.1, 3, "ru"), "3,100");
+    }
 }

@@ -209,7 +209,7 @@ class Takeoff(private val reply: JSONObject, private val say: Say, private val s
         val name = name(row)
         // the type of a wall is often its material and its thickness written out
         val material = material(row)?.takeIf { name == null || it !in name }
-        return listOfNotNull(name, material, size(row)?.let { "$it $mm" }, place(row))
+        return listOfNotNull(text(row, "mark"), name, material, size(row)?.let { "$it $mm" }, place(row))
     }
 
     /** What a thing is made of; of a bar it is its steel. */

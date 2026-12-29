@@ -108,6 +108,11 @@ impl Facts {
         self.notes_at.as_deref().unwrap_or(&self.path)
     }
 
+    /// The file among those that were written with it: what the app has opened may be a copy that lies alone.
+    pub fn home(&self) -> &str {
+        self.notes_at.as_deref().filter(|f| std::path::Path::new(f).is_file()).unwrap_or(&self.path)
+    }
+
     fn read(&mut self, s: &Session) {
         self.path.clone_from(&s.path);
         self.stamp = s.stamp;
