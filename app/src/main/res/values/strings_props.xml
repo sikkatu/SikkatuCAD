@@ -3,6 +3,10 @@
 <resources>
     <string name="prop_tap_hint">Tap a value with a pencil to change it</string>
     <string name="pick_next">%1$d of %2$d under your finger. Touch the same place again for the next one.</string>
+    <string name="pick_other">Another (%1$d of %2$d)</string>
+    <string name="tip_pick_other">Selects the next element under your finger</string>
+    <string name="pick_nothing">There is nothing here. Touch closer to an element.</string>
+    <string name="pick_nothing_find">There is nothing here. Touch closer to an element, or find it: "View", "Find element".</string>
     <string name="prop_add">Add property</string>
     <string name="tip_prop_add">A new property of the element: its set, name, type and value</string>
     <string name="prop_add_to">Add a property to %1$s</string>

@@ -34,6 +34,7 @@ pub(crate) mod ifc_text;
 pub(crate) mod ifc_mep;
 pub(crate) mod ifc_network;
 mod ifc_mep_rules;
+mod ifc_find;
 mod ifc_follow;
 mod ifc_route;
 pub(crate) mod ifc_new;
@@ -64,6 +65,7 @@ mod ifc_bar_list;
 mod ifc_bar_region;
 mod ifc_bar_rule;
 mod ifc_bar_stair;
+mod ifc_bar_turn;
 mod ifc_lay_rebar;
 mod ifc_norm;
 mod ifc_position;
@@ -362,6 +364,7 @@ impl IfcDoc {
             "wall_sheets" => ifc_elevation::op_sheets(&self.model, self.schema, &v),
             // Stage C14
             "spaces_detect" => ifc_spaces::op_detect(&self.model, self.schema, &v),
+            "rooms" => ifc_spaces::op_rooms(&self.model, self.schema, &v),
             "standard_sets" => {
                 let id = self.resolve(&v)?;
                 Ok(json!({
@@ -869,10 +872,13 @@ impl IfcDoc {
     // ------------------------------------------------------------------ find
 
     fn op_find(&self, req: &Value) -> Result<Value, ApiErr> {
+        if req.get("selector").is_none() && ["text", "storey", "kinds"].iter().any(|k| req.get(k).is_some()) {
+            return self.find_by_words(req);
+        }
         let text = req
             .get("selector")
             .and_then(|x| x.as_str())
-            .ok_or_else(|| err("bad_args", "need \"selector\" (string)"))?;
+            .ok_or_else(|| err("bad_args", "need \"selector\" (string), or \"text\", \"storey\" or \"kinds\""))?;
         let limit = req
             .get("limit")
             .and_then(|x| x.as_u64())

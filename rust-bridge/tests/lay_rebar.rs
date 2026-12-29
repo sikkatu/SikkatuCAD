@@ -707,6 +707,80 @@ fn a_stair_that_no_bar_fits_is_refused_with_its_reason() {
     assert_eq!(h.refused(&h.named("LM"), json!({})), "stair_not_straight");
 }
 
+/// A house of one stair of our own that turns, two storeys 2.824 m apart.
+fn turning<'d>(d: &'d Desk, layout: &str) -> (House<'d>, String) {
+    let s = ok(json!({"op": "new_ifc", "name": "Turn", "storeys": [{"name": "Level 1", "elevation": 0.0}, {"name": "Level 2", "elevation": 2.824}]}))["session"].as_u64().unwrap();
+    let h = House { desk: d, s };
+    let ground = h.op(json!({"op": "storeys"}))["storeys"][0]["guid"].clone();
+    let made = h.op(json!({"op": "edit", "action": "add_preset", "params": {"preset": "stair", "name": "LM", "layout": layout, "turn": "left", "start": [0, 0], "end": [5, 0], "storey": ground, "width": 1.0, "norms": "ru"}}));
+    (h, made["guid"].as_str().unwrap().to_string())
+}
+
+/// Two flights with a landing between them, one cast body: the bars of both go through the landing over and under each other, the
+/// code finds nothing against them, all of them are on the sheet and in the steps on site.
+#[test]
+fn a_stair_that_turns_over_a_landing_is_reinforced() {
+    let d = desk();
+    for layout in ["l", "u"] {
+        let (h, stair) = turning(&d, layout);
+        let q = h.op(json!({"op": "rebar_rule", "guid": stair}));
+        assert_eq!((&q["kind"], &q["sizes"]["thickness"], &q["sizes"]["width"]), (&json!("stair"), &json!(0.15), &json!(1.0)), "{q}");
+        for rule in [json!({}), json!({"bottom": {"d_mm": 14, "step_mm": 120}, "top": {"d_mm": 12}, "ends_pct": 100}), json!({"top": null})] {
+            h.lay(&stair, json!({"rule": rule}));
+            h.clean();
+            let all = h.bars();
+            assert!(all.len() > 45, "{layout} {rule} {}", all.len());
+            // both flights have theirs, and nothing stands out of the stair: the axis ends 25 mm from a face, its slanting end cut nearer
+            let b: Vec<f64> = h.op(json!({"op": "bbox", "guid": stair}))["bbox"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+            let outside: Vec<&Bar> = all.values().filter(|r| (0..3).any(|k| r.lo[k] < b[k] + 0.019 || r.hi[k] > b[k + 3] - 0.019)).collect();
+            assert!(outside.is_empty(), "{layout} {rule} {b:?}: {outside:?}");
+            let landing = b[2] + 7.0 * 2.824 / 15.0;
+            assert!(all.values().any(|r| r.hi[2] < landing - 0.5) && all.values().any(|r| r.lo[2] > landing + 0.5));
+            let site = h.op(json!({"op": "site", "guid": stair, "lang": "en"}));
+            let tied: u64 = site["steps"].as_array().unwrap().iter().filter(|s| s["way"].is_string()).map(|s| s["count"].as_u64().unwrap()).sum();
+            assert_eq!(tied, all.len() as u64, "{layout} {site}");
+            let made = h.op(json!({"op": "sheet_set", "what": ["steel"], "lang": "ru"}));
+            let text = made["sheets"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap()).collect::<String>();
+            let lost: Vec<_> = all.iter().filter(|(g, _)| !text.contains(&format!("bar:{g}"))).collect();
+            assert!(lost.is_empty(), "{layout} {rule}: {lost:?}");
+        }
+    }
+}
+
+/// The same stair as another program writes it: one body without a face between the flights. Bar by bar it gets what ours gets.
+#[test]
+fn a_stair_that_turns_in_one_body_is_reinforced_as_well() {
+    let d = desk();
+    let h = d.open(include_str!("fixtures/stair-turns-one-body.ifc"));
+    let stair = h.named("LM");
+    h.lay(&stair, json!({}));
+    h.clean();
+    assert_eq!(h.bars().len(), 101);
+    let made = h.op(json!({"op": "sheet_set", "what": ["steel"], "lang": "ru"}));
+    let text = made["sheets"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap()).collect::<String>();
+    assert!(h.bars().keys().all(|g| text.contains(&format!("bar:{g}"))));
+}
+
+/// Our own stair is a plate of 150 mm under its steps with a landing as thick. By hand, 15 risers of 188.27 mm and a going of 255 mm
+/// (six treads, a landing of 1 m, seven treads): sides 0.58995 and 0.64995 m2 of the two flights 1 m wide with the landing in each,
+/// so L 0.58995 + 0.64995 - 0.15 = 1.0899 m3 and U, whose landing is 0.1 m wider than two flights, 0.58995 + 0.64995 + 0.015 =
+/// 1.2549 m3. Forms that stand: both sides of each flight, the risers, the ends, and none where one part is cast to another: L
+/// 5.002 m2 and U 5.332 m2.
+#[test]
+fn a_stair_that_turns_is_one_piece_of_concrete() {
+    let d = desk();
+    for (layout, volume, side) in [("l", 1.0899, 5.002), ("u", 1.2549, 5.332)] {
+        let (h, stair) = turning(&d, layout);
+        // what has bars is of concrete
+        h.lay(&stair, json!({}));
+        let near = |v: &Value, want: f64| assert!((v.as_f64().unwrap() - want).abs() < 0.0011, "{layout}: {v}, by hand {want}");
+        near(&h.op(json!({"op": "quick_report", "guid": stair}))["volume"], volume);
+        let f = h.op(json!({"op": "formwork"}));
+        near(&f["side"], side);
+        near(&f["concrete"], volume);
+    }
+}
+
 /// A slab with a bar less is not the one that was reckoned.
 #[test]
 fn a_bar_that_is_taken_out_or_moved_marks_its_concrete() {

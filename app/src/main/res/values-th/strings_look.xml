@@ -2,6 +2,17 @@
 <!-- What the model on the screen looks like: what is hidden, the colours with their legend, the cuts (ViewerLook). -->
 <resources>
     <string name="look_open">มุมมอง</string>
+    <string name="find_title">ค้นหาชิ้นงาน</string>
+    <string name="tip_find">รายการชิ้นงานตามชื่อ ชั้น และชนิด แตะเพื่อเลือกและซูมเข้า</string>
+    <string name="find_hint">ชื่อ เครื่องหมาย ชั้น หรือ GlobalId</string>
+    <string name="find_storey">ชั้น: %1$s</string>
+    <string name="find_kind">ชนิด: %1$s</string>
+    <string name="find_all">ทั้งหมด</string>
+    <string name="find_count">พบ: %1$s</string>
+    <string name="find_first">พบ: %1$s แสดง %2$d แถวแรก</string>
+    <string name="find_none">ไม่พบ</string>
+    <string name="find_in">ใน: %1$s</string>
+    <string name="find_pieces">%1$s ชิ้น</string>
     <string name="look_storeys">ชั้น</string>
     <string name="look_axes">แนวแกนของอาคาร</string>
     <string name="tip_look_axes">แสดงแนวแกนของอาคารพร้อมตัวอักษรและตัวเลข บนผังชั้นจะแสดงเอง การวัดระยะจับแนวแกนได้</string>

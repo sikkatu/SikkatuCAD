@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A walk through the model. -->
+<resources>
+    <string name="walk_title">Walk</string>
+    <string name="tip_walk">Walk up to the house, go inside, climb the stairs and look round the rooms</string>
+    <string name="walk_hint">Push the pad or touch the floor to walk. Slide over the screen to look round.</string>
+    <string name="walk_pad">Pad for walking</string>
+    <string name="walk_out">Leave</string>
+    <string name="tip_walk_out">Back to the model from outside</string>
+    <string name="walk_storey">Storey</string>
+    <string name="tip_walk_storey">To another storey at once, without the stairs</string>
+    <string name="walk_rooms">Rooms</string>
+    <string name="tip_walk_rooms">Into a room of the list at once</string>
+    <string name="walk_room">Room</string>
+    <string name="walk_through">Through walls</string>
+    <string name="tip_walk_through">Walls do not stop you: for a model in which a door is missing</string>
+    <string name="walk_outside">Outside</string>
+    <string name="walk_no_way">There is no way there: a wall is in between, or the floor ends</string>
+    <string name="walk_low">You cannot pass here: there is only %1$s m overhead</string>
+    <string name="walk_no_floor">There is no floor to stand on there</string>
+</resources>

@@ -513,7 +513,7 @@ impl<'a> Maker<'a> {
 
     /// The frame of an upright view with `d` to the right, its origin at the lower left corner of the body, its plane through
     /// the middle.
-    fn front(&self, u: &Unit, d: P) -> Frame {
+    pub(super) fn front(&self, u: &Unit, d: P) -> Frame {
         let n = cross(d, UP);
         let least = |w: P| u.casts.iter().map(|c| c.span(w).0).fold(f64::INFINITY, f64::min);
         let (a, b) = u.casts.iter().map(|c| c.span(n)).fold((f64::INFINITY, f64::NEG_INFINITY), |s, x| (s.0.min(x.0), s.1.max(x.1)));
@@ -665,7 +665,7 @@ impl<'a> Maker<'a> {
                 continue;
             }
             let at = here.clamp(lo + 0.001, hi - 0.001) - here;
-            cut.push(Region::of(&slice(&c.solid.tris, f, at), 0.0)?);
+            cut.push(if u.kind == "stair" { super::ifc_bar_turn::outline(&c.solid.tris, f, at)? } else { Region::of(&slice(&c.solid.tris, f, at), 0.0)? });
         }
         // slabs that are poured at once have one outline; beams of a line keep their ends, that is where a support is
         let flat = matches!(what, What::Lower | What::Upper);

@@ -6,6 +6,7 @@ package com.sikkatu.sikkatucad
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -85,6 +86,92 @@ class OrbitCamera {
         distance = max(radius * 2.4, 1.5) / sin(Math.toRadians(fovDeg) * 0.5)
     }
 
+    /**
+     * Stands so near that the box just fills [room] (left, top, right, bottom in pixels) of a view of [w] x [h] pixels, in the
+     * middle of it, seen from the side where the camera is. Every corner counts with its own depth, so nothing is cut off and
+     * no room is lost: a sphere round a flat floor or a row of columns leaves half of a wide screen empty.
+     */
+    fun frame(lo: FloatArray, hi: FloatArray, w: Int, h: Int, room: FloatArray) {
+        if (w <= 0 || h <= 0 || room[2] - room[0] < 1f || room[3] - room[1] < 1f) return
+        val b = basis()
+        val c = DoubleArray(3) { 0.5 * (lo[it] + hi[it]) }
+        val half = DoubleArray(3) { max(0.5 * (hi[it] - lo[it]), MIN_RADIUS) }
+        // so many pixels has a thing that is as large as it is far
+        val f = h / (2.0 * tan(Math.toRadians(fovDeg) * 0.5))
+        val left = (room[0] - 0.5 * w) / f
+        val right = (room[2] - 0.5 * w) / f
+        val down = (0.5 * h - room[3]) / f
+        val up = (0.5 * h - room[1]) / f
+        // a corner at (x, y, z) to the right, up and away stands at (x - sx) / (z + distance): what that asks of sx, sy and the distance
+        var x0 = Double.NEGATIVE_INFINITY
+        var x1 = Double.POSITIVE_INFINITY
+        var y0 = Double.NEGATIVE_INFINITY
+        var y1 = Double.POSITIVE_INFINITY
+        var front = Double.POSITIVE_INFINITY
+        for (i in 0 until 8) {
+            val p = DoubleArray(3) { if (i shr it and 1 == 0) -half[it] else half[it] }
+            val x = p[0] * b[0] + p[1] * b[1] + p[2] * b[2]
+            val y = p[0] * b[3] + p[1] * b[4] + p[2] * b[5]
+            val z = p[0] * b[6] + p[1] * b[7] + p[2] * b[8]
+            x0 = max(x0, x - right * z)
+            x1 = min(x1, x - left * z)
+            y0 = max(y0, y - up * z)
+            y1 = min(y1, y - down * z)
+            front = min(front, z)
+        }
+        val radius = sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2])
+        distance = maxOf((x0 - x1) / (right - left), (y0 - y1) / (up - down), 0.05 * radius - front)
+            .coerceIn(sceneRadius * MIN_DISTANCE_RATIO, sceneRadius * MAX_DISTANCE_RATIO)
+        val sx = 0.5 * (x0 - right * distance + x1 - left * distance)
+        val sy = 0.5 * (y0 - up * distance + y1 - down * distance)
+        targetX = c[0] + sx * b[0] + sy * b[3]
+        targetY = c[1] + sx * b[1] + sy * b[4]
+        targetZ = c[2] + sx * b[2] + sy * b[5]
+    }
+
+    /**
+     * Whether the box is seen well in [room]: no corner lies outside of it, and it is not lost in it (it takes at least [part]
+     * of its width or of its height).
+     */
+    fun sees(lo: FloatArray, hi: FloatArray, w: Int, h: Int, room: FloatArray, part: Double): Boolean {
+        val at = List(8) { i ->
+            fun k(a: Int) = (if (i shr a and 1 == 0) lo[a] else hi[a]).toDouble()
+            project(k(0), k(1), k(2), w, h) ?: return false
+        }
+        val x = at.minOf { it[0] }..at.maxOf { it[0] }
+        val y = at.minOf { it[1] }..at.maxOf { it[1] }
+        val inside = x.start >= room[0] && x.endInclusive <= room[2] && y.start >= room[1] && y.endInclusive <= room[3]
+        return inside && (x.endInclusive - x.start >= part * (room[2] - room[0]) || y.endInclusive - y.start >= part * (room[3] - room[1]))
+    }
+
+    /** The eye is that of a person in the model ([stand]): it sees what is close to it. */
+    var walks = false
+        private set
+
+    /**
+     * Puts the eye at [eye] and looks along [heading] (degrees clockwise from +Y) and [pitch] (up is positive), as a person does:
+     * the camera turns about a point a metre before the eye, so that everything that asks where a pixel lies goes on as before.
+     */
+    fun stand(eye: DoubleArray, heading: Double, pitch: Double, fov: Double) {
+        walks = true
+        fovDeg = fov
+        setAngles(heading + 180.0, -pitch)
+        distance = 1.0
+        targetX = 0.0
+        targetY = 0.0
+        targetZ = 0.0
+        val e = eye(DoubleArray(3))
+        targetX = eye[0] - e[0]
+        targetY = eye[1] - e[1]
+        targetZ = eye[2] - e[2]
+    }
+
+    /** Again the camera that turns about the model; where it stands the next [fitBox] or [restore] says. */
+    fun stopWalking() {
+        walks = false
+        fovDeg = DEFAULT_FOV
+    }
+
     fun setAngles(azimuth: Double, elevation: Double) {
         azimuthDeg = ((azimuth % 360.0) + 360.0) % 360.0
         elevationDeg = elevation.coerceIn(-MAX_ELEVATION, MAX_ELEVATION)
@@ -152,9 +239,10 @@ class OrbitCamera {
         return doubleArrayOf(r0, r1, 0.0, u0, u1, u2, f0, f1, f2)
     }
 
-    fun near(): Double = max(distance - 3.0 * sceneRadius, 0.002 * far())
+    fun near(): Double = if (walks) WALK_NEAR else max(distance - 3.0 * sceneRadius, 0.002 * far())
 
-    fun far(): Double = distance + 3.0 * sceneRadius
+    // the ground goes on behind a small house, and the depth has room for a large one
+    fun far(): Double = if (walks) (6.0 * sceneRadius).coerceIn(300.0, 3000.0) else distance + 3.0 * sceneRadius
 
     /** Column-major 4x4 view matrix (OpenGL convention, camera looks down -Z). */
     fun viewMatrix(out: FloatArray = FloatArray(16)): FloatArray {
@@ -300,6 +388,9 @@ class OrbitCamera {
         const val DEFAULT_FOV = 50.0
         const val MAX_ELEVATION = 89.0
         const val DEG_PER_PIXEL = 0.35
+
+        /** Nearer than a person can come to a wall, also in the corner of the view. */
+        const val WALK_NEAR = 0.07
         const val MIN_DISTANCE_RATIO = 0.02
         const val MAX_DISTANCE_RATIO = 30.0
         const val MIN_RADIUS = 0.05

@@ -19,6 +19,7 @@ Small files the tests of `rust-bridge/tests` read as they are (the large samples
 | `sikkatu-s01.dxf` ... `sikkatu-s10.dxf` | Sikkatu `tests/sketch/s01.dxf`-`s10.dxf` (`main` `f7ac4c4`, s07-s10 of its PR 3.13): s01 a one-storey house; s02-s06 one finding each; s07 drawn by hand (a click near the first point, a bay as an arc, `\U+` escapes, an area line); s08 objects not read; s09 metres in a drawing of millimetres; s10 metres of UTM | `sketch.rs` (the codes of Sikkatu), `src/sketch.rs` (s07) |
 | `sikkatu-variants.dxf` | `runs/plan-ccabff890268/variants.dxf` of Sikkatu `main` `5d15fbc`: `plan.generate --variants 2` for the brief of the sketch p01, a sheet with two variants of a house of two storeys | `SketchScreenTest.kt` (the answer to a sheet) |
 | `sikkatu-s-dxf-probe.dxf` | Sikkatu `spikes/dxf/out/probe.dxf` (commit `a3e555a`): the S-DXF probe, a sheet A3 with a viewport at 1:50 | `layouts.rs` |
+| `stair-turns-one-body.ifc` | made for the tests: the L stair of our own preset (16 risers, two flights and a landing), its two bodies united into one, as other programs write it | `lay_rebar.rs` |
 | `title-block.dxf` | made with ezdxf for these tests: the title block of an office that does not exist, 185 by 55 mm, a block with nine attributes | `sheets.rs`, `SheetsScreenTest.kt` |
 
 The files of Sikkatu are AGPL-3.0-or-later (github.com/sikkatu/SIKKATU), the same owner as SikkatuCAD.

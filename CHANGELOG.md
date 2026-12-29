@@ -90,9 +90,18 @@ Everything listed under a version is new since the version below it. The short t
   bars, kilograms, where there is less steel than before. All elements of one size can be laid at once. Bars find a free place
   among those that lie there, and lie anew when the concrete changes, in the same step of the history. A bar that you move stays
   where you put it. The strength is not reckoned.
-- **Bars of stairs, in models of any program**: the shape of a straight flight is read from its body, with the landings that are poured
-  with it. The lower bars follow its underside, the upper ones go from both ends, bars that would tear out of an inner corner cross in it,
-  and all are tied into the slabs beside. The set of drawings has the flight from its side with its steps, its bars and a section.
+- **A walk through the house**: "View", "Walk". You stand before the front door with your eyes 1.6 m over the ground. The left
+  thumb walks, a finger on the rest of the screen looks round, a touch of the floor goes there. Doors open before you, stairs are
+  climbed step by step, walls, columns and beams stop you, and where the head would not pass the height is told. Over the picture stand the
+  storey and the room; another storey or a room is reached from a list at once. A touch of a wall opens its card. "Through walls" is
+  for a model in which a door is missing. The keys W, A, S, D and the arrows walk as well.
+- **A finger need not hit a thin column**: a touch beside an element selects the nearest one, "Other (2 of 4)" in the card takes the next
+  one under the finger, and a touch of nothing says so.
+- **"Find element"**: a list of all elements with a search by name, mark, storey, kind or GlobalId in your language. A row shows its element
+  large, with what stands before it gone or its lines through the walls. "Only" and "Fit" show what is left as large as the screen lets.
+- **Bars of stairs, in models of any program**: the shape of each flight is read from the body, in one that turns over landings too, with the
+  landings that are poured with it. The lower bars follow its underside, the upper ones go from both ends, bars that would tear out of an inner corner cross in it,
+  and all are tied into the slabs beside. The set of drawings has each flight from its side with its steps, its bars and a section.
 - **Additional bars over the columns** of a slab without beams, or under those that stand on a raft: between the bars of the net, in its layers.
   How far they go is reckoned from the span or typed.
 - **"Check the reinforcement"**: bars in one another, bars through openings and pipes, out of the concrete, longer than what is
@@ -118,6 +127,9 @@ Everything listed under a version is new since the version below it. The short t
 - "Check" of a model looks at the rules of its geometry too.
 - **Snow that lies in several ways**: loads and results of SIKKATU, version 2 of their files. Even snow and snow on one side of the
   roof stand in the place of one another and are never added up.
+
+- **Our own stairs are a plate of 150 mm under the steps**, with landings as thick, and no longer blocks down to the floor: the concrete, the
+  boards and the bars are those of a stair that is built.
 
 ### Pipes and ducts
 

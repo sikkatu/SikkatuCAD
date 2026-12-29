@@ -6,6 +6,7 @@ package com.sikkatu.sikkatucad
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +35,34 @@ class OrbitCameraTest {
         assertArrayEquals(doubleArrayOf(6.0, 32.852623143197455, 18.73956522780036), worldEye(c), 2e-5)
         c.setAngles(200.0, 30.0)
         assertArrayEquals(doubleArrayOf(-3.5261581594322298, -21.172904437193463, 18.73956522780036), worldEye(c), 2e-5)
+    }
+
+    /** Every corner of a flat floor is seen, it touches two opposite sides of the free room, and nothing lies under a panel. */
+    @Test
+    fun aBoxFillsTheFreeRoomOfTheView() {
+        val lo = floatArrayOf(-6f, -5f, 1f)
+        val hi = floatArrayOf(6f, 5f, 1.2f)
+        for ((w, h, room) in listOf(
+            Triple(3392, 2400, floatArrayOf(40f, 150f, 2650f, 2150f)), Triple(1080, 2200, floatArrayOf(20f, 130f, 1060f, 1500f)), Triple(800, 600, floatArrayOf(0f, 0f, 800f, 600f)),
+        )) for (azimuth in listOf(45.0, 200.0, 0.0)) for (elevation in listOf(30.0, 89.0, -10.0)) {
+            val c = OrbitCamera()
+            c.fitBox(lo, hi)
+            c.setAngles(azimuth, elevation)
+            c.frame(lo, hi, w, h, room)
+            val at = List(8) { i -> c.project(if (i and 1 == 0) -6.0 else 6.0, if (i and 2 == 0) -5.0 else 5.0, if (i and 4 == 0) 1.0 else 1.2, w, h)!! }
+            val (x0, x1) = at.minOf { it[0] } to at.maxOf { it[0] }
+            val (y0, y1) = at.minOf { it[1] } to at.maxOf { it[1] }
+            val what = "$w x $h, $azimuth, $elevation: $x0..$x1, $y0..$y1"
+            assertTrue(what, x0 >= room[0] - 0.1 && x1 <= room[2] + 0.1 && y0 >= room[1] - 0.1 && y1 <= room[3] + 0.1)
+            val across = (x1 - x0) / (room[2] - room[0])
+            val upright = (y1 - y0) / (room[3] - room[1])
+            assertEquals(what, 1.0, maxOf(across, upright), 1e-3)
+            assertTrue(what, c.sees(lo, hi, w, h, FloatArray(4) { room[it] + if (it < 2) -1f else 1f }, 0.9))
+            c.zoomBy(0.2f)
+            assertFalse("small", c.sees(lo, hi, w, h, room, 0.4))
+            c.zoomBy(15f)
+            assertFalse("outside", c.sees(lo, hi, w, h, room, 0.4))
+        }
     }
 
     @Test

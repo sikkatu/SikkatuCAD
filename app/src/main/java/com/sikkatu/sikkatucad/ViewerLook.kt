@@ -52,6 +52,12 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         fun tell(message: String)
         fun select(id: Int)
         fun unselect()
+
+        /** The panel "Find element" in place of this one. */
+        fun find()
+
+        /** A walk through the model begins. */
+        fun walk()
         /** Something else is shown or hidden now. */
         fun changed()
         fun ask(title: String, fields: List<FormField>, then: (JSONObject) -> Unit)
@@ -80,6 +86,9 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
     var open = false
 
     val hidden: Int get() = table?.hidden ?: 0
+
+    /** The element is on the screen, be it as a shadow. */
+    fun shows(id: Int): Boolean = table?.shows(id) != false
     val askingForSurface: Boolean get() = asking
     private var asking = false
 
@@ -170,7 +179,13 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         if (open) fill()
     }
 
-    fun showAll() = change(look.shown())
+    fun showAll() = only(look.shown())
+
+    /** Little is left on the screen, or all is there again: the camera goes near to what is left, and back afterwards. */
+    private fun only(to: Look) {
+        change(to)
+        if (to.hides) b.glView.showLeft() else b.glView.backAgain()
+    }
 
     /**
      * An element that someone asks for is seen, whatever was hidden before. A cut goes when nothing of an element is left
@@ -201,7 +216,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
     private fun onlyOne() {
         val l = host.loaded ?: return
         val own = selectedGuid() ?: return
-        change(look.shown().copy(elements = l.mesh.elements.mapNotNull { l.mesh.guidOf(it.id) }.filter { it != own }.toSet()))
+        only(look.shown().copy(elements = l.mesh.elements.mapNotNull { l.mesh.guidOf(it.id) }.filter { it != own }.toSet()))
     }
 
     private fun invert() {
@@ -619,7 +634,8 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         val c = look.cut
         val r = c?.let(::reach)
         b.cutBar.visibility = if (c == null || r == null) View.GONE else View.VISIBLE
-        b.glView.setCuts(planes())
+        // one who walks sees the house whole
+        b.glView.setCuts(if (b.glView.walking) emptyList() else planes())
         val m = host.loaded?.mesh
         if (c != null && r != null && m != null) {
             val deep = (r.second - c.at).coerceIn(0.0, r.second - r.first)
@@ -737,6 +753,8 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         if (l == null) return
         val one = selectedGuid() != null
         sc.newGroup()
+        if (l.kind == "ifc" && l.groups != null && !l.mesh.isEmpty) sc.addView(pill(R.string.find_title, R.drawable.ic_search, R.string.tip_find) { host.find() })
+        if (l.kind == "ifc" && !l.mesh.isEmpty) sc.addView(pill(R.string.walk_title, R.drawable.ic_walk, R.string.tip_walk) { host.walk() })
         if (look.hides) sc.addView(pill(R.string.look_all, R.drawable.ic_eye, R.string.tip_look_all, CadUi.Look.PRIMARY) { showAll() })
         if (one) {
             sc.addView(pill(R.string.look_hide_one, R.drawable.ic_eye_off, R.string.tip_look_hide_one) { hideOne() })
@@ -747,7 +765,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         if (g != null && g.storeys.count { it.count > 0 } > 1) {
             sc.addView(caption(R.string.look_storeys))
             for (r in g.storeys) if (r.count > 0) {
-                sc.addView(groupRow(r, g, r.key in look.storeys, { change(look.copy(storeys = look.storeys.flip(r.key))) }) { change(g.onlyStorey(look, r.key)) })
+                sc.addView(groupRow(r, g, r.key in look.storeys, { change(look.copy(storeys = look.storeys.flip(r.key))) }) { only(g.onlyStorey(look, r.key)) })
             }
         }
         if (l.mesh.hasBars) fillBars(sc)
@@ -769,7 +787,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
         if (g != null && g.kinds.count { it.count > 0 } > 1) {
             sc.addView(caption(if (g.layers) R.string.look_layers else R.string.look_kinds))
             for (r in g.kinds) if (r.count > 0) {
-                sc.addView(groupRow(r, g, r.key in look.kinds, { change(look.copy(kinds = look.kinds.flip(r.key))) }) { change(g.onlyKind(look, r.key)) })
+                sc.addView(groupRow(r, g, r.key in look.kinds, { change(look.copy(kinds = look.kinds.flip(r.key))) }) { only(g.onlyKind(look, r.key)) })
             }
         }
     }
@@ -831,7 +849,7 @@ class ViewerLook(private val screen: AppCompatActivity, private val b: ActivityV
 
     private fun Set<String>.flip(key: String) = if (key in this) this - key else this + key
 
-    private fun groupName(r: LookGroups.Row, g: LookGroups?): String = when {
+    fun groupName(r: LookGroups.Row, g: LookGroups?): String = when {
         r.key == LookGroups.NOWHERE -> screen.getString(R.string.look_no_storey)
         g?.layers == true || r.elevation != null -> r.name.ifBlank { "—" }
         // rooms' boundaries are of the same class, and those are not on the screen

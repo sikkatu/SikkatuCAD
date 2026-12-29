@@ -3,6 +3,10 @@
 <resources>
     <string name="prop_tap_hint">点击带铅笔的数值即可修改</string>
     <string name="pick_next">手指下共 %2$d 个构件，当前第 %1$d 个。再次点按同一位置可选下一个。</string>
+    <string name="pick_other">换一个（%1$d/%2$d）</string>
+    <string name="tip_pick_other">选择手指下的下一个构件</string>
+    <string name="pick_nothing">此处没有构件，请靠近构件点按。</string>
+    <string name="pick_nothing_find">此处没有构件，请靠近构件点按，或在“视图”中选择“查找构件”。</string>
     <string name="prop_add">添加属性</string>
     <string name="tip_prop_add">为构件新建属性：属性集、名称、类型和值</string>
     <string name="prop_add_to">向 %1$s 添加属性</string>

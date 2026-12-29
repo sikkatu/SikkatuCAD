@@ -115,18 +115,80 @@ class ViewerLookTest : ScreenTest() {
         assertTrue("$all", all.size > 2)
 
         val first = all[0]
+        val other = screen.findViewById<TextView>(R.id.btnOther)
         view.listener!!.onPicked(first)
         assertEquals(first, selected())
+        until("the card has a button for the others") { other.isShown }
+        assertEquals(screen.getString(R.string.pick_other, 1, all.size), other.text.toString())
         for (n in listOf(1, 2)) {
             tap(x + n, y)
             view.listener!!.onPicked(first)
             until("number ${n + 1} is selected") { selected() == all[n] }
             assertEquals(screen.getString(R.string.pick_next, n + 1, all.size), screen.banner)
         }
+        // the button goes on without a finger on the model, wherever that has been turned to
+        other.performClick()
+        assertEquals(all[3], selected())
+        assertEquals(screen.getString(R.string.pick_other, 4, all.size), other.text.toString())
         // at another place the finger means what it touches
         tap(x + 200, y)
         view.listener!!.onPicked(first)
         until("the first one is selected again") { selected() == first }
+        screen.findViewById<View>(R.id.btnCloseProps).performClick()
+        assertFalse(other.isShown)
+    }
+
+    /** A touch of nothing says how else to come to an element, but only when there was nothing to let go. */
+    @Test
+    fun aTouchOfNothingTellsHowToFindAnElement() {
+        val screen = viewerWith(house).get()
+        val view = screen.findViewById<GlSceneView>(R.id.glView)
+        view.listener!!.onPicked(0)
+        assertEquals(screen.getString(R.string.pick_nothing_find), screen.banner)
+        assertTrue(screen.findViewById<View>(R.id.bannerText).isShown)
+        pick(screen, screen.guids("IfcBeam").first())
+        assertFalse("it is over when an element is chosen", screen.findViewById<View>(R.id.bannerText).isShown)
+        view.listener!!.onPicked(0)
+        assertEquals(0, screen.privately<Int>("selectedId"))
+        assertFalse(screen.findViewById<View>(R.id.bannerText).isShown)
+    }
+
+    // ---- find element
+
+    private fun Viewer3dActivity.found(): List<TextView> =
+        views(findViewById<View>(R.id.sideContent)).filterIsInstance<TextView>().filter { it.isClickable && it !is Pill && it !is android.widget.EditText }
+
+    @Test
+    fun anElementIsFoundByWordsStoreyAndKind() {
+        val screen = viewerWith(house).get()
+        open(screen)
+        touch(screen, screen.getString(R.string.look_shown_of, screen.getString(R.string.takeoff_k_beam)))
+        press(screen, R.string.find_title)
+        fun said() = words(screen.findViewById<View>(R.id.sideContent))
+        fun type(words: String) = views(screen).filterIsInstance<android.widget.EditText>().single { it.isShown }.setText(words)
+        assertEquals(screen.getString(R.string.find_title), screen.findViewById<TextView>(R.id.sideTitle).text.toString())
+        // a kind in the language of the screen, in the singular too
+        type("beam")
+        val beams = screen.guids("IfcBeam").size
+        until("the beams are listed") { screen.getString(R.string.find_count, "$beams") in said() }
+        assertEquals(beams, screen.found().size)
+
+        // a row selects the element, although it is hidden
+        val guid = screen.guids("IfcBeam").last()
+        press(screen, screen.getString(R.string.find_kind, screen.getString(R.string.find_all)))
+        choose { it.startsWith(screen.getString(R.string.takeoff_k_beam)) }
+        type(guid)
+        until("one is left") { screen.found().size == 1 }
+        val row = screen.found().single()
+        assertEquals(setOf(LookTable.HIDDEN), screen.signs(listOf(guid)))
+        row.performClick()
+        assertEquals("what is asked for is shown", setOf(LookTable.OWN), screen.signs(listOf(guid)))
+        assertEquals(guid, screen.mesh.guidOf(screen.privately("selectedId")))
+        until("the element is read") { screen.privately<String?>("selectedClass") == "IfcBeam" }
+        assertTrue(screen.findViewById<View>(R.id.propertyPanel).isShown)
+
+        type("no such thing")
+        until("nothing is found") { screen.getString(R.string.find_none) in said() }
     }
 
     @Test

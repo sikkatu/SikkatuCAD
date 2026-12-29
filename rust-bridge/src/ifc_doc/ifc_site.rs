@@ -254,8 +254,7 @@ impl<'a> Maker<'a> {
         // of a straight flight with its landings the plate is laid flat first: its bars lie at one face or the other all along
         let flights = self.flights(u);
         let flat = |b: &'a Rod| -> Vec<[f64; 3]> {
-            let across = |s: &super::ifc_bar_stair::Shape| { let z = b.points.iter().map(|p| dot(*p, s.frame.n)).sum::<f64>() / b.points.len() as f64; (z, (s.wide[0] - z).max(z - s.wide[1]).max(0.0)) };
-            let Some(s) = flights.iter().min_by(|a, b| across(a).1.total_cmp(&across(b).1)) else { return b.points.iter().map(|p| f.to(*p).map(mm)).collect() };
+            let Some(s) = super::ifc_stair_view::flight_of(b, &flights).map(|i| &flights[i]) else { return b.points.iter().map(|p| f.to(*p).map(mm)).collect() };
             let z = |p: &P| dot(*p, s.frame.n);
             let on = |p: P| { let q = s.frame.to(p); [q[0], q[1]] };
             b.points.windows(2).flat_map(|w| {

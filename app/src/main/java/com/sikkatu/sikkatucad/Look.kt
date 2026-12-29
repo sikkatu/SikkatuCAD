@@ -215,7 +215,7 @@ class LookTable(mesh: MeshModel, val groups: LookGroups?, val look: Look, val pa
     /** How many of the shown elements belong to each row of the legend. */
     val counts: IntArray = IntArray(paint?.legend?.size ?: 0)
 
-    /** The box of what is shown (not of what is only a shadow); null: nothing is, or all is. */
+    /** The box of what is shown, of the shadows only when there is nothing else; null: nothing is shown, or all is. */
     val box: Pair<FloatArray, FloatArray>?
 
     init {
@@ -223,6 +223,8 @@ class LookTable(mesh: MeshModel, val groups: LookGroups?, val look: Look, val pa
         var faint = 0
         val lo = FloatArray(3) { Float.POSITIVE_INFINITY }
         val hi = FloatArray(3) { Float.NEGATIVE_INFINITY }
+        val paleLo = lo.copyOf()
+        val paleHi = hi.copyOf()
         val none = paint?.legend?.indexOfFirst { it.none } ?: -1
         for (e in mesh.elements) {
             val off = groups?.storey(e.id)?.key in look.storeys || groups?.kind(e.id)?.key in look.kinds || mesh.guidOf(e.id) in look.elements
@@ -252,16 +254,23 @@ class LookTable(mesh: MeshModel, val groups: LookGroups?, val look: Look, val pa
             bytes[at + 3] = sign.toByte()
             when (sign) {
                 HIDDEN -> gone++
-                PALE -> faint++
-                else -> for (k in 0..2) {
-                    if (e.lo[k] < lo[k]) lo[k] = e.lo[k]
-                    if (e.hi[k] > hi[k]) hi[k] = e.hi[k]
+                PALE -> {
+                    faint++
+                    widen(paleLo, paleHi, e)
                 }
+                else -> widen(lo, hi, e)
             }
         }
         hidden = gone
         shadows = faint > 0
-        box = if (gone + faint == 0 || lo[0] > hi[0]) null else lo to hi
+        box = if (gone + faint == 0) null else listOf(lo to hi, paleLo to paleHi).firstOrNull { (a, b) -> a[0] <= b[0] }
+    }
+
+    private fun widen(lo: FloatArray, hi: FloatArray, e: MeshElement) {
+        for (k in 0..2) {
+            if (e.lo[k] < lo[k]) lo[k] = e.lo[k]
+            if (e.hi[k] > hi[k]) hi[k] = e.hi[k]
+        }
     }
 
     fun signOf(id: Int): Int = bytes.getOrElse(id * 4 + 3) { 0 }.toInt() and 0xFF

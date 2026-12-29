@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A walk through the model. -->
+<resources>
+    <string name="walk_title">Прогулка</string>
+    <string name="tip_walk">Подойти к дому, войти внутрь, подняться по лестнице, осмотреть комнаты</string>
+    <string name="walk_hint">Ведите джойстик или коснитесь пола, чтобы идти. Проведите по экрану, чтобы осмотреться.</string>
+    <string name="walk_pad">Джойстик для ходьбы</string>
+    <string name="walk_out">Выйти</string>
+    <string name="tip_walk_out">Вернуться к модели снаружи</string>
+    <string name="walk_storey">Этаж</string>
+    <string name="tip_walk_storey">Сразу на другой этаж, без лестницы</string>
+    <string name="walk_rooms">Комнаты</string>
+    <string name="tip_walk_rooms">Сразу в комнату из списка</string>
+    <string name="walk_room">Комната</string>
+    <string name="walk_through">Сквозь стены</string>
+    <string name="tip_walk_through">Стены не задерживают: для модели, в которой не хватает двери</string>
+    <string name="walk_outside">Снаружи</string>
+    <string name="walk_no_way">Туда не пройти: мешает стена или кончается пол</string>
+    <string name="walk_low">Здесь не пройти: над головой только %1$s м</string>
+    <string name="walk_no_floor">Там не на чем стоять: пола нет</string>
+</resources>

@@ -178,6 +178,20 @@ impl<'a> Cage<'a> {
         *n += 1;
     }
 
+    /// Whether a bar goes past the point `p` along `way`, no further beside it than `aside` and no higher or lower than `high`.
+    pub fn has_beside(&self, p: P, way: P, aside: f64, high: f64) -> bool {
+        self.bars.iter().flat_map(|b| b.points.windows(2)).any(|w| {
+            let v = sub(w[1], w[0]);
+            let l = len(v);
+            if l < 0.3 || dot(v, way).abs() < 0.999 * l {
+                return false;
+            }
+            let s = dot(sub(p, w[0]), v) / (l * l);
+            let off = sub(p, add(w[0], mul(v, s)));
+            (-0.02..=1.02).contains(&s) && off[2].abs() < high && off[0] * off[0] + off[1] * off[1] < aside * aside
+        })
+    }
+
     /// Whether one of the places of [`settle`] has room.
     pub fn finds(&self, yard: &Yard, d: f64, tie: bool, most: f64, at: impl Fn(f64) -> Option<Vec<P>>) -> bool {
         let steps = (most / ASIDE + 1e-6).floor() as i32;

@@ -237,13 +237,16 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val (x, y) = tapped
         val w = width
         val h = height
-        val r = BESIDE_DP * resources.displayMetrics.density
+        val density = resources.displayMetrics.density
         val handler = rays()
         queueEvent {
             val camera = renderer.camera
             val corner = camera.ray(0f, 0f, w, h) ?: return@queueEvent
-            val fan = (listOf(0f to 0f) + (0 until 8).map { (r * cos(it * Math.PI / 4)).toFloat() to (r * sin(it * Math.PI / 4)).toFloat() })
-                .mapNotNull { (dx, dy) -> camera.ray(x + dx, y + dy, w, h) }
+            val beside = RINGS_DP.flatMap { ring ->
+                val r = ring * density
+                (0 until 8).map { (r * cos(it * Math.PI / 4)).toFloat() to (r * sin(it * Math.PI / 4)).toFloat() }
+            }
+            val fan = (listOf(0f to 0f) + beside).mapNotNull { (dx, dy) -> camera.ray(x + dx, y + dy, w, h) }
             handler.post {
                 val look = castLook
                 val ids = castModel?.let { m -> MeshRay.along(m, fan, castCuts) { look == null || look.shows(it) } }.orEmpty()
@@ -341,11 +344,29 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     fun setModel(model: MeshModel?, keepView: Boolean = false, look: LookTable? = null) {
         castModel = model
         castLook = look
+        val space = space()
         queueEvent {
             renderer.look(look)
-            renderer.setModel(model, keepView)
+            renderer.setModel(model, keepView, space)
         }
         requestRender()
+    }
+
+    /** The part of the view that no bar and no panel lies over (left, top, right, bottom in pixels), asked when something is framed. */
+    var free: (() -> FloatArray)? = null
+
+    /** A view of [w] x [h] pixels and what of it is to be filled. */
+    private class Space(val w: Int, val h: Int, val room: FloatArray)
+
+    /** With a little air round it. Null: the view has no size yet. */
+    private fun space(): Space? {
+        val (w, h) = width to height
+        if (w <= 0 || h <= 0) return null
+        val whole = floatArrayOf(0f, 0f, w.toFloat(), h.toFloat())
+        // hardly anything is free on a narrow screen with a panel: the panel goes, the picture stays
+        val r = free?.invoke()?.takeIf { it[2] - it[0] > 0.25f * w && it[3] - it[1] > 0.25f * h } ?: whole
+        val air = AIR * min(r[2] - r[0], r[3] - r[1])
+        return Space(w, h, floatArrayOf(r[0] + air, r[1] + air, r[2] - air, r[3] - air))
     }
 
     /** Other colours, other elements hidden: the geometry stays where it is. */
@@ -355,9 +376,152 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         requestRender()
     }
 
-    /** Goes near to the box, looking from the same side. */
+    /** Goes near to the box, looking from the same side; what stands round it is seen as well. */
     fun lookAt(lo: FloatArray, hi: FloatArray) {
-        queueEvent { renderer.camera.lookAt(lo, hi) }
+        val s = space()
+        queueEvent {
+            if (s == null) {
+                renderer.camera.lookAt(lo, hi)
+            } else {
+                val c = FloatArray(3) { 0.5f * (lo[it] + hi[it]) }
+                // a bar 12 m long needs less round it than a socket
+                val half = 0.5f * (0..2).maxOf { hi[it] - lo[it] }
+                val more = max(0.4f * half, LEAST_ROUND)
+                renderer.camera.frame(FloatArray(3) { min(lo[it], c[it]) - more }, FloatArray(3) { max(hi[it], c[it]) + more }, s.w, s.h, s.room)
+            }
+        }
+        requestRender()
+    }
+
+    // ---------------------------------------------------------------- walking
+
+    /** One walks through the model: the finger turns the head, a touch of the floor goes there. */
+    val walking: Boolean get() = walker != null
+    private var walker: Walker? = null
+    private var walkPlan: WalkPlan? = null
+
+    /** Where the feet are after every bit of the way (centre-relative), on the UI thread. */
+    var onWalk: ((DoubleArray) -> Unit)? = null
+
+    /** There is no way to the place that was touched. */
+    var onNoWay: (() -> Unit)? = null
+
+    /** One cannot go on because of what is overhead; it is so high above the feet. */
+    var onLow: ((Double) -> Unit)? = null
+
+    /** Begins at the start of [plan], or goes on with it where one stands: the model was made anew. */
+    fun walk(plan: WalkPlan) {
+        val m = castModel ?: return
+        val w = walker?.also { it.world = plan.world } ?: Walker(plan.world, plan.start[0], plan.start[1], plan.start[2], plan.heading)
+        walker = w
+        walkPlan = plan
+        queueEvent { renderer.walk(w, plan, m) }
+        requestRender()
+    }
+
+    fun stopWalking() {
+        val m = castModel
+        walker = null
+        walkPlan = null
+        queueEvent { renderer.stopWalking(m) }
+        requestRender()
+    }
+
+    /** What the pad under the left thumb or the keys ask for, -1 to 1 each. */
+    fun stride(ahead: Float, aside: Float, turning: Float = 0f) {
+        val w = walker ?: return
+        w.ahead = ahead
+        w.aside = aside
+        w.turning = turning
+        requestRender()
+    }
+
+    fun throughWalls(on: Boolean) {
+        walker?.through = on
+    }
+
+    /**
+     * Stands on the floor between two heights, at the nearest place to where one is or to [near], and looks where it is farthest
+     * to see; [none]: there is no such floor.
+     */
+    fun standOn(lo: Double, hi: Double, near: DoubleArray? = null, none: () -> Unit) {
+        val w = walker ?: return
+        val world = walkPlan?.world ?: return
+        val x = near?.get(0) ?: w.x
+        val y = near?.get(1) ?: w.y
+        val m = castModel ?: return
+        rays().post {
+            val p = world.Steps().standing(x, y, lo, hi)
+            if (p == null) {
+                main.post { if (walker === w) none() }
+                return@post
+            }
+            val eye = doubleArrayOf(p[0], p[1], p[2] + WalkWorld.EYE)
+            val far = (0 until WAYS_TO_LOOK).maxByOrNull { k ->
+                val a = k * 2 * Math.PI / WAYS_TO_LOOK
+                min(castRay(m, eye, doubleArrayOf(sin(a), cos(a), 0.0))?.t ?: 0.0, 12.0)
+            }!!
+            queueEvent { w.put(p, far * 360.0 / WAYS_TO_LOOK) }
+            requestRender()
+        }
+    }
+
+    /** A touch while walking: of a floor, a stair or the ground one goes there, of a door through it; anything else is selected. */
+    private fun walkTap(x: Float, y: Float) {
+        val w = walker ?: return
+        val plan = walkPlan ?: return
+        val m = castModel ?: return
+        val (vw, vh) = width to height
+        val handler = rays()
+        val from = doubleArrayOf(w.x, w.y, w.z)
+        queueEvent {
+            val r = renderer.camera.ray(x, y, vw, vh) ?: return@queueEvent
+            handler.post {
+                val o = doubleArrayOf(r[0], r[1], r[2])
+                val d = doubleArrayOf(r[3], r[4], r[5])
+                val hit = castRay(m, o, d)
+                val ground = if (!plan.ownGround && d[2] < -1e-6) (plan.world.ground - o[2]) / d[2] else Double.POSITIVE_INFINITY
+                val door = hit?.let { h -> plan.doors.firstOrNull { it.first == h.element } }?.second
+                val to = when {
+                    door != null -> {
+                        // a step behind it, on the other side than one is
+                        val off = Math.hypot(door[0] - from[0], door[1] - from[1]).coerceAtLeast(1e-6)
+                        val p = doubleArrayOf(door[0] + (door[0] - from[0]) / off * BEHIND_DOOR, door[1] + (door[1] - from[1]) / off * BEHIND_DOOR, door[2])
+                        p[2] = plan.world.floorAt(p[0], p[1], door[2] + WalkWorld.STEP) ?: door[2]
+                        p
+                    }
+                    hit != null && hit.t < ground -> if (MeshRay.normal(m, hit, d)[2] > 0.7) hit.point else null
+                    ground in 0.0..FARTHEST -> doubleArrayOf(o[0] + ground * d[0], o[1] + ground * d[1], plan.world.ground)
+                    else -> null
+                }
+                if (to == null) {
+                    main.post { if (walker === w) pick(x, y) }
+                    return@post
+                }
+                val way = plan.world.Steps().way(from, to)
+                // one goes as near as one can, and is told
+                if (way == null || way.last().let { Math.hypot(it[0] - to[0], it[1] - to[1]) > 0.6 || abs(it[2] - to[2]) > 1.0 }) {
+                    main.post { if (walker === w) onNoWay?.invoke() }
+                }
+                queueEvent { if (way != null) w.follow(way) }
+                requestRender()
+            }
+        }
+    }
+
+    /**
+     * What is left on the screen after the rest was hidden is brought near when little of it is seen: it lies outside, or it is
+     * small. [backAgain] undoes it.
+     */
+    fun showLeft() {
+        val s = space() ?: return
+        queueEvent { renderer.showLeft(s) }
+        requestRender()
+    }
+
+    /** The camera goes back to where it was before [showLeft] moved it. */
+    fun backAgain() {
+        queueEvent { renderer.backAgain() }
         requestRender()
     }
 
@@ -394,23 +558,26 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     fun fitView() {
-        queueEvent { renderer.fitTo(false) }
+        val s = space()
+        queueEvent { renderer.fitTo(false, s) }
         requestRender()
     }
 
     /** [fitView], unless the place [at] (centre-relative) is on the screen already. */
     fun keepInSight(at: DoubleArray) {
         val (w, h) = width to height
+        val s = space()
         queueEvent {
             val p = renderer.camera.project(at[0], at[1], at[2], w, h)
-            if (p == null || p[0] !in 0.0..w.toDouble() || p[1] !in 0.0..h.toDouble()) renderer.fitTo(false)
+            if (p == null || p[0] !in 0.0..w.toDouble() || p[1] !in 0.0..h.toDouble()) renderer.fitTo(false, s)
         }
         requestRender()
     }
 
     /** The whole model, far-away stray geometry included. Only differs from [fitView] if [MeshModel.hasOutliers]. */
     fun fitAll() {
-        queueEvent { renderer.fitTo(true) }
+        val s = space()
+        queueEvent { renderer.fitTo(true, s) }
         requestRender()
     }
 
@@ -509,8 +676,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     /** Highlights the element with image id [id] (0 = none). */
-    fun setSelected(id: Int) {
-        queueEvent { renderer.selectedId = id }
+    /** [through]: the element shows through what stands before it, for one who has not touched it but found it in a list. */
+    fun setSelected(id: Int, through: Boolean = false) {
+        queueEvent {
+            renderer.selectedId = id
+            renderer.through = through
+        }
         requestRender()
     }
 
@@ -530,6 +701,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
+            if (walking) return true
             val f = detector.scaleFactor
             queueEvent { renderer.camera.zoomBy(f) }
             requestRender()
@@ -544,6 +716,15 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val dx = -distanceX
             val dy = -distanceY
             val h = height
+            walker?.let { w ->
+                // what is seen goes with the finger
+                queueEvent {
+                    val k = renderer.camera.fovDeg / max(h, 1) * TURN_GAIN
+                    w.look(-dx * k, dy * k)
+                }
+                requestRender()
+                return true
+            }
             if (e2.pointerCount >= 2) {
                 queueEvent { renderer.camera.panByPixels(dx, dy, h) }
             } else if (!scale.isInProgress && mover == null && (aimer == null || aimOrbit)) {
@@ -569,6 +750,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 val x = e.x
                 val y = e.y
                 tapped = floatArrayOf(x, y)
+                if (walking) {
+                    walkTap(x, y)
+                    return true
+                }
                 val rest = { pinAt(x, y) { p -> if (p != null) pinTap?.invoke(p.guid) else pick(x, y) } }
                 if (markerTap == null) rest() else markerAt(x, y) { i -> if (i >= 0) markerTap?.invoke(i) else rest() }
             }
@@ -576,7 +761,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
-            if (aimer == null) fitView() // two quick points of a measurement are no "fit"
+            if (aimer == null && !walking) fitView() // two quick points of a measurement are no "fit"
             return true
         }
     })
@@ -846,6 +1031,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private var uEye = -1
         private val invView = FloatArray(16)
         var selectedId = 0
+        var through = false
         var pendingPick: FloatArray? = null
         var ghost: Ghost? = null
 
@@ -868,6 +1054,11 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private var uCutCount = -1
         private var uLook = -1
         private var uLookOn = -1
+        private var uSun = -1
+        private var uSky = -1
+        private var uApart = -1
+        private var uFloors = -1
+        private var uFloorCount = -1
         private var uPass = -1
         private var uSelected = -1
         private var uSelColor = -1
@@ -882,9 +1073,9 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private val smooth = SmoothTarget()
 
         // 0 = triangles, 1 = lines, 2 / 3 = preview triangles / lines, 4 / 5 = marker triangles / lines
-        private val vaos = IntArray(6)
-        // vertex, index, line vertex, preview triangle and line vertex, marker triangle and line vertex
-        private val buffers = IntArray(7)
+        private val vaos = IntArray(7)
+        // vertex, index, line vertex, preview triangle and line vertex, marker triangle and line vertex, the ground
+        private val buffers = IntArray(8)
         private var markerTris: FloatArray? = null
         private var markerLines: FloatArray? = null
         private var markerDirty = false
@@ -913,7 +1104,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val saveEl = camera.elevationDeg
         }
 
-        fun setModel(m: MeshModel?, keepView: Boolean = false) {
+        fun setModel(m: MeshModel?, keepView: Boolean, space: Space?) {
             val old = model
             // An empty model on the screen keeps its camera as well: the first element stays where the tap put it,
             // instead of the view jumping onto that one small element.
@@ -924,8 +1115,8 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             // the bands belong to the ids of the old model; the new ones follow from the core
             bandsOn = false
             lastBands = null
-            if (m != null && !m.isEmpty) camera.fitBox(m.fitLo, m.fitHi) else camera.fitBox(EMPTY_LO, EMPTY_HI)
-            if (pose != null && m != null) camera.restore(pose, m.centre)
+            if (m != null && !m.isEmpty) frame(m.fitLo, m.fitHi, space) else frame(EMPTY_LO, EMPTY_HI, space)
+            if (pose != null && m != null) camera.restore(pose, m.centre) else before = null
             selectedId = 0
         }
 
@@ -935,15 +1126,106 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
 
         /** GL thread. [all]: frame the full bounding box, otherwise what is shown, or the box of the bulk of the model. */
-        fun fitTo(all: Boolean) {
+        fun fitTo(all: Boolean, space: Space?) {
             val m = model
-            val shown = look?.box
+            before = null
             when {
-                m == null || m.isEmpty -> camera.fit()
-                all -> camera.fitBox(m.lo, m.hi)
-                shown != null && !m.hasOutliers -> camera.fitBox(shown.first, shown.second)
-                else -> camera.fitBox(m.fitLo, m.fitHi)
+                m == null || m.isEmpty -> frame(EMPTY_LO, EMPTY_HI, space)
+                all -> frame(m.lo, m.hi, space)
+                else -> shownBox(m).let { (lo, hi) -> frame(lo, hi, space) }
             }
+        }
+
+        // ---- walking
+
+        private inner class Walk(val who: Walker, val plan: WalkPlan, val pose: CameraPose, val centre: DoubleArray) {
+            var last = 0L
+            var open: Set<Int> = emptySet()
+            var told: DoubleArray? = null
+            var low = false
+        }
+
+        private var walk: Walk? = null
+        private var groundDirty = false
+
+        fun walk(w: Walker, plan: WalkPlan, m: MeshModel) {
+            val old = walk
+            // the centre of a model that was made anew may have moved
+            if (old != null) w.put(DoubleArray(3) { k -> doubleArrayOf(w.x, w.y, w.z)[k] + old.centre[k] - m.centre[k] })
+            walk = Walk(w, plan, old?.pose ?: camera.pose(m.centre), m.centre)
+            groundDirty = true
+            lookDirty = true
+        }
+
+        fun stopWalking(m: MeshModel?) {
+            val w = walk ?: return
+            walk = null
+            lookDirty = true
+            camera.stopWalking()
+            if (m != null) camera.restore(w.pose, m.centre)
+        }
+
+        /** The next bit of the way; true: another picture has to follow. */
+        private fun stepWalk(w: Walk): Boolean {
+            val now = System.nanoTime()
+            val moves = w.who.step(if (w.last == 0L) 1 / 60.0 else (now - w.last) / 1e9)
+            w.last = if (moves) now else 0L
+            camera.stand(w.who.eye, w.who.heading, w.who.pitch, if (width > height) FOV_WIDE else FOV_HIGH)
+            val open = w.plan.open(w.who.x, w.who.y, w.who.z)
+            if (open != w.open) {
+                w.open = open
+                lookDirty = true
+            }
+            val low = w.who.low
+            if (low != null && !w.low) main.post { onLow?.invoke(low) }
+            w.low = low != null
+            val at = doubleArrayOf(w.who.x, w.who.y, w.who.z)
+            if (w.told?.let { Math.hypot(it[0] - at[0], it[1] - at[1]) > 0.1 || abs(it[2] - at[2]) > 0.1 } != false) {
+                w.told = at
+                main.post { onWalk?.invoke(at) }
+            }
+            return moves
+        }
+
+        private fun drawGround(plan: WalkPlan) {
+            if (plan.ownGround) return
+            if (groundDirty) {
+                groundDirty = false
+                val z = plan.world.ground.toFloat()
+                val r = GROUND_REACH
+                uploadXyz(floatArrayOf(-r, -r, z, r, -r, z, r, r, z, -r, -r, z, r, r, z, -r, r, z), vaos[6], buffers[7])
+            }
+            GLES20.glUniform1i(uMode, 5)
+            val floors = plan.world.floors.take(MOST_FLOORS)
+            GLES20.glUniform1i(uFloorCount, floors.size)
+            if (floors.isNotEmpty()) GLES20.glUniform4fv(uFloors, floors.size, FloatArray(floors.size * 4) { floors[it / 4][it % 4] }, 0)
+            GLES30.glBindVertexArray(vaos[6])
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        }
+
+        private fun shownBox(m: MeshModel) = look?.box?.takeIf { !m.hasOutliers } ?: (m.fitLo to m.fitHi)
+
+        /** The start view of the box, as near as the room allows. */
+        private fun frame(lo: FloatArray, hi: FloatArray, space: Space?) {
+            camera.fitBox(lo, hi)
+            space?.let { camera.frame(lo, hi, it.w, it.h, it.room) }
+        }
+
+        /** Where the camera stood, and of which model, before [showLeft] took it away. */
+        private var before: Pair<CameraPose, MeshModel>? = null
+
+        fun showLeft(s: Space) {
+            val m = model?.takeIf { !it.isEmpty } ?: return
+            val (lo, hi) = shownBox(m)
+            if (camera.sees(lo, hi, s.w, s.h, s.room, WELL)) return
+            if (before?.second !== m) before = camera.pose(m.centre) to m
+            camera.frame(lo, hi, s.w, s.h, s.room)
+        }
+
+        fun backAgain() {
+            val (pose, m) = before ?: return
+            before = null
+            if (model === m) camera.restore(pose, m.centre)
         }
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -962,6 +1244,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             uCutCount = GLES20.glGetUniformLocation(program, "uCutCount")
             uLook = GLES20.glGetUniformLocation(program, "uLook")
             uLookOn = GLES20.glGetUniformLocation(program, "uLookOn")
+            uSun = GLES20.glGetUniformLocation(program, "uSun")
+            uApart = GLES20.glGetUniformLocation(program, "uApart")
+            uSky = GLES20.glGetUniformLocation(program, "uSky")
+            uFloors = GLES20.glGetUniformLocation(program, "uFloors")
+            uFloorCount = GLES20.glGetUniformLocation(program, "uFloorCount")
+            groundDirty = true
             uPass = GLES20.glGetUniformLocation(program, "uPass")
             lookTex = 0
             lookDirty = true
@@ -982,8 +1270,8 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             uGhostColor = GLES20.glGetUniformLocation(program, "uGhostColor")
             uPixel = GLES20.glGetUniformLocation(program, "uPixel")
             smooth.forget()
-            GLES30.glGenVertexArrays(6, vaos, 0)
-            GLES20.glGenBuffers(7, buffers, 0)
+            GLES30.glGenVertexArrays(vaos.size, vaos, 0)
+            GLES20.glGenBuffers(buffers.size, buffers, 0)
             needsUpload = true // a new context: everything has to be uploaded again
             previewDirty = true
             markerDirty = true
@@ -996,7 +1284,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
 
         private fun drawPicture() {
-            GLES20.glClearColor(BG[0], BG[1], BG[2], 1f)
+            (if (walk == null) BG else SKY).let { GLES20.glClearColor(it[0], it[1], it[2], 1f) }
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             drawScene(0)
         }
@@ -1020,6 +1308,8 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 markerLineCount = uploadXyz(markerLines, vaos[5], buffers[6])
             }
             stepBenchmark()
+            val goesOn = walk?.let(::stepWalk) == true
+            if (lookDirty) uploadLook()
             camera.viewMatrix(view)
             camera.projectionMatrix(width.toFloat() / height, proj)
 
@@ -1030,11 +1320,12 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             }
 
             GLES20.glViewport(0, 0, width, height)
-            val finely = model?.hasBars == true && look?.bars == true && smooth.begin(width, height)
+            val finely = (walk != null || model?.hasBars == true && look?.bars == true) && smooth.begin(width, height)
             drawPicture()
             if (finely && !smooth.show()) drawPicture()
             reportScale()
             projectOverlay()
+            if (goesOn) requestRender()
             if (layer.flows) {
                 main.removeCallbacks(nextFrame) // frames drawn for a finger ask for no more than one next
                 main.postDelayed(nextFrame, LayerPainter.FRAME_MS)
@@ -1227,7 +1518,10 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
             val buf = ByteBuffer.allocateDirect(l.bytes.size)
-            buf.put(l.bytes).position(0)
+            buf.put(l.bytes)
+            // an open door is a shadow of itself
+            for (id in walk?.open.orEmpty()) if (l.shows(id)) buf.put(id * 4 + 3, LookTable.PALE.toByte())
+            buf.position(0)
             GLES20.glTexImage2D(
                 GLES20.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, LookTable.WIDTH, l.rows, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf,
             )
@@ -1270,6 +1564,14 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             (if (look?.paint != null) SEL_PAINTED else SEL).let { GLES20.glUniform4f(uSelColor, it[0], it[1], it[2], it[3]) }
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glDisable(GLES20.GL_CULL_FACE)
+            val w = walk
+            GLES20.glUniform4f(
+                uSun, view[0] * SUN[0] + view[4] * SUN[1] + view[8] * SUN[2], view[1] * SUN[0] + view[5] * SUN[1] + view[9] * SUN[2],
+                view[2] * SUN[0] + view[6] * SUN[1] + view[10] * SUN[2], if (w == null) 0f else 1f,
+            )
+            GLES20.glUniform3f(uSky, SKY[0], SKY[1], SKY[2])
+            GLES20.glUniform1f(uApart, if (w == null) 0f else APART)
+            if (w != null && mode == 0) drawGround(w.plan)
 
             if (uploadedIndexCount > 0) {
                 GLES20.glUniform1i(uMode, if (mode == 2) 2 else 0)
@@ -1305,10 +1607,11 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 GLES20.glDepthMask(true)
                 GLES20.glDisable(GLES20.GL_BLEND)
             }
-            if (mode == 0 && look?.shadows == true) drawShadows()
+            if (mode == 0 && (look?.shadows == true || w != null && w.open.isNotEmpty())) drawShadows()
             if (!layer.isEmpty && !faint) drawCalculated(mode)
             val g = ghost
             if (mode == 0 && g != null && m.element(g.id) != null) drawGhost(g)
+            if (mode == 0 && through && selectedId != 0) drawThrough()
             if (mode == 0) drawPreview()
             GLES30.glBindVertexArray(0)
         }
@@ -1409,6 +1712,32 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glUniform1i(uMode, 0)
         }
 
+        /** The selected element where other things hide it, as a glow. */
+        private fun drawThrough() {
+            GLES30.glUniform1ui(uGhost, selectedId)
+            GLES20.glUniform2f(uRot, 1f, 0f)
+            GLES20.glUniform2f(uPivot, 0f, 0f)
+            GLES20.glUniform3f(uOffset, 0f, 0f, 0f)
+            (if (look?.paint != null) SEL_PAINTED else SEL).let { GLES20.glUniform4f(uGhostColor, it[0], it[1], it[2], THROUGH) }
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            GLES20.glDepthFunc(GLES20.GL_GREATER)
+            if (uploadedIndexCount > 0) {
+                GLES20.glUniform1i(uMode, 3)
+                GLES30.glBindVertexArray(vaos[0])
+                // the faces of the element itself, drawn a little nearer, do not count as hiding it
+                GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+                GLES20.glPolygonOffset(-1f, -4f)
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES, uploadedIndexCount, GLES20.GL_UNSIGNED_INT, 0)
+                GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+            }
+            GLES20.glDepthFunc(GLES20.GL_LESS)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glUniform1i(uMode, 0)
+        }
+
         private fun sortedFarToNear(m: MeshModel): List<TransparentRange> {
             if (m.transparent.size < 2) return m.transparent
             return m.transparent.sortedByDescending { r ->
@@ -1423,19 +1752,25 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // ---- picking
 
         /**
-         * The image id of the element nearest to the pixel (within [PICK_RADIUS] pixels), 0 = none. A finger goes through a
-         * shadow to what stands behind it, and takes the shadow when there is nothing.
+         * The image id of the element under the pixel, or of the nearest one beside it (see [Touched]), 0 = none. A finger goes
+         * through a shadow to what stands behind it, and takes the shadow when there is nothing.
          */
-        private fun idAt(x: Float, y: Float): Int = idAt(x, y, false).let { if (it == 0 && look?.shadows == true) idAt(x, y, true) else it }
-
-        private fun idAt(x: Float, y: Float, faint: Boolean): Int {
+        private fun idAt(x: Float, y: Float): Int {
             if (model == null || uploadedIndexCount + uploadedLineCount == 0) return 0
+            val density = resources.displayMetrics.density
+            val under = (UNDER_DP * density).toDouble()
+            val seen = touched(x, y, (REACH_DP * density).toInt(), false)
+            if (seen.off <= under || look?.shadows != true) return seen.id
+            return Touched.of(seen, touched(x, y, (REACH_DP * density).toInt(), true), under).id
+        }
+
+        private fun touched(x: Float, y: Float, reach: Int, faint: Boolean): Touched {
             val cx = x.toInt().coerceIn(0, width - 1)
             val cy = (height - 1 - y.toInt()).coerceIn(0, height - 1) // GL: origin bottom left
-            val x0 = max(cx - PICK_RADIUS, 0)
-            val y0 = max(cy - PICK_RADIUS, 0)
-            val w = min(cx + PICK_RADIUS, width - 1) - x0 + 1
-            val h = min(cy + PICK_RADIUS, height - 1) - y0 + 1
+            val x0 = max(cx - reach, 0)
+            val y0 = max(cy - reach, 0)
+            val w = min(cx + reach, width - 1) - x0 + 1
+            val h = min(cy + reach, height - 1) - y0 + 1
             GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
             GLES20.glScissor(x0, y0, w, h)
             GLES20.glDisable(GLES20.GL_DITHER)
@@ -1446,23 +1781,7 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             GLES20.glReadPixels(x0, y0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
             GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
             GLES20.glEnable(GLES20.GL_DITHER)
-            var best = 0
-            var bestD = Int.MAX_VALUE
-            for (j in 0 until h) {
-                for (i in 0 until w) {
-                    val o = (j * w + i) * 4
-                    val id = (buf.get(o).toInt() and 255) or ((buf.get(o + 1).toInt() and 255) shl 8) or ((buf.get(o + 2).toInt() and 255) shl 16)
-                    if (id == 0) continue
-                    val dx = x0 + i - cx
-                    val dy = y0 + j - cy
-                    val d = dx * dx + dy * dy
-                    if (d < bestD) {
-                        bestD = d
-                        best = id
-                    }
-                }
-            }
-            return best
+            return Touched.inPicture(buf, w, h, cx - x0, cy - y0, reach)
         }
 
         // ---- benchmark
@@ -1547,6 +1866,29 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         /** #EEF1F5, the background of the Rust renderer. */
         private val BG = floatArrayOf(0xEE / 255f, 0xF1 / 255f, 0xF5 / 255f)
 
+        /** What one sees behind the house who walks. */
+        private val SKY = floatArrayOf(0.835f, 0.894f, 0.945f)
+
+        /** Where the light comes from for one who walks, of unit length: high, and from no side of a house alone. */
+        private val SUN = floatArrayOf(0.42f, 0.27f, 0.866f)
+
+        /** Degrees from the top of the view to the bottom, on a wide and on an upright screen. */
+        private const val FOV_WIDE = 62.0
+        private const val FOV_HIGH = 80.0
+
+        /** The head turns a little more than the finger goes. */
+        private const val TURN_GAIN = 1.25
+        private const val GROUND_REACH = 600f
+
+        /** Of the distance: a tenth of a millimetre at five metres, six millimetres for the farthest two. */
+        private const val APART = 2e-5f
+        private const val MOST_FLOORS = 8
+
+        /** A touch of the ground near the horizon means a place far away: it is not walked to. */
+        private const val FARTHEST = 80.0
+        private const val BEHIND_DOOR = 1.0
+        private const val WAYS_TO_LOOK = 24
+
         /** #FF3B30 mixed in with 55 %: the colour of the selected element. */
         private val SEL = floatArrayOf(1f, 0.23f, 0.19f, 0.55f)
 
@@ -1556,10 +1898,23 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         /** As many planes as the shader takes. */
         private const val MAX_CUTS = 2
 
-        private const val PICK_RADIUS = 6
+        /** A tap finds what lies so far beside it when nothing lies nearer: a target of 48 dp, as wide as a finger. */
+        private const val REACH_DP = 24f
 
-        /** So far beside the finger a second tap still finds what is thin. */
-        private const val BESIDE_DP = 10f
+        /** What lies nearer than this is under the finger, be it only a shadow. */
+        private const val UNDER_DP = 3f
+
+        /** So far beside the finger a second tap still finds what is thin, the nearer ring first. */
+        private val RINGS_DP = listOf(10f, REACH_DP)
+
+        /** The air round what is framed, of the shorter side of the free room. */
+        private const val AIR = 0.05f
+
+        /** What takes less of the room than this is brought nearer. */
+        private const val WELL = 0.4
+
+        /** At least so much is seen round an element that is looked at, in metres. */
+        private const val LEAST_ROUND = 0.6f
 
         /** A finger is not exact: a point within this many pixels of a corner of the element under it is drawn to the corner. */
         private const val SNAP_PX = 22.0
@@ -1567,6 +1922,9 @@ class GlSceneView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         /** #38BDF8, the accent colour of the panels: the ghost of a move, a turn or a copy. */
         private val GHOST = floatArrayOf(0x38 / 255f, 0xBD / 255f, 0xF8 / 255f)
+
+        /** How strongly a hidden element glows through what hides it. */
+        private const val THROUGH = 0.3f
 
         /** The passes of the ghost: (depth test, opacity). */
         private val GHOST_PASSES = listOf(false to 0.16f, true to 0.42f)

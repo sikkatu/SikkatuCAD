@@ -2,6 +2,17 @@
 <!-- What the model on the screen looks like: what is hidden, the colours with their legend, the cuts (ViewerLook). -->
 <resources>
     <string name="look_open">Вид</string>
+    <string name="find_title">Найти элемент</string>
+    <string name="tip_find">Элементы по имени, этажу и виду: касание выбирает и приближает</string>
+    <string name="find_hint">Имя, марка, этаж или GlobalId</string>
+    <string name="find_storey">Этаж: %1$s</string>
+    <string name="find_kind">Вид: %1$s</string>
+    <string name="find_all">все</string>
+    <string name="find_count">Найдено: %1$s</string>
+    <string name="find_first">Найдено: %1$s, показаны первые строки: %2$d</string>
+    <string name="find_none">Ничего не найдено</string>
+    <string name="find_in">в элементе: %1$s</string>
+    <string name="find_pieces">%1$s шт.</string>
     <string name="look_storeys">Этажи</string>
     <string name="look_axes">Оси здания</string>
     <string name="tip_look_axes">Показать оси здания с их буквами и цифрами; на плане этажа они видны сами. Замер к ним прилипает</string>

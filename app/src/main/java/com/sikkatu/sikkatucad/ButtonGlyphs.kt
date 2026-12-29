@@ -165,6 +165,8 @@ object ButtonGlyphs {
         R.string.ifc_save to g(R.drawable.ic_download, R.string.tip_ifc_save),
         // stage C10: the palette, routes, systems and networks
         R.string.ifc_palette to g(R.drawable.ic_i_palette, R.string.tip_ifc_palette),
+        R.string.walk_title to g(R.drawable.ic_walk, R.string.tip_walk),
+        R.string.find_title to g(R.drawable.ic_search, R.string.tip_find),
         R.string.ifc_all_classes to g(R.drawable.ic_i_classes, R.string.tip_ifc_all_classes),
         R.string.ifc_systems to g(R.drawable.ic_i_systems, R.string.tip_ifc_systems),
         R.string.ifc_network to g(R.drawable.ic_i_network, R.string.tip_ifc_network),
