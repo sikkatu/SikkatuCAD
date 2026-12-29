@@ -1,12 +1,12 @@
 # Build APK on main: success
 
-- commit: `ca4741755dc1cfca5369027b9c33a0b5ec45aa44` Merge branch stairs-thai
-- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/52403416174 (attempt 1, event push)
-- written: 2026-12-28T23:11:40Z
+- commit: `577688b20e4380f11e7dc3cc105833280f714063` Merge branch walk-find
+- run: https://github.com/sikkatu/SikkatuCAD/actions/runs/52483607881 (attempt 1, event push)
+- written: 2026-12-29T08:55:57Z
 
 | Job | Result | Minutes | Failed steps |
 | --- | --- | --- | --- |
-| build | success | 15.4 |  |
-| sign | success | 0.3 |  |
+| build | success | 15.3 |  |
+| sign | success | 0.2 |  |
 
 Logs: `logs/<job>.log`, the last 3000 lines of each finished job.
