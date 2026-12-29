@@ -539,7 +539,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private fun freeWidth(): Int {
         val panel = binding.sidePanel
         val screen = resources.displayMetrics.widthPixels
-        if (panel.visibility != View.VISIBLE) return screen
+        if (panel.visibility != View.VISIBLE || panelLeaves) return screen
         val lp = panel.layoutParams as ViewGroup.MarginLayoutParams
         return screen - lp.width - lp.rightMargin
     }
@@ -1605,6 +1605,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         layoutEditPanel()
         val p = binding.sidePanel
         p.animate().cancel()
+        panelLeaves = false
         if (p.visibility != View.VISIBLE) {
             p.translationX = resources.displayMetrics.widthPixels.toFloat()
             p.alpha = 0f
@@ -1614,10 +1615,14 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         p.animate().translationX(0f).alpha(1f).setDuration(140L).start()
     }
 
+    /** The panel is on its way out: what is framed now has its room too. */
+    private var panelLeaves = false
+
     private fun hideEditPanel() {
         val p = binding.sidePanel
         viewerLook.open = false
         if (p.visibility != View.VISIBLE) return
+        panelLeaves = true
         p.animate().cancel()
         p.animate()
             .translationX(resources.displayMetrics.widthPixels.toFloat())
@@ -1625,6 +1630,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             .setDuration(120L)
             .withEndAction {
                 p.visibility = View.GONE
+                panelLeaves = false
                 p.translationX = 0f
                 p.alpha = 1f
                 layoutBanner()

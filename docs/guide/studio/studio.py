@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Sikkatu
-"""Film the screens of the app: the pictures of the guide and the clips of the README, in four languages.
+"""Film the screens of the app: the pictures of the guide and the clips of the README, in five languages.
 
     python3 docs/guide/studio/studio.py setup          once: libraries and tools, about 1 GB
     python3 docs/guide/studio/studio.py app            after a change of the app or of the scenes: compiles them
@@ -17,6 +17,7 @@ screens (Robolectric), Android's own graphics draws them, and the 3D views are d
 """
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -34,9 +35,9 @@ ROOT = HERE.parent.parent.parent
 APP = ROOT / "app"
 CORE = ROOT / "rust-bridge"
 PACKAGE = "com.sikkatu.sikkatucad"
-LANGUAGES = ("en", "ru", "zh", "es")
+LANGUAGES = ("en", "ru", "zh", "es", "th")
 
-STORE = {"en": "en-US", "ru": "ru-RU", "zh": "zh-CN", "es": "es-MX"}  # the folders of the store page in fastlane/
+STORE = {"en": "en-US", "ru": "ru-RU", "zh": "zh-CN", "es": "es-MX", "th": "th"}  # the folders of the store page in fastlane/
 SCREENSHOTS = ("section", "loads2", "results2", "clash", "measure")  # what it shows, in this order
 
 GOOGLE = "https://dl.google.com/dl/android/maven2"
@@ -330,6 +331,7 @@ class Studio:
                 if not part.exists():
                     run(aapt2, "compile", "--legacy", "--dir", x["res"], "-o", part)
                 parts.append(part)
+        parts.append(self._build_strings(flat))
         parts.append(self.made / "app.zip")
         run(aapt2, "compile", "--legacy", "--dir", APP / "src/main/res", "-o", parts[-1])
         manifest = self.made / "AndroidManifest.xml"
@@ -357,6 +359,19 @@ class Studio:
         config.write_text(
             f"android_custom_package={PACKAGE}\nandroid_merged_assets={self.made}/assets\nandroid_merged_manifest={manifest}\nandroid_resource_apk={self.made}/resources.ap_\n"
         )
+
+    def _build_strings(self, flat: Path) -> Path:
+        """The strings that Gradle writes: which build this is. The pictures show a release."""
+        folder = self.made / "said/values"
+        folder.mkdir(parents=True)
+        version = re.search(r'versionName = "([^"]+)"', (APP / "build.gradle.kts").read_text(encoding="utf-8")).group(1)
+        (folder / "build.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n<resources>'
+            f'<string name="build_git" translatable="false">v{version}-0-g0000000</string>'
+            f'<string name="build_date" translatable="false">{datetime.date.today()}</string></resources>\n'
+        )
+        run(self.cache / "aapt2", "compile", "--legacy", "--dir", folder.parent, "-o", flat / "said.zip")
+        return flat / "said.zip"
 
     def _manifest(self) -> str:
         """The manifest of the app with what the Android plugin adds to it."""

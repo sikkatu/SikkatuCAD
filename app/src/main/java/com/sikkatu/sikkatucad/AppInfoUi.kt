@@ -40,7 +40,9 @@ object AppInfoUi {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(10), dp(22), dp(6))
         }
-        MiniMarkdown.parse(activity.getString(R.string.ui_readme_full)).forEachIndexed { index, block ->
+        // not a string: those end at 32 KB, and the Russian and the Thai one are longer
+        val readme = activity.resources.openRawResource(R.raw.readme).use { it.reader().readText() }
+        MiniMarkdown.parse(readme).forEachIndexed { index, block ->
             when (block) {
                 is MiniMarkdown.Block.Heading -> column.addView(TextView(activity).apply {
                     text = styled(block.text)

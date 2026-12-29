@@ -3,7 +3,28 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
-## Unreleased
+## 1.6.0
+
+A walk through the house, its reinforcement from the first bar to the working drawings and the site, drawings out of PDF pages, and
+Thai.
+
+<p align="center">
+<img src="docs/media/en/walk.avif" width="410" alt="A walk through the house">
+<img src="docs/media/en/rebar.avif" width="410" alt="Reinforcement seen through the concrete, and laid anew">
+<img src="docs/media/en/sheets.avif" width="410" alt="Working drawings from the model">
+<img src="docs/media/en/site.avif" width="410" alt="Reinforcement on the site, step by step">
+</p>
+
+### In short
+
+- **Walk through the house** at eye level, from the front door up to the next storey.
+- **Reinforcement**: see the bars through the concrete, lay them by diameter and step, check them, get their schedule and how to cut them.
+- **Working drawings** of a model with one button: a frame, a title block, sections and specifications, as PDF or DXF.
+- **Rebar on site** step by step, what to look at before the concrete comes, and the report. Without a network.
+- **Formwork, pours of concrete, construction joints, embedded parts.**
+- **A page of a PDF becomes a drawing**, and walls and rooms are found on a plan that somebody else drew.
+- **"Find element"**, a touch beside a thin column, pipes that find their way, hours of sun in each window.
+- **Thai**, and the beginner's guide: 56 pages in five languages.
 
 ### A page of a PDF becomes a drawing (new)
 
@@ -65,7 +86,7 @@ Everything listed under a version is new since the version below it. The short t
   "Update the sheets" draws them anew, and what you wrote, moved or deleted on them stays.
 - **Each sheet is checked**: words on words or outside the frame, rooms without a name, openings without a mark, references to
   sheets that are not there, empty graphs of the title block. Nothing is made up: what you leave empty is empty on paper.
-- **Your own title block** from a DXF or DWG: its attributes are known by their names, in four languages, and stay attributes.
+- **Your own title block** from a DXF or DWG: its attributes are known by their names, in five languages, and stay attributes.
 - **A sheet warns when the strength is not checked**: an element whose size, opening or concrete was changed after the calculation
   is named over the title block of each sheet that shows it. The mark is kept in the element, so the sheets of the saved model warn as well.
   Whoever has checked the element says so on its card.
@@ -87,7 +108,7 @@ Everything listed under a version is new since the version below it. The short t
 - **"Lay the bars"**: touch a slab, a wall, a column, a beam, a footing or a stair and it gets its bars: both nets with U-bars round the
   edges and the openings, columns that go on into the next storey, beams over all their supports, baskets of footings. Diameter,
   step and cover are numbers to change; without any the least that SP 63 allows is proposed. What will come of it is told first:
-  bars, kilograms, where there is less steel than before. All elements of one size can be laid at once. Bars find a free place
+  bars, kilograms, where there is less steel than before, how many bars go on into a neighbour and how far. All elements of one size can be laid at once. Bars find a free place
   among those that lie there, and lie anew when the concrete changes, in the same step of the history. A bar that you move stays
   where you put it. The strength is not reckoned.
 - **A walk through the house**: "View", "Walk". You stand before the front door with your eyes 1.6 m over the ground. The left
@@ -159,6 +180,9 @@ Everything listed under a version is new since the version below it. The short t
   many is selected.
 - **The last line of the settings says which build this is**: `v1.5.0`, or how many changes after it and from which day. A touch
   copies it, to be sent along with a report of what is wrong.
+- **The beginner's guide has 56 pages**, 14 of them new: the walk, finding an element, hours of sun, walls and rooms of any plan, a PDF as a
+  drawing, and a chapter about reinforced concrete. It is in Thai too, and all its pictures are of this version. The README has four new
+  clips and shows the app at work in Thai as well.
 
 ## 1.5.0
 

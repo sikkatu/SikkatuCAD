@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sikkatu
 """Make the beginner's guide: one PDF file for each language.
 
-    python3 docs/guide/build.py              English, Russian, Chinese and Spanish, into docs/guide/out
+    python3 docs/guide/build.py              English, Russian, Chinese, Spanish and Thai, into docs/guide/out
     python3 docs/guide/build.py ru zh        only these
     python3 docs/guide/build.py --check      make nothing, only look whether every word and picture is there
     python3 docs/guide/build.py --preview    also the picture of the guide in the READMEs, docs/media/LANG/guide.avif
@@ -12,7 +12,7 @@ The words are in `texts.toml`, the pictures of the screens in `pictures/LANG`, t
 names of the buttons and the number of the version are not written there: they are read from the app, so a button that got
 another name has it in the guide too. README.md tells how to change a page and how the pictures are made.
 
-Needs Python 3.11, the packages of requirements.txt, Chrome or Chromium, qpdf, and the fonts Inter and Noto Sans CJK.
+Needs Python 3.11, the packages of requirements.txt, Chrome or Chromium, qpdf, and the fonts Inter, Noto Sans CJK and Noto Sans Thai.
 """
 
 import argparse
@@ -31,8 +31,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 RES = ROOT / "app" / "src" / "main" / "res"
-LANGUAGES = {"en": "values", "ru": "values-ru", "zh": "values-zh", "es": "values-es"}
-TAGS = {"en": "en", "ru": "ru", "zh": "zh-CN", "es": "es-MX"}
+LANGUAGES = {"en": "values", "ru": "values-ru", "zh": "values-zh", "es": "values-es", "th": "values-th"}
+TAGS = {"en": "en", "ru": "ru", "zh": "zh-CN", "es": "es-MX", "th": "th"}
 
 WIDE, NARROW = 1440, 1100  # the width of a picture in pixels: alone on its page, or one of two
 FIRST_PAGE = 3  # the cover and the contents come before
@@ -166,7 +166,7 @@ class Guide:
             out.append(f'<p class="before">{self.words(page["before"][self.lang])}</p>')
         out.append(self.body(page))
         if "tip" in page:
-            out.append(f'<div class="tip"><b>{html.escape(self.say("tip"))}.</b> {self.words(page["tip"][self.lang])}</div>')
+            out.append(f'<div class="tip"><b>{html.escape(self.say("tip"))}{":" if self.lang == "th" else "."}</b> {self.words(page["tip"][self.lang])}</div>')
         out.append(f'<footer><a href="#contents">↑ {html.escape(self.say("back"))}</a><span>{number}</span></footer></section>')
         return "".join(out)
 
@@ -199,11 +199,8 @@ class Guide:
                 if p["chapter"] == chapter["id"]
             ]
             out.append(f"<div><h3>{html.escape(chapter[self.lang])}</h3>{''.join(rows)}</div>")
-        about = (
-            html.escape(self.say("how") + ". " + self.say("free"))
-            if self.lang != "zh"
-            else html.escape(self.say("how") + "。" + self.say("free"))
-        )
+        between = {"zh": "。", "th": " · "}.get(self.lang, ". ")
+        about = html.escape(self.say("how") + between + self.say("free"))
         return (
             f'<section class="page contents" id="contents"><h1>{html.escape(self.say("contents"))}</h1><div class="chapters">{"".join(out)}</div>'
             f'<div class="about">{about}</div><footer><span></span><span>2</span></footer></section>'
@@ -331,7 +328,7 @@ def faults(texts: dict) -> list:
     strings = {lang: app_strings(lang) for lang in LANGUAGES}
     marks = {lang: json.loads((HERE / "pictures" / lang / "marks.json").read_text(encoding="utf-8")) for lang in LANGUAGES}
 
-    def four(where: str, said: dict):
+    def told(where: str, said: dict):
         for lang in LANGUAGES:
             text = said.get(lang)
             if not text:
@@ -342,9 +339,9 @@ def faults(texts: dict) -> list:
                     wrong.append(f"{where}, {lang}: the app has no string {key}")
 
     for name, said in texts["guide"].items():
-        four(name, said)
+        told(name, said)
     for c in texts["chapter"]:
-        four(f"chapter {c['id']}", c)
+        told(f"chapter {c['id']}", c)
     used = {"section"}  # the cover shows it
     for p in texts["page"]:
         where = f"page {p['id']}"
@@ -352,14 +349,14 @@ def faults(texts: dict) -> list:
             wrong.append(f"{where}: no chapter {p['chapter']}")
         for part in ("title", "before", "tip"):
             if part in p:
-                four(f"{where}, {part}", p[part])
+                told(f"{where}, {part}", p[part])
         for n, step in enumerate(p.get("step", []), 1):
-            four(f"{where}, step {n}", step)
+            told(f"{where}, step {n}", step)
         for picture in p.get("picture", []):
             name, steps = picture["name"], picture.get("step", [])
             used.add(name)
             for n, step in enumerate(steps, 1):
-                four(f"{where}, {name}, step {n}", step)
+                told(f"{where}, {name}, step {n}", step)
             if picture["marks"] and len(picture["marks"]) != len(steps):
                 wrong.append(f"{where}, {name}: {len(picture['marks'])} marks for {len(steps)} steps")
             for lang in LANGUAGES:
@@ -376,7 +373,7 @@ def faults(texts: dict) -> list:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    ap.add_argument("language", nargs="*", choices=[*LANGUAGES, []], help="en, ru, zh, es; without one: all four")
+    ap.add_argument("language", nargs="*", choices=[*LANGUAGES, []], help="en, ru, zh, es, th; without one: all five")
     ap.add_argument("--check", action="store_true", help="only look whether every word and picture is there")
     ap.add_argument("--preview", action="store_true", help="also docs/media/LANG/guide.avif for the READMEs (needs pdftoppm)")
     ap.add_argument("--out", type=Path, default=HERE / "out", help="the folder for the PDF files")

@@ -148,6 +148,10 @@ class LayOutcome(reply: JSONObject, kind: String, private val say: Say, left: In
                 else -> s(R.string.lay_amount, what, n("now"), unit)
             })
         }
+        // they stand out of the element on purpose, and look like a mistake to one who is not told
+        for (n in VersionChanges.objects(b.optJSONArray("into")).filter { it.optDouble("reach") >= SEEN }.take(3)) {
+            line(s(R.string.lay_into, n.optString("name").ifEmpty { "?" }, whole(n, "bars"), AppLanguage.formatNumber(n.optDouble("reach"), 2)), n.optString("guid"))
+        }
         if (left > 0) line(s(R.string.lay_left, AppLanguage.formatNumber(left.toDouble(), 0)))
         if (b.optInt("frozen") > 0) line(s(R.string.lay_frozen, whole(b, "frozen")))
         if (b.optInt("stuck") > 0) {
@@ -170,6 +174,9 @@ class LayOutcome(reply: JSONObject, kind: String, private val say: Say, left: In
 
     companion object {
         private const val MOST = 12
+
+        /** Bars that stand out less than this, in metres, end in the edge of the beam under them: nobody takes that for a mistake. */
+        private const val SEEN = 0.15
 
         /** What the layout tells: of the whole reply, or of its one edit when that changed nothing. */
         fun of(reply: JSONObject): JSONObject? = reply.optJSONObject("rebar") ?: reply.optJSONArray("results")?.optJSONObject(0)?.optJSONObject("rebar")

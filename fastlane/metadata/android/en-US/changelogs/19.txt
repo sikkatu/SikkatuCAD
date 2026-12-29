@@ -1,0 +1,8 @@
+• New: walk through the house at eye level, from the front door to the second floor
+• New: reinforcement seen through the concrete, laid by diameter and step, checked, with schedules
+• New: working drawings of a model with a frame and a title block
+• New: rebar on site step by step, checks before pouring
+• New: a PDF becomes a drawing; walls and rooms found on any plan
+• New: find any element; pours, formwork, hours of sun; Thai
+• The guide has 56 pages in five languages
+• Installs over 1.5.0

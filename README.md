@@ -8,15 +8,19 @@
 
 Interface: English / Русский / 中文 / Español (México) / ไทย. A local API lets an AI agent on the same device edit the file that you have open.
 
-**[Download the app (APK)](https://github.com/sikkatu/SikkatuCAD/releases/latest)** · **[Beginner's guide (PDF)](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf)** · [Telegram chat](https://t.me/sikkatuCAD) · [Sample files](https://github.com/sikkatu/samples_dxf_dwg_ifc)
+**[Download the app (APK)](https://github.com/sikkatu/SikkatuCAD/releases/latest)** · **[Beginner's guide (PDF)](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-en.pdf)** · [Telegram chat](https://t.me/sikkatuCAD) · [Sample files](https://github.com/sikkatu/samples_dxf_dwg_ifc)
 
-<img src="docs/media/en/hero.avif" width="100%" alt="The app on a tablet: a house is cut open with a finger, then its loads, the results of its calculation, two versions compared, a bill of quantities, a clash, a drawing that is trimmed and a duct that is laid">
+<img src="docs/media/en/hero.avif" width="100%" alt="The app on a tablet: a house is cut open with a finger, then a walk through it, its loads, the results of its calculation, the bars in its concrete, two versions compared, a bill of quantities, a clash, a drawing that is trimmed and a duct that is laid">
 
 ## See it at work
 
 These are the real screens of the app, all filmed on one house.
 
 <p align="center">
+<img src="docs/media/en/walk.avif" width="410" alt="A walk through the house. Walk up to the house, as on the street. In through the door, from room to room. Up the stairs to the next storey.">
+<img src="docs/media/en/rebar.avif" width="410" alt="Reinforcement. See the bars through the concrete. Touch a bar: size, shape, length, weight. Change the step, and it is laid anew.">
+<img src="docs/media/en/sheets.avif" width="410" alt="Working drawings. A set of drawings from the model. Slabs, beams, columns: with frame and stamp.">
+<img src="docs/media/en/site.avif" width="410" alt="Reinforcement on the site. What to tie first and what next. And what to check before concreting.">
 <img src="docs/media/en/loads.avif" width="410" alt="Loads of a house. The house weighs 511.8 t: who carries how much. What lies where: floors, walls, people, a tank. Touch it: what this number is made of. Where every tonne goes, down to the piles.">
 <img src="docs/media/en/analysis.avif" width="410" alt="Analysis and force diagrams. How much of the limit is used. How the house will settle and bend. Force diagrams of beams and columns. Maps of moments in the slabs.">
 <img src="docs/media/en/section.avif" width="410" alt="Sections and colours. Cut it by height: just slide a finger. A cut in any direction. Colours by storey and by material.">
@@ -31,22 +35,26 @@ These are the real screens of the app, all filmed on one house.
 
 ## What SikkatuCAD does
 
+- **A walk through the house before it is built.** In through the front door, from room to room, up the stairs. Walls stop you, doors open, and where the head would not pass the height is told.
+- **The reinforcement, seen through the concrete.** Every bar with its position, shape and weight. Change the diameter or the step, and the bars are laid anew; the check finds those that are in one another's way. The strength stays the engineer's.
+- **Working drawings with one button.** Slabs, beams, columns, stairs and details with sections, schedules, a frame and a title block, as a PDF or DXF.
+- **Rebar on site, step by step.** What to tie first and what next, what to look at before the concrete comes, and a report with photos. All of it without a network.
 - **The loads and the calculation of a house, on its model.** Who carries how much, the way of every tonne down to the piles, the sag, force diagrams, maps of the moments in the slabs. A tap tells what a number is made of.
 - **A cut in any direction:** by height, or along a wall, a floor or a roof. Colours by storey, by material or by any number in the file.
 - **Two versions in one picture.** Green was added, red was removed, amber was changed, in a model and in a drawing.
 - **A bill of quantities with the waste.** It is saved with its formulas as `.ods`, `.xlsx` or `.csv`.
 - **Clashes are found and put right.** A duct goes through a beam: you see where and how deep, and one button moves it out of the way. The requirements of the client (IDS) are checked too.
 - **It edits, and does not only show.** In DWG and DXF: trimming, dimensions, blocks, layers. In IFC: walls, doors, pipes and ducts with their bends.
-- **PDF at an exact scale, notes with photos and voice.** At 1:50 a metre is 20 mm on the page.
+- **A PDF becomes a drawing, and a drawing a PDF at an exact scale. Notes with photos and voice.** At 1:50 a metre is 20 mm on the page.
 - **Everything stays on your device.** The app does not go online, asks for no account and shows no ads. All of its source code is here.
 
 ## Beginner's guide
 
-[42 pages of pictures](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf): what to press, and what comes of it.
+[56 pages of pictures](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-en.pdf): what to press, and what comes of it.
 
-<a href="https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf"><img src="docs/media/en/guide.avif" width="100%" alt="Pages of the beginner's guide"></a>
+<a href="https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-en.pdf"><img src="docs/media/en/guide.avif" width="100%" alt="Pages of the beginner's guide"></a>
 
-[English](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf) · [Русский](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-ru.pdf) · [中文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf) · [Español](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf)
+[English](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-en.pdf) · [Русский](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-ru.pdf) · [中文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-zh.pdf) · [Español](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-es.pdf) · [ไทย](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-th.pdf)
 
 ## All its features
 
@@ -111,7 +119,7 @@ These are the real screens of the app, all filmed on one house.
   colour, black or grey; the text can be searched, the layers switched off, and a reader of PDF that measures knows the scale;
 - **Notes on a drawing**: at a point, a cloud, an arrow or a freehand line you write what is wrong, with photos (you can draw
   on them), your voice, who is to do it and by which day; answers, "done" and a list of all notes; they lie beside the
-  drawing, which is not changed, and go out as a PDF with a picture of every place or as BCF 2.1;
+  drawing, which is not changed, and go out as a PDF with a picture of every place or as BCF 2.1 or 3.0;
 - **Undo / redo** with two buttons over the sheet, and **save** as DXF or DWG.
 - **Icons and tooltips**: every button has an icon (no ellipses in labels) and a tooltip on the long press;
   the full README is readable in the app (EN / RU / ZH / ES / TH).
@@ -146,7 +154,7 @@ These are the real screens of the app, all filmed on one house.
 - **Loads of a house**: SIKKATU writes them beside its model (`model.loads.json`), and the button "Loads" shows them over it: who carries how much, what lies where, and the way of every tonne down to the piles; by load cases, combination and storey; a touch tells what a number is made of and by which document; saved as a table;
 - **Results of its calculation**: SIKKATU writes them beside the same model (`model.results.json`), and the button "Analysis" shows them: how much of its limit each part has used, how the house goes down and bends, the diagrams of forces along beams and columns, the maps of moments in slabs; at worst or by combination and storey; what the calculation has not checked is said next to it; saved as a table;
 - **Check model**: crossing walls, short gaps, overlaps, runs without openings, the headroom of stairs, rooms that cannot be reached, a door blocked by furniture; a tap on a finding lights its elements up;
-- **Notes** (BCF 2.1) on an element, with a picture of the view, photos and your voice, which other BIM programs read; numbered pins on the elements of open notes, a tap opens the note;
+- **Notes** (BCF 2.1 or 3.0) on an element, with a picture of the view, photos and your voice, which other BIM programs read; numbered pins on the elements of open notes, a tap opens the note;
 - **Highlight and isolate**: elements that another program asked to show are painted and the rest dimmed, or only they are kept; the button "Whole" returns the whole model;
 - **Measure in space**: distance (with the shift in X, Y and Z, the length in plan and the slope), angle and area; a finger aims at the model, a small window beside it shows the numbers, lifting the finger puts the point down;
 - **Tools at hand**: the tools of Edit can stand as a strip of icons on the right;

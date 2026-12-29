@@ -63,6 +63,7 @@
     <string name="lay_amount">%1$s：%2$s %3$s</string>
     <string name="lay_amount_was">%1$s：%2$s → %3$s %4$s</string>
     <string name="lay_weaker">⚠ %1$s：钢筋减少，原 %2$s，现 %3$s %4$s</string>
+    <string name="lay_into">伸入“%1$s”并与之相连的钢筋：%2$s 根，最长 %3$s 米</string>
     <string name="lay_frozen">保持原位的固定钢筋：%1$s 根</string>
     <string name="lay_stuck">⚠ 没有空位的钢筋：%1$s 根，与其他钢筋相碰</string>
     <string name="lay_no_findings">钢筋检查未发现问题</string>

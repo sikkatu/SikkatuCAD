@@ -172,6 +172,6 @@ def _glass():
 def _headed(ground, lang: str, about: str, said: str):
     im = Image.fromarray(ground)
     d = ImageDraw.Draw(im)
-    d.text((WIDTH / 2, 38), about, font=film.font(lang, 29), fill=film.GOLD, anchor="mm")
-    d.text((WIDTH / 2, 94), said, font=film.fitting(d, lang, said, 60, WIDTH - 80), fill=film.WHITE, anchor="mm")
+    film.line(d, lang, (WIDTH / 2, 38), about, 29, film.GOLD, middle=True)
+    film.line(d, lang, (WIDTH / 2, 94), said, 60, film.WHITE, WIDTH - 80, middle=True)
     return np.array(im)

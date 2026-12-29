@@ -63,6 +63,7 @@
     <string name="lay_amount">%1$s: %2$s %3$s</string>
     <string name="lay_amount_was">%1$s: %2$s → %3$s %4$s</string>
     <string name="lay_weaker">⚠ %1$s: стали меньше, было %2$s, станет %3$s %4$s</string>
+    <string name="lay_into">Стержней, которые заходят в «%1$s» и связывают с ним: %2$s, до %3$s м</string>
     <string name="lay_frozen">Закреплённые стержни остались на месте: %1$s</string>
     <string name="lay_stuck">⚠ Не нашлось свободного места для стержней: %1$s. Они пересекают другие</string>
     <string name="lay_no_findings">Проверка арматуры ошибок не нашла</string>

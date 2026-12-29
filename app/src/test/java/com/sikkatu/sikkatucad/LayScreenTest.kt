@@ -158,6 +158,9 @@ class LayScreenTest : ScreenTest() {
             assertFalse(folder, all.any { "null" in it.text || Regex("%[0-9]").containsMatchIn(it.text) })
         }
         // an edit that changed nothing tells it of its one step only
+        val into = LayOutcome(JSONObject("""{"rebar":{"laid":64,"kg":{"before":0,"after":56.2},"into":[{"guid":"g","name":"Плита П1","bars":16,"reach":0.42}]},"checks":{}}"""), "stair", Words("values-ru").say)
+        assertEquals(listOf("g"), into.lines.single { it.text.replace("0,42", "0.42") == "Стержней, которые заходят в «Плита П1» и связывают с ним: 16, до 0.42 м" }.guids)
+        assertFalse(into.hurts)
         val same = LayOutcome.of(JSONObject("""{"results":[{"rebar":{"laid":5}}]}"""))!!
         assertEquals(5, same.getInt("laid"))
         assertFalse(LayOutcome(JSONObject("""{"rebar":{"laid":5,"kg":{"before":0,"after":10}},"checks":{}}"""), "slab", Words("values-ru").say).hurts)

@@ -375,7 +375,6 @@ impl Flight<'_> {
             let zones: Vec<[f64; 2]> = if !upper || self.ends >= 0.5 { vec![[f64::NEG_INFINITY, f64::INFINITY]] } else { vec![[f64::NEG_INFINITY, to], [from, f64::INFINITY]] };
             let kind = if upper { no::STAIR_UPPER } else { no::BARS };
             let off = self.side + net.d / 2.0;
-            let most = (net.step / 4.0).min(0.05);
             let all = |deeper: f64| -> Vec<(f64, Vec<P2>)> {
                 let mut out = Vec::new();
                 for at in spread(s.wide[0] + off, s.wide[1] - off, net.step) {
@@ -393,8 +392,22 @@ impl Flight<'_> {
                 (x > s.wide[0] + off - 1e-6 && x < s.wide[1] - off + 1e-6).then(|| piece.iter().map(|p| s.point(*p, x)).collect())
             };
             // where the bars of a floor lie at their height, they go under them, all of the net alike
-            let stuck = |deeper: f64| all(deeper).iter().filter(|(across, piece)| !cage.finds(yard, net.d, false, most, |by| place(*across, piece, by))).count();
-            let deeper = [0.0, 0.005, 0.01, 0.015, 0.02, 0.025].into_iter().map(|x| (stuck(x), x)).min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))).map_or(0.0, |x| x.1);
+            let stuck = |deeper: f64, most: f64| all(deeper).iter().filter(|(across, piece)| !cage.finds(yard, net.d, false, most, |by| place(*across, piece, by))).count();
+            // and further aside only where that does not do: three bars come together in a corner, both of the lower face and an
+            // upper one that goes on through it
+            let aside = [4.0, 3.0].map(|k| (net.step / k).min(0.05));
+            let tries = aside.into_iter().flat_map(|most| [0.0, 0.005, 0.01, 0.015, 0.02, 0.025].map(|deeper| (most, deeper)));
+            let mut best = (usize::MAX, aside[0], 0.0);
+            for (most, deeper) in tries {
+                let n = stuck(deeper, most);
+                if n < best.0 {
+                    best = (n, most, deeper);
+                }
+                if n == 0 {
+                    break;
+                }
+            }
+            let (_, most, deeper) = best;
             deep[usize::from(upper)] = deeper;
             for (across, piece) in all(deeper) {
                 cage.settle(yard, kind, net.d, false, most, |by| place(across, &piece, by));

@@ -1,6 +1,6 @@
-SikkatuCAD is a CAD and BIM editor for Android. It opens, draws and edits DXF, DWG and IFC files and shows IFC models in 3D. The interface is available in English, Russian, Chinese and Spanish (Mexico).
+SikkatuCAD is a CAD and BIM editor for Android. It opens, draws and edits DXF, DWG and IFC files and shows IFC models in 3D. The interface is available in English, Russian, Chinese, Spanish (Mexico) and Thai.
 
-The app sends nothing anywhere and opens no network connections: every operation runs locally on your device. Links to the project pages open in your browser only when you tap them. The optional "API for agents" (off by default) listens on this device only (127.0.0.1); Android allows that only with the INTERNET permission, which is why the app declares it.
+The app sends nothing anywhere and opens no network connections: every operation runs locally on your device. The optional "API for agents" (off by default) listens on this device only (127.0.0.1); Android allows that only with the INTERNET permission, which is why the app declares it.
 
 Features
 • Open DXF / DWG construction drawings and IFC models (2D view, 3D view with OpenGL ES 3.0); paper sheets with their frame, title block and viewports at scale
@@ -8,18 +8,20 @@ Features
 • Draw lines, rectangles, polygons, circles, arcs, ellipses, texts, dimensions and leaders; smart pen turns a freehand stroke into a shape; insert or make blocks; start a new drawing; manage layers
 • Trim, extend, round or cut corners, parallel lines, stretch; dimensions pulled out of lines and circles; find and replace text; count blocks
 • Hatches, tables and dimensions are drawn; text stands where the file puts it
-• PDF and print at an exact scale; notes on drawings and models with photos and voice, as PDF or BCF 2.1
+• A plan in a PDF becomes a drawing; walls and rooms are found on it; PDF and print at an exact scale; notes on drawings and models with photos and voice, as PDF or BCF
 • Edit IFC models: change attributes and properties (with the standard property sets of IFC2X3, IFC4 and IFC4X3); move, copy and turn with a ghost and live numbers, along the floor or up and down the Z axis; delete; change the type; assign to a storey; slide a door or window along its wall, resize an opening, shift a wall with its openings; start a new model from scratch
-• Build: storeys, walls of material layers that join at their corners (walls of other programs can be taken over), slabs, columns, beams, openings, doors and windows, rooms found from the walls, stairs by the norms of Thailand or Russia, elements of any IFC4 class; palettes of ready elements and of your own
-• Pipes, ducts and cable trays laid with taps, with the bends of the system, ports, tees and systems; openings and sleeves where runs pass walls and slabs; a table of openings and wall sheets for the factory (DXF)
+• Build: storeys, walls of material layers that join at their corners, slabs, columns, beams, openings, doors and windows, rooms found from the walls, stairs by the norms of Thailand or Russia, elements of any IFC4 class; palettes of ready elements and of your own
+• Pipes, ducts and cable trays laid with taps, with the bends of the system, ports, tees and systems; openings and sleeves where runs pass walls and slabs; wall sheets for the factory (DXF)
 • Bill of quantities of a model: pieces, metres, m² and m³ by type, material and size, with a waste allowance; saved as .ods, .xlsx or .csv
+• Walk through the house at eye level; find any element by name
+• Reinforcement: see the bars through the concrete, lay them by diameter and step, check them; schedules and cutting; working drawings with a frame and a title block; pours, formwork, rebar on site step by step
 • Check the model and the networks; clashes of pipes and ducts with the structure; requirements by IDS; measure distance, angle and area in 3D
 • Loads of a house and the results of its calculation over the model: who carries how much, sag, diagrams, maps of the slabs (files of Sikkatu)
 • Compare two versions of a drawing or a model; colour a model by storey, material or any number
 • Undo and redo; save as DXF, DWG or IFC
 • Translate text labels between any languages: export the texts to JSON, translate them, import them back
-• Measurements: distance, angle, area, with snapping to end points, midpoints, centres, nodes, intersections and the nearest point, live numbers and a magnifier at the finger; overall sizes; PNG export of the current view
-• Inbox for files that other programs leave for the app: new and updated files are marked, Save writes the result next to the source with an edit passport; jump from a drawing element to the IFC model of the same folder
+• Measurements: distance, angle, area, with snapping, live numbers and a magnifier at the finger; PNG export of the view
+• Inbox for files that other programs leave for the app: Save writes the result next to the source with an edit passport
 • House sketch for Sikkatu: plot, rooms with names, doors, windows, stairs, entry and north on the layers Sikkatu reads, checked before it is sent
 • Optional API for AI agents (off by default): an agent on the same device can read and edit files through a local HTTP API
 

@@ -47,7 +47,7 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   [x, y], shapes: [{kind: "cloud", points: [[x0, y0], [x1, y1]]}]}`. The people answer there with photographs and spoken words:
   read `notes`, fetch a file with `note_file`, answer with `edit_note {guid, comment}` and close it with `status: "resolved"`.
 * Words for people (`palette`, `add_wall`, `add_spaces`, `wall_sheets`) come in the language of `lang`: `en`, `ru`,
-  `zh` or `es` (the Spanish of Mexico: *Espacio 1*, *Alzado del muro*). The replies of the API, its refusals and codes
+  `zh`, `es` (the Spanish of Mexico: *Espacio 1*, *Alzado del muro*) or `th`. The replies of the API, its refusals and codes
   stay in English: they are the contract.
 * A house sketch for Sikkatu (a drawing, not a model): `{"op":"new_dxf","template":"house_sketch"}`, then one `edit`
   with `"action":"sketch_add"` per part (`item`: `plot`, `room` with `kind` and `name`, `door`, `window`, `stair`,
@@ -92,6 +92,12 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
 * The same as sheets with frames, title blocks, numbers and general data: `sheet_set {stamp: {code, object, organisation, people}}`;
   after a change of the model `sheet_set {old: [...]}` brings them up to date and keeps what a person has written into them. Never
   invent a name, a date or a code for a title block: ask, or leave it out. `sheets_pdf` makes one PDF of them.
+* The bars of a slab, a wall, a column, a beam, a footing or a stair: `rebar_rule {guid}` tells how they lie or would lie, `edit` `lay_rebar {rule}`
+  with `dry_run` first tells what will come of it (`stuck`: bars without a free place; `into`: neighbours that they go into), then the same without it.
+  The strength is not reckoned: an engineer confirms diameters and steps, say so. The bars of a house of SIKKATU stay as they are calculated.
+* `rebar_check` finds bars that are in one another's way or out of the concrete, with `norm: "sp63"` by the Russian code too; `rebar_schedule`
+  has the positions, how to cut the bars and what to buy.
+* Which rooms there are and how one goes through them: `rooms {storey?}`. How long the sun shines into a window: `sun {date, lat, lon}`.
 * The working drawings of the reinforcement of a model with bars: `sheet_set {what: ["general", "schemes", "formwork", "steel", "bars"]}`. `bars` of the
   reply says whether every bar of the model is on a drawing. A house of SIKKATU has its bars drawn by SIKKATU: give those sheets as
   `ready: [...]`, they are numbered and put into the set.

@@ -63,6 +63,7 @@
     <string name="lay_amount">%1$s: %2$s %3$s</string>
     <string name="lay_amount_was">%1$s: %2$s → %3$s %4$s</string>
     <string name="lay_weaker">⚠ %1$s: menos acero, había %2$s, habrá %3$s %4$s</string>
+    <string name="lay_into">Varillas que entran en «%1$s» y lo unen: %2$s, hasta %3$s m</string>
     <string name="lay_frozen">Varillas fijadas que quedan en su lugar: %1$s</string>
     <string name="lay_stuck">⚠ Sin lugar libre para varillas: %1$s. Chocan con otras</string>
     <string name="lay_no_findings">La revisión de las varillas no encuentra errores</string>
