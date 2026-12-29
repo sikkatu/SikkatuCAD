@@ -4,8 +4,8 @@ Hosted Compute Agent
 Version: 20261111.635
 Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
 Build Date: 2026-11-11T01:49:01Z
-Worker ID: {256dbe33-6481-4c3f-9a6e-b03934e838db}
-Region: westus2
+Worker ID: {22a1e643-5431-43ee-bae4-7f90e2dc492b}
+Region: westus
 Cloud: Azure
 ##[endgroup]
 ##[group]Operating System
@@ -54,7 +54,7 @@ Working directory is '/home/runner/work/SikkatuCAD/SikkatuCAD'
 [command]/usr/bin/git version
 git version 2.56.1
 ##[endgroup]
-Temporarily overriding HOME='/home/runner/work/_temp/1166ae2d-eeb8-4217-8123-0250176d748f' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/a7a5f10a-bff5-43c4-bb59-629f5e4c5621' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 Deleting the contents of '/home/runner/work/SikkatuCAD/SikkatuCAD'
@@ -89,9 +89,9 @@ Initialized empty Git repository in /home/runner/work/SikkatuCAD/SikkatuCAD/.git
 [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
 ##[endgroup]
 ##[group]Fetching the repository
-[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +9bd5b9a954d5b922cbc4e1af1aa1737a76c4a637:refs/remotes/origin/main
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +3e0a8a3fd0626d03a1b598e827233c01b683f29e:refs/remotes/origin/main
 From https://github.com/sikkatu/SikkatuCAD
- * [new ref]         9bd5b9a954d5b922cbc4e1af1aa1737a76c4a637 -> origin/main
+ * [new ref]         3e0a8a3fd0626d03a1b598e827233c01b683f29e -> origin/main
 ##[endgroup]
 ##[group]Determining the checkout info
 ##[endgroup]
@@ -103,7 +103,7 @@ Switched to a new branch 'main'
 branch 'main' set up to track 'origin/main'.
 ##[endgroup]
 [command]/usr/bin/git log -1 --format=%H
-9bd5b9a954d5b922cbc4e1af1aa1737a76c4a637
+3e0a8a3fd0626d03a1b598e827233c01b683f29e
 ##[group]Removing auth
 [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
 [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
@@ -116,7 +116,7 @@ http.https://github.com/.extraheader
 ##[endgroup]
 ##[group]Run sudo apt-get update -q
 sudo apt-get update -q
-sudo apt-get install -yq --no-install-recommends fonts-inter fonts-noto-cjk qpdf
+sudo apt-get install -yq --no-install-recommends fonts-inter fonts-noto-cjk fonts-noto-core qpdf
 shell: /usr/bin/bash -e {0}
 ##[endgroup]
 Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
@@ -125,47 +125,49 @@ Hit:2 http://azure.archive.ubuntu.com/ubuntu noble InRelease
 Get:3 http://azure.archive.ubuntu.com/ubuntu noble-updates InRelease [126 kB]
 Get:4 http://azure.archive.ubuntu.com/ubuntu noble-backports InRelease [126 kB]
 Get:5 http://azure.archive.ubuntu.com/ubuntu noble-security InRelease [126 kB]
-Get:7 https://packages.microsoft.com/ubuntu/24.04/prod noble/main arm64 Packages [945 kB]
-Get:8 https://packages.microsoft.com/ubuntu/24.04/prod noble/main amd64 Packages [1023 kB]
-Get:9 https://packages.microsoft.com/ubuntu/24.04/prod noble/main armhf Packages [12.7 kB]
+Get:7 https://packages.microsoft.com/ubuntu/24.04/prod noble/main amd64 Packages [1025 kB]
+Get:8 https://packages.microsoft.com/ubuntu/24.04/prod noble/main armhf Packages [12.7 kB]
+Get:9 https://packages.microsoft.com/ubuntu/24.04/prod noble/main arm64 Packages [947 kB]
 Get:10 http://azure.archive.ubuntu.com/ubuntu noble-updates/main amd64 Packages [1597 kB]
 Get:11 http://azure.archive.ubuntu.com/ubuntu noble-updates/main Translation-en [336 kB]
 Get:12 http://azure.archive.ubuntu.com/ubuntu noble-updates/universe amd64 Packages [1760 kB]
 Get:13 http://azure.archive.ubuntu.com/ubuntu noble-updates/universe Translation-en [365 kB]
-Get:14 http://azure.archive.ubuntu.com/ubuntu noble-updates/restricted amd64 Packages [2151 kB]
+Get:14 http://azure.archive.ubuntu.com/ubuntu noble-updates/restricted amd64 Packages [2153 kB]
 Get:15 http://azure.archive.ubuntu.com/ubuntu noble-updates/restricted Translation-en [488 kB]
-Get:16 http://azure.archive.ubuntu.com/ubuntu noble-updates/multiverse amd64 Packages [50.7 kB]
+Get:16 http://azure.archive.ubuntu.com/ubuntu noble-updates/multiverse amd64 Packages [50.9 kB]
 Get:17 http://azure.archive.ubuntu.com/ubuntu noble-updates/multiverse Translation-en [15.2 kB]
 Get:18 http://azure.archive.ubuntu.com/ubuntu noble-backports/main amd64 Packages [64.9 kB]
 Get:19 http://azure.archive.ubuntu.com/ubuntu noble-backports/universe amd64 Packages [34.8 kB]
 Get:20 http://azure.archive.ubuntu.com/ubuntu noble-security/main amd64 Packages [1318 kB]
 Get:21 http://azure.archive.ubuntu.com/ubuntu noble-security/main Translation-en [261 kB]
-Get:22 http://azure.archive.ubuntu.com/ubuntu noble-security/universe amd64 Packages [1292 kB]
-Get:23 http://azure.archive.ubuntu.com/ubuntu noble-security/universe Translation-en [275 kB]
+Get:22 http://azure.archive.ubuntu.com/ubuntu noble-security/universe amd64 Packages [1296 kB]
+Get:23 http://azure.archive.ubuntu.com/ubuntu noble-security/universe Translation-en [276 kB]
 Get:24 http://azure.archive.ubuntu.com/ubuntu noble-security/restricted amd64 Packages [1983 kB]
 Get:25 http://azure.archive.ubuntu.com/ubuntu noble-security/restricted Translation-en [453 kB]
 Get:26 http://azure.archive.ubuntu.com/ubuntu noble-security/multiverse amd64 Packages [54.3 kB]
 Get:27 http://azure.archive.ubuntu.com/ubuntu noble-security/multiverse Translation-en [13.5 kB]
-Fetched 14.9 MB in 1s (12.4 MB/s)
+Fetched 14.9 MB in 1s (10.2 MB/s)
 Reading package lists...
 Reading package lists...
 Building dependency tree...
 Reading state information...
 The following additional packages will be installed:
-  libqpdf29t64
+  fonts-noto-mono libqpdf29t64
 Suggested packages:
   fonts-noto-cjk-extra qpdf-doc
 The following NEW packages will be installed:
-  fonts-inter fonts-noto-cjk libqpdf29t64 qpdf
-0 upgraded, 4 newly installed, 0 to remove and 253 not upgraded.
-Need to get 67.3 MB of archives.
-After this operation, 118 MB of additional disk space will be used.
+  fonts-inter fonts-noto-cjk fonts-noto-core fonts-noto-mono libqpdf29t64 qpdf
+0 upgraded, 6 newly installed, 0 to remove and 253 not upgraded.
+Need to get 81.0 MB of archives.
+After this operation, 162 MB of additional disk space will be used.
 Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
 Get:2 http://azure.archive.ubuntu.com/ubuntu noble/universe amd64 fonts-inter all 4.0+ds-1 [5193 kB]
 Get:3 http://azure.archive.ubuntu.com/ubuntu noble/main amd64 fonts-noto-cjk all 1:20230817+repack1-3 [61.2 MB]
-Get:4 http://azure.archive.ubuntu.com/ubuntu noble-updates/main amd64 libqpdf29t64 amd64 11.9.0-1.1ubuntu0.1 [798 kB]
-Get:5 http://azure.archive.ubuntu.com/ubuntu noble-updates/universe amd64 qpdf amd64 11.9.0-1.1ubuntu0.1 [86.6 kB]
-Fetched 67.3 MB in 4s (16.1 MB/s)
+Get:4 http://azure.archive.ubuntu.com/ubuntu noble/main amd64 fonts-noto-mono all 20201225-2 [435 kB]
+Get:5 http://azure.archive.ubuntu.com/ubuntu noble/main amd64 fonts-noto-core all 20201225-2 [13.3 MB]
+Get:6 http://azure.archive.ubuntu.com/ubuntu noble-updates/main amd64 libqpdf29t64 amd64 11.9.0-1.1ubuntu0.1 [798 kB]
+Get:7 http://azure.archive.ubuntu.com/ubuntu noble-updates/universe amd64 qpdf amd64 11.9.0-1.1ubuntu0.1 [86.6 kB]
+Fetched 81.0 MB in 2s (40.0 MB/s)
 Selecting previously unselected package fonts-inter.
 (Reading database ... 
 (Reading database ... 5%
@@ -189,21 +191,29 @@ Selecting previously unselected package fonts-inter.
 (Reading database ... 95%
 (Reading database ... 100%
 (Reading database ... 217194 files and directories currently installed.)
-Preparing to unpack .../fonts-inter_4.0+ds-1_all.deb ...
+Preparing to unpack .../0-fonts-inter_4.0+ds-1_all.deb ...
 Unpacking fonts-inter (4.0+ds-1) ...
 Selecting previously unselected package fonts-noto-cjk.
-Preparing to unpack .../fonts-noto-cjk_1%3a20230817+repack1-3_all.deb ...
+Preparing to unpack .../1-fonts-noto-cjk_1%3a20230817+repack1-3_all.deb ...
 Unpacking fonts-noto-cjk (1:20230817+repack1-3) ...
+Selecting previously unselected package fonts-noto-mono.
+Preparing to unpack .../2-fonts-noto-mono_20201225-2_all.deb ...
+Unpacking fonts-noto-mono (20201225-2) ...
+Selecting previously unselected package fonts-noto-core.
+Preparing to unpack .../3-fonts-noto-core_20201225-2_all.deb ...
+Unpacking fonts-noto-core (20201225-2) ...
 Selecting previously unselected package libqpdf29t64:amd64.
-Preparing to unpack .../libqpdf29t64_11.9.0-1.1ubuntu0.1_amd64.deb ...
+Preparing to unpack .../4-libqpdf29t64_11.9.0-1.1ubuntu0.1_amd64.deb ...
 Unpacking libqpdf29t64:amd64 (11.9.0-1.1ubuntu0.1) ...
 Selecting previously unselected package qpdf.
-Preparing to unpack .../qpdf_11.9.0-1.1ubuntu0.1_amd64.deb ...
+Preparing to unpack .../5-qpdf_11.9.0-1.1ubuntu0.1_amd64.deb ...
 Unpacking qpdf (11.9.0-1.1ubuntu0.1) ...
+Setting up fonts-noto-mono (20201225-2) ...
 Setting up fonts-noto-cjk (1:20230817+repack1-3) ...
 Setting up libqpdf29t64:amd64 (11.9.0-1.1ubuntu0.1) ...
 Setting up qpdf (11.9.0-1.1ubuntu0.1) ...
 Setting up fonts-inter (4.0+ds-1) ...
+Setting up fonts-noto-core (20201225-2) ...
 Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
 Processing triggers for man-db (2.12.0-4build2) ...
 Not building database; man-db/auto-update is not 'true'.
@@ -227,17 +237,18 @@ shell: /usr/bin/bash -e {0}
 "$RUNNER_TEMP/guide/bin/python" docs/guide/build.py --check
 shell: /usr/bin/bash -e {0}
 ##[endgroup]
-guide: 42 pages, every word and picture is there
+guide: 56 pages, every word and picture is there
 ##[group]Run "$RUNNER_TEMP/guide/bin/python" docs/guide/build.py
 "$RUNNER_TEMP/guide/bin/python" docs/guide/build.py
 for f in docs/guide/out/*.pdf; do qpdf --check "$f"; done
 { echo '### Guide'; ls -l docs/guide/out/*.pdf | awk '{ print "- " $9 ": " $5 " bytes" }'; } >> "$GITHUB_STEP_SUMMARY"
 shell: /usr/bin/bash -e {0}
 ##[endgroup]
-/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-en.pdf: 42 pages, 5.2 MB
-/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-ru.pdf: 42 pages, 5.4 MB
-/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-zh.pdf: 42 pages, 5.6 MB
-/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-es.pdf: 42 pages, 5.3 MB
+/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-en.pdf: 56 pages, 7.0 MB
+/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-ru.pdf: 56 pages, 7.2 MB
+/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-zh.pdf: 56 pages, 7.4 MB
+/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-es.pdf: 56 pages, 7.1 MB
+/home/runner/work/SikkatuCAD/SikkatuCAD/docs/guide/out/SikkatuCAD-guide-th.pdf: 56 pages, 6.9 MB
 checking docs/guide/out/SikkatuCAD-guide-en.pdf
 PDF Version: 1.5
 File is not encrypted
@@ -251,6 +262,12 @@ File is not linearized
 No syntax or stream encoding errors found; the file may still contain
 errors that qpdf cannot detect
 checking docs/guide/out/SikkatuCAD-guide-ru.pdf
+PDF Version: 1.5
+File is not encrypted
+File is not linearized
+No syntax or stream encoding errors found; the file may still contain
+errors that qpdf cannot detect
+checking docs/guide/out/SikkatuCAD-guide-th.pdf
 PDF Version: 1.5
 File is not encrypted
 File is not linearized
@@ -277,26 +294,27 @@ docs/guide/out/release-notes.md
   overwrite: false
   include-hidden-files: false
 ##[endgroup]
-(node:4937) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(node:5794) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
-With the provided path, there will be 5 files uploaded
+With the provided path, there will be 6 files uploaded
 Artifact name is valid!
 Root directory input is valid!
 Beginning upload of artifact content to blob storage
-(node:4937) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(node:5794) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
 Uploaded bytes 8388608
 Uploaded bytes 16777216
-Uploaded bytes 18232505
+Uploaded bytes 25165824
+Uploaded bytes 30425159
 Finished uploading artifact content to blob storage!
-SHA256 digest of uploaded artifact zip is 1b11e5287362ebc3df55b6cec9fe5ebc5fe2045567511957a21d66926c72e6af
+SHA256 digest of uploaded artifact zip is bb13c06b5a123106bffc84bdb5332dd98e22d6e4a87345924087c194a1a1b643
 Finalizing artifact upload
-Artifact SikkatuCAD-guide.zip successfully finalized. Artifact ID 17789734581
-Artifact SikkatuCAD-guide has been successfully uploaded! Final size is 18232505 bytes. Artifact ID is 17789734581
-Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/51641636827/artifacts/17789734581
+Artifact SikkatuCAD-guide.zip successfully finalized. Artifact ID 18168907498
+Artifact SikkatuCAD-guide has been successfully uploaded! Final size is 30425159 bytes. Artifact ID is 18168907498
+Artifact download URL: https://github.com/sikkatu/SikkatuCAD/actions/runs/52579440462/artifacts/18168907498
 Post job cleanup.
 [command]/usr/bin/git version
 git version 2.56.1
-Temporarily overriding HOME='/home/runner/work/_temp/b0a457a0-7990-43ad-868b-274d860b425d' before making global git config changes
+Temporarily overriding HOME='/home/runner/work/_temp/b963bcdf-78ad-4baf-b1a8-3b729efc5bcf' before making global git config changes
 Adding repository directory to the temporary git global config as a safe directory
 [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SikkatuCAD/SikkatuCAD
 [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
