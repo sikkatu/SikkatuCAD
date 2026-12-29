@@ -28,7 +28,7 @@ class Clips : Kit() {
             hold(300)
             caption("loads2")
             tap(R.string.loads_m_loads, 700) { settle(900) }
-            tap(button(if (lang == "ru") "Этаж 2" else if (lang == "en") "Storey 2" else if (lang == "zh") "2层" else "Nivel 2"), 200) { settle(900) }
+            tap(button(storey(2)), 200) { settle(900) }
             fly(doubleArrayOf(all[0], all[1] - 2.0, all[2] + 1.2, 205.0, 38.0, all[5] * 0.62), 26, 50)
             hold(700)
             caption("loads3")
@@ -366,6 +366,86 @@ class Clips : Kit() {
             hold(300)
             fly(doubleArrayOf(all[0], all[1], all[2], 178.0, 24.0, all[5] * 0.8), 30, 50)
             hold(900)
+        }
+        scene("walk") {
+            viewer(put("furnished/house.ifc", "HOUSE/house.ifc"))
+            caption("walk1")
+            hold(300)
+            tap(view(R.id.btnWalk), 300) { settle(900); repeat(4) { draw3d(scene3d!!); settle(300) } }
+            stand(21.4, -7.0, -0.1, 0.0)
+            hold(400)
+            walk(21.4, 0.8, 0.0)
+            caption("walk2")
+            walk(20.6, 10.4, 0.0)
+            turn(-50.0, 20)
+            hold(500)
+            caption("walk3")
+            walk(7.4, 10.9, 3.2)
+            turn(62.0, 24)
+            hold(900)
+        }
+        scene("rebar") {
+            concrete()
+            val all = pose()
+            stand(doubleArrayOf(all[0], all[1], all[2] - 0.5, 215.0, 24.0, all[5] * 0.8))
+            caption("rebar1")
+            hold(400)
+            tap(view(R.id.btnLook), 350)
+            tap(R.string.bars_diameter, 300) { settle(900); closePanel() }
+            fly(doubleArrayOf(all[0], all[1], all[2] - 0.5, 240.0, 30.0, all[5] * 0.55), 24, 60)
+            hold(300)
+            caption("rebar2")
+            select(named("IfcReinforcingBar").entries.first { it.key.startsWith(called("bem") + " 12") }.value)
+            frame(200)
+            fly(view(13.3, 2.1, 3.1, 215.0, 22.0, 5.5), 20, 50)
+            hold(1700)
+            caption("rebar3")
+            select(named("IfcSlab").getValue(called("slb") + " 1"))
+            view(R.id.actionIfcEdit).performClick(); settle(300)
+            hold(300)
+            tap(R.string.lay_title, 200) { dialog() }
+            row(w(R.string.lay_change), 300) { dialog() }
+            val step = allViews().filterIsInstance<android.widget.EditText>().first { it.isShown }
+            tap(step, 200)
+            type(step, "120", 160)
+            tap(positive(), 200) { dialog() }
+            hold(1700)
+            tap(positive(), 300) { worked(); settle(1500); worked(); settle(900) }
+            closePanel()
+            hold(1500)
+        }
+        scene("sheets") {
+            PdfSource.open = { Sheets(it) }
+            val v = concrete()
+            view(R.id.actionIfcEdit).performClick(); settle(300)
+            button(R.string.sh_title).performClick()
+            next(v, SheetsActivity::class.java)
+            settle(900); worked(); settle(900)
+            caption("sheets1")
+            hold(700)
+            tap(R.string.sh_kzh, 900) { settle(900); dialog() }
+            tap(positive(), 300) { drawn() }
+            caption("sheets2")
+            for (n in listOf("slb", "bem", "col")) sheetOf(n).let { r ->
+                intoSight(r); settle(200)
+                tap(r, 1500) { settle(1200); Thread.sleep(600); settle(900) }
+            }
+        }
+        scene("site") {
+            concrete()
+            view(R.id.actionIfcEdit).performClick(); settle(300)
+            caption("site1")
+            tap(R.string.site_title, 700) { dialog() }
+            row(called("bem") + " 1", 500) { dialog() }
+            row(w(R.string.site_steps, 4).substringBefore("4"), 200) { worked(); settle(1200) }
+            fly(view(8.7, 2.1, 2.45, 205.0, 28.0, 6.8), 16, 50)
+            hold(700)
+            repeat(3) { tap(R.string.site_next, 1300) { worked(); settle(900) } }
+            caption("site2")
+            tap(R.string.site_to_checks, 700) { dialog() }
+            val l = allViews().filterIsInstance<android.widget.ListView>().last()
+            tap(l.getChildAt(0), 1200) { l.performItemClick(l.getChildAt(0), 0, 0); dialog() }
+            row("\u2713", 1200) { dialog() }
         }
     }
 }

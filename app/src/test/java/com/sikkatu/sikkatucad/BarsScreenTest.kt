@@ -96,7 +96,12 @@ class BarsScreenTest : ScreenTest() {
         dialog()!!.listView.let { it.performItemClick(null, kinds.indexOfFirst { k -> k.contains("Bars too far apart") }, 0) }
         until("the places are there: ${rows()}") { rows().any { it.contains("500 mm from bar to bar") } }
         val place = rows().first()
+        val scene = screen.findViewById<GlSceneView>(R.id.glView)
+        val free = scene.free!!
+        val room = mutableListOf<Int>()
+        scene.free = { free().also { room += it[2].toInt() } }
         dialog()!!.listView.performItemClick(null, 0, 0)
+        assertEquals("the panel is on its way out: the place comes to the middle of the whole width", screen.resources.displayMetrics.widthPixels, room.first())
         until("the bars are lit; ${screen.banner}") { screen.banner == place }
         until("the concrete is a shadow") { screen.sign("Slab") == LookTable.PALE }
         assertEquals("these bars alone have their colours", LookTable.PALE, screen.sign("S0"))

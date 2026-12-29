@@ -96,8 +96,6 @@ class Guide : Kit() {
         settle(400)
     }
 
-    private fun positive() = (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog).getButton(android.app.AlertDialog.BUTTON_POSITIVE)
-
     private fun furnished(): Viewer3dActivity = viewer(put("furnished/house.ifc", "HOUSE/house.ifc"))
 
     private fun MainActivity.tap(x: Double, y: Double, tol: Double = 60.0) {
@@ -312,7 +310,7 @@ class Guide : Kit() {
             settle(300)
             still(
                 "three", view(R.id.btnFiles), view(R.id.btnFit), view(R.id.btnLook), view(R.id.btnLoads), view(R.id.btnResults),
-                view(R.id.actionIfcEdit), view(R.id.btnTexts), view(R.id.btnSettings), view(R.id.sectionSeek),
+                view(R.id.actionIfcEdit), view(R.id.btnTexts), view(R.id.btnSettings), view(R.id.sectionSeek), view(R.id.btnWalk),
             )
         }
         page("section") {
@@ -561,5 +559,205 @@ class Guide : Kit() {
             open(R.id.actionSettings)
             still("settings", b(R.string.inbox_title), button(R.string.api_menu_row), button(R.string.ui_link_tg_chat))
         }
+        newer()
     }
+
+    // ---------------------------------------------------------------- since 1.6.0
+
+    /** The field of a form under these words. */
+    private fun field(words: String): View {
+        val label = allViews().filterIsInstance<TextView>().first { it !is EditText && it.isShown && it.text.toString().startsWith(words) }
+        val p = label.parent as android.view.ViewGroup
+        return (p.indexOfChild(label) + 1 until p.childCount).map { p.getChildAt(it) }.first { v -> v is EditText || v is android.widget.Spinner || views(v).any { it is EditText } }
+    }
+
+    private fun type(words: String, value: String) {
+        val v = field(words)
+        (v as? EditText ?: views(v).filterIsInstance<EditText>().first()).setText(value)
+        settle(150)
+    }
+
+    /** The row of the panel "Find element" that begins with [words]. */
+    private fun found(words: String): View = allViews().filterIsInstance<TextView>().first { it.isShown && it.isClickable && "\n" in it.text && it.text.startsWith(words) }
+
+    private fun search(words: String) {
+        open(R.id.btnLook, R.string.find_title)
+        allViews().filterIsInstance<EditText>().first { it.isShown }.setText(words)
+        settle(500)
+        worked()
+        settle(400)
+    }
+
+    private fun outdoors(x: Double, y: Double, z: Double, heading: Double) {
+        stand(x, y, z, heading)
+        settle(300)
+        draw3d(scene3d!!)
+        settle(300)
+    }
+
+    private fun newer() {
+        page("walk") {
+            furnished()
+            view(R.id.btnWalk).performClick()
+            settle(900)
+            repeat(4) { draw3d(scene3d!!); settle(300) }
+            still("walk", view(R.id.walkPad))
+            outdoors(22.6, 10.2, 0.0, 300.0)
+            still("walk2", view(R.id.walkPlace), view(R.id.btnWalkStorey), view(R.id.btnWalkRooms), view(R.id.btnWalkThrough), view(R.id.btnWalkOut))
+        }
+        page("find") {
+            concrete()
+            search(kind("column"))
+            val e = allViews().filterIsInstance<EditText>().first { it.isShown }
+            fun row() = allViews().filterIsInstance<TextView>().first { it.isShown && it.isClickable && "\n" in it.text }
+            row().performClick()
+            settle(900)
+            worked()
+            settle(500)
+            still("find", e, button(w(R.string.find_storey, w(R.string.find_all))), row())
+        }
+        page("bars") {
+            concrete()
+            open(R.id.btnLook)
+            b(R.string.bars_diameter).performClick()
+            settle(900)
+            val all = pose()
+            stand(aside(doubleArrayOf(all[0], all[1], all[2] - 1.0, 215.0, 28.0, all[5] * 0.6), 4.0))
+            settle(300)
+            still("bars", b(R.string.bars_diameter), button(R.string.bars_position), button(R.string.bars_face), view(R.id.lookLegend))
+            val bar = named("IfcReinforcingBar").entries.first { it.key.startsWith(called("bem")) }
+            closePanel()
+            select(bar.value)
+            still("barcard", view(R.id.propTitle), view(R.id.btnOther))
+        }
+        page("lay") {
+            concrete()
+            select(named("IfcSlab").getValue(called("slb") + " 1"))
+            open(R.id.actionIfcEdit, R.string.lay_title)
+            dialog()
+            pickRow(w(R.string.lay_change))
+            dialog()
+            val fields = allViews().filterIsInstance<EditText>().filter { it.isShown }
+            fields[0].setText("120")
+            settle(200)
+            still("lay", allViews().filterIsInstance<android.widget.Spinner>().first { it.isShown }, fields[0], positive())
+            positive().performClick()
+            dialog()
+            still("laid", list(), positive())
+        }
+        page("size") {
+            concrete()
+            select(named("IfcSlab").getValue(called("slb") + " 1"))
+            open(R.id.actionIfcEdit, R.string.cc_sizes)
+            dialog()
+            val e = allViews().filterIsInstance<EditText>().first { it.isShown }
+            e.setText("160")
+            settle(200)
+            still("size", e, positive())
+            positive().performClick()
+            dialog()
+            still("sized", list(), positive())
+        }
+        page("barcheck") {
+            concrete()
+            open(R.id.actionIfcEdit, R.string.barc_tool)
+            dialog()
+            still("barcheck", list().getChildAt(0), neutral())
+            list().let { l -> l.performItemClick(l.getChildAt(0), 0, 0) }
+            dialog()
+            list().let { l -> l.performItemClick(l.getChildAt(0), 0, 0) }
+            worked(); settle(1500)
+            repeat(3) { draw3d(scene3d!!); worked(); settle(700) }
+            still("barcheck2", view(R.id.bannerText))
+        }
+        page("barlist") {
+            concrete()
+            open(R.id.actionIfcEdit, R.string.st_title)
+            dialog()
+            still("barlist", rowOf("6 · "), positive(), neutral())
+            pickRow("6 · ")
+            worked(); settle(900)
+            still("barlist2")
+        }
+        page("pours") {
+            concrete()
+            open(R.id.actionIfcEdit, R.string.pour_title)
+            dialog()
+            still("pours", list(), positive(), neutral())
+            positive().performClick()
+            until("the pours in colours") { view(R.id.lookLegend).isShown }
+            worked(); settle(900)
+            val all = pose()
+            stand(doubleArrayOf(all[0], all[1], all[2] - 0.5, 215.0, 26.0, all[5] * 0.75))
+            settle(300)
+            still("pours2", view(R.id.lookLegend))
+        }
+        page("sheets") {
+            PdfSource.open = { Sheets(it) }
+            val v = concrete()
+            open(R.id.actionIfcEdit, R.string.sh_title)
+            next(v, SheetsActivity::class.java)
+            settle(900); worked(); settle(900)
+            button(R.string.sh_kzh).performClick()
+            settle(900); worked()
+            dialog()
+            still("sheets", field(w(R.string.sh_code)), field(w(R.string.sh_drawn)))
+            positive().performClick()
+            drawn()
+            val row = sheetOf("slb")
+            intoSight(row)
+            row.performClick()
+            settle(1500); Thread.sleep(800); settle(800)
+            intoSight(button(R.string.sh_pdf), top = true); settle(400)
+            still("sheets2", button(R.string.sh_pdf), button(R.string.sh_zip), button(R.string.sh_stamp))
+        }
+        page("site") {
+            concrete()
+            open(R.id.actionIfcEdit, R.string.site_title)
+            dialog()
+            pickRow(called("bem") + " 1")
+            dialog()
+            still("site", rowOf(w(R.string.site_steps, 4).substringBefore("4")), rowOf(w(R.string.site_checks, "", "").substringBefore(":").substringBefore("：")), rowOf(w(R.string.site_report)))
+            pickRow(w(R.string.site_steps, 4).substringBefore("4"))
+            worked(); settle(1200)
+            repeat(2) { button(R.string.site_next).performClick(); worked(); settle(900) }
+            stand(view(8.7, 2.1, 2.45, 205.0, 28.0, 6.8)); settle(300)
+            still("site2", button(R.string.site_next), button(R.string.site_to_checks))
+            button(R.string.site_to_checks).performClick()
+            dialog()
+            list().let { l -> l.performItemClick(l.getChildAt(0), 0, 0) }
+            dialog()
+            still("site3", rowOf("\u2713"), rowOf("\u2717"))
+        }
+        page("walls") {
+            plan()
+            open(R.id.actionMeasure, R.string.tool_walls)
+            worked(); settle(1500)
+            still("walls", button(R.string.tool_walls_none), button(R.string.tool_walls_make))
+        }
+        page("sun") {
+            concrete()
+            open(R.id.actionIfcEdit, R.string.sun_title)
+            dialog()
+            val e = allViews().filterIsInstance<EditText>().filter { it.isShown }
+            e[0].setText("2026-06-22"); e[1].setText("55.75"); e[2].setText("37.6")
+            positive().performClick()
+            dialog()
+            still("sun", rowOf("1"))
+        }
+        page("pdfin") {
+            on = main(viewOf(put("plan/plan.pdf", "PLAN/plan.pdf"))).get()
+            dialog()
+            still("pdfask", positive(), neutral())
+            positive().performClick()
+            dialog()
+            still("pdfscale", allViews().filterIsInstance<EditText>().first { it.isShown }, positive())
+            positive().performClick()
+            opened("plan.dxf")
+            settle(900); worked(); settle(900)
+            view(R.id.panelClose).performClick(); settle(600)
+            still("pdfmade")
+        }
+    }
+
 }

@@ -1272,6 +1272,50 @@ struct Told {
     frozen: usize,
     stuck: usize,
     kg: [f64; 2],
+    /// The neighbours that bars go on into: how many, and how far.
+    into: BTreeMap<EntityId, (usize, f64)>,
+}
+
+/// The bars that end in the concrete of a neighbour: in which, and how much of each lies out of its own element.
+fn beyond(near: &Around, own: &BTreeSet<EntityId>, plans: &BTreeMap<EntityId, Plan>) -> BTreeMap<EntityId, (usize, f64)> {
+    let mut built: HashMap<EntityId, Vec<Solid>> = HashMap::new();
+    // a stair may be several bodies that touch, and a point is asked of each
+    let mut holds = |c: &Near, p: P| {
+        (0..3).all(|k| p[k] > c.lo[k] - 1e-6 && p[k] < c.hi[k] + 1e-6)
+            && built
+                .entry(c.id)
+                .or_insert_with(|| super::ifc_bar_turn::closed(&c.tris).into_iter().map(|tris| Solid { cube: Cube::of(tris.iter().flatten().copied()), closed: true, tris }).collect())
+                .iter()
+                .any(|s| inside(p, s))
+    };
+    let mut out: BTreeMap<EntityId, (usize, f64)> = BTreeMap::new();
+    let homes: Vec<&Near> = own.iter().filter_map(|id| near.at(*id)).collect();
+    for b in own.iter().filter_map(|h| plans.get(h)).flat_map(|p| &p.bars).filter(|b| !b.ring && b.points.len() > 1) {
+        let back: Vec<P> = b.points.iter().rev().copied().collect();
+        for way in [&b.points, &back] {
+            if homes.iter().any(|c| holds(c, way[0])) {
+                continue;
+            }
+            let Some(c) = near.casts.iter().find(|c| !own.contains(&c.id) && holds(c, way[0])) else { continue };
+            // from its end back to where it is in its own concrete again
+            let mut far = 0.0;
+            'way: for w in way.windows(2) {
+                let long = len(sub(w[1], w[0]));
+                let n = (long / 0.01).ceil().max(1.0) as usize;
+                for i in 1..=n {
+                    let t = i as f64 / n as f64;
+                    if homes.iter().any(|c| holds(c, add(mul(w[0], 1.0 - t), mul(w[1], t)))) {
+                        far += long * (i as f64 - 0.5) / n as f64;
+                        break 'way;
+                    }
+                }
+                far += long;
+            }
+            let e = out.entry(c.id).or_default();
+            *e = (e.0 + 1, e.1.max(far));
+        }
+    }
+    out
 }
 
 /// Whether an element was made by SIKKATU, which lays the bars of its houses itself.
@@ -1382,6 +1426,9 @@ pub(super) fn lay_rebar(m: &mut Model, schema: &'static Schema, target: EntityId
         None => run(m, schema, &near, jobs, flag("replace"), t)?,
     };
     let mut out = told_json(&told, elements);
+    let mut into: Vec<(EntityId, (usize, f64))> = told.into.iter().map(|x| (*x.0, *x.1)).collect();
+    into.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(&b.0)));
+    out["into"] = into.into_iter().map(|(id, (n, far))| json!({"guid": guid(m, schema, id), "name": name_of(m, schema, id), "bars": n, "reach": (far * 100.0).round() / 100.0 + 0.0})).collect();
     out["rule"] = rule;
     out["amounts"] = rows;
     t.info.insert("rebar".into(), out);
@@ -1630,6 +1677,8 @@ impl Scheme<'_, '_> {
 /// Plans the jobs and the neighbours that go aside for them, then writes what became different.
 fn run(m: &mut Model, schema: &'static Schema, near: &Around, mut jobs: Vec<Job>, replace: bool, t: &mut Touched) -> Result<Told, ApiErr> {
     let asked: BTreeSet<EntityId> = jobs.iter().flat_map(|j| j.spot.hosts()).collect();
+    // an element that is laid again within this edit is laid as it is wanted now, not as the model still has it
+    let wanted: BTreeMap<EntityId, J> = jobs.iter().flat_map(|j| j.spot.hosts().into_iter().map(|h| (h, j.rule.clone()))).collect();
     let mut told = Told::default();
     let r = Reader::new(m, schema, false)?;
     let k = r.units.length_to_metres;
@@ -1668,7 +1717,7 @@ fn run(m: &mut Model, schema: &'static Schema, near: &Around, mut jobs: Vec<Job>
     let beside = newly_beside(&r, near, &asked);
     let wide = if beside.is_empty() || near.whole { None } else { Some(Around::of(&r, &asked.union(&beside).copied().collect(), false)) };
     let near = wide.as_ref().unwrap_or(near);
-    jobs.extend(jobs_of(&r, near, &beside));
+    jobs.extend(jobs_of(&r, near, &beside, &wanted));
     jobs.sort_by_key(|j| (j.spot.kind.turn(), j.spot.id));
     let mut pushed = s.lay(near, &jobs, false)?;
     // who goes aside may push the next one
@@ -1678,7 +1727,7 @@ fn run(m: &mut Model, schema: &'static Schema, near: &Around, mut jobs: Vec<Job>
         }
         let around = (!near.whole).then(|| Around::of(&r, &pushed, false));
         let around = around.as_ref().unwrap_or(near);
-        pushed = s.lay(around, &jobs_of(&r, around, &pushed), round == 3)?;
+        pushed = s.lay(around, &jobs_of(&r, around, &pushed, &wanted), round == 3)?;
     }
     // a bar that found no place: those that were laid before it go aside for once, when that helps
     let mut left = s.tight();
@@ -1688,7 +1737,7 @@ fn run(m: &mut Model, schema: &'static Schema, near: &Around, mut jobs: Vec<Job>
         }
         let around = (!near.whole).then(|| Around::of(&r, &left.1, false));
         let around = around.as_ref().unwrap_or(near);
-        let again = jobs_of(&r, around, &left.1);
+        let again = jobs_of(&r, around, &left.1, &wanted);
         let hosts: Vec<EntityId> = again.iter().flat_map(|j| j.spot.hosts()).collect();
         let was: Vec<(EntityId, Option<Plan>)> = hosts.iter().map(|h| (*h, s.plans.remove(h))).collect();
         s.lay(around, &again, true)?;
@@ -1705,6 +1754,7 @@ fn run(m: &mut Model, schema: &'static Schema, near: &Around, mut jobs: Vec<Job>
     told.stuck = left.0;
     let olds: BTreeMap<EntityId, Vec<Old>> = s.plans.keys().map(|h| (*h, s.ours.get(h).into_iter().flatten().map(|i| { let x = &lie[*i]; Old { id: x.id, no: number_of(m, schema, x.id), d: x.d, ends: [x.points[0], x.points[x.points.len() - 1]], middle: x.middle(), long: x.long } }).collect())).collect();
     let plans = s.plans;
+    told.into = beyond(near, &asked, &plans);
     drop(r);
 
     let mut unasked = Told::default();
@@ -1741,15 +1791,15 @@ fn run(m: &mut Model, schema: &'static Schema, near: &Around, mut jobs: Vec<Job>
     Ok(told)
 }
 
-/// The jobs of elements that have a rule already.
-fn jobs_of(r: &Reader, near: &Around, hosts: &BTreeSet<EntityId>) -> Vec<Job> {
+/// The jobs of elements that have a rule: the one that is `wanted` now, or else the one that stands in the model.
+fn jobs_of(r: &Reader, near: &Around, hosts: &BTreeSet<EntityId>, wanted: &BTreeMap<EntityId, J>) -> Vec<Job> {
     let mut seen: BTreeSet<EntityId> = BTreeSet::new();
     let mut out = Vec::new();
     for h in hosts {
         if seen.contains(h) {
             continue;
         }
-        let Some(was) = rule_of(r.m, r.schema, *h) else { continue };
+        let Some(was) = wanted.get(h).cloned().or_else(|| rule_of(r.m, r.schema, *h)) else { continue };
         let Ok(spot) = describe(r, near, *h) else { continue };
         // a line takes the rule of the beam that changed: all of its beams have one
         let Ok(rule) = full_rule(&spot, Some(&was), &J::Null) else { continue };
@@ -1820,7 +1870,7 @@ pub(super) fn freeze_rebar(m: &mut Model, schema: &'static Schema, target: Entit
         let r = Reader::new(m, schema, false)?;
         let hosts: BTreeSet<EntityId> = bars.iter().filter_map(|b| r.host(*b)).collect();
         let near = Around::of(&r, &hosts, false);
-        let jobs = jobs_of(&r, &near, &hosts);
+        let jobs = jobs_of(&r, &near, &hosts, &BTreeMap::new());
         drop(r);
         run(m, schema, &near, jobs, false, t)?;
     }
@@ -1879,7 +1929,7 @@ pub(super) fn follow(m: &mut Model, schema: &'static Schema, t: &mut Touched) ->
     }
     let r = Reader::new(m, schema, false)?;
     let near = Around::of(&r, &changed, false);
-    let jobs = jobs_of(&r, &near, &changed);
+    let jobs = jobs_of(&r, &near, &changed, &BTreeMap::new());
     drop(r);
     if jobs.is_empty() {
         return Ok(());
@@ -2556,4 +2606,28 @@ pub(super) fn op_rebar_rule(doc: &IfcDoc, id: EntityId) -> Result<J, ApiErr> {
     out["concrete"] = json!(r.material(id));
     out["strength"] = json!("not_checked");
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An element that a neighbour pushes back within an edit is laid once more: by the rule that is asked for in this edit, and by the
+    /// one in the model only where none is asked for.
+    #[test]
+    fn what_is_laid_once_more_keeps_the_rule_that_is_asked_for() {
+        let mut doc = super::super::IfcDoc::open(include_bytes!("../../tests/fixtures/stair-turns-one-body.ifc").to_vec()).unwrap();
+        let schema = doc.schema;
+        let stair = ids_of(&doc.model, schema, "IfcStair")[0];
+        let mut t = Touched::default();
+        lay_rebar(&mut doc.model, schema, stair, &json!({"rule": {"bottom": {"step_mm": 200}}}), &mut t).unwrap();
+        let r = Reader::new(&doc.model, schema, false).unwrap();
+        let hosts = BTreeSet::from([stair]);
+        let near = Around::of(&r, &hosts, false);
+        let step = |wanted: &BTreeMap<EntityId, J>| jobs_of(&r, &near, &hosts, wanted)[0].rule["bottom"]["step_mm"].as_f64();
+        assert_eq!(step(&BTreeMap::new()), Some(200.0));
+        let mut rule = rule_of(&doc.model, schema, stair).unwrap();
+        rule["bottom"]["step_mm"] = json!(120);
+        assert_eq!(step(&BTreeMap::from([(stair, rule)])), Some(120.0));
+    }
 }

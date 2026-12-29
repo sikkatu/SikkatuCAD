@@ -62,6 +62,18 @@ class ResourceStringsTest {
         return out.toString()
     }
 
+    /** The README that the app shows in the language of a values folder. */
+    private fun readme(folder: String) = File(resDir(), folder.replace("values", "raw") + "/readme.md").readText().trim()
+
+    /** aapt2 puts the words STRING_TOO_LARGE in the place of a longer one, and builds the app all the same. */
+    @Test
+    fun noStringIsTooLongForThePackage() {
+        for (folder in resDir().listFiles { f -> f.isDirectory && f.name.startsWith("values") }!!.map { it.name }) {
+            val long = rawStrings(folder).filter { compiled(it.value).toByteArray().size > 32_767 }.keys
+            assertTrue("longer than an Android string can be, in $folder: $long", long.isEmpty())
+        }
+    }
+
     @Test
     fun noStringHasARawLineBreak() {
         for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
@@ -74,7 +86,7 @@ class ResourceStringsTest {
     fun theReadmeIsHeadingsBulletsAndParagraphsInEveryLanguage() {
         val shapes = HashMap<String, List<Int>>()
         for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
-            val text = compiled(rawStrings(folder).getValue("ui_readme_full"))
+            val text = readme(folder)
             val blocks = MiniMarkdown.parse(text)
             val headings = blocks.filterIsInstance<Block.Heading>()
             val bullets = blocks.filterIsInstance<Block.Bullet>()
@@ -252,7 +264,6 @@ class ResourceStringsTest {
         )
         for ((folder, list) in words) {
             for ((key, text) in rawStrings(folder)) {
-                if (key == "ui_readme_full") continue
                 for (word in list) assertFalse("$folder $key: $text", text.lowercase().contains(word))
             }
         }
@@ -276,8 +287,8 @@ class ResourceStringsTest {
         for (folder in listOf("values", "values-ru", "values-zh", "values-es", "values-th")) {
             val strings = rawStrings(folder)
             val path = strings.getValue("action_file") + " → " + strings.getValue("s0255")
-            assertTrue("“$path” in the README of $folder", compiled(strings.getValue("ui_readme_full")).contains(path))
-            assertTrue("the archive of one's own files in $folder", compiled(strings.getValue("ui_readme_full")).contains(strings.getValue("export_mine")))
+            assertTrue("“$path” in the README of $folder", readme(folder).contains(path))
+            assertTrue("the archive of one's own files in $folder", readme(folder).contains(strings.getValue("export_mine")))
         }
     }
 

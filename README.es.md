@@ -8,15 +8,19 @@
 
 Interfaz: English / Русский / 中文 / Español (México) / ไทย. Con una API local, un agente de IA en el mismo dispositivo puede editar el archivo que tienes abierto.
 
-**[Descargar la app (APK)](https://github.com/sikkatu/SikkatuCAD/releases/latest)** · **[Guía para principiantes (PDF)](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf)** · [Chat de Telegram](https://t.me/sikkatuCAD) · [Archivos de ejemplo](https://github.com/sikkatu/samples_dxf_dwg_ifc)
+**[Descargar la app (APK)](https://github.com/sikkatu/SikkatuCAD/releases/latest)** · **[Guía para principiantes (PDF)](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-es.pdf)** · [Chat de Telegram](https://t.me/sikkatuCAD) · [Archivos de ejemplo](https://github.com/sikkatu/samples_dxf_dwg_ifc)
 
-<img src="docs/media/es/hero.avif" width="100%" alt="La app en una tableta: una casa se corta con el dedo, y siguen sus cargas, los resultados de su cálculo, dos versiones comparadas, la cuantificación, una interferencia, un plano que se recorta y un ducto que se traza">
+<img src="docs/media/es/hero.avif" width="100%" alt="La app en una tableta: una casa se corta con el dedo, y siguen un recorrido por ella, sus cargas, los resultados de su cálculo, las varillas en el concreto, dos versiones comparadas, la cuantificación, una interferencia, un plano que se recorta y un ducto que se traza">
 
 ## Míralo en acción
 
 Son las pantallas reales de la app, todas filmadas con una misma casa.
 
 <p align="center">
+<img src="docs/media/es/walk.avif" width="410" alt="Recorrido por la casa. Acércate a la casa, como en la calle. Entra por la puerta, de cuarto en cuarto. Sube la escalera al segundo nivel.">
+<img src="docs/media/es/rebar.avif" width="410" alt="Acero de refuerzo. Ve las varillas a través del concreto. Toca una varilla: diámetro, forma, peso. Cambia la separación y se arma de nuevo.">
+<img src="docs/media/es/sheets.avif" width="410" alt="Planos de taller. Un juego de planos desde el modelo. Losas, vigas, columnas: con marco y cuadro.">
+<img src="docs/media/es/site.avif" width="410" alt="El armado en la obra. Qué amarrar primero y qué después. Y qué revisar antes de colar.">
 <img src="docs/media/es/loads.avif" width="410" alt="Cargas de la casa. La casa pesa 511.8 t: quién carga cuánto. Qué hay en cada lugar: pisos, muros, gente. Toca: de qué se compone este número. Adónde va cada tonelada, hasta los pilotes.">
 <img src="docs/media/es/analysis.avif" width="410" alt="Cálculo y diagramas. Cuánto del límite ya se usa. Cómo bajará y se flexionará la casa. Diagramas de fuerzas en vigas y columnas. Mapas de momentos en las losas.">
 <img src="docs/media/es/section.avif" width="410" alt="Cortes y colores. Corte por altura: desliza el dedo. Corte en cualquier dirección. Colores por nivel y por material.">
@@ -31,22 +35,26 @@ Son las pantallas reales de la app, todas filmadas con una misma casa.
 
 ## Qué hace SikkatuCAD
 
+- **Un recorrido por la casa antes de construirla.** Entra por la puerta, ve de cuarto en cuarto, sube la escalera. Los muros te detienen, las puertas se abren, y donde el techo es muy bajo la app dice la altura libre.
+- **El acero de refuerzo, visto a través del concreto.** Cada varilla con su posición, forma y peso. Cambia el diámetro o la separación y las varillas se colocan de nuevo; la revisión encuentra las que se estorban. La resistencia es cosa del ingeniero.
+- **Planos de taller con un botón.** Losas, vigas, columnas, escaleras y detalles con cortes, listas, marco y cuadro de datos, en PDF o DXF.
+- **El armado en la obra, paso a paso.** Qué amarrar primero y qué después, qué revisar antes de colar, y un informe con fotos. Todo sin red.
 - **Las cargas y el cálculo de la casa, sobre su modelo.** Quién carga cuánto, el camino de cada tonelada hasta los pilotes, la deformación, los diagramas de fuerzas y los mapas de momentos en las losas. Un toque dice de qué se compone un número.
 - **Cortes en cualquier dirección:** por altura, o a lo largo de un muro, de un piso o de un techo. Colores por nivel, por material o por cualquier número del archivo.
 - **Dos versiones en una imagen.** Lo verde se agregó, lo rojo se quitó, lo ámbar cambió: en un modelo y en un plano.
 - **Cuantificación con desperdicio.** Se guarda con sus fórmulas en `.ods`, `.xlsx` o `.csv`.
 - **Las interferencias se encuentran y se corrigen.** Un ducto atraviesa una viga: ves dónde y cuánto, y un botón lo aparta. También revisa los requisitos del cliente (IDS).
 - **Edita, no solo muestra.** En DWG y DXF: recortar, acotar, bloques, capas. En IFC: muros, puertas, tuberías y ductos con sus codos.
-- **PDF a escala exacta, notas con fotos y voz.** A 1:50, un metro son 20 mm en la hoja.
+- **Un PDF se vuelve dibujo, y un dibujo, PDF a escala exacta. Notas con fotos y voz.** A 1:50, un metro son 20 mm en la hoja.
 - **Todo se queda en tu dispositivo.** La app no se conecta a internet, no pide cuenta y no muestra anuncios. Todo su código fuente está aquí.
 
 ## Guía para principiantes
 
-[42 páginas con imágenes](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf): qué tocar y qué resulta.
+[56 páginas con imágenes](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-es.pdf): qué tocar y qué resulta.
 
-<a href="https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf"><img src="docs/media/es/guide.avif" width="100%" alt="Páginas de la guía para principiantes"></a>
+<a href="https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-es.pdf"><img src="docs/media/es/guide.avif" width="100%" alt="Páginas de la guía para principiantes"></a>
 
-[Español](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf) · [English](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf) · [Русский](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-ru.pdf) · [中文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf)
+[Español](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-es.pdf) · [English](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-en.pdf) · [Русский](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-ru.pdf) · [中文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-zh.pdf) · [ไทย](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-th.pdf)
 
 ## Todas las funciones
 
@@ -111,7 +119,7 @@ Son las pantallas reales de la app, todas filmadas con una misma casa.
   a color, en negro o en gris; el texto se puede buscar, las capas se apagan y un lector de PDF que mide conoce la escala;
 - **Notas sobre un dibujo**: en un punto, una nube, una flecha o una línea a mano escribes qué está mal, con fotos (se puede
   dibujar sobre ellas), tu voz, quién lo hace y para qué día; respuestas, "listo" y una lista de todas las notas; quedan junto
-  al dibujo, que no cambia, y salen como PDF con una imagen de cada lugar o como BCF 2.1;
+  al dibujo, que no cambia, y salen como PDF con una imagen de cada lugar o como BCF 2.1 o 3.0;
 - **Deshacer / rehacer** con dos botones sobre la hoja y **guardar** como DXF o DWG.
 - **Íconos y sugerencias**: cada botón tiene un ícono (sin puntos suspensivos en las etiquetas) y una sugerencia al mantenerlo presionado;
   el README completo se puede leer en la app (EN / RU / ZH / ES / TH).
@@ -146,7 +154,7 @@ Son las pantallas reales de la app, todas filmadas con una misma casa.
 - **Cargas de la casa**: SIKKATU las escribe junto a su modelo (`model.loads.json`) y el botón "Cargas" las muestra encima: quién carga cuánto, qué hay en cada lugar y por dónde baja cada tonelada hasta los pilotes; por estados de carga, combinación y nivel; al tocar se ve de qué se compone un número y según qué documento; se guarda como tabla;
 - **Resultados del cálculo**: SIKKATU los escribe junto al mismo modelo (`model.results.json`) y el botón "Cálculo" los muestra: qué parte del límite usa cada elemento, cómo baja y se flexiona la casa, los diagramas de fuerzas en vigas y columnas, los mapas de momentos en losas; en el peor caso o por combinación y nivel; al lado se dice qué no ha revisado el cálculo; se guarda como tabla;
 - **Revisar modelo**: muros que se cruzan, separaciones cortas, traslapes, rutas sin vano, la altura libre de las escaleras, cuartos a los que no se puede llegar, una puerta bloqueada por muebles; un toque en un hallazgo resalta sus elementos;
-- **Notas** (BCF 2.1) sobre un elemento, con una imagen de la vista, fotos y tu voz, que leen otros programas BIM; chinchetas con número en los elementos de las notas abiertas, un toque abre la nota;
+- **Notas** (BCF 2.1 o 3.0) sobre un elemento, con una imagen de la vista, fotos y tu voz, que leen otros programas BIM; chinchetas con número en los elementos de las notas abiertas, un toque abre la nota;
 - **Resaltar y aislar**: los elementos que otro programa pidió mostrar se pintan y el resto se atenúa, o solo se quedan ellos; el botón "Todo" regresa todo el modelo;
 - **Medir en el espacio**: distancia (con el desplazamiento en X, Y y Z, la longitud en planta y la pendiente), ángulo y área; un dedo apunta al modelo, una ventanita junto a él muestra los números y al levantar el dedo se pone el punto;
 - **Herramientas a la mano**: las herramientas de Editar pueden quedar como una franja de íconos a la derecha;

@@ -8,6 +8,7 @@ camera looks at, and which caption comes up. Time is in milliseconds, places in 
 """
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -19,17 +20,27 @@ from PIL import Image, ImageDraw, ImageFont
 INK, GOLD, WHITE = (11, 18, 32), (245, 166, 35), (255, 255, 255)
 LATIN = "/usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf"
 CHINESE = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
+THAI = "/usr/share/fonts/truetype/noto/NotoSansThai-Bold.ttf"  # it has no letters but the Thai ones
 
 
-def font(lang: str, size: int):
-    return ImageFont.truetype(CHINESE, size, index=2) if lang == "zh" else ImageFont.truetype(LATIN, size)
+def _runs(lang: str, text: str, size: int) -> list:
+    """The parts of a line, each with a font that has its letters."""
+    if lang == "zh":
+        return [(text, ImageFont.truetype(CHINESE, size, index=2))]
+    parts = [p for p in re.split("([\u0e00-\u0e7f]+)", text) if p]
+    return [(p, ImageFont.truetype(THAI if "\u0e00" <= p[0] <= "\u0e7f" else LATIN, size)) for p in parts]
 
 
-def fitting(draw, lang: str, text: str, size: int, width: float):
-    """The largest font, not above `size`, in which `text` is no wider than `width`."""
-    while draw.textlength(text, font=font(lang, size)) > width:
+def line(draw, lang: str, at: tuple, text: str, size: int, fill, room: float = 1e9, middle: bool = False):
+    """A line of words at its left end or its middle, not above `size` and no wider than `room`."""
+    while (long := sum(draw.textlength(p, font=f) for p, f in _runs(lang, text, size))) > room:
         size -= 1
-    return font(lang, size)
+    x, y = at[0] - (long / 2 if middle else 0), at[1]
+    runs = _runs(lang, text, size)
+    up, down = (runs[0][1] if lang == "zh" else ImageFont.truetype(LATIN, size)).getmetrics()
+    for p, f in runs:
+        draw.text((x, y + (up - down) / 2), p, font=f, fill=fill, anchor="ls")
+        x += draw.textlength(p, font=f)
 
 
 def smooth(k: float) -> float:
@@ -203,12 +214,9 @@ class Words:
             d = ImageDraw.Draw(im)
             pad = round(self.w * 0.034)
             d.rectangle([0, 0, self.w, max(3, round(self.w * 0.0045))], fill=GOLD)
-            d.text((pad, self.h * 0.31), self.title, font=font(self.lang, 25), fill=GOLD, anchor="lm")
+            line(d, self.lang, (pad, self.h * 0.31), self.title, 25, GOLD)
             if name:
-                text = self.said[name]
-                d.text(
-                    (pad, self.h * 0.685), text, font=fitting(d, self.lang, text, 35, self.w - 2 * pad), fill=WHITE, anchor="lm"
-                )
+                line(d, self.lang, (pad, self.h * 0.685), self.said[name], 35, WHITE, self.w - 2 * pad)
             self._made[name] = np.array(im)
         return self._made[name]
 

@@ -40,8 +40,8 @@ android {
         applicationId = "com.sikkatu.sikkatucad"
         minSdk = 24
         targetSdk = 34
-        versionCode = 18
-        versionName = "1.5.0"
+        versionCode = 19
+        versionName = "1.6.0"
 
         // which build this is, for the settings, the API and the passport of an edit (AppBuild)
         resValue("string", "build_git", git("describe", "--tags", "--long", "--match", "v[0-9]*", "--abbrev=7"))

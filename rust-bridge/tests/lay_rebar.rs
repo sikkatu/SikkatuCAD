@@ -747,6 +747,51 @@ fn a_stair_that_turns_over_a_landing_is_reinforced() {
     }
 }
 
+/// A floor whose bars change pushes those of the stair that is tied into it aside: whatever is asked for stands in its rule after.
+#[test]
+fn a_new_step_is_laid_beside_a_stair() {
+    let d = desk();
+    let h = d.open(&with_stair(0.15));
+    for n in ["F1", "F2", "LM"] {
+        h.lay(&h.named(n), json!({}));
+    }
+    let floor = h.named("F2");
+    let mut wrong = Vec::new();
+    for rule in [json!({"bottom": {"step_mm": 100}}), json!({"bottom": {"step_mm": 150}}), json!({"top": {"step_mm": 100}}), json!({"top": {"step_mm": 125}}), json!({"bottom": {"d_mm": 12}}), json!({"top": {"d_mm": 14}, "bottom": {"d_mm": 14}})] {
+        let out = h.edit(&floor, "lay_rebar", json!({"rule": rule}));
+        let r = if out["rebar"].is_object() { out["rebar"].clone() } else { out["results"][0]["rebar"].clone() };
+        let now = h.op(json!({"op": "rebar_rule", "guid": floor}))["rule"].clone();
+        for (part, of) in rule.as_object().unwrap() {
+            for (k, v) in of.as_object().unwrap() {
+                if now[part][k].as_f64() != v.as_f64() {
+                    wrong.push(format!("{rule}: {now}; {r}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Bars that stand out of an element on purpose are told, with the neighbour that they are tied into: they look like a mistake
+/// to one who sees the stair alone.
+#[test]
+fn bars_that_go_on_into_a_neighbour_are_told() {
+    let d = desk();
+    let h = d.open(&with_stair(0.15));
+    let stair = h.named("LM");
+    let r = h.lay(&stair, json!({}));
+    let into = r["into"].as_array().unwrap();
+    assert!(!into.is_empty(), "{r}");
+    let told: u64 = into.iter().map(|x| x["bars"].as_u64().unwrap()).sum();
+    // the ends that are out of the box of the stair
+    let b: Vec<f64> = h.op(json!({"op": "bbox", "guid": stair}))["bbox"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+    let out = h.bars().values().filter(|r| (0..3).any(|k| r.lo[k] < b[k] - 1e-6 || r.hi[k] > b[k + 3] + 1e-6)).count() as u64;
+    assert!(out > 0 && told >= out, "{told} told, {out} stand out: {r}");
+    assert!(into.iter().all(|x| x["guid"].is_string() && x["name"].is_string() && x["reach"].as_f64().unwrap() > 0.1), "{r}");
+    let (h, alone) = turning(&d, "l");
+    assert_eq!(h.lay(&alone, json!({}))["into"], json!([]));
+}
+
 /// The same stair as another program writes it: one body without a face between the flights. Bar by bar it gets what ours gets.
 #[test]
 fn a_stair_that_turns_in_one_body_is_reinforced_as_well() {

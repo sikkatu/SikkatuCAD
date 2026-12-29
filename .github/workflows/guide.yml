@@ -1,7 +1,7 @@
 name: Guide
 
-# What a release has beside its APK: the beginner's guide (docs/guide) as four PDF files, English, Russian, Chinese and
-# Spanish, to which the READMEs link, and `release-notes.md`, the text of the release (tools/release_notes.py). All of it is
+# What a release has beside its APK: the beginner's guide (docs/guide) as five PDF files, English, Russian, Chinese,
+# Spanish and Thai, to which the READMEs link, and `release-notes.md`, the text of the release (tools/release_notes.py). All of it is
 # the artifact `SikkatuCAD-guide` of the run.
 #
 # Runs when it is started by hand (Actions, Guide, "Run workflow"), after a change of the guide, and on every version tag:
@@ -29,7 +29,7 @@ jobs:
       - name: Fonts and qpdf
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends fonts-inter fonts-noto-cjk qpdf
+          sudo apt-get install -yq --no-install-recommends fonts-inter fonts-noto-cjk fonts-noto-core qpdf
 
       - name: Python packages
         run: |
@@ -39,7 +39,7 @@ jobs:
       - name: Every word, button and picture is there
         run: '"$RUNNER_TEMP/guide/bin/python" docs/guide/build.py --check'
 
-      - name: The four PDF files
+      - name: The five PDF files
         run: |
           "$RUNNER_TEMP/guide/bin/python" docs/guide/build.py
           for f in docs/guide/out/*.pdf; do qpdf --check "$f"; done

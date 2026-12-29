@@ -60,7 +60,7 @@ build whose `versionCode` is `N`, so add `changelogs/<versionCode>.txt` **before
    - `SikkatuCAD-X.Y.Z.apk` from the artifact `SikkatuCAD-apk` of the run of `Build APK` **on the tag** (signed: see
      [`SIGNING.md`](SIGNING.md)). Not the one of the run on `main` before it: that was built without the tag, so it calls itself
      `vX.Y.(Z-1) + N` in the settings, and its file is named so;
-   - the four `SikkatuCAD-guide-*.pdf` from the artifact `SikkatuCAD-guide` of the run of `Guide` on the tag: the READMEs link to
+   - the five `SikkatuCAD-guide-*.pdf` from the artifact `SikkatuCAD-guide` of the run of `Guide` on the tag: the READMEs link to
      them ([`guide/README.md`](guide/README.md)).
 
    Its text is `release-notes.md` from the same artifact: the section of `CHANGELOG.md` and the links to the guide, as

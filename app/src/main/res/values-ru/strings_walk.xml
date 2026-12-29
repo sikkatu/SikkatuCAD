@@ -16,6 +16,6 @@
     <string name="tip_walk_through">Стены не задерживают: для модели, в которой не хватает двери</string>
     <string name="walk_outside">Снаружи</string>
     <string name="walk_no_way">Туда не пройти: мешает стена или кончается пол</string>
-    <string name="walk_low">Здесь не пройти: над головой только %1$s м</string>
+    <string name="walk_low">Здесь не пройти: высота прохода только %1$s м</string>
     <string name="walk_no_floor">Там не на чем стоять: пола нет</string>
 </resources>

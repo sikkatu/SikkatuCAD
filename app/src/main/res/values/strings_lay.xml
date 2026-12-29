@@ -63,6 +63,7 @@
     <string name="lay_amount">%1$s: %2$s %3$s</string>
     <string name="lay_amount_was">%1$s: %2$s → %3$s %4$s</string>
     <string name="lay_weaker">⚠ %1$s: less steel, it was %2$s, it will be %3$s %4$s</string>
+    <string name="lay_into">Bars that go on into “%1$s” and tie it in: %2$s, up to %3$s m</string>
     <string name="lay_frozen">Held bars left where they are: %1$s</string>
     <string name="lay_stuck">⚠ No free place for bars: %1$s. They run into others</string>
     <string name="lay_no_findings">The check of the bars finds nothing wrong</string>

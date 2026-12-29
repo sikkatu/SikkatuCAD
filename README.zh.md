@@ -8,15 +8,19 @@
 
 界面语言：English / Русский / 中文 / Español (México) / ไทย。通过本地 API，同一设备上的 AI 智能体可以编辑您正打开的文件。
 
-**[下载应用（APK）](https://github.com/sikkatu/SikkatuCAD/releases/latest)** · **[新手指南（PDF）](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf)** · [Telegram 群聊](https://t.me/sikkatuCAD) · [示例文件](https://github.com/sikkatu/samples_dxf_dwg_ifc)
+**[下载应用（APK）](https://github.com/sikkatu/SikkatuCAD/releases/latest)** · **[新手指南（PDF）](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-zh.pdf)** · [Telegram 群聊](https://t.me/sikkatuCAD) · [示例文件](https://github.com/sikkatu/samples_dxf_dwg_ifc)
 
-<img src="docs/media/zh/hero.avif" width="100%" alt="平板上的应用：用手指剖开房子，然后是荷载、计算结果、两个版本的比较、工程量清单、管线碰撞、图纸修剪和风管布置">
+<img src="docs/media/zh/hero.avif" width="100%" alt="平板上的应用：用手指剖开房子，在房子里走一走，然后是荷载、计算结果、混凝土里的钢筋、两个版本的比较、工程量清单、管线碰撞、图纸修剪和风管布置">
 
 ## 看看实际效果
 
 以下都是应用的真实界面，全部用同一栋房子录制。
 
 <p align="center">
+<img src="docs/media/zh/walk.avif" width="410" alt="在房子里走一走。像在街上一样走近房子。进门，一间一间地看。走楼梯上二楼。">
+<img src="docs/media/zh/rebar.avif" width="410" alt="混凝土里的钢筋。透过混凝土看钢筋。点一根钢筋：直径、形状、长度、重量。改一下间距，钢筋重新排好。">
+<img src="docs/media/zh/sheets.avif" width="410" alt="施工图。直接从模型出整套图纸。楼板、梁、柱：带图框和标题栏。">
+<img src="docs/media/zh/site.avif" width="410" alt="工地上的钢筋。先绑什么，后绑什么。浇混凝土前要检查什么。">
 <img src="docs/media/zh/loads.avif" width="410" alt="房屋荷载。房子重 511.8 t：谁承担多少一目了然。哪里有什么：楼面、墙、人、水箱。点一下，看这个数由什么组成。每一吨传到哪里，一直到桩。">
 <img src="docs/media/zh/analysis.avif" width="410" alt="计算结果与内力图。离极限还有多远。房子会怎样沉降和弯曲。梁和柱的内力图。楼板弯矩分布图。">
 <img src="docs/media/zh/section.avif" width="410" alt="剖切与着色。按高度剖切：手指一滑。任意方向剖切。按楼层、按材料着色。">
@@ -31,22 +35,26 @@
 
 ## SikkatuCAD 能做什么
 
+- **开工前先在房子里走一走。** 从大门进去，一间一间地看，再走上楼梯。墙会挡住您，门会打开，净高不够的地方会告诉您有多高。
+- **透过混凝土看钢筋。** 每根钢筋都有编号、形状和重量。改一下直径或间距，钢筋就重新排好；检查会找出互相碰撞的钢筋。承载力由工程师负责。
+- **一键出施工图。** 板、梁、柱、楼梯和节点，带剖面、明细表、图框和标题栏，输出 PDF 或 DXF。
+- **工地上一步一步绑钢筋。** 先绑什么后绑什么，浇混凝土前要检查什么，还有带照片的报告。全部不需要网络。
 - **荷载和计算结果直接显示在模型上。** 各构件承受多少、每一吨如何传到桩、变形、内力图、板弯矩图。点一下，就知道一个数由什么组成。
 - **任意方向剖切：** 按高度，或沿着墙、楼面、屋面。可按楼层、材料或文件中的任意数值着色。
 - **两个版本，一张图。** 绿色为新增，红色为删除，黄色为修改，模型和图纸都可以。
 - **含损耗的工程量清单。** 连同公式一起保存为 `.ods`、`.xlsx` 或 `.csv`。
 - **碰撞既能找到，也能改正。** 风管穿过了梁：显示位置和深度，点一下按钮就移开。还能检查业主的要求（IDS）。
 - **能编辑，不只是查看。** DWG 和 DXF：修剪、标注、块、图层。IFC：墙、门、管道，以及带弯头的风管。
-- **按精确比例导出 PDF，备注可附照片和语音。** 1:50 时，一米在纸上就是 20 毫米。
+- **PDF 能变成图纸，图纸也能按精确比例导出 PDF。备注可附照片和语音。** 1:50 时，一米在纸上就是 20 毫米。
 - **一切都留在您的设备上。** 应用不联网，不需要账号，不显示广告。全部源代码都在这里。
 
 ## 新手指南
 
-[42 页图文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf)：点哪里，会得到什么。
+[56 页图文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-zh.pdf)：点哪里，会得到什么。
 
-<a href="https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf"><img src="docs/media/zh/guide.avif" width="100%" alt="新手指南的页面"></a>
+<a href="https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-zh.pdf"><img src="docs/media/zh/guide.avif" width="100%" alt="新手指南的页面"></a>
 
-[中文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-zh.pdf) · [English](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-en.pdf) · [Русский](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-ru.pdf) · [Español](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.5.0/SikkatuCAD-guide-es.pdf)
+[中文](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-zh.pdf) · [English](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-en.pdf) · [Русский](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-ru.pdf) · [Español](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-es.pdf) · [ไทย](https://github.com/sikkatu/SikkatuCAD/releases/download/v1.6.0/SikkatuCAD-guide-th.pdf)
 
 ## 全部功能
 
@@ -86,7 +94,7 @@
 - **文字在文件指定的位置**：居中和右对齐的文字、按附着点和宽度排版的多行文字，任何缩放下都与文件中的高度一致（太小看不清的标注显示为细框）；
 - **图纸布局**：“模型 / 图纸”像 AutoCAD 一样显示布局：图框和标题栏，以及通过各视口按其比例显示并在视口边界处裁剪的模型（视口中冻结的图层不显示）；可在布局上按图纸单位测量，选中对象并在模型中显示；
 - **按精确比例输出 PDF 和打印**：纸张边框放在图纸上，用手指移动；1:50 时一米在页面上就是 20 毫米，页脚的 100 毫米标尺可检验打印机是否保持了比例；纸张从 A0 到 A5、从 Letter 到 ARCH E，大图也可分成多页并带拼接标记；图纸自带的布局可逐张输出或全部放进一个文件；彩色、黑色或灰色；文字可搜索，图层可关闭，能测量的 PDF 阅读器会识别比例；
-- **图纸上的备注**：在一个点、云线、箭头或手绘线处写明问题，可附照片（可在上面画）、语音、负责人和截止日期；有回复、“完成”和全部备注的列表；备注保存在图纸旁边，图纸本身不变，可输出为带每处位置图片的 PDF 或 BCF 2.1；
+- **图纸上的备注**：在一个点、云线、箭头或手绘线处写明问题，可附照片（可在上面画）、语音、负责人和截止日期；有回复、“完成”和全部备注的列表；备注保存在图纸旁边，图纸本身不变，可输出为带每处位置图片的 PDF 或 BCF 2.1 或 3.0；
 - **撤销 / 重做**（图纸上方的两个按钮），**保存**为 DXF 或 DWG。
 - **图标和提示**：每个按钮都有图标（标签中没有省略号），长按显示提示；
   完整版 README 可在应用内阅读（EN / RU / ZH / ES / TH）。
@@ -121,7 +129,7 @@
 - **房屋荷载**：SIKKATU 把荷载写在模型旁边（`model.loads.json`），“荷载”按钮把它显示在模型上：各构件承受多少、荷载分布在哪里、每一吨如何一路传到桩；可按荷载工况、组合和楼层查看；点按可查看数值的组成和依据文件；可保存为表格；
 - **房屋计算结果**：SIKKATU 把结果写在同一模型旁边（`model.results.json`），“计算结果”按钮显示：各构件用掉多少限值、房屋如何下沉和变形、梁柱内力图、板的弯矩图；可看最不利值，也可按组合和楼层查看；旁边注明计算尚未校核的内容；可保存为表格；
 - **检查模型**：交叉的墙、短缝、重叠、没有洞口的管线、楼梯净空、无法到达的房间、被家具挡住的门；点击问题会高亮相关构件；
-- **备注**（BCF 2.1）：附在构件上并带视图截图、照片和语音，其他 BIM 程序可读取；未关闭备注的构件上显示带编号的图钉，点按即可打开备注；
+- **备注**（BCF 2.1 或 3.0）：附在构件上并带视图截图、照片和语音，其他 BIM 程序可读取；未关闭备注的构件上显示带编号的图钉，点按即可打开备注；
 - **高亮和仅显示**：其他程序请求显示的构件会被高亮、其余变淡，或只保留这些构件；“整体”按钮可恢复整个模型；
 - **空间测量**：距离（含 X、Y、Z 方向的位移、平面长度和坡度）、角度和面积；手指瞄准模型，旁边的小窗口显示数值，抬起手指即落点；
 - **常用工具**：“编辑”中的工具可以放在右侧工具栏中；

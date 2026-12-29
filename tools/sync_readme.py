@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Sikkatu
-"""Make the README that the app shows (the string `ui_readme_full`) from README.md, README.ru.md, README.zh.md,
+"""Make the README that the app shows (the raw resource `readme`) from README.md, README.ru.md, README.zh.md,
 README.es.md and README.th.md.
 
-    python3 tools/sync_readme.py           rewrite the string in the five strings_i18n.xml files
+    python3 tools/sync_readme.py           rewrite it in the five languages
     python3 tools/sync_readme.py --check   change nothing, exit 1 if a file is out of date (the CI runs this)
 
 The app shows the same README as GitHub, in the little Markdown of `MiniMarkdown` (headings, `- ` bullets, paragraphs,
@@ -19,11 +19,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / "app" / "src" / "main" / "res"
 TARGETS = {
-    "README.md": RES / "values" / "strings_i18n.xml",
-    "README.ru.md": RES / "values-ru" / "strings_i18n.xml",
-    "README.zh.md": RES / "values-zh" / "strings_i18n.xml",
-    "README.es.md": RES / "values-es" / "strings_i18n.xml",
-    "README.th.md": RES / "values-th" / "strings_i18n.xml",
+    "README.md": RES / "raw" / "readme.md",
+    "README.ru.md": RES / "raw-ru" / "readme.md",
+    "README.zh.md": RES / "raw-zh" / "readme.md",
+    "README.es.md": RES / "raw-es" / "readme.md",
+    "README.th.md": RES / "raw-th" / "readme.md",
 }
 SKIPPED_SECTIONS = {
     "See it at work", "Посмотрите в деле", "看看实际效果", "Míralo en acción", "ดูการทำงานจริง",
@@ -31,7 +31,6 @@ SKIPPED_SECTIONS = {
 }
 LINK = r"(?:\*\*)?\[[^\]]+\]\([^)]+\)(?:\*\*)?"
 ONLY_LINKS = re.compile(rf"{LINK}(?: [·|] {LINK})*")
-STRING = re.compile(r'(<string name="ui_readme_full">)(.*?)(</string>)', re.S)
 CJK = re.compile(r"[　-鿿＀-￯]")
 
 
@@ -114,28 +113,15 @@ def app_text(markdown: str) -> str:
     return "".join(out)
 
 
-def xml_text(text: str) -> str:
-    """The text as the body of an Android string resource (one line: line breaks are written \\n)."""
-    for bad in ("%", "\\", "@"):
-        if bad in text:
-            raise SystemExit(f"sync_readme: the character {bad!r} cannot go into the string unescaped; reword the README")
-    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    text = text.replace("'", "\\'").replace('"', '\\"')
-    return text.replace("\n", "\\n")
-
-
 def main() -> int:
     check = "--check" in sys.argv[1:]
     stale = []
     for readme, target in TARGETS.items():
-        body = xml_text(app_text((ROOT / readme).read_text(encoding="utf-8")))
-        old = target.read_text(encoding="utf-8")
-        new, count = STRING.subn(lambda m: m.group(1) + body + m.group(3), old)
-        if count != 1:
-            raise SystemExit(f"sync_readme: {target.relative_to(ROOT)} must hold exactly one ui_readme_full")
-        if new != old:
+        new = app_text((ROOT / readme).read_text(encoding="utf-8")) + "\n"
+        if not target.is_file() or target.read_text(encoding="utf-8") != new:
             stale.append(target.relative_to(ROOT))
             if not check:
+                target.parent.mkdir(exist_ok=True)
                 target.write_text(new, encoding="utf-8")
     if stale and check:
         print("The README of the app is out of date for: " + ", ".join(map(str, stale)))

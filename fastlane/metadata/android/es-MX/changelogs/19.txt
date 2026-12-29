@@ -1,0 +1,8 @@
+• Nuevo: recorre la casa a la altura de los ojos, de la puerta al segundo nivel
+• Nuevo: el acero se ve a través del concreto, se coloca por diámetro y separación, se revisa
+• Nuevo: planos de taller del modelo con marco y cuadro
+• Nuevo: el armado en obra paso a paso, revisión antes de colar
+• Nuevo: un PDF se vuelve dibujo; muros y cuartos de cualquier plano
+• Nuevo: buscar elementos, colados, cimbra, horas de sol, tailandés
+• Guía de 56 páginas en cinco idiomas
+• Sobre 1.5.0

@@ -16,6 +16,6 @@
     <string name="tip_walk_through">ผนังไม่กั้น ใช้กับโมเดลที่ไม่มีประตู</string>
     <string name="walk_outside">ภายนอก</string>
     <string name="walk_no_way">ไปที่นั่นไม่ได้ มีผนังกั้นหรือพื้นสิ้นสุด</string>
-    <string name="walk_low">ผ่านไม่ได้ ความสูงเหนือศีรษะมีเพียง %1$s ม.</string>
+    <string name="walk_low">ผ่านไม่ได้ ความสูงของช่องทางมีเพียง %1$s ม.</string>
     <string name="walk_no_floor">ที่นั่นไม่มีพื้นให้ยืน</string>
 </resources>

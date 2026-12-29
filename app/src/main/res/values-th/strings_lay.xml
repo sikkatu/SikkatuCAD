@@ -63,6 +63,7 @@
     <string name="lay_amount">%1$s: %2$s %3$s</string>
     <string name="lay_amount_was">%1$s: %2$s → %3$s %4$s</string>
     <string name="lay_weaker">⚠ %1$s: เหล็กน้อยลง เดิม %2$s จะเป็น %3$s %4$s</string>
+    <string name="lay_into">เหล็กที่ยื่นเข้าไปใน “%1$s” เพื่อยึดต่อกัน: %2$s เส้น ไม่เกิน %3$s ม.</string>
     <string name="lay_frozen">เหล็กที่ตรึงไว้คงอยู่ที่เดิม: %1$s</string>
     <string name="lay_stuck">⚠ ไม่มีที่ว่างสำหรับเหล็กเสริม: %1$s เส้น ชนกับเส้นอื่น</string>
     <string name="lay_no_findings">การตรวจเหล็กเสริมไม่พบสิ่งผิดพลาด</string>
