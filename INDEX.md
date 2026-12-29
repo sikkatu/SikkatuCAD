@@ -140,3 +140,4 @@
 | [guide/release-1.5.0](guide/release-1.5.0/SUMMARY.md) | Guide | success | `06bb456` | 2026-12-24T17:50:35Z |
 | [guide/release-1.6.0](guide/release-1.6.0/SUMMARY.md) | Guide | success | `99b68c2` | 2026-12-29T17:21:42Z |
 | [guide/v1.5.0](guide/v1.5.0/SUMMARY.md) | Guide | success | `9bd5b9a` | 2026-12-24T18:40:05Z |
+| [guide/v1.6.0](guide/v1.6.0/SUMMARY.md) | Guide | success | `3e0a8a3` | 2026-12-29T18:23:00Z |
