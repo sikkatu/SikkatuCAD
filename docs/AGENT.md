@@ -113,6 +113,8 @@ The operation `guide` returns this text. The full reference is [API.md](API.md).
   of `take`. What the person finds goes into `site_answer {guid, check, answer}`: only what they have seen themselves, never `ok` by yourself.
   With a `danger` begin with it. The report is `site_report {guids, file}`; names, dates and signatures in it stay empty, they are not yours to fill.
 
+* Where a mistake of the builders costs most: `results {mode: "mistakes", lang}` and `design.mistakes` of `results {lang}`, the most delicate part
+  first. `carries` is how many times all the loads the part still carries after it; under one it falls. The numbers are of SIKKATU, say so.
 * A run between two fixtures: `add_run` with `from` (or `from_element`) and `to` and no `path` finds its own way round
   columns, beams, stairs and other runs; `find_route` shows up to three ways first. `no_route` names what stands in it.
 * How much sun the windows get on a day: `sun {date}`; without a place in the model give `lat` and `lon`.

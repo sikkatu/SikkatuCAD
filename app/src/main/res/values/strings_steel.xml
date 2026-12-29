@@ -58,4 +58,7 @@
     <string name="st_b_wire">Tying wire, 1.2 mm</string>
     <string name="st_b_chairs">Chairs under the top bars</string>
     <string name="st_b_spacers">Spacers for the cover</string>
+    <string name="bars_no_ties">The file has no stirrups: it was written with the main bars only. Ask for a release with all the bars</string>
+    <string name="bars_none">The file was written without the bars of the house.</string>
+    <string name="st_stock_from">These lengths come from the calculation of the house</string>
 </resources>

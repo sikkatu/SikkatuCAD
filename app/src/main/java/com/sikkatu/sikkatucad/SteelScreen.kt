@@ -13,9 +13,8 @@ class SteelScreen(private val host: ModelQuestions.Host, private val model: Stri
     private val screen get() = host.screen
     private val say: Say = { id, args -> screen.getString(id, *args) }
     private fun prefs() = screen.applicationContext.getSharedPreferences("view_options", Context.MODE_PRIVATE)
-    /** The lengths that the shops here sell, as the person wrote them: one, or several. */
-    private val written get() = prefs().getString(STOCK, null) ?: "11.7"
-    private val stock get() = JSONArray(lengths(written) ?: listOf(11.7))
+    /** The lengths that the shops here sell, as the person wrote them: one, or several; null: those of the calculation, or the usual one. */
+    private val stock get() = prefs().getString(STOCK, null)?.let { lengths(it) }?.let { JSONArray(it) }
     private val spare get() = prefs().getFloat(SPARE, 5f).toDouble()
 
     fun ask() {
@@ -58,7 +57,7 @@ class SteelScreen(private val host: ModelQuestions.Host, private val model: Stri
 
     private fun more(s: SteelSchedule) {
         val rows = listOfNotNull(
-            screen.getString(R.string.st_stock) to { askStock() },
+            screen.getString(R.string.st_stock) to { askStock(s) },
             if (s.numbered) null else screen.getString(R.string.st_number) to { host.change(screen.getString(R.string.st_number_short)) { it.edit(null, "number_rebar") } },
             screen.getString(R.string.st_since) to { since() },
         )
@@ -69,17 +68,19 @@ class SteelScreen(private val host: ModelQuestions.Host, private val model: Stri
             .show()
     }
 
-    private fun askStock() = host.ask(
+    private fun askStock(s: SteelSchedule) = host.ask(
         screen.getString(R.string.st_stock),
         listOf(
-            FormField(STOCK, screen.getString(R.string.st_f_stock), FormField.Kind.TEXT, written),
+            FormField(STOCK, screen.getString(R.string.st_f_stock), FormField.Kind.TEXT, s.stock.joinToString("; ") { EditForm.fmt(it) }),
             FormField(SPARE, screen.getString(R.string.st_f_spare), FormField.Kind.NUMBER, EditForm.fmt(spare)),
         ),
         screen.getString(R.string.ed_apply),
     ) { p ->
         val (l, more) = p.optString(STOCK) to p.optDouble(SPARE, 5.0)
         if (lengths(l) == null || more !in 0.0..100.0) return@ask host.say(screen.getString(R.string.ed_bad_number, screen.getString(if (lengths(l) == null) R.string.st_f_stock else R.string.st_f_spare)))
-        prefs().edit().putString(STOCK, l.trim()).putFloat(SPARE, more.toFloat()).apply()
+        prefs().edit().putFloat(SPARE, more.toFloat()).apply()
+        // what stood there already is no choice of the person: the next house may have others
+        if (lengths(l) != s.stock) prefs().edit().putString(STOCK, l.trim()).apply()
         ask()
     }
 

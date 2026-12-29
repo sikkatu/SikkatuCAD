@@ -9,6 +9,15 @@ import androidx.appcompat.app.AlertDialog
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** The bars of the house that its model has not, when SIKKATU says so beside it (`without` of the core). */
+object MissingBars {
+    fun said(reply: JSONObject, say: Say): String? {
+        val o = reply.optJSONObject("without") ?: return null
+        val word = say.word(if (o.optString("what") == "stirrups") R.string.bars_no_ties else R.string.bars_none)
+        return listOfNotNull(word, VersionChanges.text(o, "message")).joinToString(" ")
+    }
+}
+
 /** What `rebar_check` has found, by what is wrong and where. */
 class BarFindings(reply: JSONObject, private val say: Say) {
     /** One place: a column and a beam, a slab, a position. */
@@ -20,6 +29,9 @@ class BarFindings(reply: JSONObject, private val say: Say) {
     /** The numbers of a code were used, and not the geometry alone. */
     val byNorm: Boolean = !reply.isNull("norm")
     val total: Int = reply.optInt("findings_total")
+
+    /** What the file has not of the bars of the house; null: all of them are there. */
+    val missing: String? = MissingBars.said(reply, say)
     val groups: List<Group>
 
     init {
@@ -133,7 +145,9 @@ class BarChecks(private val host: ModelQuestions.Host) {
             .setTitle(screen.getString(if (found.byNorm) R.string.barc_title_norm else R.string.barc_title_shape))
             .setNegativeButton(R.string.s0134, null)
             .setNeutralButton(if (found.byNorm) R.string.barc_only_shape else R.string.barc_with_norm) { _, _ -> byNorm = !found.byNorm; ask() }
-        if (rows.isEmpty()) dialog.setMessage(R.string.barc_clean) else dialog.setAdapter(CadUi.dialogItems(screen, rows)) { _, i -> show(found, found.groups[i]) }
+        val note = listOfNotNull(found.missing?.let { "\u26A0 $it" })
+        if (rows.isEmpty()) dialog.setMessage((note + screen.getString(R.string.barc_clean)).joinToString("\n\n"))
+        else dialog.setAdapter(CadUi.dialogItems(screen, note + rows)) { _, i -> found.groups.getOrNull(i - note.size)?.let { show(found, it) } ?: show(found) }
         dialog.show()
     }
 

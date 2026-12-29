@@ -58,4 +58,7 @@
     <string name="st_b_wire">ลวดผูกเหล็ก 1.2 มม.</string>
     <string name="st_b_chairs">ตีนการองเหล็กบน</string>
     <string name="st_b_spacers">ลูกปูนสำหรับระยะหุ้ม</string>
+    <string name="bars_no_ties">ไฟล์นี้ไม่มีเหล็กปลอก: ส่งออกมาเฉพาะเหล็กหลัก ให้ขอไฟล์ที่มีเหล็กทั้งหมด</string>
+    <string name="bars_none">ไฟล์นี้ส่งออกมาโดยไม่มีเหล็กเสริมของบ้าน</string>
+    <string name="st_stock_from">ความยาวเหล่านี้มาจากการคำนวณของบ้าน</string>
 </resources>

@@ -26,6 +26,7 @@ class SiteList(private val reply: JSONObject, private val say: Say) {
         for (e in elements) for (d in VersionChanges.objects(e.optJSONArray("danger"))) {
             out += Line("\u26A0 ${e.optString("title")}. ${d.optString("text")}", guid = first(e))
         }
+        MissingBars.said(reply, say)?.let { out += Line("\u26A0 $it") }
         strength(reply, say)?.let { out += Line("\u26A0 $it") }
         reply.optJSONObject("loose")?.let { out += Line("\u26A0 " + say(R.string.site_loose, arrayOf(n(it.optInt("count"))))) }
         for (e in elements) out += Line(listOf(title(e), row(e)).joinToString("\n"), guid = first(e))
@@ -34,11 +35,16 @@ class SiteList(private val reply: JSONObject, private val say: Say) {
 
     private fun row(e: JSONObject): String {
         val bars = say(R.string.site_row, arrayOf(n(e.optInt("bars")), AppLanguage.formatNumber(e.optDouble("mass", 0.0), 1)))
-        return listOfNotNull(bars, Tally(e.optJSONObject("tally")).said(say)).joinToString("; ")
+        // where a mistake leaves little it is worth a second look before anything is opened
+        val least = e.optDouble("least").takeIf { it < DELICATE }?.let { say(R.string.site_least, arrayOf(AppLanguage.formatNumber(it, 2))) }
+        return listOfNotNull(bars, least, Tally(e.optJSONObject("tally")).said(say)).joinToString("; ")
     }
 
     companion object {
         private const val NAMES = 3
+
+        /** Under so many times the loads after a mistake an element is told in the list. */
+        private const val DELICATE = 1.5
 
         private fun n(x: Int) = AppLanguage.formatNumber(x.toDouble(), 0)
 
@@ -84,7 +90,11 @@ class SiteElement(val o: JSONObject, private val say: Say) {
     val concrete: List<String> = VersionChanges.strings(o.optJSONArray("guids"))
     val steps: List<JSONObject> = VersionChanges.objects(o.optJSONArray("steps"))
     val checks: List<JSONObject> = VersionChanges.objects(o.optJSONArray("checks"))
-    val dangers: List<String> = VersionChanges.objects(o.optJSONArray("danger")).map { it.optString("text") } + listOfNotNull(SiteList.strength(o, say))
+    val dangers: List<String> = VersionChanges.objects(o.optJSONArray("danger")).map { it.optString("text") } +
+        listOfNotNull(VersionChanges.text(o.optJSONObject("same_mark") ?: JSONObject(), "text"), MissingBars.said(o, say), SiteList.strength(o, say))
+
+    /** What each mistake in this element costs, the worst first. */
+    val mistakes: List<String> = VersionChanges.objects(o.optJSONArray("mistakes")).map { it.optString("text") }
     val tally = Tally(o.optJSONObject("tally"))
     val box: List<DoubleArray>? = o.optJSONArray("box")?.let { b -> List(2) { i -> point(b.getJSONArray(i)) } }
 
@@ -147,7 +157,7 @@ class SiteScreen(private val host: ModelQuestions.Host, private val model: Strin
             val list = SiteList(r, say)
             val own = list.of(selected)?.let { SiteList.first(it) }
             when {
-                list.elements.isEmpty() -> host.say(screen.getString(R.string.site_none))
+                list.elements.isEmpty() -> host.say(listOfNotNull(screen.getString(R.string.site_none), MissingBars.said(r, say)).joinToString(". "))
                 own != null -> open(own)
                 else -> show(list)
             }
@@ -170,14 +180,19 @@ class SiteScreen(private val host: ModelQuestions.Host, private val model: Strin
     /** What there is to do with an element. */
     private fun menu(e: SiteElement) {
         val t = e.tally
-        val rows = e.dangers.map { "\u26A0 $it" to { menu(e) } } + listOf(
+        val rows = e.dangers.map { "\u26A0 $it" to { menu(e) } } + listOfNotNull(
             screen.getString(R.string.site_steps, e.steps.size) to { step(e, 0) },
             screen.getString(R.string.site_checks, t.left + t.old, t.all) to { checks(e) },
+            if (e.mistakes.isEmpty()) null else screen.getString(R.string.results_mistakes_here).trimEnd(':', '：') to { mistakes(e) },
             screen.getString(R.string.site_show) to { host.showBars(e.before(e.steps.size), null, SiteList.title(e.o)) },
             screen.getString(R.string.site_report) to { report(e.guid, steps = false) },
             screen.getString(R.string.site_steps_pdf) to { report(e.guid, steps = true) },
         )
         choose(SiteList.title(e.o), rows).setNeutralButton(R.string.barc_back) { _, _ -> ask() }.show()
+    }
+
+    private fun mistakes(e: SiteElement) {
+        choose(e.title, e.mistakes.map { it to { mistakes(e) } }).setNeutralButton(R.string.barc_back) { _, _ -> menu(e) }.show()
     }
 
     private fun choose(title: String, rows: List<Pair<String, () -> Unit>>) = AlertDialog.Builder(screen)
@@ -221,7 +236,7 @@ class SiteScreen(private val host: ModelQuestions.Host, private val model: Strin
     private fun check(e: SiteElement, c: JSONObject) {
         val what = c.optString("what")
         val note = e.noteOf(what)
-        val wanted = (VersionChanges.strings(c.optJSONArray("want")) + c.optString("how") + c.optString("by")).filter { it.isNotEmpty() }.joinToString("\n")
+        val wanted = (VersionChanges.strings(c.optJSONArray("want")) + c.optString("how") + c.optString("by") + c.optJSONObject("price")?.optString("text").orEmpty()).filter { it.isNotEmpty() }.joinToString("\n")
         val rows = listOfNotNull<Pair<String, () -> Unit>>(
             wanted to { check(e, c) },
             "\u2713 " + screen.getString(R.string.site_right) to { answer(e, what, "ok") { next(it) } },

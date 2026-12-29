@@ -240,19 +240,12 @@ impl Shape {
         there.min(back)
     }
 
-    /// The shape as a drawing without a scale: points of the axis on a sheet, the sides that are much shorter than others drawn
-    /// longer than they are, so that a hook of a long bar is seen.
-    pub fn sketch(&self) -> Vec<[f64; 2]> {
-        let sides = self.outside();
-        let most = sides.iter().copied().fold(1e-9, f64::max);
-        let drawn = |l: f64| (l / most).sqrt().max(0.2);
-        if self.form() == "ring" {
-            return (0..=24).map(|i| { let (s, c) = exact::sin_cos(PI * i as f64 / 12.0); [r3(0.5 * c), r3(0.5 * s)] }).collect();
-        }
+    /// The corners of the bar with sides so long, and the way across each of its bends.
+    fn walked(&self, sides: &[f64]) -> (Vec<V3>, Vec<V3>) {
         let (mut at, mut d, mut n) = ([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
-        let mut p = vec![at];
+        let (mut p, mut across) = (vec![at], Vec::new());
         for (i, l) in sides.iter().enumerate() {
-            at = [0, 1, 2].map(|k| at[k] + d[k] * drawn(*l));
+            at = [0, 1, 2].map(|k| at[k] + d[k] * l);
             p.push(at);
             let Some(b) = self.bends.get(i) else { break };
             let turn = |v: V3, about: V3, by: f64| {
@@ -263,8 +256,30 @@ impl Shape {
             if i > 0 {
                 n = turn(n, d, b.twist);
             }
+            across.push(n);
             d = turn(d, n, b.angle);
         }
+        (p, across)
+    }
+
+    /// Whether a bending machine makes it lying flat: no part of it is farther out of its plane than the ends of a stirrup, that go
+    /// past each other side by side.
+    pub fn flat(&self) -> bool {
+        let (p, across) = self.walked(&self.outside());
+        let out = |n: &V3| { let s = p.iter().map(|q| dot(*q, *n)).fold((f64::INFINITY, f64::NEG_INFINITY), |s, x| (s.0.min(x), s.1.max(x))); s.1 - s.0 };
+        across.is_empty() || across.iter().map(out).fold(f64::INFINITY, f64::min) <= 1.5 * self.diameter
+    }
+
+    /// The shape as a drawing without a scale: points of the axis on a sheet, the sides that are much shorter than others drawn
+    /// longer than they are, so that a hook of a long bar is seen.
+    pub fn sketch(&self) -> Vec<[f64; 2]> {
+        let sides = self.outside();
+        let most = sides.iter().copied().fold(1e-9, f64::max);
+        let drawn = |l: f64| (l / most).sqrt().max(0.2);
+        if self.form() == "ring" {
+            return (0..=24).map(|i| { let (s, c) = exact::sin_cos(PI * i as f64 / 12.0); [r3(0.5 * c), r3(0.5 * s)] }).collect();
+        }
+        let (p, _) = self.walked(&sides.iter().map(|l| drawn(*l)).collect::<Vec<_>>());
         // a stirrup stands on its side, not on a hook
         let long = sides.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map_or(0, |x| x.0);
         let along = unit(sub(p[long + 1], p[long])).unwrap_or([1.0, 0.0, 0.0]);

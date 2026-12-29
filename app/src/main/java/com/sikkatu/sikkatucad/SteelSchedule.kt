@@ -52,6 +52,7 @@ class SteelSchedule(private val reply: JSONObject, private val say: Say) {
 
     fun lines(): List<Line> {
         val out = ArrayList<Line>()
+        MissingBars.said(reply, say)?.let { out += Line("\u26A0 $it", false) }
         out += Line(s(R.string.st_all, n(positions.size.toDouble()), n(reply.optDouble("count")), n(reply.optDouble("mass"), 1)), true)
         for (p in positions) {
             val shape = sides(p).takeIf { it.size > 1 }?.joinToString(" × ") { n(it) }
@@ -64,6 +65,7 @@ class SteelSchedule(private val reply: JSONObject, private val say: Say) {
         out += Line(s(R.string.st_elements), true)
         for (e in elements) out += Line("${names(e)}: ${s(R.string.st_kg, n(e.optDouble("mass"), 1))}", false, strings(e, "bars"))
         out += Line(s(R.string.st_cut, sold()), true)
+        if (text(reply, "stock_from") == "results") out += Line(s(R.string.st_stock_from), false)
         for (k in cutting) {
             out += Line("${bar(k)}: ${s(R.string.st_cut_row, n(k.optDouble("bars")), n(k.optDouble("waste"), 1))}", false)
             for (p in objects(k, "too_long")) out += Line(s(R.string.st_too_long, text(p, "mark"), n(p.optDouble("count")), n(p.optDouble("length"))), false, positions.filter { it.optString("mark") == text(p, "mark") }.flatMap { strings(it, "guids") })

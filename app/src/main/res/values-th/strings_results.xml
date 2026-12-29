@@ -89,4 +89,10 @@
     <string name="results_t_least">น้อยสุด</string>
     <string name="results_t_most">มากสุด</string>
     <string name="results_t_down">ทรุด มม.</string>
+    <string name="results_m_mistakes">ความผิดพลาดหน้างาน</string>
+    <string name="results_a_mistakes">ถ้าทำผิดพลาด ชิ้นส่วนยังรับน้ำหนักบรรทุกได้กี่เท่า ต่ำกว่า 1 คือพัง แตะชิ้นส่วนเพื่อดูผลของความผิดพลาดแต่ละอย่าง</string>
+    <string name="results_x_all">ความผิดพลาดที่แย่ที่สุด</string>
+    <string name="results_carries">%1$s ของน้ำหนักบรรทุก</string>
+    <string name="results_delicate">จุดที่อ่อนไหวที่สุด</string>
+    <string name="results_mistakes_here">ผลของความผิดพลาดที่นี่:</string>
 </resources>

@@ -512,9 +512,8 @@ fn bvbs(l: &Lists, title: &str) -> (String, Vec<String>) {
         let d = r.p.diameter;
         let Some(s) = &r.p.shape else { left.push(r.p.mark.clone()); continue };
         let inner: Vec<f64> = s.bends.iter().filter(|b| b.radius > 1e-6).map(|b| b.radius - d / 2.0).collect();
-        let flat = s.bends.iter().skip(1).all(|b| b.twist.abs() < 0.03 || (b.twist.abs() - std::f64::consts::PI).abs() < 0.03);
         let round = inner.iter().any(|x| (x - inner[0]).abs() > 0.001);
-        if !flat || round || s.form() == "ring" {
+        if !s.flat() || round || s.form() == "ring" {
             left.push(r.p.mark.clone());
             continue;
         }

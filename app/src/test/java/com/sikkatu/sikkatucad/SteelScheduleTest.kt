@@ -64,6 +64,10 @@ class SteelScheduleTest {
         val bytes = ByteArrayOutputStream().also { Table.Format.values()[0].write(s.sheets("Дом"), it) }.toByteArray()
         val all = ZipInputStream(ByteArrayInputStream(bytes)).use { z -> generateSequence { z.nextEntry }.joinToString("") { z.readBytes().toString(Charsets.UTF_8) } }
         assertTrue("Ø8 A500C, L=12000" in all && "*12" in all && "*10" in all)
+        // where the lengths are from, and what the file has not
+        assertTrue(lines.none { "расчёта дома" in it })
+        val told = SteelSchedule(JSONObject(two.toString()).put("stock_from", "results").put("without", JSONObject().put("what", "stirrups")), Words("values-ru").say).lines().map { it.text }
+        assertTrue("$told", told.first().startsWith("\u26A0 В файле нет хомутов") && "Эти длины взяты из расчёта дома" in told)
     }
 
     @Test

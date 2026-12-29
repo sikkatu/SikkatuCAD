@@ -32,7 +32,7 @@ type Cast = (&'static str, &'static str, P, P);
 impl House {
     fn of(name: &str, cast: Vec<Cast>, opening: Option<(P, P)>) -> House {
         let path = std::env::temp_dir().join(format!("sikkatu-pours-{name}-{}.ifc", std::process::id()));
-        std::fs::write(&path, Frame { cast, bars: Vec::new(), opening, pipe: None, steel: "A500C" }.ifc()).unwrap();
+        std::fs::write(&path, Frame { cast, bars: Vec::new(), opening, pipe: None, steel: "A500C", concrete: rebar_frame::CONCRETE }.ifc()).unwrap();
         let v = ask(&json!({"op": "open", "path": path}));
         House(v["data"]["session"].as_u64().unwrap_or_else(|| panic!("{v}")), path)
     }

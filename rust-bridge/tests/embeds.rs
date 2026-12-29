@@ -53,7 +53,7 @@ impl House {
     }
 
     fn small(name: &str) -> House {
-        House::open(name, &Frame { cast: small(), bars: Vec::new(), opening: None, pipe: None, steel: "A500C" }.ifc())
+        House::open(name, &Frame { cast: small(), bars: Vec::new(), opening: None, pipe: None, steel: "A500C", concrete: rebar_frame::CONCRETE }.ifc())
     }
 
     #[track_caller]
@@ -333,7 +333,7 @@ fn a_part_is_in_the_schedule_and_the_take_off() {
 #[test]
 fn a_model_of_the_older_edition_takes_parts_too() {
     let _turn = turn();
-    let text = Frame { cast: small().into_iter().filter(|c| c.0 != "IFCWALL").collect(), bars: Vec::new(), opening: None, pipe: None, steel: "A500C" }.ifc();
+    let text = Frame { cast: small().into_iter().filter(|c| c.0 != "IFCWALL").collect(), bars: Vec::new(), opening: None, pipe: None, steel: "A500C", concrete: rebar_frame::CONCRETE }.ifc();
     let owner = "#9001=IFCPERSON($,'P',$,$,$,$,$,$);\n#9002=IFCORGANIZATION($,'O',$,$,$);\n#9003=IFCPERSONANDORGANIZATION(#9001,#9002,$);\n#9004=IFCAPPLICATION(#9002,'1','A','A');\n#9005=IFCOWNERHISTORY(#9003,#9004,$,.ADDED.,$,$,$,0);\nENDSEC;\nEND-ISO";
     let old: String = text
         .replace("ENDSEC;\nEND-ISO", owner)

@@ -35,6 +35,7 @@ const WORDS: &[(&str, [&str; 5])] = &[
     ("near", ["Bars at the near face", "Арматура у ближней грани", "近侧钢筋", "Varillas en la cara cercana", "เหล็กผิวใกล้"]),
     ("far", ["Bars at the far face", "Арматура у дальней грани", "远侧钢筋", "Varillas en la cara lejana", "เหล็กผิวไกล"]),
     ("pieces", ["pcs", "шт.", "件", "pzas", "ชิ้น"]),
+    ("mirrored", ["{n} of them mirrored", "из них зеркально {n}", "其中镜像 {n}", "{n} de ellas en espejo", "กลับด้าน {n}"]),
     ("spec", ["Specification", "Спецификация", "明细表", "Especificación", "รายการวัสดุ"]),
     ("pos", ["Pos.", "Поз.", "编号", "Pos.", "เบอร์"]),
     ("standard", ["Standard", "Обозначение", "标准", "Norma", "มาตรฐาน"]),
@@ -347,6 +348,15 @@ fn list(v: &J) -> &[J] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
 
+/// How many of an element there are, behind its mark.
+fn many(p: &Piece, lang: &str) -> String {
+    match (p.count, p.mirrored) {
+        (0 | 1, _) => String::new(),
+        (n, 0) => format!(" ({n} {})", word(lang, "pieces")),
+        (n, k) => format!(" ({n} {}, {})", word(lang, "pieces"), word(lang, "mirrored").replace("{n}", &k.to_string())),
+    }
+}
+
 /// Form 7 of ГОСТ Р 21.101-2026: a heading for each mark, its bars, its concrete.
 fn spec(pieces: &[&Piece], schedule: &J, lang: &str) -> Table<'static> {
     let empty = || Cell::Left(String::new());
@@ -432,11 +442,11 @@ pub(crate) fn draw(s: &mut Sheet, pieces: &[Piece], parts: &[Part], page: &Page,
         let title = match view.what {
             What::Section(n) => format!("{0}–{0}", first + n),
             What::Along(n, thick) => {
-                let count = if piece.count > 1 { format!(" ({} {})", piece.count, word(lang, "pieces")) } else { String::new() };
+                let count = many(piece, lang);
                 format!("{}{}{count}, h={thick}", piece.mark, if n > 0 { format!("–{n}") } else { String::new() })
             }
             w => {
-                let count = if piece.count > 1 { format!(" ({} {})", piece.count, word(lang, "pieces")) } else { String::new() };
+                let count = many(piece, lang);
                 format!("{}{count}{}", piece.mark, layer(&w).map(|l| format!(". {}", word(lang, l))).unwrap_or_default())
             }
         };

@@ -33,4 +33,5 @@
     <string name="site_twice">此处检查两遍</string>
     <string name="site_changed">计算后模型已更改：失误后果按原模型计算</string>
     <string name="site_unread">模型旁的结果文件无法读取：不清楚哪里出错危险</string>
+    <string name="site_least">最不利失误后承受 %1$s 倍荷载</string>
 </resources>

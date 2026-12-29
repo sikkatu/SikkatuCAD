@@ -58,4 +58,7 @@
     <string name="st_b_wire">Alambre recocido, 1.2 mm</string>
     <string name="st_b_chairs">Silletas</string>
     <string name="st_b_spacers">Separadores</string>
+    <string name="bars_no_ties">El archivo no tiene estribos: se emitió solo con las varillas principales. Pida una emisión con todo el armado</string>
+    <string name="bars_none">El archivo se emitió sin el armado de la casa.</string>
+    <string name="st_stock_from">Estas longitudes vienen del cálculo de la casa</string>
 </resources>

@@ -58,4 +58,7 @@
     <string name="st_b_wire">扎丝，1.2 毫米</string>
     <string name="st_b_chairs">上部钢筋马凳</string>
     <string name="st_b_spacers">保护层垫块</string>
+    <string name="bars_no_ties">文件中没有箍筋：输出时只包含主筋。请索取包含全部钢筋的文件</string>
+    <string name="bars_none">文件输出时不含房屋钢筋。</string>
+    <string name="st_stock_from">这些长度取自房屋计算</string>
 </resources>

@@ -33,4 +33,5 @@
     <string name="site_twice">Здесь проверьте дважды</string>
     <string name="site_changed">Модель изменена после расчёта: цена ошибки посчитана для прежней</string>
     <string name="site_unread">Файл результатов рядом с моделью не читается: где ошибка опасна, неизвестно</string>
+    <string name="site_least">после худшей ошибки держит %1$s нагрузок</string>
 </resources>

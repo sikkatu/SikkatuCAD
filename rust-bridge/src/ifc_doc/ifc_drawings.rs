@@ -24,7 +24,7 @@ use crate::sheet::embeds::{self, Embeds};
 use crate::sheet::forms::Form as Formwork;
 use crate::sheet::nodes::Node;
 use crate::sheet::scheme::{Item, Scheme};
-use crate::sheet::steel::{Bars, Drawn, Piece, View, What, Zone};
+use crate::sheet::steel::{Bars, Drawn, Piece, Seen, View, What, Zone};
 use crate::solids::{add, cross, dot, mul, sub, unit, P};
 
 const UP: P = [0.0, 0.0, 1.0];
@@ -107,8 +107,19 @@ pub(super) struct Maker<'a> {
 struct Alike<'a> {
     at: usize,
     piece: Piece,
-    same: String,
+    look: Look,
+    /// Its piles are driven.
+    driven: bool,
+    /// The mark that the model gives it.
+    given: Option<String>,
     units: Vec<Vec<&'a Cast>>,
+}
+
+/// How an element looks from a side that it may be drawn from.
+pub(super) struct Look {
+    text: String,
+    seen: Vec<Seen>,
+    views: Vec<View>,
 }
 
 impl IfcDoc {
@@ -122,16 +133,35 @@ impl IfcDoc {
         let m = Maker { doc: self, lying: &lying, marks, joints: super::ifc_joint::joints(&self.model, self.schema), embeds: &embeds };
         let mut out: Vec<Alike> = Vec::new();
         for u in m.units(layouts.then_some(&r)) {
-            let Some((piece, mut same)) = m.piece(&r, &u, schedule) else { continue };
-            if u.casts.iter().any(|c| self.driven(c.id)) {
-                same += "|driven";
-            }
+            let Some((mut piece, looks)) = m.piece(&r, &u, schedule) else { continue };
+            let driven = u.casts.iter().any(|c| self.driven(c.id));
             let at = ORDER.iter().position(|o| o.0 == u.kind).unwrap_or(ORDER.len());
-            match out.iter_mut().find(|o| o.at == at && o.piece.idle == piece.idle && o.same == same) {
+            let given = self.given_mark(&piece.guids);
+            let kin = |o: &Alike| o.at == at && o.given == given && o.piece.idle == piece.idle && o.driven == driven && o.piece.concrete == piece.concrete;
+            // the one that looks the same from the same side; or from any side, to 10 mm
+            let close = |o: &Alike| looks.iter().position(|l| l.seen.len() == o.look.seen.len() && l.seen.iter().zip(&o.look.seen).all(|(a, b)| a.close(b)));
+            let found = out.iter().position(|o| kin(o) && o.look.text == looks[0].text).map(|i| (i, 0)).or_else(|| out.iter().enumerate().find_map(|(i, o)| Some((i, if kin(o) { close(o)? } else { return None }))));
+            let mut looks = looks;
+            // what the model gives one mark may be the left and the right one of a pair: each view as it is, or as in a mirror
+            let paired = |a: &Seen, b: &Seen| a.close(b).then_some(false).or_else(|| a.mirrored().close(b).then_some(true));
+            let pair = |o: &Alike| looks.iter().enumerate().find_map(|(i, l)| {
+                let turned: Vec<bool> = if l.seen.len() == o.look.seen.len() { l.seen.iter().zip(&o.look.seen).map_while(|(a, b)| paired(a, b)).collect() } else { return None };
+                (turned.len() == l.seen.len()).then_some((i, turned))
+            });
+            let mirror = if found.is_none() && given.is_some() { out.iter().enumerate().find_map(|(i, o)| if kin(o) { pair(o).map(|p| (i, p)) } else { None }) } else { None };
+            if let Some(side @ 1..) = found.map(|f| f.1).or(mirror.as_ref().map(|m| m.1.0)) {
+                piece.views = std::mem::take(&mut looks[side].views);
+            }
+            if let Some((_, (_, turned))) = &mirror {
+                piece.mirrored = 1;
+                piece.views.iter_mut().zip(turned).filter(|v| *v.1).for_each(|v| v.0.turn_over());
+            }
+            match found.map(|f| f.0).or(mirror.map(|m| m.0)).map(|i| &mut out[i]) {
                 Some(o) => {
                     o.units.push(u.casts);
                     let o = (o.at, &mut o.piece);
                     o.1.count += 1;
+                    o.1.mirrored += piece.mirrored;
                     o.1.guids.extend(piece.guids);
                     o.1.bars.extend(piece.bars);
                     o.1.names.extend(piece.names);
@@ -142,16 +172,18 @@ impl IfcDoc {
                         same_bars(a, &b);
                     }
                 }
-                None => out.push(Alike { at, piece, same, units: vec![u.casts] }),
+                None => out.push(Alike { at, piece, look: looks.swap_remove(0), driven, given, units: vec![u.casts] }),
             }
         }
         // those that nobody draws come last, so that the marks of the others go on without gaps
         out.sort_by_key(|a| (a.piece.idle, a.at));
         // the marks: what the model says, or letters and a number
+        let mut all_given: BTreeMap<String, usize> = BTreeMap::new();
+        out.iter().filter_map(|o| o.given.clone()).for_each(|t| *all_given.entry(t).or_insert(0) += 1);
         let mut n: BTreeMap<&str, usize> = BTreeMap::new();
         let mut pieces: Vec<Piece> = Vec::new();
         let mut places: Vec<Vec<Vec<&Cast>>> = Vec::new();
-        for Alike { at, piece: mut p, units, .. } in out {
+        for Alike { at, piece: mut p, units, given, .. } in out {
             let russian = crate::sheet::form::tongue(lang) == "ru";
             let letters = match ORDER.get(at) {
                 // not cast on the site: the works make it
@@ -159,14 +191,16 @@ impl IfcDoc {
                 o => o.map_or("M", |o| if russian { o.1 } else { o.2 }),
             };
             places.push(units);
-            let said: BTreeSet<String> = p.guids.iter().filter_map(|g| self.said_mark(g)).collect();
-            p.mark = match (said.len(), said.into_iter().next()) {
-                (1, Some(t)) if !pieces.iter().any(|o| o.mark == t) => t,
-                _ => loop {
+            p.same_mark = given.clone().filter(|t| all_given.get(t).is_some_and(|n| *n > 1));
+            p.mark = match given {
+                // the bars of some with the mark are others: they have to be told apart, and the mark has to be found all the same
+                Some(t) if !pieces.iter().any(|o| o.mark == t) => t,
+                Some(t) => ('a'..='z').map(|c| format!("{t}{c}")).find(|t| !all_given.contains_key(t) && !pieces.iter().any(|o| o.mark == *t)).unwrap_or(t),
+                None => loop {
                     let k = n.entry(letters).or_insert(0);
                     *k += 1;
                     let t = format!("{letters}{k}");
-                    if !pieces.iter().any(|o| o.mark == t) {
+                    if !all_given.contains_key(&t) && !pieces.iter().any(|o| o.mark == t) {
                         break t;
                     }
                 },
@@ -327,6 +361,12 @@ impl IfcDoc {
         is_a(&self.model, self.schema, id, "IfcPile") && super::ifc_concrete::precast(&self.model, self.schema, id)
     }
 
+    /// The mark that the model gives to all of these; none if it gives them different ones.
+    fn given_mark(&self, guids: &[String]) -> Option<String> {
+        let mut said: BTreeSet<String> = guids.iter().filter_map(|g| self.said_mark(g)).collect();
+        said.pop_first().filter(|_| said.is_empty())
+    }
+
     /// The mark that the model gives an element: a few letters and a number in its `Tag`.
     fn said_mark(&self, g: &str) -> Option<String> {
         let id = super::ifc_edit::find_guid(&self.model, g).ok()?;
@@ -465,17 +505,16 @@ impl<'a> Maker<'a> {
         }
     }
 
-    /// An element as it is drawn, and a text that is the same for all that are drawn alike.
-    pub(super) fn piece(&self, r: &Reader, u: &Unit, schedule: &J) -> Option<(Piece, String)> {
-        let frames = self.frames(u);
-        let made = frames.into_iter().filter_map(|f| {
+    /// The element, and how it looks from each side that a drawing may take, the one that it is drawn from first.
+    pub(super) fn piece(&self, r: &Reader, u: &Unit, schedule: &J) -> Option<(Piece, Vec<Look>)> {
+        let mut looks: Vec<Look> = self.frames(u).into_iter().filter_map(|f| {
             let views = self.views(u, &f)?;
-            let same = views.iter().map(|v| v.alike(!matches!(u.form, Form::Post))).collect::<Vec<_>>().join("\n");
-            Some((views, same))
-        });
-        let (views, mut same) = made.min_by(|a, b| a.1.cmp(&b.1))?;
+            let seen: Vec<Seen> = views.iter().map(|v| v.seen(!matches!(u.form, Form::Post))).collect();
+            Some(Look { text: seen.iter().map(Seen::text).collect::<Vec<_>>().join("\n"), seen, views })
+        }).collect();
+        looks.sort_by(|a, b| a.text.cmp(&b.text));
+        let views = std::mem::take(&mut looks.first_mut()?.views);
         let concrete = u.casts.iter().find_map(|c| super::ifc_concrete::told(r, c.id)["class"].as_str().map(str::to_string));
-        same += &format!("|{concrete:?}");
         let (m, schema) = (&self.doc.model, self.doc.schema);
         let mut positions: BTreeMap<usize, usize> = BTreeMap::new();
         let ids: BTreeSet<EntityId> = u.rods.iter().map(|r| r.id).collect();
@@ -488,8 +527,10 @@ impl<'a> Maker<'a> {
         Some((
             Piece {
                 mark: String::new(),
+                same_mark: None,
                 kind: u.kind,
                 count: 1,
+                mirrored: 0,
                 guids: u.casts.iter().filter_map(|c| guid(m, schema, c.id)).collect(),
                 bars: ids.iter().filter_map(|id| guid(m, schema, *id)).collect(),
                 names: u.casts.iter().filter_map(|c| self.doc.name_of(c.id)).collect(),
@@ -507,7 +548,7 @@ impl<'a> Maker<'a> {
                 positions: positions.into_iter().map(|(p, n)| (self.marks[p].clone(), n)).filter(|p| known(&p.0)).collect(),
                 views,
             },
-            same,
+            looks,
         ))
     }
 

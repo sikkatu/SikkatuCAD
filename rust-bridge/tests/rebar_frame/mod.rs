@@ -37,14 +37,17 @@ pub struct Frame {
     pub opening: Option<(P, P)>,
     pub pipe: Option<(P, f64, f64)>,
     pub steel: &'static str,
+    /// The name, the description and the category of the concrete, as the file writes them.
+    pub concrete: &'static str,
 }
 
+pub const CONCRETE: &str = "'Concrete B25',$,$";
 const SLAB: (f64, f64) = (3.0, 3.2);
 
 pub fn frame() -> Frame {
     let mut f = Frame {
         cast: vec![("IFCSLAB", "Slab", [-0.2, -1.5, SLAB.0], [6.2, 1.5, SLAB.1]), ("IFCBEAM", "Beam", [-0.2, -0.15, 2.5], [6.2, 0.15, 3.0])],
-        bars: Vec::new(), opening: None, pipe: None, steel: "A500C",
+        bars: Vec::new(), opening: None, pipe: None, steel: "A500C", concrete: CONCRETE,
     };
     let mut bar = |host, row, d: f64, axis: Vec<P>| f.bars.push(Bar { host: Some(host), axis, d, fillet: None, mark: None, row });
     for (name, x) in [("K1", 0.0), ("K2", 3.0), ("K3", 6.0)] {
@@ -102,8 +105,9 @@ impl Frame {
              #1=IFCCARTESIANPOINT((0.,0.,0.));\n#2=IFCAXIS2PLACEMENT3D(#1,$,$);\n#3=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,#2,$);\n\
              #4=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);\n#5=IFCUNITASSIGNMENT((#4));\n#6=IFCPROJECT('0000000000000000000001',$,'P',$,$,$,$,(#3),#5);\n\
              #7=IFCLOCALPLACEMENT($,#2);\n#8=IFCBUILDINGSTOREY('0000000000000000000002',$,'Level 1',$,$,#7,$,$,.ELEMENT.,0.);\n\
-             #9=IFCRELAGGREGATES('0000000000000000000003',$,$,$,#6,(#8));\n#10=IFCMATERIAL('Concrete B25',$,$);\n",
+             #9=IFCRELAGGREGATES('0000000000000000000003',$,$,$,#6,(#8));\n",
         );
+        writeln!(s, "#10=IFCMATERIAL({});", self.concrete).unwrap();
         let mut n = 10;
         let mut put = |s: &mut String, text: String| { n += 1; writeln!(s, "#{n}={text};").unwrap(); n };
         let point = |p: &P| format!("({:.6},{:.6},{:.6})", p[0], p[1], p[2]);

@@ -88,4 +88,10 @@
     <string name="results_t_least">Наименьшее</string>
     <string name="results_t_most">Наибольшее</string>
     <string name="results_t_down">Осадка, мм</string>
+    <string name="results_m_mistakes">Ошибки стройки</string>
+    <string name="results_a_mistakes">Сколько нагрузок ещё держит элемент, если в нём ошибиться. Меньше 1 — упадёт. Коснитесь элемента, и увидите цену каждой ошибки</string>
+    <string name="results_x_all">Худшая ошибка</string>
+    <string name="results_carries">%1$s нагрузок</string>
+    <string name="results_delicate">Самые чувствительные места</string>
+    <string name="results_mistakes_here">Цена ошибки здесь:</string>
 </resources>

@@ -185,6 +185,23 @@ pub struct Results {
     /// forgives any, the part that is left with the least.
     pub watch: Vec<Mistake>,
     pub forgives: Option<Mistake>,
+    /// The same for every part and every mistake that may be made in it, by its GlobalId, the worst first.
+    pub mistakes: BTreeMap<String, Vec<Mistake>>,
+    /// The bars that were chosen; none: the file does not say.
+    pub bars_of: Option<Chosen>,
+}
+
+/// What the bars of the house were chosen of.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Chosen {
+    pub run: Option<String>,
+    pub kg: Option<f64>,
+    /// The steel as it is sold, and its class in the code that the house was reckoned by: `SD40`, `A400`.
+    pub steel: Vec<(String, String)>,
+    /// The lengths that bars are sold in, metres.
+    pub stock: Vec<f64>,
+    /// The marks of the parts, by GlobalId.
+    pub marks: BTreeMap<String, String>,
 }
 
 /// A part, a mistake, and how many times all the loads of use the part still carries with it: under one it falls.
@@ -310,6 +327,27 @@ fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
     };
     let watch = v["design"]["watch"].as_array().into_iter().flatten().filter_map(mistake).collect();
     let forgives = mistake(&v["design"]["forgives"]);
+    let mut mistakes: BTreeMap<String, Vec<Mistake>> = BTreeMap::new();
+    let mut marks = BTreeMap::new();
+    for (guid, p) in v["design"]["parts"].as_object().into_iter().flatten() {
+        if let Some(m) = p["mark"].as_str().map(str::trim).filter(|m| !m.is_empty()) {
+            marks.insert(guid.clone(), m.to_string());
+        }
+        let mut left: Vec<Mistake> = p["left"].as_object().into_iter().flatten().filter_map(|(what, x)| Some(Mistake { guid: guid.clone(), what: what.clone(), carries: x.as_f64().filter(|x| *x >= 0.0)? })).collect();
+        left.sort_by(|a, b| a.carries.total_cmp(&b.carries).then_with(|| a.what.cmp(&b.what)));
+        if !left.is_empty() {
+            mistakes.insert(guid.clone(), left);
+        }
+    }
+    let bars_of = v["design"].as_object().map(|d| {
+        // what `stock` of a request takes: up to six lengths of 1 to 100 metres
+        let mut stock: Vec<f64> = d.get("stock_mm").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_f64).map(|x| x / 1000.0).filter(|x| (1.0..=100.0).contains(x)).collect();
+        stock.sort_by(f64::total_cmp);
+        stock.dedup();
+        stock.truncate(6);
+        let steel = d.get("steel").and_then(Value::as_array).into_iter().flatten().filter_map(|s| Some((s["grade"].as_str()?.to_string(), s["class"].as_str()?.to_string()))).collect();
+        Chosen { run: d.get("run").and_then(Value::as_str).map(str::to_string), kg: d.get("kg").and_then(Value::as_f64), steel, stock, marks }
+    });
     let words = |k: &str| v[k].as_array().into_iter().flatten().filter_map(|t| t.as_str()).map(str::to_string).collect();
     Ok(Results {
         sha256: v["model"]["sha256"].as_str().unwrap_or("").to_ascii_lowercase(),
@@ -327,10 +365,17 @@ fn read(bytes: &[u8]) -> Result<Results, ApiErr> {
         piles,
         watch,
         forgives,
+        mistakes,
+        bars_of,
     })
 }
 
 impl Results {
+    /// What is left of a part after the worst mistake in it, or after the mistake `what`.
+    pub fn left(&self, guid: &str, what: &str) -> Option<&Mistake> {
+        self.mistakes.get(guid)?.iter().find(|m| what == "all" || m.what == what)
+    }
+
     /// The word of the file for a force or a check.
     pub fn name<'a>(&'a self, what: &'a str) -> &'a str {
         self.names.get(what).map_or(what, String::as_str)
@@ -375,9 +420,13 @@ pub enum Mode {
     Bars,
     /// The moments of the slabs.
     Slabs,
+    /// What is left of each part after a mistake of those who build.
+    Mistakes,
 }
 
-pub const MODES: [(&str, Mode); 4] = [("used", Mode::Used), ("shape", Mode::Shape), ("bars", Mode::Bars), ("slabs", Mode::Slabs)];
+pub const MODES: [(&str, Mode); 5] = [("used", Mode::Used), ("shape", Mode::Shape), ("bars", Mode::Bars), ("slabs", Mode::Slabs), ("mistakes", Mode::Mistakes)];
+/// The mistakes that SIKKATU reckons with; `all`: the worst of each part.
+pub const MISTAKES: [&str; 8] = ["all", "bar", "bottom", "top", "ties", "trodden", "concrete", "pile"];
 /// The forces of the bars, and the moments of the slabs.
 pub const FORCES: [&str; 4] = ["moment", "shear", "axial", "twist"];
 pub const MOMENTS: [&str; 3] = ["moment_x", "moment_y", "moment_xy"];
@@ -401,6 +450,8 @@ pub struct Ask {
     pub high: f64,
     pub newtons: bool,
     pub walls: bool,
+    /// The language of what is said of the mistakes; none: that of the file.
+    pub lang: Option<String>,
 }
 
 impl Ask {
@@ -417,7 +468,7 @@ impl Ask {
         };
         Ok(Ask {
             mode,
-            what: f.one_of("what", if mode == Mode::Slabs { &MOMENTS } else { &FORCES })?,
+            what: match mode { Mode::Slabs => f.one_of("what", &MOMENTS), Mode::Mistakes => f.one_of("what", &MISTAKES), _ => f.one_of("what", &FORCES) }?,
             kind: f.one_of("kind", &["all", "beam", "column"])?,
             top: f.one_of("side", &["bottom", "top"])? == "top",
             acting,
@@ -426,6 +477,7 @@ impl Ask {
             high: f.number("high", 0.1, 10.0)?.unwrap_or(1.25),
             newtons: f.one_of("unit", &["t", "kN"])? == "kN",
             walls: f.flag("walls", false),
+            lang: f.word("lang")?,
         })
     }
 

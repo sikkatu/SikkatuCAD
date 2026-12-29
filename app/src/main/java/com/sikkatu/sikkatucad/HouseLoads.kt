@@ -289,7 +289,7 @@ class HouseLoads(o: JSONObject) : HouseFile {
             val own = placeOf(o) ?: text(o, "name")
             // the names that SIKKATU gives are ids of its project: a room is better told by its name alone
             if (cls == "IfcSpace" && own != null) return own
-            return listOfNotNull(word?.let { say.word(it) } ?: cls.removePrefix("Ifc").ifEmpty { null }, own ?: text(o, "guid").takeIf { word == null && cls.isEmpty() }).joinToString(" ")
+            return listOfNotNull(word?.let { say.word(it) } ?: cls.removePrefix("Ifc").ifEmpty { null }, text(o, "mark"), own ?: text(o, "guid").takeIf { word == null && cls.isEmpty() }).joinToString(" ")
         }
 
         private val ONE = mapOf(

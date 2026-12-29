@@ -88,4 +88,10 @@
     <string name="results_t_least">Mínimo</string>
     <string name="results_t_most">Máximo</string>
     <string name="results_t_down">Asentamiento, mm</string>
+    <string name="results_m_mistakes">Errores de obra</string>
+    <string name="results_a_mistakes">Cuántas veces las cargas aún soporta un elemento si se comete un error en él. Con menos de 1 se cae. Toque un elemento para ver qué cuesta cada error</string>
+    <string name="results_x_all">El peor error</string>
+    <string name="results_carries">%1$s de las cargas</string>
+    <string name="results_delicate">Los lugares más delicados</string>
+    <string name="results_mistakes_here">Qué cuesta un error aquí:</string>
 </resources>

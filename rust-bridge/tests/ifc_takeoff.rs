@@ -73,7 +73,7 @@ fn is(of: &Value, wanted: &[(&str, f64)]) {
 fn what_is_of_steel_is_weighed() {
     let strip = |n: &'static str, y: f64| ("IFCMEMBER", n, [0.0, y, 0.0], [4.0, y + 0.04, 0.0025]);
     let cast = vec![strip("S1", 0.0), strip("S2", 1.0), strip("S3", 2.0), ("IFCCOLUMN", "K1", [9.0, 0.0, 0.0], [9.1, 0.1, 3.0])];
-    let f = rebar_frame::Frame { cast, bars: Vec::new(), opening: None, pipe: None, steel: "A500C" };
+    let f = rebar_frame::Frame { cast, bars: Vec::new(), opening: None, pipe: None, steel: "A500C", concrete: rebar_frame::CONCRETE };
     let bill = |material: &str| {
         let path = std::env::temp_dir().join(format!("sikkatu-steel-{}-{}.ifc", std::process::id(), material.len()));
         std::fs::write(&path, f.ifc().replace("Concrete B25", material)).unwrap();

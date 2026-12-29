@@ -171,3 +171,26 @@ fn the_check_of_a_model_has_the_findings_among_its_own() {
     let r = f.check(json!({"op": "model_check", "rebar": false}));
     assert_eq!((list(&r).len(), &r["rebar"]), (0, &Value::Null));
 }
+
+/// A house of another country names its steel and concrete its own way; the class of the code stands beside the name, or the request
+/// says it. Then a lap is judged by the strength, as it is for the same house with the names of the code.
+#[test]
+fn a_lap_is_judged_by_the_class_that_stands_beside_the_name() {
+    let needs = |steel: &'static str, concrete: &'static str, more: Value| {
+        let mut f = frame();
+        (f.steel, f.concrete) = (steel, concrete);
+        // both lower bars of the beam are joined in one place
+        for (i, y) in [-0.114, 0.114].into_iter().enumerate() {
+            f.row("beam lower")[i].axis = vec![[-0.17, y, 2.536], [3.075, y, 2.536]];
+            f.add(Some("Beam"), 0.016, vec![[2.925, 0.86 * y, 2.536], [6.17, 0.86 * y, 2.536]]);
+        }
+        let mut q = json!({"norm": "sp63", "codes": ["lap"]});
+        q.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        f.check(q)["findings"][0]["needs"].as_f64().unwrap()
+    };
+    let own = needs("A400", "'Concrete B25',$,$", json!({}));
+    assert!(own > 330.0, "{own}");
+    assert_eq!(needs("SD40", "'fc'' 240 ksc','B25','concrete'", json!({"steels": {"SD40": "A400"}})), own);
+    // of a steel that nobody knows only the least length is asked for: 20 diameters
+    assert_eq!(needs("SD40", "'fc'' 240 ksc','B25','concrete'", json!({})), 320.0);
+}

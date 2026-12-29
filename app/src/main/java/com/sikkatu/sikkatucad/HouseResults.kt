@@ -14,6 +14,8 @@ data class ResultsLook(
     val mode: Mode = Mode.USED,
     val force: Force = Force.MOMENT,
     val moment: Moment = Moment.X,
+    /** The mistake that the picture is of; `all`: the worst of each part. */
+    val mistake: String = ANY,
     val kind: Kind = Kind.BEAM,
     /** Of the slabs at worst: where the top is stretched, not the bottom. */
     val top: Boolean = false,
@@ -35,7 +37,10 @@ data class ResultsLook(
     override val drawn get() = copy(labels = true)
 
     enum class Mode(val key: String, @StringRes val word: Int) {
-        USED("used", R.string.results_m_used), SHAPE("shape", R.string.results_m_shape), BARS("bars", R.string.results_m_bars), SLABS("slabs", R.string.results_m_slabs)
+        USED("used", R.string.results_m_used), SHAPE("shape", R.string.results_m_shape), BARS("bars", R.string.results_m_bars), SLABS("slabs", R.string.results_m_slabs), MISTAKES("mistakes", R.string.results_m_mistakes);
+
+        /** What it shows acts under a combination of the loads. */
+        val byForces: Boolean get() = this == SHAPE || this == BARS || this == SLABS
     }
 
     enum class Force(val key: String, @StringRes val word: Int) {
@@ -61,22 +66,24 @@ data class ResultsLook(
         part?.let { o.put("storey", it) }
         if (mode == Mode.BARS) o.put("what", force.key).put("kind", kind.key).put("high", high)
         if (mode == Mode.SLABS) o.put("what", moment.key).put("side", if (top) "top" else "bottom")
+        if (mode == Mode.MISTAKES) o.put("what", mistake)
         if (mode == Mode.SHAPE) times?.let { o.put("times", it) }
-        if (mode != Mode.USED) by?.let { id -> if (cases.any { it.id == id }) o.put("cases", JSONArray(listOf(id))) else o.put("combination", id) }
+        if (mode.byForces) by?.let { id -> if (cases.any { it.id == id }) o.put("cases", JSONArray(listOf(id))) else o.put("combination", id) }
         return o
     }
 
-    override fun encode(): String = JSONObject().put("mode", mode.key).put("force", force.key).put("moment", moment.key).put("kind", kind.key).put("top", top)
+    override fun encode(): String = JSONObject().put("mode", mode.key).put("force", force.key).put("moment", moment.key).put("mistake", mistake).put("kind", kind.key).put("top", top)
         .put("shape_by", shapeBy).put("forces_by", forcesBy).put("part", part).put("times", times).put("high", high)
         .put("walls", walls).put("labels", labels).put("newtons", newtons).toString()
 
     companion object {
         const val HIGH = 1.25
+        const val ANY = "all"
 
         fun decode(text: String?): ResultsLook = runCatching {
             val o = JSONObject(text ?: return ResultsLook())
             ResultsLook(
-                Mode.entries.first { it.key == o.getString("mode") }, Force.entries.first { it.key == o.getString("force") }, Moment.entries.first { it.key == o.getString("moment") },
+                Mode.entries.first { it.key == o.getString("mode") }, Force.entries.first { it.key == o.getString("force") }, Moment.entries.first { it.key == o.getString("moment") }, o.optString("mistake", ANY),
                 Kind.entries.first { it.key == o.getString("kind") }, o.optBoolean("top"), text(o, "shape_by"), text(o, "forces_by"), text(o, "part"),
                 if (o.isNull("times")) null else o.getDouble("times"), o.optDouble("high", HIGH), o.optBoolean("walls"), o.optBoolean("labels", true), o.optBoolean("newtons"),
             )
@@ -92,7 +99,7 @@ data class ResultsLook(
             val by = (text(o, "combination") ?: alone)?.takeIf { id -> house.combinations.any { it.id == id } || house.cases.any { it.id == id } }
             val part = text(o, "storey")?.let { w -> house.parts.firstOrNull { it.key == w || it.name.equals(w, ignoreCase = true) } }
             return ResultsLook(
-                Mode.entries.firstOrNull { it.key == o.optString("mode") } ?: Mode.USED, Force.entries.firstOrNull { it.key == what } ?: Force.MOMENT, Moment.entries.firstOrNull { it.key == what } ?: Moment.X,
+                Mode.entries.firstOrNull { it.key == o.optString("mode") } ?: Mode.USED, Force.entries.firstOrNull { it.key == what } ?: Force.MOMENT, Moment.entries.firstOrNull { it.key == what } ?: Moment.X, house.kinds.firstOrNull { it.first == what }?.first ?: ANY,
                 Kind.entries.firstOrNull { it.key == o.optString("kind") } ?: Kind.ALL, o.optString("side") == "top", part = part?.key,
                 times = if (o.isNull("times")) null else o.optDouble("times"), high = o.optDouble("high", HIGH), walls = o.optBoolean("walls"), newtons = o.optString("unit") == "kN",
             ).by(by)
@@ -157,6 +164,13 @@ class HouseResults(o: JSONObject) : HouseFile {
         val span: Double? = if (part.isNull("span_mm")) null else part.optDouble("span_mm")
     }
 
+    /** What is left of a part after the worst mistake that may be made in it, with the sentence of the core. */
+    class Mistake(val part: JSONObject) {
+        val guid: String = part.optString("guid")
+        val carries: Double = part.optDouble("carries", 0.0)
+        val text: String = part.optString("text")
+    }
+
     /** A sentence on what the calculation shows; [on]: the part that it is about, [bad]: something is not right there. */
     class Said(val text: String, val on: String?, val bad: Boolean)
 
@@ -180,6 +194,15 @@ class HouseResults(o: JSONObject) : HouseFile {
     /** The nearest to its limit first. */
     val checks: List<Check> = objects(o.optJSONArray("checks")).map { Check(it) }
     val elements: Int = o.optInt("elements")
+
+    /** The most delicate part first; empty where the file does not say it. */
+    val mistakes: List<Mistake> = objects(o.optJSONObject("design")?.optJSONArray("mistakes")).map { Mistake(it) }
+
+    /** The mistakes that the file reckons with, each with its words. */
+    val kinds: List<Pair<String, String>> = objects(o.optJSONObject("design")?.optJSONArray("kinds")).map { it.optString("what") to it.optString("name").replaceFirstChar { c -> c.uppercaseChar() } }
+
+    /** What a picture can show of this file. */
+    val modes: List<ResultsLook.Mode> get() = ResultsLook.Mode.entries.filter { it != ResultsLook.Mode.MISTAKES || mistakes.isNotEmpty() }
     val unchecked: Int = o.optInt("unchecked")
     val parts: List<Place> = objects(o.optJSONArray("parts")).map { Place(it.optString("key"), text(it, "name"), it.optInt("bars"), it.optInt("slabs")) }
     private val what: Set<String> = o.optJSONArray("what").let { a -> (0 until (a?.length() ?: 0)).map { a!!.optString(it) }.toSet() }
@@ -304,6 +327,8 @@ class HouseResults(o: JSONObject) : HouseFile {
                 lines += checkLine(c, words, say)
                 house.combinationName(text(c, "combination"))?.let { lines += "  " + say.tell(R.string.results_check_by, it) }
             }
+            val mistakes = objects(o.optJSONArray("mistakes")).map { "  " + it.optString("text") }
+            if (mistakes.isNotEmpty()) lines += listOf(say.word(R.string.results_mistakes_here)) + mistakes
             // the ends over the combinations, and before them what it is in the picture
             fun rows(a: JSONArray?) = objects(a).map { f ->
                 val number = words.of(f.optString("what"))
