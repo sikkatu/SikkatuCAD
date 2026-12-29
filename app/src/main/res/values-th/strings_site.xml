@@ -33,4 +33,5 @@
     <string name="site_twice">ตรวจสองครั้งที่นี่</string>
     <string name="site_changed">โมเดลเปลี่ยนหลังการคำนวณ: ผลของความผิดพลาดคำนวณจากโมเดลเดิม</string>
     <string name="site_unread">อ่านไฟล์ผลคำนวณข้างโมเดลไม่ได้: ไม่ทราบว่าความผิดพลาดตรงไหนอันตราย</string>
+    <string name="site_least">หลังความผิดพลาดที่แย่ที่สุดรับได้ %1$s ของน้ำหนักบรรทุก</string>
 </resources>

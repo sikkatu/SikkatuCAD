@@ -33,4 +33,5 @@
     <string name="site_twice">Check twice here</string>
     <string name="site_changed">The model has changed since the calculation: what a mistake costs was reckoned for the model of before</string>
     <string name="site_unread">The file of results beside the model cannot be read: where a mistake is dangerous is not known</string>
+    <string name="site_least">after the worst mistake %1$s of the loads</string>
 </resources>

@@ -582,7 +582,7 @@ pub(super) fn op_model_check(m: &Model, schema: &Schema, v: &J, doc: Option<&Ifc
     let bars = super::ifc_bar_check::CODES.iter().any(|c| want(c.0)) && v.get("rebar").and_then(J::as_bool) != Some(false);
     let steel = match doc.filter(|_| bars && !m.ids_of_type("IFCREINFORCINGBAR").is_empty()) {
         Some(doc) => {
-            let mut ask = json!({"storey": storey, "limit": MAX_FINDINGS, "norm": v["norm"], "stock": v["stock"]});
+            let mut ask = json!({"storey": storey, "limit": MAX_FINDINGS, "norm": v["norm"], "stock": v["stock"], "steels": v["steels"]});
             if let Some(e) = v.get("environment") {
                 ask["environment"] = e.clone();
             }

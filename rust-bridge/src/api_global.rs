@@ -460,11 +460,23 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
             _ => Err(err("not_supported_for_format", "a drawing is compared with a drawing, a model with a model")),
         };
     }
+    // the lengths that bars are sold in and the classes of the steel, where the calculation beside the model says them
+    let of_bars = matches!(op, "rebar_schedule" | "rebar_check" | "model_check") && matches!(doc, Doc::Ifc(_));
+    let op_name = op.to_string();
+    let (v, stock_said) = if of_bars { with_chosen(slot, &facts, &v) } else { (v.clone(), false) };
+    let op = op_name.as_str();
+    let filled = of_bars.then(|| v.to_string());
+    let request = filled.as_deref().unwrap_or(request);
+    let tell = |mut out: Value| {
+        if stock_said && !out["stock"].is_null() { out["stock_from"] = json!("results"); }
+        if op != "model_check" { if let Some(w) = crate::beside::bars_left_out(&facts.path) { out["without"] = w; } }
+        out
+    };
     // the schedule of the reinforcement against that of an older version
     if op == "rebar_schedule" && v.get("with").is_some_and(|w| !w.is_null()) {
         let before = older(&v, &facts, allow_path, own)?;
         return match (&doc, &before) {
-            (Doc::Ifc(new), Doc::Ifc(old)) => new.op_rebar_schedule(&v, Some(old)),
+            (Doc::Ifc(new), Doc::Ifc(old)) => new.op_rebar_schedule(&v, Some(old)).map(tell),
             _ => Err(err("not_supported_for_format", "a model is compared with a model")),
         };
     }
@@ -521,6 +533,9 @@ pub(crate) fn run_op(slot: &Slot, request: &str, allow_path: bool, own: bool) ->
         }
         Doc::Ifc(doc) => doc.dispatch(request, slot.id),
     }?;
+    if matches!(op, "rebar_schedule" | "rebar_check") && of_bars {
+        out = tell(out);
+    }
     if op == "clash" {
         crate::notes::mark(facts.beside(), &mut out);
     }
@@ -584,16 +599,16 @@ fn op_site(slot: &Slot, facts: &Facts, doc: &Doc, op: &str, v: &Value, allow_pat
     let Doc::Ifc(model) = doc else { return Err(err("not_supported_for_format", format!("op {op} is available for IFC models, not for drawings"))) };
     let made = model.site_in(site::lang_of(v))?;
     let known = || -> Result<site::Known, ApiErr> {
-        let (strength, mistakes) = match beside_of(&slot.results, facts, v, allow_path) {
+        let (strength, mistakes, left) = match beside_of(&slot.results, facts, v, allow_path) {
             // the bars are tied without the file as well; what is wrong with one that is there `results` tells
-            Err(e) => ((e.0 != "not_found").then_some("unread"), Vec::new()),
-            Ok((_, _, same @ "other")) => (Some(same), Vec::new()),
+            Err(e) => ((e.0 != "not_found").then_some("unread"), Vec::new(), Vec::new()),
+            Ok((_, _, same @ "other")) => (Some(same), Vec::new(), Vec::new()),
             Ok((r, _, same)) => {
                 let list = r.watch.iter().map(|m| (true, m.clone()));
-                (Some(same), if r.watch.is_empty() { r.forgives.iter().map(|m| (false, m.clone())).collect() } else { list.collect() })
+                (Some(same), if r.watch.is_empty() { r.forgives.iter().map(|m| (false, m.clone())).collect() } else { list.collect() }, r.mistakes.values().flatten().cloned().collect())
             }
         };
-        Ok(site::Known { answers: crate::notes::answers(facts.beside()).or_else(|e| if facts.beside().is_empty() { Ok(Vec::new()) } else { Err(e) })?, strength, mistakes })
+        Ok(site::Known { answers: crate::notes::answers(facts.beside()).or_else(|e| if facts.beside().is_empty() { Ok(Vec::new()) } else { Err(e) })?, strength, mistakes, left, without: crate::beside::bars_left_out(&facts.path) })
     };
     match op {
         "site" => { let _one = lock(&sessions::NOTES); site::reply(&made, v, &known()?) }
@@ -899,9 +914,30 @@ fn op_results(slot: &Slot, facts: &Facts, doc: &crate::ifc_doc::IfcDoc, v: &Valu
         return Ok((ir::of_part(doc, &results, &ask, guid, place("at"), place("cell"))?, Vec::new()));
     }
     if v.get("mode").is_none_or(|m| m.is_null()) {
-        return Ok((ir::summary(doc, &results, &name, same, v.get("all").and_then(|x| x.as_bool()) == Some(true))?, Vec::new()));
+        return Ok((ir::summary(doc, &results, &name, same, &ask, v.get("all").and_then(|x| x.as_bool()) == Some(true))?, Vec::new()));
     }
     layer_reply(doc, v, ir::picture(doc, &results, &ask)?, same)
+}
+
+/// A request about bars with what the calculation beside the model says of them: `stock`, the lengths that they are sold in, and
+/// `steels`, the class of the code for each steel of the model. What the request says itself stays. Told with it: whether `stock`
+/// is from there.
+fn with_chosen(slot: &Slot, facts: &Facts, v: &Value) -> (Value, bool) {
+    let mut out = v.clone();
+    let missing = |k: &str| v.get(k).is_none_or(Value::is_null);
+    if !missing("stock") && !missing("steels") {
+        return (out, false);
+    }
+    let Ok((r, _, "same" | "changed")) = beside_of(&slot.results, facts, &Value::Null, false) else { return (out, false) };
+    let Some(c) = &r.bars_of else { return (out, false) };
+    let stock = missing("stock") && !c.stock.is_empty();
+    if stock {
+        out["stock"] = json!(c.stock);
+    }
+    if missing("steels") && !c.steel.is_empty() {
+        out["steels"] = json!(c.steel.iter().map(|(sold, class)| (sold.clone(), json!(class))).collect::<serde_json::Map<_, _>>());
+    }
+    (out, stock)
 }
 
 /// `view` with the loads of the house or the results of its calculation over the model.

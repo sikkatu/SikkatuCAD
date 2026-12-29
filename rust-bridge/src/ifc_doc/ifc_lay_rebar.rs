@@ -793,7 +793,7 @@ fn cage_of(r: &Reader, near: &Around, job: &Job, with: &BTreeSet<EntityId>, yard
     let (rule, spot) = (&job.rule, &job.spot);
     let norm = Norm::asked(&json!({"norm": "sp63"}))?.ok_or_else(|| err("internal", "the numbers of the code cannot be read"))?;
     let steel = Steel::of(rule)?;
-    let rbt = r.material(spot.id).and_then(|c| norm.rbt(&c)).unwrap_or(1.05);
+    let rbt = norm.rbt_of(r, spot.id).unwrap_or(1.05);
     let rs = norm.rs(&steel.main).unwrap_or(435.0);
     let l0 = |d: f64| norm.anchor(d * 1000.0, rs, rbt);
     // half of the bars are lapped in one place

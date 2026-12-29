@@ -16,8 +16,12 @@ pub(crate) const BAR: &str = "REBAR";
 /// An element, or some that are drawn alike.
 pub(crate) struct Piece {
     pub mark: String,
+    /// The mark that the model gives it, where it gives the same one to others that have other bars.
+    pub same_mark: Option<String>,
     pub kind: &'static str,
     pub count: usize,
+    /// So many of them are the same in a mirror.
+    pub mirrored: usize,
     pub guids: Vec<String>,
     /// The GlobalIds of all the bars in them.
     pub bars: Vec<String>,
@@ -118,45 +122,155 @@ fn near(x: f64) -> i64 {
     ((x + 0.123) / 5.0).round() as i64
 }
 
-impl View {
-    /// A text that is the same for views that look alike. `ends`: which way the ends of the bars are bent makes a difference; the
-    /// feet of a column may look anywhere.
-    pub fn alike(&self, ends: bool) -> String {
-        let p = |p: &P2| format!("{},{};", near(p[0]), near(p[1]));
-        let mut out = format!("{:?}|", self.what);
-        self.outline.iter().for_each(|l| out += &(l.iter().map(p).collect::<String>() + "/"));
-        // a stirrup by its box: which corner its hooks are at is nobody's care
-        let lines = |b: &Bars| {
-            let one = |l: &Drawn| -> String {
-                let straight = l.points.windows(2).max_by(|a, b| long(a).total_cmp(&long(b)));
-                match straight {
-                    // how far it goes, to the end of the bend at its foot, whether that is seen from the side or from the front
-                    Some(w) if !ends && len(sub(l.points[0], l.points[l.points.len() - 1])) > 0.5 * long(&l.points) => {
-                        let (a, l1) = (w[0], len(sub(w[1], w[0])).max(1e-9));
-                        let d = [(w[1][0] - a[0]) / l1, (w[1][1] - a[1]) / l1];
-                        let (lo, hi) = l.points.iter().map(|q| (q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]).fold((0.0f64, l1), |s, t| (s.0.min(t), s.1.max(t)));
-                        let mut e = [lo, hi].map(|t| [a[0] + d[0] * t, a[1] + d[1] * t]);
-                        e.sort_by(|a, b| a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0])));
-                        e.iter().map(p).collect()
-                    }
-                    _ if l.points.len() > 4 => { let mut b = NOTHING; l.points.iter().for_each(|p| grow(&mut b, *p)); p(&[b[0], b[1]]) + &p(&[b[2], b[3]]) }
-                    _ => l.points.iter().map(p).collect(),
-                }
-            };
-            let mut out: Vec<String> = b.lines.iter().map(one).collect();
-            out.sort();
-            if !ends {
-                out.dedup();
-            }
-            out.join("/")
-        };
-        let mut bars: Vec<String> = self.bars.iter().map(|b| format!("{} {} {:?} {}", b.pos, b.count, b.step.map(near), lines(b))).collect();
-        bars.sort();
-        let mut embeds: Vec<String> = self.embeds.iter().map(|e| format!("{} {}|", e.mark, p(&e.middle()))).collect();
+/// A view in whole steps of [`near`]: what it is compared with another one by.
+#[derive(Clone, Debug, Default)]
+pub struct Seen {
+    what: String,
+    outline: Vec<Vec<[i64; 2]>>,
+    embeds: Vec<(String, Vec<[i64; 2]>)>,
+    joints: Vec<(String, Vec<[i64; 2]>)>,
+    bars: Vec<SeenBars>,
+}
+
+#[derive(Clone, Debug)]
+struct SeenBars {
+    pos: String,
+    count: usize,
+    step: Option<i64>,
+    lines: Vec<Vec<[i64; 2]>>,
+    /// The lines are the lowest and the highest corner of what goes round.
+    boxes: bool,
+    /// From where to where the row goes.
+    across: Option<[[i64; 2]; 2]>,
+}
+
+impl Seen {
+    /// So many steps a bar may lie away from its place in another element that is tied by the same drawing: 10 mm.
+    const FAR: i64 = 2;
+
+    /// A text that is the same for views that look alike to the step.
+    pub fn text(&self) -> String {
+        let p = |p: &[i64; 2]| format!("{},{};", p[0], p[1]);
+        let line = |l: &Vec<[i64; 2]>| l.iter().map(p).collect::<String>();
+        let mut out = format!("{}|", self.what);
+        self.outline.iter().for_each(|l| out += &(line(l) + "/"));
+        let mut embeds: Vec<String> = self.embeds.iter().map(|e| format!("{} {}|", e.0, line(&e.1))).collect();
         embeds.sort();
         out += &embeds.concat();
-        self.joints.iter().for_each(|(name, l)| out += &format!("{name}{}|", l.iter().map(p).collect::<String>()));
+        self.joints.iter().for_each(|(name, l)| out += &format!("{name}{}|", line(l)));
+        let mut bars: Vec<String> = self.bars.iter().map(|b| {
+            let mut l: Vec<String> = b.lines.iter().map(line).collect();
+            l.sort();
+            format!("{} {} {:?} {}", b.pos, b.count, b.step, l.join("/"))
+        }).collect();
+        bars.sort();
         out + &bars.join("|")
+    }
+
+    /// How it looks in a mirror that stands upright.
+    pub fn mirrored(&self) -> Seen {
+        let xs = || self.outline.iter().flatten().map(|p| p[0]);
+        let over = xs().min().unwrap_or(0) + xs().max().unwrap_or(0);
+        let turn = |l: &Vec<[i64; 2]>| l.iter().map(|p| [over - p[0], p[1]]).collect::<Vec<_>>();
+        let turn_box = |l: &Vec<[i64; 2]>| if let [a, b] = l[..] { vec![[over - b[0], a[1]], [over - a[0], b[1]]] } else { turn(l) };
+        let named = |v: &[(String, Vec<[i64; 2]>)]| v.iter().map(|(n, l)| (n.clone(), turn(l))).collect();
+        Seen {
+            what: self.what.clone(),
+            outline: self.outline.iter().map(turn).collect(),
+            embeds: named(&self.embeds),
+            joints: named(&self.joints),
+            bars: self.bars.iter().map(|b| SeenBars { lines: b.lines.iter().map(|l| if b.boxes { turn_box(l) } else { turn(l) }).collect(), across: b.across.map(|a| a.map(|p| [over - p[0], p[1]])), ..b.clone() }).collect(),
+        }
+    }
+
+    /// Whether the same drawing does for both: the same bars, none farther from its place than a tape finds. The text of two
+    /// elements that differ by a millimetre is not always the same.
+    pub fn close(&self, o: &Seen) -> bool {
+        let same = |p: &[i64; 2], q: &[i64; 2]| (p[0] - q[0]).abs() <= Self::FAR && (p[1] - q[1]).abs() <= Self::FAR;
+        let line = |a: &Vec<[i64; 2]>, b: &Vec<[i64; 2]>| {
+            a.len() == b.len() && (a.iter().zip(b).all(|(p, q)| same(p, q)) || a.iter().zip(b.iter().rev()).all(|(p, q)| same(p, q)))
+        };
+        let named = |a: &(String, Vec<[i64; 2]>), b: &(String, Vec<[i64; 2]>)| a.0 == b.0 && line(&a.1, &b.1);
+        self.what == o.what
+            && paired(&self.outline, &o.outline, |a, b| round(a, b, same))
+            && paired(&self.embeds, &o.embeds, named)
+            && paired(&self.joints, &o.joints, named)
+            && paired(&self.bars, &o.bars, |a, b| {
+                let step = match (a.step, b.step) { (Some(x), Some(y)) => (x - y).abs() <= Self::FAR, (x, y) => x == y };
+                // of a row one bar is drawn, and in a mirror it may be another one: then the row goes from the same place to the same place
+                let row = || matches!((&a.across, &b.across), (Some(p), Some(q)) if (same(&p[0], &q[0]) && same(&p[1], &q[1])) || (same(&p[0], &q[1]) && same(&p[1], &q[0])));
+                a.pos == b.pos && a.count == b.count && step && (paired(&a.lines, &b.lines, line) || row() && paired(&a.lines, &b.lines, |x, y| line(&centred(x), &centred(y))))
+            })
+    }
+}
+
+/// Whether two outlines go round the same body, whatever corner they start at and which way they go.
+fn round(a: &[[i64; 2]], b: &[[i64; 2]], same: impl Fn(&[i64; 2], &[i64; 2]) -> bool) -> bool {
+    let open = |l: &[[i64; 2]]| if l.len() > 1 && l.first() == l.last() { l.len() - 1 } else { l.len() };
+    let n = open(a);
+    n == open(b) && (n == 0 || (0..n).any(|k| (0..n).all(|i| same(&a[i], &b[(i + k) % n])) || (0..n).all(|i| same(&a[i], &b[(n + k - i) % n]))))
+}
+
+/// A line round the middle of its box: how it looks, wherever it is.
+fn centred(l: &[[i64; 2]]) -> Vec<[i64; 2]> {
+    let mid = |k: usize| (l.iter().map(|p| p[k]).min().unwrap_or(0) + l.iter().map(|p| p[k]).max().unwrap_or(0)) / 2;
+    let m = [mid(0), mid(1)];
+    l.iter().map(|p| [p[0] - m[0], p[1] - m[1]]).collect()
+}
+
+/// Whether each of the one has one of its own among the other.
+fn paired<T>(a: &[T], b: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
+    let mut free: Vec<&T> = b.iter().collect();
+    a.len() == b.len() && a.iter().all(|x| free.iter().position(|y| same(x, y)).map(|i| free.swap_remove(i)).is_some())
+}
+
+impl View {
+    /// Its bars as they are in a mirror that stands upright.
+    pub fn turn_over(&mut self) {
+        let (lo, hi) = self.outline.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |s, p| (s.0.min(p[0]), s.1.max(p[0])));
+        if lo <= hi {
+            self.bars.iter_mut().flat_map(|b| b.lines.iter_mut()).flat_map(|l| l.points.iter_mut()).for_each(|p| p[0] = lo + hi - p[0]);
+        }
+    }
+
+    /// What two views are compared by. `ends`: which way the ends of the bars are bent makes a difference; the feet of a column may
+    /// look anywhere.
+    pub fn seen(&self, ends: bool) -> Seen {
+        let at = |p: &P2| [near(p[0]), near(p[1])];
+        // a stirrup by its box: which corner its hooks are at is nobody's care
+        let goes_on = |l: &Drawn| len(sub(l.points[0], l.points[l.points.len() - 1])) > 0.5 * long(&l.points);
+        let goes_round = |l: &Drawn| l.points.len() > 4 && (ends || !goes_on(l));
+        let one = |l: &Drawn| -> Vec<[i64; 2]> {
+            let straight = l.points.windows(2).max_by(|a, b| long(a).total_cmp(&long(b)));
+            match straight {
+                // how far it goes, to the end of the bend at its foot, whether that is seen from the side or from the front
+                Some(w) if !ends && goes_on(l) => {
+                    let (a, l1) = (w[0], len(sub(w[1], w[0])).max(1e-9));
+                    let d = [(w[1][0] - a[0]) / l1, (w[1][1] - a[1]) / l1];
+                    let (lo, hi) = l.points.iter().map(|q| (q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1]).fold((0.0f64, l1), |s, t| (s.0.min(t), s.1.max(t)));
+                    let mut e = [lo, hi].map(|t| [a[0] + d[0] * t, a[1] + d[1] * t]);
+                    e.sort_by(|a, b| a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0])));
+                    e.iter().map(at).collect()
+                }
+                _ if l.points.len() > 4 => { let mut b = NOTHING; l.points.iter().for_each(|p| grow(&mut b, *p)); vec![at(&[b[0], b[1]]), at(&[b[2], b[3]])] }
+                _ => l.points.iter().map(at).collect(),
+            }
+        };
+        let lines = |b: &Bars| {
+            let mut out: Vec<Vec<[i64; 2]>> = b.lines.iter().map(one).collect();
+            if !ends {
+                out.sort_unstable();
+                out.dedup();
+            }
+            out
+        };
+        Seen {
+            what: format!("{:?}", self.what),
+            outline: self.outline.iter().map(|l| l.iter().map(at).collect()).collect(),
+            embeds: self.embeds.iter().map(|e| (e.mark.clone(), vec![at(&e.middle())])).collect(),
+            joints: self.joints.iter().map(|(name, l)| (name.clone(), l.iter().map(at).collect())).collect(),
+            bars: self.bars.iter().map(|b| SeenBars { pos: b.pos.clone(), count: b.count, step: b.step.map(near), lines: lines(b), boxes: b.lines.iter().any(goes_round), across: b.across.map(|a| a.map(|p| at(&p))) }).collect(),
+        }
     }
 
     fn size(&self) -> Box4 {
@@ -565,10 +679,10 @@ mod tests {
         let side = |x: f64, to: f64| vec![[x, 3200.0], [x, -485.0], [x + to * 0.05, -503.0], [x + to * 0.17, -515.0], [x + to * 0.35, -520.0], [x + to, -520.0]];
         let front = |x: f64| vec![[x, 3200.0], [x, -520.0]];
         let (a, b) = (column(vec![side(40.0, 200.0), side(260.0, -200.0)]), column(vec![front(40.0), front(260.0)]));
-        assert_eq!(a.alike(false), b.alike(false));
+        assert_eq!(a.seen(false).text(), b.seen(false).text());
         // a bar that goes less far down is another column
         let short = column(vec![vec![[40.0, 3200.0], [40.0, -420.0]], vec![[260.0, 3200.0], [260.0, -420.0]]]);
-        assert_ne!(a.alike(false), short.alike(false));
-        assert_ne!(a.alike(true), b.alike(true));
+        assert_ne!(a.seen(false).text(), short.seen(false).text());
+        assert_ne!(a.seen(true).text(), b.seen(true).text());
     }
 }

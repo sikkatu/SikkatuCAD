@@ -142,4 +142,27 @@ class SiteScreenTest : ScreenTest() {
         assertEquals("an answer for the model of before is no answer", "count", e.next()!!.getString("what"))
         assertFalse(e.colours(1).toString().contains("\"camera\""))
     }
+
+    @Test
+    fun whatTheFileHasNotAndWhereAMistakeLeavesLittleIsTold() {
+        val say = Words("values-ru").say
+        val list = SiteList(JSONObject("""{"elements":[
+            {"title":"Колонна C1a","names":["col-9"],"guids":["a"],"bars":8,"mass":5.0,"least":1.07,"tally":{"all":2,"ok":0,"wrong":0,"old":0,"left":2}},
+            {"title":"Балка B2","names":["bem-1"],"guids":["b"],"bars":8,"mass":5.0,"least":2.5,"tally":{"all":2,"ok":0,"wrong":0,"old":0,"left":2}}],
+            "tally":{"all":4,"ok":0,"wrong":0,"old":0,"left":4},"without":{"what":"stirrups"}}"""), say)
+        assertEquals(
+            listOf(
+                "Элементов 2. Верно 0, неверно 0, осталось проверить 4",
+                "\u26A0 В файле нет хомутов: он выпущен только с основными стержнями. Попросите выпуск со всей арматурой",
+                "Колонна C1a \u00B7 col-9\nстержней 8, 5.0 кг; после худшей ошибки держит 1.07 нагрузок",
+                "Балка B2 \u00B7 bem-1\nстержней 8, 5.0 кг",
+            ),
+            list.lines().map { it.text.replace('\u00A0', ' ') },
+        )
+        assertEquals("Файл выпущен без арматуры дома. Арматура ещё не подобрана.", MissingBars.said(JSONObject("""{"without":{"what":"all","message":"Арматура ещё не подобрана."}}"""), say))
+        assertNull(MissingBars.said(JSONObject(), say))
+        val e = SiteElement(JSONObject("""{"title":"Колонна C1a","guids":["a"],"same_mark":{"mark":"C1","text":"В файле марка C1."},"mistakes":[{"mistake":"bar","carries":1.07,"text":"Если забыть стержень."}]}"""), say)
+        assertEquals(listOf("В файле марка C1."), e.dangers)
+        assertEquals(listOf("Если забыть стержень."), e.mistakes)
+    }
 }

@@ -76,7 +76,11 @@ pub(crate) struct Out {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Elem {
     pub mark: String,
+    /// The mark that the model gives it, where others with the same mark have other bars.
+    pub same_mark: Option<String>,
     pub kind: &'static str,
+    /// What it is called where its kind does not say it: `parapet`, `ground`.
+    pub called: Option<&'static str>,
     pub names: Vec<String>,
     pub guids: Vec<String>,
     pub bars: Vec<String>,
@@ -237,6 +241,8 @@ const WORDS: &[(&str, [&str; 5])] = &[
     ("s_wear", [", {c}", ", {c}", "，{c}", ", {c}", " {c}"]),
     ("by_table", ["SP 70.13330.2012, table 5.10", "СП 70.13330.2012, табл. 5.10", "SP 70.13330.2012 表 5.10", "SP 70.13330.2012, tabla 5.10", "SP 70.13330.2012 ตาราง 5.10"]),
     ("by_clean", ["SP 70.13330.2012, 5.16.18", "СП 70.13330.2012, п. 5.16.18", "SP 70.13330.2012 第 5.16.18 条", "SP 70.13330.2012, 5.16.18", "SP 70.13330.2012 ข้อ 5.16.18"]),
+    ("parapet", ["Parapet", "Парапет", "女儿墙", "Pretil", "ราวกันตก"]),
+    ("ground", ["Ground slab", "Пол по грунту", "地坪板", "Firme", "พื้นวางบนดิน"]),
     // ---- a mistake and what it costs
     ("bar", ["a bar is forgotten or thinner than it should be", "забыть стержень или взять тоньше", "漏放一根钢筋或用了较细的钢筋", "se olvida una varilla o se pone una más delgada", "ลืมเหล็กหนึ่งเส้นหรือใช้เส้นเล็กกว่า"]),
     ("bottom", ["every second lower bar is forgotten", "забыть каждый второй нижний стержень", "漏放每隔一根的下部钢筋", "se olvida una de cada dos varillas inferiores", "ลืมเหล็กล่างเส้นเว้นเส้น"]),
@@ -250,6 +256,11 @@ const WORDS: &[(&str, [&str; 5])] = &[
     ("falls", ["Check twice here. If {m}, it carries only {c} of the loads and falls.", "Здесь проверьте дважды. Если {m}, элемент держит только {c} нагрузок и упадёт.", "此处须检查两遍。如果{m}，构件只能承受 {c} 倍荷载，将会倒塌。", "Revise dos veces aquí. Si {m}, soporta solo {c} de las cargas y se cae.", "ตรวจสองครั้งที่นี่ ถ้า{m} ชิ้นนี้รับได้เพียง {c} ของน้ำหนักบรรทุกและจะพัง"]),
     ("stands", ["Check twice here. If {m}, it carries {c} of the loads.", "Здесь проверьте дважды. Если {m}, элемент держит {c} нагрузок.", "此处须检查两遍。如果{m}，构件能承受 {c} 倍荷载。", "Revise dos veces aquí. Si {m}, soporta {c} de las cargas.", "ตรวจสองครั้งที่นี่ ถ้า{m} ชิ้นนี้รับได้ {c} ของน้ำหนักบรรทุก"]),
     ("forgives", ["The most delicate place of the house. If {m}, it still carries {c} of all the loads: the house forgives any one mistake.", "Самое чувствительное место дома. Если {m}, элемент ещё держит {c} всех нагрузок: дом прощает любую одну ошибку.", "全屋最敏感处。如果{m}，构件仍能承受 {c} 倍总荷载：任何单一失误都不致倒塌。", "El lugar más delicado de la casa. Si {m}, aún soporta {c} de todas las cargas: la casa perdona cualquier error único.", "จุดที่อ่อนไหวที่สุดของบ้าน ถ้า{m} ชิ้นนี้ยังรับได้ {c} ของน้ำหนักทั้งหมด: บ้านทนต่อความผิดพลาดใดก็ได้หนึ่งครั้ง"]),
+    ("k_bottom", ["lower bars are forgotten", "забыть нижние стержни", "漏放下部钢筋", "se olvidan varillas inferiores", "ลืมเหล็กล่าง"]),
+    ("k_top", ["upper bars are forgotten", "забыть верхние стержни", "漏放上部钢筋", "se olvidan varillas superiores", "ลืมเหล็กบน"]),
+    ("leaves", ["If {m}, it still carries {c} of the loads.", "Если {m}, элемент ещё держит {c} нагрузок.", "如果{m}，构件仍能承受 {c} 倍荷载。", "Si {m}, aún soporta {c} de las cargas.", "ถ้า{m} ชิ้นนี้ยังรับได้ {c} ของน้ำหนักบรรทุก"]),
+    ("leaves_not", ["If {m}, it carries only {c} of the loads and falls.", "Если {m}, элемент держит только {c} нагрузок и упадёт.", "如果{m}，构件只能承受 {c} 倍荷载，将会倒塌。", "Si {m}, soporta solo {c} de las cargas y se cae.", "ถ้า{m} ชิ้นนี้รับได้เพียง {c} ของน้ำหนักบรรทุกและจะพัง"]),
+    ("same_mark", ["In the file the mark is {m}, but the bars here differ from the others with this mark: look at the numbers of the bars.", "В файле марка {m}, но стержни здесь не те, что у других с этой маркой: сверяйте номера стержней.", "文件中的代号为 {m}，但此处钢筋与同代号的其他构件不同：请核对钢筋编号。", "En el archivo la marca es {m}, pero las varillas aquí no son las de los demás con esta marca: compare los números de las varillas.", "ในไฟล์ใช้เครื่องหมาย {m} แต่เหล็กที่นี่ไม่เหมือนชิ้นอื่นที่ใช้เครื่องหมายเดียวกัน: ให้ตรวจหมายเลขเหล็ก"]),
     // ---- the report
     ("r_title", ["Reinforcement before concreting", "Проверка арматуры перед бетонированием", "浇筑前钢筋检查", "Revisión del armado antes del colado", "การตรวจเหล็กเสริมก่อนเทคอนกรีต"]),
     ("r_steps", ["Assembly of the reinforcement by steps", "Сборка арматуры по шагам", "钢筋分步绑扎", "Armado paso a paso", "การประกอบเหล็กเสริมทีละขั้นตอน"]),
@@ -455,7 +466,8 @@ fn far(o: &Out) -> String {
 impl Elem {
     /// «Column Км1», with the name of the model where it has no mark.
     pub fn title(&self, lang: &str) -> String {
-        format!("{} {}", concrete::word(lang, &format!("one_{}", self.kind)), self.mark).trim().to_string()
+        let what = self.called.map_or_else(|| concrete::word(lang, &format!("one_{}", self.kind)), |c| word(lang, c));
+        format!("{what} {}", self.mark).trim().to_string()
     }
 
     /// The concrete that the spacers keep: of what lies in its form that under it.
@@ -594,12 +606,19 @@ impl Elem {
         out
     }
 
+    /// Whether a mistake in its nets is one of every second bar of a way, and not of one bar.
+    fn net(&self) -> bool {
+        !matches!(self.kind, "beam" | "member" | "grade" | "column" | "pile")
+    }
+
     pub fn json(&self, lang: &str) -> J {
-        json!({
+        let mut o = json!({
             "mark": self.mark, "kind": self.kind, "title": self.title(lang), "names": self.names, "storey": self.storey, "guids": self.guids,
             "concrete": self.concrete, "volume": (self.volume * 1000.0).round() / 1000.0, "size": self.size.iter().map(|x| x.round()).collect::<Vec<_>>(),
             "box": self.cube.map(|p| p.map(|x| (x * 1000.0).round() / 1000.0)), "bars": self.count, "mass": (self.mass * 10.0).round() / 10.0,
-        })
+        });
+        if let Some(m) = &self.same_mark { o["same_mark"] = json!({"mark": m, "text": put(lang, "same_mark", &[("m", m)])}); }
+        o
     }
 
     pub fn steps_json(&self, lang: &str) -> J {
@@ -623,12 +642,30 @@ fn unit(s: String, lang: &str) -> String {
     format!("{s} {}", match tongue(lang) { "ru" => "мм", "zh" => "毫米", "th" => "มม.", _ => "mm" })
 }
 
+/// A mistake in words, as it is told of all kinds of parts.
+pub(crate) fn mistake_word(what: &str, lang: &str) -> String {
+    let known = word(lang, match what { "ties" => "sparse", "bottom" => "k_bottom", "top" => "k_top", m @ ("bar" | "trodden" | "concrete" | "pile") => m, _ => "" });
+    if known.is_empty() { what.to_string() } else { known.to_string() }
+}
+
 impl Danger {
-    pub fn text(&self, lang: &str) -> String {
-        let key = if !self.watch { "forgives" } else if self.carries < 1.0 { "falls" } else { "stands" };
+    fn told(&self, key: &str, lang: &str) -> String {
         // the word of a mistake that is not known is said as it is
         let known = word(lang, match (self.mistake.as_str(), self.net) { ("ties", _) => "sparse", ("bottom", false) => "bottom_one", ("top", false) => "top_one", (m @ ("bar" | "bottom" | "top" | "trodden" | "concrete" | "pile"), _) => m, _ => "" });
         put(lang, key, &[("m", if known.is_empty() { &self.mistake } else { known }), ("c", &decimal(self.carries, 2, lang))])
+    }
+
+    pub fn text(&self, lang: &str) -> String {
+        self.told(if !self.watch { "forgives" } else if self.carries < 1.0 { "falls" } else { "stands" }, lang)
+    }
+
+    /// What the mistake leaves, whether it is among those that are to be looked at twice or not.
+    pub fn price(&self, lang: &str) -> String {
+        self.told(if self.carries < 1.0 { "leaves_not" } else { "leaves" }, lang)
+    }
+
+    pub fn price_json(&self, lang: &str) -> J {
+        json!({"mistake": self.mistake, "carries": self.carries, "text": self.price(lang)})
     }
 
     /// Whether a look at this check would find the mistake.
@@ -650,6 +687,10 @@ pub(crate) struct Known {
     /// `same`, `changed` since the calculation, `other` house, `unread`: the file is damaged; or nothing: there is none.
     pub strength: Option<&'static str>,
     pub mistakes: Vec<(bool, Mistake)>,
+    /// What every mistake leaves of every element, where the calculation says it.
+    pub left: Vec<Mistake>,
+    /// The bars that the file has not, though the house has them (`beside::bars_left_out`).
+    pub without: Option<J>,
 }
 
 /// How an element stands: how many of its checks are right, wrong, or were answered when the model wanted something else.
@@ -684,8 +725,21 @@ impl Known {
         Some((a, state))
     }
 
+    /// What each mistake in the element leaves of it, the worst first; of a beam of several bodies the least of them.
+    pub fn prices(&self, e: &Elem) -> Vec<Danger> {
+        let mut out: Vec<Danger> = Vec::new();
+        for m in self.left.iter().filter(|m| e.guids.contains(&m.guid)) {
+            match out.iter_mut().find(|d| d.mistake == m.what) {
+                Some(d) => d.carries = d.carries.min(m.carries),
+                None => out.push(Danger { mistake: m.what.clone(), carries: m.carries, watch: false, net: e.net() }),
+            }
+        }
+        out.sort_by(|a, b| a.carries.total_cmp(&b.carries));
+        out
+    }
+
     pub fn dangers(&self, e: &Elem) -> Vec<Danger> {
-        let net = !matches!(e.kind, "beam" | "member" | "grade" | "column" | "pile");
+        let net = e.net();
         self.mistakes.iter().filter(|(_, m)| e.guids.contains(&m.guid)).map(|(watch, m)| Danger { mistake: m.what.clone(), carries: m.carries, watch: *watch, net }).collect()
     }
 
@@ -716,7 +770,7 @@ pub(crate) fn reply(site: &Site, v: &J, known: &Known) -> Result<J, ApiErr> {
     if let Some(g) = v.get("guid").filter(|g| !g.is_null()) {
         let g = g.as_str().ok_or_else(|| ApiErr::from(Refusal::bad("param_bad_value", "\"guid\" is the GlobalId of an element or of a bar").param("guid")))?;
         let (i, e) = of(all, g)?;
-        let (checks, dangers) = (e.checks(lang), known.dangers(e));
+        let (checks, dangers, prices) = (e.checks(lang), known.dangers(e), known.prices(e));
         let mut o = e.json(lang);
         o["n"] = json!(i + 1);
         o["of"] = json!(all.len());
@@ -727,6 +781,8 @@ pub(crate) fn reply(site: &Site, v: &J, known: &Known) -> Result<J, ApiErr> {
             if let Some(by) = c.by { o["by"] = json!(word(lang, by)); }
             // where a look here finds a mistake that the house does not forgive
             if dangers.iter().any(|d| d.watch && d.found_by(c.what)) { o["twice"] = json!(true); }
+            // what it costs when this look is left out
+            if let Some(d) = prices.iter().find(|d| d.found_by(c.what)) { o["price"] = d.price_json(lang); }
             if let Some((a, state)) = known.answer(e, c) {
                 let n = &a.note;
                 o["answer"] = json!({"state": match state { State::Ok => "ok", State::Wrong => "wrong", State::Old => "old" }, "note": n.guid, "n": a.n, "date": n.date, "author": n.author, "photos": n.photos.len(), "voice": n.documents.len()});
@@ -734,7 +790,9 @@ pub(crate) fn reply(site: &Site, v: &J, known: &Known) -> Result<J, ApiErr> {
             o
         }).collect::<Vec<_>>());
         if !dangers.is_empty() { o["danger"] = json!(dangers.iter().map(|d| d.json(lang)).collect::<Vec<_>>()); }
+        if !prices.is_empty() { o["mistakes"] = json!(prices.iter().map(|d| d.price_json(lang)).collect::<Vec<_>>()); }
         if let Some(s) = known.strength { o["strength"] = json!(s); }
+        if let Some(w) = &known.without { o["without"] = w.clone(); }
         return Ok(o);
     }
     let mut total = Tally::default();
@@ -748,11 +806,13 @@ pub(crate) fn reply(site: &Site, v: &J, known: &Known) -> Result<J, ApiErr> {
         o["tally"] = t.json();
         let d = known.dangers(e);
         if !d.is_empty() { o["danger"] = json!(d.iter().map(|d| d.json(lang)).collect::<Vec<_>>()); }
+        if let Some(p) = known.prices(e).first() { o["least"] = json!(p.carries); }
         o
     }).collect();
     let mut o = json!({"count": elements.len(), "elements": elements, "tally": total.json()});
     if !site.loose.is_empty() { o["loose"] = json!({"count": site.loose.len(), "guids": site.loose}); }
     if let Some(s) = known.strength { o["strength"] = json!(s); }
+    if let Some(w) = &known.without { o["without"] = w.clone(); }
     Ok(o)
 }
 

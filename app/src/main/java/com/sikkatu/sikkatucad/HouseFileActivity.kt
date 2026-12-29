@@ -163,7 +163,7 @@ abstract class HouseFileActivity<H : HouseFile, L : HouseLook> : PictureListActi
     }
 
     protected fun request(more: JSONObject.() -> Unit): JSONObject =
-        CadBridge.call(mine, JSONObject().put("op", op).put("max_reply_bytes", 0).apply(more)).getOrThrow()
+        CadBridge.call(mine, JSONObject().put("op", op).put("lang", AppLanguage.current).put("max_reply_bytes", 0).apply(more)).getOrThrow()
 
     /** There is no file, or none that can be read: one can be chosen. [why] stands in place of the picture. */
     protected fun showChoice(why: String) {

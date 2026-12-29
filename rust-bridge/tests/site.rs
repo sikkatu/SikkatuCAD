@@ -91,7 +91,7 @@ fn flight() -> String {
     let start = [drop * run / rise, 0.0];
     // a place on the lower face, so far up it and so far into the concrete
     let at = |up: f64, deep: f64, y: f64| -> P { [start[0] + up * c - deep * s, y, start[1] + up * s + deep * c] };
-    let mut f = Frame { cast: vec![("IFCSTAIR", "Flight", [0.0, -0.5, 0.0], [3.3, 0.5, 1.7])], bars: Vec::new(), opening: None, pipe: None, steel: "A500C" };
+    let mut f = Frame { cast: vec![("IFCSTAIR", "Flight", [0.0, -0.5, 0.0], [3.3, 0.5, 1.7])], bars: Vec::new(), opening: None, pipe: None, steel: "A500C", concrete: rebar_frame::CONCRETE };
     let whole = (end[0] - start[0]) / c;
     let mut bar = |d: f64, a: P, b: P| f.bars.push(Bar { host: Some("Flight"), axis: vec![a, b], d, fillet: None, mark: None, row: "net" });
     for k in 0..7 {
@@ -177,7 +177,7 @@ fn each_step_takes_the_bars_that_lie_there() {
 #[test]
 fn a_column_begins_at_the_starters_of_its_footing() {
     let _turn = turn();
-    let mut f = Frame { cast: vec![("IFCFOOTING", "F", [-0.6, -0.6, -0.5], [0.6, 0.6, 0.0]), ("IFCCOLUMN", "K", [-0.2, -0.2, 0.0], [0.2, 0.2, 3.0])], bars: Vec::new(), opening: None, pipe: None, steel: "A500C" };
+    let mut f = Frame { cast: vec![("IFCFOOTING", "F", [-0.6, -0.6, -0.5], [0.6, 0.6, 0.0]), ("IFCCOLUMN", "K", [-0.2, -0.2, 0.0], [0.2, 0.2, 3.0])], bars: Vec::new(), opening: None, pipe: None, steel: "A500C", concrete: rebar_frame::CONCRETE };
     let mut bar = |host, d: f64, axis: Vec<P>| f.bars.push(Bar { host: Some(host), axis, d, fillet: None, mark: None, row: "bar" });
     for k in 0..6 {
         let a = -0.5 + 0.2 * f64::from(k);
@@ -428,4 +428,177 @@ fn words(pdf: &[u8]) -> String {
         }
     }
     out
+}
+
+/// A model of the tests in which elements are given a `Tag` and a predefined type.
+fn called(text: &str, names: &[(&str, &str, Option<&str>)]) -> String {
+    let line = |l: &str| {
+        let Some((_, tag, kind)) = names.iter().find(|n| l.contains(&format!(",$,'{}',$,$,", n.0))) else { return l.to_string() };
+        let kind = kind.map_or("$".to_string(), |k| format!(".{k}."));
+        let tag = if tag.is_empty() { "$".to_string() } else { format!("'{tag}'") };
+        format!("{},{tag},{kind});", l.strip_suffix(",$,$);").unwrap_or_else(|| panic!("{l}")))
+    };
+    text.lines().map(line).collect::<Vec<_>>().join("\n") + "\n"
+}
+
+fn marks(all: &Value) -> Vec<(String, String, Value)> {
+    all["elements"].as_array().unwrap().iter().map(|e| (e["names"][0].as_str().unwrap().to_string(), e["mark"].as_str().unwrap().to_string(), e["same_mark"]["mark"].clone())).collect()
+}
+
+/// The mark in the file is the one on the drawings that it came with. Bars a few millimetres away from their place do not make another
+/// element, whichever way the number is rounded; other bars do, and then the mark is still to be found.
+#[test]
+fn the_mark_of_the_file_stays() {
+    let _turn = turn();
+    let mut f = frame();
+    // 8 mm lower and 4 mm aside, which is more than a step of five, and to be tied by the same drawing
+    let near: Vec<usize> = f.bars.iter().enumerate().filter(|b| b.1.host == Some("K2") && b.1.row == "column").map(|b| b.0).collect();
+    near.iter().for_each(|i| f.bars[*i].axis.iter_mut().for_each(|p| (p[0], p[2]) = (p[0] + 0.004, p[2] - 0.008)));
+    // here one bar is another one
+    let thin = f.bars.iter().position(|b| b.host == Some("K3") && b.row == "column").unwrap();
+    f.bars[thin].d = 0.012;
+    let h = House::open("marks", &called(&f.ifc(), &[("K1", "C1", None), ("K2", "C1", None), ("K3", "C1", None), ("Beam", "B7", None)]));
+    for lang in ["en", "ru"] {
+        let got = marks(&h.op(json!({"op": "site", "lang": lang})));
+        let of = |name: &str| got.iter().find(|m| m.0 == name).map(|m| (m.1.as_str(), m.2.clone())).unwrap();
+        assert_eq!([of("K1"), of("K2"), of("K3"), of("Beam")], [("C1", json!("C1")), ("C1", json!("C1")), ("C1a", json!("C1")), ("B7", Value::Null)], "{lang}");
+    }
+    let e = h.of("K3", "ru");
+    assert_eq!(e["same_mark"]["text"], "В файле марка C1, но стержни здесь не те, что у других с этой маркой: сверяйте номера стержней.");
+    // a mark that is there already is not given to another one: what has none is counted past it
+    let h = House::open("marks2", &called(&frame().ifc(), &[("K1", "C1", None), ("K2", "C2", None)]));
+    let got = marks(&h.op(json!({"op": "site", "lang": "en"})));
+    let of = |name: &str| got.iter().find(|m| m.0 == name).unwrap().1.clone();
+    assert_eq!([of("K1"), of("K2"), of("K3")], ["C1", "C2", "C3"]);
+}
+
+/// The left and the right one of a pair have one mark in the file, and one drawing does for both.
+#[test]
+fn a_pair_in_a_mirror_keeps_its_mark() {
+    let _turn = turn();
+    let mut f = frame();
+    f.cast.clear();
+    f.bars.clear();
+    for (name, y, first) in [("W1", 0.0, 0.1), ("W2", 5.0, 1.9)] {
+        f.cast.push(("IFCWALL", name, [0.0, y, 0.0], [2.0, y + 0.12, 1.0]));
+        for x in [0.1, 0.5, 0.9, 1.1, 1.5, 1.9] {
+            let d = if x == first { 0.016 } else { 0.01 };
+            f.add(Some(name), d, vec![[x, y + 0.035, 0.03], [x, y + 0.035, 0.97]]);
+        }
+        for z in [0.1, 0.5, 0.9] {
+            f.add(Some(name), 0.008, vec![[0.03, y + 0.05, z], [1.97, y + 0.05, z]]);
+        }
+        // a small stirrup at the end where the thick bar is
+        let (a, b) = if first < 1.0 { (0.06, 0.14) } else { (1.86, 1.94) };
+        for z in [0.3, 0.7] {
+            f.add(Some(name), 0.006, vec![[a, y + 0.02, z], [b, y + 0.02, z], [b, y + 0.1, z], [a, y + 0.1, z], [a, y + 0.02, z]]);
+        }
+    }
+    let h = House::open("mirror", &called(&f.ifc(), &[("W1", "PW1", Some("PARAPET")), ("W2", "PW1", Some("PARAPET"))]));
+    let all = h.op(json!({"op": "site", "lang": "en"}));
+    assert_eq!(marks(&all).into_iter().map(|m| (m.1, m.2)).collect::<Vec<_>>(), [("PW1".to_string(), Value::Null), ("PW1".to_string(), Value::Null)]);
+    assert_eq!(all["elements"][0]["title"], "Parapet PW1");
+    // without a mark of the file they are two: nobody has said that they belong together
+    let h = House::open("mirror2", &f.ifc());
+    let got: std::collections::BTreeSet<String> = marks(&h.op(json!({"op": "site", "lang": "en"}))).into_iter().map(|m| m.1).collect();
+    assert_eq!(got.len(), 2);
+}
+
+/// A ring that lies flat is a ring at whatever height it lies, also in the middle of the block, a hair out of level.
+#[test]
+fn a_level_ring_in_the_middle_of_a_block_is_a_ring() {
+    let _turn = turn();
+    let mut f = frame();
+    f.cast.push(("IFCFOOTING", "Cap", [9.0, 0.0, -0.8], [10.0, 1.0, 0.0]));
+    for k in 0..5 {
+        let y = 0.1 + 0.2 * k as f64;
+        f.add(Some("Cap"), 0.012, vec![[9.05, y, -0.75], [9.95, y, -0.75]]);
+        f.add(Some("Cap"), 0.012, vec![[8.9 + y + 0.1, 0.05, -0.737], [8.9 + y + 0.1, 0.95, -0.737]]);
+    }
+    for z in [-0.6, -0.4, -0.2] {
+        let (lo, hi) = (z - 0.0005, z + 0.0005);
+        f.add(Some("Cap"), 0.008, vec![[9.05, 0.05, lo], [9.95, 0.05, lo], [9.95, 0.95, hi], [9.05, 0.95, hi], [9.05, 0.05, lo]]);
+    }
+    let e = House::open("ring", &f.ifc()).of("Cap", "en");
+    let got: Vec<(String, u64)> = steps(&e).into_iter().map(|s| (s.0, s.1)).filter(|s| s.0.starts_with("rings") || s.0.starts_with("edges")).collect();
+    assert_eq!(got.iter().map(|s| s.1).sum::<u64>(), 3, "{got:?}");
+    assert!(got.iter().all(|s| s.0.starts_with("rings")), "{got:?}");
+}
+
+/// What the calculation says of every mistake is told at the look that finds it, and the lengths and the classes of the steel are taken
+/// from it.
+#[test]
+fn the_choice_of_the_bars_is_used_where_the_bars_are() {
+    let _turn = turn();
+    let mut f = frame();
+    f.steel = "SD40";
+    let h = House::open("chosen", &f.ifc());
+    let (slab, beam) = (h.of("Slab", "en")["guids"][0].clone(), h.of("Beam", "en")["guids"][0].clone());
+    let sample: Value = serde_json::from_str(include_str!("fixtures/sikkatu-house-b.results.json")).unwrap();
+    let write = |sha: &str, design: Value| {
+        let elements = json!({slab.as_str().unwrap(): {"id": "slb-1", "checks": []}, beam.as_str().unwrap(): {"id": "bem-1", "checks": []}});
+        let v = json!({"format": "sikkatu-model-results", "version": 2, "model": {"sha256": sha}, "cases": sample["cases"], "combinations": sample["combinations"], "elements": elements, "bars": [], "slabs": [], "piles": [], "design": design});
+        std::fs::write(h.1.with_extension("results.json"), v.to_string()).unwrap();
+    };
+    let own = h.op(json!({"op": "status"}))["source_sha256"].as_str().unwrap().to_string();
+    let design = json!({
+        "watch": [], "forgives": null, "steel": [{"class": "A400", "grade": "SD40"}], "stock_mm": [12000, 10000, 0, 12000],
+        "parts": {
+            slab.as_str().unwrap(): {"mark": "S1", "left": {"bottom": 1.28, "top": 0.9, "trodden": 1.5, "concrete": 3.0, "new": 1.1, "odd": "x"}},
+            beam.as_str().unwrap(): {"mark": "B1", "left": {"ties": 1.44}},
+        },
+    });
+    let plain = (h.op(json!({"op": "rebar_schedule"})), h.op(json!({"op": "rebar_check", "norm": "sp63"})));
+    assert_eq!((&plain.0["stock"], &plain.0["stock_from"], &plain.1["stock"]), (&json!(11.7), &Value::Null, &json!(11.7)));
+    write(&own, design.clone());
+    let e = h.of("Slab", "ru");
+    assert_eq!(e["mistakes"].as_array().unwrap().iter().map(|m| (m["mistake"].as_str().unwrap(), m["carries"].as_f64().unwrap())).collect::<Vec<_>>(), [("top", 0.9), ("new", 1.1), ("bottom", 1.28), ("trodden", 1.5), ("concrete", 3.0)]);
+    assert_eq!(check(&e, "count")["price"]["text"], "Если забыть каждый второй верхний стержень, элемент держит только 0,90 нагрузок и упадёт.");
+    assert_eq!(check(&e, "props")["price"]["text"], "Если втоптать верхние стержни вниз, элемент ещё держит 1,50 нагрузок.");
+    assert_eq!((&check(&e, "clean")["price"], &e["danger"]), (&Value::Null, &Value::Null));
+    let all = h.op(json!({"op": "site", "lang": "en"}));
+    let least: Vec<f64> = all["elements"].as_array().unwrap().iter().filter_map(|e| e["least"].as_f64()).collect();
+    assert_eq!(least.len(), 2);
+    assert!(least.contains(&0.9) && least.contains(&1.44));
+
+    // the longest and the shortest that are sold, unless the request has its own
+    let s = h.op(json!({"op": "rebar_schedule"}));
+    assert_eq!((&s["stock"], &s["stock_from"]), (&json!([10.0, 12.0]), &json!("results")));
+    let s = h.op(json!({"op": "rebar_schedule", "stock": 6.5}));
+    assert_eq!((&s["stock"], &s["stock_from"]), (&json!(6.5), &Value::Null));
+    let c = h.op(json!({"op": "rebar_check", "norm": "sp63"}));
+    assert_eq!((&c["stock"], &c["stock_from"]), (&json!(12.0), &json!("results")));
+
+    // another house: nothing of it
+    write(&"0".repeat(64), design);
+    assert_eq!(h.op(json!({"op": "rebar_schedule"}))["stock"], 11.7);
+    assert_eq!(h.of("Slab", "ru")["mistakes"], Value::Null);
+}
+
+/// A model may come without its stirrups, or without any bar: SIKKATU says so in the manifest beside it.
+#[test]
+fn bars_that_the_file_has_not_are_told() {
+    let _turn = turn();
+    let d = std::env::temp_dir().join(format!("sikkatu-site-manifest-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("model.ifc"), frame().ifc()).unwrap();
+    let put = |v: Value| std::fs::write(d.join("manifest.json"), v.to_string()).unwrap();
+    let id = ask(&json!({"op": "open", "path": d.join("model.ifc")}))["data"]["session"].as_u64().unwrap();
+    let h = House(id, d.join("model.ifc"));
+    let files = json!([{"path": "model.ifc"}]);
+    let told = |op: &str| h.op(json!({"op": op}))["without"].clone();
+    assert_eq!(told("site"), Value::Null);
+    put(json!({"files": files, "options": {"rebar": "full"}, "left_out": []}));
+    assert_eq!(told("site"), Value::Null);
+    put(json!({"files": files, "options": {"rebar": "main"}, "left_out": []}));
+    for op in ["site", "rebar_schedule", "rebar_check"] {
+        assert_eq!(told(op), json!({"what": "stirrups"}), "{op}");
+    }
+    put(json!({"files": files, "options": {"rebar": "full"}, "left_out": [{"path": "model.ifc", "part": "rebar", "code": "no-design", "message": "Арматура ещё не подобрана."}]}));
+    assert_eq!(told("site"), json!({"what": "all", "code": "no-design", "message": "Арматура ещё не подобрана."}));
+    // of another model
+    put(json!({"files": [{"path": "other.ifc"}], "options": {"rebar": "none"}, "left_out": []}));
+    assert_eq!(told("site"), Value::Null);
+    drop(h);
+    std::fs::remove_dir_all(&d).unwrap();
 }

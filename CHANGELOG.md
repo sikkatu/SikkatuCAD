@@ -3,6 +3,28 @@
 Everything listed under a version is new since the version below it. The short texts that F-Droid shows live in
 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`; this file is the full list.
 
+## Unreleased
+
+### Houses from SIKKATU (new)
+
+- **What a mistake on the site costs**, for every part of the house: "Analysis" → "Mistakes of the builders" colours
+  the house by how many times the loads a part still carries if a bar is forgotten, the stirrups stand too far apart, the upper
+  bars are trodden down or the concrete is weaker, and lists the most delicate places first. "Rebar on site" says it beside the
+  check that finds the mistake, before the concrete comes.
+- **The lengths that bars are sold in and the classes of the steel** are taken from the calculation beside the model, so the
+  schedule cuts and the check judges with the numbers of this house. Lengths that you have typed yourself stay.
+- A model that came without its stirrups, or without its bars, says so and why.
+- Parapets and floors on the ground are called by their names.
+
+### Fixed
+
+- The marks of a model stay as they are in the file. Beams and columns whose bars lay a few millimetres differently got a mark of our
+  own beside the one on their drawings. Where one mark really has different bars, the second kind is `C1a`, and the program says so.
+- Level stirrups in the middle of a pile cap were taken for bars round its edges on some of the caps of a house.
+- Small stirrups were left out of the file for a bending machine (BVBS).
+- Laps of bars are judged by the class of the concrete also where it stands in the description of the material and not in its
+  name.
+
 ## 1.6.0
 
 A walk through the house, its reinforcement from the first bar to the working drawings and the site, drawings out of PDF pages, and

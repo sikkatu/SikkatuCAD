@@ -88,4 +88,10 @@
     <string name="results_t_least">最小值</string>
     <string name="results_t_most">最大值</string>
     <string name="results_t_down">沉降，mm</string>
+    <string name="results_m_mistakes">施工失误</string>
+    <string name="results_a_mistakes">构件出现失误后仍能承受几倍荷载。小于 1 即倒塌。点按构件可查看每种失误的代价</string>
+    <string name="results_x_all">最不利的失误</string>
+    <string name="results_carries">%1$s 倍荷载</string>
+    <string name="results_delicate">最敏感的部位</string>
+    <string name="results_mistakes_here">此处失误的代价：</string>
 </resources>

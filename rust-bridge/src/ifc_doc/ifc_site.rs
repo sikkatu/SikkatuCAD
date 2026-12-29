@@ -93,13 +93,24 @@ impl IfcDoc {
         Ok(self.site.get_or_init(|| made.clone()).clone()).map(|kept| if kept.lang == lang { kept } else { made })
     }
 
+    /// What people call an element that its kind does not name: a low wall at the edge of a terrace, a floor that lies on the ground
+    /// between the foundations.
+    fn called(&self, kind: &str, casts: &[&Cast]) -> Option<&'static str> {
+        let all = |t: &str| casts.iter().all(|c| super::ifc_mep::attr_enum(&self.model, self.schema, c.id, "PredefinedType").as_deref() == Some(t));
+        match kind {
+            "wall" if all("PARAPET") => Some("parapet"),
+            "slab" if all("BASESLAB") => Some("ground"),
+            _ => None,
+        }
+    }
+
     fn site_of(&self, lang: &'static str) -> Result<Site, ApiErr> {
         let r = Reader::new(&self.model, self.schema, false)?;
         let lying = Lying::read(self, &r)?;
         let schedule = self.op_rebar_schedule(&json!({"lang": lang}), None)?;
         // the marks of the drawings
         let pieces = self.pieces(&schedule, false, false, lang)?.0;
-        let mark: BTreeMap<&str, &str> = pieces.iter().flat_map(|p| p.guids.iter().map(|g| (g.as_str(), p.mark.as_str()))).collect();
+        let mark: BTreeMap<&str, (&str, Option<&str>)> = pieces.iter().flat_map(|p| p.guids.iter().map(|g| (g.as_str(), (p.mark.as_str(), p.same_mark.as_deref())))).collect();
         let (embeds, _) = self.embeds_of(&lying.casts, lang);
         let marks = lying.steel.positions.iter().map(|p| p.mark.clone()).collect();
         let m = Maker { doc: self, lying: &lying, marks, joints: Vec::new(), embeds: &embeds };
@@ -130,8 +141,10 @@ impl IfcDoc {
                 }
             };
             let mut e = Elem {
-                mark: piece.guids.iter().find_map(|g| mark.get(g.as_str())).map(|s| s.to_string()).unwrap_or_default(),
+                mark: piece.guids.iter().find_map(|g| mark.get(g.as_str())).map(|s| s.0.to_string()).unwrap_or_default(),
+                same_mark: piece.guids.iter().find_map(|g| mark.get(g.as_str())?.1).map(str::to_string),
                 kind: u.kind,
+                called: self.called(u.kind, &u.casts),
                 names: piece.names,
                 bars: piece.bars,
                 storey: u.casts.iter().find_map(|c| self.storey_of(c.id)).and_then(|s| self.name_of(s)),
@@ -314,8 +327,11 @@ impl<'a> Maker<'a> {
             let up = { let (a, b) = b.span(2); b - a };
             if stands {
                 starters.push(b);
+            } else if b.rod.tie() && up < 5.0 * mm(b.rod.d()) {
+                // it lies flat, whatever the height of the element is that it lies at
+                rings.push(b);
             } else if b.rod.tie() && (low.min(high) < 0.3 * low.max(high) || low + high < 3.0 * up) {
-                if up < 5.0 * mm(b.rod.d()) { rings.push(b) } else { ties.push(b) }
+                ties.push(b);
             } else if low + high < 0.3 * up {
                 upright.push(b);
             } else if low.min(high) > 0.3 * low.max(high) && !flight {

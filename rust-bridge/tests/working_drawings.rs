@@ -235,7 +235,7 @@ fn small() -> Frame {
     }
     c.push(("IFCSLAB", "S2", [6.0, -0.2, 3.0], [12.2, 5.2, 3.2]));
     c.push(("IFCWALL", "W1", [7.0, 2.0, 3.2], [11.0, 2.2, 5.6]));
-    Frame { cast: c, bars: Vec::new(), opening: Some(([1.5, 1.5, 2.9], [3.0, 3.5, 3.3])), pipe: None, steel: "A500C" }
+    Frame { cast: c, bars: Vec::new(), opening: Some(([1.5, 1.5, 2.9], [3.0, 3.5, 3.3])), pipe: None, steel: "A500C", concrete: rebar_frame::CONCRETE }
 }
 
 fn laid(d: &Desk) -> House {
@@ -713,7 +713,7 @@ fn a_column_through_two_floors_is_cast_floor_by_floor() {
     }
     c.push(("IFCSLAB", "S1", [0.0, 0.0, 2.8], [4.3, 4.3, 3.0]));
     c.push(("IFCSLAB", "S2", [0.0, 0.0, 6.0], [4.3, 4.3, 6.2]));
-    let f = Frame { cast: c, bars: Vec::new(), opening: None, pipe: None, steel: "A500C" };
+    let f = Frame { cast: c, bars: Vec::new(), opening: None, pipe: None, steel: "A500C", concrete: rebar_frame::CONCRETE };
     let d = desk("tall");
     let path = d.0.join("house.ifc");
     std::fs::write(&path, f.ifc()).unwrap();
@@ -806,7 +806,7 @@ fn details_show_how_walls_and_a_floor_are_tied() {
     ];
     let d = desk("nodes");
     let path = d.0.join("house.ifc");
-    std::fs::write(&path, Frame { cast: c, bars: Vec::new(), opening: None, pipe: None, steel: "A500C" }.ifc()).unwrap();
+    std::fs::write(&path, Frame { cast: c, bars: Vec::new(), opening: None, pipe: None, steel: "A500C", concrete: rebar_frame::CONCRETE }.ifc()).unwrap();
     let h = House::open(&path);
     let guid = |n: &str| h.all("IfcElement").iter().find(|e| e["name"] == n).unwrap()["guid"].clone();
     for n in ["F1", "W1", "S1"] {

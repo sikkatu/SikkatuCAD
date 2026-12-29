@@ -33,4 +33,5 @@
     <string name="site_twice">Revise dos veces aquí</string>
     <string name="site_changed">El modelo cambió después del cálculo: el costo de un error se calculó para el modelo anterior</string>
     <string name="site_unread">El archivo de resultados junto al modelo no se puede leer: no se sabe dónde es peligroso un error</string>
+    <string name="site_least">tras el peor error soporta %1$s de las cargas</string>
 </resources>

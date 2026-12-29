@@ -257,6 +257,41 @@ class ResultsScreenTest : ScreenTest() {
         assertTrue("At worst, kN" in content && "184.08" in content)
     }
 
+    /** The price of a mistake stands in the file of a house whose bars are chosen: the most delicate part comes first. */
+    @Test
+    fun theMistakesOfTheBuildersAreShownWhereTheyCostMost() {
+        val file = published("sikkatu-house-b.results.json", "HOUSE/house.results.json")
+        val all = JSONObject(file.readText())
+        val elements = all.getJSONObject("elements")
+        fun guid(id: String) = elements.keys().asSequence().first { elements.getJSONObject(it).optString("id") == id }
+        val (beam, raft) = guid("bem-14") to guid("ftg-1")
+        all.put("design", JSONObject().put("parts", JSONObject()
+            .put(beam, JSONObject("""{"mark":"B14","left":{"ties":0.95,"bottom":1.3}}"""))
+            .put(raft, JSONObject("""{"mark":"F1","left":{"bottom":1.2,"top":4}}"""))))
+        file.writeText(all.toString())
+        val viewer = viewerWith(published("sikkatu-house-b.ifc", "HOUSE/house.ifc")).get()
+        press(viewer, R.id.actionIfcEdit, R.string.results_title)
+        val screen = opened(viewer)
+        touch(screen, "Mistakes of the builders")
+        until("the picture") { mode(screen) == "mistakes" && labels(screen).size == 2 }
+        until(screen, "The most delicate places")
+        val list = rows(screen).map { it.replace('\u00A0', ' ') }
+        val (first, second) = list.indexOfFirst { "B14" in it } to list.indexOfFirst { "F1" in it }
+        assertTrue("$list", first in 0 until second)
+        assertTrue(list[first], "0.95 of the loads\nIf the stirrups stand twice as far apart, it carries only 0.95 of the loads and falls." in list[first])
+        assertTrue("under one it has a colour of its own: $list", list.any { it.trim().endsWith("< 1 of the loads") })
+        touch(screen, "Lower bars are forgotten")
+        until("the picture of one mistake") { meta(screen).optString("what") == "bottom" && labels(screen).size == 2 }
+        touch(screen, "B14")
+        until(screen, "What a mistake costs here:")
+        until(screen, "If a lower bar is forgotten or thinner than it should be, it still carries 1.30 of the loads.")
+        // it is kept while the screen is away; a file that says nothing of it falls back to what there is
+        assertEquals("bottom", ResultsLook.decode(screen.privately<ResultsLook>("look").encode()).mistake)
+        val plain = opened(house().also { press(it, R.id.actionIfcEdit, R.string.results_title) })
+        until(plain, "Reserve")
+        assertTrue("${rows(plain)}", rows(plain).none { "Mistakes of the builders" in it })
+    }
+
     /** SIKKATU says in its manifest why a house has no results: the button is there, and its screen tells it. */
     @Test
     fun theScreenTellsWhySikkatuGaveNoResults() {

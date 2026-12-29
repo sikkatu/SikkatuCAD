@@ -14,7 +14,7 @@ use crate::beside::{sum, together, G};
 use crate::layer::{Label, Layer, Rgb};
 use crate::raster::camera::V3;
 use crate::refusal::Refusal;
-use crate::results::{at_place, moved, Ask, Bar, Check, Force, Mode, Peak, Results, Slab, FORCES, MOMENTS};
+use crate::results::{at_place, moved, Ask, Bar, Check, Force, Mistake, Mode, Peak, Results, Slab, FORCES, MISTAKES, MOMENTS};
 
 const ORANGE: [Rgb; 5] = [[0xFD, 0xE0, 0xCF], [0xF9, 0xB1, 0x8A], [0xF4, 0x72, 0x30], [0xC9, 0x53, 0x1A], [0x8A, 0x35, 0x10]];
 /// Neither side of a slab is stretched.
@@ -47,6 +47,9 @@ struct Said {
     worst: &'static str,
     inside: &'static str,
     over: &'static str,
+    left: &'static str,
+    left_by: &'static str,
+    unsaid: &'static str,
 }
 
 const SAID: [(&str, Said); 5] = [
@@ -66,6 +69,9 @@ const SAID: [(&str, Said); 5] = [
             worst: "At worst for strength, over all combinations",
             inside: "Inside the supports: does not count",
             over: "Over the supports: does not count",
+            left: "Loads that a part still carries after the worst mistake in it",
+            left_by: "Loads that a part still carries. The mistake: {}",
+            unsaid: "Not known",
         },
     ),
     (
@@ -84,6 +90,9 @@ const SAID: [(&str, Said); 5] = [
             worst: "Наихудшее для прочности, по всем сочетаниям",
             inside: "Внутри опор: не считается",
             over: "Над опорами: не считается",
+            left: "Сколько нагрузок держит элемент после худшей ошибки в нём",
+            left_by: "Сколько нагрузок держит элемент. Ошибка: {}",
+            unsaid: "Неизвестно",
         },
     ),
     (
@@ -102,6 +111,9 @@ const SAID: [(&str, Said); 5] = [
             worst: "强度最不利值，所有组合",
             inside: "支座内部：不计入",
             over: "支座上方：不计入",
+            left: "构件出现最不利失误后仍能承受的荷载倍数",
+            left_by: "构件仍能承受的荷载倍数。失误：{}",
+            unsaid: "未知",
         },
     ),
     (
@@ -120,6 +132,9 @@ const SAID: [(&str, Said); 5] = [
             worst: "Lo más desfavorable para la resistencia, todas las combinaciones",
             inside: "Dentro de los apoyos: no cuenta",
             over: "Sobre los apoyos: no cuenta",
+            left: "Cargas que aún soporta cada elemento tras el peor error en él",
+            left_by: "Cargas que aún soporta cada elemento. El error: {}",
+            unsaid: "No se sabe",
         },
     ),
     (
@@ -138,6 +153,9 @@ const SAID: [(&str, Said); 5] = [
             worst: "ค่าวิกฤตสำหรับกำลัง จากทุกชุดน้ำหนัก",
             inside: "ภายในจุดรองรับ: ไม่นับ",
             over: "เหนือจุดรองรับ: ไม่นับ",
+            left: "น้ำหนักบรรทุกที่ชิ้นส่วนยังรับได้หลังความผิดพลาดที่แย่ที่สุด",
+            left_by: "น้ำหนักบรรทุกที่ชิ้นส่วนยังรับได้ ความผิดพลาด: {}",
+            unsaid: "ไม่ทราบ",
         },
     ),
 ];
@@ -174,6 +192,9 @@ fn key_of(house: &House, p: Part) -> String {
 /// A part of the frame in words: its class and name, its axes, and of a footing what it is.
 fn told(house: &House, r: &Results, guid: &str) -> J {
     let mut out = house.told(guid);
+    if let Some(m) = r.bars_of.as_ref().and_then(|c| c.marks.get(guid)) {
+        out["mark"] = json!(m);
+    }
     if let Some(p) = r.parts.get(guid) {
         out["axes"] = json!(p.axes);
         if out["name"].is_null() && !p.id.is_empty() {
@@ -255,6 +276,22 @@ impl Maker<'_> {
                 let text = self.words.share(c.share());
                 self.label(at, text, c.share(), g, json!({"share": r3(c.share()), "what": c.what}));
             }
+        }
+        values
+    }
+
+    // ------------------------------------------------------------ what a mistake leaves
+
+    /// What each part still carries after the mistake `what`, as the share of the loads in it: one is where it falls.
+    fn left(&mut self, what: &str) -> serde_json::Map<String, J> {
+        let r = self.r;
+        let mut values = serde_json::Map::new();
+        for (g, list) in &r.mistakes {
+            let Some(m) = list.iter().find(|m| what == "all" || m.what == what).filter(|_| self.shown(g)) else { continue };
+            values.insert(g.clone(), json!(1.0 / m.carries.max(0.01)));
+            let Some(b) = self.house.bbox(g) else { continue };
+            let text = self.words.number(m.carries, 2);
+            self.label(up(b.centre(), 0.15), text, 1.0 / m.carries.max(0.01), g, json!({"carries": m.carries, "mistake": m.what}));
         }
         values
     }
@@ -491,7 +528,9 @@ pub(crate) fn picture(doc: &IfcDoc, r: &Results, ask: &Ask) -> Result<Picture, A
     let part = ask.storey.as_deref().map(|s| house.part_named(s, "results")).transpose()?.map(|p| key_of(&house, p));
     let (factors, combination) = ask.factors(r)?.map_or((None, None), |(f, c)| (Some(f), c));
     let calm = ask.mode == Mode::Shape && combination.is_some() && combination == r.calm() && ask.acting.as_ref().is_none_or(|a| a.cases.is_none());
-    let mut m = Maker { words: Words::of(&r.language, ask.newtons), house, r, ask, part, factors, layer: Layer::default(), items: Vec::new() };
+    // what stands in the file is said in its language; of the mistakes nothing does
+    let words = if ask.mode == Mode::Mistakes { Words::of(&tongue_of(r, ask), ask.newtons) } else { Words::of(&r.language, ask.newtons) };
+    let mut m = Maker { words, house, r, ask, part, factors, layer: Layer::default(), items: Vec::new() };
     let said = m.words.said();
     let scene = m.house.scene;
     let (mut pale, mut hide, mut frame) = (Vec::new(), Vec::new(), Vec::new());
@@ -510,7 +549,7 @@ pub(crate) fn picture(doc: &IfcDoc, r: &Results, ask: &Ask) -> Result<Picture, A
     }
     for i in &frame {
         for (a, b) in edges_of(&scene.draws[*i]) {
-            m.layer.line(a, b, EDGE, if ask.mode == Mode::Used { 90 } else { 60 });
+            m.layer.line(a, b, EDGE, if matches!(ask.mode, Mode::Used | Mode::Mistakes) { 90 } else { 60 });
         }
     }
     let mut look = json!({"color_by": "none", "filter": {"pale_guids": pale, "hide_guids": hide}, "legend": false});
@@ -518,12 +557,12 @@ pub(crate) fn picture(doc: &IfcDoc, r: &Results, ask: &Ask) -> Result<Picture, A
     let mut out = json!({
         "mode": crate::results::MODES.iter().find(|x| x.1 == ask.mode).map(|x| x.0),
         "combination": match (&m.factors, combination, ask.mode) {
-            (_, _, Mode::Used) => J::Null,
+            (_, _, Mode::Used | Mode::Mistakes) => J::Null,
             (None, ..) => json!("worst"),
             (_, Some(c), _) => json!(r.combinations[c].id),
             _ => J::Null,
         },
-        "factors": m.factors.as_ref().filter(|_| ask.mode != Mode::Used),
+        "factors": m.factors.as_ref().filter(|_| !matches!(ask.mode, Mode::Used | Mode::Mistakes)),
         "notes": r.notes,
     });
     let nothing = |what: &str| -> ApiErr { Refusal::new("not_found", "results_no_force", format!("the results have no {what}, or it is nowhere above zero")).param("results").details(json!({ "one_of": present(r) })).into() };
@@ -545,6 +584,25 @@ pub(crate) fn picture(doc: &IfcDoc, r: &Results, ask: &Ask) -> Result<Picture, A
             m.layer.legend = scale_rows(&crate::view::paint(doc, &look)?["legend"], &m.words, true);
             if unchecked > 0 {
                 m.layer.legend.push((None, format!("{}: {unchecked}", said.unchecked)));
+            }
+        }
+        Mode::Mistakes => {
+            let values = m.left(ask.what);
+            if values.is_empty() {
+                return Err(Refusal::new("not_found", "results_no_mistakes", "the results do not say what a mistake of the builders leaves of these parts").param("results").details(json!({"one_of": mistakes_in(r)})).into());
+            }
+            out["what"] = json!(ask.what);
+            out["told"] = json!(values.len());
+            look = json!({
+                "color_by": "values", "values": values, "no_value": "pale", "filter": {"hide_guids": hide}, "legend": false,
+                "scale": {"unit": "", "limit": 1.0, "breaks": LEFT.iter().rev().map(|x| 1.0 / x).collect::<Vec<_>>()},
+            });
+            let lang = tongue_of(r, ask);
+            m.layer.heading = if ask.what == "all" { said.left.into() } else { said.left_by.replace("{}", &crate::site::mistake_word(ask.what, &lang)) };
+            m.layer.legend = left_rows(&crate::view::paint(doc, &look)?["legend"], &m.words);
+            let unsaid = r.parts.keys().filter(|g| m.shown(g) && r.left(g, ask.what).is_none()).count();
+            if unsaid > 0 {
+                m.layer.legend.push((None, format!("{}: {unsaid}", said.unsaid)));
             }
         }
         Mode::Shape => {
@@ -613,7 +671,7 @@ pub(crate) fn picture(doc: &IfcDoc, r: &Results, ask: &Ask) -> Result<Picture, A
             }
         }
     }
-    if ask.mode != Mode::Used {
+    if !matches!(ask.mode, Mode::Used | Mode::Mistakes) {
         let by = match (&m.factors, combination) {
             (None, _) => said.worst.to_string(),
             (_, Some(c)) => r.combinations[c].name.clone().unwrap_or_else(|| r.combinations[c].id.clone()),
@@ -623,6 +681,41 @@ pub(crate) fn picture(doc: &IfcDoc, r: &Results, ask: &Ask) -> Result<Picture, A
     }
     m.layer.notes = r.notes.clone();
     Ok(Picture { look, layer: m.layer, items: m.items, said: out })
+}
+
+/// The borders of the colours of what is left of a part, in loads that it carries: under one it falls.
+const LEFT: [f64; 4] = [1.0, 1.2, 1.5, 2.0];
+
+/// The rows of a legend of shares, each in the loads that are carried.
+fn left_rows(legend: &J, words: &Words) -> Vec<(Option<Rgb>, String)> {
+    let rows = legend.as_array().into_iter().flatten().filter(|r| r["none"] != true && r["count"] != 0);
+    let say = |x: &J| x.as_f64().map(|x| words.number(1.0 / x, 1));
+    rows.map(|r| {
+        let text = match (say(&r["to"]), say(&r["from"])) {
+            (Some(lo), Some(hi)) => format!("{lo} – {hi}"),
+            (Some(lo), None) => format!("≥ {lo}"),
+            (None, Some(hi)) => format!("< {hi}"),
+            _ => String::new(),
+        };
+        (r["color"].as_str().and_then(crate::view::parse_colour), format!("{text}: {}", r["count"]))
+    })
+    .collect()
+}
+
+/// The language that the mistakes are told in: that of the request, or that of the file.
+fn tongue_of(r: &Results, ask: &Ask) -> String {
+    ask.lang.clone().unwrap_or_else(|| r.language.clone())
+}
+
+/// The mistakes that the file says something of.
+fn mistakes_in(r: &Results) -> Vec<&'static str> {
+    MISTAKES.into_iter().filter(|k| r.mistakes.values().flatten().any(|m| *k == "all" || m.what == *k)).collect()
+}
+
+/// A mistake in a part in words. Of what is a plate or a block every second bar is meant, of a beam one bar.
+fn price(house: &House, r: &Results, m: &Mistake, lang: &str) -> J {
+    let line = ["IfcBeam", "IfcMember", "IfcColumn", "IfcPile"].iter().any(|c| house.part_is(&m.guid, c)) || r.bars.iter().any(|b| b.on == m.guid);
+    crate::site::Danger { mistake: m.what.clone(), carries: m.carries, watch: false, net: !line }.price_json(lang)
 }
 
 /// The colours of a scale and the numbers that they stand for.
@@ -641,8 +734,9 @@ fn present(r: &Results) -> Vec<&'static str> {
 
 /// The file against the model: what has been checked, the nearest to its limit first, what there is to be shown, and what
 /// these numbers do not say. `all`: with the ends of the forces of every part, as a table needs them.
-pub(crate) fn summary(doc: &IfcDoc, r: &Results, name: &str, same: &str, all: bool) -> Result<J, ApiErr> {
+pub(crate) fn summary(doc: &IfcDoc, r: &Results, name: &str, same: &str, ask: &Ask, all: bool) -> Result<J, ApiErr> {
     let house = House::new(doc)?;
+    let lang = tongue_of(r, ask);
     let mut checks: Vec<(&String, &Check)> = r.parts.iter().flat_map(|(g, p)| p.checks.iter().map(move |c| (g, c))).collect();
     checks.sort_by(|a, b| b.1.share().total_cmp(&a.1.share()).then_with(|| a.0.cmp(b.0)));
     let of = |on: &str| r.parts.get(on).and_then(|p| p.storey.clone());
@@ -682,6 +776,22 @@ pub(crate) fn summary(doc: &IfcDoc, r: &Results, name: &str, same: &str, all: bo
         "parts": stands, "what": present(r), "columns": columns, "beams": r.bars.len() - columns, "slabs": r.slabs.len(), "piles": r.piles.len(),
         "missing": missing,
     });
+    if let Some(c) = &r.bars_of {
+        let mut worst: Vec<&Mistake> = r.mistakes.values().filter_map(|l| l.first()).collect();
+        worst.sort_by(|a, b| a.carries.total_cmp(&b.carries).then_with(|| a.guid.cmp(&b.guid)));
+        out["design"] = json!({
+            "run": c.run, "kg": c.kg, "stock": c.stock,
+            "steel": c.steel.iter().map(|(sold, class)| json!({"grade": sold, "class": class})).collect::<Vec<_>>(),
+            "kinds": mistakes_in(r).into_iter().filter(|k| *k != "all").map(|k| json!({"what": k, "name": crate::site::mistake_word(k, &lang)})).collect::<Vec<_>>(),
+            "mistakes": worst.iter().map(|m| {
+                let mut o = told(&house, r, &m.guid);
+                o["storey"] = json!(of(&m.guid));
+                o["watch"] = json!(r.watch.iter().any(|w| w.guid == m.guid));
+                for (k, v) in price(&house, r, m, &lang).as_object().into_iter().flatten() { o[k.as_str()] = v.clone(); }
+                o
+            }).collect::<Vec<_>>(),
+        });
+    }
     if all {
         let row = |guid: &str, more: Vec<(&str, J)>| {
             let mut o = told(&house, r, guid);
@@ -764,6 +874,9 @@ pub(crate) fn of_part(doc: &IfcDoc, r: &Results, ask: &Ask, guid: &str, at: Opti
     let mut out = told(&house, r, guid);
     out["storey"] = json!(p.storey);
     out["checks"] = p.checks.iter().map(|c| check_json(r, c)).collect();
+    if let Some(l) = r.mistakes.get(guid) {
+        out["mistakes"] = l.iter().map(|m| price(&house, r, m, &tongue_of(r, ask))).collect();
+    }
     let ends = |f: &Force, on: &[usize]| ends(r, f, on, factors.as_deref());
     let whole = |f: &Force, on: &[usize]| whole(r, f, on, factors.as_deref());
     let no_place = |k: &str, n: usize| -> ApiErr { Refusal::bad("param_out_of_range", format!("\"{k}\" is a place from 0 to {}", n.saturating_sub(1))).param(k).into() };

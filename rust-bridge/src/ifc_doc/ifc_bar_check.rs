@@ -25,7 +25,7 @@
 //! What needs a code (`gap` to `short`, `bend`, `lap`, `reach`, `cover`) is judged with `norm` only. Findings are put
 //! together by where they are and what they are about: one column and one beam are one finding, however many bars meet there,
 //! and it says by how much one of them has to move to be free.
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::f64::consts::PI;
 
 use ifc::EntityId;
@@ -107,6 +107,8 @@ struct Check<'a> {
     l: &'a Lying<'a>,
     r: &'a Reader<'a>,
     norm: Option<&'static Norm>,
+    /// The class of the code for a steel that the code does not name.
+    steels: HashMap<String, String>,
     codes: Option<HashSet<String>>,
     only: Option<HashSet<EntityId>>,
     by_host: BTreeMap<EntityId, Vec<usize>>,
@@ -275,7 +277,8 @@ impl Check<'_> {
     fn strengths(&self, a: &Rod) -> Option<(f64, f64)> {
         let n = self.norm?;
         let steel = self.l.steel.at.get(&a.id).and_then(|p| self.l.steel.positions[*p].steel.clone())?;
-        Some((n.rs(&steel)?, n.rbt(&self.r.material(a.host?)?)?))
+        let host = a.host?;
+        Some((n.rs(self.steels.get(&steel).unwrap_or(&steel))?, n.rbt_of(self.r, host)?))
     }
 
     /// Bars through openings and pipes.
@@ -960,6 +963,16 @@ fn say(f: &Found, hosts: &[J], way: Option<&J>) -> String {
     format!("{at}{text}{freed}")
 }
 
+/// `steels`: the class of the code for a steel that the code does not name, `{"SD40": "A400"}`.
+fn steels_of(v: &J) -> Result<HashMap<String, String>, ApiErr> {
+    let wrong = || ApiErr::from(Refusal::bad("param_bad_value", "\"steels\": the class of the code for each steel of the model, {\"SD40\": \"A400\"}").param("steels"));
+    match v.get("steels") {
+        None | Some(J::Null) => Ok(HashMap::new()),
+        Some(J::Object(o)) => o.iter().map(|(k, c)| Ok((k.clone(), c.as_str().ok_or_else(wrong)?.to_string()))).collect(),
+        Some(_) => Err(wrong()),
+    }
+}
+
 impl IfcDoc {
     pub(super) fn op_rebar_check(&self, v: &J) -> Result<J, ApiErr> {
         let r = Reader::new(&self.model, self.schema, false)?;
@@ -991,7 +1004,8 @@ impl IfcDoc {
         let embeds = super::ifc_embed::embeds(&self.model, self.schema, &l.casts);
         let all = if embeds.is_empty() { Vec::new() } else { self.concrete_of(&r, &l) };
         let near = super::ifc_skin::neighbours(&all, 0.01);
-        let mut c = Check { l: &l, r: &r, norm, codes, only, by_host, embeds, all, near, found: BTreeMap::new() };
+        let steels = steels_of(v)?;
+        let mut c = Check { l: &l, r: &r, norm, steels, codes, only, by_host, embeds, all, near, found: BTreeMap::new() };
         let grid = Grid::of(&l.rods);
         if ["joint", "gap", "lap"].iter().any(|k| c.want(k)) {
             c.meet(&grid.pairs(&l.rods));

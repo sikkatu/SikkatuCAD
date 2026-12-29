@@ -58,4 +58,7 @@
     <string name="st_b_wire">Вязальная проволока, 1,2 мм</string>
     <string name="st_b_chairs">Подставки под верхние стержни</string>
     <string name="st_b_spacers">Фиксаторы защитного слоя</string>
+    <string name="bars_no_ties">В файле нет хомутов: он выпущен только с основными стержнями. Попросите выпуск со всей арматурой</string>
+    <string name="bars_none">Файл выпущен без арматуры дома.</string>
+    <string name="st_stock_from">Эти длины взяты из расчёта дома</string>
 </resources>

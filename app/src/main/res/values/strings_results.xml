@@ -89,4 +89,10 @@
     <string name="results_t_least">Least</string>
     <string name="results_t_most">Greatest</string>
     <string name="results_t_down">Goes down, mm</string>
+    <string name="results_m_mistakes">Mistakes of the builders</string>
+    <string name="results_a_mistakes">How many times all the loads a part still carries if a mistake is made in it. Under 1 it falls. Touch a part to see what each mistake costs</string>
+    <string name="results_x_all">The worst mistake</string>
+    <string name="results_carries">%1$s of the loads</string>
+    <string name="results_delicate">The most delicate places</string>
+    <string name="results_mistakes_here">What a mistake costs here:</string>
 </resources>

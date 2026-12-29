@@ -135,7 +135,7 @@ impl House<'_> {
 }
 
 fn cast(list: &[(&'static str, &'static str, P, P)]) -> Frame {
-    Frame { cast: list.to_vec(), bars: Vec::new(), opening: None, pipe: None, steel: "A500C" }
+    Frame { cast: list.to_vec(), bars: Vec::new(), opening: None, pipe: None, steel: "A500C", concrete: rebar_frame::CONCRETE }
 }
 
 /// Two storeys of a small frame: footings, columns, beams both ways, two slabs side by side, a wall.

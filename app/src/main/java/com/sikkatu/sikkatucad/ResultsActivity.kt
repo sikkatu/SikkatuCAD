@@ -30,6 +30,8 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
     override fun fitted(look: ResultsLook, house: HouseResults): ResultsLook {
         fun known(id: String?) = id?.takeIf { house.combinations.any { c -> c.id == it } || house.cases.any { c -> c.id == it } }
         return look.copy(
+            mode = look.mode.takeIf { it in house.modes } ?: ResultsLook.Mode.USED,
+            mistake = look.mistake.takeIf { w -> house.kinds.any { it.first == w } } ?: ResultsLook.ANY,
             force = look.force.takeIf { it in house.forces } ?: house.forces.firstOrNull() ?: look.force,
             moment = look.moment.takeIf { it in house.moments } ?: house.moments.firstOrNull() ?: look.moment,
             shapeBy = known(look.shapeBy), forcesBy = known(look.forcesBy),
@@ -48,6 +50,7 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
             !label.isNull("force") -> words.force(Math.abs(label.getDouble("force")))
             !label.isNull("strip") -> words.strip(Math.abs(label.getDouble("strip")))
             !label.isNull("mm") -> words.mm(label.getDouble("mm"))
+            !label.isNull("carries") -> words.number(label.getDouble("carries"), 2)
             else -> words.share(label.optDouble("share", 0.0))
         }
     }
@@ -62,12 +65,13 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
         warnings(house.warnings(say))
         // what the numbers do not say is said before any picture of them
         if (house.notes.isNotEmpty()) column.addView(caption("${getString(R.string.results_notes)}\n" + house.notes.joinToString("\n") { "•  $it" }))
-        for (m in ResultsLook.Mode.entries) column.addView(choice(getString(m.word), look.mode == m) { change(fitted(look.copy(mode = m), house)) })
+        for (m in house.modes) column.addView(choice(getString(m.word), look.mode == m) { change(fitted(look.copy(mode = m), house)) })
         when (look.mode) {
             ResultsLook.Mode.USED -> {
                 showSaid(house)
                 column.addView(caption(getString(R.string.results_a_used)))
             }
+            ResultsLook.Mode.MISTAKES -> Unit
             ResultsLook.Mode.SHAPE -> column.addView(caption(getString(if (look.by == null || look.by == house.shapeBy) R.string.results_a_shape else R.string.results_a_shape_by)))
             ResultsLook.Mode.BARS -> {
                 column.addView(caption(getString(R.string.results_a_bars)))
@@ -85,10 +89,15 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
                 }
             }
         }
+        if (look.mode == ResultsLook.Mode.MISTAKES) {
+            column.addView(caption(getString(R.string.results_a_mistakes)))
+            for ((what, name) in listOf(ResultsLook.ANY to getString(R.string.results_x_all)) + house.kinds) column.addView(choice(name, look.mistake == what) { change(look.copy(mistake = what)) })
+        }
         showScale(words)
+        showDelicate(house, words)
         // no column may stand on this storey
-        if (look.mode != ResultsLook.Mode.USED && shown?.takeIf { it.look.drawn == look.drawn }?.items?.isEmpty() == true) column.addView(caption(getString(R.string.results_nothing)))
-        if (look.mode != ResultsLook.Mode.USED) {
+        if (look.mode.byForces && shown?.takeIf { it.look.drawn == look.drawn }?.items?.isEmpty() == true) column.addView(caption(getString(R.string.results_nothing)))
+        if (look.mode.byForces) {
             column.addView(row(getString(R.string.loads_combination, house.byName(look.by, look.mode, say))) { askCombination(house) }.apply { isSelected = look.by != null })
             val why = if (look.mode == ResultsLook.Mode.SHAPE) R.string.results_calm else R.string.results_worst_note
             if (look.by == null) column.addView(caption(getString(why)))
@@ -118,6 +127,15 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
     private fun showScale(words: ResultsWords) {
         val at = shown?.takeIf { it.look.drawn == look.drawn } ?: return
         if (look.mode == ResultsLook.Mode.USED) return scale(steps(at.paint, "%") { words.number(it * 100, 0) })
+        // the colours are those of the share of its strength that is left in use; a builder is told how many times the loads it carries
+        if (look.mode == ResultsLook.Mode.MISTAKES) return scale(at.paint?.legend.orEmpty().filter { !it.none }.map { r ->
+            fun loads(x: Double) = words.number(1 / x, 1)
+            r.rgb to getString(R.string.results_carries, when {
+                r.from == null -> "≥ ${loads(r.to ?: 1.0)}"
+                r.to == null -> "< ${loads(r.from)}"
+                else -> "${loads(r.to)} – ${loads(r.from)}"
+            })
+        })
         val said = at.meta.optJSONObject("scale") ?: return
         val colors = said.optJSONArray("colors")?.let { a -> (0 until a.length()).map { Color.parseColor(a.getString(it)) } }.orEmpty()
         if (look.mode == ResultsLook.Mode.BARS) {
@@ -201,6 +219,19 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
         }
     }
 
+    /** The parts that a mistake leaves the least of: there the work is looked at twice. A touch goes to the part. */
+    private fun showDelicate(house: HouseResults, words: ResultsWords) {
+        if (look.mode != ResultsLook.Mode.MISTAKES) return
+        column.addView(caption(getString(R.string.results_delicate)))
+        for (m in if (DELICATE in open) house.mistakes else house.mistakes.take(PLACES)) {
+            column.addView(row("${HouseLoads.nameOf(m.part, say)}  ·  ${getString(R.string.results_carries, words.number(m.carries, 2))}\n${m.text}") { open(m.guid, go = true) })
+        }
+        if (DELICATE !in open && house.mistakes.size > PLACES) column.addView(CadUi.pill(this, getString(R.string.loads_more, house.mistakes.size - PLACES)) {
+            open += DELICATE
+            showList()
+        })
+    }
+
     // ---------------------------------------------------------------- a touch
 
     override fun touched(thing: JSONObject) = open(thing.optString("guid"), go = false) {
@@ -212,5 +243,9 @@ class ResultsActivity : HouseFileActivity<HouseResults, ResultsLook>() {
     private companion object {
         /** So many of each kind of checks are listed until more are asked for. */
         const val FIRST = 4
+
+        /** The key of the list of the delicate places among those that are open in full, and how many of them are listed first. */
+        const val DELICATE = "mistakes"
+        const val PLACES = 8
     }
 }

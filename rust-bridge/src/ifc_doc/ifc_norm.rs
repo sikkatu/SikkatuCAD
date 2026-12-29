@@ -55,6 +55,12 @@ impl Norm {
         text.split(|c: char| !(c.is_alphanumeric() || c == '.')).find_map(|w| self.row("concrete", w, "rbt_mpa"))
     }
 
+    /// The same for the concrete of an element. The class stands beside the name where the name is that of another code: `fc' 240 ksc`,
+    /// `B25`.
+    pub fn rbt_of(&self, r: &super::ifc_takeoff::Reader, id: ifc::EntityId) -> Option<f64> {
+        r.material(id).and_then(|c| self.rbt(&c)).or_else(|| self.rbt(super::ifc_concrete::told(r, id)["class"].as_str()?))
+    }
+
     /// The design strength of a steel, MPa, by its class: `A500C` is `A500`.
     pub fn rs(&self, steel: &str) -> Option<f64> {
         let text = steel.to_uppercase().replace('А', "A").replace('В', "B");

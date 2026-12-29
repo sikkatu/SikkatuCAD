@@ -214,13 +214,23 @@ fn stems_of(model: &str) -> Vec<&str> {
     [Some(stem), source].into_iter().flatten().collect()
 }
 
+/// What SIKKATU says of the files that it has written, beside the model that is one of them.
+fn manifest_of(model: &str) -> Option<Value> {
+    let path = Path::new(model).with_file_name("manifest.json");
+    std::fs::metadata(&path).ok().filter(|m| m.is_file() && m.len() <= 4 << 20)?;
+    serde_json::from_slice(&std::fs::read(&path).ok()?).ok()
+}
+
+/// The name of the file that a row of the manifest is about.
+fn name_in(v: &Value) -> Option<String> {
+    v["path"].as_str().and_then(|p| Path::new(p).file_name()).map(|n| n.to_string_lossy().into_owned())
+}
+
 /// Why SIKKATU has not put the file beside the model, when it says so: `manifest.json` lies there too.
 fn why_none<T: Beside>(model: &str) -> Option<ApiErr> {
     let what = T::WHAT;
-    let path = Path::new(model).with_file_name("manifest.json");
-    std::fs::metadata(&path).ok().filter(|m| m.is_file() && m.len() <= 4 << 20)?;
-    let v: Value = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
-    let name = |v: &Value| v["path"].as_str().and_then(|p| Path::new(p).file_name()).map(|n| n.to_string_lossy().into_owned());
+    let v = manifest_of(model)?;
+    let name = name_in;
     let stems = stems_of(model);
     if let Some(o) = v["left_out"].as_array()?.iter().find(|o| name(o).is_some_and(|n| stems.iter().any(|s| n == format!("{s}.{what}.json")))) {
         let why = o["message"].as_str().filter(|m| !m.trim().is_empty()).or(o["code"].as_str())?;
@@ -229,6 +239,24 @@ fn why_none<T: Beside>(model: &str) -> Option<ApiErr> {
     // a house that is in the manifest and was never calculated
     let known = v["files"].as_array()?.iter().any(|f| name(f).is_some_and(|n| stems.iter().any(|s| n == format!("{s}.ifc"))));
     (known && what == "results" && v.get("run_id").is_some_and(Value::is_null)).then(|| Refusal::new("not_found", "results_not_run", "SIKKATU has not calculated this house yet").param(what).into())
+}
+
+/// The bars of the house that its model has not, when SIKKATU says so in `manifest.json`: `stirrups` or `all`, and why.
+pub fn bars_left_out(model: &str) -> Option<Value> {
+    let v = manifest_of(model)?;
+    let stems = stems_of(model);
+    let mine = |o: &Value| name_in(o).is_some_and(|n| stems.iter().any(|s| n == format!("{s}.ifc")));
+    if let Some(o) = v["left_out"].as_array().into_iter().flatten().find(|o| o["part"] == "rebar" && mine(o)) {
+        return Some(json!({"what": "all", "code": o["code"], "message": o["message"]}));
+    }
+    if !v["files"].as_array()?.iter().any(mine) {
+        return None;
+    }
+    match v["options"]["rebar"].as_str()? {
+        "main" => Some(json!({"what": "stirrups"})),
+        "none" => Some(json!({"what": "all"})),
+        _ => None,
+    }
 }
 
 /// The file for the model read from `model`; what `held` has is taken when it is still the same one.

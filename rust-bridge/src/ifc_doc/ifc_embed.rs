@@ -722,7 +722,7 @@ pub(super) fn add_embed(m: &mut Model, schema: &'static Schema, target: EntityId
         // ---- how long the anchors are: by the least concrete behind them, on the way that they go
         let full = {
             let norm = Norm::asked(&json!({"norm": "sp63"}))?.ok_or_else(|| super::err("internal", "the numbers of the code cannot be read"))?;
-            let rbt = r.material(target).and_then(|c| norm.rbt(&c)).unwrap_or(1.05);
+            let rbt = norm.rbt_of(&r, target).unwrap_or(1.05);
             let rs = norm.rs(&make.steel[1]).unwrap_or(350.0);
             norm.anchor(make.d * 1000.0, rs, rbt).max(200.0) / 1000.0
         };

@@ -218,3 +218,20 @@ fn a_bending_machine_gets_a_line_for_each_position() {
     // the outer sides, the mandrel of 5 d, and the end that is free
     assert!(tie.contains("@d8@gA500C@s40@v@G") && tie.contains("@w0@C"), "{tie}");
 }
+
+/// The ends of a stirrup go past each other side by side, a diameter out of its plane: a machine bends it flat all the same. A bar that
+/// does go out of its plane is left out.
+#[test]
+fn a_small_stirrup_with_its_ends_side_by_side_goes_to_the_machine() {
+    let mut f = frame();
+    let d = 0.009;
+    // 100 by 100 mm, the closing side ends beside the first one
+    let ring = |x: f64, out: f64| vec![[x + out, -0.02, 2.53], [x, -0.05, 2.53], [x, 0.05, 2.53], [x + out / 3.0, 0.05, 2.63], [x + 2.0 * out / 3.0, -0.05, 2.63], [x + out, -0.05, 2.53], [x + out, -0.05, 2.56]];
+    f.add(Some("Beam"), d, ring(1.0, d));
+    let lines = |f: &Frame| { let r = f.check(json!({"op": "rebar_schedule", "format": "bvbs"})); (r["text"].as_str().unwrap().lines().count(), r["left_out"].as_array().unwrap().len()) };
+    let (all, out) = lines(&f);
+    assert_eq!(out, 0);
+    f.bars.pop();
+    f.add(Some("Beam"), d, ring(1.0, 0.09));
+    assert_eq!(lines(&f), (all - 1, 1));
+}

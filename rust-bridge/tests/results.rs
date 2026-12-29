@@ -630,3 +630,46 @@ fn a_case_that_stands_in_for_another_moves_the_house_only_when_it_is_asked_for()
     let one = |id: &str| of(s, json!({"of": pile, "mode": "shape", "cases": [id]}))["kn"].clone();
     assert_eq!(one("lc-6"), one("lc-5"));
 }
+
+/// What a mistake of those who build leaves of each part: the file as SIKKATU writes it with the bars that it has chosen.
+#[test]
+fn what_a_mistake_leaves_is_shown_on_the_house() {
+    let _g = setup();
+    let (s, f) = (house(), File::read());
+    assert_eq!(no(json!({"op": "results", "session": s, "mode": "mistakes"})), "results_no_mistakes");
+    assert_eq!(results(s, json!({}))["design"], Value::Null);
+    let (beam, slab, column) = (f.guid("bem-14"), f.guid("ftg-1"), f.list("bars").iter().map(|b| b["on"].as_str().unwrap().to_string()).find(|g| f.0["elements"][g]["id"].as_str().unwrap().starts_with("col")).unwrap());
+    let mut v = f.0.clone();
+    v["design"] = json!({
+        "run": "design-1", "kg": 5609, "steel": [{"class": "A400", "grade": "SD40"}], "stock_mm": [10000, 12000], "watch": [{"guid": beam, "mistake": "ties", "carries": 0.95}],
+        "parts": {
+            beam.clone(): {"mark": "B14", "left": {"ties": 0.95, "bottom": 1.3}}, slab.clone(): {"mark": "F1", "left": {"bottom": 1.2, "top": 4.0}}, column.clone(): {"mark": "C2", "left": {"bar": 1.07}},
+            "0000000000000000000000": {"mark": "P1"},
+        },
+    });
+    let given = |more: Value| { let mut q = more; q["with"] = json!({"text": v.to_string(), "name": "b.results.json"}); results(s, q) };
+    let d = given(json!({"lang": "ru"}))["design"].clone();
+    assert_eq!((&d["stock"], &d["steel"], &d["kg"]), (&json!([10.0, 12.0]), &json!([{"class": "A400", "grade": "SD40"}]), &json!(5609.0)));
+    let rows: Vec<(&str, &str, f64, bool)> = d["mistakes"].as_array().unwrap().iter().map(|m| (m["mark"].as_str().unwrap(), m["mistake"].as_str().unwrap(), m["carries"].as_f64().unwrap(), m["watch"].as_bool().unwrap())).collect();
+    assert_eq!(rows, [("B14", "ties", 0.95, true), ("C2", "bar", 1.07, false), ("F1", "bottom", 1.2, false)]);
+    assert_eq!(d["mistakes"][0]["text"], "Если поставить хомуты вдвое реже, элемент держит только 0,95 нагрузок и упадёт.");
+    // of a raft every second bar of a way is meant, of a beam one bar
+    assert_eq!(d["mistakes"][2]["text"], "Если забыть каждый второй нижний стержень, элемент ещё держит 1,20 нагрузок.");
+    assert_eq!(d["kinds"].as_array().unwrap().iter().map(|k| k["what"].as_str().unwrap()).collect::<Vec<_>>(), ["bar", "bottom", "top", "ties"]);
+    let one = given(json!({"of": beam, "lang": "ru"}));
+    assert_eq!((one["mark"].as_str(), one["mistakes"][1]["text"].as_str()), (Some("B14"), Some("Если забыть нижний стержень или взять тоньше, элемент ещё держит 1,30 нагрузок.")));
+
+    // on the house each part has the number of its worst mistake, or of the one that is asked for
+    let (d, layer) = sent(s, json!({"mode": "mistakes"}));
+    assert_eq!((d["labels"].as_array().unwrap().len(), &d["told"], &d["combination"]), (3, &json!(3), &Value::Null));
+    assert_eq!(label(&d, &beam)[0]["text"], "0,95");
+    assert!(layer.solids.is_empty());
+    let (d, _) = sent(s, json!({"mode": "mistakes", "what": "bottom"}));
+    assert_eq!((label(&d, &beam)[0]["text"].as_str(), label(&d, &column).len()), (Some("1,3"), 0));
+    assert_eq!(no(json!({"op": "results", "session": s, "mode": "mistakes", "what": "pile"})), "results_no_mistakes");
+    // the colours: under one it falls, and what is forgiven twice over is of the calmest
+    let look = ok(json!({"op": "view", "session": s, "results": {"mode": "mistakes"}, "size": [300, 300]}));
+    let rows: Vec<(Option<f64>, Option<f64>, u64)> = look["legend"].as_array().unwrap().iter().filter(|r| r["none"] != true).map(|r| (r["from"].as_f64(), r["to"].as_f64(), r["count"].as_u64().unwrap())).collect();
+    assert_eq!(rows.iter().map(|r| r.2).sum::<u64>(), 3, "{look:#}");
+    assert!(rows.iter().any(|r| r.0 == Some(1.0) && r.1.is_none() && r.2 == 1), "{rows:?}");
+}
