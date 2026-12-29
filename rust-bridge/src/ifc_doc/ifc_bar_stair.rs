@@ -26,7 +26,7 @@ impl Part {
         far(self.a, self.b)
     }
 
-    fn slopes(&self) -> bool {
+    pub fn slopes(&self) -> bool {
         self.way[1].abs() > 0.2
     }
 
@@ -43,6 +43,8 @@ pub(super) struct Shape {
     pub outline: Vec<P2>,
     pub parts: Vec<Part>,
     pub wide: [f64; 2],
+    /// It is a flight of a stair that turns: a landing at its end belongs to the next one too.
+    pub turned: bool,
 }
 
 pub(super) enum NoFlight {
@@ -65,7 +67,7 @@ fn turn(a: P2, b: P2) -> f64 {
 }
 
 /// How far a point is from an outline, and whether it is in it.
-fn room(l: &[P2], p: P2) -> f64 {
+pub(super) fn room(l: &[P2], p: P2) -> f64 {
     let (mut near, mut within) = (f64::INFINITY, false);
     for i in 0..l.len() {
         let (a, b) = (l[i], l[(i + 1) % l.len()]);
@@ -124,7 +126,7 @@ impl Shape {
                 return Err(NoFlight::Thin);
             }
         }
-        Ok(Shape { frame, outline, parts, wide })
+        Ok(Shape { frame, outline, parts, wide, turned: false })
     }
 
     /// The way of a bar laid flat with the plate: how far along the lower edge each of its points lies, and how high over the middle
@@ -182,6 +184,11 @@ pub(super) struct Flight<'a> {
     pub stock: f64,
     /// How far from a point, along a way, the concrete goes that the flight is tied into.
     pub beyond: &'a dyn Fn(P, P) -> f64,
+    /// The same of the stair itself: a landing goes on beside the flight.
+    pub beside: &'a dyn Fn(P, P) -> f64,
+    /// How much further from the lower and the upper face the bars of each part lie: over those of the other flight in a landing
+    /// that the two have in common.
+    pub lift: Vec<[f64; 2]>,
 }
 
 impl Flight<'_> {
@@ -196,19 +203,29 @@ impl Flight<'_> {
         while s < 30.0 && room(&self.shape.outline, go(p, way, s + step)) >= need {
             s += step;
         }
+        // to a tenth of a millimetre: a bar that lies along the far face touches none of those that cross it there
+        let mut half = step / 2.0;
+        while half > 5e-5 {
+            if room(&self.shape.outline, go(p, way, s + half)) >= need {
+                s += half;
+            }
+            half /= 2.0;
+        }
         s
     }
 
-    /// Past the corner: straight to the far face, and along it as long as it takes to hold.
-    fn across(&self, p: P2, way: P2, next: P2, d: f64) -> Vec<P2> {
+    /// Past the corner: straight to the far face, and along it as long as it takes to hold. `lift`: how much further from that face the
+    /// bars of the part lie that it goes into.
+    fn across(&self, p: P2, way: P2, next: P2, d: f64, lift: f64) -> Vec<P2> {
         let hold = (((self.anchor)(d)) * 100.0 - 1e-6).ceil() / 100.0;
-        let straight = self.free(p, way, d, self.side.min(self.under).min(self.over));
+        let clear = self.side.min(self.under).min(self.over) + lift;
+        let straight = self.free(p, way, d, clear);
         if straight >= hold {
             return vec![go(p, way, hold)];
         }
         let at = go(p, way, straight);
         let leg = (hold - straight).max(10.0 * d).max(0.1);
-        let leg = leg.min(self.free(at, next, d, self.side.min(self.under).min(self.over)));
+        let leg = leg.min(self.free(at, next, d, clear));
         if leg < 0.05 { vec![at] } else { vec![at, go(at, next, leg)] }
     }
 
@@ -233,18 +250,38 @@ impl Flight<'_> {
         vec![go(p, way, self.free(p, way, d, self.side - d / 2.0))]
     }
 
-    /// The parts that the bars of a face follow. The foot of a flight is no landing: upper bars go straight on into it.
-    fn followed(&self, upper: bool) -> &[Part] {
+    /// The parts that the bars of a face follow, and the number of the first of them. The foot of a flight is no landing: upper bars go
+    /// straight on into it.
+    fn followed(&self, upper: bool) -> (usize, &[Part]) {
         let parts = &self.shape.parts;
         let foot = |p: &Part| upper && !p.slopes() && p.long() < 0.6;
         let (from, to) = (usize::from(foot(&parts[0])), parts.len() - usize::from(parts.len() > 1 && foot(&parts[parts.len() - 1])));
-        if from < to { &parts[from..to] } else { parts }
+        if from < to { (from, &parts[from..to]) } else { (0, parts) }
+    }
+
+    /// The line of each part that it follows, `deeper` than the bars have to lie.
+    fn lines(&self, upper: bool, deeper: f64) -> Vec<(P2, P2)> {
+        let (from, parts) = self.followed(upper);
+        parts.iter().enumerate().map(|(i, p)| p.over(self.off(p, upper, deeper + self.lift.get(from + i).map_or(0.0, |l| l[usize::from(upper)])))).collect()
+    }
+
+    /// Where the upper bars end that go from each end: a share of the length, in a stair that turns past the landing they begin in.
+    fn reach(&self) -> [f64; 2] {
+        let s = self.shape;
+        let start = s.outline.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min);
+        let long = s.sizes()[1];
+        let landing = |p: &Part| if s.turned && !p.slopes() && p.long() > 0.6 { p.b[0] - p.a[0] } else { 0.0 };
+        let (head, tail) = (landing(&s.parts[0]), if s.parts.len() > 1 { landing(&s.parts[s.parts.len() - 1]) } else { 0.0 });
+        let share = self.ends * (long - head - tail);
+        [start + head + share, start + long - tail - share]
     }
 
     /// The ways of the bars of one face, each from one end or crossing to the next.
     fn ways(&self, upper: bool, d: f64, across: f64, deeper: f64) -> Vec<Vec<P2>> {
-        let parts = self.followed(upper);
-        let lines: Vec<(P2, P2)> = parts.iter().map(|p| p.over(self.off(p, upper, deeper + d / 2.0))).collect();
+        let (from, parts) = self.followed(upper);
+        // the far face for the lower bars is the upper one
+        let far_lift = |i: usize| self.lift.get(from + i).map_or(0.0, |l| l[usize::from(!upper)]);
+        let lines = self.lines(upper, deeper + d / 2.0);
         let middle = |i: usize| go(lines[i].0, lines[i].1, parts[i].long() / 2.0);
         let mut out = Vec::new();
         let mut now = self.end(middle(0), [-lines[0].1[0], -lines[0].1[1]], d, across);
@@ -257,9 +294,9 @@ impl Flight<'_> {
             }
             let corner = go(p, a, turn([q[0] - p[0], q[1] - p[1]], b) / bend);
             if (bend < 0.0) != upper {
-                now.extend(self.across(corner, a, b, d));
+                now.extend(self.across(corner, a, b, d, far_lift(i + 1)));
                 out.push(std::mem::take(&mut now));
-                now = self.across(corner, [-b[0], -b[1]], [-a[0], -a[1]], d);
+                now = self.across(corner, [-b[0], -b[1]], [-a[0], -a[1]], d, far_lift(i));
                 now.reverse();
             } else {
                 now.push(corner);
@@ -328,15 +365,14 @@ impl Flight<'_> {
         }).collect()
     }
 
-    pub fn lay(&self, yard: &mut Yard, cage: &mut Cage) {
+    /// The bars along the flight. How much further from its face each net lies than it has to.
+    pub fn lay_along(&self, yard: &mut Yard, cage: &mut Cage) -> [f64; 2] {
         let s = self.shape;
-        let long = s.sizes()[1];
-        let start = s.outline.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min);
-        // how much further from its face each net lies than it has to
+        let [to, from] = self.reach();
         let mut deep = [0.0; 2];
         for (upper, net) in [(false, Some(self.lower)), (true, self.upper)] {
             let Some(net) = net else { continue };
-            let zones: Vec<[f64; 2]> = if !upper || self.ends >= 0.5 { vec![[f64::NEG_INFINITY, f64::INFINITY]] } else { vec![[f64::NEG_INFINITY, start + self.ends * long], [start + (1.0 - self.ends) * long, f64::INFINITY]] };
+            let zones: Vec<[f64; 2]> = if !upper || self.ends >= 0.5 { vec![[f64::NEG_INFINITY, f64::INFINITY]] } else { vec![[f64::NEG_INFINITY, to], [from, f64::INFINITY]] };
             let kind = if upper { no::STAIR_UPPER } else { no::BARS };
             let off = self.side + net.d / 2.0;
             let most = (net.step / 4.0).min(0.05);
@@ -364,13 +400,22 @@ impl Flight<'_> {
                 cage.settle(yard, kind, net.d, false, most, |by| place(across, &piece, by));
             }
         }
-        // the bars across lie on the inner side of both nets
+        deep
+    }
+
+    /// The bars across, on the inner side of both nets, once those along every flight lie.
+    pub fn lay_across(&self, deep: [f64; 2], yard: &mut Yard, cage: &mut Cage) {
+        let s = self.shape;
+        let [to, from] = self.reach();
+        let ends = [to, from];
         let d = self.cross.d;
         let mut there: Vec<P2> = Vec::new();
         for (upper, net) in [(false, Some(self.lower)), (true, self.upper)] {
             let Some(net) = net else { continue };
-            let parts = self.followed(upper);
-            let lines: Vec<(P2, P2)> = parts.iter().map(|p| p.over(self.off(p, upper, deep[usize::from(upper)] + net.d + d / 2.0))).collect();
+            let parts = self.followed(upper).1;
+            // in a landing the ends of the bars of the other face lie beside those of this one
+            let thick = if s.turned { net.d.max(self.lower.d).max(self.upper.map_or(0.0, |n| n.d)) } else { net.d };
+            let lines = self.lines(upper, deep[usize::from(upper)] + thick + d / 2.0);
             for (i, part) in parts.iter().enumerate() {
                 let (p, way) = lines[i];
                 let m = go(p, way, part.long() / 2.0);
@@ -380,7 +425,7 @@ impl Flight<'_> {
                 let clear = net.d / 2.0 + d;
                 for x in spread(from + clear, to - clear, self.cross.step) {
                     let u = go(p, way, x)[0];
-                    if upper && self.ends < 0.5 && u > start + self.ends * long && u < start + (1.0 - self.ends) * long {
+                    if upper && self.ends < 0.5 && u > ends[0] && u < ends[1] {
                         continue;
                     }
                     // in a foot and in a corner two parts and both nets come together: one bar is enough there
@@ -388,10 +433,24 @@ impl Flight<'_> {
                     if !apart(go(p, way, x)) {
                         continue;
                     }
+                    let mut wide = s.wide;
+                    if s.turned {
+                        // through all of a landing, and not where the bars of the other flight do the same
+                        let q = go(p, way, x);
+                        if cage.has_beside(s.point(q, (wide[0] + wide[1]) / 2.0), s.frame.n, 0.75 * self.cross.step, 0.06) {
+                            continue;
+                        }
+                        // with concrete before and behind it: at the edge of the landing there is none between the flights
+                        let far = |at: f64, n: P| [-self.side - d / 2.0, 0.0, self.side + d / 2.0].iter().map(|o| (self.beside)(s.point([q[0] + o, q[1]], at), n)).fold(f64::INFINITY, f64::min) - 0.01;
+                        let more = [far(wide[0] + 0.01, mul(s.frame.n, -1.0)), far(wide[1] - 0.01, s.frame.n)];
+                        if !part.slopes() && wide[1] - wide[0] + more[0].max(0.0) + more[1].max(0.0) < self.stock {
+                            wide = [wide[0] - if more[0] > 0.05 { more[0] } else { 0.0 }, wide[1] + if more[1] > 0.05 { more[1] } else { 0.0 }];
+                        }
+                    }
                     there.push(go(p, way, x));
                     cage.settle(yard, no::STAIR_CROSS, d, false, 0.05, |by| {
                         let q = go(p, way, x + by);
-                        (room(&s.outline, q) > d / 2.0 + 0.01).then(|| vec![s.point(q, s.wide[0] + self.side), s.point(q, s.wide[1] - self.side)])
+                        (room(&s.outline, q) > d / 2.0 + 0.01).then(|| vec![s.point(q, wide[0] + self.side), s.point(q, wide[1] - self.side)])
                     });
                 }
             }
@@ -442,7 +501,7 @@ mod tests {
         let s = flight();
         let (anchor, lap, beyond) = (|_: f64| 0.4, |_: f64| 0.5, |_: P, _: P| 0.0);
         let net = Net { d: 0.01, step: 0.2 };
-        let f = Flight { shape: &s, lower: net, upper: Some(net), cross: Net { d: 0.008, step: 0.2 }, under: 0.025, over: 0.025, side: 0.025, ends: 0.25, anchor: &anchor, lap: &lap, stock: 11.7, beyond: &beyond };
+        let f = Flight { shape: &s, lower: net, upper: Some(net), cross: Net { d: 0.008, step: 0.2 }, under: 0.025, over: 0.025, side: 0.025, ends: 0.25, anchor: &anchor, lap: &lap, stock: 11.7, beyond: &beyond, beside: &beyond, lift: vec![[0.0; 2]; 3] };
         // laid flat, a line under the steps keeps its distance from the lower face in every part, and has a point at each corner
         let line: Vec<P2> = s.parts.iter().map(|p| p.over(0.03).0).chain([[3.2, 0.48]]).collect();
         let flat = s.unrolled(&line);

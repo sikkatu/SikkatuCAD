@@ -2,42 +2,54 @@
 // SPDX-FileCopyrightText: 2026 Sikkatu
 
 //! How a stair is drawn: each straight flight from its side, cut in its middle, with all of its bars, and one section across it.
+use super::ifc_bar_lie::Rod;
 use super::ifc_bar_region::Frame;
-use super::ifc_bar_stair::Shape;
+use super::ifc_bar_stair::{room, Shape};
 use super::ifc_drawings::{centre, heights, long, middle, mm, runs, Flat, Maker, Unit, ONE, STEP};
 use super::*;
 use crate::sheet::place::P2;
 use crate::sheet::steel::{Drawn, View, What};
-use crate::solids::{add, cross, dot, mul, P};
+use crate::solids::{add, cross, dot, len, mul, sub, unit, P};
 
 type Dims = Vec<(f64, f64, Option<String>)>;
 
 impl<'a> Maker<'a> {
-    /// The straight flights of a stair that go one way or back again, the longest first.
+    /// The straight flights of a stair, the longest first, of one that turns from below up.
     pub(super) fn flights(&self, u: &Unit) -> Vec<Shape> {
         if u.kind != "stair" || u.casts.len() != 1 {
             return Vec::new();
         }
         let Ok((mut all, _)) = super::ifc_lay_rebar::flights(&u.casts[0].solid.tris) else { return Vec::new() };
-        all.sort_by(|a, b| b.sizes()[1].total_cmp(&a.sizes()[1]).then(a.wide[0].total_cmp(&b.wide[0])));
-        let way = all[0].frame.u;
-        all.retain(|s| dot(s.frame.u, way).abs() > 0.9999);
+        if !all.iter().any(|s| s.turned) {
+            all.sort_by(|a, b| b.sizes()[1].total_cmp(&a.sizes()[1]).then(a.wide[0].total_cmp(&b.wide[0])));
+            let way = all[0].frame.u;
+            all.retain(|s| dot(s.frame.u, way).abs() > 0.9999);
+        }
         all
     }
 
     pub(super) fn stair_views(&self, u: &Unit<'a>, f: &Frame, flights: &[Shape]) -> Option<Vec<View>> {
-        // from where to where each lies across the way
-        let wide: Vec<[f64; 2]> = flights.iter().map(|s| { let k = dot(s.frame.n, f.n).signum(); let (a, b) = (s.wide[0] * k, s.wide[1] * k); [a.min(b), a.max(b)] }).collect();
-        let place = |z: f64| (0..wide.len()).min_by(|a, b| { let far = |i: &usize| (wide[*i][0] - z).max(z - wide[*i][1]).max(0.0); far(a).total_cmp(&far(b)).then(a.cmp(b)) }).unwrap_or(0);
-        let across = |r: &super::ifc_bar_lie::Rod| { let (a, b) = r.points.iter().map(|p| dot(*p, f.n)).fold((f64::INFINITY, f64::NEG_INFINITY), |s, z| (s.0.min(z), s.1.max(z))); (a + b) / 2.0 };
         let mut out = Vec::new();
         for (i, s) in flights.iter().enumerate() {
-            let g = Frame { o: add(f.o, mul(f.n, (wide[i][0] + wide[i][1]) / 2.0 - dot(f.o, f.n))), ..*f };
-            let rods: Vec<_> = u.rods.iter().copied().filter(|r| place(across(r)) == i).collect();
+            // one that goes off to the side is seen from its own side
+            let f = &if dot(s.frame.u, f.u).abs() > 0.9999 { *f } else { self.front(u, s.frame.u) };
+            let middle = (s.wide[0] + s.wide[1]) / 2.0;
+            let g = Frame { o: add(f.o, mul(f.n, middle * dot(s.frame.n, f.n).signum() - dot(f.o, f.n))), ..*f };
+            let mine: Vec<_> = u.rods.iter().copied().filter(|r| flight_of(r, flights) == Some(i)).collect();
+            // what goes through the plane of the view is a dot in it, whichever flight it belongs to
+            let mut flat = self.flat(&u.rods, &g);
+            for b in &mut flat {
+                if let Some(p) = met(b.rod, s, middle) {
+                    let q = g.to(p).map(mm);
+                    b.pts = vec![[q[0], q[1], -500.0], [q[0], q[1], 500.0]];
+                } else if !mine.iter().any(|r| r.id == b.rod.id) {
+                    b.pts.clear();
+                }
+            }
+            flat.retain(|b| !b.pts.is_empty());
             let mut v = self.blank(u, &g, What::Along(if flights.len() > 1 { i + 1 } else { 0 }, mm(s.sizes()[0]).round() as i64))?;
             v.levels = heights(&v, dot(f.o, UP));
             v.steps = steps(&v);
-            let flat = self.flat(&rods, &g);
             self.along(&mut v, &flat);
             v.cover = cover(&v);
             if i == 0 {
@@ -48,7 +60,13 @@ impl<'a> Maker<'a> {
                 })?;
                 let through = |at: f64| flat.iter().filter(|b| b.pts.iter().any(|p| p[0] < at - 60.0) && b.pts.iter().any(|p| p[0] > at + 60.0)).count();
                 let mid = (ends.0 + ends.1) / 2.0;
-                let at = (2..19).map(|k| ends.0 + (ends.1 - ends.0) * f64::from(k) / 20.0).max_by(|a, b| through(*a).cmp(&through(*b)).then((b - mid).abs().total_cmp(&(a - mid).abs()))).unwrap_or(mid);
+                // but not along a flight that goes off to the side
+                let clear = |at: f64| flights.iter().filter(|o| dot(o.frame.u, f.u).abs() < 0.9999).all(|o| {
+                    let x = |side: f64| mm(dot(o.frame.from([0.0, 0.0, side]), f.u) - dot(f.o, f.u));
+                    let (a, b) = (x(o.wide[0]), x(o.wide[1]));
+                    at < a.min(b) - 50.0 || at > a.max(b) + 50.0
+                });
+                let at = (2..19).map(|k| ends.0 + (ends.1 - ends.0) * f64::from(k) / 20.0).filter(|at| clear(*at)).max_by(|a, b| through(*a).cmp(&through(*b)).then((b - mid).abs().total_cmp(&(a - mid).abs()))).unwrap_or(mid);
                 v.cuts.push((at, true, 0));
                 let right = cross(f.u, UP);
                 let side = u.casts.iter().map(|c| c.span(right).0).fold(f64::INFINITY, f64::min);
@@ -119,6 +137,38 @@ impl<'a> Maker<'a> {
 }
 
 const UP: P = [0.0, 0.0, 1.0];
+
+/// The way of the longest straight piece of a bar on the plan, and the middle of it.
+fn main_way(r: &Rod) -> Option<(P, P)> {
+    let w = r.points.windows(2).max_by(|a, b| len(sub(a[1], a[0])).total_cmp(&len(sub(b[1], b[0]))))?;
+    let v = sub(w[1], w[0]);
+    Some((unit([v[0], v[1], 0.0])?, mul(add(w[0], w[1]), 0.5)))
+}
+
+/// The flight that a bar belongs to: it goes along it, or lies across it, and is in it.
+pub(super) fn flight_of(r: &Rod, all: &[Shape]) -> Option<usize> {
+    let (way, m) = main_way(r)?;
+    let cost = |s: &Shape| {
+        let q = s.frame.to(m);
+        let off = (s.wide[0] - q[2]).max(q[2] - s.wide[1]).max(0.0) + (-room(&s.outline, [q[0], q[1]])).max(0.0);
+        20.0 * off + if dot(way, s.frame.u).abs() > 0.9 { 0.0 } else { 1.0 }
+    };
+    (0..all.len()).min_by(|a, b| cost(&all[*a]).total_cmp(&cost(&all[*b])).then(a.cmp(b)))
+}
+
+/// Where a bar that lies across a flight goes through its middle.
+fn met(r: &Rod, s: &Shape, middle: f64) -> Option<P> {
+    r.points.windows(2).find_map(|w| {
+        let (a, b) = (s.frame.to(w[0]), s.frame.to(w[1]));
+        let v = sub(b, a);
+        if (a[2] - middle) * (b[2] - middle) >= 0.0 || v[2].abs() < 0.7 * len(v) {
+            return None;
+        }
+        let t = (middle - a[2]) / v[2];
+        let q = [a[0] + v[0] * t, a[1] + v[1] * t, middle];
+        (room(&s.outline, [q[0], q[1]]) > -0.005).then(|| s.frame.from(q))
+    })
+}
 
 /// The step that most of them have, and from what to what it goes where it is not one.
 fn usual(gaps: &[f64]) -> (Option<f64>, Option<(f64, f64)>) {

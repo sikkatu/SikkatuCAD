@@ -2,6 +2,17 @@
 <!-- What the model on the screen looks like: what is hidden, the colours with their legend, the cuts (ViewerLook). -->
 <resources>
     <string name="look_open">视图</string>
+    <string name="find_title">查找构件</string>
+    <string name="tip_find">按名称、楼层和类型列出构件：点按即可选中并放大</string>
+    <string name="find_hint">名称、标记、楼层或 GlobalId</string>
+    <string name="find_storey">楼层：%1$s</string>
+    <string name="find_kind">类型：%1$s</string>
+    <string name="find_all">全部</string>
+    <string name="find_count">找到：%1$s</string>
+    <string name="find_first">找到 %1$s 个，显示前 %2$d 行</string>
+    <string name="find_none">未找到</string>
+    <string name="find_in">位于：%1$s</string>
+    <string name="find_pieces">%1$s 件</string>
     <string name="look_storeys">楼层</string>
     <string name="look_axes">建筑轴线</string>
     <string name="tip_look_axes">显示建筑轴线及其编号；在楼层平面上自动显示。测量时可捕捉到轴线</string>

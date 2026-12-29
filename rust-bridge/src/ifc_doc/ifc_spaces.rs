@@ -502,6 +502,43 @@ pub(super) fn op_detect(m: &Model, schema: &'static Schema, v: &J) -> Result<J, 
     }))
 }
 
+/// `rooms {storey?}`: the rooms of the model as a person who walks through it meets them: every `IfcSpace` with its outline and
+/// from where to where it reaches, and on a storey without any the rooms that its walls enclose, which have no name.
+pub(super) fn op_rooms(m: &Model, schema: &'static Schema, v: &J) -> Result<J, ApiErr> {
+    let only = if v.get("storey").is_some_and(|s| !s.is_null()) { Some(storey_param(m, schema, v)?) } else { None };
+    let mut storeys: Vec<(f64, EntityId)> = m.ids_of_type("IFCBUILDINGSTOREY").iter().map(|s| (storey_floor(m, *s), *s)).collect();
+    storeys.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1 .0.cmp(&b.1 .0)));
+    let pts = |c: &[IP]| c.iter().map(|p| json!(m_of(p))).collect::<Vec<_>>();
+    let round = |x: f64| (x * 1e3).round() / 1e3;
+    let mut rooms = Vec::new();
+    for (i, (floor, storey)) in storeys.iter().enumerate().filter(|(_, s)| only.is_none_or(|o| o == s.1)) {
+        let mut put = |known: J, shape: &[Vec<IP>], area: f64, lo: f64, hi: f64| {
+            let Some((outer, holes)) = shape.split_first() else { return };
+            let mut r = json!({
+                "storey": guid(m, schema, *storey), "storey_name": name_of(m, schema, *storey), "area": round(area), "floor": round(lo), "top": round(hi),
+                "label_at": pole(shape), "outline": pts(outer), "holes": holes.iter().map(|h| pts(h)).collect::<Vec<_>>(),
+            });
+            for (k, x) in known.as_object().into_iter().flatten().filter(|(_, x)| !x.is_null()) {
+                r[k.as_str()] = x.clone();
+            }
+            rooms.push(r);
+        };
+        let spaces = spaces_on(m, schema, *storey);
+        for s in &spaces {
+            let Some(b) = bodies(m, &[s.id], true).into_iter().next() else { continue };
+            put(json!({"guid": guid(m, schema, s.id), "name": s.name, "long_name": s.long}), &s.shape, s.area, b.lo[2], b.hi[2]);
+        }
+        if spaces.is_empty() {
+            // up to the next floor, or as high as a room is
+            let top = storeys[i + 1..].iter().map(|x| x.0).find(|z| *z > floor + 1.0).unwrap_or(floor + 3.0);
+            for r in detect(m, schema, *storey) {
+                put(json!({}), &r.shape(), r.area, *floor, top);
+            }
+        }
+    }
+    Ok(json!({"total": rooms.len(), "rooms": rooms}))
+}
+
 // ------------------------------------------------------------------------------------------- spaces in the model
 
 pub(super) struct Existing {

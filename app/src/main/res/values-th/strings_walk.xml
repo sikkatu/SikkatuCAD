@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A walk through the model. -->
+<resources>
+    <string name="walk_title">เดินชม</string>
+    <string name="tip_walk">เดินเข้าไปที่บ้าน เข้าข้างใน ขึ้นบันได และดูแต่ละห้อง</string>
+    <string name="walk_hint">ดันแป้นหรือแตะพื้นเพื่อเดิน เลื่อนนิ้วบนจอเพื่อมองรอบ ๆ</string>
+    <string name="walk_pad">แป้นสำหรับเดิน</string>
+    <string name="walk_out">ออก</string>
+    <string name="tip_walk_out">กลับไปดูโมเดลจากภายนอก</string>
+    <string name="walk_storey">ชั้น</string>
+    <string name="tip_walk_storey">ไปอีกชั้นทันทีโดยไม่ใช้บันได</string>
+    <string name="walk_rooms">ห้อง</string>
+    <string name="tip_walk_rooms">เข้าห้องจากรายการทันที</string>
+    <string name="walk_room">ห้อง</string>
+    <string name="walk_through">ทะลุผนัง</string>
+    <string name="tip_walk_through">ผนังไม่กั้น ใช้กับโมเดลที่ไม่มีประตู</string>
+    <string name="walk_outside">ภายนอก</string>
+    <string name="walk_no_way">ไปที่นั่นไม่ได้ มีผนังกั้นหรือพื้นสิ้นสุด</string>
+    <string name="walk_low">ผ่านไม่ได้ ความสูงเหนือศีรษะมีเพียง %1$s ม.</string>
+    <string name="walk_no_floor">ที่นั่นไม่มีพื้นให้ยืน</string>
+</resources>

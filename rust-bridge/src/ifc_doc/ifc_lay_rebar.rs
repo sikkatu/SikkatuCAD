@@ -420,7 +420,7 @@ fn apart(tris: &[[P; 3]]) -> Vec<Vec<[P; 3]>> {
 /// The straight flights of a stair: bodies whose section is the same all the way across, with an underside that slopes.
 pub(super) fn flights(whole: &[[P; 3]]) -> Result<(Vec<Shape>, usize), ApiErr> {
     let mut out = Vec::new();
-    let mut why = refuse("stair_not_straight", "bars are laid in straight flights whose section is the same all the way across: this stair winds, turns in one body or has an underside in steps");
+    let mut why = refuse("stair_not_straight", "bars are laid in straight flights and the landings between them: this stair winds or has an underside in steps");
     let bodies = apart(whole);
     let all = bodies.len();
     for tris in bodies {
@@ -451,6 +451,12 @@ pub(super) fn flights(whole: &[[P; 3]]) -> Result<(Vec<Shape>, usize), ApiErr> {
                 Err(NoFlight::Thin) => why = refuse("stair_thin", "the plate under the steps is too thin for bars and the concrete over them"),
                 Err(NoFlight::Level) => {}
             }
+        }
+    }
+    // flights that share a landing, or turn in one body
+    if all != 1 || out.is_empty() {
+        if let Some((turned, left)) = super::ifc_bar_turn::turning(whole).filter(|t| t.0.len() > 1 && t.0.len() >= out.len()) {
+            return Ok((turned, left));
         }
     }
     if out.is_empty() {
@@ -926,13 +932,31 @@ fn cage_of(r: &Reader, near: &Around, job: &Job, with: &BTreeSet<EntityId>, yard
                 }
                 last
             };
-            for s in shapes {
+            // how far the stair itself goes on
+            let own: Vec<Solid> = super::ifc_bar_turn::closed(&me.tris).into_iter().map(|tris| { let cube = Cube::of(tris.iter().flatten().copied()); Solid { cube, closed: true, tris } }).collect();
+            let beside = |p: P, way: P| (1..=600).map(|i| f64::from(i) * 0.01).take_while(|far| [0.0, 0.004].iter().any(|x| own.iter().any(|s| inside(add(p, mul(way, far + x)), s)))).last().unwrap_or(0.0);
+            let mut along = Vec::new();
+            for (i, s) in shapes.iter().enumerate() {
                 let thick = s.sizes()[0];
                 let all = under + over + 2.0 * across.d + lower.d + upper.map_or(0.0, |n| n.d);
                 if thick < all + 0.01 {
                     return Err(Refusal::bad("bars_too_thick", format!("the bars and the concrete over them need {} mm, and there are {}", (all * 1000.0).round(), (thick * 1000.0).round())).into());
                 }
-                Flight { shape: s, lower, upper, cross: across, under, over, side, ends, anchor: &anchor, lap: &lap, stock: steel.stock, beyond: &beyond }.lay(yard, &mut cage);
+                // in a landing that it has in common with a flight that goes another way its bars lie over those of that one
+                let lift = s.parts.iter().map(|p| {
+                    let m = s.frame.from([(p.a[0] + p.b[0]) / 2.0, (p.a[1] + p.b[1]) / 2.0 + p.thick / 2.0, (s.wide[0] + s.wide[1]) / 2.0]);
+                    let under_other = s.turned && !p.slopes() && shapes[..i].iter().any(|o| {
+                        let q = o.frame.to(m);
+                        dot(o.frame.u, s.frame.u).abs() < 0.3 && q[2] > o.wide[0] && q[2] < o.wide[1] && o.parts.iter().any(|r| !r.slopes() && q[0] > r.a[0] - 0.4 && q[0] < r.b[0] + 0.4 && (r.a[1] - p.a[1]).abs() < 0.05)
+                    });
+                    if under_other { [lower.d, upper.map_or(0.0, |n| n.d)] } else { [0.0; 2] }
+                }).collect();
+                let f = Flight { shape: s, lower, upper, cross: across, under, over, side, ends, anchor: &anchor, lap: &lap, stock: steel.stock, beyond: &beyond, beside: &beside, lift };
+                let deep = f.lay_along(yard, &mut cage);
+                along.push((f, deep));
+            }
+            for (f, deep) in along {
+                f.lay_across(deep, yard, &mut cage);
             }
         }
         What::Pad { frame, half, lo, hi } => {

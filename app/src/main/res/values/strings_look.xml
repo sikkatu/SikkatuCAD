@@ -2,6 +2,17 @@
 <!-- What the model on the screen looks like: what is hidden, the colours with their legend, the cuts (ViewerLook). -->
 <resources>
     <string name="look_open">View</string>
+    <string name="find_title">Find element</string>
+    <string name="tip_find">Elements by name, storey and kind: a touch selects one and brings it near</string>
+    <string name="find_hint">Name, mark, storey or GlobalId</string>
+    <string name="find_storey">Storey: %1$s</string>
+    <string name="find_kind">Kind: %1$s</string>
+    <string name="find_all">all</string>
+    <string name="find_count">Found: %1$s</string>
+    <string name="find_first">Found: %1$s, the first %2$d rows are shown</string>
+    <string name="find_none">Nothing is found</string>
+    <string name="find_in">in: %1$s</string>
+    <string name="find_pieces">%1$s pcs</string>
     <string name="look_storeys">Storeys</string>
     <string name="look_axes">Axes of the building</string>
     <string name="tip_look_axes">Show the axes of the building with their letters and numbers; on the plan of a storey they are shown by themselves. A measurement takes hold of them</string>

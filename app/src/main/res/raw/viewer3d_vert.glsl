@@ -9,7 +9,7 @@ layout(location = 3) in vec4 aAway;     // of a bar: the way from its axis, and 
 
 uniform mat4 uView;
 uniform mat4 uProj;
-uniform int uMode;      // 3, 4 = the ghost: only the element uGhost, turned about uPivot and shifted by uOffset
+uniform int uMode;      // 3, 4 = the ghost: only the element uGhost, turned about uPivot and shifted by uOffset; 5 = the ground
 uniform uint uGhost;
 uniform vec3 uOffset;
 uniform vec2 uRot;      // cos, sin of the turn about the vertical line through uPivot
@@ -20,6 +20,7 @@ uniform highp sampler2D uLook;
 uniform int uLookOn;    // 1 = there is such a table
 uniform int uPass;      // 0 = what is shown, 1 = the shadows
 uniform float uPixel;   // the size of a pixel one metre from the eye
+uniform float uApart;   // for one who walks: how much nearer each of 61 neighbours in the list lies than the one before
 
 out vec3 vView;
 out vec3 vWorld;
@@ -53,7 +54,7 @@ void main() {
             vColor = vec4(look.rgb, aColor.a);
             vMeant = 1;
         }
-    } else {
+    } else if (uMode < 5) {
         if (id != uGhost) {
             drop();
             return;
@@ -67,9 +68,9 @@ void main() {
     float thick = aAway.w * 0.06375;
     if (thick > 0.0) {
         vec3 away = aAway.xyz * 2.0 - 1.0;
-        // seen from afar a bar is a line of one and a half pixels
-        float least = -v.z * uPixel * 0.75;
-        if (uMode < 3 && least > thick) {
+        // seen from afar a bar is a line of one and a half pixels, and of six when it is shown through the walls or moved
+        float least = -v.z * uPixel * (uMode == 3 ? 3.0 : 0.75);
+        if (uMode <= 3 && least > thick) {
             p += away * (least - thick);
             v = uView * vec4(p, 1.0);
         }
@@ -78,4 +79,9 @@ void main() {
     vView = v.xyz;
     vWorld = p;
     gl_Position = uProj * v;
+    if (uApart > 0.0) {
+        // the top of a beam in the plane of the floor would flicker through it: one of the two is always the nearer one
+        vec4 near = uProj * vec4(v.xyz * (1.0 - uApart * float(id % 61u)), 1.0);
+        gl_Position.z = near.z / near.w * gl_Position.w;
+    }
 }

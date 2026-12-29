@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A walk through the model. -->
+<resources>
+    <string name="walk_title">漫游</string>
+    <string name="tip_walk">走近房屋，进入室内，上楼梯，查看各个房间</string>
+    <string name="walk_hint">推动摇杆或点按地面即可行走，在屏幕上滑动可环顾四周。</string>
+    <string name="walk_pad">行走摇杆</string>
+    <string name="walk_out">退出</string>
+    <string name="tip_walk_out">返回模型外部视图</string>
+    <string name="walk_storey">楼层</string>
+    <string name="tip_walk_storey">不经楼梯直接到另一楼层</string>
+    <string name="walk_rooms">房间</string>
+    <string name="tip_walk_rooms">直接进入列表中的房间</string>
+    <string name="walk_room">房间</string>
+    <string name="walk_through">穿墙</string>
+    <string name="tip_walk_through">墙体不再阻挡，适用于缺少门的模型</string>
+    <string name="walk_outside">室外</string>
+    <string name="walk_no_way">无法到达：被墙阻挡或楼板中断</string>
+    <string name="walk_low">此处无法通过：净高仅 %1$s 米</string>
+    <string name="walk_no_floor">那里没有可站立的楼板</string>
+</resources>

@@ -764,6 +764,8 @@ pub(super) enum Part {
     Box(V3, V3),
     /// Diameter, length, the middle of its start, its axis.
     Cyl(f64, f64, V3, V3),
+    /// An outline that stands upright (along, up), where its zero is, the way along it on the plan, and how wide it is to both sides.
+    Side(Vec<[f64; 2]>, V3, [f64; 2], f64),
 }
 
 impl Part {
@@ -795,8 +797,15 @@ impl Part {
                 axis,
             ));
         }
+        if let Some(s) = v.get("side") {
+            let pts = s.as_array().filter(|a| a.len() > 2).ok_or_else(|| bad("\"side\" is a list of 3 corners [along, up] at least"))?.iter().map(|x| xy(x, "a corner")).collect::<Result<Vec<_>, _>>()?;
+            let way = xy(v.get("along").unwrap_or(&json!([1.0, 0.0])), "\"along\"")?;
+            let l = (way[0] * way[0] + way[1] * way[1]).sqrt();
+            let wide = positive(v.get("width").and_then(|x| x.as_f64()).unwrap_or(f64::NAN), "\"width\"")?;
+            return Ok(Part::Side(pts, at, [way[0] / positive(l, "the length of \"along\"")?, way[1] / l], wide));
+        }
         Err(bad(
-            "a part is {\"box\": [x, y, z], \"at\": [...]} or {\"cyl\": [d, length], \"at\": [...], \"axis\": \"z\"}",
+            "a part is {\"box\": [x, y, z], \"at\": [...]}, {\"cyl\": [d, length], \"at\": [...], \"axis\": \"z\"} or {\"side\": [[along, up], ...], \"at\": [...], \"along\": [x, y], \"width\": w}",
         ))
     }
 
@@ -810,6 +819,12 @@ impl Part {
                 let along = (0..3).find(|i| axis[*i] != 0.0).map(|i| k[i]).unwrap_or(1.0);
                 let kd = across.iter().copied().fold(f64::INFINITY, f64::min);
                 Part::Cyl(d * if kd.is_finite() { kd } else { 1.0 }, l * along, sc(*at), *axis)
+            }
+            Part::Side(l, at, way, wide) => {
+                // along and across it goes with the two sizes on the plan
+                let both = |x: f64, y: f64| (x * x + y * y).sqrt();
+                let (a, b) = (both(way[0] * k[0], way[1] * k[1]), both(way[1] * k[0], way[0] * k[1]));
+                Part::Side(l.iter().map(|p| [p[0] * a, p[1] * k[2]]).collect(), sc(*at), *way, wide * b)
             }
         }
     }
@@ -831,6 +846,19 @@ impl Part {
                 }
                 (lo, hi)
             }
+            Part::Side(l, at, way, wide) => {
+                let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+                for p in l {
+                    for half in [-wide / 2.0, wide / 2.0] {
+                        let q = [at[0] + way[0] * p[0] + way[1] * half, at[1] + way[1] * p[0] - way[0] * half, at[2] + p[1]];
+                        for i in 0..3 {
+                            lo[i] = lo[i].min(q[i]);
+                            hi[i] = hi[i].max(q[i]);
+                        }
+                    }
+                }
+                (lo, hi)
+            }
         }
     }
 
@@ -838,6 +866,11 @@ impl Part {
         match self {
             Part::Box(s, at) => o.cuboid(*s, *at),
             Part::Cyl(d, l, at, axis) => o.cylinder(*d, *l, *at, *axis),
+            Part::Side(l, at, way, wide) => {
+                let prof = o.outline(l);
+                let across = [way[1], -way[0], 0.0];
+                o.extrusion(prof, [at[0] - across[0] * wide / 2.0, at[1] - across[1] * wide / 2.0, at[2]], across, [way[0], way[1], 0.0], *wide)
+            }
         }
     }
 }

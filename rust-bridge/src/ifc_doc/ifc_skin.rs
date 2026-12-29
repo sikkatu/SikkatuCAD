@@ -75,7 +75,8 @@ impl Flat {
 
 pub(super) type Skin = Vec<Flat>;
 
-/// The faces of a body, those in one plane together.
+/// The faces of a body, those in one plane together. An element can be made of bodies that touch, the flights and the landing of a
+/// stair: where one lies against the other neither has a face.
 pub(super) fn faces(tris: &[[P; 3]]) -> Vec<(Frame, Vec<Vec<IP>>)> {
     let mut out: Vec<(P, f64, Vec<[P; 3]>)> = Vec::new();
     // which way round the triangles are: the sum of the volumes under them says it
@@ -90,19 +91,28 @@ pub(super) fn faces(tris: &[[P; 3]]) -> Vec<(Frame, Vec<Vec<IP>>)> {
             None => out.push((n, d, vec![*t])),
         }
     }
-    out.into_iter().map(|(n, _, tris)| {
+    let planes = out;
+    planes.iter().enumerate().map(|(at, (n, d, tris))| {
+        let n = *n;
         // of a face that stands `u` is level
         let u = unit(cross(if n[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] }, n)).unwrap_or([1.0, 0.0, 0.0]);
         let f = Frame { o: tris[0][0], u, v: cross(n, u), n };
-        let flat = tris.iter().filter_map(|t| {
-            let mut l: Vec<IP> = t.iter().map(|p| { let q = f.to(*p); fine([q[0], q[1]]) }).collect();
-            let a = twice(&l);
-            if a < 0 {
-                l.reverse();
-            }
-            (a != 0).then_some(l)
-        }).collect();
-        (f, flat)
+        let flat = |tris: &[[P; 3]]| -> Vec<Vec<IP>> {
+            tris.iter().filter_map(|t| {
+                let mut l: Vec<IP> = t.iter().map(|p| { let q = f.to(*p); fine([q[0], q[1]]) }).collect();
+                let a = twice(&l);
+                if a < 0 {
+                    l.reverse();
+                }
+                (a != 0).then_some(l)
+            }).collect()
+        };
+        let mine = flat(tris);
+        let against: Vec<Vec<IP>> = planes.iter().enumerate().filter(|(i, o)| *i != at && dot(o.0, n) < -0.999_999 && (o.1 + d).abs() < 1e-4).flat_map(|(_, o)| flat(&o.2)).collect();
+        if against.is_empty() {
+            return (f, mine);
+        }
+        (f, mine.overlay(&against, OverlayRule::Difference, FillRule::NonZero).into_iter().flatten().collect())
     }).collect()
 }
 

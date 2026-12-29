@@ -3,6 +3,10 @@
 <resources>
     <string name="prop_tap_hint">แตะค่าที่มีรูปดินสอเพื่อเปลี่ยน</string>
     <string name="pick_next">%1$d จาก %2$d ชิ้นใต้นิ้ว แตะที่เดิมอีกครั้งเพื่อเลือกชิ้นถัดไป</string>
+    <string name="pick_other">ชิ้นอื่น (%1$d/%2$d)</string>
+    <string name="tip_pick_other">เลือกชิ้นถัดไปที่อยู่ใต้นิ้ว</string>
+    <string name="pick_nothing">ตรงนี้ไม่มีอะไร แตะให้ใกล้ชิ้นงานขึ้น</string>
+    <string name="pick_nothing_find">ตรงนี้ไม่มีอะไร แตะให้ใกล้ชิ้นงานขึ้น หรือค้นหาที่ «มุมมอง» แล้ว «ค้นหาชิ้นงาน»</string>
     <string name="prop_add">เพิ่มคุณสมบัติ</string>
     <string name="tip_prop_add">คุณสมบัติใหม่ของชิ้นส่วน: ชุด ชื่อ ชนิด และค่า</string>
     <string name="prop_add_to">เพิ่มคุณสมบัติให้ %1$s</string>

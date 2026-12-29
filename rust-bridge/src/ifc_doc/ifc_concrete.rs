@@ -46,7 +46,7 @@ fn strength_in(name: &str) -> bool {
     digits && (n.contains("fc'") || n.contains("f'c") || n.contains("fc’") || ["ksc", "mpa", "psi", "kg/cm", "мпа", "кгс"].iter().any(|u| n.contains(u)))
 }
 
-fn text(m: &Model, schema: &Schema, id: EntityId, name: &str) -> Option<String> {
+pub(super) fn text(m: &Model, schema: &Schema, id: EntityId, name: &str) -> Option<String> {
     attr(m, schema, id, name).and_then(|v| v.unwrap_typed().as_text()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 

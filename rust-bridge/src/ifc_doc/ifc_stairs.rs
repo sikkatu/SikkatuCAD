@@ -65,8 +65,8 @@ struct Plan {
     going: f64,
     width: f64,
     walking: f64,
-    /// boxes: (size, at) as the `boxes` shape takes them
-    boxes: Vec<(V3, V3)>,
+    /// The body: plates with steps on them and landings, as the parts of a `boxes` shape.
+    parts: Vec<J>,
     /// the nosings on the walking line: (point at the top of the tread, local)
     nosings: Vec<V3>,
     /// the top edge of the last flight and the direction one walks off it
@@ -152,11 +152,44 @@ impl Numbers {
     }
 }
 
+/// A flight seen from its side: `k` treads from the height `z`, steps on a plate of [`WAIST`]. It stands on the floor, or begins at the
+/// edge of a landing at `z` (`foot`: false); the landing that it leads to is a part of it, so deep (`up`).
+fn flight(z: f64, k: usize, r: f64, g: f64, foot: bool, up: Option<f64>) -> Vec<[f64; 2]> {
+    // the lower face runs under the inner corners of the steps
+    let drop = WAIST * (r * r + g * g).sqrt() / g;
+    let under = |z1: f64| (z1 - z + drop) * g / r;
+    let mut out = if foot { vec![[0.0, z]] } else { vec![[0.0, z - WAIST]] };
+    for i in 0..k {
+        out.push([i as f64 * g, z + (i + 1) as f64 * r]);
+        out.push([(i + 1) as f64 * g, z + (i + 1) as f64 * r]);
+    }
+    let end = [k as f64 * g, z + k as f64 * r];
+    if let Some(deep) = up {
+        // the plate meets the lower face of the landing behind the last riser
+        let (top, low) = (end[1] + r, end[1] + r - WAIST);
+        out.extend([[end[0], top], [end[0] + deep, top], [end[0] + deep, low], [under(low).min(end[0] + deep), low]]);
+    } else {
+        out.push([end[0], end[1] - drop]);
+    }
+    let low = if foot { z } else { z - WAIST };
+    // a flight of a step or two is lower than its plate is thick
+    out.push([under(low).min(out[out.len() - 1][0]), low]);
+    out.dedup_by(|a, b| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6);
+    // against the clock, as the profile of a body goes round
+    out.reverse();
+    out
+}
+
 fn lay_out(layout: &str, turn: f64, n: usize, h: f64, g: f64, w: f64, walking: f64) -> Plan {
     let r = h / n as f64;
     let gap = 0.1;
     let s = turn;
-    let mut boxes = Vec::new();
+    let mut parts = Vec::new();
+    let mut put = |z: f64, k: usize, up: Option<f64>, at: [f64; 2], along: [f64; 2]| {
+        if k > 0 || up.is_some() {
+            parts.push(json!({"side": flight(z, k, r, g, z == 0.0, up), "at": [at[0], at[1], 0.0], "along": along, "width": w}));
+        }
+    };
     let mut nosings = Vec::new();
     let mut landings = Vec::new();
     // the walking line is `walking` from the inner edge (the side the stair turns to); a straight stair: the middle
@@ -167,21 +200,20 @@ fn lay_out(layout: &str, turn: f64, n: usize, h: f64, g: f64, w: f64, walking: f
     };
     for i in 1..first {
         let z = i as f64 * r;
-        boxes.push(([g, w, z], [(i as f64 - 0.5) * g, 0.0, 0.0]));
         nosings.push([(i as f64 - 1.0) * g, wl, z]);
     }
     let x_end = (first as f64 - 1.0) * g;
+    put(0.0, first - 1, (layout != "straight").then_some(w), [0.0, 0.0], [1.0, 0.0]);
     let (arrival, plan) = match layout {
         "straight" => (([x_end, 0.0, h], [1.0, 0.0, 0.0]), [0.0, x_end, -w / 2.0, w / 2.0]),
         "l" => {
             let zl = first as f64 * r;
-            boxes.push(([w, w, zl], [x_end + w / 2.0, 0.0, 0.0]));
             landings.push(w);
             let second = n - first;
             let xc = x_end + w / 2.0;
+            put(zl, second - 1, None, [xc, s * w / 2.0], [0.0, s]);
             for j in 1..second {
                 let z = zl + j as f64 * r;
-                boxes.push(([w, g, z], [xc, s * (w / 2.0 + (j as f64 - 0.5) * g), 0.0]));
                 nosings.push([xc - wl * s * s, s * (w / 2.0 + (j as f64 - 1.0) * g), z]);
             }
             let y_end = s * (w / 2.0 + (second as f64 - 1.0) * g);
@@ -191,13 +223,15 @@ fn lay_out(layout: &str, turn: f64, n: usize, h: f64, g: f64, w: f64, walking: f
         _ => {
             let zl = first as f64 * r;
             let span = 2.0 * w + gap;
-            boxes.push(([w, span, zl], [x_end + w / 2.0, s * (span / 2.0 - w / 2.0), 0.0]));
             landings.push(w);
             let second = n - first;
             let yc = s * (w + gap);
+            put(zl, second - 1, None, [x_end, yc], [-1.0, 0.0]);
+            // the rest of the landing, before the second flight and between the two
+            let low = WAIST.min(zl);
+            parts.push(json!({"box": [w, w + gap, low], "at": [x_end + w / 2.0, s * (w + gap / 2.0), zl - low]}));
             for j in 1..second {
                 let z = zl + j as f64 * r;
-                boxes.push(([g, w, z], [x_end - (j as f64 - 0.5) * g, yc, 0.0]));
                 nosings.push([x_end - (j as f64 - 1.0) * g, yc - wl, z]);
             }
             let x_back = x_end - (second as f64 - 1.0) * g;
@@ -205,7 +239,7 @@ fn lay_out(layout: &str, turn: f64, n: usize, h: f64, g: f64, w: f64, walking: f
             (([x_back, yc, h], [-1.0, 0.0, 0.0]), [x_back.min(0.0), x_end + w, y0, y1])
         }
     };
-    Plan { layout: layout.into(), turn, risers: n, first, riser: r, going: g, width: w, walking, boxes, nosings, arrival, plan, landings }
+    Plan { layout: layout.into(), turn, risers: n, first, riser: r, going: g, width: w, walking, parts, nosings, arrival, plan, landings }
 }
 
 /// What a request asks of a stair, filled from the norms.
@@ -423,7 +457,7 @@ fn plan_for(a: &Ask, p: &J) -> Result<Plan, ApiErr> {
 }
 
 fn boxes_json(p: &Plan) -> J {
-    json!(p.boxes.iter().map(|(s, a)| json!({"box": s, "at": a})).collect::<Vec<_>>())
+    json!(p.parts)
 }
 
 /// The `stair` preset: a stair laid out from `start` towards `end` (or `rotation`).

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A walk through the model. -->
+<resources>
+    <string name="walk_title">Recorrido</string>
+    <string name="tip_walk">Acercarse a la casa, entrar, subir las escaleras y mirar los cuartos</string>
+    <string name="walk_hint">Empuje la palanca o toque el piso para caminar. Deslice por la pantalla para mirar alrededor.</string>
+    <string name="walk_pad">Palanca para caminar</string>
+    <string name="walk_out">Salir</string>
+    <string name="tip_walk_out">Volver al modelo desde fuera</string>
+    <string name="walk_storey">Nivel</string>
+    <string name="tip_walk_storey">A otro nivel de inmediato, sin escaleras</string>
+    <string name="walk_rooms">Cuartos</string>
+    <string name="tip_walk_rooms">Directo a un cuarto de la lista</string>
+    <string name="walk_room">Cuarto</string>
+    <string name="walk_through">Por los muros</string>
+    <string name="tip_walk_through">Los muros no detienen: para un modelo al que le falta una puerta</string>
+    <string name="walk_outside">Afuera</string>
+    <string name="walk_no_way">No se puede llegar: hay un muro o se acaba el piso</string>
+    <string name="walk_low">Aquí no se pasa: sólo hay %1$s m de altura libre</string>
+    <string name="walk_no_floor">Ahí no hay piso donde pararse</string>
+</resources>

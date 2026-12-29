@@ -21,6 +21,7 @@ import androidx.annotation.StringRes
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Looper
 import android.os.Handler
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -109,6 +110,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     private var sectionZRel = 0f
     /** What is hidden, coloured and cut, with the panel "View" and the legend. */
     private lateinit var viewerLook: ViewerLook
+    private lateinit var walk: WalkMode
     private var sectionLoWorld = 0.0
     private var sectionHiWorld = 0.0
 
@@ -157,8 +159,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.statsText.text = ""
         binding.glView.listener = this
         binding.glView.onOverlay = { binding.glOverlay.show(it) }
+        binding.glView.free = { floatArrayOf(0f, binding.topBar.bottom.toFloat(), freeWidth().toFloat(), binding.bottomArea.top.toFloat()) }
 
         viewerLook = ViewerLook(this, binding, lookHost)
+        walk = WalkMode(this, binding, walkHost)
 
         binding.btnBack.setOnClickListener { leave() }
         binding.btnFit.setOnClickListener { binding.glView.fitView() }
@@ -173,10 +177,13 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.glView.onFirstFrame = { if (firstFrameMs < 0) firstFrameMs = (System.nanoTime() - createdNs) / 1_000_000L }
         CadUi.tooltipsIn(binding.root)
         CadUi.tip(binding.btnFit, getString(R.string.tip_bar_fit))
+        CadUi.tip(binding.btnOther, getString(R.string.tip_pick_other))
         CadUi.tip(binding.btnFitAll, getString(R.string.tip_bar_fit_all))
         CadUi.tip(binding.btnShowAll, getString(R.string.tip_bar_show_all))
         CadUi.tip(binding.btnLook, getString(R.string.tip_bar_look))
         binding.btnLook.setOnClickListener { togglePanel(PanelKind.LOOK) }
+        binding.btnWalk.setOnClickListener { walk.start() }
+        CadUi.tip(binding.btnWalk, getString(R.string.tip_walk))
         CadUi.tip(binding.btnLoads, getString(R.string.tip_loads))
         binding.btnLoads.setOnClickListener { showBeside("loads") }
         CadUi.tip(binding.btnResults, getString(R.string.tip_results))
@@ -205,8 +212,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             if (binding.sidePanel.visibility == View.VISIBLE) layoutEditPanel()
             layoutScaleCorner()
             layoutLegend()
+            walk.layout()
         }
         binding.btnCloseProps.setOnClickListener { clearSelection() }
+        binding.btnOther.setOnClickListener { nextUnder() }
         binding.sectionSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 applySection(progress)
@@ -227,6 +236,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 choosesWay -> questions.endWay()
                 binding.sidePanel.visibility == View.VISIBLE -> hideEditPanel()
                 binding.propertyPanel.visibility == View.VISIBLE -> clearSelection()
+                walk.on -> walk.stop()
                 else -> leave()
             }
         }
@@ -562,6 +572,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             editable = loaded != null && ifcEditor != null,
         )
         binding.btnFit.isEnabled = c.view
+        binding.btnWalk.isEnabled = c.view
+        // on a phone the bar has no room for one more word: the panel "View" has the button too
+        val walks = loaded?.let { it.kind == "ifc" && !it.mesh.isEmpty } == true && resources.configuration.screenWidthDp >= WALK_BUTTON_DP
+        binding.btnWalk.visibility = if (walks) View.VISIBLE else View.GONE
         binding.btnFitAll.isEnabled = c.view
         binding.btnLook.isEnabled = c.view
         binding.btnLoads.isEnabled = c.view
@@ -632,6 +646,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         override fun work(job: () -> Unit) = worker.execute(job)
         override fun tell(message: String) = showBanner(message)
         override fun select(id: Int) = this@Viewer3dActivity.select(id)
+        override fun find() = showEditPanel(PanelKind.FIND)
+        override fun walk() = walk.start()
         override fun unselect() = clearSelection()
 
         override fun changed() {
@@ -652,6 +668,76 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 .setNegativeButton(R.string.s0134, null)
                 .show()
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        if (::walk.isInitialized && event.action != KeyEvent.ACTION_MULTIPLE && walk.key(event.keyCode, event.action == KeyEvent.ACTION_DOWN)) true else super.dispatchKeyEvent(event)
+
+    private val walkHost = object : WalkMode.Host {
+        override val session: Long get() = this@Viewer3dActivity.session
+        override val loaded: Viewer3dLoader.Loaded? get() = this@Viewer3dActivity.loaded
+        override fun work(job: () -> Unit) = worker.execute(job)
+        override fun tell(message: String) = showBanner(message)
+        override fun shown(id: Int): Boolean = viewerLook.shows(id)
+
+        private var dockWas = false
+        private var sectionWas = View.GONE
+
+        override fun walks(on: Boolean) {
+            hideEditPanel()
+            if (on) {
+                dockWas = dockShown
+                sectionWas = binding.sectionBar.visibility
+                hideDock()
+            } else if (dockWas && ifcEditor != null) {
+                showDock()
+            }
+            clearSelection()
+            hidePortMarkers()
+            binding.viewBar.visibility = if (on) View.GONE else View.VISIBLE
+            binding.sectionBar.visibility = if (on) View.GONE else sectionWas
+            binding.btnScaleCorner.visibility = if (on) View.GONE else View.VISIBLE
+            if (on) {
+                binding.cutBar.visibility = View.GONE
+                binding.scaleCorner.visibility = View.GONE
+                binding.glView.setCuts(emptyList())
+            } else {
+                binding.bannerText.visibility = View.GONE
+                applyScaleCornerState()
+                viewerLook.showCut(mark = false)
+            }
+        }
+    }
+
+    private val finder by lazy {
+        ElementFinder(this, binding.sideContent, object : ElementFinder.Host {
+            override val loaded: Viewer3dLoader.Loaded? get() = this@Viewer3dActivity.loaded
+
+            override fun find(args: JSONObject, then: (Result<JSONObject>) -> Unit) {
+                val sid = session
+                worker.execute {
+                    val got = CadBridge.call(sid, args.put("op", "find").put("max_reply_bytes", 0))
+                    runOnUiThread { if (!isDestroyed && panelKind == PanelKind.FIND) then(got) }
+                }
+            }
+
+            override fun nameOf(row: LookGroups.Row): String = viewerLook.groupName(row, loaded?.groups)
+
+            override fun show(guid: String) = goTo(guid)
+        })
+    }
+
+    /** An element that was asked for by its row: it is shown whatever was hidden, selected and brought near. */
+    private fun goTo(guid: String) {
+        val l = loaded ?: return
+        val e = l.mesh.idOf(guid)?.let(l.mesh::element) ?: return
+        viewerLook.reveal(listOf(guid))
+        select(e.id)
+        binding.glView.setSelected(e.id, through = true)
+        if (freeWidth() < dp(LEAST_FREE_DP)) hideEditPanel()
+        // the card takes room at the bottom: what is free is known when it stands there
+        androidx.core.view.OneShotPreDrawListener.add(binding.root) { if (loaded === l) binding.glView.lookAt(e.lo, e.hi) }
+        binding.root.invalidate()
     }
 
     /** The legend ends above the bars at the bottom and beside the strip of tools, whatever their size. */
@@ -675,15 +761,47 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
                 stopTaps()
                 then?.invoke(guid)
             }
-            id == 0 -> clearSelection()
+            id == 0 -> {
+                if (selectedId == 0 && loaded?.mesh?.isEmpty == false) showBanner(getString(if (loaded?.kind == "ifc") R.string.pick_nothing_find else R.string.pick_nothing))
+                clearSelection()
+            }
             id == selectedId && moreBars() -> Unit
             deeper(id) -> Unit
-            else -> select(id)
+            else -> {
+                select(id)
+                binding.glView.under { u ->
+                    if (isDestroyed || selectedId != id) return@under
+                    pile = around(u, id)
+                    showOther()
+                }
+            }
         }
     }
 
     /** What was under the finger, and which of it is selected; see [deeper]. */
     private var pile: Pair<GlSceneView.Under, Int>? = null
+
+    /** An edge can be touched that no ray meets: the touched one is first then. */
+    private fun around(u: GlSceneView.Under, id: Int): Pair<GlSceneView.Under, Int> =
+        (if (id in u.ids) u else GlSceneView.Under(u.x, u.y, u.corner, listOf(id) + u.ids)).let { it to it.ids.indexOf(id) }
+
+    /** The button in the card for the next one of [pile]: a second touch without having to hit the same place. */
+    private fun showOther() {
+        val (p, at) = pile?.takeIf { (p, at) -> p.ids.size > 1 && p.ids[at] == selectedId } ?: run {
+            binding.btnOther.visibility = View.GONE
+            return
+        }
+        binding.btnOther.text = getString(R.string.pick_other, at + 1, p.ids.size)
+        binding.btnOther.visibility = View.VISIBLE
+    }
+
+    private fun nextUnder() {
+        val (p, at) = pile ?: return
+        val next = (at + 1) % p.ids.size
+        pile = p to next
+        select(p.ids[next])
+        showBanner(getString(R.string.pick_next, next + 1, p.ids.size))
+    }
 
     /**
      * A second touch at the same place selects what stands behind the first or close beside it, a third the next, and so round:
@@ -695,17 +813,11 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         binding.glView.under { u ->
             if (isDestroyed) return@under
             val same = before != null && u.again(before.first, dp(24).toFloat())
-            // an edge can be touched that no ray meets
-            val (p, at) = if (same) before!! else (if (id in u.ids) u else GlSceneView.Under(u.x, u.y, u.corner, listOf(id) + u.ids)).let { it to it.ids.indexOf(id) }
-            if (p.ids.size < 2 || !same && id != selectedId) {
-                pile = null
-                if (id != selectedId) select(id)
-                return@under
+            if (!same) pile = around(u, id)
+            when {
+                !same && id != selectedId -> select(id)
+                (pile?.first?.ids?.size ?: 0) > 1 -> nextUnder()
             }
-            val next = (at + 1) % p.ids.size
-            pile = p to next
-            select(p.ids[next])
-            showBanner(getString(R.string.pick_next, next + 1, p.ids.size))
         }
         return true
     }
@@ -746,6 +858,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         barAbout = null
         barStep = 0
         viewerLook.wake(guid)
+        showOther()
+        if (binding.bannerText.text.toString() in listOf(getString(R.string.pick_nothing), getString(R.string.pick_nothing_find))) binding.bannerText.visibility = View.GONE
         selectedLocked = false
         selectedClass = null
         selectedType = null
@@ -1328,6 +1442,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         }
         val keep = selectedGuid() // asked of the model on the screen, before it is replaced
         loaded = l
+        pile = null
         clearSelection()
         pinNotes()
         binding.glView.setModel(l.mesh, keepView, viewerLook.tableFor(l))
@@ -1335,7 +1450,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         sectionLoWorld = l.mesh.centre[2] + l.mesh.lo[2]
         sectionHiWorld = l.mesh.centre[2] + l.mesh.hi[2]
         // The first element of a model that was empty: the section slider (off for an empty model) appears now.
-        if (binding.sectionBar.visibility != View.VISIBLE && !l.mesh.isEmpty && sectionHiWorld - sectionLoWorld > 1e-6) {
+        if (!walk.on && binding.sectionBar.visibility != View.VISIBLE && !l.mesh.isEmpty && sectionHiWorld - sectionLoWorld > 1e-6) {
             binding.sectionBar.visibility = View.VISIBLE
             binding.sectionSeek.progress = binding.sectionSeek.max
         }
@@ -1344,6 +1459,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         setControlsEnabled(true)
         // the same element stays selected (with its new properties) unless the edit removed it
         keep?.let { g -> l.mesh.idOf(g)?.let { select(it) } }
+        if (panelKind == PanelKind.FIND && binding.sidePanel.visibility == View.VISIBLE) finder.fill()
+        walk.modelChanged()
     }
 
     /** C27: the walls of other programs become walls of SikkatuCAD: the selected one, or all of them. */
@@ -1482,7 +1599,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     // the buttons are small ovals in framed groups (see SideColumn), the forms are dialogs.
 
     private fun showEditPanel(kind: PanelKind = PanelKind.EDIT) {
-        if (kind != PanelKind.SETTINGS && kind != PanelKind.FILES && kind != PanelKind.LOOK && ifcEditor == null) return
+        if (kind !in listOf(PanelKind.SETTINGS, PanelKind.FILES, PanelKind.LOOK, PanelKind.FIND) && ifcEditor == null) return
         panelKind = kind
         renderSidePanel()
         layoutEditPanel()
@@ -1522,7 +1639,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         val screen = resources.displayMetrics.widthPixels
         val end = if (dockShown) dp(DOCK_WIDTH_DP + 16) else dp(8)
         // beside "View" and the notes as much of the model stays in sight as can be: what is chosen there is seen there
-        val wide = if (panelKind == PanelKind.LOOK || panelKind == PanelKind.NOTES) dp(LOOK_WIDTH_DP) else maxOf((screen * 0.54f).toInt(), dp(300))
+        val wide = if (panelKind in listOf(PanelKind.LOOK, PanelKind.FIND, PanelKind.NOTES)) dp(LOOK_WIDTH_DP) else maxOf((screen * 0.54f).toInt(), dp(300))
         val width = wide.coerceAtMost(screen - end - dp(8))
         val bottom = binding.bottomArea.height + dp(8)
         if (lp.width != width || lp.bottomMargin != bottom || lp.rightMargin != end) {
@@ -1578,6 +1695,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         // stage C10: ready elements of every section, systems and the check of the networks
         groups += listOfNotNull(
             EditTool(R.string.ifc_palette, CadUi.Look.PRIMARY) { togglePanel(PanelKind.PALETTE) },
+            EditTool(R.string.find_title) { showEditPanel(PanelKind.FIND) },
             EditTool(R.string.ifc_systems) { showSystems() },
             EditTool(R.string.ifc_mep_check) { questions.askNetworks() },
             // C16, C17: the check of the model, the openings for runs and their table
@@ -1781,7 +1899,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
     // ------------------------------------------------------------------ side panels: edit, texts, settings
 
-    private enum class PanelKind { EDIT, TEXTS, SETTINGS, FILES, PALETTE, LOOK, NOTES }
+    private enum class PanelKind { EDIT, TEXTS, SETTINGS, FILES, PALETTE, LOOK, FIND, NOTES }
 
     private var panelKind = PanelKind.EDIT
 
@@ -1821,6 +1939,10 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             PanelKind.LOOK -> {
                 binding.sideTitle.setText(R.string.look_open)
                 viewerLook.fill()
+            }
+            PanelKind.FIND -> {
+                binding.sideTitle.setText(R.string.find_title)
+                finder.fill()
             }
             PanelKind.PALETTE -> {
                 binding.sideTitle.setText(R.string.ifc_palette_title)
@@ -4846,6 +4968,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
 
         /** Less than this beside a panel is no room for the model or for words. */
         private const val LEAST_FREE_DP = 240
+        private const val WALK_BUTTON_DP = 600
 
         /** The width of the strip of the tools of "Edit" on the right, dp. */
         private const val DOCK_WIDTH_DP = 58

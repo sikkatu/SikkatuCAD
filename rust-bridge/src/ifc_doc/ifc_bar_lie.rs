@@ -396,8 +396,14 @@ impl<'a> Lying<'a> {
             }
         }
         faces.sort_by(|a, b| a.0.total_cmp(&b.0));
-        // a face with other concrete behind it is no face
-        faces.into_iter().find(|(h, n)| self.in_other(add(p, mul(*n, h + 0.005)), of).is_none()).map(|(h, n)| (h - r, n))
+        // a face with other concrete behind it is no face, nor is one between two bodies of the same element
+        faces
+            .into_iter()
+            .find(|(h, n)| {
+                let behind = add(p, mul(*n, h + 0.005));
+                self.in_other(behind, of).is_none() && !crate::solids::inside(behind, &c.solid)
+            })
+            .map(|(h, n)| (h - r, n))
     }
 }
 

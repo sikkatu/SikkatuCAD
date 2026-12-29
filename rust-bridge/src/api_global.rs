@@ -1001,7 +1001,7 @@ pub const API_OPS: &[&str] = &[
     // Stage C12: the port nearest to a touch
     "port_at", "find_route",
     // Stage C18.5: the model in short; stage C16: the check of the model; stage C17: where runs pass walls and slabs
-    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "plan_sheet", "sheet_set", "sheet_check", "stamp_about", "notes", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "spaces_detect", "element_sizes", "rebar_rule", "quick_report", "standard_sets",
+    "summary", "model_check", "penetrations", "penetration_table", "wall_elevations", "stair_measure", "section_bands", "wall_sheets", "plan_sheet", "sheet_set", "sheet_check", "stamp_about", "notes", "add_note", "edit_note", "resolve_note", "delete_note", "note_file", "notes_copy", "spaces_detect", "rooms", "element_sizes", "rebar_rule", "quick_report", "standard_sets",
     // the model against a file of requirements (IDS)
     "ids_check",
     // how much of what a model has

@@ -3,6 +3,10 @@
 <resources>
     <string name="prop_tap_hint">Коснитесь значения с карандашом, чтобы изменить</string>
     <string name="pick_next">%1$d из %2$d под пальцем. Коснитесь там же ещё раз, чтобы выбрать следующий.</string>
+    <string name="pick_other">Другой (%1$d из %2$d)</string>
+    <string name="tip_pick_other">Выбрать следующий элемент под пальцем</string>
+    <string name="pick_nothing">Здесь пусто. Коснитесь ближе к элементу.</string>
+    <string name="pick_nothing_find">Здесь пусто. Коснитесь ближе к элементу или найдите его: «Вид», «Найти элемент».</string>
     <string name="prop_add">Добавить свойство</string>
     <string name="tip_prop_add">Новое свойство элемента: набор, имя, тип и значение</string>
     <string name="prop_add_to">Добавить свойство в %1$s</string>

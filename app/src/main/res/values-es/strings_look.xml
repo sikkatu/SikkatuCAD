@@ -2,6 +2,17 @@
 <!-- What the model on the screen looks like: what is hidden, the colours with their legend, the cuts (ViewerLook). -->
 <resources>
     <string name="look_open">Vista</string>
+    <string name="find_title">Buscar elemento</string>
+    <string name="tip_find">Elementos por nombre, nivel y tipo: un toque lo elige y lo acerca</string>
+    <string name="find_hint">Nombre, marca, nivel o GlobalId</string>
+    <string name="find_storey">Nivel: %1$s</string>
+    <string name="find_kind">Tipo: %1$s</string>
+    <string name="find_all">todos</string>
+    <string name="find_count">Encontrados: %1$s</string>
+    <string name="find_first">Encontrados: %1$s, se muestran las primeras %2$d filas</string>
+    <string name="find_none">No se encontró nada</string>
+    <string name="find_in">en: %1$s</string>
+    <string name="find_pieces">%1$s pzas</string>
     <string name="look_storeys">Niveles</string>
     <string name="look_axes">Ejes del edificio</string>
     <string name="tip_look_axes">Mostrar los ejes del edificio con sus letras y números; en la planta de un nivel aparecen solos. La medición se ajusta a ellos</string>
