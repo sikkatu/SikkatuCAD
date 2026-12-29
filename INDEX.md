@@ -20,6 +20,7 @@
 | [build-apk/loads](build-apk/loads/SUMMARY.md) | Build APK | success | `9faca4a` | 2026-12-23T23:43:48Z |
 | [build-apk/look-3d](build-apk/look-3d/SUMMARY.md) | Build APK | success | `c4cda58` | 2026-12-23T14:47:52Z |
 | [build-apk/main](build-apk/main/SUMMARY.md) | Build APK | success | `3e0a8a3` | 2026-12-29T18:20:29Z |
+| [build-apk/mistakes-marks](build-apk/mistakes-marks/SUMMARY.md) | Build APK | success | `17dd861` | 2026-12-29T20:44:50Z |
 | [build-apk/no-freezes](build-apk/no-freezes/SUMMARY.md) | Build APK | success | `a7c423b` | 2026-12-23T08:22:30Z |
 | [build-apk/no-lost-work](build-apk/no-lost-work/SUMMARY.md) | Build APK | success | `05ed9ea` | 2026-12-22T11:50:53Z |
 | [build-apk/notes-in-3d](build-apk/notes-in-3d/SUMMARY.md) | Build APK | success | `a2edbbe` | 2026-12-24T13:15:16Z |
