@@ -20,6 +20,7 @@ use crate::pdf::letters::Letters;
 use crate::pdf::{self, n, text, Id, Pdf, MM};
 use crate::scene::{Meta, Prim, Scene};
 use crate::scene_emit::{self, prim_meta, Frozen};
+use crate::sheet::links::Link;
 use crate::snap::PickIndex;
 
 const BLACK: u32 = 0;
@@ -259,13 +260,13 @@ impl<'a> Book<'a> {
         Some(self.pdf.add(format!("<</Type/Annot/Subtype/Link/Rect{}/F 4/Border[0 0 0]/Dest[{page} 0 R/XYZ {} {} 2]>>", pdf::rect(points(r)), n((at[0] - 50.0).max(0.0) * MM), n((at[1] + 40.0) * MM))))
     }
 
-    fn page(&mut self, letters: &mut Letters, i: usize, says: &Says, notes: &[Shown]) {
+    fn page(&mut self, letters: &mut Letters, i: usize, says: &Says, notes: &[Shown], id: Option<Id>, leads: &[Id]) {
         let plan = self.plan;
         let p = &plan.pages[i];
-        let id = self.pdf.reserve();
+        let id = id.unwrap_or_else(|| self.pdf.reserve());
         let mut ink = Ink::new(letters);
         self.draw_source(&mut ink, p.source, &p.place, p.window, 1.0);
-        let mut marks = Vec::new();
+        let mut marks = leads.to_vec();
         if !notes.is_empty() {
             let name = self.words.get("notes").to_string();
             let layer = self.shared.layer(&mut self.pdf, &name);
@@ -481,11 +482,12 @@ fn outline_of(doc: &CadDocument, v: &Viewport) -> Option<Vec<[f64; 2]>> {
 
 /// The file and what to say of it. `path` is the drawing.
 pub(crate) fn file(doc: &CadDocument, index: &PickIndex, v: &Value, path: &str) -> Result<(Vec<u8>, Value), crate::view::ApiErr> {
-    files(&[(doc, index)], v, path)
+    files(&[(doc, index)], &[], v, path)
 }
 
-/// The same of several drawings, one after the other in one file: the sheets of a set.
-pub(crate) fn files(list: &[(&CadDocument, &PickIndex)], v: &Value, path: &str) -> Result<(Vec<u8>, Value), crate::view::ApiErr> {
+/// The same of several drawings, one after the other in one file: the sheets of a set. `links`: of each of them what leads to
+/// which other one.
+pub(crate) fn files(list: &[(&CadDocument, &PickIndex)], links: &[Vec<Link>], v: &Value, path: &str) -> Result<(Vec<u8>, Value), crate::view::ApiErr> {
     let plans: Vec<Plan> = list.iter().map(|(doc, index)| Plan::of(doc, index, v)).collect::<Result<_, _>>()?;
     let (Some(plan), Some((doc, index))) = (plans.first(), list.first().copied()) else {
         return Err(crate::refusal::Refusal::bad("nothing_to_print", "there is nothing to print here").into());
@@ -503,11 +505,22 @@ pub(crate) fn files(list: &[(&CadDocument, &PickIndex)], v: &Value, path: &str) 
     let words = Words(v.get("words").cloned().unwrap_or(json!({})));
     let mut letters = Letters::default();
     let mut book = Book { doc, index, plan, words, pdf, shared: Shared::default(), whites: Whites { doc, seen: HashMap::new() }, tree, resources, pages: Vec::new(), pins: HashMap::new() };
-    for ((doc, index), plan) in list.iter().zip(&plans) {
+    // a link may lead to a page that comes later
+    let first: Vec<Option<Id>> = if links.is_empty() { Vec::new() } else { plans.iter().map(|p| (!p.pages.is_empty()).then(|| book.pdf.reserve())).collect() };
+    for (k, ((doc, index), plan)) in list.iter().zip(&plans).enumerate() {
         (book.doc, book.index, book.plan) = (doc, index, plan);
         book.whites = Whites { doc, seen: HashMap::new() };
+        // the places are those of the paper: a drawing that goes over several pages, or is made to fit, has them elsewhere
+        let whole = plan.pages.len() == 1 && plan.framed;
+        let leads: Vec<Id> = links.get(k).filter(|_| whole).into_iter().flatten().filter_map(|l| {
+            let to = first.get(l.to).copied().flatten()?;
+            // what it means there comes to the upper left of the screen, at the zoom that the reader has
+            let at = l.there.filter(|_| plans[l.to].framed).map_or("/Fit".to_string(), |b| format!("/XYZ {} {} 0", n((b[0] - 40.0).max(0.0) * MM), n((b[3] + 20.0) * MM)));
+            Some(book.pdf.add(format!("<</Type/Annot/Subtype/Link/Rect{}/F 4/Border[0 0 0]/Dest[{to} 0 R{at}]>>", pdf::rect(points(l.area)))))
+        }).collect();
         for i in 0..plan.pages.len() {
-            book.page(&mut letters, i, &says, &notes);
+            let id = first.get(k).copied().flatten().filter(|_| i == 0);
+            book.page(&mut letters, i, &says, &notes, id, if i == 0 { &leads } else { &[] });
         }
     }
     let of_drawing = book.pages.len();

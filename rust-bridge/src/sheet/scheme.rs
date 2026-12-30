@@ -335,7 +335,8 @@ pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, more
         let r = 4.5 * k;
         s.circle(FLOOR, *at, r);
         let half = std::f64::consts::FRAC_1_SQRT_2 * r;
-        let (over, under) = (no.to_string(), on.and_then(|f| f(*no)).map_or(String::new(), |n| n.to_string()));
+        let sheet = on.and_then(|f| f(*no));
+        let (over, under) = (no.to_string(), sheet.map_or(String::new(), |n| n.to_string()));
         let wide = crate::font::text_width(&over, cap).max(crate::font::text_width(&under, cap)) + 1.5 * k;
         let from: Vec<P2> = [[half, half], [-half, half], [half, -half], [-half, -half]].iter().map(|d| [at[0] + d[0], at[1] + d[1]]).collect();
         match taken.led_from(&from, wide, cap, cap, k) {
@@ -343,7 +344,11 @@ pub(crate) fn plan(s: &mut Sheet, v: &Scheme, pieces: &[Piece], lang: &str, more
                 s.line(MARKS, path[0], path[1]);
                 s.line(MARKS, path[1], path[2]);
                 s.text(MARKS, mid, cap, &over, true);
-                s.text(MARKS, [mid[0], path[1][1] - 0.9 * k - cap / 2.0], cap, &under, true);
+                let at = [mid[0], path[1][1] - 0.9 * k - cap / 2.0];
+                match sheet {
+                    Some(n) => s.leading(n, |s| s.text(MARKS, at, cap, &under, true)),
+                    None => s.text(MARKS, at, cap, &under, true),
+                }
             }
             None => taken.crowd += UNSAID,
         }

@@ -446,6 +446,8 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         } ?: error(getString(R.string.ui_cannot_read))
         val sid = CadBridge.open(tmp.absolutePath).getOrThrow()
         session = sid
+        // the loads, the results and the sheets of a house lie beside the file, and not beside this copy
+        NoteBook.tell(sid, NoteBook.fileOf(this, uri, title))
         return sid
     }
 
@@ -1720,7 +1722,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
             EditTool(R.string.ifc_takeoff) { showTakeoff() },
             EditTool(R.string.cmp_title) { CompareActivity.start(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data, model = true) },
             EditTool(R.string.ifc_wall_sheets) { askWallSheets() },
-            EditTool(R.string.sh_title) { sheets.launch(SheetsActivity.intent(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data)) },
+            EditTool(R.string.sh_title) { openSheets() },
             EditTool(R.string.sun_title) { questions.askSun(guid?.takeIf { selectedClass == "IfcWindow" }) },
             guid?.let { g -> EditTool(R.string.ifc_network) { showNetwork(g) } },
             // C12.2: a tee into the selected segment of a pipe, duct or cable carrier
@@ -1729,6 +1731,7 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
         if (guid != null) {
             groups += listOfNotNull(
                 EditTool(R.string.ifc_quick_report) { showQuickReport(guid) },
+                if (isOnSheets(guid)) EditTool(R.string.sh_on_sheets) { openSheets(guid) } else null,
                 if (selectedClass == "IfcWall") EditTool(R.string.ifc_wall_layers) { guarded { askWallLayers(guid) } } else null,
                 if (selectedClass == "IfcWall") EditTool(R.string.ifc_split_wall) { guarded { askSplit(guid) } } else null,
                 // C14.5: a slab, a floor and a ceiling by the selected room
@@ -1971,7 +1974,22 @@ class Viewer3dActivity : AppCompatActivity(), GlSceneView.Listener, UnsavedEdits
     /** The sheets of the model; one of them that the person wants to write into opens as a drawing, in place of the model. */
     private val sheets = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.data?.takeIf { r.resultCode == RESULT_OK }?.let { uri -> guardLeave { openOther(uri, stored = true, name = uri.lastPathSegment) } }
+        // an element was touched on a sheet: it is shown in the model
+        r.data?.getStringExtra(SheetsActivity.EXTRA_GUID)?.takeIf { r.resultCode == RESULT_OK }?.let(::goTo)
     }
+
+    /** What the sheets of this model show, as they were printed last, and when that was. */
+    private var printed: Pair<Long, SheetLinks?>? = null
+
+    /** Whether a sheet of the set shows this element. */
+    private fun isOnSheets(guid: String): Boolean {
+        val home = SheetsActivity.folderOf(this, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data)
+        val now = File(home, SheetLinks.FILE).lastModified()
+        if (now == 0L) return false
+        return (printed?.takeIf { it.first == now } ?: (now to SheetLinks.read(home)).also { printed = it }).second?.on(guid).orEmpty().isNotEmpty()
+    }
+
+    private fun openSheets(guid: String? = null) = sheets.launch(SheetsActivity.intent(this, session, intent.getStringExtra(EXTRA_TITLE).orEmpty(), intent.data, guid))
 
     /** Open a file or make a new model, save this one, and the files opened lately (the same list as the main screen keeps). */
     private fun renderFilesPanel() {

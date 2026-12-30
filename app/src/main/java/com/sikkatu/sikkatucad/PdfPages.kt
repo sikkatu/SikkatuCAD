@@ -93,19 +93,33 @@ class PdfPages(context: Context, private val turned: (Int) -> Unit) : View(conte
     private val density = resources.displayMetrics.density
     private val paper = Paint().apply { color = Color.WHITE }
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = context.getColor(R.color.accentStrong)
+        style = Paint.Style.STROKE
+        strokeWidth = 3f * density
+    }
+
+    /** A finger has touched a page: which one, and where, in millimetres from its lower left corner; and how much it covers there. */
+    var tapped: ((Int, Double, Double, Double) -> Unit)? = null
+
+    /** Boxes of the page that is seen, in the same millimetres, with a line round each. */
+    private var marked: List<DoubleArray> = emptyList()
 
     /** Shows [file] from its first page, or from the one that was seen if it still has it. [failed]: it is no PDF that can be read. */
-    fun open(file: File, failed: (Throwable) -> Unit) {
+    fun open(file: File, opened: () -> Unit = {}, failed: (Throwable) -> Unit) {
         reader.execute {
-            val opened = runCatching { PdfSource.open(file) }
-            val all = opened.mapCatching { s -> List(s.count) { s.size(it) } }
+            val read = runCatching { PdfSource.open(file) }
+            val all = read.mapCatching { s -> List(s.count) { s.size(it) } }
             post {
                 all.onSuccess {
                     val old = source
-                    source = opened.getOrThrow()
+                    source = read.getOrThrow()
                     old?.let { s -> reader.execute { s.close() } }
                     sizes = it
+                    val marks = marked
                     show(page.coerceIn(0, maxOf(0, it.size - 1)))
+                    marked = marks
+                    opened()
                 }.onFailure(failed)
             }
         }
@@ -123,11 +137,28 @@ class PdfPages(context: Context, private val turned: (Int) -> Unit) : View(conte
     fun show(to: Int) {
         if (to !in sizes.indices) return
         page = to
+        marked = emptyList()
         place = whole()
         invalidate()
         sharpen(0)
         turned(to)
     }
+
+    /** Goes to a page and puts a line round these [boxes] of it; [near]: they are brought as near as they can be seen together. */
+    fun show(to: Int, boxes: List<DoubleArray>, near: Boolean) {
+        show(to)
+        if (page != to || boxes.isEmpty()) return
+        marked = boxes
+        if (!near) return
+        val high = size().second
+        val r = boxes.map { rect(it, high) }.reduce { a, b -> RectF(a).apply { union(b) } }
+        // with as much of the drawing round them as tells where they are
+        val k = minOf(width / (r.width() + AROUND), height / (r.height() + AROUND)).coerceIn(whole().k, whole().k * MOST)
+        moveTo(Place(k, width / 2f - r.centerX() * k, height / 2f - r.centerY() * k))
+    }
+
+    /** A box in millimetres from the lower left corner as points from the upper left one. */
+    private fun rect(b: DoubleArray, high: Float) = RectF((b[0] * POINTS).toFloat(), (high - b[3] * POINTS).toFloat(), (b[2] * POINTS).toFloat(), (high - b[1] * POINTS).toFloat())
 
     /** Width and height of a page, points. */
     fun pointsOf(page: Int): Pair<Float, Float> = sizes.getOrElse(page) { 595f to 842f }
@@ -187,6 +218,11 @@ class PdfPages(context: Context, private val turned: (Int) -> Unit) : View(conte
         canvas.save()
         canvas.clipRect(place.x, place.y, place.x + w * place.k, place.y + h * place.k)
         canvas.drawBitmap(s.bitmap, move, smooth)
+        for (b in marked) {
+            val r = rect(b, h)
+            val rim = 5f * density
+            canvas.drawRoundRect(RectF(place.x + r.left * place.k - rim, place.y + r.top * place.k - rim, place.x + r.right * place.k + rim, place.y + r.bottom * place.k + rim), rim, rim, ring)
+        }
         canvas.restore()
     }
 
@@ -229,6 +265,15 @@ class PdfPages(context: Context, private val turned: (Int) -> Unit) : View(conte
             return true
         }
 
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            val act = tapped ?: return false
+            val (w, h) = size()
+            val (x, y) = (e.x - place.x) / place.k to (e.y - place.y) / place.k
+            if (sizes.isEmpty() || x < 0 || y < 0 || x > w || y > h) return false
+            act(page, x / POINTS, (h - y) / POINTS, FINGER * density / place.k / POINTS)
+            return true
+        }
+
         override fun onDoubleTap(e: MotionEvent): Boolean {
             if (isWhole) zoom(3f, e.x, e.y) else moveTo(whole())
             return true
@@ -245,5 +290,14 @@ class PdfPages(context: Context, private val turned: (Int) -> Unit) : View(conte
     private companion object {
         /** As near as this: a millimetre of paper is as wide as a finger. */
         const val MOST = 24f
+
+        /** Points in a millimetre. */
+        const val POINTS = 72.0 / 25.4
+
+        /** Points of the page that stay in sight round what is shown. */
+        const val AROUND = 220f
+
+        /** Half of what a finger covers, dp. */
+        const val FINGER = 16f
     }
 }

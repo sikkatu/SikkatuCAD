@@ -11,11 +11,11 @@
 use std::collections::{HashMap, HashSet};
 
 use acadrust::entities::EntityType;
-use acadrust::xdata::XDataValue;
 use acadrust::CadDocument;
 use serde_json::{json, Value as J};
 
 use super::form::{self, Paper};
+use super::links::elements;
 use super::pen::{FRAME, MARKS, ROOMS, TABLE, TITLE};
 use super::place::{Box4, P2};
 use crate::scene::Prim;
@@ -38,7 +38,7 @@ impl Word<'_> {
         [(c[0][0] + c[2][0]) / 2.0, (c[0][1] + c[2][1]) / 2.0]
     }
 
-    fn bounds(&self) -> Box4 {
+    pub fn bounds(&self) -> Box4 {
         let of = |k: usize, f: fn(f64, f64) -> f64, from: f64| self.corners.iter().map(|c| c[k]).fold(from, f);
         [of(0, f64::min, f64::INFINITY), of(1, f64::min, f64::INFINITY), of(0, f64::max, f64::NEG_INFINITY), of(1, f64::max, f64::NEG_INFINITY)]
     }
@@ -106,6 +106,8 @@ impl Stand {
                     let f = paper.frame();
                     let k = w / (f[2] - f[0]);
                     let larger = best.as_ref().is_none_or(|s| s.k * s.paper.size[0] < k * size[0]);
+                    // another program has rounded the corners of its frame: 1:50.00003 is 1:50
+                    let k = if (k / k.round() - 1.0).abs() < 1e-5 { k.round() } else { k };
                     if k > 0.0 && (h / (f[3] - f[1]) / k - 1.0).abs() < 0.004 && larger {
                         best = Some(Stand { corner: [b.min.x - f[0] * k, b.min.y - f[1] * k], paper, k });
                     }
@@ -199,14 +201,8 @@ fn holds(b: &Box4, p: &P2, slack: f64) -> bool {
     p[0] >= b[0] - slack && p[0] <= b[2] + slack && p[1] >= b[1] - slack && p[1] <= b[3] + slack
 }
 
-/// The strings of the record of an entity that name elements: `guid:` and `also:`.
-fn elements(e: &EntityType) -> Vec<&str> {
-    let values = e.common().extended_data.get_record("SKT").map(|r| r.values.as_slice()).unwrap_or_default();
-    values.iter().filter_map(|v| if let XDataValue::String(s) = v { s.strip_prefix("guid:").or_else(|| s.strip_prefix("also:")) } else { None }).collect()
-}
-
 /// The numbers of the sheets that a text sends the reader to.
-fn sent_to(s: &str) -> Vec<u64> {
+pub(super) fn sent_to(s: &str) -> Vec<u64> {
     let low = s.to_lowercase();
     let mut out = Vec::new();
     for key in ["лист ", "листе ", "листа ", "sheet ", "hoja ", "图 "] {

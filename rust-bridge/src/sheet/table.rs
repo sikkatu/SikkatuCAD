@@ -26,6 +26,10 @@ type Draws<'a> = Box<dyn Fn(&mut Sheet, P2, f64, f64) + 'a>;
 pub(crate) enum Cell<'a> {
     Left(String),
     Middle(String),
+    /// The number of a sheet of the same set: it leads there.
+    Sheet(usize),
+    /// Words that lead to the sheet of this number: its name.
+    Leads(usize, String),
     /// A heading among the rows, with a line under it.
     Under(String),
     Drawn(Draws<'a>),
@@ -82,8 +86,8 @@ impl<'a> Table<'a> {
             if n == 1 || t.split_whitespace().count() < 2 { 1.0 } else { CAPS[0] * (1.0 + ROW * (n - 1) as f64) + 1.6 }
         };
         let need = row.iter().zip(&self.columns).map(|(c, w)| match c {
-            Cell::Left(t) | Cell::Middle(t) | Cell::Under(t) => rows(t, *w),
-            Cell::Drawn(_) => 1.0,
+            Cell::Left(t) | Cell::Leads(_, t) | Cell::Middle(t) | Cell::Under(t) => rows(t, *w),
+            Cell::Drawn(_) | Cell::Sheet(_) => 1.0,
         });
         self.row * (need.fold(1.0, f64::max) / self.row).ceil()
     }
@@ -139,6 +143,8 @@ impl<'a> Table<'a> {
                 match cell {
                     Cell::Left(t) => _ = s.words_in(TABLE, &b, &CAPS, t, Side::Left),
                     Cell::Middle(t) => _ = s.words_in(TABLE, &b, &CAPS, t, Side::Middle),
+                    Cell::Sheet(n) => s.leading(*n, |s| _ = s.words_in(TABLE, &b, &CAPS, &n.to_string(), Side::Middle)),
+                    Cell::Leads(n, t) => s.leading(*n, |s| _ = s.words_in(TABLE, &b, &CAPS, t, Side::Left)),
                     Cell::Under(t) => under(s, &b, t),
                     Cell::Drawn(d) => d(s, [x, y], *w, high),
                 }
