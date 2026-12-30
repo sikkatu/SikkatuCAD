@@ -12,6 +12,7 @@
 | [build-apk/concrete-sizes](build-apk/concrete-sizes/SUMMARY.md) | Build APK | success | `0f89c16` | 2026-12-26T21:17:12Z |
 | [build-apk/details](build-apk/details/SUMMARY.md) | Build APK | success | `28106f9` | 2026-12-27T19:11:57Z |
 | [build-apk/formwork](build-apk/formwork/SUMMARY.md) | Build APK | success | `c59c6ea` | 2026-12-27T18:08:16Z |
+| [build-apk/house-sheets](build-apk/house-sheets/SUMMARY.md) | Build APK | success | `50a023a` | 2026-12-30T06:49:07Z |
 | [build-apk/ifc-props-dialogs](build-apk/ifc-props-dialogs/SUMMARY.md) | Build APK | success | `f218d2e` | 2026-12-12T15:55:40Z |
 | [build-apk/joints](build-apk/joints/SUMMARY.md) | Build APK | success | `6cbc8fe` | 2026-12-27T18:42:00Z |
 | [build-apk/kzh](build-apk/kzh/SUMMARY.md) | Build APK | success | `7f28f5f` | 2026-12-27T17:27:18Z |
